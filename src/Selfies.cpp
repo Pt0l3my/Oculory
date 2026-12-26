@@ -912,6 +912,7 @@ namespace
         for (const auto& sub : subjects) {
             RE::NiPoint3 spot;
             float yaw = 0.0f;
+            if (sub.kind == Kind::Common && a_s.used.contains("@common")) continue;   // one common thing a session, at most
             if (!Plan(a_actor, sub, a_s.anchor, spot, yaw)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
@@ -1135,7 +1136,9 @@ namespace Selfies
         if (a_ok) {
             ++s.taken;
             s.fails = 0;
+            s.stopping = false;   // a stop asked while the frame was being drawn: the shot made it, the next check decides
             s.used.insert(s.cur.key);
+            if (s.cur.kind == Kind::Common) s.used.insert("@common");
             {
                 std::scoped_lock lock(g_mx);
                 g_memory[s.key][s.cur.key] = Had{ GameDay(), s.cur.name };
@@ -1233,7 +1236,7 @@ namespace Selfies
             }
         case Step::Settle:
             if (now >= s.stepAt) {
-                if (std::abs(actor->GetAngleZ() - s.cur.yaw) > 0.2f && now - s.stepAt < 400ms) actor->SetHeading(s.cur.yaw);
+                if (!std::isnan(s.cur.yaw)) actor->SetHeading(s.cur.yaw);   // their AI may have turned them meanwhile
                 Shoot(actor, s);
             }
             break;
@@ -1363,17 +1366,19 @@ namespace Selfies
             std::set<std::string> used;
             if (o.resume) used = g_parked[o.actor->GetFormID()].used;
             const auto subjects = ::Around(o.actor, key, used, a_wanted);
-            bool reachable = false;
+            bool reachable = false, special = false;
             for (const auto& sub : subjects) {
                 RE::NiPoint3 spot;
                 float yaw;
                 if (sub.kind == Kind::Common) continue;   // a forge is no reason to start (or resume): only something interesting
                 if (Plan(o.actor, sub, o.actor->GetPosition(), spot, yaw)) {
                     reachable = true;
+                    special = sub.kind == Kind::Trophy || sub.kind == Kind::Moment;
                     break;
                 }
             }
             if (!reachable) continue;
+            if (!o.resume && !cooled && !special) continue;   // before the wait is over, only for a trophy or a moment
             if (o.resume) {
                 auto p = std::move(g_parked[o.actor->GetFormID()]);
                 g_parked.erase(o.actor->GetFormID());
