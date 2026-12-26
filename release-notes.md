@@ -25,6 +25,30 @@ Drag `SNChatbox-v*.zip` into Mod Organizer 2 (or install it with any mod manager
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 1.15.0: selfie sessions with something worth it, several pictures in one post, and the camera fixed
+
+- **Fix: no NPC picture was ever taken in 1.14.0.** The camera's per-frame hook went through the camera's vtable, which the game never uses for that call, so eye pictures were all "not drawn in time", selfies were never taken, the slate never came out or replaced EnaPoser's phone (even with the slate chosen), and an NPC who struck a selfie pose kept it (with the face) until the console's `sae IdleForceDefaultState`. Eye pictures, selfies and meme pictures then stopped for the rest of the session. The hook is now on the call the game really makes (the place True Directional Movement and Precision use).
+- **No pose can get stuck any more.** A pose that is not taken within 4 seconds of its time is given up, and a check that runs once a second ends any pose after 12 seconds whatever happens: pose, face, slate and clothes are put back.
+- **Selfie sessions.** NPCs of the channel take 8 selfies in a row (sessions 5 minutes apart). A session starts or resumes only when they have had 20 seconds to themselves (idle or sandboxing, not walking, sitting, talking or fighting; for a follower, you standing still too) and something interesting is near.
+- **Something worth a selfie.** Each selfie has a subject, best first:
+  - moments: a place you just found or cleared, a wedding, you in beast form
+  - trophies: a dragon (kneeling beside it with EnaPoser), a dragon priest, a giant, a dungeon's boss or a named enemy just slain, once the fight is over
+  - the realms: Soul Cairn, Forgotten Vale, Apocrypha, Sovngarde, Blackreach
+  - famous places, and landmarks: the Gildergreen, the Skyforge, the Eye of Magnus, word walls, standing stones, wayshrines, Black Books, Daedric shrines and statues
+  - people: a friend side by side, a notable NPC, a dragon at peace far behind, fan selfies with you
+  - the sky: the aurora, sunrise, sunset, the moons
+  - points of interest in dungeons and out: dragon bones, Lexicon pedestals, dynamos, giant mushrooms, claw doors, thrones, waterfalls
+  - common things (a forge, an alchemy lab) only as a last resort, never to start a session
+- **They walk there.** Between selfies the NPC walks to the next subject with the game's own pathing (no plugin file), stops at a distance that suits it and turns their back to it so it is in the picture.
+- **No spam of the same thing.** Each NPC remembers what they have had a selfie with (in your save) and waits 7 game days before the same subject again; one forge covers every forge.
+- **Interrupted, then resumed.** A fight, a hit, a drawn weapon, sitting down, a talk with you, their schedule moving them on, or you walking away from a follower pauses the session at once. They take the rest when they are free again with something new around them.
+- **Several pictures in one post.** After a session the NPC picks 1 to 3 of their new selfies for one post (settings: **Pictures per post**). Their eye pictures and selfies may go several in a post in ordinary turns too; memes stay one. The page shows the first large and the others beside it; the large view steps through them with arrows or the arrow keys.
+- **No signal.** Selfies taken in the Soul Cairn, Apocrypha or Sovngarde are posted when you are back in Tamriel, marked where they were taken.
+- **Selfies of each NPC in the menu.** A new section lists each NPC's selfies and eye pictures with what each is of, where and when, and its description, with full size on a click and a Delete button. **Take a selfie session now** starts one at once; **What is around me?** lists the subjects an NPC could use there.
+- **Smartphone screen.** EnaPoser's smartphone has a see-through screen behind its camera overlay by design. With the smartphone as the device, **Solid phone screen** (on) makes it black on NPCs' phones, in memory only.
+- **The drawn-arm selfie** (without EnaPoser's poses) now sets the arm right after the NPC's animation update too, so the game's animation cannot undo it before the frame is drawn.
+- New defaults: selfie sessions 5 minutes apart (was one selfie every 8), 24 selfies kept per NPC (was 8). Values you already set in the menu stay as you set them.
+
 ### New in 1.14.0: selfies, the resonance slate, Photo Mode, EnaPoser and face packs
 
 - **NPCs take selfies.** Now and then a free NPC of the channel near you (standing and idle) strikes a pose, pulls a face, looks into the lens and takes a selfie, which they keep (8 each) and post in World like their other pictures (`[pic:selfie1]`), described by SkyrimNet's vision row with a new prompt, `snchatbox_describe_selfie`.

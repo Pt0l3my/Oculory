@@ -316,10 +316,61 @@ react. A journal (`Data/SKSE/Plugins/SNChatbox/redress.json`) puts the pieces ba
 between. Children never, and the pictures are only offered and posted while NSFW is on. Their description says what is
 off ("Serana has Vampire Armor off").
 
-**Selfies (1.14.0).** With **NPCs take selfies** on (the default), now and then (**At most one every**, 8 minutes) a free
-NPC of the channel near you takes a selfie and keeps it (**Kept per NPC**, 8; `[pic:selfie1]` is the latest). Free means
-standing and idle: not walking, sitting, on a horse, swimming, fighting, holding a weapon, talking to you or in a scene's
-animation, and no child. First they strike the pose:
+**Selfie sessions (1.15.0).** With **NPCs take selfies** on (the default), NPCs of the channel near you take selfies in
+sessions of **Selfies per session** (8), **Between sessions** (5 minutes) apart, and keep them (**Kept per NPC**, 24;
+`[pic:selfie1]` is the latest). A session starts or resumes only when both of these hold:
+
+1. **They have time.** They have stood idle for **Free for at least** (20 seconds) in an idle or sandbox package: not
+   walking, sitting, on a horse, swimming, fighting, holding a weapon, talking to you, sleeping, eating or in a scene's
+   animation, and no child. For a follower, you must have stood still that long too.
+2. **Something interesting is near**, that they have not had a selfie with lately.
+
+Each selfie has a **subject**, found around them each time, best first:
+
+- **Moments:** a place you just discovered or cleared, a wedding in the Temple of Mara, you in werewolf or Vampire Lord form.
+- **Trophies** (**Trophy selfies**): a notable foe slain in the last 15 minutes, once the fight is over (no living foe
+  within 40 m, out of combat for 10 seconds, you not sneaking): a dragon (kneeling beside it, EnaPoser's ObjPose 60), a
+  dragon priest, a giant, a dungeon's boss (the last foe slain before the place counts as cleared), a named enemy, a troll
+  and the like.
+- **Realms:** the Soul Cairn, the Forgotten Vale, Apocrypha, Sovngarde, Blackreach.
+- **Famous places**, by the location's or the cell's name: the Throat of the World, High Hrothgar, Sky Haven Temple,
+  Ysgramor's Tomb, Dragonsreach, the Hall of the Elements, Labyrinthian, Castle Volkihar, Auriel's Chapel, Tel Mithryn and
+  about fifty more.
+- **Landmarks**, by name or by the model's file name (so mods that reuse the meshes count too): the Gildergreen, the
+  Skyforge, the Eye of Magnus, an Elder Scroll, word walls, the thirteen standing stones and the All-Maker stones,
+  wayshrines, Black Books, the Daedric shrines and statues, Auriel's shrines, the Aetherium forge, the Atronach Forge.
+- **People:** someone of the channel standing near (side by side, both looking into the lens; **With followers and
+  friends**), a notable NPC, a dragon at peace (Paarthurnax, Odahviing, Durnehviir) far behind them, and **Fan selfies
+  with you** (followers, and others once your flare is Burnished or brighter; third person only).
+- **Wildlife** at a distance: a mammoth or a giant that is not hostile.
+- **The sky** (outdoors; **The sky**): the aurora, sunrise, sunset, Masser and Secunda; their back to it, the lens lower.
+- **Points of interest** in dungeons and out: dragon bones and burial mounds, Lexicon pedestals, centurion dynamos,
+  Blackreach's giant mushrooms, dragon-claw doors, Falmer shrines, thrones, shipwrecks, lighthouses, hot springs,
+  waterfalls, statues.
+- **Common things**, only when nothing better is in reach and never to start a session (**Common things as a last
+  resort**): a forge, an anvil, an alchemy lab, an enchanter, a cooking pot.
+
+Each NPC remembers what they have had a selfie with (kept in your save, next to the chat) and takes one with the same
+subject again only after **Same subject again after** (7 game days). Common things count by kind: one forge covers every
+forge. The menu's **Who has had what** lists it, and **Forget who had what** clears it.
+
+Between selfies they walk to the next subject: the plugin places a marker beside it and asks the game's own pathing to
+take them there (Actor.PathToReference, no plugin file), at most **They walk up to** (1500 units, about 20 m) from where
+the session began and near you (a follower within about 11 m of you). They stop at a distance that suits its size and
+turn their back to it, so it is behind them in the picture; beside a person, the same way as them. If they cannot get
+there in time, another subject is chosen.
+
+A fight, a hit, a weapon drawn, sitting down, a talk with you, a busy package (sleeping, eating, guarding and the like),
+moving off, or you walking away from a follower pauses the session (the pose, the face, the slate and any clothes are put
+back at once). The selfies left are taken when they are free again with something new around them, without waiting for
+**Between sessions**; paused for 30 minutes, the session ends. A follower may start one at once after a notable kill.
+
+When a session ends, World chat gets a **selfies** turn once the descriptions are in: the NPC picks **Pictures per post**
+(1 to 3) of them that go together for one post, with a caption and a few words. With **No signal in Oblivion and
+Sovngarde** on, selfies taken in the Soul Cairn, Apocrypha or Sovngarde are posted when you are back in Tamriel, and the
+post says where they were taken.
+
+Every selfie is posed and taken one at a time:
 
 - With **EnaPoser** (Nexus 123007) installed and **EnaPoser's selfie poses** on, one of its phone selfies (ObjPose 58, 59
   or 94), played by its animation event as Poser Hotkeys does; its phone is swapped for the resonance slate.
@@ -331,12 +382,24 @@ With **Faces** on, a face goes on: one from a Poser Hotkeys Plus face pack you h
 such as **Nuance**, Nexus 101948: its smile, grin, wink, smug, pouty, puckered and the like are picked), else SNChatbox's
 own six. Faces are set the way MFG and Photo Mode set them and cleared after; the pack's own eye directions are replaced
 by a look toward the lens. The head turns to the lens; then the camera goes to the lens (at the slate held up, or at arm's
-length in front of the face, a little above and to the right), looking back at them, the same way as an eye picture, and
-the picture is kept upright (4:5). SkyrimNet's vision row describes it through `snchatbox_describe_selfie`, told who took
-it, where, when, the face and gesture, and who else is in view. **Undressed selfies (NSFW)**: with NSFW on, an adult NPC
+length in front of the face, a little above and to the right; further out with someone beside them), looking back at them,
+the same way as an eye picture, and the picture is kept upright (4:5). SkyrimNet's vision row describes it through
+`snchatbox_describe_selfie`, told who took it, where, when, the face and gesture, who else is in view, and since 1.15.0
+what it is of (its subject, by name, which the picture alone would not tell). A pose that is not taken within 4 seconds
+of its time is given up, and none lasts longer than 12 seconds whatever happens. **Undressed selfies (NSFW)**: with NSFW on, an adult NPC
 out of your sight may take one with a piece or two off (the same undressing as the undressed pictures, put back right
 after; in sight, the selfie is given up). Kept as `pictures/selfie_<name>_<time>.jpg` in `pictures/eyes.json`; **Delete
 the selfies** clears them.
+
+**The menu's selfie section (1.15.0).** **Selfies and eye pictures of each NPC**: pick someone, see their selfies, eye
+pictures or both with what each is of, where and when it was taken and its description; click one for full size, delete
+any. **Take a selfie session now** starts one with the nearest free NPC without the wait; **What is around me?** lists
+what an NPC near you could take a selfie with there (dimmed: had lately).
+
+**Several pictures in one post (1.15.0).** An NPC's own photos (eye pictures and selfies) may go several in one World
+post, `[pic:selfie1,selfie2|caption]`: **Pictures per post: at least** (1) to **at most** (3), padded with their newest or
+trimmed. Meme pictures still go one a post. The page shows the first full size and the others smaller beside it; in the
+large view, the arrows (or the arrow keys) step through them.
 
 **The resonance slate (1.14.0).** The device the world chat runs on, a Dwemer slate with a glowing glass face. Nobody
 carries it as an item: with **NPCs hold the slate while they write and read** on (the default), an NPC near you (within
@@ -348,7 +411,10 @@ on, its standing phone poses instead. If no prop shows within a second and a hal
 **Typing sounds**, soft taps play at the NPC while they write and a short chime when the post goes out. SkyrimNet sees
 no equip events: the slate is only drawn. The mesh, textures and sounds are SNChatbox's own (made by the scripts in
 `tools/slate`). With EnaPoser and **Use EnaPoser's smartphone instead of the slate**, its smartphone is the device
-instead: NPCs write and read in its phone poses, and its selfie and photo poses keep their phone. With EnaPoser and **Hold up the slate first (EnaPoser)**, a free NPC taking an eye picture holds up the
+instead: NPCs write and read in its phone poses, and its selfie and photo poses keep their phone. Its screen is
+see-through behind the camera overlay by design (its black panel has its material alpha at 0); with **Solid phone
+screen** on (1.15.0), that panel is made opaque on the phones NPCs hold (in memory; while loaded it may apply to every
+copy of that phone). With EnaPoser and **Hold up the slate first (EnaPoser)**, a free NPC taking an eye picture holds up the
 slate in one of its photo poses first, and the picture is taken from it.
 
 **Photo Mode (1.14.0).** With powerofthree's **Photo Mode** (Nexus 91701) and **Your Photo Mode photos go to World chat**
@@ -653,11 +719,16 @@ switched off.
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
 | `wcNsfwPictures` | true | With `wcNsfw` on: up to three undressed pictures per adult NPC |
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |
-| `wcSelfies`, `wcSelfiesMinutes`, `wcSelfiesCount` | true, 8, 8 | Selfies: on, at most one every so many minutes, kept per NPC |
+| `wcSelfies`, `wcSelfiesMinutes`, `wcSelfiesCount`, `wcSelfiesPerSession` | true, 5, 24, 8 | Selfies: on, minutes between sessions, kept per NPC, selfies per session |
+| `wcSelfieIdleSeconds`, `wcSelfieSubjectDays`, `wcSelfieRoam` | 20, 7, 1500 | Seconds free before a session, game days before the same subject again (0 any time), how far they walk |
+| `wcSelfieTrophies`, `wcSelfieSky`, `wcSelfieWithPlayer`, `wcSelfieFriends`, `wcSelfieCommon` | true | Subjects: trophies, the sky, fan selfies with you, followers and friends, common things as a last resort |
+| `wcNoSignal` | true | Selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel |
+| `wcPostPicsMin`, `wcPostPicsMax` | 1, 3 | An NPC's own photos in one World post: at least, at most (memes stay one) |
 | `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | EnaPoser's selfie poses (else the snapped pose), the free hand's gesture, a face |
 | `wcNsfwSelfies` | true | With `wcNsfw` on: some selfies with a piece of clothing off (adults, out of your sight) |
 | `wcSlate`, `wcSlateSound`, `wcSlateRange`, `wcSlatePoses` | true, true, 2000, false | The resonance slate while NPCs write and read: on, typing sounds, how far from you, EnaPoser's phone poses instead of the reading pose |
 | `wcDevicePhone` | false | With EnaPoser: its smartphone is the device instead of the Dwemer slate (its phone poses for writing and reading, its phone kept in selfies) |
+| `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
 | `wcPhotoMode` | true | Photo Mode's newest photo goes to World chat's picture slot when it closes |
 
 The chat, recent events, the NPCs you have met and who has died are kept in your save (SKSE co-save).

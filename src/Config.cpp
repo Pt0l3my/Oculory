@@ -64,8 +64,20 @@ namespace
             { "wcNsfwPictures", true },       // with NSFW on: some of the NPCs' pictures with clothes off (adults only)
             { "wcEyesPoses", true },          // with EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture
             { "wcSelfies", true },            // NPCs near you take selfies
-            { "wcSelfiesMinutes", 8 },        // at most one selfie every this many minutes
-            { "wcSelfiesCount", 8 },          // selfies kept per NPC (the oldest go)
+            { "wcSelfiesMinutes", 5 },        // real minutes between two selfie sessions (1.15.0: sessions; was 8 for one selfie)
+            { "wcSelfiesCount", 24 },         // selfies kept per NPC (the oldest go; 1.15.0: 24, a session takes 8)
+            { "wcSelfiesPerSession", 8 },     // selfies in one session (1.15.0)
+            { "wcSelfieIdleSeconds", 20 },    // seconds an NPC must have been idle (and a follower's player still) before a session
+            { "wcSelfieSubjectDays", 7 },     // game days before an NPC takes a selfie with the same subject again
+            { "wcSelfieRoam", 1500 },         // how far (game units) they walk from where the session began
+            { "wcSelfieTrophies", true },     // selfies with notable foes just slain (a dragon, a boss), once the fight is over
+            { "wcSelfieSky", true },          // selfies under the aurora, at sunrise and sunset, under the moons
+            { "wcSelfieWithPlayer", true },   // fan selfies with the player (followers, or with a bright flare), third person only
+            { "wcSelfieFriends", true },      // selfies with followers and friends near
+            { "wcSelfieCommon", true },       // common things (a forge, an alchemy lab) when nothing better is in reach
+            { "wcNoSignal", true },           // selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel
+            { "wcPostPicsMin", 1 },           // pictures of their own in one World post: at least
+            { "wcPostPicsMax", 3 },           // and at most (meme pictures stay one a post)
             { "wcSelfiePoses", true },        // with EnaPoser: its phone selfie poses; else the arm and hand are snapped
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or SNChatbox's own
@@ -75,6 +87,7 @@ namespace
             { "wcSlateRange", 2000 },         // how far from you (game units) NPCs take the slate out
             { "wcSlatePoses", false },        // with EnaPoser: its phone poses for writing instead of the book-reading pose
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
+            { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
             { "wcPhotoMode", true },          // Photo Mode's photos go to World chat's picture slot when it closes
             { "wcWow", true },
             { "wcBrainrot", false },

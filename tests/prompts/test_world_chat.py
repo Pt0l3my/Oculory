@@ -364,6 +364,29 @@ check_d("describe selfie, phone", dict(SCTX, device="phone"), want=["their reson
 check_d("describe selfie nsfw undressed", dict(SCTX, nsfw=True, undressed="cuirass and boots"),
         want=["They had their cuirass and boots off for it.", "say plainly what they are wearing or showing, nudity included"],
         absent=["neutral words without detail"])
+# 1.15.0: what a selfie is of
+check_d("describe selfie with a subject", dict(SCTX, subject="with the Gildergreen behind them", subject_kind="landmark"),
+        want=["They took it with the Gildergreen behind them: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.",
+              "what is behind them (by the name given above, if one is)"], absent=["{{"])
+check_d("describe selfie, no subject", SCTX, absent=["They took it"])
 TPL_D = TPL_D_SAVE
+
+# 1.15.0: a selfie session's post (several pictures in one post)
+SHOTS = [{"id": "shot1", "file": "selfie_lydia_1.jpg", "description": "Lydia grinning in front of the Gildergreen"},
+         {"id": "shot2", "file": "selfie_lydia_2.jpg", "description": "Lydia kneeling beside a slain frost troll"},
+         {"id": "shot3", "file": "selfie_lydia_3.jpg", "description": "Lydia under the aurora"}]
+check("selfies turn", ctx(trigger={"kind": "selfies", "text": "", "to": "Lydia", "ad": {"who": "Lydia", "pictures": SHOTS, "min": 1, "max": 3, "taken_in": ""}}),
+      want=["Lydia just took 3 selfies on their resonator, and shares some in World as people post a photo dump. What each shows:\n- [pic:shot1] Lydia grinning in front of the Gildergreen\n- [pic:shot2] Lydia kneeling beside a slain frost troll\n- [pic:shot3] Lydia under the aurora\n",
+            "Write exactly one message, as\n[Chat] Lydia: [pic:<ids>|<caption>] <a few words in their own voice beside the pictures>\n<ids> are 1 to 3 of the ids above, comma-separated",
+            "Nobody else writes.", "Write Lydia's one message now. This replaces the output format above: one line only."],
+      absent=["Write the next messages now.", "where the resonance does not reach", "This time the messages come from"])
+check("selfies turn, one each, from the Soul Cairn", ctx(trigger={"kind": "selfies", "text": "", "to": "Serana", "ad": {"who": "Serana", "pictures": SHOTS[:1], "min": 1, "max": 1, "taken_in": "Soul Cairn"}}),
+      want=["Serana just took 1 selfie on their resonator in Soul Cairn, where the resonance does not reach, and posts them now that they are back in Tamriel", "<ids> are 1 of the ids above"],
+      absent=["1 selfies", "1 to 1"])
+PICS = [{"who": "Lydia", "follower": True, "items": [{"id": "selfie1", "description": "a selfie"}, {"id": "selfie2", "description": "another"}]}]
+check("several own pictures in a post", ctx(pictures=PICS, pics_min=1, pics_max=3),
+      want=["at most one post with pictures this turn", "Their own photos (eye pictures and selfies) may go several in one post, as a photo dump: [pic:selfie1,selfie2|caption], 1 to 3 of them that go together; a meme picture always goes alone."])
+check("one picture a post", ctx(pictures=PICS, pics_min=1, pics_max=1), absent=["photo dump"])
+check("exactly two a post", ctx(pictures=PICS, pics_min=2, pics_max=2), want=["[pic:selfie1,selfie2|caption], 2 of them that go together"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

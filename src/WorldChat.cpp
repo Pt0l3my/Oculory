@@ -379,6 +379,7 @@ namespace
         std::string pic;      // a meme picture posted with the message (its file under the page's pictures/)
         std::string cap;      // the picture's caption, in meme letters on it ("" none); the text goes beside it (since
                               // 1.12.0: before, the text was the caption, or kNoCaption for none)
+        std::vector<std::string> more;   // more of the writer's own pictures in the same post, after pic (1.15.0)
         // Reactions (World posts only): the post's number, whom a deed's news is about (reactions credit them, not
         // the Network), likes and dislikes with who gave them, and the boosts (by kind, Flare::BoostCount of them).
         std::uint32_t id = 0;
@@ -448,7 +449,12 @@ namespace
         const auto context = CommentContext(a_line);
         if (a_line.pic.empty()) return context + a_line.text;
         const auto what = PictureText(a_line.pic);
-        std::string out = context + "[picture: " + (what.empty() ? std::string("a picture") : what);
+        std::string out = context + (a_line.more.empty() ? "[picture: " : "[" + std::to_string(a_line.more.size() + 1) + " pictures: 1) ") +
+                          (what.empty() ? std::string("a picture") : what);
+        for (std::size_t i = 0; i < a_line.more.size(); ++i) {
+            const auto next = PictureText(a_line.more[i]);
+            out += "; " + std::to_string(i + 2) + ") " + (next.empty() ? std::string("a picture") : next);
+        }
         if (!a_line.cap.empty()) out += ", captioned \"" + a_line.cap + "\"";
         out += "]";
         if (!a_line.text.empty() && a_line.text != kNoCaption) out += " " + a_line.text;
@@ -585,6 +591,18 @@ namespace
     Clock::time_point g_nextAmbient{};
     Clock::time_point g_lastEventTurn{};
     Clock::time_point g_lastFollowers{};
+    std::mutex g_wantedLock;                  // g_wanted (the menu reads it)
+    std::unordered_set<std::string> g_wanted;  // who of the channel may have pictures taken, as of the last refresh
+    // Selfie sessions' posts waiting for their turn (1.15.0): who, their new selfies (file, description), where they
+    // were taken if the resonance did not reach there. g_lock.
+    struct SelfieQueued
+    {
+        std::string who;
+        std::vector<std::pair<std::string, std::string>> pictures;
+        std::string takenIn;
+        Clock::time_point at;
+    };
+    std::deque<SelfieQueued> g_selfiePosts;
 
     // Lines waiting to be posted. Each turn's lines come at random intervals that add up to the time until the next
     // turn of their kind: an idle turn's ("initial", new topics) over the conversation timer, and they hold nothing up;
@@ -1051,10 +1069,23 @@ namespace
             if (text.size() > 200) text = text.substr(0, 200) + "...";
             re = "|re=" + std::to_string(a_line.re) + "|rew=" + EncTarget(a_line.reWho) + "|ret=" + EncTarget(text) + "|rep=" + a_line.rePic;
         }
+        // More pictures in the post (1.15.0): "|more=" their files (a-z, 0-9, '_' and '.': no ',' in them), "|mpd=" what
+        // each shows, split by U+001E.
+        std::string more;
+        if (!a_line.more.empty()) {
+            std::string files, descs;
+            for (std::size_t i = 0; i < a_line.more.size(); ++i) {
+                auto d = PictureText(a_line.more[i]);
+                if (d.size() > 300) d = d.substr(0, 300) + "...";
+                files += (i ? "," : "") + a_line.more[i];
+                descs += (i ? "\x1E" : "") + d;
+            }
+            more = "|more=" + files + "|mpd=" + EncTarget(descs);
+        }
         return (a_line.type.empty() ? std::string("chat") : a_line.type) +
                (a_line.player ? ":you" : a_line.group == "divine" ? ":divine" : a_line.group == "ad" ? ":ad" : "") +
                (a_line.id ? "|id=" + std::to_string(a_line.id) : std::string{}) +
-               (a_line.pic.empty() ? std::string{} : "|pic=" + a_line.pic + "|cap=" + EncTarget(a_line.cap) + "|pd=" + EncTarget(desc)) + re;   // "|cap=" even when empty
+               (a_line.pic.empty() ? std::string{} : "|pic=" + a_line.pic + "|cap=" + EncTarget(a_line.cap) + "|pd=" + EncTarget(desc)) + more + re;   // "|cap=" even when empty
     }
 
     // The page's target for a whisper: "to" (yours), "from" (to you), or "npc:<name>" for one NPC whispering to
@@ -1083,6 +1114,7 @@ namespace
         a_line.rePic = target->pic;
         if (!target->pic.empty()) {
             a_line.reText = PictureText(target->pic);
+            if (!target->more.empty()) a_line.reText += " (and " + std::to_string(target->more.size()) + " more picture" + (target->more.size() > 1 ? "s" : "") + ")";
             if (!target->cap.empty()) a_line.reText += (a_line.reText.empty() ? "" : ", ") + std::string("captioned \"") + target->cap + "\"";
         } else {
             a_line.reText = target->text;
@@ -2244,49 +2276,115 @@ namespace
         std::erase_if(a_lines, [](const Line& l) { return l.text.empty() && l.pic.empty(); });
     }
 
-    // "[pic:id|caption] words" in a message: the writer's own picture of that id becomes the line's picture (one a turn,
-    // and not one its writer posted in the last 40 lines), the caption after "|" goes on it in meme letters and the rest
-    // of the message beside it; an unknown id is taken out, and a message left empty dropped. g_lock held.
-    void ResolvePictures(std::vector<Line>& a_lines, const std::deque<Line>& a_log)
+    // "[pic:id|caption] words" in a message: the writer's own picture of that id becomes the line's picture (one post with
+    // pictures a turn, and none its writer posted in the last 40 lines), the caption after "|" goes on it in meme letters
+    // and the rest of the message beside it; an unknown id is taken out, and a message left empty dropped. Since 1.15.0
+    // a post may carry several of the writer's own pictures (eye pictures and selfies; "[pic:selfie1,selfie3]", or one
+    // tag after another): wcPostPicsMin to wcPostPicsMax of them, padded with their newest or trimmed. A meme stays one
+    // picture. a_offer: a selfies turn's own list ({who, pictures: [{id, file}]}), whose ids are looked up first and which
+    // pads the post. g_lock held.
+    void ResolvePictures(std::vector<Line>& a_lines, const std::deque<Line>& a_log, const json& a_offer = json::object())
     {
         bool posted = false;
+        const int maxPics = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, 6);
+        const int minPics = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, maxPics);
+        const auto offerWho = Util::Lower(Util::JStr(a_offer, "who"));
+        std::set<std::string> recent;   // pictures posted in the last 40 lines
+        for (std::size_t i = a_log.size() > 40 ? a_log.size() - 40 : 0; i < a_log.size(); ++i) {
+            if (!a_log[i].pic.empty()) recent.insert(a_log[i].pic);
+            for (const auto& m : a_log[i].more) recent.insert(m);
+        }
+        // Their own pictures (several may go in one post): eye pictures, selfies, and a selfies turn's "shotN".
+        const auto own = [](const std::string& a_id) { return a_id.starts_with("eye") || a_id.starts_with("selfie") || a_id.starts_with("shot"); };
         for (auto& l : a_lines) {
             for (auto at = Util::Lower(l.text).find("[picture:"); at != std::string::npos; at = Util::Lower(l.text).find("[picture:")) {
                 const auto end = l.text.find(']', at);   // the history's way of showing one, copied: not a picture
                 l.text = Util::Trim(l.text.substr(0, at) + (end == std::string::npos ? std::string{} : l.text.substr(end + 1)));
             }
-            const auto low = Util::Lower(l.text);
-            const auto at = low.find("[pic:");
-            const auto end = at == std::string::npos ? std::string::npos : low.find(']', at);
-            if (end == std::string::npos) continue;
-            auto inside = Util::Trim(l.text.substr(at + 5, end - at - 5));
+            for (auto at = Util::Lower(l.text).find("pictures: 1)"); at != std::string::npos; at = std::string::npos) {   // "[3 pictures: 1) ...]"
+                const auto open = l.text.rfind('[', at), end = l.text.find(']', at);
+                if (open != std::string::npos && end != std::string::npos) l.text = Util::Trim(l.text.substr(0, open) + l.text.substr(end + 1));
+            }
+            std::vector<std::string> ids;
             std::string caption;
-            if (const auto bar = inside.find('|'); bar != std::string::npos) {
-                caption = Util::Trim(inside.substr(bar + 1));
-                if (caption.size() >= 2 && (caption.front() == '"' || caption.front() == '\'') && caption.back() == caption.front())
-                    caption = Util::Trim(caption.substr(1, caption.size() - 2));
-                inside = Util::Trim(inside.substr(0, bar));
+            for (auto at = Util::Lower(l.text).find("[pic:"); at != std::string::npos; at = Util::Lower(l.text).find("[pic:")) {
+                const auto end = l.text.find(']', at);
+                if (end == std::string::npos) break;
+                auto inside = Util::Trim(l.text.substr(at + 5, end - at - 5));
+                if (const auto bar = inside.find('|'); bar != std::string::npos) {
+                    if (caption.empty()) {
+                        caption = Util::Trim(inside.substr(bar + 1));
+                        if (caption.size() >= 2 && (caption.front() == '"' || caption.front() == '\'') && caption.back() == caption.front())
+                            caption = Util::Trim(caption.substr(1, caption.size() - 2));
+                    }
+                    inside = Util::Trim(inside.substr(0, bar));
+                }
+                for (auto& c : inside) {
+                    if (c == ';' || c == ' ') c = ',';
+                }
+                std::size_t from = 0;
+                while (from <= inside.size()) {
+                    const auto comma = inside.find(',', from);
+                    const auto id = Util::Lower(Util::Trim(inside.substr(from, comma == std::string::npos ? std::string::npos : comma - from)));
+                    if (!id.empty()) ids.push_back(id);
+                    if (comma == std::string::npos) break;
+                    from = comma + 1;
+                }
+                l.text = Util::Trim(Util::Trim(l.text.substr(0, at)) + " " + Util::Trim(l.text.substr(end + 1)));
             }
-            const auto id = Util::Lower(inside);
-            auto words = Util::Trim(Util::Trim(l.text.substr(0, at)) + " " + Util::Trim(l.text.substr(end + 1)));
-            std::string file;
+            const bool offered = !offerWho.empty() && Util::Lower(l.who) == offerWho;
+            if (ids.empty() && !(offered && !posted)) continue;
+            const auto words = l.text;
+            // Their pictures by id: the turn's own list first (a selfies turn), then all of theirs.
+            std::vector<std::pair<std::string, std::string>> theirs;   // id, file, in the order to pad from
+            if (offered) {
+                for (const auto& p : a_offer.value("pictures", json::array())) theirs.emplace_back(Util::Lower(Util::JStr(p, "id")), Util::JStr(p, "file"));
+            }
+            if (Flag("wcPictures")) {
+                for (const auto& p : Pictures::Of(l.who)) theirs.emplace_back(p.id, p.file);
+            }
+            std::vector<std::pair<std::string, std::string>> chosen;
+            const auto taken = [&](const std::string& a_file) {
+                return recent.contains(a_file) || std::any_of(chosen.begin(), chosen.end(), [&](const auto& c) { return c.second == a_file; });
+            };
             if (!posted && Flag("wcPictures")) {
-                for (const auto& p : Pictures::Of(l.who)) {
-                    if (p.id == id) { file = p.file; break; }
+                for (const auto& id : ids) {
+                    for (const auto& [pid, file] : theirs) {
+                        if (pid == id && !file.empty() && !taken(file)) {
+                            chosen.emplace_back(pid, file);
+                            break;
+                        }
+                    }
                 }
-                for (std::size_t i = a_log.size() > 40 ? a_log.size() - 40 : 0; i < a_log.size() && !file.empty(); ++i) {
-                    if (a_log[i].pic == file) file.clear();
+                const bool isOwn = chosen.empty() ? offered : own(chosen.front().first);
+                if (!chosen.empty() && !isOwn) {
+                    chosen.resize(1);   // a meme: one picture
+                } else if (isOwn) {
+                    std::erase_if(chosen, [&](const auto& c) { return !own(c.first); });
+                    if (static_cast<int>(chosen.size()) > maxPics) chosen.resize(maxPics);
+                    // Too few: the turn's own list first, then their newest of the same kind (selfies with selfies).
+                    const bool eyes = !chosen.empty() && chosen.front().first.starts_with("eye");
+                    for (const auto& [pid, file] : theirs) {
+                        if (static_cast<int>(chosen.size()) >= minPics) break;
+                        if (file.empty() || taken(file)) continue;
+                        if (offered ? !pid.starts_with("shot") : !pid.starts_with(eyes ? "eye" : "selfie")) continue;
+                        chosen.emplace_back(pid, file);
+                    }
                 }
             }
-            if (!file.empty()) {
-                l.pic = file;
-                l.cap = caption;
-                posted = true;
-                logger::info("World chat: {} posts a picture ({}){}", l.who, id, words.empty() ? "" : " with words beside it");
-                l.text = words;
-            } else {
+            if (chosen.empty()) {
                 l.text = Util::Trim(words + (caption.empty() ? "" : " " + caption));   // no picture: its words stay
+                continue;
             }
+            l.pic = chosen.front().second;
+            l.more.clear();
+            for (std::size_t i = 1; i < chosen.size(); ++i) l.more.push_back(chosen[i].second);
+            l.cap = caption;
+            l.text = words;
+            posted = true;
+            logger::info("World chat: {} posts {} ({}){}", l.who, chosen.size() == 1 ? std::string("a picture") : std::to_string(chosen.size()) + " pictures",
+                [&] { std::string idsText; for (const auto& c : chosen) idsText += (idsText.empty() ? "" : ", ") + c.first; return idsText; }(),
+                words.empty() ? "" : " with words beside it");
         }
         std::erase_if(a_lines, [](const Line& l) { return l.text.empty() && l.pic.empty(); });
     }
@@ -2321,7 +2419,7 @@ namespace
 
     bool InitialKind(const std::string& a_kind)
     {
-        return a_kind == "ambient" || a_kind == "news" || a_kind == "divine" || a_kind == "ad" || a_kind == "npcwhisper" || a_kind == "asked";
+        return a_kind == "ambient" || a_kind == "news" || a_kind == "divine" || a_kind == "ad" || a_kind == "npcwhisper" || a_kind == "asked" || a_kind == "selfies";
     }
 
     // Caller holds g_lock.
@@ -2592,7 +2690,7 @@ namespace
                     auto pics = Pictures::Of(name);
                     if (pics.empty()) continue;
                     // Their meme pictures, shuffled, then up to three of the newest pictures of what they saw (1.13.0)
-                    // and two of their newest selfies (1.14.0).
+                    // and three of their newest selfies (1.14.0: two).
                     std::vector<Pictures::Pic> memes, eyes, selfies;
                     for (auto& p : pics) (p.id.starts_with("eye") ? eyes : p.id.starts_with("selfie") ? selfies : memes).push_back(std::move(p));
                     std::shuffle(memes.begin(), memes.end(), rng);
@@ -2600,11 +2698,13 @@ namespace
                     json items = json::array();
                     for (std::size_t i = 0; i < memes.size() && i < (follower ? 12u : 8u); ++i) items.push_back({ { "id", memes[i].id }, { "description", memes[i].description } });
                     for (std::size_t i = 0; i < eyes.size() && i < 3u; ++i) items.push_back({ { "id", eyes[i].id }, { "description", eyes[i].description } });
-                    for (std::size_t i = 0; i < selfies.size() && i < 2u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", selfies[i].description } });
+                    for (std::size_t i = 0; i < selfies.size() && i < 3u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", selfies[i].description } });
                     offer.push_back({ { "who", name }, { "items", items }, { "follower", follower } });
                 }
             }
             ctx["pictures"] = offer;
+            ctx["pics_max"] = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, 6);   // their own photos in one post (1.15.0)
+            ctx["pics_min"] = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, ctx["pics_max"].get<int>());
             // Flare: whose names burn in the hum this turn (writers, and the player), and who of them have the glyphs.
             json flare = json::array(), flared = json::array(), codes = json::array();
             if (Flag("wcFlare")) {
@@ -2692,7 +2792,7 @@ namespace
     std::vector<std::string> FocusNames(const json& a_ctx)
     {
         std::vector<std::string> out;
-        if (const auto k = a_ctx["trigger"].value("kind", std::string{}); k == "whisper" || k == "ad" || k == "divine") return { a_ctx["trigger"].value("to", std::string{}) };
+        if (const auto k = a_ctx["trigger"].value("kind", std::string{}); k == "whisper" || k == "ad" || k == "divine" || k == "selfies") return { a_ctx["trigger"].value("to", std::string{}) };
         if (a_ctx["trigger"].value("kind", std::string{}) == "npcwhisper") {   // the one who whispers, and the one whispered to if an NPC
             const json ad = a_ctx["trigger"].contains("ad") ? a_ctx["trigger"]["ad"] : json::object();
             std::vector<std::string> both{ Util::JStr(a_ctx["trigger"], "to") };
@@ -2891,11 +2991,11 @@ namespace
             const auto variantValue = Config::Get("wcVariant");   // another row instead of World chat's own
             auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
             if (variant.empty()) variant = kVariant;
-            const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine";
+            const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine", selfies = kind == "selfies";
             const json adInfo = ctx["trigger"].value("ad", json::object());
             const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && adInfo.value("between", false);
             const bool answer = between && adInfo.value("answer", false);   // answering a whisper someone was asked to send
-            const int maxLines = (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper) ? 1 : ctx.value("max_lines", 3);
+            const int maxLines = (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper || selfies) ? 1 : ctx.value("max_lines", 3);
             const auto to = ctx["trigger"].value("to", std::string{});
             const auto asked = ctx["trigger"].value("text", std::string{});
             std::vector<std::string> about;   // news: whom it is about (reactions to it credit them)
@@ -2918,7 +3018,7 @@ namespace
                 logger::debug("World chat: this turn's writers: {}", names);
             }
             const bool queued = PublicSendCustomPromptToLLM(kPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
-                [maxLines, kind, whisper, ad, news, divine, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds](const char* a_response, int a_success) {
+                [maxLines, kind, whisper, ad, news, divine, selfies, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds](const char* a_response, int a_success) {
                     try {   // SkyrimNet's thread: an exception here would end the game, and the turn would never finish
                     const std::string text = a_response ? a_response : "";
                     if (!a_success) {
@@ -2931,7 +3031,7 @@ namespace
                         Finish(true);
                         return;
                     }
-                    auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
+                    auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
                     for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
                         l.re = l.re >= 1 && l.re <= chatIds.size() ? chatIds[l.re - 1] : 0;
                     }
@@ -2987,8 +3087,15 @@ namespace
                         TrimMentions(lines, g_log, queued);
                         DropSpotlight(lines, kind);
                         PlaceEmojis(lines, g_log, queued);
-                        ResolvePictures(lines, g_log);
+                        ResolvePictures(lines, g_log, selfies ? json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } } : json::object());
                         StripFlareEmojis(lines);
+                    }
+                    if (selfies && std::none_of(lines.begin(), lines.end(), [](const Line& l) { return !l.pic.empty(); })) {
+                        // The pictures go out even when the words came without them (or not at all): the first ones as a post.
+                        std::vector<Line> one{ Line{ to, lines.empty() ? std::string{} : lines.front().text, false, "", "", lines.empty() ? std::string("chat") : lines.front().type } };
+                        std::scoped_lock lock(g_lock);
+                        ResolvePictures(one, g_log, json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } });
+                        if (!one.empty() && !one.front().pic.empty()) lines = std::move(one);
                     }
                     if (ad && repeats) NoteRowTrouble(false);
                     logger::info("World chat: {} turn answered, {} message(s){}", kind, lines.size(),
@@ -4752,9 +4859,12 @@ namespace
                 const auto key = Util::Lower(m.name);
                 if (m.group != "divine" && !g_dead.contains(key)) s_pictureWanted.insert(key);
             }
+            std::scoped_lock wanted(g_wantedLock);
+            g_wanted = s_pictureWanted;
         }
         if (On()) Pictures::Tick(s_pictureWanted);
         if (On()) Eyes::Tick(s_pictureWanted);
+        if (On()) Selfies::Tick(s_pictureWanted);
         PhotoMode::Tick();
         if (On() && g_worldReady.load()) {
             FlushKills();
@@ -4887,6 +4997,8 @@ namespace
                     g_lastEventTurn = now;
                 } else if (!g_askedAnswers.empty() && g_askedAnswers.front().at <= now) {
                     kind = "askedanswer";
+                } else if (!g_selfiePosts.empty() && g_selfiePosts.front().at <= now) {
+                    kind = "selfies";
                 } else if (g_followupAt && *g_followupAt <= now) {
                     kind = "followup";
                     g_followupAt.reset();
@@ -4932,6 +5044,25 @@ namespace
                 return;
             }
             StartTurn(kind, "", pick->value("god", std::string{}), *pick);
+            return;
+        }
+        if (kind == "selfies") {   // a selfie session's post: the writer picks some of their new selfies (1.15.0)
+            SelfieQueued q;
+            {
+                std::scoped_lock lock(g_lock);
+                if (g_selfiePosts.empty()) return;
+                q = std::move(g_selfiePosts.front());
+                g_selfiePosts.pop_front();
+            }
+            json pics = json::array();
+            for (const auto& [file, description] : q.pictures) {
+                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", description } });
+            }
+            if (pics.empty() || !Flag("wcPictures")) return;
+            const int most = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, std::min(6, static_cast<int>(pics.size())));
+            const int least = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, most);
+            logger::debug("World chat: {} picks {} to {} of their {} new selfie(s) for a post", q.who, least, most, pics.size());
+            StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn } });
             return;
         }
         if (kind == "askedanswer") {   // the one whispered at someone's asking answers
@@ -5215,6 +5346,20 @@ namespace WorldChat
     {
         std::scoped_lock lock(g_lock);
         return g_rowNote;
+    }
+
+    void SelfiePost(const std::string& a_who, const std::vector<std::pair<std::string, std::string>>& a_pictures, const std::string& a_takenIn)
+    {
+        if (a_who.empty() || a_pictures.empty()) return;
+        std::scoped_lock lock(g_lock);
+        while (g_selfiePosts.size() >= 6) g_selfiePosts.pop_front();
+        g_selfiePosts.push_back({ a_who, a_pictures, a_takenIn, Clock::now() + Seconds(Rand(5.0f, 25.0f)) });
+    }
+
+    std::unordered_set<std::string> Wanted()
+    {
+        std::scoped_lock lock(g_wantedLock);
+        return g_wanted;
     }
 
     json FlareStatus()
@@ -5518,6 +5663,7 @@ namespace WorldChat
                 if (!l.pic.empty()) {
                     e["pic"] = l.pic;
                     e["cap"] = l.cap;
+                    if (!l.more.empty()) e["more"] = l.more;
                 }
                 if (l.id) e["id"] = l.id;
                 if (!l.subjects.empty()) e["subjects"] = l.subjects;
@@ -5551,7 +5697,7 @@ namespace WorldChat
             }
             j = { { "own", own }, { "log", log }, { "events", events }, { "met", met }, { "dead", json(g_dead) }, { "whispers", whispers },
                 { "lastWhisperFrom", g_lastWhisperFrom }, { "questAds", questAds }, { "renown", Flare::Save() },
-                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId } };
+                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() } };
         }
         const auto text = Util::Dump(j);
         if (!a_intfc->OpenRecord(kRecord, kRecordVersion)) return;
@@ -5580,6 +5726,9 @@ namespace WorldChat
                         if (l.contains("cap")) line.cap = l.value("cap", std::string{});
                         else if (line.text != kNoCaption) line.cap = std::exchange(line.text, std::string{});
                         if (line.text == kNoCaption) line.text.clear();
+                        for (const auto& m : l.value("more", json::array())) {   // more pictures in the post (1.15.0)
+                            if (m.is_string() && !m.get<std::string>().empty()) line.more.push_back(m.get<std::string>());
+                        }
                     }
                     line.id = l.value("id", 0u);
                     for (const auto& s : l.value("subjects", json::array())) {
@@ -5652,6 +5801,7 @@ namespace WorldChat
                         g_own[Util::Lower(l.who)].push_back({ GameDay(), l.type.empty() ? std::string("chat") : l.type, std::move(text) });
                     }
                 }
+                Selfies::Load(j.value("selfieSubjects", json::object()));   // what each NPC has had a selfie with (1.15.0)
                 Flare::Load(j.value("renown", json::object()));
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));
@@ -5669,6 +5819,7 @@ namespace WorldChat
 
     void OnRevert(SKSE::SerializationInterface*)
     {
+        Selfies::Revert();
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

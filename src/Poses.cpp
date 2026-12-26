@@ -385,6 +385,7 @@ namespace Poses
         case Use::Selfie: want = { "Ena_ObjPose_58", "Ena_ObjPose_59", "Ena_ObjPose_94" }; break;
         case Use::Photo: want = { "Ena_ObjPose_61", "Ena_ObjPose_62" }; break;
         case Use::Typing: want = { "Ena_ObjPose_65", "Ena_ObjPose_98" }; break;
+        case Use::Kneel: want = { "Ena_ObjPose_60" }; break;
         }
         std::scoped_lock lock(g_mx);
         LoadEna();
@@ -431,6 +432,29 @@ namespace Poses
     void HideProps(RE::Actor* a_actor, bool a_hide)
     {
         for (auto* p : Props(a_actor)) p->SetAppCulled(a_hide);
+    }
+
+    // EnaPoser's smartphone has a see-through screen: its camera overlay's middle is cut out by its alpha, and the black
+    // panel behind it ("Picture") has its material alpha at 0. With the smartphone as everyone's device (1.15.0), that
+    // panel is made opaque on the phone an NPC holds, so the screen shows black behind the camera overlay. The material
+    // may be shared by every copy of that phone mesh while it is loaded; EnaPoser's files are not touched.
+    int SolidScreens(RE::Actor* a_actor)
+    {
+        int done = 0;
+        for (auto* p : Props(a_actor)) {
+            RE::BSVisit::TraverseScenegraphGeometries(p, [&](RE::BSGeometry* a_geom) {
+                if (!a_geom || Util::Lower(a_geom->name.c_str()) != "picture") return RE::BSVisit::BSVisitControl::kContinue;
+                if (auto* prop = a_geom->lightingShaderProp_cast(); prop && prop->material) {
+                    auto* mat = static_cast<RE::BSLightingShaderMaterialBase*>(prop->material);
+                    if (mat->materialAlpha < 0.99f) {
+                        mat->materialAlpha = 1.0f;
+                        ++done;
+                    }
+                }
+                return RE::BSVisit::BSVisitControl::kContinue;
+            });
+        }
+        return done;
     }
 
     // Game thread, once per drawn frame of a selfie: the arm reaching for the lens, the other hand's gesture.

@@ -46,6 +46,7 @@ namespace
         bool sent = false;
         bool external = false;   // held for a picture's pose (Eyes.cpp): it keeps the pose and ends it
         bool phone = false;      // EnaPoser's smartphone kept instead of the slate (wcDevicePhone)
+        bool solid = false;      // its see-through screen made opaque (wcPhoneScreen, 1.15.0), or given up on
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
         RE::BSSoundHandle sound;
         Clock::time_point soundAt{};   // the next try at the typing sound
@@ -263,7 +264,7 @@ namespace
         if (std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.key == a_plan.key; })) return;
         if (const auto it = g_lastUse.find(a_plan.key); it != g_lastUse.end() && Clock::now() - it->second < 60s) return;
         auto* actor = FindNear(a_plan.key);
-        if (!FreeNpc(actor, static_cast<float>(Num("wcSlateRange", 2000, 300, 6000))) || Eyes::Busy(actor)) return;
+        if (!FreeNpc(actor, static_cast<float>(Num("wcSlateRange", 2000, 300, 6000))) || Eyes::Busy(actor) || Selfies::Has(actor)) return;
         User u;
         u.fid = actor->GetFormID();
         u.key = a_plan.key;
@@ -392,7 +393,8 @@ namespace Slate
                 continue;
             }
             if (u.phone) {
-                // EnaPoser's smartphone is the device: nothing to put in place
+                // EnaPoser's smartphone is the device: nothing to put in place, its screen made opaque once it is there
+                if (!u.solid) u.solid = !Flag("wcPhoneScreen", true) || Poses::SolidScreens(actor) > 0 || now - u.started > 4s;
             } else if (!u.slate) {
                 Attach(u, actor);
             } else {

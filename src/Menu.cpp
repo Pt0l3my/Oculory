@@ -169,6 +169,160 @@ namespace
         TreePop();
     }
 
+    // Each NPC's selfies and eye pictures (1.15.0): pick someone, see them with what they are of, delete any.
+    void SelfieChecker()
+    {
+        static std::string who;
+        static int show = 0;   // 0 selfies, 1 eye pictures, 2 both
+        const auto all = Eyes::List();
+        if (all.empty()) {
+            TextDisabled("No selfies or eye pictures yet.");
+            return;
+        }
+        if (!TreeNode("Selfies and eye pictures of each NPC###wcSelfieChecker")) return;
+        std::size_t selfies = 0, eyes = 0;
+        for (const auto& [name, list] : all) {
+            for (const auto& e : list) (e.selfie ? selfies : eyes) += 1;
+        }
+        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/Magelight/SNChatbox/pictures (under MO2: overwrite).", selfies, eyes, all.size());
+        const auto* chosen = &all.front();
+        for (const auto& row : all) {
+            if (row.first == who) chosen = &row;
+        }
+        who = chosen->first;
+        const auto label = [](const std::pair<std::string, std::vector<Eyes::Entry>>& a_row) {
+            std::size_t s = 0, e = 0;
+            for (const auto& x : a_row.second) (x.selfie ? s : e) += 1;
+            return a_row.first + " (" + std::to_string(s) + " selfie" + (s == 1 ? "" : "s") + ", " + std::to_string(e) + " eye)";
+        };
+        SetNextItemWidth(300.0f);
+        if (BeginCombo("Whose###wcSelfieWho", label(*chosen).c_str())) {
+            for (const auto& row : all) {
+                if (Selectable((label(row) + "###wcSelfieWho_" + row.first).c_str(), &row == chosen)) {
+                    who = row.first;
+                    chosen = &row;
+                }
+            }
+            EndCombo();
+        }
+        SameLine();
+        RadioButton("Selfies###wcSelfieShow0", &show, 0);
+        SameLine();
+        RadioButton("Eye pictures###wcSelfieShow1", &show, 1);
+        SameLine();
+        RadioButton("Both###wcSelfieShow2", &show, 2);
+        static std::string viewFile, viewText;
+        bool openView = false;
+        const float size = 224.0f, avail = GetContentRegionAvail().x;
+        const int perRow = std::max(1, static_cast<int>(avail / (size + 12.0f)));
+        std::string removeFile;
+        int col = 0, shown = 0;
+        for (const auto& e : chosen->second) {
+            if ((show == 0 && !e.selfie) || (show == 1 && e.selfie)) continue;
+            ++shown;
+            PushID(e.file.c_str());
+            if (col > 0) SameLine();
+            BeginGroup();
+            const auto path = Pictures::PathOf(e.file);
+            const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { size, size * (e.selfie ? 1.25f : 0.5625f) });
+            const ImVec2 box(size, size * (e.selfie ? 1.25f : 0.5625f));
+            if (tex) Image(tex, box);
+            else Button(path.empty() ? "missing" : "no preview", box);
+            const auto text = (e.subject.empty() ? std::string{} : "Of: " + e.subject + "\n") + (e.place.empty() ? std::string{} : "At: " + e.place + "\n") +
+                              "Day " + std::to_string(e.day) + (e.nsfw ? " (NSFW: posted only while NSFW is on)" : "") + "\n\n" + e.description;
+            if (tex && IsItemClicked()) {
+                viewFile = e.file;
+                viewText = text;
+                openView = true;
+            }
+            if (IsItemHovered()) SetTooltip("%s\n\n%s (click for full size)", text.c_str(), e.file.c_str());
+            if (SmallButton("Delete")) removeFile = e.file;
+            SameLine();
+            TextDisabled("%s%s", e.id.c_str(), e.subject.empty() ? "" : (": " + (e.subject.size() > 26 ? e.subject.substr(0, 26) + "..." : e.subject)).c_str());
+            EndGroup();
+            PopID();
+            if (++col >= perRow) col = 0;
+        }
+        if (!shown) TextDisabled("None of that kind.");
+        if (!removeFile.empty()) {
+            SKSEMenuFramework::DisposeTexture(Pictures::PathOf(removeFile));
+            if (removeFile == viewFile) viewFile.clear();
+            Eyes::Remove(who, removeFile);
+        }
+        if (openView) OpenPopup("Selfie###wcSelfieView");
+        bool viewing = true;
+        if (BeginPopupModal("Selfie###wcSelfieView", &viewing, ImGuiWindowFlags_AlwaysAutoResize)) {
+            const float side = std::min(720.0f, std::max(256.0f, GetMainViewport()->Size.y * 0.75f));
+            const auto path = viewFile.empty() ? std::string{} : Pictures::PathOf(viewFile);
+            const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { side, side });
+            if (tex) {
+                Image(tex, ImVec2(side, side));
+                if (IsItemClicked()) CloseCurrentPopup();
+            } else {
+                TextDisabled("The picture is gone from the folder.");
+            }
+            PushTextWrapPos(side);
+            TextDisabled("%s", viewText.c_str());
+            PopTextWrapPos();
+            if (Button("Close###wcSelfieViewClose")) CloseCurrentPopup();
+            EndPopup();
+        }
+        TreePop();
+    }
+
+    // What NPCs could take a selfie with around you, and who has had what lately (1.15.0).
+    std::mutex g_aroundMx;
+    std::vector<Selfies::Found> g_around;
+    std::string g_aroundNote, g_takeNote;
+    void SelfieTools()
+    {
+        if (Button("Take a selfie session now###wcSelfieNow")) {
+            Util::RunOnGameThread([]() {
+                const auto note = Selfies::TakeNow(WorldChat::Wanted());
+                std::scoped_lock lock(g_aroundMx);
+                g_takeNote = note;
+            });
+        }
+        Tip("The nearest free NPC of the channel (standing, idle) starts a session now, without the wait.");
+        SameLine();
+        if (Button("What is around me?###wcSelfieAround")) {
+            Util::RunOnGameThread([]() {
+                auto found = Selfies::Around(nullptr, WorldChat::Wanted());
+                std::scoped_lock lock(g_aroundMx);
+                g_around = std::move(found);
+                g_aroundNote = g_around.empty() ? "Nothing to take a selfie with around you." : std::to_string(g_around.size()) + " subject(s) around you:";
+            });
+        }
+        Tip("Lists what an NPC near you could take a selfie with here, best first (a realm, a place, the sky and moments are where you "
+            "are; the rest with how far it is). Dimmed: had lately by the nearest NPC.");
+        SameLine();
+        if (Button("Forget who had what###wcSelfieForget")) Selfies::ForgetMemory();
+        Tip("Every NPC may take a selfie with anything again (the subjects each has had are kept in your save).");
+        TextDisabled("Sessions: %s", Selfies::Status().c_str());
+        {
+            std::scoped_lock lock(g_aroundMx);
+            if (!g_takeNote.empty()) TextDisabled("%s", g_takeNote.c_str());
+            if (!g_aroundNote.empty()) {
+                TextDisabled("%s", g_aroundNote.c_str());
+                for (const auto& f : g_around) {
+                    const auto line = std::format("  {} ({}, {}){}", f.name, f.kind, f.score, f.meters > 0.0f ? std::format(", {:.0f} m", f.meters) : std::string{});
+                    if (f.fresh) Text("%s", line.c_str());
+                    else TextDisabled("%s", line.c_str());
+                }
+            }
+        }
+        if (TreeNode("Who has had what###wcSelfieMemory")) {
+            const auto memory = Selfies::Memory();
+            if (memory.empty()) TextDisabled("Nobody has taken a selfie with anything yet (in this save).");
+            for (const auto& [npc, list] : memory) {
+                std::string text;
+                for (const auto& [name, days] : list) text += (text.empty() ? "" : ", ") + name + std::format(" ({:.0f} d ago)", std::max(0.0, days));
+                TextWrapped("%s: %s", npc.c_str(), text.c_str());
+            }
+            TreePop();
+        }
+    }
+
     // The player's flare and badges, the ladder of tiers and who burns brightest in the hum.
     void FlarePanel()
     {
@@ -717,16 +871,42 @@ namespace
 
         SeparatorText("Selfies");
         Toggle(v, "wcSelfies", "NPCs take selfies",
-            "Now and then a free NPC of the channel near you (standing, idle) takes a selfie: they strike a pose, a face goes on, "
-            "they look into the lens, and the camera is put at the lens (at the slate they hold up, or at arm's length in front of "
-            "their face) for a few frames. Kept per NPC and posted in World like their other pictures. Needs the vision row.");
+            "NPCs of the channel near you take selfies in sessions: when one has had some time to themselves (idle, not walking, "
+            "talking or fighting), they take a few selfies in a row, each with something worth it around them (a landmark, a "
+            "realm, a slain dragon, a famous place, someone they know, the aurora...), walking there between them. Interrupted, "
+            "the session pauses and they take the rest when they are free again with something new around them. When it ends, "
+            "they post the best of them in World. Needs the vision row.");
         BeginDisabled(!v.value("wcSelfies", true));
-        Slider(v, "wcSelfiesMinutes", "At most one every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two selfies (while you roam).");
-        Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 40.0f, "%.0f", true, "Each NPC's newest selfies; the oldest go as new ones come.");
+        Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 12.0f, "%.0f", true, "How many selfies one session takes.");
+        Slider(v, "wcSelfiesMinutes", "Between sessions", 1.0f, 60.0f, "%.0f min", true,
+            "Real minutes from the end of one session to the start of the next (a paused session resumes without waiting, and a "
+            "follower may start one at once after a notable kill).");
+        Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
+            "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
+            "a session starts or resumes; for a follower, you must have stood still that long too.");
+        Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies; the oldest go as new ones come.");
+        Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
+            "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
+            "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
+        Slider(v, "wcSelfieRoam", "They walk up to", 300.0f, 4000.0f, "%.0f units", true,
+            "How far from where the session began an NPC walks to stand by a subject (about 70 units to 1 m).");
+        Toggle(v, "wcSelfieTrophies", "Trophy selfies",
+            "Once a fight is over, with a notable foe just slain: a dragon (kneeling beside it, with EnaPoser), a dragon priest, a "
+            "giant, a dungeon's boss or a named enemy.");
+        Toggle(v, "wcSelfieSky", "The sky", "Outdoors: under the aurora, at sunrise and sunset, under the moons; their back to it, the lens lower.");
+        Toggle(v, "wcSelfieWithPlayer", "Fan selfies with you",
+            "Followers, and others once your flare is bright enough, walk up beside you for a selfie (third person only: in first "
+            "person your body is not drawn).");
+        Toggle(v, "wcSelfieFriends", "With followers and friends", "Side by side with a follower or someone of the channel standing near.");
+        Toggle(v, "wcSelfieCommon", "Common things as a last resort",
+            "A forge, an anvil, an alchemy lab and the like, only when nothing better is in reach (they never start a session).");
+        Toggle(v, "wcNoSignal", "No signal in Oblivion and Sovngarde",
+            "Selfies taken in the Soul Cairn, Apocrypha or Sovngarde, where the resonance does not reach, are posted when you are "
+            "back in Tamriel, marked where they were taken.");
         BeginDisabled(!Poses::EnaPoser());
         Toggle(v, "wcSelfiePoses", "EnaPoser's selfie poses",
-            "With EnaPoser installed: one of its phone selfie poses, its phone swapped for the resonance slate. Off, or without "
-            "EnaPoser, the arm is snapped toward the lens for the frames drawn.");
+            "With EnaPoser installed: one of its phone selfie poses, its phone swapped for the resonance slate (or kept, with its "
+            "smartphone as the device). Off, or without EnaPoser, the arm is snapped toward the lens for the frames drawn.");
         EndDisabled();
         Toggle(v, "wcSelfieGestures", "Hand gestures",
             "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
@@ -746,7 +926,14 @@ namespace
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();
         TextDisabled("%zu kept", Eyes::Count(true));
+        SelfieTools();
         EndDisabled();
+        Slider(v, "wcPostPicsMin", "Pictures per post: at least", 1.0f, 6.0f, "%.0f", true,
+            "When an NPC posts photos of their own (selfies, eye pictures), at least this many go in one post (padded with their "
+            "newest). Meme pictures always go one a post.");
+        Slider(v, "wcPostPicsMax", "Pictures per post: at most", 1.0f, 6.0f, "%.0f", true,
+            "And at most this many: after a selfie session the NPC picks the best of them for one post.");
+        SelfieChecker();
 
         SeparatorText("Resonance slate");
         Toggle(v, "wcSlate", "NPCs hold the slate while they write and read",
@@ -760,6 +947,12 @@ namespace
         Toggle(v, "wcDevicePhone", "Use EnaPoser's smartphone instead of the slate",
             "With EnaPoser installed: its smartphone is the device everyone uses. NPCs write and read in its phone poses, and "
             "its selfie and photo poses keep their phone. Off: the Dwemer resonance slate, in place of the book or the phone.");
+        BeginDisabled(!v.value("wcDevicePhone", false));
+        Toggle(v, "wcPhoneScreen", "Solid phone screen",
+            "EnaPoser's smartphone has a see-through screen behind its camera overlay (you see the hand behind it). On, the panel "
+            "behind it is made black on the phones NPCs hold (in memory only; EnaPoser's files are not touched, and while loaded it "
+            "may apply to every copy of that phone, yours included).");
+        EndDisabled();
         BeginDisabled(v.value("wcDevicePhone", false));
         Toggle(v, "wcSlatePoses", "EnaPoser's phone poses for writing",
             "With EnaPoser installed: its standing phone poses instead of the book-reading pose (the phone swapped for the slate).");

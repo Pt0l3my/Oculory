@@ -235,6 +235,10 @@ namespace WorldChat
     void OnSave(SKSE::SerializationInterface* intfc);
     void OnLoad(SKSE::SerializationInterface* intfc);
     void OnRevert(SKSE::SerializationInterface* intfc);
+    // A selfie session's pictures (file, description) for a post by who (1.15.0); taken in a realm the resonance does not
+    // reach (held until then): its name. Any thread.
+    void SelfiePost(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& takenIn);
+    std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
 }
 
 namespace Pictures
@@ -338,6 +342,28 @@ namespace Eyes
     // NPCs near the player take pictures of what they see and selfies, kept per NPC for World chat (Eyes.cpp).
     void SetWorldReady(bool ready);
     void Tick(const std::unordered_set<std::string>& wanted);   // game thread
+    // A selfie of a session (Selfies.cpp): what it is of, as written into its description and post; someone in it with
+    // them (they look into the lens too); the lens lower for the sky; EnaPoser's kneeling pose beside a big trophy.
+    struct SelfieOrder
+    {
+        std::uint32_t session = 0;
+        std::string subjectKey, subjectName, subjectKind, phrase;
+        RE::FormID with = 0;
+        float tilt = 0.0f;
+        bool kneel = false;
+    };
+    bool CanShoot();                                            // game thread: no other picture on its way, no menu, the camera free
+    bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
+    void Interrupt(RE::Actor* actor, const char* why);          // game thread: a selfie being posed for is stopped
+    std::size_t Describing();                                   // descriptions not yet back
+    struct Entry
+    {
+        std::string id, file, description, place, subject;
+        int day = 0;
+        bool selfie = false, nsfw = false;
+    };
+    std::vector<std::pair<std::string, std::vector<Entry>>> List();   // every NPC's eye pictures and selfies, newest first
+    void Remove(const std::string& name, const std::string& file);
     std::vector<Pictures::Pic> Of(const std::string& name);     // newest first (ids eye1, eye2..., selfie1, selfie2...)
     std::string Describe(const std::string& file);              // an eye picture's or selfie's description, "" if not one
     std::size_t Count(bool selfies);
@@ -348,11 +374,42 @@ namespace Eyes
     RE::NiPoint3 Head(RE::Actor* actor);                        // the head bone's place (or about it)
 }
 
+namespace Selfies
+{
+    // Selfie sessions (Selfies.cpp, 1.15.0): who takes selfies and of what (subjects found around them), where they
+    // stand (they walk there), pauses and resumes, the subjects each NPC has had (saved with the game), and the post
+    // that shares a session's best. Game thread unless noted.
+    void SetWorldReady(bool ready);
+    void Tick(const std::unordered_set<std::string>& wanted);   // once a second
+    void Frame();                                               // every drawn frame (the camera's update)
+    void ShotDone(std::uint32_t session, bool ok, const std::string& why);   // Eyes: a shot is taken, or not
+    void Expect(std::uint32_t session);                         // any thread: a shot was drawn, its description will come
+    void Kept(std::uint32_t session, const std::string& file, const std::string& description, const std::string& subject);   // any thread: described ("" none)
+    bool Busy();                                                // a session is under way
+    bool Has(RE::Actor* actor);                                 // that NPC is in a session
+    void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
+    json Save();                                                // the subjects each NPC has had (the save)
+    void Load(const json& j);
+    void Revert();
+    struct Found
+    {
+        std::string key, name, kind;
+        int score = 0;
+        float meters = 0.0f;   // 0: where they are (a realm, a place, the sky, a moment)
+        bool fresh = true;     // not had lately
+    };
+    std::vector<Found> Around(RE::Actor* actor, const std::unordered_set<std::string>& wanted);   // nullptr: around the player
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, double>>>> Memory();    // npc -> subjects had, days ago
+    void ForgetMemory();
+    std::string Status();                                       // any thread
+    std::string TakeNow(const std::unordered_set<std::string>& wanted);   // the nearest free NPC of the channel starts a session
+}
+
 namespace Poses
 {
     // Faces (Poser Hotkeys face packs such as Nuance, else SNChatbox's own), EnaPoser's poses, a pose's props and the
     // snapped selfie pose (Poses.cpp). Game thread unless noted.
-    enum class Use { Selfie, Photo, Typing };
+    enum class Use { Selfie, Photo, Typing, Kneel };
     struct SnapPlan
     {
         RE::NiPoint3 lens;
@@ -370,6 +427,7 @@ namespace Poses
     std::vector<RE::NiAVObject*> Props(RE::Actor* actor);       // what the pose holds (under the AnimObject nodes)
     std::optional<RE::NiPoint3> PropCenter(RE::Actor* actor);
     void HideProps(RE::Actor* actor, bool hide);
+    int SolidScreens(RE::Actor* actor);                         // EnaPoser's phone screen opaque; how many panels changed
     void ApplySnap(RE::Actor* actor, const SnapPlan& plan);     // a drawn frame of a snapped selfie
 }
 

@@ -63,6 +63,7 @@ namespace
             WorldChat::SetWorldReady(false);
             Pictures::SetWorldReady(false);
             Eyes::SetWorldReady(false);
+            Selfies::SetWorldReady(false);
             Slate::SetWorldReady(false);
             Chat::Clear();
             break;
@@ -74,6 +75,7 @@ namespace
             WorldChat::SetWorldReady(true);
             Pictures::SetWorldReady(true);
             Eyes::SetWorldReady(true);
+            Selfies::SetWorldReady(true);
             Slate::SetWorldReady(true);
             SkyNet::Prefill();
             break;
@@ -226,6 +228,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     SKSE::Init(a_skse);   // logs to My Games\Skyrim Special Edition\SKSE\SNChatbox.log
     g_mainThread = std::this_thread::get_id();
     logger::info("SNChatbox {} loading", PLUGIN_VERSION);
+    SKSE::AllocTrampoline(64);   // the camera's per-frame hook (a call site in PlayerCamera::Update, 1.15.0)
 
     // World chat's lines, recent events, NPCs met and the dead are saved with the game.
     if (auto* serial = SKSE::GetSerializationInterface()) {

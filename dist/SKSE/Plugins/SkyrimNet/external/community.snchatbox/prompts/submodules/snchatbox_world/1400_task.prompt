@@ -50,6 +50,12 @@ Write exactly one message, as
 [Trade] {{ trigger.to }}: {{ trigger.ad.tier }} level {{ trigger.ad.skill }} for reasonable fees{% if trigger.ad.where != "" %}{{ " in " }}{{ trigger.ad.where }}{% endif %}! <a short extra in their own voice, if any>
 The skill and level exactly as given.
 {% endif %}Nobody else writes.
+{% else if trigger.kind == "selfies" %}{{ trigger.to }} just took {{ length(trigger.ad.pictures) }} selfie{% if length(trigger.ad.pictures) > 1 %}{{ "s" }}{% endif %}{{ " on their resonator" }}{% if default(trigger.ad.taken_in, "") != "" %}{{ " in " }}{{ trigger.ad.taken_in }}{{ ", where the resonance does not reach, and posts them now that they are back in Tamriel (they may joke about the hum being dead there)" }}{% endif %}{{ ", and shares some in World as people post a photo dump. What each shows:" }}
+{% for p in trigger.ad.pictures %}{{ "- [pic:" }}{{ p.id }}{{ "] " }}{{ p.description }}
+{% endfor %}Write exactly one message, as
+[Chat] {{ trigger.to }}: [pic:<ids>|<caption>] <a few words in their own voice beside the pictures>
+<ids> are{{ " " }}{% if trigger.ad.min == trigger.ad.max %}{{ trigger.ad.max }}{% else %}{{ trigger.ad.min }}{{ " to " }}{{ trigger.ad.max }}{% endif %}{{ " of the ids above" }}, comma-separated, the ones that go best together, the best first. The caption goes on the first picture in meme letters, under 10 words ([pic:<ids>] for none). The words say what they were up to or how they feel about it (a brag, a joke, a mood, a flex), true to who they are, and may name what is in the pictures.
+Nobody else writes.
 {% else if trigger.kind == "player" %}{{ player_name }} just wrote in World: "{{ trigger.text }}"
 Whoever is addressed answers; others chime in if they have something to say. Answers keep the chat type of {{ player_name }}'s message unless they change the subject.
 {% else if trigger.kind == "event" %}Just now: {{ trigger.text }}
@@ -58,11 +64,11 @@ Those it concerns, or who have an opinion on it, bring it up in World.
 {% else if trigger.kind == "followup" %}The conversation goes on: someone answers the last messages with something new, or another person chimes in. Nothing already said is said again.
 {% else %}World has been quiet for a while. Each writer posts something new of their own, on a subject of their own: gossip, a complaint, a question, a boast, an offer, recruiting for a task, news from their hold, or a jab at a rival. These are separate posts that come over the next minutes, not answers to each other.
 {% endif %}
-{% if length(default(speakers, [])) > 0 and trigger.kind != "whisper" and trigger.kind != "npcwhisper" and trigger.kind != "ad" and trigger.kind != "news" and trigger.kind != "divine" %}This time the messages come from {% for s in speakers %}{{ s }}{% if not loop.is_last %}, {% endif %}{% endfor %}: at most one message each, in any order, and nobody else.
+{% if length(default(speakers, [])) > 0 and trigger.kind != "whisper" and trigger.kind != "npcwhisper" and trigger.kind != "ad" and trigger.kind != "news" and trigger.kind != "divine" and trigger.kind != "selfies" %}This time the messages come from {% for s in speakers %}{{ s }}{% if not loop.is_last %}, {% endif %}{% endfor %}: at most one message each, in any order, and nobody else.
 {% endif %}{% if trigger.kind == "whisper" %}Write {{ trigger.to }}'s whispered answer now: 1 or 2 lines, each as {{ trigger.to }}: message. This replaces the output format above: no other lines, no [Type].
 {% else if trigger.kind == "npcwhisper" and trigger.ad.between and not default(trigger.ad.answer, false) %}Write the two whispers now: {{ trigger.ad.from }}'s, then {{ trigger.ad.target }}'s answer, each as Name: message. This replaces the output format above: no other lines, no [Type].
 {% else if trigger.kind == "npcwhisper" %}Write {{ trigger.ad.from }}'s one whisper now, as {{ trigger.ad.from }}: message. This replaces the output format above: one line only, no [Type].
 {% else if trigger.kind == "news" %}Write the one [News] line now. This replaces the output format above: one line only.
-{% else if trigger.kind == "ad" or trigger.kind == "divine" %}Write {{ trigger.to }}'s one message now. This replaces the output format above: one line only.
+{% else if trigger.kind == "ad" or trigger.kind == "divine" or trigger.kind == "selfies" %}Write {{ trigger.to }}'s one message now. This replaces the output format above: one line only.
 {% else %}Write the next messages now.
 {% endif %}{% endif %}

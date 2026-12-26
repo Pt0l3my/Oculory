@@ -416,7 +416,7 @@
       "label": "ENAPOSER-POSES",
       "upstream": "enaposer",
       "kind": "reads",
-      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R",
+      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 60 the kneeling selfie, 1.15.0; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R, whose see-through screen's black panel (shape \"Picture\", material alpha 0) is made opaque with the smartphone as the device (1.15.0)",
       "checks": [
         {
           "type": "text-symbols",
@@ -425,6 +425,7 @@
             "\"ena_objpose_\"",
             "Ena_ObjPose_58",
             "Ena_ObjPose_59",
+            "Ena_ObjPose_60",
             "Ena_ObjPose_61",
             "Ena_ObjPose_62",
             "Ena_ObjPose_65",
@@ -437,6 +438,7 @@
           "glob": "**/FNIS_EnaPoser_List.txt",
           "symbols": [
             "Ena_ObjPose_58.hkx EnaDovaPhoneCameraL",
+            "Ena_ObjPose_60.hkx EnaDovaPhoneCameraL2",
             "Ena_ObjPose_61.hkx EnaDovaPhoneCamera",
             "Ena_ObjPose_65.hkx EnaDovaPhoneLine",
             "Ena_ObjPose_94.hkx EnaDovaPhoneCameraL",
@@ -447,7 +449,17 @@
           "type": "binary-symbols",
           "glob": "**/AnimObjects/EnaPoser/DovaPhoneCameraL.nif",
           "symbols": [
-            "AnimObjectL"
+            "AnimObjectL",
+            "Picture"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/AnimObjects/EnaPoser/DovaPhoneLine.nif",
+          "symbols": [
+            "AnimObjectL",
+            "Picture",
+            "blackscreen.dds"
           ]
         }
       ]

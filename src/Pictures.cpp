@@ -1238,9 +1238,8 @@ namespace Pictures
                 out.emplace_back(p.name, std::move(pics));
             }
         }
-        for (auto& [name, pics] : out) {   // and what they saw (1.13.0)
-            for (auto& e : Eyes::Of(name)) pics.push_back(std::move(e));
-        }
+        // (1.13.0 and 1.14.0 added their eye pictures and selfies here; since 1.15.0 the menu has its own section for
+        // those, where they can be deleted too.)
         std::sort(out.begin(), out.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         return out;
     }

@@ -609,6 +609,19 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 /* The words that go with a picture, beside it on the right (wrapping in the space left). */
 .msg.haspic .picwords { display: inline-block; vertical-align: top; max-width: calc(100% - 175px * var(--s));
   margin: calc(2px * var(--s)) 0 0 calc(8px * var(--s)); white-space: pre-wrap; }
+/* Several of an NPC's own pictures in one post (1.15.0): the first full size, the others smaller beside it. */
+.msg .picset { display: inline-flex; vertical-align: top; align-items: flex-start; gap: calc(3px * var(--s)); }
+.msg .picmore { display: grid; grid-template-columns: repeat(2, auto); gap: calc(3px * var(--s)); margin-top: calc(2px * var(--s)); }
+.msg .picmore .memepic { margin: 0; }
+.msg .picmore .memepic img { width: calc(68px * var(--s)); height: calc(68px * var(--s)); }
+.msg .picmore .memepic .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.55); color: #fff; font-weight: 600; font-size: calc(16px * var(--s)); }
+.msg.haspic.multi .picwords { display: block; max-width: none; margin: calc(3px * var(--s)) 0 0 calc(2px * var(--s)); }
+#picView .picnav { align-self: center; flex: none; width: calc(34px * var(--s)); height: calc(54px * var(--s)); border-radius: 6px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; color: #ffe9a0; font-size: calc(30px * var(--s)); line-height: 1;
+  background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(201, 168, 76, 0.45); user-select: none; }
+#picView .picnav:hover { background: rgba(201, 168, 76, 0.25); }
+#picView .piccount { color: var(--muted); font-size: 0.9em; }
 .msg .memepic.missing img { display: none; }
 .msg .memepic.missing::before { content: '[picture missing] '; color: var(--muted); font-style: italic; }
 .msg .memepic.missing { cursor: default; }
@@ -1762,7 +1775,24 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       var cap = capOf(m.target), words = String(m.text || '');
       if (cap === null) { cap = words; words = ''; }
       el.classList.add('haspic');
-      el.appendChild(memePicture(pic, cap, { id: idOf(m.target), who: who, desc: fieldOf(m.target, 'pd'), words: words !== NO_CAPTION ? words : '' }));
+      var gallery = galleryOf(m.target, pic);
+      var picInfo = { id: idOf(m.target), who: who, desc: fieldOf(m.target, 'pd'), words: words !== NO_CAPTION ? words : '', gallery: gallery, index: 0, cap: cap };
+      if (gallery.length > 1) {   // several of their own pictures (1.15.0)
+        el.classList.add('multi');
+        var set = span('picset', '');
+        set.appendChild(memePicture(pic, cap, picInfo));
+        var rest = span('picmore', '');
+        var shown = Math.min(gallery.length - 1, 4);
+        for (var gi = 1; gi <= shown; gi++) {
+          var more = memePicture(gallery[gi].file, '', Object.assign({}, picInfo, { desc: gallery[gi].desc, index: gi }));
+          if (gi === shown && gallery.length - 1 > shown) more.appendChild(span('count', '+' + (gallery.length - 1 - shown)));
+          rest.appendChild(more);
+        }
+        set.appendChild(rest);
+        el.appendChild(set);
+      } else {
+        el.appendChild(memePicture(pic, cap, picInfo));
+      }
       if (words && words !== NO_CAPTION) {
         var beside = span('txt picwords', '');
         appendWorldText(beside, words);
@@ -1791,6 +1821,13 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     if (at < 0) return t.indexOf('|pic=') >= 0 ? null : '';
     var raw = t.slice(at + 5).split('|')[0];
     try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
+  }
+  // Every picture of a post (1.15.0): the first, then "|more=" files with "|mpd=" what each shows (split by U+001E).
+  function galleryOf(target, pic) {
+    var list = [{ file: pic, desc: fieldOf(target, 'pd') }];
+    var more = fieldOf(target, 'more'), descs = fieldOf(target, 'mpd').split('\u001E');
+    if (more) more.split(',').forEach(function (f, i) { if (f) list.push({ file: f, desc: descs[i] || '' }); });
+    return list;
   }
   // Another escaped field of the target ("|pd=" what the picture shows, "|rew=" whom a comment answers...), or ''.
   function fieldOf(target, key) {
@@ -1845,20 +1882,37 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       if (e.button !== 0 || fig.classList.contains('missing')) return;
       e.preventDefault();
       e.stopPropagation();
-      openPicture(img.src, text, info);
+      openPicture(img.src, info && info.index ? '' : text, info);
     });
     return fig;
   }
   // The picture large (1.13.0): the picture with its caption, who posted it and their words, what it shows, its
   // reactions, and a box to comment on it in World (the comment is tied to the picture, and people see what it answers).
-  var picFor = '';
+  var picFor = '', picNow = null;
+  // Another picture of the same post in the large view (1.15.0): a_step -1 or +1, around the ends.
+  function stepPicture(a_step) {
+    var info = picNow;
+    if (!info || !info.gallery || info.gallery.length < 2) return false;
+    var i = ((info.index || 0) + a_step + info.gallery.length) % info.gallery.length;
+    var next = Object.assign({}, info, { index: i, desc: info.gallery[i].desc });
+    openPicture('pictures/' + encodeURIComponent(info.gallery[i].file), i === 0 ? (info.cap || '') : '', next);
+    return true;
+  }
   function openPicture(src, text, info) {
     info = info || {};
+    picNow = info;
     var view = $('picView');
     view.innerHTML = '';
     picFor = info.id ? String(info.id) : '';
     var card = document.createElement('div');
     card.className = 'piccard';
+    var many = info.gallery && info.gallery.length > 1;
+    if (many) {
+      var prev = span('picnav', '\u2039');
+      prev.title = 'The picture before (\u2190)';
+      prev.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); stepPicture(-1); });
+      card.appendChild(prev);
+    }
     var frame = document.createElement('span');
     frame.className = 'memepic big';
     var img = document.createElement('img');
@@ -1870,6 +1924,12 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       frame.appendChild(cap);
     }
     card.appendChild(frame);
+    if (many) {
+      var next = span('picnav', '\u203A');
+      next.title = 'The next picture (\u2192)';
+      next.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); stepPicture(1); });
+      card.appendChild(next);
+    }
     var side = document.createElement('div');
     side.className = 'picside';
     if (info.who) {
@@ -1879,6 +1939,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       if (info.words) { head.appendChild(document.createTextNode(': ')); appendWorldText(head, info.words); }
       side.appendChild(head);
     }
+    if (many) side.appendChild(span('piccount', ((info.index || 0) + 1) + ' / ' + info.gallery.length));
     if (info.desc) {
       var d = document.createElement('div');
       d.className = 'picdesc';
@@ -1905,6 +1966,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
         c.addEventListener('keydown', function (e) {
           e.stopPropagation();
           if (e.key === 'Escape') { e.preventDefault(); closePicture(); input.focus(); return; }
+          if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !c.value && stepPicture(e.key === 'ArrowLeft' ? -1 : 1)) { e.preventDefault(); return; }
           if (e.key !== 'Enter') return;
           e.preventDefault();
           var t = c.value.trim();
@@ -1921,7 +1983,12 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     view.appendChild(card);
     view.classList.add('on');
   }
-  function closePicture() { var v = $('picView'); if (v) v.classList.remove('on'); picFor = ''; }
+  function closePicture() { var v = $('picView'); if (v) v.classList.remove('on'); picFor = ''; picNow = null; }
+  document.addEventListener('keydown', function (e) {   // the arrows step through a post's pictures (no comment box focused)
+    if (!pictureOpen() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    if (document.activeElement && document.activeElement.id === 'picComment') return;
+    if (stepPicture(e.key === 'ArrowLeft' ? -1 : 1)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
   function pictureOpen() { var v = $('picView'); return !!(v && v.classList.contains('on')); }
 
   // Whispers, WoW style: "[Name] whispers: text" (theirs) and "To [Name]: text" (yours), all in whisper pink.
@@ -3467,6 +3534,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
           { cat: 'world', speaker: 'Brynjolf', target: 'trade', text: 'got a wee opportunity for the right lass or lad :lexicon: ask quietly', time: Date.now() - 2380 },
           { cat: 'world', speaker: '', target: 'system', text: "Brynjolf's resonator now carries a Resonant flare.", time: Date.now() - 2370 },
           { cat: 'world', speaker: 'Nazeem', target: 'chat|id=907|pic=nazeem_smug.jpg|cap=when they ask if I get to the Cloud District|pd=Nazeem in his fine red clothes, smirking with his chin up, as smug as a man can look', text: 'every single time lmao, some of us have standards', time: Date.now() - 2350 },
+          { cat: 'world', speaker: 'Mjoll the Lioness', target: 'chat|id=908|pic=selfie_mjoll_1.jpg|cap=|pd=Mjoll grinning in front of the Gildergreen|more=selfie_mjoll_2.jpg,selfie_mjoll_3.jpg,selfie_mjoll_4.jpg|mpd=Mjoll with a word wall behind her\u001EMjoll kneeling beside a slain frost troll\u001EMjoll under the aurora', text: 'riften could never. photo dump from today', time: Date.now() - 2300 },
           { cat: 'world', speaker: 'Lucan Valerius', target: 'trade:ad', text: 'WTS Steel Battleaxe for 150 gold! heavier than my debts, sharper than Camilla\'s wit :septim:', time: Date.now() - 2300 },
           { cat: 'world', speaker: 'Faendal', target: 'trade:ad', text: 'Adept level Archery for reasonable fees in Riverwood! hit what u aim at, unlike Sven', time: Date.now() - 2200 },
           { cat: 'world', speaker: 'Sven', target: 'trade', text: 'live music at the Sleeping Giant tonight! Ragnar the Red on request, unlike SOME bards i could name', time: Date.now() - 2150 },

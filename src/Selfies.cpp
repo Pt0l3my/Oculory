@@ -1,0 +1,1494 @@
+#include "SNChatbox.h"
+
+#include <cmath>
+#include <format>
+#include <map>
+#include <random>
+#include <set>
+
+#ifdef GetObject
+#    undef GetObject   // <windows.h>'s, over BSScript::Variable::GetObject
+#endif
+
+// Selfie sessions (1.15.0). Eyes.cpp strikes the pose and takes each picture; this file decides
+// who takes selfies, of what, and where they stand.
+//
+//  - Who and when: an NPC of the channel near the player who has had time to themselves: wcSelfieIdleSeconds (20) in an
+//    idle or sandbox package without moving, sitting, talking, fighting or a weapon out; a follower when the player has
+//    stood still that long too. A session is wcSelfiesPerSession (8) selfies; sessions wcSelfiesMinutes (5) apart.
+//  - Of what: a subject, found around them each time. Moments (a place just found or cleared, a wedding, the player in
+//    beast form), trophies (a dragon, dragon priest, giant, boss or named foe just slain), the realms (Soul Cairn,
+//    Forgotten Vale, Apocrypha, Sovngarde, Blackreach), famous places, landmarks (the Gildergreen, the Skyforge, word
+//    walls, standing stones, Daedric shrines and statues, the Eye of Magnus...), people (notable NPCs, the player, a
+//    friend, a dragon at peace), wildlife at a distance, the sky (aurora, sunrise, sunset, the moons), points of interest
+//    in dungeons, and last common things (a forge, an alchemy lab). Landmarks are found by name and by the model's file
+//    name, so mods that reuse the meshes count too.
+//  - Each NPC remembers what they have had a selfie with (in the save): the same subject again only after
+//    wcSelfieSubjectDays (7) game days. Common things count by kind (one forge covers every forge).
+//  - Where they stand: they walk to it (Actor.PathToReference to a marker placed beside it: the game's own pathing,
+//    no plugin file), at most ~20 m from where the session began and near the player, then turn their back to it so it
+//    is behind them in the picture. Beside a person, the same way as them; under the sky, their back to the sun or the
+//    aurora, the lens lower.
+//  - Interrupted (a fight, a hit, a weapon out, sitting, a talk, the player walking off from a follower, a pose given
+//    up), the session pauses with the selfies left; it resumes when they are free again and a subject they have not had
+//    is in reach. Paused for 30 minutes, it ends.
+//  - When a session ends, the descriptions are awaited and World chat gets a "selfies" turn: the NPC picks
+//    wcPostPicsMin..wcPostPicsMax (1..3) of them for one post. Selfies taken where the resonance does not reach (the Soul
+//    Cairn, Apocrypha, Sovngarde; wcNoSignal) wait until the player is back in Tamriel.
+
+namespace
+{
+    using Clock = std::chrono::steady_clock;
+    using namespace std::chrono_literals;
+
+    bool Flag(const char* a_key, bool a_default)
+    {
+        const auto v = Config::Get(a_key);
+        return v.is_boolean() ? v.get<bool>() : a_default;
+    }
+    int Num(const char* a_key, int a_default, int a_lo, int a_hi)
+    {
+        const auto v = Config::Get(a_key);
+        return std::clamp(v.is_number() ? static_cast<int>(v.get<double>()) : a_default, a_lo, a_hi);
+    }
+    bool On() { return Flag("wcSelfies", true) && Flag("wcPictures", true) && Config::Get("worldChat") != json(false); }
+
+    RE::NiPoint3 Flat(RE::NiPoint3 a_v)
+    {
+        a_v.z = 0.0f;
+        const float len = std::sqrt(a_v.x * a_v.x + a_v.y * a_v.y);
+        return len > 1e-3f ? RE::NiPoint3{ a_v.x / len, a_v.y / len, 0.0f } : RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
+    }
+    float YawOf(const RE::NiPoint3& a_dir) { return std::atan2(a_dir.x, a_dir.y); }   // Skyrim: 0 north (+y), clockwise
+    float Dist2D(const RE::NiPoint3& a, const RE::NiPoint3& b) { return std::hypot(a.x - b.x, a.y - b.y); }
+    std::string NameOf(RE::TESObjectREFR* a_ref)
+    {
+        if (!a_ref) return {};
+        const char* n = a_ref->GetDisplayFullName();
+        if (!n || !*n) n = a_ref->GetName();
+        return n && *n ? Util::GameText(n) : std::string{};
+    }
+    double GameDay()
+    {
+        auto* cal = RE::Calendar::GetSingleton();
+        return cal ? static_cast<double>(cal->GetDaysPassed()) : 0.0;
+    }
+    std::string Article(const std::string& a_name)   // "a troll", "an ice wraith"; a proper name stays
+    {
+        if (a_name.empty() || std::isupper(static_cast<unsigned char>(a_name[0]))) return a_name;
+        return (std::string_view("aeiou").find(a_name[0]) != std::string_view::npos ? "an " : "a ") + a_name;
+    }
+
+    // ---- subjects -----------------------------------------------------------------------------------------------
+    enum class Kind { Moment, Trophy, Realm, Place, Landmark, Person, Wildlife, Sky, Point, Common };
+    const char* KindName(Kind a_kind)
+    {
+        switch (a_kind) {
+        case Kind::Moment: return "moment";
+        case Kind::Trophy: return "trophy";
+        case Kind::Realm: return "realm";
+        case Kind::Place: return "place";
+        case Kind::Landmark: return "landmark";
+        case Kind::Person: return "person";
+        case Kind::Wildlife: return "wildlife";
+        case Kind::Sky: return "sky";
+        case Kind::Point: return "point";
+        default: return "common";
+        }
+    }
+
+    struct Subject
+    {
+        std::string key, name, phrase;   // "landmark:gildergreen", "the Gildergreen", "with the Gildergreen behind them"
+        Kind kind = Kind::Common;
+        int score = 0;
+        RE::ObjectRefHandle ref;         // what it is (none: where they are)
+        RE::NiPoint3 at;
+        float radius = 0.0f;
+        bool walk = false;               // walk up to it
+        bool back = false;               // their back to it
+        float yaw = NAN;                 // a heading to turn to (the sky; beside a person)
+        float tilt = 0.0f;
+        bool kneel = false;
+        RE::FormID with = 0;             // someone in the selfie with them
+        float distance = 0.0f;
+    };
+
+    // The realms: worldspace names. The resonance does not reach the first three (wcNoSignal).
+    constexpr const char* kNoSignal[] = { "soul cairn", "apocrypha", "sovngarde" };
+    constexpr const char* kRealms[] = { "soul cairn", "apocrypha", "sovngarde", "forgotten vale", "blackreach" };
+
+    // Famous places, by the location's or the cell's name (lower case).
+    constexpr const char* kPlaces[] = { "throat of the world", "high hrothgar", "sky haven temple", "ysgramor's tomb", "dragonsreach",
+        "jorrvaskr", "college of winterhold", "the college of winterhold", "hall of the elements", "the arcanaeum", "arcanaeum", "the midden",
+        "blue palace", "palace of the kings", "mistveil keep", "understone keep", "castle dour", "temple of the divines", "temple of mara",
+        "temple of kynareth", "the ragged flagon", "ragged flagon", "dark brotherhood sanctuary", "bleak falls barrow", "labyrinthian", "ustengrav",
+        "skuldafn", "forelhost", "saarthal", "alftand", "mzinchaleft", "arkngthamz", "raldbthar", "nchuand-zel", "irkngthand", "kagrenzel",
+        "tower of mzark", "castle volkihar", "fort dawnguard", "dimhollow crypt", "darkfall cave", "auriel's chapel", "chantry of auriel",
+        "redwater den", "raven rock", "skaal village", "tel mithryn", "temple of miraak", "white ridge barrow", "kolbjorn barrow",
+        "castle karstaag", "shrine of azura", "kilkreath ruins", "shrine of mehrunes dagon", "statue to meridia", "hall of valor",
+        "nightcaller temple", "frostflow lighthouse", "volskygge", "valthume", "high gate ruins", "shroud hearth barrow", "the ratway" };
+
+    // Landmarks and points of interest by the model's file name (lower case): the part to find, the subject's key and
+    // name, its kind and score. The first that matches counts.
+    struct ModelMark
+    {
+        const char* part;
+        const char* key;
+        const char* name;
+        Kind kind;
+        int score;
+        bool perPlace;   // one per place (word walls, waterfalls...), not one in all Skyrim
+    };
+    constexpr ModelMark kModels[] = {
+        { "gildergreen", "gildergreen", "the Gildergreen", Kind::Landmark, 85, false },
+        { "skyforge", "skyforge", "the Skyforge", Kind::Landmark, 85, false },
+        { "eyeofmagnus", "eye_of_magnus", "the Eye of Magnus", Kind::Landmark, 90, false },
+        { "magnuseye", "eye_of_magnus", "the Eye of Magnus", Kind::Landmark, 90, false },
+        { "elderscroll", "elder_scroll", "an Elder Scroll", Kind::Landmark, 85, false },
+        { "wordwall", "word_wall", "a word wall", Kind::Landmark, 75, true },
+        { "aetherium", "aetherium_forge", "the Aetherium forge", Kind::Landmark, 80, false },
+        { "atronachforge", "atronach_forge", "the Atronach Forge", Kind::Landmark, 80, false },
+        { "azura", "azura", "Azura's statue", Kind::Landmark, 80, false },
+        { "meridia", "meridia", "Meridia's statue", Kind::Landmark, 80, false },
+        { "boethiah", "boethiah", "Boethiah's shrine", Kind::Landmark, 75, false },
+        { "molagbal", "molag_bal", "Molag Bal's shrine", Kind::Landmark, 70, false },
+        { "mehrunes", "mehrunes_dagon", "the shrine of Mehrunes Dagon", Kind::Landmark, 70, false },
+        { "namira", "namira", "Namira's shrine", Kind::Landmark, 70, false },
+        { "peryite", "peryite", "Peryite's shrine", Kind::Landmark, 70, false },
+        { "nocturnal", "nocturnal", "Nocturnal's shrine", Kind::Landmark, 70, false },
+        { "malacath", "malacath", "Malacath's shrine", Kind::Landmark, 70, false },
+        { "vaermina", "vaermina", "Vaermina's shrine", Kind::Landmark, 70, false },
+        { "hircine", "hircine", "Hircine's shrine", Kind::Landmark, 70, false },
+        { "mephala", "mephala", "Mephala's shrine", Kind::Landmark, 70, false },
+        { "clavicus", "clavicus_vile", "Clavicus Vile's shrine", Kind::Landmark, 70, false },
+        { "sheogorath", "sheogorath", "Sheogorath's likeness", Kind::Landmark, 70, false },
+        { "hermaeus", "hermaeus_mora", "a sign of Hermaeus Mora", Kind::Landmark, 80, false },
+        { "blackbook", "black_book", "a Black Book", Kind::Landmark, 80, true },
+        { "miraak", "miraak", "Miraak's shrine", Kind::Landmark, 75, false },
+        { "allmaker", "all_maker_stone", "an All-Maker stone", Kind::Landmark, 70, true },
+        { "standingstone", "standing_stone", "a standing stone", Kind::Landmark, 70, true },
+        { "auriel", "auriel", "Auriel's shrine", Kind::Landmark, 80, false },
+        { "chantry", "chantry", "the Chantry of Auriel", Kind::Landmark, 80, false },
+        { "boneyard", "boneyard", "the Boneyard", Kind::Landmark, 70, false },
+        { "dragonskeleton", "dragon_bones", "old dragon bones", Kind::Point, 70, true },
+        { "dragonbones", "dragon_bones", "old dragon bones", Kind::Point, 70, true },
+        { "dragonmound", "dragon_mound", "a dragon burial mound", Kind::Point, 65, true },
+        { "dragonskull", "dragon_skull", "a dragon skull", Kind::Point, 60, true },
+        { "lexicon", "lexicon", "a Lexicon pedestal", Kind::Point, 70, true },
+        { "dynamo", "dynamo", "a centurion dynamo", Kind::Point, 60, true },
+        { "giantmushroom", "giant_mushrooms", "giant glowing mushrooms", Kind::Point, 65, true },
+        { "mushroomgiant", "giant_mushrooms", "giant glowing mushrooms", Kind::Point, 65, true },
+        { "glowingmushroom", "giant_mushrooms", "giant glowing mushrooms", Kind::Point, 65, true },
+        { "puzzledoor", "claw_door", "a dragon-claw door", Kind::Point, 55, true },
+        { "clawdoor", "claw_door", "a dragon-claw door", Kind::Point, 55, true },
+        { "norpuzzle", "claw_door", "a dragon-claw door", Kind::Point, 55, true },
+        { "falmershrine", "falmer_shrine", "a Falmer shrine", Kind::Point, 55, true },
+        { "shipwreck", "shipwreck", "a shipwreck", Kind::Point, 55, true },
+        { "lighthouse", "lighthouse", "the lighthouse", Kind::Point, 55, true },
+        { "hotspring", "hot_spring", "a hot spring", Kind::Point, 55, true },
+        { "throne", "throne", "a throne", Kind::Point, 55, true },
+        { "waterfall", "waterfall", "a waterfall", Kind::Point, 40, true },
+        { "statue", "statue", "a statue", Kind::Point, 35, true },
+        { "sarcoph", "sarcophagus", "a stone sarcophagus", Kind::Common, 20, true },
+    };
+
+    // Named things: activators and furniture by their name (lower case).
+    constexpr const char* kStones[] = { "the warrior stone", "the mage stone", "the thief stone", "the lady stone", "the lord stone", "the steed stone",
+        "the apprentice stone", "the atronach stone", "the ritual stone", "the serpent stone", "the shadow stone", "the tower stone", "the lover stone",
+        "earth stone", "water stone", "wind stone", "sun stone", "beast stone", "tree stone" };
+    constexpr const char* kCommon[] = { "blacksmith forge", "forge", "anvil", "workbench", "grindstone", "smelter", "tanning rack", "alchemy lab",
+        "arcane enchanter", "cooking pot", "cooking spit", "chopping block", "wood chopping block", "oven" };
+
+    // Foes worth a trophy selfie when just slain, by a word of their name or race (lower case), with a score; big ones
+    // get the kneeling pose.
+    struct Foe
+    {
+        const char* word;
+        int score;
+        bool big;
+    };
+    constexpr Foe kFoes[] = { { "dragon priest", 90, false }, { "dragon", 95, true }, { "vampire lord", 75, false }, { "giant", 75, true },
+        { "centurion", 70, true }, { "lurker", 65, true }, { "werewolf", 65, false }, { "frost troll", 60, false }, { "deathlord", 60, false },
+        { "draugr overlord", 60, false }, { "wight lord", 60, false }, { "seeker", 60, false }, { "mammoth", 55, true }, { "troll", 55, false },
+        { "hagraven", 55, false }, { "gargoyle", 55, false }, { "spriggan matron", 55, false }, { "spriggan earth mother", 60, false },
+        { "bandit chief", 55, false }, { "bandit leader", 55, false }, { "reaper", 80, false } };
+
+    // ---- what happened lately (event sinks; game thread, but kept under a lock) ---------------------------------------
+    std::mutex g_mx;   // g_kills, g_moments, g_memory, g_shots, g_hits
+    struct Kill
+    {
+        RE::FormID ref = 0;
+        std::string name;   // "the dragon Mirmulnir", "a frost troll", "Vyrthur"
+        int score = 0;
+        bool big = false, boss = false;
+        Clock::time_point at{};
+    };
+    std::vector<Kill> g_kills;
+    struct Moment
+    {
+        std::string key, name, phrase;
+        Clock::time_point until{};
+    };
+    std::vector<Moment> g_moments;
+    Clock::time_point g_lastSoul{};
+    std::map<RE::FormID, Clock::time_point> g_hits;   // who was hit, when
+
+    // What each NPC has had a selfie with: lower-case name -> subject key -> {game day, name}. Saved with the game.
+    struct Had
+    {
+        double day = 0.0;
+        std::string name;
+    };
+    std::map<std::string, std::map<std::string, Had>> g_memory;
+
+    // A session's pictures (session id): those kept with their descriptions, how many descriptions are still coming,
+    // and when it closed (the post waits for the descriptions, at most two minutes).
+    struct Shots
+    {
+        std::string who;
+        std::vector<std::pair<std::string, std::string>> kept;   // file, description
+        int waiting = 0;
+        bool closed = false;
+        Clock::time_point closedAt{};
+        std::string realm;   // taken where the resonance does not reach (held until the player is back), "" none
+    };
+    std::map<std::uint32_t, Shots> g_shots;
+
+    // ---- sessions (game thread) ---------------------------------------------------------------------------------
+    enum class Step { Choose, Walk, Settle, Shoot, Gap };
+    struct Session
+    {
+        std::uint32_t id = 0;
+        RE::FormID fid = 0;
+        std::string name, key;
+        int planned = 8, taken = 0, fails = 0, skips = 0;
+        Step step = Step::Choose;
+        Clock::time_point stepAt{}, startedAt{}, progressAt{};
+        RE::NiPoint3 anchor;
+        Subject cur;
+        RE::ObjectRefHandle marker;
+        RE::NiPoint3 spot;
+        std::set<std::string> used;   // subjects done or skipped this session
+        bool stopping = false;
+    };
+    std::optional<Session> g_active;
+    std::atomic<std::uint32_t> g_walkDone{ 0 };   // the session whose walk the game has ended (PathToReference returned)
+    std::atomic<bool> g_walkOk{ false };
+    struct Parked
+    {
+        std::uint32_t id = 0;
+        std::string name, key;
+        int left = 0, taken = 0;
+        std::set<std::string> used;
+        Clock::time_point since{};
+        std::string why;
+    };
+    std::map<RE::FormID, Parked> g_parked;
+    std::uint32_t g_nextId = 1;
+    Clock::time_point g_nextSession{};
+    Clock::time_point g_nextLook{};   // the next look around for someone to start (a look scans the references around them)
+    std::atomic<bool> g_worldReady{ false };
+    std::string g_status;       // for the menu (g_mx): the last thing that happened
+    std::string g_statusTail;   // and the wait for the next session, the paused ones (g_mx; written once a second)
+
+    // Who has stood still and free since when (game thread).
+    struct Still
+    {
+        RE::NiPoint3 at;
+        Clock::time_point since{};
+    };
+    std::map<RE::FormID, Still> g_still;
+    Still g_playerStill;
+    Clock::time_point g_playerFought{};
+
+    void SetStatus(std::string a_text)
+    {
+        std::scoped_lock lock(g_mx);
+        g_status = std::move(a_text);
+    }
+
+    // ---- freedom ------------------------------------------------------------------------------------------------
+    bool BusyPackage(RE::Actor* a_actor)
+    {
+        auto* pkg = a_actor->GetCurrentPackage();
+        if (!pkg) return false;
+        using P = RE::PACKAGE_PROCEDURE_TYPE;
+        switch (pkg->procedureType.get()) {
+        case P::kSleep:
+        case P::kEat:
+        case P::kDialogue:
+        case P::kAlarm:
+        case P::kGreet:
+        case P::kObserveCombat:
+        case P::kTalkToDead:
+        case P::kFlee:
+        case P::kTrespass:
+        case P::kEscortActor:
+        case P::kEscortObject:
+        case P::kAccompany:
+        case P::kUseItemAt:
+        case P::kVampireFeed:
+        case P::kAmbush:
+        case P::kAmbushFollow:
+        case P::kFleeNotCombat:
+        case P::kSearchForAttacker:
+        case P::kMountActor:
+        case P::kDismountActor:
+        case P::kWaitForDialogue:
+        case P::kAvoidPlayer:
+        case P::kStealWarning:
+        case P::kPickPocketWarning:
+        case P::kUseWeapon:
+        case P::kMovementBlocked:
+        case P::kCannibal:
+        case P::kLanding:
+        case P::kSurface:
+        case P::kActivate:
+            return true;
+        default:
+            return false;
+        }
+    }
+    // Free this moment: standing, idle, near the player (not yet "has had time": that is FreeFor).
+    bool FreeNow(RE::Actor* a_actor, float a_range = 3200.0f)
+    {
+        if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
+        if (auto* race = a_actor->GetRace(); race && race->IsChildRace()) return false;
+        return true;
+    }
+    float FreeFor(RE::Actor* a_actor)
+    {
+        const auto it = g_still.find(a_actor->GetFormID());
+        return it == g_still.end() ? 0.0f : std::chrono::duration<float>(Clock::now() - it->second.since).count();
+    }
+    float PlayerStillFor() { return std::chrono::duration<float>(Clock::now() - g_playerStill.since).count(); }
+
+    // No living foe near, the player out of combat for a while: a fight is over.
+    bool Peace()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || player->IsInCombat() || Clock::now() - g_playerFought < 10s) return false;
+        if (auto* lists = RE::ProcessLists::GetSingleton()) {
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a->IsDead() || !a->Is3DLoaded()) continue;
+                if ((a->IsInCombat() || a->IsHostileToActor(player)) && a->GetPosition().GetDistance(player->GetPosition()) < 2800.0f && a->IsHostileToActor(player)) return false;
+            }
+        }
+        return true;
+    }
+
+    // ---- what is around ---------------------------------------------------------------------------------------------
+    std::string LocName(RE::BGSLocation* a_loc) { return a_loc && a_loc->GetName() && *a_loc->GetName() ? Util::GameText(a_loc->GetName()) : std::string{}; }
+    std::string RealmOf(RE::TESObjectREFR* a_ref)
+    {
+        auto* ws = a_ref ? a_ref->GetWorldspace() : nullptr;
+        const auto name = ws && ws->GetFullName() ? Util::Lower(Util::GameText(ws->GetFullName())) : std::string{};
+        for (const char* r : kRealms) {
+            if (name == r || (name.find(r) != std::string::npos && name.size() < std::string_view(r).size() + 12)) return r;
+        }
+        return {};
+    }
+    std::string Pretty(const std::string& a_lower)
+    {
+        std::string out = a_lower;
+        bool up = true;
+        for (auto& c : out) {
+            if (up && c >= 'a' && c <= 'z') c = static_cast<char>(c - 32);
+            up = c == ' ' || c == '-';
+        }
+        for (const char* word : { " Of ", " The ", " To ", " And " }) {   // "Throat of the World"
+            std::string s = word, l = Util::Lower(word);
+            for (auto at = out.find(s); at != std::string::npos; at = out.find(s, at + 1)) out.replace(at, s.size(), l);
+        }
+        if (out.starts_with("The ") && a_lower.starts_with("the ")) out[0] = 'T';
+        return out;
+    }
+    bool IsNoSignal(const std::string& a_realm)
+    {
+        return std::any_of(std::begin(kNoSignal), std::end(kNoSignal), [&](const char* r) { return a_realm == r; });
+    }
+    std::string ModelOf(RE::TESBoundObject* a_base)
+    {
+        if (auto* model = a_base ? skyrim_cast<RE::TESModel*>(a_base) : nullptr; model && model->GetModel()) return Util::Lower(model->GetModel());
+        return {};
+    }
+    bool InChannel(const std::string& a_lowerName, const std::unordered_set<std::string>& a_wanted) { return a_wanted.contains(a_lowerName); }
+
+    // The subjects around a_actor, best first, without those they have had lately or this session.
+    std::vector<Subject> Around(RE::Actor* a_actor, const std::string& a_key, const std::set<std::string>& a_used, const std::unordered_set<std::string>& a_wanted,
+        bool a_all = false)
+    {
+        std::vector<Subject> out;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !player) return out;
+        static std::mt19937 rng{ std::random_device{}() };
+        const auto here = a_actor->GetPosition();
+        auto* cell = a_actor->GetParentCell();
+        const bool outside = cell && !cell->IsInteriorCell();
+        const auto place = Util::Lower(LocName(a_actor->GetCurrentLocation()));
+        const auto add = [&](Subject s) {
+            if (s.key.empty()) return;
+            if (!a_all) {
+                if (a_used.contains(s.key)) return;
+                std::scoped_lock lock(g_mx);
+                const auto m = g_memory.find(a_key);
+                if (m != g_memory.end()) {
+                    const auto h = m->second.find(s.key);
+                    const int days = Num("wcSelfieSubjectDays", 7, 0, 365);
+                    if (h != m->second.end() && days > 0 && GameDay() - h->second.day < days && GameDay() >= h->second.day) return;
+                }
+            }
+            for (const auto& o : out) {
+                if (o.key == s.key) return;
+            }
+            out.push_back(std::move(s));
+        };
+
+        // Moments and where they are.
+        {
+            std::vector<Moment> moments;
+            {
+                std::scoped_lock lock(g_mx);
+                moments = g_moments;
+            }
+            for (const auto& m : moments) {
+                if (Clock::now() < m.until) add(Subject{ m.key, m.name, m.phrase, Kind::Moment, 100 });
+            }
+        }
+        if (const auto realm = RealmOf(a_actor); !realm.empty()) {
+            const bool bare = realm == "apocrypha" || realm == "sovngarde" || realm == "blackreach";   // "in Apocrypha", "in the Soul Cairn"
+            add(Subject{ "realm:" + realm, (bare ? "" : "the ") + Pretty(realm), "in " + std::string(bare ? "" : "the ") + Pretty(realm), Kind::Realm, 80 });
+        }
+        {
+            std::vector<std::string> names;
+            for (auto* loc = a_actor->GetCurrentLocation(); loc && names.size() < 4; loc = loc->parentLoc) names.push_back(Util::Lower(LocName(loc)));
+            if (cell && cell->IsInteriorCell() && cell->GetFullName()) names.push_back(Util::Lower(Util::GameText(cell->GetFullName())));
+            for (const auto& n : names) {
+                if (n.empty()) continue;
+                for (const char* p : kPlaces) {
+                    if (n != p) continue;
+                    const auto pretty = Pretty(n);
+                    add(Subject{ "place:" + n, pretty, "at " + pretty, Kind::Place, 75 });
+                }
+            }
+        }
+        if (outside && Flag("wcSelfieSky", true)) {
+            const float h = RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetHour() : 12.0f;
+            auto* sky = RE::Sky::GetSingleton();
+            bool aurora = false, clear = false;
+            if (sky && sky->currentWeather) {
+                using W = RE::TESWeather::WeatherDataFlag;
+                const auto& flags = sky->currentWeather->data.flags;
+                aurora = flags.any(W::kPermAurora, W::kAuroraFollowsSun);
+                clear = flags.any(W::kPleasant) && !flags.any(W::kRainy, W::kSnow);
+            }
+            constexpr float kPi = 3.14159265f;
+            if (aurora && (h >= 20.0f || h < 5.0f)) {
+                Subject s{ "sky:aurora", "the aurora", "under the aurora", Kind::Sky, 70 };
+                s.yaw = kPi;   // their back to the north
+                s.tilt = 16.0f;
+                add(s);
+            }
+            if (clear && h >= 5.0f && h < 7.5f) {
+                Subject s{ "sky:sunrise", "the sunrise", "at sunrise", Kind::Sky, 55 };
+                s.yaw = -kPi / 2.0f;   // facing west, the sun rising behind them
+                s.tilt = 10.0f;
+                add(s);
+            }
+            if (clear && h >= 17.5f && h < 20.0f) {
+                Subject s{ "sky:sunset", "the sunset", "at sunset", Kind::Sky, 55 };
+                s.yaw = kPi / 2.0f;
+                s.tilt = 10.0f;
+                add(s);
+            }
+            if (clear && !aurora && (h >= 21.0f || h < 4.0f)) {
+                Subject s{ "sky:moons", "Masser and Secunda", "under Masser and Secunda", Kind::Sky, 45 };
+                s.tilt = 16.0f;
+                add(s);
+            }
+        }
+        // The player in beast form, a wedding.
+        if (auto* race = player->GetRace(); race && race->GetFullName()) {
+            const auto r = Util::Lower(Util::GameText(race->GetFullName()));
+            if ((r.find("werewolf") != std::string::npos || r.find("vampire lord") != std::string::npos) && player->GetPosition().GetDistance(here) < 1500.0f &&
+                RE::PlayerCamera::GetSingleton() && RE::PlayerCamera::GetSingleton()->IsInThirdPerson()) {
+                Subject s{ "moment:beast", Util::PlayerName() + " in beast form", "next to " + Util::PlayerName() + " in " + (r.find("werewolf") != std::string::npos ? "werewolf" : "Vampire Lord") + " form",
+                    Kind::Moment, 90 };
+                s.ref = player->GetHandle();
+                s.at = player->GetPosition();
+                s.with = player->GetFormID();
+                s.walk = true;
+                add(s);
+            }
+        }
+        if (static auto* wedding = RE::TESForm::LookupByEditorID<RE::TESQuest>("RelationshipMarriageWedding"); wedding && wedding->IsRunning() &&
+                                                                                                                 cell && cell->GetFullName() &&
+                                                                                                                 Util::Lower(cell->GetFullName()).find("temple of mara") != std::string::npos) {
+            add(Subject{ "moment:wedding", "the wedding", "at the wedding in the Temple of Mara", Kind::Moment, 95 });
+        }
+
+        // Trophies: notable foes slain in the last 15 minutes, their bodies near, the fight over.
+        std::vector<Kill> kills;
+        {
+            std::scoped_lock lock(g_mx);
+            kills = g_kills;
+        }
+        const bool peace = Peace();
+        if (peace && Flag("wcSelfieTrophies", true)) {
+            for (const auto& k : kills) {
+                auto* body = RE::TESForm::LookupByID<RE::Actor>(k.ref);
+                if (!body || !body->Is3DLoaded() || !body->IsDead() || body->GetPosition().GetDistance(here) > 2200.0f) continue;
+                Subject s{ "kill:" + std::format("{:08X}", k.ref), k.name, std::string(k.big ? "kneeling beside " : "beside the body of ") + k.name +
+                                                                          (k.boss ? ", the boss of this place," : "") + " just slain", Kind::Trophy, k.score + (k.boss ? 8 : 0) };
+                if (Clock::now() - g_lastSoul < 90s && k.name.find("dragon") != std::string::npos)
+                    s.phrase = "kneeling beside " + k.name + ", whose soul " + Util::PlayerName() + " just took";
+                s.ref = body->GetHandle();
+                s.at = body->GetPosition();
+                if (auto* root = body->Get3D(false)) s.radius = root->worldBound.radius;
+                s.walk = s.back = true;
+                s.kneel = k.big;
+                add(s);
+            }
+        }
+
+        // People and wildlife: everyone loaded near.
+        if (auto* lists = RE::ProcessLists::GetSingleton()) {
+            const auto consider = [&](RE::Actor* b) {
+                if (!b || b == a_actor || b->IsDead() || !b->Is3DLoaded()) return;
+                const float d = b->GetPosition().GetDistance(here);
+                const auto name = NameOf(b);
+                const auto low = Util::Lower(name);
+                auto* race = b->GetRace();
+                const auto raceName = race && race->GetFullName() ? Util::Lower(Util::GameText(race->GetFullName())) : std::string{};
+                const bool hostile = b->IsHostileToActor(player) || b->IsInCombat();
+                if (raceName.find("dragon") != std::string::npos && raceName.find("priest") == std::string::npos) {   // a dragon at peace
+                    if (!hostile && d < 4500.0f && d > 500.0f && !name.empty()) {
+                        Subject s{ "person:" + low, name, "with the dragon " + name + " behind them", Kind::Person, 90 };
+                        s.ref = b->GetHandle();
+                        s.at = b->GetPosition();
+                        s.back = true;
+                        s.distance = d;
+                        add(s);
+                    }
+                    return;
+                }
+                if (!hostile && (raceName.find("mammoth") != std::string::npos || raceName == "giant" || raceName.find("giant race") != std::string::npos) && d > 700.0f &&
+                    d < 4000.0f) {
+                    const bool mammoth = raceName.find("mammoth") != std::string::npos;
+                    Subject s{ mammoth ? "wildlife:mammoth" : "wildlife:giant", mammoth ? "a mammoth" : "a giant",
+                        std::string("with ") + (mammoth ? "a mammoth" : "a giant") + " in the distance behind them", Kind::Wildlife, 55 };
+                    s.ref = b->GetHandle();
+                    s.at = b->GetPosition();
+                    s.back = true;
+                    s.distance = d;
+                    add(s);
+                    return;
+                }
+                if (hostile || d > 1500.0f || name.empty() || b->IsMoving() || b->IsInCombat()) return;
+                if (b->IsPlayerRef()) return;
+                const bool channel = InChannel(low, a_wanted);
+                auto* base = b->GetActorBase();
+                const bool unique = base && base->IsUnique();
+                if (!channel && !unique) {
+                    if (raceName.find("horse") != std::string::npos || raceName.find("dog") != std::string::npos || raceName.find("husky") != std::string::npos) {
+                        Subject s{ "animal:" + (unique ? low : raceName), unique ? name : Article(raceName.substr(0, raceName.find(' '))),
+                            "with " + (unique ? name : Article(raceName.substr(0, raceName.find(' ')))) + " beside them", Kind::Common, 18 };
+                        s.ref = b->GetHandle();
+                        s.at = b->GetPosition();
+                        s.walk = true;
+                        s.distance = d;
+                        add(s);
+                    }
+                    return;
+                }
+                if (b->IsChild() || (race && race->IsChildRace())) return;
+                if (b->IsPlayerTeammate() && !Flag("wcSelfieFriends", true)) return;
+                int score = b->IsPlayerTeammate() ? 45 : channel ? 60 : 50;
+                for (const auto& r : WorldChat::Roster()) {
+                    if (Util::Lower(r.name) == low && r.group == "notable") score = 65;
+                }
+                Subject s{ "person:" + low, name, "with " + name, Kind::Person, score };
+                s.ref = b->GetHandle();
+                s.at = b->GetPosition();
+                s.with = b->GetFormID();
+                s.walk = true;
+                s.yaw = b->GetAngleZ();   // side by side, facing the way they face
+                s.distance = d;
+                add(s);
+            };
+            for (auto& h : lists->highActorHandles) consider(h.get().get());
+            for (auto& h : lists->middleHighActorHandles) consider(h.get().get());
+        }
+        // A fan selfie with the player: more likely the brighter their flare; never in first person (no body drawn).
+        if (Flag("wcSelfieWithPlayer", true) && player->GetPosition().GetDistance(here) < 1500.0f && PlayerStillFor() > 4.0f &&
+            RE::PlayerCamera::GetSingleton() && RE::PlayerCamera::GetSingleton()->IsInThirdPerson() && !player->IsInCombat()) {
+            int tier = 0;
+            try {
+                tier = WorldChat::FlareStatus().value("tier", 0);
+            } catch (...) {}
+            const bool friendOf = a_actor->IsPlayerTeammate();
+            if (friendOf || tier >= 2 || a_all) {
+                const auto me = Util::PlayerName();
+                Subject s{ "person:player", me, friendOf ? "with " + me : "with " + me + ", the famous one, met in person", Kind::Person, 40 + tier * 5 + (friendOf ? 5 : 0) };
+                s.ref = player->GetHandle();
+                s.at = player->GetPosition();
+                s.with = player->GetFormID();
+                s.walk = true;
+                s.yaw = player->GetAngleZ();
+                s.distance = player->GetPosition().GetDistance(here);
+                add(s);
+            }
+        }
+
+        // Things: landmarks, points of interest, common things (the closest of each kind).
+        if (auto* tes = RE::TES::GetSingleton()) {
+            tes->ForEachReferenceInRange(a_actor, 1800.0f, [&](RE::TESObjectREFR* a_ref) {
+                if (!a_ref || a_ref->IsDisabled() || a_ref->IsDeleted() || !a_ref->Is3DLoaded() || a_ref->Is(RE::FormType::ActorCharacter)) return RE::BSContainer::ForEachResult::kContinue;
+                auto* base = a_ref->GetBaseObject();
+                if (!base) return RE::BSContainer::ForEachResult::kContinue;
+                const auto type = base->GetFormType();
+                if (type != RE::FormType::Activator && type != RE::FormType::Furniture && type != RE::FormType::Static && type != RE::FormType::MovableStatic &&
+                    type != RE::FormType::Tree && type != RE::FormType::Flora && type != RE::FormType::TalkingActivator && type != RE::FormType::Door) {
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
+                const float d = a_ref->GetPosition().GetDistance(here);
+                const auto name = Util::Lower(Util::GameText(base->GetName() ? base->GetName() : ""));
+                Subject s;
+                s.ref = a_ref->GetHandle();
+                s.at = a_ref->GetPosition();
+                if (auto* root = a_ref->Get3D()) {
+                    s.radius = root->worldBound.radius;
+                    if (s.radius > 1.0f) s.at = root->worldBound.center;
+                }
+                s.distance = d;
+                s.walk = s.back = true;
+                bool found = false;
+                if (!name.empty()) {
+                    if (std::any_of(std::begin(kStones), std::end(kStones), [&](const char* st) { return name == st; })) {
+                        const auto pretty = Pretty(name);
+                        s.key = "landmark:" + name;
+                        s.name = pretty;
+                        s.kind = Kind::Landmark;
+                        s.score = 75;
+                        found = true;
+                    } else if (name.starts_with("wayshrine")) {
+                        s.key = "landmark:" + name;
+                        s.name = "the " + Pretty(name);
+                        s.kind = Kind::Landmark;
+                        s.score = 75;
+                        found = true;
+                    } else if (name.starts_with("shrine of ")) {
+                        s.key = "shrine:" + name.substr(10);
+                        s.name = "a " + Pretty(name);
+                        s.kind = Kind::Point;
+                        s.score = 50;
+                        found = true;
+                    } else if (name.starts_with("black book")) {
+                        s.key = "landmark:black_book@" + place;
+                        s.name = "a Black Book";
+                        s.kind = Kind::Landmark;
+                        s.score = 80;
+                        found = true;
+                    } else if (name == "word wall") {
+                        s.key = "landmark:word_wall@" + place;
+                        s.name = "a word wall";
+                        s.kind = Kind::Landmark;
+                        s.score = 75;
+                        found = true;
+                    } else if (name == "elder scroll" || name.starts_with("elder scroll")) {
+                        s.key = "landmark:elder_scroll";
+                        s.name = "an Elder Scroll";
+                        s.kind = Kind::Landmark;
+                        s.score = 85;
+                        found = true;
+                    } else if (name == "atronach forge") {
+                        s.key = "landmark:atronach_forge";
+                        s.name = "the Atronach Forge";
+                        s.kind = Kind::Landmark;
+                        s.score = 80;
+                        found = true;
+                    } else if (name == "throne") {
+                        s.key = "point:throne@" + place;
+                        s.name = "a throne";
+                        s.kind = Kind::Point;
+                        s.score = 55;
+                        found = true;
+                    } else if (std::any_of(std::begin(kCommon), std::end(kCommon), [&](const char* c) { return name == c; }) && Flag("wcSelfieCommon", true)) {
+                        s.key = "common:" + name;
+                        s.name = Article(name);
+                        s.kind = Kind::Common;
+                        s.score = 12;
+                        found = true;
+                    }
+                }
+                if (!found) {
+                    const auto model = ModelOf(base);
+                    if (!model.empty()) {
+                        for (const auto& m : kModels) {
+                            if (model.find(m.part) == std::string::npos) continue;
+                            if (m.kind == Kind::Common && !Flag("wcSelfieCommon", true)) break;
+                            s.key = std::string(m.kind == Kind::Landmark ? "landmark:" : m.kind == Kind::Point ? "point:" : "common:") + m.key + (m.perPlace ? "@" + place : "");
+                            s.name = m.name;
+                            s.kind = m.kind;
+                            s.score = m.score;
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                if (found) {
+                    s.phrase = "with " + s.name + " behind them";
+                    // The closest of each subject: replace a farther one found before.
+                    for (auto& o : out) {
+                        if (o.key == s.key) {
+                            if (o.distance > d && o.ref) o = s;
+                            found = false;
+                            break;
+                        }
+                    }
+                    if (found) add(s);
+                }
+                return RE::BSContainer::ForEachResult::kContinue;
+            });
+        }
+
+        // Best first, some chance among those close in score; closer a little better.
+        std::uniform_real_distribution<float> jitter(0.0f, 12.0f);
+        std::vector<std::pair<float, Subject>> ranked;
+        for (auto& s : out) ranked.push_back({ static_cast<float>(s.score) + jitter(rng) - (s.walk ? s.distance / 300.0f : 0.0f), std::move(s) });
+        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        out.clear();
+        for (auto& [score, s] : ranked) out.push_back(std::move(s));
+        return out;
+    }
+
+    // Where they stand for a subject, and which way they face; false when it is out of reach (too far from where the
+    // session began, or from the player).
+    bool Plan(RE::Actor* a_actor, const Subject& a_s, const RE::NiPoint3& a_anchor, RE::NiPoint3& a_spot, float& a_yaw)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto here = a_actor->GetPosition();
+        a_spot = here;
+        a_yaw = std::isnan(a_s.yaw) ? a_actor->GetAngleZ() : a_s.yaw;
+        if (!a_s.ref) return true;   // where they are: nothing to walk to
+        if (a_s.with) {               // beside them, on their right, facing their way
+            auto* other = RE::TESForm::LookupByID<RE::Actor>(a_s.with);
+            if (!other) return false;
+            const float y = other->GetAngleZ();
+            const RE::NiPoint3 right{ std::cos(y), -std::sin(y), 0.0f };
+            a_spot = other->GetPosition() + right * 72.0f;
+            a_yaw = y;
+        } else if (a_s.walk) {        // in front of it, at a distance that fits its size, their back to it
+            const float standoff = std::clamp(a_s.radius * 0.5f + (a_s.kneel ? 120.0f : 100.0f), a_s.kind == Kind::Trophy ? 80.0f : 120.0f, 520.0f);
+            const auto dir = Flat(here - a_s.at);
+            a_spot = a_s.at + dir * standoff;
+            a_spot.z = std::abs(a_s.at.z - here.z) < 300.0f ? here.z : a_s.at.z;
+            a_yaw = YawOf(dir);
+        } else if (a_s.back) {        // far off (a dragon, a mammoth): their back to it where they stand
+            a_yaw = YawOf(Flat(here - a_s.at));
+            return true;
+        }
+        const float roam = static_cast<float>(Num("wcSelfieRoam", 1500, 300, 4000));
+        // A follower stays close to the player (who would otherwise seem to have been left behind).
+        const float leash = a_actor->IsPlayerTeammate() ? 800.0f : 2800.0f;
+        if (Dist2D(a_spot, a_anchor) > roam || (player && Dist2D(a_spot, player->GetPosition()) > leash)) return false;
+        return true;
+    }
+
+    // ---- walking ------------------------------------------------------------------------------------------------
+    class WalkDone : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        explicit WalkDone(std::uint32_t a_id) :
+            _id(a_id) {}
+        void operator()(RE::BSScript::Variable a_result) override
+        {
+            g_walkOk = a_result.IsBool() && a_result.GetBool();
+            g_walkDone = _id;
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+    private:
+        std::uint32_t _id;
+    };
+
+    // Actor.PathToReference(marker, walk): the game's own pathing (latent; the result comes back through WalkDone).
+    bool PathTo(RE::Actor* a_actor, RE::TESObjectREFR* a_target, std::uint32_t a_id)
+    {
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm || !a_actor || !a_target) return false;
+        RE::BSScript::Variable self;
+        RE::BSScript::PackValue(&self, a_actor);   // binds a script object to the actor if it has none
+        if (!self.IsObject()) return false;
+        auto object = self.GetObject();
+        if (!object) return false;
+        auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(a_target), 0.0f);
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> done{ new WalkDone(a_id) };
+        return vm->DispatchMethodCall(object, "PathToReference", args, done);
+    }
+    void DropMarker(Session& a_s)
+    {
+        if (auto marker = a_s.marker.get()) {
+            marker->Disable();
+            marker->SetDelete(true);
+        }
+        a_s.marker.reset();
+    }
+    RE::ObjectRefHandle PlaceMarker(RE::Actor* a_actor, const RE::NiPoint3& a_at)
+    {
+        auto* xmarker = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000003B);   // XMarker (Skyrim.esm)
+        if (!xmarker) return {};
+        auto ref = a_actor->PlaceObjectAtMe(xmarker, false);
+        if (!ref) return {};
+        ref->SetPosition(a_at);
+        return ref->GetHandle();
+    }
+
+    // ---- the session's course -------------------------------------------------------------------------------------
+    void Close(std::uint32_t a_id)
+    {
+        std::scoped_lock lock(g_mx);
+        auto it = g_shots.find(a_id);
+        if (it == g_shots.end()) return;
+        it->second.closed = true;
+        it->second.closedAt = Clock::now();
+    }
+    void Cooldown() { g_nextSession = Clock::now() + std::chrono::minutes(Num("wcSelfiesMinutes", 5, 1, 120)); }
+
+    void Finish(Session& a_s, const char* a_how)
+    {
+        DropMarker(a_s);
+        logger::info("Selfies: {}'s session is done ({}, {} taken); the post goes out when the descriptions are in", a_s.name, a_how, a_s.taken);
+        Close(a_s.id);
+        SetStatus(a_s.name + "'s session is done (" + std::to_string(a_s.taken) + " taken)");
+        Cooldown();
+        g_active.reset();
+    }
+    void Park(Session& a_s, const std::string& a_why)
+    {
+        DropMarker(a_s);
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid);
+        if (actor && a_s.step == Step::Walk) actor->EvaluatePackage(true, false);   // off the walk, back to their own business
+        const int left = a_s.planned - a_s.taken;
+        if (left <= 0) {
+            Finish(a_s, "all taken");
+            return;
+        }
+        logger::info("Selfies: {}'s session pauses ({}); {} left", a_s.name, a_why, left);
+        g_parked[a_s.fid] = Parked{ a_s.id, a_s.name, a_s.key, left, a_s.taken, a_s.used, Clock::now(), a_why };
+        SetStatus(a_s.name + "'s session pauses (" + a_why + "), " + std::to_string(left) + " left");
+        Cooldown();
+        g_active.reset();
+    }
+
+    void Begin(RE::Actor* a_actor, int a_planned, std::uint32_t a_id, int a_taken, std::set<std::string> a_used, bool a_resume)
+    {
+        Session s;
+        s.id = a_id;
+        s.fid = a_actor->GetFormID();
+        s.name = Util::GameText(a_actor->GetDisplayFullName());
+        s.key = Util::Lower(s.name);
+        s.planned = a_planned;
+        s.taken = a_taken;
+        s.used = std::move(a_used);
+        s.anchor = a_actor->GetPosition();
+        s.startedAt = s.progressAt = s.stepAt = Clock::now();
+        s.step = Step::Choose;
+        {
+            std::scoped_lock lock(g_mx);
+            auto& shots = g_shots[s.id];
+            shots.who = s.name;
+        }
+        logger::info("Selfies: {} {} a session ({} of {} to take)", s.name, a_resume ? "resumes" : "starts", a_planned - a_taken, a_planned);
+        g_active = std::move(s);
+    }
+
+    // The next subject, and off they go (or straight to the pose when it is where they stand).
+    void Choose(RE::Actor* a_actor, Session& a_s, const std::unordered_set<std::string>& a_wanted)
+    {
+        const auto subjects = Around(a_actor, a_s.key, a_s.used, a_wanted);
+        for (const auto& sub : subjects) {
+            RE::NiPoint3 spot;
+            float yaw = 0.0f;
+            if (!Plan(a_actor, sub, a_s.anchor, spot, yaw)) {
+                a_s.used.insert(sub.key);   // out of reach from here this session
+                continue;
+            }
+            a_s.cur = sub;
+            a_s.cur.yaw = yaw;
+            a_s.spot = spot;
+            a_s.progressAt = Clock::now();
+            const float away = Dist2D(spot, a_actor->GetPosition());
+            if (sub.ref && away > 70.0f) {
+                a_s.marker = PlaceMarker(a_actor, spot);
+                auto marker = a_s.marker.get();
+                g_walkDone = 0;
+                if (marker && PathTo(a_actor, marker.get(), a_s.id)) {
+                    logger::info("Selfies: {} walks to {} ({:.1f} m)", a_s.name, sub.name, away / 70.0f);
+                    SetStatus(a_s.name + " walks to " + sub.name + " (" + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ")");
+                    a_s.step = Step::Walk;
+                    a_s.stepAt = Clock::now() + std::chrono::milliseconds(static_cast<int>(4000.0f + away / 70.0f * 1000.0f));
+                    return;
+                }
+                DropMarker(a_s);
+                logger::debug("Selfies: {} could not be sent walking to {}; taken where they stand", a_s.name, sub.name);
+            }
+            a_actor->SetHeading(yaw);
+            a_s.step = Step::Settle;
+            a_s.stepAt = Clock::now() + 700ms;
+            return;
+        }
+        Park(a_s, "nothing new in reach");
+    }
+
+    void Shoot(RE::Actor* a_actor, Session& a_s)
+    {
+        Eyes::SelfieOrder order;
+        order.session = a_s.id;
+        order.subjectKey = a_s.cur.key;
+        order.subjectName = a_s.cur.name;
+        order.subjectKind = KindName(a_s.cur.kind);
+        order.phrase = a_s.cur.phrase;
+        order.with = a_s.cur.with;
+        order.tilt = a_s.cur.tilt;
+        order.kneel = a_s.cur.kneel;
+        if (Eyes::Selfie(a_actor, order)) {
+            SetStatus(a_s.name + ": selfie " + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ", " + a_s.cur.phrase);
+            a_s.step = Step::Shoot;
+            a_s.stepAt = Clock::now() + 15s;
+            a_s.progressAt = Clock::now();
+            return;
+        }
+        if (Clock::now() - a_s.progressAt > 6s) Park(a_s, "the camera was busy");
+    }
+
+    // Something they have to do, or someone who needs them: the session pauses. "" when nothing is in the way.
+    std::string InTheWay(RE::Actor* a_actor, Session& a_s)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !a_actor->Is3DLoaded() || a_actor->IsDead()) return "they are gone";
+        if (a_actor->IsInCombat() || (player && player->IsInCombat())) return "a fight";
+        {
+            std::scoped_lock lock(g_mx);
+            if (const auto it = g_hits.find(a_s.fid); it != g_hits.end() && Clock::now() - it->second < 2s) return "a hit";
+        }
+        const auto* state = a_actor->AsActorState();
+        if (state && state->IsWeaponDrawn()) return "a weapon out";
+        if (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "they sat down";
+        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return "a talk";
+        if (a_s.step != Step::Walk && BusyPackage(a_actor)) return "something to do";   // (the walk itself may change the package)
+        if (a_actor->IsPlayerTeammate() && player && player->GetPosition().GetDistance(a_actor->GetPosition()) > 950.0f) return "the player walked off";
+        if (player && player->IsSneaking() && a_s.step == Step::Walk) return "the player is sneaking";
+        if (a_s.step != Step::Walk && a_s.step != Step::Shoot && a_actor->IsMoving() && Clock::now() - a_s.progressAt > 1500ms) return "they moved off";
+        return {};
+    }
+}
+
+namespace Selfies
+{
+    class Sinks :
+        public RE::BSTEventSink<RE::TESDeathEvent>,
+        public RE::BSTEventSink<RE::TESHitEvent>,
+        public RE::BSTEventSink<RE::LocationCleared::Event>,
+        public RE::BSTEventSink<RE::LocationDiscovery::Event>,
+        public RE::BSTEventSink<RE::DragonSoulsGained::Event>
+    {
+    public:
+        static Sinks* Get()
+        {
+            static Sinks sinks;
+            return &sinks;
+        }
+        RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* a_event, RE::BSTEventSource<RE::TESDeathEvent>*) override
+        {
+            Util::Safely("Selfies: a death", [&] {
+                if (!a_event || !a_event->dead || !a_event->actorDying || !g_worldReady.load()) return;
+                auto* victim = a_event->actorDying->As<RE::Actor>();
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                if (!victim || victim->IsPlayerRef() || !player || victim->GetPosition().GetDistance(player->GetPosition()) > 4000.0f) return;
+                const auto name = NameOf(victim);
+                if (name.empty()) return;
+                auto* race = victim->GetRace();
+                const auto key = Util::Lower(name + " | " + (race && race->GetFullName() ? Util::GameText(race->GetFullName()) : std::string{}));
+                for (const auto& r : WorldChat::Roster()) {
+                    if (Util::Lower(r.name) == Util::Lower(name)) return;   // a friend of the channel: no trophy
+                }
+                auto* base = victim->GetActorBase();
+                const bool unique = base && base->IsUnique();
+                Kill k;
+                k.ref = victim->GetFormID();
+                k.at = Clock::now();
+                for (const auto& f : kFoes) {
+                    if (key.find(f.word) == std::string::npos) continue;
+                    if (std::string_view(f.word) == "dragon" && key.find("dragon priest") != std::string::npos) continue;
+                    k.score = f.score;
+                    k.big = f.big;
+                    const bool isDragon = std::string_view(f.word) == "dragon";
+                    k.name = unique ? (isDragon ? "the dragon " + name : name) : Article(Util::Lower(name));
+                    break;
+                }
+                if (!k.score && unique && victim->IsHostileToActor(player)) {
+                    k.score = 85;
+                    k.name = name;
+                }
+                if (!k.score) return;
+                std::scoped_lock lock(g_mx);
+                std::erase_if(g_kills, [](const Kill& x) { return Clock::now() - x.at > 15min; });
+                g_kills.push_back(std::move(k));
+            });
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        RE::BSEventNotifyControl ProcessEvent(const RE::TESHitEvent* a_event, RE::BSTEventSource<RE::TESHitEvent>*) override
+        {
+            if (a_event && a_event->target && g_worldReady.load()) {
+                const auto fid = a_event->target->GetFormID();
+                if (g_active && g_active->fid == fid) {
+                    std::scoped_lock lock(g_mx);
+                    g_hits[fid] = Clock::now();
+                }
+                if (a_event->target->IsPlayerRef()) g_playerFought = Clock::now();
+            }
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        RE::BSEventNotifyControl ProcessEvent(const RE::LocationCleared::Event*, RE::BSTEventSource<RE::LocationCleared::Event>*) override
+        {
+            Util::Safely("Selfies: a place cleared", [&] {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                const auto name = player ? LocName(player->GetCurrentLocation()) : std::string{};
+                if (name.empty()) return;
+                std::scoped_lock lock(g_mx);
+                // The last foe slain just before is the place's boss (the game clears a place when its boss dies).
+                for (auto it = g_kills.rbegin(); it != g_kills.rend(); ++it) {
+                    if (Clock::now() - it->at < 15s) {
+                        it->boss = true;
+                        it->score = std::max(it->score, 85);
+                    }
+                    break;
+                }
+                g_moments.push_back({ "moment:cleared:" + Util::Lower(name), name + " cleared", "just after clearing " + name, Clock::now() + 10min });
+            });
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        RE::BSEventNotifyControl ProcessEvent(const RE::LocationDiscovery::Event* a_event, RE::BSTEventSource<RE::LocationDiscovery::Event>*) override
+        {
+            Util::Safely("Selfies: a place found", [&] {
+                if (!a_event || !a_event->mapMarkerData) return;
+                const char* raw = a_event->mapMarkerData->locationName.GetFullName();
+                if (!raw || !*raw) return;
+                const auto name = Util::GameText(raw);
+                std::scoped_lock lock(g_mx);
+                g_moments.push_back({ "moment:found:" + Util::Lower(name), name + " found", "having just found " + name, Clock::now() + 10min });
+            });
+            return RE::BSEventNotifyControl::kContinue;
+        }
+        RE::BSEventNotifyControl ProcessEvent(const RE::DragonSoulsGained::Event*, RE::BSTEventSource<RE::DragonSoulsGained::Event>*) override
+        {
+            g_lastSoul = Clock::now();
+            return RE::BSEventNotifyControl::kContinue;
+        }
+    };
+
+    void SetWorldReady(bool a_ready)
+    {
+        g_worldReady = a_ready;
+        if (a_ready) {
+            Util::RunOnGameThread([]() {
+                static bool done = false;
+                if (!done) {
+                    done = true;
+                    if (auto* holder = RE::ScriptEventSourceHolder::GetSingleton()) {
+                        holder->AddEventSink<RE::TESDeathEvent>(Sinks::Get());
+                        holder->AddEventSink<RE::TESHitEvent>(Sinks::Get());
+                    }
+                    if (auto* src = RE::LocationCleared::GetEventSource()) src->AddEventSink(Sinks::Get());
+                    if (auto* src = RE::LocationDiscovery::GetEventSource()) src->AddEventSink(Sinks::Get());
+                    if (auto* src = RE::DragonSoulsGained::GetEventSource()) src->AddEventSink(Sinks::Get());
+                    logger::info("Selfies: watching for kills, hits, places found and cleared, and dragon souls");
+                }
+            });
+            g_nextSession = Clock::now() + 2min;
+            return;
+        }
+        Util::RunOnGameThread([]() {   // a load: sessions under way are dropped (their pictures stay in the bank)
+            if (g_active) DropMarker(*g_active);
+            g_active.reset();
+            g_parked.clear();
+            g_still.clear();
+            std::scoped_lock lock(g_mx);
+            g_kills.clear();
+            g_moments.clear();
+            g_hits.clear();
+            std::erase_if(g_shots, [](const auto& p) { return !p.second.closed || p.second.kept.empty(); });   // what was finished still posts
+        });
+    }
+
+    void Wait(Clock::duration a_for) { g_nextSession = std::max(g_nextSession, Clock::now() + a_for); }
+    bool Busy() { return g_active.has_value(); }
+
+    void ShotDone(std::uint32_t a_session, bool a_ok, const std::string& a_why)
+    {
+        if (!g_active || g_active->id != a_session) return;
+        auto& s = *g_active;
+        s.progressAt = Clock::now();
+        if (a_ok) {
+            ++s.taken;
+            s.fails = 0;
+            s.used.insert(s.cur.key);
+            {
+                std::scoped_lock lock(g_mx);
+                g_memory[s.key][s.cur.key] = Had{ GameDay(), s.cur.name };
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid); actor) {
+                    if (const auto realm = RealmOf(actor); IsNoSignal(realm) && Flag("wcNoSignal", true)) g_shots[s.id].realm = Pretty(realm);
+                }
+            }
+            if (s.taken >= s.planned) {
+                Finish(s, "all taken");
+                return;
+            }
+            s.step = Step::Gap;
+            s.stepAt = Clock::now() + 1200ms;
+            return;
+        }
+        const bool interrupted = s.stopping || a_why == "they moved" || a_why == "they were busy" || a_why == "they are gone" || a_why == "they came into sight" ||
+                                 a_why == "the game is loading";
+        if (interrupted) {
+            Park(s, s.stopping ? "stopped" : a_why);
+            return;
+        }
+        s.used.insert(s.cur.key);   // that subject did not work out: another one
+        if (++s.fails >= 2) {
+            Finish(s, "two shots failed");
+            return;
+        }
+        s.step = Step::Gap;
+        s.stepAt = Clock::now() + 1500ms;
+    }
+
+    void Expect(std::uint32_t a_session)
+    {
+        std::scoped_lock lock(g_mx);
+        if (auto it = g_shots.find(a_session); it != g_shots.end()) ++it->second.waiting;
+    }
+
+    void Kept(std::uint32_t a_session, const std::string& a_file, const std::string& a_description, const std::string&)
+    {
+        std::scoped_lock lock(g_mx);
+        auto it = g_shots.find(a_session);
+        if (it == g_shots.end()) return;
+        it->second.waiting = std::max(0, it->second.waiting - 1);
+        if (!a_file.empty()) it->second.kept.emplace_back(a_file, a_description);
+    }
+
+    void Frame()
+    {
+        if (!g_active || !g_worldReady.load()) return;
+        auto& s = *g_active;
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid);
+        if (!actor || !actor->Is3DLoaded()) {   // unloaded: what they took still posts
+            logger::info("Selfies: {} is gone; the session ends", s.name);
+            Finish(s, "they are gone");
+            return;
+        }
+        if (s.step != Step::Gap) {
+            if (const auto why = InTheWay(actor, s); !why.empty()) {
+                if (s.step == Step::Shoot) {
+                    const auto id = s.id;
+                    s.stopping = true;
+                    Eyes::Interrupt(actor, why.c_str());   // ends the pose; ShotDone parks the session (and resets g_active)
+                    if (g_active && g_active->id == id && !Eyes::Busy(actor)) Park(*g_active, why);
+                } else {
+                    Park(s, why);
+                }
+                return;
+            }
+        }
+        const auto now = Clock::now();
+        switch (s.step) {
+        case Step::Walk:
+            {
+                const float left = Dist2D(actor->GetPosition(), s.spot);
+                const bool ended = g_walkDone.load() == s.id;
+                if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f)) {
+                    DropMarker(s);
+                    if (ended && !g_walkOk.load() && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
+                    actor->SetHeading(s.cur.yaw);
+                    s.step = Step::Settle;
+                    s.stepAt = now + 900ms;
+                    s.progressAt = now;
+                } else if (ended || now > s.stepAt) {
+                    DropMarker(s);
+                    actor->EvaluatePackage(true, false);
+                    logger::info("Selfies: {} could not get to {}; another subject", s.name, s.cur.name);
+                    s.used.insert(s.cur.key);
+                    if (++s.skips >= 4) {
+                        Park(s, "nowhere to get to");
+                        return;
+                    }
+                    s.step = Step::Gap;
+                    s.stepAt = now + 500ms;
+                }
+                break;
+            }
+        case Step::Settle:
+            if (now >= s.stepAt) {
+                if (std::abs(actor->GetAngleZ() - s.cur.yaw) > 0.2f && now - s.stepAt < 400ms) actor->SetHeading(s.cur.yaw);
+                Shoot(actor, s);
+            }
+            break;
+        case Step::Shoot:
+            if (now > s.stepAt) {   // Eyes ends every pose itself; this is only a last guard
+                logger::info("Selfies: {}'s shot never came back; the session pauses", s.name);
+                Park(s, "the shot never came back");
+            }
+            break;
+        default:
+            break;
+        }
+    }
+
+    void Tail()
+    {
+        std::string tail;
+        const auto wait = std::chrono::duration_cast<std::chrono::seconds>(g_nextSession - Clock::now()).count();
+        if (!g_active && wait > 0) tail = std::format("next session in {}:{:02}", wait / 60, wait % 60);
+        if (!g_parked.empty()) tail += (tail.empty() ? "" : "; ") + std::to_string(g_parked.size()) + " paused";
+        std::scoped_lock lock(g_mx);
+        g_statusTail = std::move(tail);
+    }
+
+    void Tick(const std::unordered_set<std::string>& a_wanted)
+    {
+        if (!g_worldReady.load()) return;
+        const auto now = Clock::now();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        struct OnExit
+        {
+            ~OnExit() { Tail(); }
+        } onExit;
+
+        // Who has been still and free, and since when; the player's own stillness.
+        if (player->GetPosition().GetDistance(g_playerStill.at) > 60.0f || player->IsInCombat()) g_playerStill = { player->GetPosition(), now };
+        if (player->IsInCombat()) g_playerFought = now;
+        if (auto* lists = RE::ProcessLists::GetSingleton()) {
+            std::set<RE::FormID> seen;
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a) continue;
+                const char* raw = a->GetDisplayFullName();
+                if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) continue;
+                seen.insert(a->GetFormID());
+                auto& st = g_still[a->GetFormID()];
+                if (!FreeNow(a.get()) || a->GetPosition().GetDistance(st.at) > 40.0f) st = { a->GetPosition(), now };
+            }
+            std::erase_if(g_still, [&](const auto& p) { return !seen.contains(p.first); });
+        }
+        {   // old events go; finished sessions post when their descriptions are in
+            std::vector<std::pair<std::uint32_t, Shots>> due;
+            const auto here = RealmOf(player);
+            {
+                std::scoped_lock lock(g_mx);
+                std::erase_if(g_kills, [&](const Kill& k) { return now - k.at > 15min; });
+                std::erase_if(g_moments, [&](const Moment& m) { return now > m.until; });
+                std::erase_if(g_hits, [&](const auto& p) { return now - p.second > 10s; });
+                for (auto it = g_shots.begin(); it != g_shots.end();) {
+                    auto& sh = it->second;
+                    if (!sh.closed || (sh.waiting > 0 && now - sh.closedAt < 2min)) { ++it; continue; }
+                    if (!sh.realm.empty() && IsNoSignal(here) && Flag("wcNoSignal", true)) { ++it; continue; }   // still where the hum does not reach
+                    if (!sh.kept.empty()) due.emplace_back(it->first, std::move(sh));
+                    it = g_shots.erase(it);
+                }
+            }
+            for (auto& [id, sh] : due) {
+                logger::info("Selfies: {}'s post with {} of their {} new selfie(s) is queued{}", sh.who, std::min<int>(Num("wcPostPicsMax", 3, 1, 6), static_cast<int>(sh.kept.size())),
+                    sh.kept.size(), sh.realm.empty() ? std::string{} : " (taken in " + sh.realm + ", where the resonance does not reach)");
+                WorldChat::SelfiePost(sh.who, sh.kept, sh.realm);
+            }
+        }
+        for (auto it = g_parked.begin(); it != g_parked.end();) {   // paused half an hour: the session ends
+            if (now - it->second.since < 30min) { ++it; continue; }
+            logger::info("Selfies: {}'s paused session ends ({} taken)", it->second.name, it->second.taken);
+            Close(it->second.id);
+            it = g_parked.erase(it);
+        }
+
+        if (!On()) {
+            if (g_active) Park(*g_active, "selfies were turned off");
+            return;
+        }
+        if (g_active) {   // a session under way: a guard against one that stopped making progress
+            if (now - g_active->progressAt > 45s) Park(*g_active, "no progress");
+            else if (g_active->step == Step::Gap && now >= g_active->stepAt) {
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
+            } else if (g_active->step == Step::Choose) {
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
+            }
+            return;
+        }
+        if (!Eyes::CanShoot() || player->IsInCombat() || player->IsSneaking() || now < g_nextLook) return;
+        const float idle = static_cast<float>(Num("wcSelfieIdleSeconds", 20, 0, 300));
+        const bool cooled = now >= g_nextSession;
+
+        // Paused sessions first (no cooldown), then a trophy (no cooldown), then anyone when the cooldown is over.
+        struct Option
+        {
+            float score;
+            RE::Actor* actor;
+            bool resume;
+        };
+        std::vector<Option> options;
+        bool trophy = false;
+        {
+            std::scoped_lock lock(g_mx);
+            trophy = !g_kills.empty() || std::any_of(g_moments.begin(), g_moments.end(), [](const Moment& m) { return m.key.starts_with("moment:cleared") || m.key.starts_with("moment:found"); });
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        std::uniform_real_distribution<float> jitter(0.0f, 30.0f);
+        for (const auto& [fid, st] : g_still) {
+            auto* a = RE::TESForm::LookupByID<RE::Actor>(fid);
+            if (!a || !FreeNow(a) || FreeFor(a) < idle) continue;
+            const float d = a->GetPosition().GetDistance(player->GetPosition());
+            if (d > 3000.0f) continue;
+            if (a->IsPlayerTeammate() && PlayerStillFor() < idle) continue;
+            const bool resume = g_parked.contains(fid);
+            if (!resume && !cooled && !(trophy && a->IsPlayerTeammate())) continue;
+            options.push_back({ (resume ? 500.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
+        }
+        std::sort(options.begin(), options.end(), [](const Option& x, const Option& y) { return x.score > y.score; });
+        for (const auto& o : options) {
+            const auto name = Util::GameText(o.actor->GetDisplayFullName());
+            const auto key = Util::Lower(name);
+            std::set<std::string> used;
+            if (o.resume) used = g_parked[o.actor->GetFormID()].used;
+            const auto subjects = ::Around(o.actor, key, used, a_wanted);
+            bool reachable = false;
+            for (const auto& sub : subjects) {
+                RE::NiPoint3 spot;
+                float yaw;
+                if (sub.kind == Kind::Common) continue;   // a forge is no reason to start (or resume): only something interesting
+                if (Plan(o.actor, sub, o.actor->GetPosition(), spot, yaw)) {
+                    reachable = true;
+                    break;
+                }
+            }
+            if (!reachable) continue;
+            if (o.resume) {
+                auto p = std::move(g_parked[o.actor->GetFormID()]);
+                g_parked.erase(o.actor->GetFormID());
+                Begin(o.actor, p.taken + p.left, p.id, p.taken, std::move(p.used), true);
+            } else {
+                Begin(o.actor, Num("wcSelfiesPerSession", 8, 1, 12), g_nextId++, 0, {}, false);
+            }
+            Choose(o.actor, *g_active, a_wanted);
+            return;
+        }
+        if (!options.empty()) g_nextLook = now + 5s;   // nobody had anything new around them: look again in a while
+        if (cooled) SetStatus("waiting for someone free with something new around them");
+    }
+
+    bool Has(RE::Actor* a_actor) { return a_actor && g_active && g_active->fid == a_actor->GetFormID(); }
+
+    json Save()
+    {
+        std::scoped_lock lock(g_mx);
+        json out = json::object();
+        const double today = GameDay();
+        for (const auto& [npc, subjects] : g_memory) {
+            json list = json::object();
+            for (const auto& [key, had] : subjects) {
+                if (today - had.day < 120.0) list[key] = { had.day, had.name };
+            }
+            if (!list.empty()) out[npc] = std::move(list);
+        }
+        return out;
+    }
+    void Load(const json& a_j)
+    {
+        std::scoped_lock lock(g_mx);
+        g_memory.clear();
+        if (!a_j.is_object()) return;
+        for (const auto& [npc, subjects] : a_j.items()) {
+            if (!subjects.is_object()) continue;
+            for (const auto& [key, had] : subjects.items()) {
+                if (had.is_array() && had.size() == 2 && had[0].is_number() && had[1].is_string()) g_memory[npc][key] = Had{ had[0].get<double>(), had[1].get<std::string>() };
+            }
+        }
+    }
+    void Revert()
+    {
+        std::scoped_lock lock(g_mx);
+        g_memory.clear();
+    }
+
+    std::vector<Found> Around(RE::Actor* a_actor, const std::unordered_set<std::string>& a_wanted)
+    {
+        std::vector<Found> out;
+        auto* who = a_actor ? a_actor : RE::PlayerCharacter::GetSingleton();
+        if (!who) return out;
+        const auto key = a_actor ? Util::Lower(Util::GameText(a_actor->GetDisplayFullName())) : std::string{};
+        const auto all = ::Around(who, key, {}, a_wanted, true);
+        const auto fresh = ::Around(who, key, {}, a_wanted, false);
+        for (const auto& s : all) {
+            const bool isFresh = std::any_of(fresh.begin(), fresh.end(), [&](const Subject& f) { return f.key == s.key; });
+            out.push_back({ s.key, s.name, KindName(s.kind), s.score, s.ref ? s.distance / 70.0f : 0.0f, isFresh });
+        }
+        return out;
+    }
+
+    std::vector<std::pair<std::string, std::vector<std::pair<std::string, double>>>> Memory()
+    {
+        std::scoped_lock lock(g_mx);
+        std::vector<std::pair<std::string, std::vector<std::pair<std::string, double>>>> out;
+        const double today = GameDay();
+        for (const auto& [npc, subjects] : g_memory) {
+            std::vector<std::pair<std::string, double>> list;
+            for (const auto& [key, had] : subjects) list.emplace_back(had.name, today - had.day);
+            std::sort(list.begin(), list.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+            out.emplace_back(npc, std::move(list));
+        }
+        return out;
+    }
+
+    void ForgetMemory()
+    {
+        std::scoped_lock lock(g_mx);
+        g_memory.clear();
+    }
+
+    std::string Status()
+    {
+        std::scoped_lock lock(g_mx);
+        auto status = g_status;
+        if (!g_statusTail.empty()) status += (status.empty() ? "" : "; ") + g_statusTail;
+        return status.empty() ? std::string("idle") : status;
+    }
+
+    std::string TakeNow(const std::unordered_set<std::string>& a_wanted)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* lists = RE::ProcessLists::GetSingleton();
+        if (!player || !lists) return "Not in the game.";
+        if (g_active) return g_active->name + " is already taking selfies.";
+        if (!Eyes::CanShoot()) return "A picture is already on its way (or a menu is open).";
+        RE::Actor* best = nullptr;
+        float bestD = 3000.0f;
+        for (auto& h : lists->highActorHandles) {
+            auto a = h.get();
+            if (!a) continue;
+            const char* raw = a->GetDisplayFullName();
+            if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw))) || !FreeNow(a.get())) continue;
+            const float d = a->GetPosition().GetDistance(player->GetPosition());
+            if (d < bestD) {
+                bestD = d;
+                best = a.get();
+            }
+        }
+        if (!best) return "Nobody of the channel near you is free (standing, idle, not talking or fighting).";
+        g_parked.erase(best->GetFormID());
+        Begin(best, Num("wcSelfiesPerSession", 8, 1, 12), g_nextId++, 0, {}, false);
+        Choose(best, *g_active, a_wanted);
+        return g_active ? g_active->name + " starts a session." : Util::GameText(best->GetDisplayFullName()) + " has nothing new around them to take a selfie with.";
+    }
+}
