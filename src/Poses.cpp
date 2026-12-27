@@ -39,6 +39,11 @@ namespace
 
     std::set<std::string> g_enaEvents;   // EnaPoser's animation events in the player's install (lower case)
     bool g_enaLoaded = false;
+    // Poses to strike for a posed selfie (1.16.0): EnaPoser's standing, kneeling and sitting poses (V-signs, hearts,
+    // dance, ballet, figure, its plain ones) and those of the other Poser Hotkeys pose packs installed.
+    std::vector<Poses::Pose> g_posing;
+    bool g_posingLoaded = false;
+    std::map<RE::FormID, std::deque<std::string>> g_recentPoses;   // each NPC's last poses, not struck again soon
 
     std::filesystem::path GameFolder()
     {
@@ -101,6 +106,61 @@ namespace
         } else {
             logger::info("Poses: {} faces from Poser Hotkeys face packs: {}", g_faces.size(), g_facePacks);
         }
+    }
+
+    // A Poser Hotkeys pose group to a kind of pose by its name: 'u' upper body to the lens (V-signs, hearts), 's'
+    // standing, 'k' kneeling, 'g' sitting on the ground; 0 not for a selfie (chairs, beds, props, fights, walking...).
+    char KindOfGroup(const std::string& a_group)
+    {
+        const auto g = Util::Lower(a_group);
+        for (const char* no : { "chair", "obj", "bed", "lay", "lie", "lying", "prone", "sex", "combat", "anim", "walk", "run", "horse", "bench",
+                 "wall", "lean", "throne", "furniture", "couple", "pair", "duo", "packnames", "etc" }) {
+            if (g.find(no) != std::string::npos) return 0;
+        }
+        const bool upper = g.find("vsign") != std::string::npos || g.find("heart") != std::string::npos || g.find("peace") != std::string::npos ||
+                           g.find("selfie") != std::string::npos || g.find("cute") != std::string::npos;
+        if (g.find("kneel") != std::string::npos) return upper ? 'u' : 'k';
+        if (g.find("sit") != std::string::npos) return upper ? 'u' : 'g';
+        if (upper) return 'u';
+        if (g.find("stand") != std::string::npos || g.find("dance") != std::string::npos || g.find("ballet") != std::string::npos ||
+            g.find("figure") != std::string::npos || g.find("pose") != std::string::npos || g.find("idle") != std::string::npos)
+            return 's';
+        return 0;
+    }
+
+    void LoadPosing()   // g_mx held
+    {
+        if (g_posingLoaded) return;
+        g_posingLoaded = true;
+        std::error_code ec;
+        std::map<std::string, int> packs;
+        for (const auto& e : std::filesystem::directory_iterator(PoserFolder() / L"poserdata", ec)) {
+            if (!e.is_regular_file(ec) || e.path().extension() != L".json") continue;
+            const bool ena = Util::Lower(e.path().stem().string()) == "enaposer";
+            if (ena) {
+                auto* dh = RE::TESDataHandler::GetSingleton();
+                if (!dh || !dh->LookupModByName("EnaPoser.esp")) continue;
+            }
+            try {
+                std::ifstream in(e.path(), std::ios::binary);
+                const auto j = json::parse(in, nullptr, false, true);
+                if (!j.is_object() || !j.contains("stringList") || !j["stringList"].is_object()) continue;
+                std::string pack = j.contains("string") && j["string"].is_object() ? j["string"].value("name", std::string{}) : std::string{};
+                if (pack.empty()) pack = e.path().stem().string();
+                for (const auto& [group, list] : j["stringList"].items()) {
+                    const char kind = KindOfGroup(group);
+                    if (!kind || !list.is_array()) continue;
+                    for (const auto& ev : list) {
+                        if (!ev.is_string() || ev.get<std::string>().empty()) continue;
+                        g_posing.push_back({ ev.get<std::string>(), kind, pack });
+                        ++packs[pack];
+                    }
+                }
+            } catch (...) {}
+        }
+        std::string list;
+        for (const auto& [pack, n] : packs) list += (list.empty() ? "" : ", ") + std::format("{} ({})", pack, n);
+        logger::info("Poses: {} poses to strike for selfies{}", g_posing.size(), list.empty() ? std::string{} : ": " + list);
     }
 
     void LoadEna()   // g_mx held
@@ -398,9 +458,99 @@ namespace Poses
         return a_actor && !a_event.empty() && a_actor->NotifyAnimationGraph(a_event);
     }
 
+    // Back to their normal stance: the event the console's "sae IdleForceDefaultState" sends, and (1.16.0) the AI's own
+    // stop of its current idle, which ends a pose the event alone did not.
     void Stop(RE::Actor* a_actor)
     {
-        if (a_actor) a_actor->NotifyAnimationGraph("IdleForceDefaultState");
+        if (!a_actor) return;
+        a_actor->NotifyAnimationGraph("IdleForceDefaultState");
+        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->StopCurrentIdle(a_actor, true);
+    }
+
+    std::size_t PosingCount()
+    {
+        std::scoped_lock lock(g_mx);
+        LoadPosing();
+        return g_posing.size();
+    }
+
+    // A pose for a posed selfie that this NPC has not struck lately (their last 40 are left out while others remain).
+    std::optional<Pose> PickPosing(RE::FormID a_fid)
+    {
+        std::scoped_lock lock(g_mx);
+        LoadPosing();
+        if (g_posing.empty()) return std::nullopt;
+        auto& recent = g_recentPoses[a_fid];
+        std::vector<const Pose*> fresh;
+        for (const auto& p : g_posing) {
+            if (std::find(recent.begin(), recent.end(), p.event) == recent.end()) fresh.push_back(&p);
+        }
+        if (fresh.empty()) {
+            recent.clear();
+            for (const auto& p : g_posing) fresh.push_back(&p);
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        const auto* pick = fresh[std::uniform_int_distribution<std::size_t>(0, fresh.size() - 1)(rng)];
+        recent.push_back(pick->event);
+        while (recent.size() > 40) recent.pop_front();
+        return *pick;
+    }
+
+    // The picture just taken on a device's screen (1.16.0): the slate's glass ("SlateScreen", its glow too) or EnaPoser's
+    // phone's black panel ("Picture", made opaque; its camera overlay "disp" hidden so the photo shows clean). A new
+    // material for that shape alone, the way Photo Mode puts a screenshot on a canvas, so other copies are untouched.
+    // Game thread. How many shapes took it.
+    int ShowOnScreen(RE::NiAVObject* a_device, const std::string& a_texture)
+    {
+        if (!a_device || a_texture.empty()) return 0;
+        int done = 0;
+        RE::BSVisit::TraverseScenegraphGeometries(a_device, [&](RE::BSGeometry* a_geom) {
+            if (!a_geom) return RE::BSVisit::BSVisitControl::kContinue;
+            const auto name = Util::Lower(a_geom->name.c_str());
+            if (name == "disp") {
+                a_geom->SetAppCulled(true);
+                return RE::BSVisit::BSVisitControl::kContinue;
+            }
+            if (name != "slatescreen" && name != "picture") return RE::BSVisit::BSVisitControl::kContinue;
+            auto* lighting = a_geom->lightingShaderProp_cast();
+            auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+            if (!material) return RE::BSVisit::BSVisitControl::kContinue;
+            auto* fresh = RE::BSLightingShaderMaterialBase::CreateMaterial(material->GetFeature());
+            if (!fresh) return RE::BSVisit::BSVisitControl::kContinue;
+            fresh->CopyMembers(material);
+            fresh->ClearTextures();
+            fresh->materialAlpha = 1.0f;
+            if (auto* set = RE::BSShaderTextureSet::Create()) {
+                set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, a_texture.c_str());
+                set->SetTexturePath(RE::BSTextureSet::Texture::kNormal, "textures\\SNChatbox\\slate\\slate_screen_n.dds");
+                if (material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap)
+                    set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_texture.c_str());
+                fresh->OnLoadTextureSet(0, set);
+            }
+            lighting->SetMaterial(fresh, true);
+            lighting->SetupGeometry(a_geom);
+            lighting->FinishSetupGeometry(a_geom);
+            fresh->~BSLightingShaderMaterialBase();
+            RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
+            a_geom->SetAppCulled(false);
+            ++done;
+            return RE::BSVisit::BSVisitControl::kContinue;
+        });
+        return done;
+    }
+
+    // EnaPoser's phone as a mesh of its own, for one hovering in front of a posed NPC (game thread).
+    RE::NiNode* PhoneModel()
+    {
+        static RE::NiPointer<RE::NiNode> model;
+        static bool tried = false;
+        if (model || tried) return model.get();
+        tried = true;
+        RE::BSModelDB::DBTraits::ArgsType args{};
+        RE::BSModelDB::Demand("AnimObjects\\EnaPoser\\DovaPhoneCamera.nif", model, args);
+        if (!model) RE::BSModelDB::Demand("Meshes\\AnimObjects\\EnaPoser\\DovaPhoneCamera.nif", model, args);
+        logger::info("Poses: EnaPoser's phone mesh {}", model ? "is loaded (for hovering phones)" : "could not be loaded");
+        return model.get();
     }
 
     // The animation objects a pose holds (EnaPoser's phone, a book), attached under the skeleton's AnimObject nodes.
@@ -429,9 +579,17 @@ namespace Poses
         return std::nullopt;
     }
 
+    // The prop's every shape too (1.16.0): the game shows and hides an animation object by its root node itself, so a
+    // hidden root came back (EnaPoser's phone stayed in sight over the slate); the shapes under it it leaves alone.
     void HideProps(RE::Actor* a_actor, bool a_hide)
     {
-        for (auto* p : Props(a_actor)) p->SetAppCulled(a_hide);
+        for (auto* p : Props(a_actor)) {
+            p->SetAppCulled(a_hide);
+            RE::BSVisit::TraverseScenegraphGeometries(p, [&](RE::BSGeometry* a_geom) {
+                if (a_geom) a_geom->SetAppCulled(a_hide);
+                return RE::BSVisit::BSVisitControl::kContinue;
+            });
+        }
     }
 
     // EnaPoser's smartphone has a see-through screen: its camera overlay's middle is cut out by its alpha, and the black

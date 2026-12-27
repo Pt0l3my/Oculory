@@ -2,6 +2,7 @@
 
 #include "PublicAPI.h"
 
+#include <array>
 #include <cmath>
 #include <format>
 #include <map>
@@ -79,6 +80,10 @@ namespace
         std::string face, gesture, pose, off;   // a selfie: the face, the free hand, EnaPoser's pose, what was taken off
         std::uint32_t session = 0;              // the selfie session it belongs to (Selfies.cpp), 0 none
         std::string subject, subjectKey, subjectKind, with;   // what the selfie is of; who is in it with them
+        RE::FormID fid = 0;                     // who took it
+        std::string style;                      // a selfie: "held" (the device in hand), "posed" (it hovers), "snapped"
+        bool device = false, phone = false;     // a device took it (its screen shows the photo after), EnaPoser's phone
+        std::string wearing, look;              // what they wear (each piece), how they look undressed (Undress.cpp)
     };
     Shot g_shot;
 
@@ -87,12 +92,15 @@ namespace
     {
         bool on = false;
         RE::FormID fid = 0;
-        bool ena = false, undressed = false;
+        bool ena = false;
         Clock::time_point started{}, shootAt{};
         Shot shot;
         RE::FormID with = 0;   // someone in the selfie with them: they look into the lens too
         float tilt = 0.0f;     // the lens this much lower, looking up (the sky behind them)
         bool solid = false;    // EnaPoser's phone screen made opaque (or not wanted)
+        char posed = 0;        // a posed selfie (1.16.0): the pose's kind ('u', 's', 'k', 'g'), the device hovering in front
+        bool review = false;   // the shot is taken: the photo is on the device's screen a moment before the pose ends
+        Clock::time_point reviewUntil{};
     };
     Prep g_prep;
     std::atomic<bool> g_snapOn{ false };   // the hop draws a snapped selfie: arm and hand set each frame
@@ -358,6 +366,15 @@ namespace
         UIState::HideForSnap(false);
         Pictures::Hold(Pictures::kHoldEyes, false);
         g_snapOn = false;
+        if (a_ok && g_prep.on) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
+            g_prep.review = true;
+            g_prep.reviewUntil = Clock::now() + 2500ms;
+            if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
+                Slate::Show(actor, true);
+                Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
+            }
+            return;
+        }
         EndPrep(a_ok, a_ok ? "" : "the picture was not drawn");
     }
 
@@ -459,6 +476,115 @@ namespace
         return options.front().second;
     }
 
+    // Phone cameras brighten a dim room, and so does this (1.16.0): the picture's middle is lifted toward a fair
+    // brightness (at most 2.6 times), the highlights rolled off instead of clipped. 1.15.0's selfies indoors were near black.
+    void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h)
+    {
+        double sum = 0.0;
+        std::size_t n = 0;
+        for (int y = a_h / 4; y < a_h * 3 / 4; y += 2) {
+            for (int x = a_w / 4; x < a_w * 3 / 4; x += 2) {
+                const auto* p = &a_px[(static_cast<std::size_t>(y) * a_w + x) * 4];
+                sum += 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2];
+                ++n;
+            }
+        }
+        if (!n) return;
+        const double mean = sum / static_cast<double>(n) / 255.0;
+        const double gain = std::clamp(0.40 / std::max(mean, 0.02), 1.0, 2.6);
+        if (gain < 1.05) return;
+        std::array<std::uint8_t, 256> lut{};
+        for (int v = 0; v < 256; ++v) {
+            const double x = v / 255.0 * gain;
+            const double y = x < 0.75 ? x : 0.75 + 0.25 * std::tanh((x - 0.75) / 0.25);
+            lut[static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(std::lround(std::clamp(y, 0.0, 1.0) * 255.0));
+        }
+        for (std::size_t i = 0; i + 3 < a_px.size(); i += 4) {
+            a_px[i] = lut[a_px[i]];
+            a_px[i + 1] = lut[a_px[i + 1]];
+            a_px[i + 2] = lut[a_px[i + 2]];
+        }
+    }
+
+    // The picture for the device's screen (1.16.0): its middle cut to the screen's shape (EnaPoser's phone 1:2, the
+    // slate's glass about 5:7), an uncompressed DDS (B8G8R8A8, one level) in Data/Textures/SNChatbox/shots, the newest
+    // twelve kept. Returns the game's path to it ("textures\SNChatbox\shots\..."), "" if it was not written.
+    std::string ScreenTexture(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_phone, std::uint32_t a_serial)
+    {
+        const int tw = 512, th = a_phone ? 1024 : 712;
+        int cw = a_w, ch = a_h;
+        if (cw * th > ch * tw) cw = ch * tw / th;
+        else ch = cw * th / tw;
+        const int x0 = (a_w - cw) / 2, y0 = (a_h - ch) / 2;
+        std::vector<std::uint8_t> out(static_cast<std::size_t>(tw) * th * 4);
+        for (int y = 0; y < th; ++y) {
+            const int sy = std::clamp(y0 + y * ch / th, 0, a_h - 1);
+            for (int x = 0; x < tw; ++x) {
+                const int sx = std::clamp(x0 + x * cw / tw, 0, a_w - 1);
+                const auto* src = &a_px[(static_cast<std::size_t>(sy) * a_w + sx) * 4];
+                auto* dst = &out[(static_cast<std::size_t>(y) * tw + x) * 4];
+                dst[0] = src[2];
+                dst[1] = src[1];
+                dst[2] = src[0];
+                dst[3] = 255;
+            }
+        }
+        std::uint32_t header[32]{};
+        header[0] = 124;                                    // dwSize
+        header[1] = 0x1 | 0x2 | 0x4 | 0x8 | 0x1000;         // caps, height, width, pitch, pixel format
+        header[2] = static_cast<std::uint32_t>(th);
+        header[3] = static_cast<std::uint32_t>(tw);
+        header[4] = static_cast<std::uint32_t>(tw * 4);     // pitch
+        header[18] = 32;                                    // the pixel format's size
+        header[19] = 0x40 | 0x1;                            // RGB with alpha
+        header[21] = 32;
+        header[22] = 0x00FF0000;
+        header[23] = 0x0000FF00;
+        header[24] = 0x000000FF;
+        header[25] = 0xFF000000;
+        header[26] = 0x1000;                                // a texture
+        const auto data = Pictures::FolderFs().parent_path().parent_path().parent_path();   // Data
+        const auto folder = data / L"Textures" / L"SNChatbox" / L"shots";
+        const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        const auto name = std::format("shot_{}_{}.dds", stamp, a_serial);
+        try {
+            std::error_code ec;
+            std::filesystem::create_directories(folder, ec);
+            std::ofstream f(folder / std::filesystem::path(name), std::ios::binary | std::ios::trunc);
+            f.write("DDS ", 4);
+            f.write(reinterpret_cast<const char*>(header), sizeof(header) - 4);   // 124 bytes after the magic
+            f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+            if (!f) return {};
+            f.close();
+            std::vector<std::filesystem::path> old;   // the newest twelve stay
+            for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
+                if (e.is_regular_file(ec) && e.path().filename().string().starts_with("shot_")) old.push_back(e.path());
+            }
+            std::sort(old.begin(), old.end());
+            for (std::size_t i = 0; i + 12 < old.size(); ++i) std::filesystem::remove(old[i], ec);
+        } catch (...) {
+            return {};
+        }
+        return "textures\\SNChatbox\\shots\\" + name;
+    }
+
+    // What an actor wears, piece by piece ("Vampire Royal Armor, Boots"), for the describe prompts. Game thread.
+    std::string WearingOf(RE::Actor* a_actor)
+    {
+        std::string out;
+        if (!a_actor) return out;
+        auto inv = a_actor->GetInventory([](RE::TESBoundObject& o) { return o.IsArmor(); });
+        for (auto& [obj, data] : inv) {
+            if (!data.second || !data.second->IsWorn() || !obj) continue;
+            const char* n = obj->GetName();
+            if (!n || !*n) continue;
+            const auto name = Util::GameText(n);
+            if (Util::Lower(name).find("wig") != std::string::npos) continue;
+            out += (out.empty() ? "" : ", ") + name;
+        }
+        return out;
+    }
+
     // Worker thread: the read frame to a picture in the NPC's bank, described by SkyrimNet.
     void Keep(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, Shot a_shot)
     {
@@ -472,7 +598,15 @@ namespace
             ch = cw * 9 / 16;
         }
         int ow = 0, oh = 0;
-        const auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
+        auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
+        if (Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
+        if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
+            if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial); !tex.empty()) {
+                Util::RunOnGameThread([fid = a_shot.fid, tex]() {
+                    if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid); actor && actor->Is3DLoaded()) Slate::ShowPhoto(actor, tex);
+                });
+            }
+        }
         const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 86);
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const auto file = std::format("{}_{}_{}.jpg", a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
@@ -504,7 +638,10 @@ namespace
             ctx["subject"] = a_shot.subject;         // what it is of, as written: the vision row cannot know the name (1.15.0)
             ctx["subject_kind"] = a_shot.subjectKind;
             ctx["with"] = a_shot.with;
+            ctx["style"] = a_shot.style;             // 1.16.0: "posed" = the device hovered in front of them, hands free
+            ctx["look"] = a_shot.look;               // how they look with those pieces off (described from a render)
         }
+        ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
         logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
             a_shot.selfie ? "selfie" : "picture", a_shot.place.empty() ? std::string("?") : a_shot.place, ow, oh, jpg.size() / 1024,
@@ -598,7 +735,6 @@ namespace
         g_prep.on = false;
         const auto session = g_prep.shot.session;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid);
-        if (g_prep.undressed) Pictures::RedressNpc();
         if (actor && actor->Is3DLoaded()) {
             Slate::Release(actor);
             if (g_prep.ena) Poses::Stop(actor);
@@ -623,20 +759,53 @@ namespace
         const auto right = Unit(Cross(fwd, up));
         return head + fwd * 44.0f + right * 9.0f + up * 11.0f;
     }
-    // Where a selfie is taken from and looks to (1.15.0): with someone beside them, from further out, at both faces;
-    // with the sky behind them (g_prep.tilt), from lower down, looking up past the face.
+    // The camera's vertical half-angle as a tangent (from its frustum), for framing; 0.45 if it cannot be read.
+    float HalfTanV()
+    {
+        if (auto* cam = RE::Main::WorldRootCamera()) {
+            const auto& f = cam->GetRuntimeData2().viewFrustum;
+            const float tv = (f.fTop - f.fBottom) * 0.5f;
+            if (tv > 0.15f && tv < 2.0f) return tv;
+        }
+        return 0.45f;
+    }
+
+    // Where a selfie is taken from and looks to. A posed one (1.16.0) from in front, as far as its kind of pose needs to
+    // fit in the picture (the upper body for V-signs and hearts, all of them standing, kneeling or sitting), from the
+    // camera's own angle; with someone beside them, far enough for both (1.15.0 cut them off at the edges); with the sky
+    // behind them (g_prep.tilt), from lower down, looking up.
     void SelfieFrame(RE::Actor* a_actor, RE::NiPoint3& a_eye, RE::NiPoint3& a_fwd)
     {
         const auto head = HeadOf(a_actor);
-        auto lens = SelfieLens(a_actor, g_prep.ena);
-        RE::NiPoint3 look = head;
+        const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
+        const float tv = HalfTanV(), th = tv * 0.8f;   // the picture is the screen's middle, 4:5
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
+        RE::NiPoint3 lens, look = head;
+        if (g_prep.posed) {
+            float cover = 26.0f, drop = 4.0f;   // half the height to fit; how far below the head its middle is
+            switch (g_prep.posed) {
+            case 's': cover = 74.0f, drop = 50.0f; break;
+            case 'k': cover = 52.0f, drop = 30.0f; break;
+            case 'g': cover = 46.0f, drop = 26.0f; break;
+            default: break;
+            }
+            look = head - up * drop;
+            const float d = std::clamp(cover / (tv * 0.9f), 45.0f, 280.0f);
+            lens = look + ahead * d + up * (g_prep.posed == 'u' ? 6.0f : 12.0f);
+        } else {
+            lens = SelfieLens(a_actor, g_prep.ena);
+        }
         if (auto* with = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr; with && with->Is3DLoaded()) {
             const auto other = HeadOf(with);
-            if (other.GetDistance(head) < 260.0f) {
+            const float apart = std::hypot(other.x - head.x, other.y - head.y);
+            if (apart < 300.0f) {
                 look = (head + other) * 0.5f;
                 auto away = lens - head;
                 away.z = 0.0f;
-                lens = look + Unit(away) * (70.0f + other.GetDistance(head) * 0.6f) + RE::NiPoint3{ 0.0f, 0.0f, 6.0f };
+                if (away.Length() < 1.0f) away = ahead;
+                const float d = std::clamp((apart * 0.5f + 30.0f) / (th * 0.85f), 60.0f, 340.0f);
+                lens = look + Unit(away) * d + up * 6.0f;
             }
         }
         if (g_prep.tilt > 0.0f) {
@@ -653,10 +822,17 @@ namespace
         if (!g_prep.on || g_hopOn.load()) return;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid);
         const auto now = Clock::now();
+        if (g_prep.review) {   // the shot is taken: they look at the photo on their device, then the pose ends
+            if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
+                EndPrep(true);
+            } else if (const auto at = Slate::Where(actor)) {
+                HeadToLens(g_prep.fid, *at);
+            }
+            return;
+        }
         const bool moved = actor && now - g_prep.started > 600ms && actor->IsMoving();
-        if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || moved || now > g_prep.shootAt + 4s ||
-            (g_prep.undressed && Pictures::InSightOfPlayer(actor))) {
-            const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" : g_prep.undressed && Pictures::InSightOfPlayer(actor) ? "they came into sight" :
+        if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || moved || now > g_prep.shootAt + 4s) {
+            const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" :
                               moved ? "they moved" : now > g_prep.shootAt + 4s ? "it was not taken in time" : "they were busy";
             logger::info("{}: {}'s picture is given up ({})", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name, why);
             EndPrep(false, why);
@@ -667,11 +843,16 @@ namespace
             SelfieFrame(actor, lens, look);
             HeadToLens(g_prep.fid, lens);
             HeadToLens(g_prep.with, lens);
+            if (g_prep.posed) Slate::HoverAt(actor, lens, HeadOf(actor));   // the device hangs where the picture is taken from
         }
         if (!g_prep.solid && g_prep.ena) {   // EnaPoser's phone kept as the device: its screen opaque once it is there
             g_prep.solid = !Flag("wcPhoneScreen", true) || !Slate::Device().starts_with("phone") || Poses::SolidScreens(actor) > 0 || now - g_prep.started > 3s;
         }
         if (now < g_prep.shootAt) return;
+        if (!Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
+            g_prep.shootAt = now + 500ms;
+            return;
+        }
         RE::NiPoint3 eye, fwd;
         if (g_prep.shot.selfie) {
             eye = lens;
@@ -694,6 +875,11 @@ namespace
             Slate::Show(actor, false);
             Poses::HideProps(actor, true);
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
+        }
+        g_prep.shot.wearing = WearingOf(actor);   // as they are at the shot (something may have come off since the pose began)
+        if (g_prep.shot.selfie) {
+            g_prep.shot.off = Undress::What(actor);
+            g_prep.shot.look = Undress::Look(actor);
         }
         g_prep.shot.serial = ++g_serial;
         if (!StartHop(g_prep.shot, eye, fwd)) {
@@ -732,36 +918,61 @@ namespace
             }
         }
         auto poses = Poses::EnaPoses(a_selfie ? Poses::Use::Selfie : Poses::Use::Photo);
-        if (a_selfie && a_order && a_order->kneel) {   // beside a big trophy: EnaPoser's kneeling selfie, when it is there
-            if (auto kneel = Poses::EnaPoses(Poses::Use::Kneel); !kneel.empty()) poses = kneel;
+        const bool kneel = a_selfie && a_order && a_order->kneel;
+        if (kneel) {   // beside a big trophy: EnaPoser's kneeling selfie, when it is there
+            if (auto k = Poses::EnaPoses(Poses::Use::Kneel); !k.empty()) poses = k;
         }
-        if ((a_selfie ? Flag("wcSelfiePoses", true) : Flag("wcEyesPoses", true)) && !poses.empty()) {
+        const bool posesOn = a_selfie ? Flag("wcSelfiePoses", true) : Flag("wcEyesPoses", true);
+        // A selfie (1.16.0): now and then the device held up in one of EnaPoser's phone selfies, mostly one of the
+        // hundreds of poses of the installed pose packs with the device hovering in front of them (both hands free).
+        const bool held = !a_selfie || kneel || Poses::PosingCount() == 0 ||
+                          std::uniform_int_distribution<int>(0, 99)(rng) < std::clamp(static_cast<int>(Config::Get("wcSelfieHeldChance").is_number() ? Config::Get("wcSelfieHeldChance").get<int>() : 25), 0, 100);
+        if (posesOn && held && !poses.empty()) {
             const auto pose = pick(poses);
             if (Poses::Play(a_actor, pose)) {
                 prep.ena = true;
                 prep.shot.pose = pose;
+                prep.shot.style = "held";
                 Slate::Swap(a_actor);   // EnaPoser's phone becomes the slate (unless the smartphone is everyone's device)
             }
         }
+        if (a_selfie && posesOn && !prep.ena && Poses::PosingCount() > 0) {
+            for (int i = 0; i < 4 && !prep.posed; ++i) {
+                const auto p = Poses::PickPosing(a_actor->GetFormID());
+                if (!p) break;
+                if (Poses::Play(a_actor, p->event)) {
+                    prep.posed = p->kind;
+                    prep.ena = true;   // a pose to take back at the end
+                    prep.shot.pose = p->event;
+                    prep.shot.style = "posed";
+                }
+            }
+            if (prep.posed) Slate::Hover(a_actor);
+        }
         if (!a_selfie && !prep.ena) return false;   // an eye picture without the pose is taken the old way
         if (a_selfie) {
+            if (prep.shot.style.empty()) prep.shot.style = "snapped";
             if (!prep.ena && Flag("wcSelfieGestures", true)) prep.shot.gesture = pick({ "vsign", "vsign", "thumbsup", "wave", "", "" });
             if (Flag("wcSelfieFaces", true)) {
                 prep.shot.face = Poses::PickSelfieFace();
                 if (!prep.shot.face.empty() && !Poses::SetFace(a_actor, prep.shot.face, true)) prep.shot.face.clear();
             }
-            if (Flag("wcNsfw", false) && Flag("wcNsfwSelfies", true) && Pictures::AdultNpc(a_actor) && !Pictures::InSightOfPlayer(a_actor) &&
-                std::uniform_int_distribution<int>(0, 99)(rng) < 40) {
-                prep.shot.off = Pictures::UndressNpc(a_actor);
-                prep.undressed = !prep.shot.off.empty();
-            }
+            // Nothing comes off here (1.16.0): an NPC who has taken something off for these selfies did it for a reason
+            // of their own (Undress.cpp), and the selfie only says so.
+            prep.shot.off = Undress::What(a_actor);
+            prep.shot.look = Undress::Look(a_actor);
         }
-        prep.shootAt = prep.started + (prep.ena ? 1700ms : 800ms) + (prep.undressed ? 700ms : 0ms);
+        prep.shot.fid = a_actor->GetFormID();
+        prep.shot.device = prep.ena;
+        prep.shot.phone = Slate::Device().starts_with("phone");
+        prep.shot.wearing = WearingOf(a_actor);
+        prep.shootAt = prep.started + (prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms);
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
-            g_prep.ena ? "EnaPoser " + g_prep.shot.pose : g_prep.shot.gesture.empty() ? std::string("arm out") : "arm out, " + g_prep.shot.gesture,
-            g_prep.shot.face.empty() ? std::string{} : ", face " + g_prep.shot.face, g_prep.undressed ? ", " + g_prep.shot.off + " off" : std::string{},
+            g_prep.posed ? std::string(1, g_prep.posed) + " " + g_prep.shot.pose + ", the device hovering" : g_prep.ena ? "EnaPoser " + g_prep.shot.pose :
+            g_prep.shot.gesture.empty() ? std::string("arm out") : "arm out, " + g_prep.shot.gesture,
+            g_prep.shot.face.empty() ? std::string{} : ", face " + g_prep.shot.face, g_prep.shot.off.empty() ? std::string{} : ", " + g_prep.shot.off + " off",
             g_prep.shot.subject.empty() ? std::string{} : " " + g_prep.shot.subject + (g_prep.shot.with.empty() || g_prep.shot.subject.find(g_prep.shot.with) != std::string::npos ? std::string{} : " with " + g_prep.shot.with));
         return true;
     }
@@ -794,7 +1005,8 @@ namespace Eyes
                  "StatsMenu", "FavoritesMenu", "GiftMenu", "Training Menu", "RaceSex Menu" }) {
             if (ui->IsMenuOpen(menu)) return false;
         }
-        return true;
+        // 1.16.0: nothing on screen the frame would catch (1.15.0 took selfies of the SKSE Menu Framework window).
+        return Input::Overlay().empty();
     }
 
     bool Selfie(RE::Actor* a_actor, const SelfieOrder& a_order)

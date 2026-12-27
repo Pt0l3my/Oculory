@@ -61,7 +61,6 @@ namespace
             { "wcEyesMinutes", 5 },           // at most one eye picture every this many minutes
             { "wcEyesCount", 12 },            // eye pictures kept per NPC (the oldest go)
             { "wcEyesHold", true },           // the screen holds its last frame while the camera is at the NPC's eyes
-            { "wcNsfwPictures", true },       // with NSFW on: some of the NPCs' pictures with clothes off (adults only)
             { "wcEyesPoses", true },          // with EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture
             { "wcSelfies", true },            // NPCs near you take selfies
             { "wcSelfiesMinutes", 5 },        // real minutes between two selfie sessions (1.15.0: sessions; was 8 for one selfie)
@@ -78,14 +77,19 @@ namespace
             { "wcNoSignal", true },           // selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel
             { "wcPostPicsMin", 1 },           // pictures of their own in one World post: at least
             { "wcPostPicsMax", 3 },           // and at most (meme pictures stay one a post)
-            { "wcSelfiePoses", true },        // with EnaPoser: its phone selfie poses; else the arm and hand are snapped
+            { "wcSelfiePoses", true },        // the installed pose packs' poses (the device hovering) and EnaPoser's phone selfies
+            { "wcSelfieHeldChance", 25 },     // of those, the share held up in EnaPoser's phone selfie poses (1.16.0)
+            { "wcPictureExposure", true },    // NPC pictures brightened when dark (auto exposure, 1.16.0)
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or SNChatbox's own
-            { "wcNsfwSelfies", true },        // with NSFW on: some selfies with a piece of clothing off (adults, out of your sight)
+            { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)
+            { "wcUndressAskChance", 35 },     // how often a selfie session asks them at all (%)
+            { "wcUndressAskDays", 1 },        // and at most once in this many game days per NPC
+            { "wcUndressSeconds", 60 },       // seconds for each undressed selfie; then everything goes back on
             { "wcSlate", true },              // NPCs near you hold the resonance slate while they write or read in World
             { "wcSlateSound", true },         // typing taps and the sent chime at the NPC
             { "wcSlateRange", 2000 },         // how far from you (game units) NPCs take the slate out
-            { "wcSlatePoses", false },        // with EnaPoser: its phone poses for writing instead of the book-reading pose
+            { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
             { "wcPhotoMode", true },          // Photo Mode's photos go to World chat's picture slot when it closes
@@ -110,6 +114,7 @@ namespace
             { "wcFlareNotices", true },       // the Network says when someone's flare rises
             { "wcFlareFx", 1.0 },             // your flare's effect: the 1st, 2nd or 3rd your tier offers
             { "wcReactions", true },          // likes, dislikes and hype boosts on World posts (renown comes from them)
+            { "wcReactAttention", true },     // a post people react to gets noticed: shown again to other readers while warm (1.16.0)
             { "wcReactMinutes", 3.0 },        // how often people of the channel react (a model turn; sooner after your post)
             { "wcNpcHype", true },            // people of the channel boost posts they like from their day's hype
             { "wcNsfw", false },              // adult talk in World chat: swearing, crude jokes, adult subjects (children leave the channel)

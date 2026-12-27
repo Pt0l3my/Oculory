@@ -78,6 +78,33 @@ namespace
         return {};
     }
 
+    // Game thread (1.16.0): anything on screen that a picture taken now would catch: a menu that pauses the game, shows
+    // the cursor or is modal (vanilla full-screen menus included), the dialogue menu, a SKSE Menu Framework window, or
+    // another mod's page. Whatever othersOnTop says. "" = nothing.
+    std::string ScreenBusy()
+    {
+        if (auto* ui = RE::UI::GetSingleton()) {
+            static const std::unordered_set<std::string_view> kSkip = { "HUD Menu", "Fader Menu", "Kinect Menu", "LoadWaitSpinner", "Mist Menu",
+                "MagelightFocus", "MagelightOverlay", "PhantasmActorCarrier", "Cursor Menu" };
+            for (const auto& menu : ui->menuStack) {
+                if (!menu || menu->AlwaysOpen()) continue;
+                std::string name;
+                for (const auto& [menuName, entry] : ui->menuMap) {
+                    if (entry.menu.get() == menu.get()) {
+                        name = menuName.c_str();
+                        break;
+                    }
+                }
+                if (kSkip.contains(name)) continue;
+                if (name == RE::DialogueMenu::MENU_NAME || menu->PausesGame() || menu->UsesCursor() || menu->Modal() || menu->UsesMenuContext())
+                    return "menu '" + (name.empty() ? std::string("?") : name) + "'";
+            }
+        }
+        if (Menu::WindowOpen()) return "a SKSE Menu Framework window";
+        if (auto* host = Hosts::Get(); host && host->OtherUIActive()) return "another mod's page";
+        return {};
+    }
+
     // Game thread: both halves of othersOnTop, from the setting as it is now.
     void UpdateOthers()
     {
@@ -131,6 +158,8 @@ namespace
 
 namespace Input
 {
+    std::string Overlay() { return ScreenBusy(); }
+
     void Register()
     {
         static bool keys = false;

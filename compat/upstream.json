@@ -416,7 +416,7 @@
       "label": "ENAPOSER-POSES",
       "upstream": "enaposer",
       "kind": "reads",
-      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 60 the kneeling selfie, 1.15.0; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R, whose see-through screen's black panel (shape \"Picture\", material alpha 0) is made opaque with the smartphone as the device (1.15.0)",
+      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 60 the kneeling selfie, 1.15.0; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R, whose see-through screen's black panel (shape \"Picture\", material alpha 0) is made opaque with the smartphone as the device (1.15.0), and shows the selfie just taken (1.16.0); posed selfies (1.16.0) strike the poses of its standing, kneeling, sitting, V-sign, heart, dance, ballet and figure groups (any Poser Hotkeys list's groups, by name), and a hovering phone is its DovaPhoneCamera.nif (its \"disp\" camera overlay hidden)",
       "checks": [
         {
           "type": "text-symbols",
@@ -430,7 +430,15 @@
             "Ena_ObjPose_62",
             "Ena_ObjPose_65",
             "Ena_ObjPose_94",
-            "Ena_ObjPose_98"
+            "Ena_ObjPose_98",
+            "\"ena_posestand_\"",
+            "\"ena_posekneel_\"",
+            "\"ena_posesit_\"",
+            "\"ena_vsignstand_\"",
+            "\"ena_heartstand_\"",
+            "\"ena_dancepose_\"",
+            "\"ena_balletpose_\"",
+            "\"ena_figurepose_\""
           ]
         },
         {
@@ -459,6 +467,16 @@
           "symbols": [
             "AnimObjectL",
             "Picture",
+            "blackscreen.dds"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/AnimObjects/EnaPoser/DovaPhoneCamera.nif",
+          "symbols": [
+            "AnimObjectR",
+            "Picture",
+            "disp",
             "blackscreen.dds"
           ]
         }

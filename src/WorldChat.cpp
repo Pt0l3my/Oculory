@@ -1964,6 +1964,48 @@ namespace
         const auto* r = ReactOf(a_line, a_name);
         return r ? r->value : 0;
     }
+    // ---- attention (1.16.0) -----------------------------------------------------------------------------------------
+    // A post that people react to gets noticed, as on any real feed: each reaction (a dislike too: a row draws a crowd),
+    // and more so a boost or the player's own, adds to its heat, which fades by half every ten minutes. A post with heat
+    // is shown again in the next reactions passes as "drawing attention" to readers who have not reacted yet, more
+    // likely the hotter it is, and a post that heats up brings that pass on sooner. Being shown spends some of it.
+    struct Heat
+    {
+        float value = 0.0f;
+        Clock::time_point at{};
+    };
+    std::map<std::uint32_t, Heat> g_heat;   // g_lock; not saved (it is about the minutes just gone)
+    float HeatOf(std::uint32_t a_id)   // g_lock held
+    {
+        const auto it = g_heat.find(a_id);
+        if (it == g_heat.end()) return 0.0f;
+        const float secs = std::chrono::duration<float>(Clock::now() - it->second.at).count();
+        return it->second.value * std::exp2(-secs / 600.0f);
+    }
+    void SetHeat(std::uint32_t a_id, float a_value)   // g_lock held
+    {
+        if (a_value < 0.2f) {
+            g_heat.erase(a_id);
+            return;
+        }
+        g_heat[a_id] = { a_value, Clock::now() };
+        if (g_heat.size() > 200) {   // the coldest go
+            auto coldest = g_heat.begin();
+            for (auto it = g_heat.begin(); it != g_heat.end(); ++it) {
+                if (HeatOf(it->first) < HeatOf(coldest->first)) coldest = it;
+            }
+            g_heat.erase(coldest);
+        }
+    }
+    void ScheduleReactions(float a_seconds);
+    void AddHeat(const Line& a_line, float a_amount)   // g_lock held
+    {
+        if (!a_line.id || !Flag("wcReactAttention")) return;
+        const float before = HeatOf(a_line.id), after = before + a_amount;
+        SetHeat(a_line.id, after);
+        if (before < 3.0f && after >= 3.0f) ScheduleReactions(Rand(45.0f, 100.0f));   // it is taking off: people notice sooner
+    }
+
     // a_name's reaction on a post: a_emoji (its value from kReactEmojis), or "" to take theirs back; the writer's
     // renown follows the value. g_lock held.
     bool SetReaction(Line& a_line, const std::string& a_name, const std::string& a_emoji)
@@ -1983,6 +2025,7 @@ namespace
         }
         NoteReceived(a_line, (value > 0) - (old > 0), (value < 0) - (old < 0), 0);
         Credit(a_line, value - old);
+        if (!a_emoji.empty() && !had) AddHeat(a_line, a_name.empty() ? 1.5f : 1.0f);
         return true;
     }
     // a_name spends a boost of a_kind from today's hype on the post. g_lock held.
@@ -1995,6 +2038,7 @@ namespace
         a_line.boostedBy.emplace_back(a_name, a_kind);
         NoteReceived(a_line, 0, 0, cost);
         Credit(a_line, cost / 10);
+        AddHeat(a_line, 2.0f + static_cast<float>(a_kind));
         return true;
     }
     json HypeState()   // the player's; g_lock held
@@ -3985,7 +4029,7 @@ namespace
         if (a_r.value > 0 && Flag("wcFlare") && Flag("wcNpcHype")) {
             const int day = GameDay();
             const auto* m = MemberOf(a_r.who);
-            const float chance = a_r.value > 1 ? 0.7f : l->likes >= 3 ? 0.08f : 0.0f;
+            const float chance = a_r.value > 1 ? 0.7f : (l->likes >= 3 ? 0.08f : 0.0f) + std::min(0.12f, HeatOf(l->id) * 0.015f);
             if (m && Flare::HypeSpent(a_r.who, day) == 0 && Rand(0.0f, 1.0f) < chance) {
                 const int tier = TierOfMember(*m), left = Flare::HypeLeft(a_r.who, tier, day);
                 std::vector<int> kinds, weights;
@@ -4041,10 +4085,27 @@ namespace
                 if (fresh.size() >= 10 && earlier.size() >= 4) break;
                 if (it->id <= g_reactedUpTo && earlier.size() >= 4) break;
             }
-            if (fresh.empty()) return;   // nothing new to react to
+            // Posts drawing attention (1.16.0): seen in an earlier pass, reacted to since, still warm. Each one is shown
+            // with a chance that grows with its heat; three at most.
+            std::vector<std::pair<const Line*, float>> trending;
+            if (Flag("wcReactAttention")) {
+                std::vector<std::pair<const Line*, float>> warm;
+                for (const auto& l : g_log) {
+                    if (!l.id || l.id > g_reactedUpTo || !l.with.empty() || l.type == "system" || l.type == "hardcore") continue;
+                    const float h = HeatOf(l.id);
+                    if (h >= 1.2f) warm.emplace_back(&l, h);
+                }
+                std::sort(warm.begin(), warm.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
+                for (const auto& [l, h] : warm) {
+                    if (trending.size() >= 3) break;
+                    if (Rand(0.0f, 1.0f) < h / (h + 3.0f)) trending.emplace_back(l, h);
+                }
+            }
+            if (fresh.empty() && trending.empty()) return;   // nothing new to react to
             std::reverse(fresh.begin(), fresh.end());
             std::reverse(earlier.begin(), earlier.end());
-            g_reactedUpTo = fresh.back()->id;
+            if (!fresh.empty()) g_reactedUpTo = fresh.back()->id;
+            for (const auto& [l, h] : trending) SetHeat(l->id, h * 0.65f);   // shown: some of its pull is spent
             const auto catalog = Flare::BadgeCatalog();
             const auto badgeLabel = [&](const std::string& a_name) -> std::string {
                 const auto* m = MemberOf(a_name);
@@ -4070,6 +4131,9 @@ namespace
             }
             for (auto it = fresh.rbegin(); it != fresh.rend() && readers.size() < 8; ++it) {
                 if (!(*it)->player && !(*it)->who.empty()) add((*it)->who);
+            }
+            for (const auto& [l, h] : trending) {   // those a hot post names have a reason to look
+                for (const auto& subject : l->subjects) add(subject);
             }
             for (const auto& name : PartyNames()) add(name);
             std::vector<const Member*> rest;
@@ -4103,6 +4167,22 @@ namespace
                 ids.push_back(p->id);
                 jposts.push_back(postJson(p, ++n));
             }
+            for (const auto& [p, h] : trending) {
+                auto j = postJson(p, ++n);
+                j["attention"] = h >= 8.0f ? "everyone is talking about it" : h >= 4.0f ? "drawing a crowd" : "getting noticed";
+                json who = json::array();
+                for (const auto& r : p->reacts) {
+                    if (who.size() < 12) who.push_back(r.name.empty() ? Util::PlayerName() : r.name);
+                }
+                j["reacted"] = who;
+                std::map<std::string, int> counts;
+                for (const auto& r : p->reacts) ++counts[r.emoji];
+                std::string summary;
+                for (const auto& [e, c] : counts) summary += (summary.empty() ? "" : " ") + e + std::to_string(c);
+                j["reactions"] = summary;
+                ids.push_back(p->id);
+                jposts.push_back(std::move(j));
+            }
             for (const auto& r : readers) {
                 const auto* m = MemberOf(r);
                 jreaders.push_back({ { "name", r }, { "role", m ? m->role.substr(0, 90) : std::string{} }, { "badge", badgeLabel(r) },
@@ -4116,7 +4196,9 @@ namespace
             const auto variantValue = Config::Get("wcVariant");
             auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
             if (variant.empty()) variant = kVariant;
-            logger::info("World chat: reactions turn ({} new post(s), {} readers)", ids.size(), readers.size());
+            const auto drawing = static_cast<std::size_t>(std::count_if(ctx["posts"].begin(), ctx["posts"].end(), [](const json& p) { return p.contains("attention"); }));
+            logger::info("World chat: reactions turn ({} new post(s){}, {} readers)", ids.size() - drawing,
+                drawing ? std::format(" and {} drawing attention", drawing) : std::string{}, readers.size());
             const bool queued = PublicSendCustomPromptToLLM(kReactPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
                 [ids, readers](const char* a_response, int a_success) {
                     const std::string text = a_response ? a_response : "";
@@ -4865,6 +4947,7 @@ namespace
         if (On()) Pictures::Tick(s_pictureWanted);
         if (On()) Eyes::Tick(s_pictureWanted);
         if (On()) Selfies::Tick(s_pictureWanted);
+        Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         if (On() && g_worldReady.load()) {
             FlushKills();
@@ -5697,7 +5780,8 @@ namespace WorldChat
             }
             j = { { "own", own }, { "log", log }, { "events", events }, { "met", met }, { "dead", json(g_dead) }, { "whispers", whispers },
                 { "lastWhisperFrom", g_lastWhisperFrom }, { "questAds", questAds }, { "renown", Flare::Save() },
-                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() } };
+                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() },
+                { "undressed", Undress::Save() } };
         }
         const auto text = Util::Dump(j);
         if (!a_intfc->OpenRecord(kRecord, kRecordVersion)) return;
@@ -5802,6 +5886,7 @@ namespace WorldChat
                     }
                 }
                 Selfies::Load(j.value("selfieSubjects", json::object()));   // what each NPC has had a selfie with (1.15.0)
+                Undress::Load(j.value("undressed", json::array()), a_intfc);   // saved with something off: back on once loaded (1.16.0)
                 Flare::Load(j.value("renown", json::object()));
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));
@@ -5820,6 +5905,7 @@ namespace WorldChat
     void OnRevert(SKSE::SerializationInterface*)
     {
         Selfies::Revert();
+        Undress::Revert();
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

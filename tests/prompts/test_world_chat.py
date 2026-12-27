@@ -354,16 +354,25 @@ check_d("describe selfie", SCTX,
         want=["This is a selfie Lydia took at Breezehome, Whiterun in the morning.", 'They were pulling a face they would call "wink" and making a V sign with their other hand.',
               "Behind or beside them, from left to right: Dragonborn (close).", "their resonator, the glowing Dwemer slate the world chat runs on",
               "[ image ]\ndata:image/jpeg;base64,QUJD\n[ end image ]\n[ end user ]", "neutral words without detail"],
-        absent=["{{", "{%", "off for it", "say plainly what they are wearing"])
+        absent=["{{", "{%", "off for", "say so plainly"])
 check_d("describe selfie, gesture only", dict(SCTX, face="", gesture="thumbsup", people=[]),
         want=["They were giving a thumbs-up."], absent=["pulling a face", "Behind or beside", "{{"])
 check_d("describe selfie, wave with face", dict(SCTX, gesture="wave"), want=['would call "wink" and waving.'])
 check_d("describe selfie, nothing", dict(SCTX, face="", gesture="", people=[], place="", time=""),
         want=["This is a selfie Lydia took.\n"], absent=["They were", " at .", "{{"])
 check_d("describe selfie, phone", dict(SCTX, device="phone"), want=["their resonator, a sleek phone-like Dwemer device, to post"], absent=["glowing Dwemer slate"])
-check_d("describe selfie nsfw undressed", dict(SCTX, nsfw=True, undressed="cuirass and boots"),
-        want=["They had their cuirass and boots off for it.", "say plainly what they are wearing or showing, nudity included"],
-        absent=["neutral words without detail"])
+check_d("describe selfie nsfw undressed", dict(SCTX, nsfw=True, undressed="Vampire Armor (body)", wearing="Vampire Boots",
+                                               look="She stands in her boots alone, a dark tattoo across her ribs."),
+        want=["They are wearing: Vampire Boots.", "They took off Vampire Armor (body) for these selfies. How they look like that: She stands in her boots alone, a dark tattoo across her ribs.",
+              "a dark, blurry or skin-toned patch is not bare skin", "where the list leaves them bare, say so plainly, nudity included"],
+        absent=["neutral words without detail", "{{"])
+# 1.16.0: what they really wear (no nudity made up in a dark picture), the hovering device of a posed selfie
+check_d("describe selfie, wearing", dict(SCTX, wearing="Steel Plate Armor, Steel Plate Boots", style="posed"),
+        want=["They are wearing: Steel Plate Armor, Steel Plate Boots.", "hovered in front of them on its own, by Dwemer levitation",
+              "nobody is undressed unless the list leaves them bare", "neutral words without detail"],
+        absent=["wearing nothing", "took off", "{{"])
+check_d("describe selfie, wearing nothing", dict(SCTX, wearing=""), want=["They are wearing nothing at all."])
+check_d("describe selfie, wearing unknown", SCTX, absent=["They are wearing", "list above", "hovered"])
 # 1.15.0: what a selfie is of
 check_d("describe selfie with a subject", dict(SCTX, subject="with the Gildergreen behind them", subject_kind="landmark"),
         want=["They took it with the Gildergreen behind them: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.",
@@ -388,5 +397,37 @@ check("several own pictures in a post", ctx(pictures=PICS, pics_min=1, pics_max=
       want=["at most one post with pictures this turn", "Their own photos (eye pictures and selfies) may go several in one post, as a photo dump: [pic:selfie1,selfie2|caption], 1 to 3 of them that go together; a meme picture always goes alone."])
 check("one picture a post", ctx(pictures=PICS, pics_min=1, pics_max=1), absent=["photo dump"])
 check("exactly two a post", ctx(pictures=PICS, pics_min=2, pics_max=2), want=["[pic:selfie1,selfie2|caption], 2 of them that go together"])
+
+# 1.16.0: posts drawing attention come back in the reactions pass
+check_r("reactions with a post drawing attention", dict(RCTX, posts=RCTX["posts"] + [{"n": 4, "who": "Lydia", "about": [], "badge": "", "flare": "", "type": "Chat",
+        "text": "I am sworn to carry your burdens", "likes": 4, "dislikes": 1, "attention": "drawing a crowd", "reactions": "\U0001F44D3 \U0001F602\u0031",
+        "reacted": ["Dragonborn", "Nazeem"]}]),
+        want=["\n#4 Lydia: I am sworn to carry your burdens (drawing a crowd: \U0001F44D3 \U0001F602" + "1; already reacted: Dragonborn, Nazeem)\n",
+              "a post marked as drawing attention is one people have been reacting to"],
+        absent=["{{", "{%", "4 likes, 1 dislikes so far"])
+
+# 1.16.0: whether an NPC would take anything off for their selfies (snchatbox_undress_decision.prompt)
+TPL_D_SAVE2 = TPL_D
+TPL_D = os.path.join(PROMPTS, "snchatbox_undress_decision.prompt")
+UCTX = {"npc_name": "Serana", "npc_uuid": 42, "player_name": "Dragonborn", "place": "Castle Volkihar", "time": "at night", "subject": "at Castle Volkihar",
+        "pieces": [{"id": 1, "name": "Vampire Royal Armor", "slots": "32 body (the main outfit: torso and hips)"},
+                   {"id": 2, "name": "Vampire Boots", "slots": "37 feet"}],
+        "near": ["Lydia"], "player_near": True, "player_sees": True, "follower": True}
+check_d("undress decision", UCTX,
+        want=["Almost always the answer is no.", "## Serana\n<full profile of 42>", "Serana is at Castle Volkihar at night, taking selfies at Castle Volkihar.",
+              "Serana travels with Dragonborn. Dragonborn is right there and can see them.", "Others within earshot: Lydia.",
+              "1. Vampire Royal Armor: covers 32 body (the main outfit: torso and hips)\n2. Vampire Boots: covers 37 feet\n",
+              '{"take_off": [], "reason": "", "selfies": 1}', "[ system ]", "[ user ]"],
+        absent=["{{", "{%", "Nobody else is around"])
+check_d("undress decision, alone", dict(UCTX, near=[], player_near=False, player_sees=False, follower=False, place="", time="", subject=""),
+        want=["Serana is out in Skyrim, taking selfies.", "Nobody else is around."], absent=["travels with", "can see them", "is nearby", "{{"])
+# and how they look after (snchatbox_describe_look.prompt)
+TPL_D = os.path.join(PROMPTS, "snchatbox_describe_look.prompt")
+LCTX = {"imageDataUrl": "data:image/jpeg;base64,QUJD", "npc_name": "Serana", "off": "Vampire Royal Armor", "wearing": "Vampire Boots", "nsfw": True}
+check_d("describe look", LCTX,
+        want=["This is Serana, who just took off Vampire Royal Armor. They still wear: Vampire Boots.", "Say plainly what is bare, nudity included.",
+              "[ image ]\ndata:image/jpeg;base64,QUJD\n[ end image ]"], absent=["{{", "{%", "neutral words"])
+check_d("describe look sfw", dict(LCTX, nsfw=False), want=["say so in a few neutral words without detail"], absent=["Say plainly"])
+TPL_D = TPL_D_SAVE2
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

@@ -1,5 +1,7 @@
 #include "SNChatbox.h"
 
+#include "PublicAPI.h"
+
 #include <cmath>
 #include <format>
 #include <map>
@@ -271,6 +273,12 @@ namespace
         RE::NiPoint3 spot;
         std::set<std::string> used;   // subjects done or skipped this session
         bool stopping = false;
+        // 1.16.0: walks are short and few. One that fails, and the rest of the session is taken where they stand
+        // (1.15.0 sent them up to twenty metres and they slid along, the pose still on, when the game's pathing gave up).
+        bool noWalk = false;
+        int unposeTries = 0;
+        float walkBest = 0.0f;
+        Clock::time_point walkCheck{};
     };
     std::optional<Session> g_active;
     std::atomic<std::uint32_t> g_walkDone{ 0 };   // the session whose walk the game has ended (PathToReference returned)
@@ -766,7 +774,8 @@ namespace
 
     // Where they stand for a subject, and which way they face; false when it is out of reach (too far from where the
     // session began, or from the player).
-    bool Plan(RE::Actor* a_actor, const Subject& a_s, const RE::NiPoint3& a_anchor, RE::NiPoint3& a_spot, float& a_yaw)
+    constexpr float kMaxWalk = 560.0f;   // eight metres (1.16.0)
+    bool Plan(RE::Actor* a_actor, const Subject& a_s, const RE::NiPoint3& a_anchor, RE::NiPoint3& a_spot, float& a_yaw, bool a_noWalk = false)
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         const auto here = a_actor->GetPosition();
@@ -780,12 +789,20 @@ namespace
             const RE::NiPoint3 right{ std::cos(y), -std::sin(y), 0.0f };
             a_spot = other->GetPosition() + right * 72.0f;
             a_yaw = y;
+            const float away = Dist2D(a_spot, here);
+            if (away > kMaxWalk || (a_noWalk && away > 160.0f)) return false;   // too far to go and stand beside them
         } else if (a_s.walk) {        // in front of it, at a distance that fits its size, their back to it
             const float standoff = std::clamp(a_s.radius * 0.5f + (a_s.kneel ? 120.0f : 100.0f), a_s.kind == Kind::Trophy ? 80.0f : 120.0f, 520.0f);
             const auto dir = Flat(here - a_s.at);
             a_spot = a_s.at + dir * standoff;
             a_spot.z = std::abs(a_s.at.z - here.z) < 300.0f ? here.z : a_s.at.z;
             a_yaw = YawOf(dir);
+            if (Dist2D(a_spot, here) > kMaxWalk || a_noWalk) {   // too far to walk (or no more walking): their back to it where they stand
+                if (Dist2D(a_s.at, here) > 2500.0f) return false;
+                a_spot = here;
+                a_yaw = YawOf(Flat(here - a_s.at));
+                return true;
+            }
         } else if (a_s.back) {        // far off (a dragon, a mammoth): their back to it where they stand
             a_yaw = YawOf(Flat(here - a_s.at));
             return true;
@@ -847,6 +864,33 @@ namespace
     }
 
     // ---- the session's course -------------------------------------------------------------------------------------
+    // The pose taken back for sure (1.16.0): IdleForceDefaultState now and twice more over the next two seconds, since
+    // one sent while a pose is still blending in can be lost, and a pose left on while their AI walks them about slides
+    // them along with the phone in hand (1.15.0).
+    void Unpose(RE::FormID a_fid)
+    {
+        if (auto* a = RE::TESForm::LookupByID<RE::Actor>(a_fid); a && a->Is3DLoaded() && !Eyes::Busy(a)) {
+            Poses::Stop(a);
+            Slate::Release(a);
+        }
+        Util::Spawn("Selfies unpose", [a_fid]() {
+            for (const auto wait : { 700, 1400 }) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(wait));
+                Util::RunOnGameThread([a_fid]() {
+                    auto* a = RE::TESForm::LookupByID<RE::Actor>(a_fid);
+                    if (!a || !a->Is3DLoaded() || Eyes::Busy(a) || Slate::Holds(a)) return;   // a new pose on its way: left alone
+                    Poses::Stop(a);
+                });
+            }
+        });
+    }
+    void MarkBusy(RE::FormID a_fid, bool a_busy)
+    {
+        if (!SkyNet::Available()) return;
+        if (a_busy && PublicSetActorBusy) PublicSetActorBusy(a_fid, "taking selfies");
+        else if (!a_busy && PublicClearActorBusy) PublicClearActorBusy(a_fid);
+    }
+
     void Close(std::uint32_t a_id)
     {
         std::scoped_lock lock(g_mx);
@@ -860,6 +904,9 @@ namespace
     void Finish(Session& a_s, const char* a_how)
     {
         DropMarker(a_s);
+        Unpose(a_s.fid);
+        MarkBusy(a_s.fid, false);
+        if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid)) Undress::Dress(actor, "the selfies are done");
         logger::info("Selfies: {}'s session is done ({}, {} taken); the post goes out when the descriptions are in", a_s.name, a_how, a_s.taken);
         Close(a_s.id);
         SetStatus(a_s.name + "'s session is done (" + std::to_string(a_s.taken) + " taken)");
@@ -876,8 +923,19 @@ namespace
             Finish(a_s, "all taken");
             return;
         }
-        logger::info("Selfies: {}'s session pauses ({}); {} left", a_s.name, a_why, left);
-        g_parked[a_s.fid] = Parked{ a_s.id, a_s.name, a_s.key, left, a_s.taken, a_s.used, Clock::now(), a_why };
+        Unpose(a_s.fid);
+        MarkBusy(a_s.fid, false);
+        if (actor) Undress::Dress(actor, "the selfies paused");
+        // What they took so far posts now (1.16.0: 1.15.0 waited for the session's end, which a pause could put off for
+        // good); the rest goes in a post of its own.
+        Close(a_s.id);
+        const auto next = g_nextId++;
+        {
+            std::scoped_lock lock(g_mx);
+            g_shots[next].who = a_s.name;
+        }
+        logger::info("Selfies: {}'s session pauses ({}); {} left; what they took so far will post", a_s.name, a_why, left);
+        g_parked[a_s.fid] = Parked{ next, a_s.name, a_s.key, left, a_s.taken, a_s.used, Clock::now(), a_why };
         SetStatus(a_s.name + "'s session pauses (" + a_why + "), " + std::to_string(left) + " left");
         Cooldown();
         g_active.reset();
@@ -902,6 +960,7 @@ namespace
             shots.who = s.name;
         }
         logger::info("Selfies: {} {} a session ({} of {} to take)", s.name, a_resume ? "resumes" : "starts", a_planned - a_taken, a_planned);
+        MarkBusy(s.fid, true);
         g_active = std::move(s);
     }
 
@@ -913,15 +972,27 @@ namespace
             RE::NiPoint3 spot;
             float yaw = 0.0f;
             if (sub.kind == Kind::Common && a_s.used.contains("@common")) continue;   // one common thing a session, at most
-            if (!Plan(a_actor, sub, a_s.anchor, spot, yaw)) {
+            if (!Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
             }
+            const float away = Dist2D(spot, a_actor->GetPosition());
+            if (sub.ref && away > 70.0f && !Poses::Props(a_actor).empty()) {   // still holding the last pose's phone: not walking off like that
+                Poses::Stop(a_actor);
+                if (++a_s.unposeTries <= 3) {
+                    a_s.step = Step::Gap;
+                    a_s.stepAt = Clock::now() + 700ms;
+                    return;
+                }
+                a_s.noWalk = true;   // it will not let go: the rest where they stand
+                continue;
+            }
+            a_s.unposeTries = 0;
             a_s.cur = sub;
             a_s.cur.yaw = yaw;
             a_s.spot = spot;
             a_s.progressAt = Clock::now();
-            const float away = Dist2D(spot, a_actor->GetPosition());
+            if (a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
             if (sub.ref && away > 70.0f) {
                 a_s.marker = PlaceMarker(a_actor, spot);
                 auto marker = a_s.marker.get();
@@ -930,7 +1001,9 @@ namespace
                     logger::info("Selfies: {} walks to {} ({:.1f} m)", a_s.name, sub.name, away / 70.0f);
                     SetStatus(a_s.name + " walks to " + sub.name + " (" + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ")");
                     a_s.step = Step::Walk;
-                    a_s.stepAt = Clock::now() + std::chrono::milliseconds(static_cast<int>(4000.0f + away / 70.0f * 1000.0f));
+                    a_s.stepAt = Clock::now() + std::chrono::milliseconds(std::min(12000, static_cast<int>(2500.0f + away / 70.0f * 1200.0f)));
+                    a_s.walkBest = away;
+                    a_s.walkCheck = Clock::now() + 3s;
                     return;
                 }
                 DropMarker(a_s);
@@ -1113,7 +1186,10 @@ namespace Selfies
             return;
         }
         Util::RunOnGameThread([]() {   // a load: sessions under way are dropped (their pictures stay in the bank)
-            if (g_active) DropMarker(*g_active);
+            if (g_active) {
+                DropMarker(*g_active);
+                MarkBusy(g_active->fid, false);
+            }
             g_active.reset();
             g_parked.clear();
             g_still.clear();
@@ -1133,9 +1209,11 @@ namespace Selfies
         if (!g_active || g_active->id != a_session) return;
         auto& s = *g_active;
         s.progressAt = Clock::now();
+        Unpose(s.fid);   // back to their normal stance after every selfie, for sure
         if (a_ok) {
             ++s.taken;
             s.fails = 0;
+            if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid); actor && Undress::Active(actor)) Undress::Shot(actor);
             s.stopping = false;   // a stop asked while the frame was being drawn: the shot made it, the next check decides
             s.used.insert(s.cur.key);
             if (s.cur.kind == Kind::Common) s.used.insert("@common");
@@ -1213,6 +1291,10 @@ namespace Selfies
             {
                 const float left = Dist2D(actor->GetPosition(), s.spot);
                 const bool ended = g_walkDone.load() == s.id;
+                if (now > s.walkCheck && left <= s.walkBest - 35.0f) {   // getting closer: the next check in three seconds
+                    s.walkBest = left;
+                    s.walkCheck = now + 3s;
+                }
                 if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f)) {
                     DropMarker(s);
                     if (ended && !g_walkOk.load() && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
@@ -1220,10 +1302,11 @@ namespace Selfies
                     s.step = Step::Settle;
                     s.stepAt = now + 900ms;
                     s.progressAt = now;
-                } else if (ended || now > s.stepAt) {
+                } else if (ended || now > s.stepAt || (now > s.walkCheck && left > s.walkBest - 35.0f)) {
                     DropMarker(s);
                     actor->EvaluatePackage(true, false);
-                    logger::info("Selfies: {} could not get to {}; another subject", s.name, s.cur.name);
+                    logger::info("Selfies: {} could not get to {}; the rest of the session where they stand", s.name, s.cur.name);
+                    s.noWalk = true;
                     s.used.insert(s.cur.key);
                     if (++s.skips >= 4) {
                         Park(s, "nowhere to get to");
@@ -1236,6 +1319,12 @@ namespace Selfies
             }
         case Step::Settle:
             if (now >= s.stepAt) {
+                // In place: anything they chose to take off for these selfies comes off now, before the pose (1.16.0)
+                if (const int u = Undress::Prepare(actor, s.id); u != 0) {
+                    s.stepAt = now + (u == 2 ? 1200ms : 300ms);
+                    s.progressAt = now;
+                    break;
+                }
                 if (!std::isnan(s.cur.yaw)) actor->SetHeading(s.cur.yaw);   // their AI may have turned them meanwhile
                 Shoot(actor, s);
             }
@@ -1328,6 +1417,12 @@ namespace Selfies
             } else if (g_active->step == Step::Choose) {
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
             }
+            return;
+        }
+        if (const auto overlay = Input::Overlay(); !overlay.empty()) {   // nothing starts while a menu or a window would be in the picture
+            static std::string last;
+            if (overlay != last) logger::debug("Selfies: waiting while {} is open", overlay);
+            last = overlay;
             return;
         }
         if (!Eyes::CanShoot() || player->IsInCombat() || player->IsSneaking() || now < g_nextLook) return;

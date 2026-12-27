@@ -837,14 +837,6 @@ namespace
         Slider(v, "wcPictureChance", "Offered in", 0.0f, 100.0f, "%.0f%% of turns", true,
             "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
         if (Button("Take them all again")) Pictures::Forget();
-        BeginDisabled(!v.value("wcNsfw", false));
-        Toggle(v, "wcNsfwPictures", "Undressed pictures (NSFW)",
-            "Only with NSFW on, and adults only: up to three of each NPC's pictures are taken with one or two worn pieces off "
-            "(the body piece mostly, sometimes with what is under it, or the hands, feet or head). The pieces are really taken "
-            "off for a few seconds while the NPC is out of your sight (in sight again, they go back on at once and the picture "
-            "is dropped), then put back. SkyrimNet and outfit mods are not told (their equip events are stopped for that "
-            "moment). Posted only while NSFW is on.");
-        EndDisabled();
         EndDisabled();
 
         SeparatorText("Eye pictures");
@@ -903,11 +895,22 @@ namespace
         Toggle(v, "wcNoSignal", "No signal in Oblivion and Sovngarde",
             "Selfies taken in the Soul Cairn, Apocrypha or Sovngarde, where the resonance does not reach, are posted when you are "
             "back in Tamriel, marked where they were taken.");
-        BeginDisabled(!Poses::EnaPoser());
-        Toggle(v, "wcSelfiePoses", "EnaPoser's selfie poses",
-            "With EnaPoser installed: one of its phone selfie poses, its phone swapped for the resonance slate (or kept, with its "
-            "smartphone as the device). Off, or without EnaPoser, the arm is snapped toward the lens for the frames drawn.");
+        Toggle(v, "wcSelfiePoses", "Poses",
+            "The poses of the Poser Hotkeys pose packs you have (EnaPoser's V-signs, hearts, standing, kneeling, sitting, dance "
+            "and ballet poses, and other packs' standing, kneeling and sitting ones): a different one each time (an NPC's last "
+            "40 are left out), with the device hovering in front of them by Dwemer levitation, both hands free. Now and then "
+            "(below) one of EnaPoser's phone selfies instead, held at arm's length. Off, or with no pose pack, the arm is snapped "
+            "toward the lens.");
+        {
+            const auto n = Poses::PosingCount();
+            TextDisabled("%s", n ? std::format("{} poses found in your pose packs", n).c_str() : "No pose pack found (SKSE/Plugins/PoserHotKeys/poserdata)");
+        }
+        BeginDisabled(!v.value("wcSelfiePoses", true) || !Poses::EnaPoser());
+        Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
+            "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a hovering pose.");
         EndDisabled();
+        Toggle(v, "wcPictureExposure", "Brighten dark pictures",
+            "Selfies and eye pictures taken in the dark are brightened (as a phone's camera would), the highlights kept.");
         Toggle(v, "wcSelfieGestures", "Hand gestures",
             "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
         Toggle(v, "wcSelfieFaces", "Faces",
@@ -919,9 +922,21 @@ namespace
         }
         BeginDisabled(!v.value("wcNsfw", false));
         Toggle(v, "wcNsfwSelfies", "Undressed selfies (NSFW)",
-            "Only with NSFW on, adults only, and only while the NPC is out of your sight: some selfies are taken with a piece or "
-            "two of clothing off, put back right after (in sight, the selfie is given up and they go back on). SkyrimNet and "
-            "outfit mods are not told. Posted only while NSFW is on.");
+            "Only with NSFW on, adults only. Now and then, in a selfie session, the NPC is asked through SkyrimNet (their own "
+            "profile, where they are, who can see, and what they wear piece by piece, with the body slots each covers) whether "
+            "they would take anything off for these selfies; mostly they keep it all on. If they choose to, they say why, the "
+            "pieces they chose come off by their slots (what was in each slot is remembered, enchantments and tempering too), "
+            "SkyrimNet is told what came off, what that leaves bare and why, and Phantasm draws them as they are so the vision "
+            "row can tell them how they look. The selfies come within a minute; then everything goes back on in its own slot. "
+            "A save made meanwhile is dressed again on load.");
+        BeginDisabled(!v.value("wcNsfwSelfies", true));
+        Slider(v, "wcUndressAskChance", "Asked in", 0.0f, 100.0f, "%.0f%% of sessions", true,
+            "How often a selfie session asks the NPC at all (what they answer is up to them).");
+        Slider(v, "wcUndressAskDays", "At most once every", 0.0f, 30.0f, "%.0f game days", true, "Per NPC.");
+        Slider(v, "wcUndressSeconds", "Time for each undressed selfie", 20.0f, 300.0f, "%.0f s", true,
+            "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
+        TextDisabled("%s", Undress::Status().c_str());
+        EndDisabled();
         EndDisabled();
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();
@@ -985,6 +1000,11 @@ namespace
         BeginDisabled(!v.value("wcReactions", true));
         Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
             "How often the people of the channel react (one model turn each time; sooner after you post).");
+        Toggle(v, "wcReactAttention", "Reactions draw attention",
+            "As on any real feed: a post people react to (a like, a dislike, an emoji, a boost, yours most of all) gets noticed. "
+            "While it is warm (the heat halves every ten minutes) it is shown again in the next reaction turns to readers who "
+            "have not reacted yet, more likely the more it has, and a post that takes off brings the next turn sooner. "
+            "Readers still need a reason of their own to join in.");
         Toggle(v, "wcNpcHype", "They hype posts they like",
             "Each day (in game) everyone gets hype to boost posts, more for a brighter flare: 50 without a flare, 100 at "
             "Kindled, up to 1200 at Et'Ada. Someone who loves a post (rarer than a like) usually boosts it, a like now and "

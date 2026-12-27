@@ -64,6 +64,7 @@ namespace
             Pictures::SetWorldReady(false);
             Eyes::SetWorldReady(false);
             Selfies::SetWorldReady(false);
+            Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
             Chat::Clear();
             break;
@@ -76,6 +77,7 @@ namespace
             Pictures::SetWorldReady(true);
             Eyes::SetWorldReady(true);
             Selfies::SetWorldReady(true);
+            Undress::SetWorldReady(true);
             Slate::SetWorldReady(true);
             SkyNet::Prefill();
             break;

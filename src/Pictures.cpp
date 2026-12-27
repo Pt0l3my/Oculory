@@ -731,7 +731,11 @@ namespace
         const int haveNsfw = static_cast<int>(std::count_if(have.begin(), have.end(), [](const std::string& id) { return id.ends_with("_nsfw"); }));
         int room = Wanted() - (static_cast<int>(have.size()) - haveNsfw);   // the undressed ones have room of their own
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_s.fid);
-        const int stripRoom = NsfwPictures() && Adult(actor) ? std::max(0, kNsfwPictures - haveNsfw) : 0;
+        // 1.16.0: no undressed meme pictures any more. They took pieces off at random, out of the player's sight and
+        // hidden from SkyrimNet, and followers seemed to strip for no reason. Undressing is the NPC's own choice now,
+        // for selfies (Undress.cpp). The old ones stay in the index; none are taken.
+        const int stripRoom = 0;
+        (void)haveNsfw;
         const bool strip = stripRoom > 0 && !canStrip.empty();
         if (room <= 0 || can.empty()) {   // only undressed ones are left to take
             if (strip) {
@@ -996,7 +1000,8 @@ namespace
                 const int nsfw = static_cast<int>(std::count_if(it->second.pictures.begin(), it->second.pictures.end(),
                     [](const Entry& e) { return e.id.ends_with("_nsfw"); }));
                 const bool full = static_cast<int>(it->second.pictures.size()) - nsfw >= Wanted();
-                if (full && (nsfw >= kNsfwPictures || !NsfwPictures() || !Adult(actor.get()))) continue;
+                (void)nsfw;
+                if (full) continue;
             }
             const float d = here.GetDistance(actor->GetPosition());
             if (d > 3500.0f) continue;
@@ -1173,28 +1178,42 @@ namespace Pictures
         else g_held.fetch_and(~a_who);
     }
 
+    // Undress.cpp (1.16.0): the NPC as they are now, the whole figure on its own, on a plain grey ground (opaque sRGB),
+    // for the vision row to say how they look. The callback runs on a worker thread.
+    void RenderLook(RE::FormID a_actor, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
+    {
+        if (!g_api || !a_actor) return;
+        using Done = std::function<void(std::vector<std::uint8_t>, int, int)>;
+        auto* box = new Done(std::move(a_done));
+        std::uint32_t request = 0;
+        const auto onStill = [](const PHANTASM_API::Still* a_still, void* a_user) {
+            std::unique_ptr<Done> done(static_cast<Done*>(a_user));
+            if (!a_still || !a_still->ok || !a_still->rgba || !a_still->width || !a_still->height) {
+                logger::info("Pictures: no look picture ({})", a_still && a_still->reason ? a_still->reason : "?");
+                return;
+            }
+            const int w = static_cast<int>(a_still->width), h = static_cast<int>(a_still->height);
+            std::vector<std::uint8_t> rgba(a_still->rgba, a_still->rgba + static_cast<std::size_t>(w) * h * 4);
+            Util::Spawn("Pictures.cpp look worker", [rgba = std::move(rgba), w, h, done = std::shared_ptr<Done>(done.release())]() mutable {
+                constexpr float kGround = 0.16f;   // linear grey
+                for (std::size_t i = 0; i < rgba.size(); i += 4) {
+                    const float a = rgba[i + 3] / 255.0f;
+                    for (int k = 0; k < 3; ++k) rgba[i + k] = ToSrgb(ToLinear(rgba[i + k]) + (1.0f - a) * kGround);
+                    rgba[i + 3] = 255;
+                }
+                (*done)(std::move(rgba), w, h);
+            });
+        };
+        const auto r = g_api->RequestStillHinted(g_client, a_actor, 512, 768, PHANTASM_API::Framing::Cutout, "turn=20;pitch=5;lighting=studio;weapons=off",
+            onStill, box, &request);
+        if (r != PHANTASM_API::Result::Ok) {
+            delete box;
+            logger::info("Pictures: Phantasm took no look picture");
+        }
+    }
+
     bool AdultNpc(RE::Actor* a_actor) { return Adult(a_actor); }
     bool InSightOfPlayer(RE::Actor* a_actor) { return InSight(a_actor); }
-
-    // A selfie's undressing (Eyes.cpp, 1.14.0): the same pieces, equip-event stop and journal as an undressed picture.
-    // Game thread. What came off ("cuirass and boots"), or "" when nothing suits or a picture's pieces are off already.
-    std::string UndressNpc(RE::Actor* a_actor)
-    {
-        std::scoped_lock lock(g_mx);
-        if (!a_actor || !g_off.empty() || g_s.stripPhase != 0 || !TakeOff(a_actor)) return {};
-        std::string what;
-        for (std::size_t i = 0; i < g_off.size(); ++i) {
-            what += (i == 0 ? "" : i + 1 == g_off.size() ? " and " : ", ") + g_off[i].name;
-        }
-        logger::info("Selfies: {} has {} off for a selfie (out of sight)", a_actor->GetName(), what);
-        return what;
-    }
-
-    void RedressNpc()
-    {
-        std::scoped_lock lock(g_mx);
-        if (g_s.stripPhase == 0) PutBack();   // a picture's own pieces are its session's to put back
-    }
 
     std::vector<Pic> Of(const std::string& a_name)
     {

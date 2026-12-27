@@ -26,7 +26,7 @@ namespace
     using namespace std::chrono_literals;
 
     enum class Why { Typing, Reading };
-    enum class How { Book, Ena, Hand };
+    enum class How { Book, Ena, Hand, Hover };   // Hover (1.16.0): in the air in front of a posed NPC (Dwemer levitation)
 
     struct Plan
     {
@@ -47,6 +47,9 @@ namespace
         bool external = false;   // held for a picture's pose (Eyes.cpp): it keeps the pose and ends it
         bool phone = false;      // EnaPoser's smartphone kept instead of the slate (wcDevicePhone)
         bool solid = false;      // its see-through screen made opaque (wcPhoneScreen, 1.15.0), or given up on
+        RE::NiPoint3 hoverAt, hoverLook;   // a hovering device: where, and the face its screen turns to
+        bool hoverSet = false;
+        std::string photo;       // a picture waiting to go on its screen (once the device is there)
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
         RE::BSSoundHandle sound;
         Clock::time_point soundAt{};   // the next try at the typing sound
@@ -249,11 +252,71 @@ namespace
         parent->AttachChild(slate.get(), true);
         RE::NiUpdateData ud{};
         slate->Update(ud);
-        for (auto* p : props) p->SetAppCulled(true);
+        Poses::HideProps(a_actor, true);
         a_u.onProp = !props.empty();
         a_u.slate = slate;
         a_u.parent.reset(parent);
         logger::debug("Slate: {} holds the slate ({}, size {:.2f})", a_u.name, a_u.how == How::Hand ? "in the hand" : "in place of the pose's prop", scale);
+        return true;
+    }
+
+    // The model-to-world turn for a hovering device: its screen toward a_look, its top up. The slate's screen faces +Z
+    // with its top +Y from its middle; EnaPoser's phone lies at an angle in its mesh (as held in the hand), so its screen's
+    // axes are given here (measured from its "Picture" shape: long side, short side, the way its face looks; its middle).
+    RE::NiTransform HoverWorld(bool a_phone, const RE::NiPoint3& a_at, const RE::NiPoint3& a_look, float a_scale)
+    {
+        const auto z = Unit(a_look - a_at);
+        auto y = RE::NiPoint3{ 0.0f, 0.0f, 1.0f } - z * Dot(RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, z);
+        y = Unit(y, RE::NiPoint3{ 0.0f, 1.0f, 0.0f });
+        const auto x = Cross(y, z);
+        RE::NiMatrix3 world;   // columns: where the model's screen axes go
+        const auto set = [](RE::NiMatrix3& m, int c, const RE::NiPoint3& v) {
+            m.entry[0][c] = v.x;
+            m.entry[1][c] = v.y;
+            m.entry[2][c] = v.z;
+        };
+        set(world, 0, x);
+        set(world, 1, y);
+        set(world, 2, z);
+        RE::NiTransform t;
+        t.scale = a_scale;
+        if (!a_phone) {
+            t.rotate = world;
+            t.translate = a_at;
+            return t;
+        }
+        const RE::NiPoint3 across{ -0.8931f, -0.3114f, -0.3248f }, up{ -0.4186f, 0.3103f, 0.8535f }, face{ -0.165f, 0.8982f, -0.4074f };
+        const RE::NiPoint3 middle{ -4.65f, 4.634f, 6.955f };
+        RE::NiMatrix3 model;   // rows: the model's screen axes (its transpose turns them onto x, y, z)
+        model.entry[0][0] = across.x, model.entry[0][1] = across.y, model.entry[0][2] = across.z;
+        model.entry[1][0] = up.x, model.entry[1][1] = up.y, model.entry[1][2] = up.z;
+        model.entry[2][0] = face.x, model.entry[2][1] = face.y, model.entry[2][2] = face.z;
+        t.rotate = world * model;
+        t.translate = a_at - (t.rotate * middle) * a_scale;
+        return t;
+    }
+
+    // A hovering device for a posed selfie: the slate, or EnaPoser's phone with the smartphone as everyone's device.
+    bool AttachHover(User& a_u, RE::Actor* a_actor)
+    {
+        if (!a_u.hoverSet) return false;
+        const bool phone = PhoneMode() && Poses::PhoneModel();
+        auto* model = phone ? Poses::PhoneModel() : Model();
+        auto* root = a_actor->Get3D(false);
+        auto* parent = root ? root->AsNode() : nullptr;
+        if (!model || !parent) return false;
+        auto* cloned = model->Clone();
+        RE::NiPointer<RE::NiAVObject> device(cloned ? cloned->AsNode() : nullptr);
+        if (!device) return false;
+        device->name = "SNChatboxSlate";
+        device->local = parent->world.Invert() * HoverWorld(phone, a_u.hoverAt, a_u.hoverLook, phone ? 1.0f : 0.75f);
+        parent->AttachChild(device.get(), true);
+        RE::NiUpdateData ud{};
+        device->Update(ud);
+        a_u.slate = device;
+        a_u.parent.reset(parent);
+        a_u.phone = phone;
+        logger::debug("Slate: {}'s {} hovers in front of them", a_u.name, phone ? "phone" : "slate");
         return true;
     }
 
@@ -392,6 +455,23 @@ namespace Slate
                 u.fid = 0;
                 continue;
             }
+            if (u.how == How::Hover) {   // in the air in front of them, bobbing a little (Dwemer levitation)
+                if (!u.slate) {
+                    AttachHover(u, actor);
+                } else if (u.parent && u.hoverSet) {
+                    const float t = std::chrono::duration<float>(now - u.started).count();
+                    auto at = u.hoverAt;
+                    at.z += std::sin(t * 2.2f) * 0.6f;
+                    u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, at, u.hoverLook, u.phone ? 1.0f : 0.75f);
+                    RE::NiUpdateData ud{};
+                    u.slate->Update(ud);
+                }
+                if (u.slate && !u.photo.empty()) {
+                    Poses::ShowOnScreen(u.slate.get(), u.photo);
+                    u.photo.clear();
+                }
+                continue;
+            }
             if (u.phone) {
                 // EnaPoser's smartphone is the device: nothing to put in place, its screen made opaque once it is there
                 if (!u.solid) u.solid = !Flag("wcPhoneScreen", true) || Poses::SolidScreens(actor) > 0 || now - u.started > 4s;
@@ -404,7 +484,7 @@ namespace Slate
                     u.fid = 0;
                     continue;
                 }
-                for (auto* p : props) p->SetAppCulled(true);   // the pose may bring its prop back
+                Poses::HideProps(actor, true);   // the pose may bring its prop back (its shapes, which the game leaves alone)
             }
             if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
                 PlayAt(u.sound, "slate_typing.wav", actor, 0.55f);
@@ -448,6 +528,47 @@ namespace Slate
             u.fid = 0;
         }
         std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
+    }
+
+    bool Hover(RE::Actor* a_actor)
+    {
+        if (!a_actor || Holds(a_actor)) return false;
+        User u;
+        u.fid = a_actor->GetFormID();
+        u.name = Util::GameText(a_actor->GetDisplayFullName());
+        u.key = Util::Lower(u.name);
+        u.why = Why::Reading;
+        u.how = How::Hover;
+        u.external = true;
+        u.started = Clock::now();
+        u.until = u.started + 20s;
+        g_users.push_back(std::move(u));
+        return true;
+    }
+
+    void HoverAt(RE::Actor* a_actor, const RE::NiPoint3& a_at, const RE::NiPoint3& a_look)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || u.how != How::Hover) continue;
+            u.hoverAt = a_at;
+            u.hoverLook = a_look;
+            u.hoverSet = true;
+        }
+    }
+
+    // The picture just taken, on the screen of the device they hold or that hovers (the pose's own phone when the
+    // smartphone is everyone's device). Game thread.
+    void ShowPhoto(RE::Actor* a_actor, const std::string& a_texture)
+    {
+        if (!a_actor || a_texture.empty()) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID()) continue;
+            if (u.slate) Poses::ShowOnScreen(u.slate.get(), a_texture);
+            else u.photo = a_texture;   // once it is there
+            return;
+        }
+        for (auto* p : Poses::Props(a_actor)) Poses::ShowOnScreen(p, a_texture);   // EnaPoser's own phone
     }
 
     std::optional<RE::NiPoint3> Where(RE::Actor* a_actor)

@@ -10,7 +10,7 @@ With Magelight, the box you see while playing is a click-through HUD view that h
 - SkyrimNet (built against 1.5.0-rc1's plugin API, v22, and works with 1.4.2; its lines need API v5 or later, World chat API v8 or later, quest givers v19)
 - Magelight UI 0.30.1 or later (the only UI host since 1.10.0; PrismaUI is no longer used)
 - Optional: SKSE Menu Framework (Nexus 120352), for the settings in its in-game menu
-- Optional: EnaPoser (Nexus 123007) for selfie, photo and phone poses; a Poser Hotkeys Plus face pack such as Nuance (Nexus 101948) for selfie faces; powerofthree's Photo Mode (Nexus 91701) to post its photos
+- Optional: EnaPoser (Nexus 123007) or other Poser Hotkeys pose packs for selfie poses (EnaPoser also for its photo and phone poses and its phone); a Poser Hotkeys Plus face pack such as Nuance (Nexus 101948) for selfie faces; powerofthree's Photo Mode (Nexus 91701) to post its photos
 
 Disable the old **ChatBox** mod. It also opens on Enter, and both would try to take the key.
 
@@ -304,17 +304,9 @@ action offers them too, so someone who was with you can post what they saw, from
 `pictures/eye_<name>_<time>.jpg`, listed in `pictures/eyes.json`; **Delete the eye pictures** clears them. If the camera
 does not follow three times in a row (another camera mod holding it), they wait half an hour.
 
-**Undressed pictures (NSFW, 1.13.0).** With **NSFW (adult talk)** and **Undressed pictures (NSFW)** on, up to three of
-each adult NPC's meme pictures (beyond **Pictures each**) are taken with one or two worn pieces off: the body piece
-mostly, sometimes with what is under it (slots 49, 52, 54 and 56) or with the hands or feet, otherwise the hands, feet or
-head. Phantasm draws the real actor, and armour meshes usually carry the body under them, so the pieces are really taken
-off: only while the NPC is out of your sight (in your view and in line of sight again, they go back on at once and that
-picture is dropped), for a few seconds, then put back on with the same enchantment and tempering. Phantasm's view is
-frozen around each change, as it wants for outfit changes. Their equip events in that window are stopped by a sink placed
-first in the game's event source, so SkyrimNet writes no "unequipped" event into anyone's history and outfit mods do not
-react. A journal (`Data/SKSE/Plugins/SNChatbox/redress.json`) puts the pieces back if a load or a crash comes in
-between. Children never, and the pictures are only offered and posted while NSFW is on. Their description says what is
-off ("Serana has Vampire Armor off").
+**Undressed pictures (NSFW, 1.13.0 to 1.15.0)** are no longer taken: they took pieces off at random, out of your sight
+and hidden from SkyrimNet. Those already taken stay in the bank (posted only while NSFW is on), and anything an older save
+still has off is put back on when you load it. Undressing is now the NPC's own choice, for selfies (see below).
 
 **Selfie sessions (1.15.0).** With **NPCs take selfies** on (the default), NPCs of the channel near you take selfies in
 sessions of **Selfies per session** (8), **Between sessions** (5 minutes) apart, and keep them (**Kept per NPC**, 24;
@@ -357,8 +349,13 @@ forge. The menu's **Who has had what** lists it, and **Forget who had what** cle
 Between selfies they walk to the next subject: the plugin places a marker beside it and asks the game's own pathing to
 take them there (Actor.PathToReference, no plugin file), at most **They walk up to** (1500 units, about 20 m) from where
 the session began and near you (a follower within about 11 m of you). They stop at a distance that suits its size and
-turn their back to it, so it is behind them in the picture; beside a person, the same way as them. If they cannot get
-there in time, another subject is chosen.
+turn their back to it, so it is behind them in the picture; beside a person, the same way as them. Since 1.16.0 a walk is
+8 m at most (a subject farther off is taken where they stand, their back to it) and is given up after 3 seconds without
+getting closer; after one failed walk the rest of the session is taken where they stand. Before a walk, and when a
+session pauses or ends, the pose is taken back (and again over the next two seconds), so nobody walks about in a pose.
+While a session runs, SkyrimNet sees them as busy ("taking selfies"). Every selfie goes in the same order: in position, anything they chose comes off, the pose,
+the shot, a look at it on their device, back to their normal stance (`IdleForceDefaultState` and the AI's own idle stop,
+sent again over two seconds), and dressed again once their undressed selfies are done.
 
 A fight, a hit, a weapon drawn, sitting down, a talk with you, a busy package (sleeping, eating, guarding and the like),
 moving off, or you walking away from a follower pauses the session (the pose, the face, the slate and any clothes are put
@@ -372,8 +369,14 @@ post says where they were taken.
 
 Every selfie is posed and taken one at a time:
 
-- With **EnaPoser** (Nexus 123007) installed and **EnaPoser's selfie poses** on, one of its phone selfies (ObjPose 58, 59
-  or 94), played by its animation event as Poser Hotkeys does; its phone is swapped for the resonance slate.
+- With **Poses** on (1.16.0), mostly a pose from the Poser Hotkeys pose packs you have
+  (`SKSE/Plugins/PoserHotKeys/poserdata`), with the slate (or the phone) hovering in front of them, both hands free: the
+  standing, kneeling and sitting groups, V-signs and hearts, dances, ballet and figures (EnaPoser alone has 381; chair,
+  object, combat and lying groups are left out). Each NPC's last 40 are left out. The framing fits the pose: the upper
+  body for V-signs and hearts, the whole figure for the rest, from the camera's angle of view.
+- With **EnaPoser** (Nexus 123007) installed, **Held up instead** (25%) of selfies are one of its phone selfies (ObjPose
+  58, 59 or 94), played by its animation event as Poser Hotkeys does; its phone is swapped for the resonance slate (each
+  of its shapes hidden every frame, since the game shows an animation object again by its root).
 - Otherwise the plugin snaps the pose itself for the frames that are drawn: the right arm reaches for the lens (two-bone
   IK on the NPC's own skeleton, so any body or race fits), and with **Hand gestures** the other hand makes a V-sign, a
   thumbs-up or a wave (finger bones bent toward the palm), or stays as it is. No animation file is used.
@@ -386,9 +389,26 @@ length in front of the face, a little above and to the right; further out with s
 the same way as an eye picture, and the picture is kept upright (4:5). SkyrimNet's vision row describes it through
 `snchatbox_describe_selfie`, told who took it, where, when, the face and gesture, who else is in view, and since 1.15.0
 what it is of (its subject, by name, which the picture alone would not tell). A pose that is not taken within 4 seconds
-of its time is given up, and none lasts longer than 12 seconds whatever happens. **Undressed selfies (NSFW)**: with NSFW on, an adult NPC
-out of your sight may take one with a piece or two off (the same undressing as the undressed pictures, put back right
-after; in sight, the selfie is given up). Kept as `pictures/selfie_<name>_<time>.jpg` in `pictures/eyes.json`; **Delete
+of its time is given up, and none lasts longer than 12 seconds whatever happens. After the shot (1.16.0) they look at it
+for a moment on their device, and the picture is on its screen (written as a texture to `Data/Textures/SNChatbox/shots`,
+the newest 12 kept). Dark pictures are brightened (**Brighten dark pictures**). No NPC picture is taken while a menu, a
+SKSE Menu Framework window, the chatbox in use or another mod's page is on screen. The vision row is told what they wear,
+piece by piece, and that a dark patch is not bare skin.
+
+**Undressed selfies (NSFW, 1.16.0).** With NSFW and **Undressed selfies (NSFW)** on, now and then (**Asked in** 35% of
+sessions, **At most once every** game day per NPC, adults only) a session asks the NPC through SkyrimNet
+(`snchatbox_undress_decision`, on the World chat's LLM row) whether they would take anything off for these selfies. It
+gives their full character profile, where they are, the time, what the selfies are of, who is within earshot, whether you
+are near or can see them, and what they wear piece by piece with the body slots each covers (30 head, 32 body, 33 hands,
+37 feet, 49 pelvis outer, 52 underwear, 54 legs, 56 chest underwear and so on). Most of the time the answer is no; a yes
+needs a reason that fits them, in a sentence, and says which pieces (by number, three at most) and for how many selfies (one
+to four). The answer is asked for as the session starts; once they stand where the next selfie is taken (waiting up to 12 s
+for it there), before the pose, those pieces come off by their slots, and what was in each is remembered with its enchantment and tempering.
+SkyrimNet sees the unequip events and gets an event: what came off, which slots that bares, what is still on, and why.
+Phantasm draws them as they are (the whole figure, on its own) and the vision row describes how they look
+(`snchatbox_describe_look`); that goes to SkyrimNet as another event, and into the selfies' descriptions. The selfies come
+within **Time for each undressed selfie** (60 s each); after the number they chose, or a pause, a fight, the time running
+out or a load, everything goes back on in its own slot and SkyrimNet is told. Kept with the save while it lasts. Kept as `pictures/selfie_<name>_<time>.jpg` in `pictures/eyes.json`; **Delete
 the selfies** clears them.
 
 **The menu's selfie section (1.15.0).** **Selfies and eye pictures of each NPC**: pick someone, see their selfies, eye
@@ -517,6 +537,14 @@ is cruel, lies, undercuts their trade, or is spam), never just dullness. A reade
 post in two or three gets anything, and a post is judged once (before 1.12.0 the last ten posts were shown again every
 pass, so ordinary posts kept collecting reactions, all landing at once). The reactions come in one by one over the next
 minutes. Nobody reacts to their own post. Switch: **Likes, dislikes and hype**.
+
+**Attention (1.16.0).** As on a real feed, a post people react to gets noticed. Each reaction (a dislike too, and 😮 😢 🤔),
+more for yours, and more again for a boost, adds to its heat, which halves every ten minutes. A post seen in an earlier
+pass that is still warm comes back in the next reaction turn with a chance that grows with its heat (three at most),
+marked "getting noticed", "drawing a crowd" or "everyone is talking about it", with its reactions so far and who gave
+them (they never react twice); being shown spends a third of its heat. A post that heats up brings the next turn on
+within a minute or two, and a reader who likes a hot post is a little likelier to hype it. Readers still need a reason
+of their own. Switch: **Reactions draw attention**.
 
 **Hype.** Each day (in game) everyone is lent hype to boost posts with, more for a brighter flare: 50 without a flare,
 then 100, 150, 200, 300, 400, 500, 650, 800, 1000 and 1200 at Et'Ada. Unspent hype does not carry over. Ten hype make
@@ -702,6 +730,7 @@ switched off.
 | `wcAdFlare` | 1 | The flare an ad needs to go out as a blue broadcast (0 = every ad) |
 | `wcFlareFx` | 1 | Your flare's effect: the 1st, 2nd or 3rd your tier offers |
 | `wcReactions`, `wcReactMinutes` | true, 3 | Likes, dislikes and hype on World posts; how often the channel's people react (minutes) |
+| `wcReactAttention` | true | A post people react to draws attention: shown again in the next reaction turns while warm (1.16.0) |
 | `wcNpcHype` | true | People of the channel boost posts they like from their day's hype |
 | `wcDeeds` | true | Deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news |
 | `wcPanel`, `wcPanelSide` | true, "right" | Your panel at one end of the chat window; which end (right or left) |
@@ -717,16 +746,18 @@ switched off.
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
 | `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 50 kept) and of the channel's latest lines |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
-| `wcNsfwPictures` | true | With `wcNsfw` on: up to three undressed pictures per adult NPC |
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |
 | `wcSelfies`, `wcSelfiesMinutes`, `wcSelfiesCount`, `wcSelfiesPerSession` | true, 5, 24, 8 | Selfies: on, minutes between sessions, kept per NPC, selfies per session |
 | `wcSelfieIdleSeconds`, `wcSelfieSubjectDays`, `wcSelfieRoam` | 20, 7, 1500 | Seconds free before a session, game days before the same subject again (0 any time), how far they walk |
 | `wcSelfieTrophies`, `wcSelfieSky`, `wcSelfieWithPlayer`, `wcSelfieFriends`, `wcSelfieCommon` | true | Subjects: trophies, the sky, fan selfies with you, followers and friends, common things as a last resort |
 | `wcNoSignal` | true | Selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel |
 | `wcPostPicsMin`, `wcPostPicsMax` | 1, 3 | An NPC's own photos in one World post: at least, at most (memes stay one) |
-| `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | EnaPoser's selfie poses (else the snapped pose), the free hand's gesture, a face |
-| `wcNsfwSelfies` | true | With `wcNsfw` on: some selfies with a piece of clothing off (adults, out of your sight) |
-| `wcSlate`, `wcSlateSound`, `wcSlateRange`, `wcSlatePoses` | true, true, 2000, false | The resonance slate while NPCs write and read: on, typing sounds, how far from you, EnaPoser's phone poses instead of the reading pose |
+| `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | Pose packs' poses with the device hovering (else the snapped pose), the free hand's gesture, a face |
+| `wcSelfieHeldChance` | 25 | With EnaPoser: % of selfies that are its phone selfies held up instead |
+| `wcPictureExposure` | true | Dark selfies and eye pictures brightened |
+| `wcNsfwSelfies` | true | With `wcNsfw` on: an NPC may choose to take something off for selfies, for a reason of their own |
+| `wcUndressAskChance`, `wcUndressAskDays`, `wcUndressSeconds` | 35, 1, 60 | % of sessions that ask, at most once in so many game days per NPC, seconds for each undressed selfie |
+| `wcSlate`, `wcSlateSound`, `wcSlateRange`, `wcSlatePoses` | true, true, 2000, true | The resonance slate while NPCs write and read: on, typing sounds, how far from you, EnaPoser's phone poses instead of the reading pose |
 | `wcDevicePhone` | false | With EnaPoser: its smartphone is the device instead of the Dwemer slate (its phone poses for writing and reading, its phone kept in selfies) |
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
 | `wcPhotoMode` | true | Photo Mode's newest photo goes to World chat's picture slot when it closes |

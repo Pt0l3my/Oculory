@@ -256,8 +256,9 @@ namespace Pictures
     void Hold(unsigned who, bool held);              // no new picture starts while anyone holds (the player's, an eye picture)
     bool AdultNpc(RE::Actor* actor);
     bool InSightOfPlayer(RE::Actor* actor);          // game thread: in the camera's view, nothing in between
-    std::string UndressNpc(RE::Actor* actor);        // game thread: a piece or two off for a selfie; what came off, or ""
-    void RedressNpc();                               // game thread: back on
+    // Phantasm draws an NPC as they are now, once (1.16.0: Undress.cpp, to describe how they look); the callback gets the
+    // picture on a worker thread. Game thread.
+    void RenderLook(RE::FormID actor, std::function<void(std::vector<std::uint8_t> rgba, int w, int h)> done);
     std::vector<Pic> Of(const std::string& name);    // an NPC's pictures; any thread
     std::string Describe(const std::string& file);   // what a picture shows
     void Forget();                                   // every NPC's pictures are taken again
@@ -405,6 +406,28 @@ namespace Selfies
     std::string TakeNow(const std::unordered_set<std::string>& wanted);   // the nearest free NPC of the channel starts a session
 }
 
+namespace Undress
+{
+    // Taking something off for a reason (Undress.cpp, 1.16.0; NSFW only): asked once in a selfie session, by their own
+    // judgement through SkyrimNet; by known slots, remembered, told to SkyrimNet, drawn by Phantasm and described, and put
+    // back after the selfies. Game thread unless noted.
+    void SetWorldReady(bool ready);
+    void Consider(RE::Actor* actor, const std::string& subject, std::uint32_t session);   // asks (now and then); the answer comes later
+    // In place for a selfie, before the pose: 0 go ahead, 1 wait (their answer is on its way, 12 s at most), 2 pieces
+    // just came off (a moment for the look to settle before the pose).
+    int Prepare(RE::Actor* actor, std::uint32_t session);
+    bool Active(RE::Actor* actor);                              // any thread: something is off now
+    std::string What(RE::Actor* actor);                         // any thread: "Vampire Armor (body ...)", "" none
+    std::string Look(RE::Actor* actor);                         // any thread: how they look now (from Phantasm's drawing)
+    void Shot(RE::Actor* actor);                                // an undressed selfie taken
+    void Dress(RE::Actor* actor, const char* why);              // everything back on now
+    void Tick();                                                // once a second
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Revert();
+    std::string Status();                                       // any thread, for the menu
+}
+
 namespace Poses
 {
     // Faces (Poser Hotkeys face packs such as Nuance, else SNChatbox's own), EnaPoser's poses, a pose's props and the
@@ -424,6 +447,18 @@ namespace Poses
     std::vector<std::string> EnaPoses(Use use);                 // any thread: its poses for that use, in the install
     bool Play(RE::Actor* actor, const std::string& animEvent);
     void Stop(RE::Actor* actor);
+    // A pose for a posed selfie (1.16.0): its animation event, kind ('u' upper body to the lens, 's' standing, 'k'
+    // kneeling, 'g' sitting on the ground) and pack.
+    struct Pose
+    {
+        std::string event;
+        char kind = 's';
+        std::string pack;
+    };
+    std::size_t PosingCount();                                  // any thread
+    std::optional<Pose> PickPosing(RE::FormID npc);             // any thread: one they have not struck lately
+    int ShowOnScreen(RE::NiAVObject* device, const std::string& texture);   // the picture on a device's screen
+    RE::NiNode* PhoneModel();                                   // EnaPoser's phone mesh, for a hovering phone
     std::vector<RE::NiAVObject*> Props(RE::Actor* actor);       // what the pose holds (under the AnimObject nodes)
     std::optional<RE::NiPoint3> PropCenter(RE::Actor* actor);
     void HideProps(RE::Actor* actor, bool hide);
@@ -444,6 +479,9 @@ namespace Slate
     void Release(RE::Actor* actor);
     void Show(RE::Actor* actor, bool show);
     std::optional<RE::NiPoint3> Where(RE::Actor* actor);       // game thread: the slate's middle, if it is held
+    bool Hover(RE::Actor* actor);                               // game thread: a device in the air in front of them (until Release)
+    void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to
+    void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen
     std::string Device();                                       // any thread: "slate", or "phone" (EnaPoser's smartphone)
 }
 
@@ -473,4 +511,5 @@ namespace Screen
 namespace Input
 {
     void Register();                                 // kInputLoaded / kDataLoaded
+    std::string Overlay();                           // game thread: a menu, window or page a picture would catch ("" none)
 }

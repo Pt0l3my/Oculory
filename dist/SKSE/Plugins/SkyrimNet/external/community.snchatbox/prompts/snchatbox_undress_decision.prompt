@@ -1,0 +1,33 @@
+{# SNC:SN-WORLD-PROMPT SNChatbox (1.16.0): whether an NPC in the middle of a selfie session would take any clothing off for
+   the next selfies, and if so what and why. SNChatbox.dll sends it through PublicSendCustomPromptToLLM on the World chat's
+   LLM row, at most once a session and only now and then, and only with NSFW on and "Undressed selfies" on. Variables:
+   npc_name, npc_uuid (for the character profile), player_name, place, time (as "in the evening, in the rain"), subject
+   (what the selfies are of, "" none), pieces [{id, name, slots}] (what they wear now; slots are the body slots a piece
+   covers, as "32 body (the main outfit: torso and hips), 37 feet"), near [names within about twenty paces], player_near,
+   player_sees (the player can see them right now), follower (they travel with the player). The answer is read as one JSON
+   object: {"take_off": [ids], "reason": "...", "selfies": n}; an empty take_off, a reason under a few words or anything
+   unreadable keeps everything on. #}
+[ system ]
+You decide what one person in Skyrim would do, from who they are. They are taking a few selfies with their resonator to post in the world chat that Skyrim's people read. The question is whether they would take off any piece of what they wear for these pictures.
+
+Almost always the answer is no. Taking clothing off is a real decision with a real reason that fits this person: their character, their mood and what is going on right now. Shy, proper, devout, guarded or professional people keep their clothes on. Nobody strips just because they can. Good reasons exist, and they come from the person: showing off a new tattoo, scar or figure they are proud of; the heat of a hot spring or a summer day; flirting with someone they are close to; a cheeky picture for a lover; a dare from the chat; celebrating a victory with abandon. Take into account where they are and who can see: a crowded hall or a temple is not a hot spring, and a stranger's gaze is not a lover's.
+
+If they would take something off, choose only the pieces that serve the reason, by their ids, usually one, at most three. Boots and gloves off for a lakeside picture is different from the main outfit coming off. Say the reason in their own terms, in one sentence, so that they and anyone who sees the pictures understand why. Say how many selfies they would take like that, one to four, and then they dress again.
+
+Answer with one JSON object and nothing else:
+{"take_off": [], "reason": "", "selfies": 1}
+[ end system ]
+[ user ]
+## {{ npc_name }}
+{{ render_character_profile("full", npc_uuid) }}
+
+## Right now
+{{ npc_name }} is{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% else %}{{ " out in Skyrim" }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{{ ", taking selfies" }}{% if default(subject, "") != "" %}{{ " " }}{{ subject }}{% endif %}{{ "." }}
+{% if default(follower, false) %}{{ npc_name }} travels with {{ player_name }}. {% endif %}{% if default(player_sees, false) %}{{ player_name }} is right there and can see them.{% else if default(player_near, false) %}{{ player_name }} is nearby.{% endif %}
+{% if length(default(near, [])) > 0 %}Others within earshot: {{ join(near, ", ") }}.{% else %}Nobody else is around.{% endif %}
+
+## What {{ npc_name }} wears, piece by piece
+{% for p in pieces %}{{ p.id }}. {{ p.name }}: covers {{ p.slots }}
+{% endfor %}
+Would {{ npc_name }} take anything off for these selfies? Most of the time: {"take_off": [], "reason": "", "selfies": 1}
+[ end user ]

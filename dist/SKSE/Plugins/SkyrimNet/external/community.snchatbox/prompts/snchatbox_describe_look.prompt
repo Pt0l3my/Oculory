@@ -1,0 +1,17 @@
+{# SNC:SN-WORLD-PROMPT SNChatbox (1.16.0): how an NPC looks right after taking some clothing off for selfies, so that they
+   know their own state. SNChatbox.dll draws them through Phantasm (the whole figure on a plain ground) and sends it through
+   PublicSendCustomPromptToLLM on the vision row. Variables: imageDataUrl (a JPEG data URL), npc_name, off (what they just
+   took off), wearing (what they still wear, or "nothing"), nsfw. The answer goes to SkyrimNet as an event ("How <name>
+   looks right now: <answer>"), so it is plain text, two or three sentences, about a real person. #}
+[ system ]
+You describe how a person looks right now, for that person and the people around them, who will talk about it. Plain words about a real person in Skyrim: never "image", "render", "picture", "game", "character", "model" or "mod".
+[ end system ]
+[ user ]
+This is {{ npc_name }}, who just took off {{ off }}. They still wear: {{ wearing }}.
+Describe in two or three sentences, under 70 words, how {{ npc_name }} looks now: what is covered and what is bare, which garments are left and how they sit, and anything striking (tattoos, scars, markings, jewellery, build). Go by the list above for what they wear; the plain grey behind them is not a place.
+{% if default(nsfw, false) %}Say plainly what is bare, nudity included.{% else %}If they are nude, say so in a few neutral words without detail.{% endif %}
+Write only the description.
+[ image ]
+{{ imageDataUrl }}
+[ end image ]
+[ end user ]
