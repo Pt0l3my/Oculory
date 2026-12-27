@@ -94,6 +94,7 @@ namespace
             { "stAskOver", 10 },              // ...when more than this many portraits can be taken
             { "stBackground", true },         // one portrait every 90 seconds at a quiet moment otherwise
             { "stCopies", 3 },                // copies the scanner works on at once
+            { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },

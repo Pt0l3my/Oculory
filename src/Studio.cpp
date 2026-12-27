@@ -17,6 +17,15 @@
 // second later.) Bases found to have scripts are remembered across sessions (Oculory/studio_refused.json). Those
 // people keep their emblem or monogram until they are near the player and have a real portrait taken.
 //
+// SkyrimNet watches every actor that appears, copies too (a copy of Alduin got an entry in its database). 2.0.2:
+// while copies are out, SkyrimNet is switched off: its master switch (Game general.globalAIEnabled, the setting its
+// toggle hotkey flips: "all AI systems are disabled regardless of their individual settings") and its event
+// processing (Events global.enabled, the "SkyrimNet Enabled" switch of its own config menu). Both are read first with
+// SkyrimNetApi.GetConfigBool and set with PatchConfig, so only what was on is turned off, quietly (the hotkey's own
+// function posts "SkyrimNet Disabled" each time), and put back once the last copy is deleted. What was turned off is
+// written to Oculory's settings first (stSkyrimNetPaused), so a crash or a load in the middle puts it back after the
+// next load. Setting: stPauseSkyrimNet.
+//
 // A copy is never deleted in the frame it was placed or let go: it is disabled at once and deleted a few seconds
 // later (Bury). Nothing is placed until the game has settled after a load (Ready: the loading screen gone for a while,
 // no message box, the player's 3D loaded, no fight, no dialogue). Each copy is logged before it is placed, with its
@@ -101,6 +110,13 @@ namespace Studio
         Clock::time_point g_settledAt{};                       // when the last loading screen closed; {} while loading
         bool g_swept = false;                                  // copies left in a save looked for since the load
         constexpr auto kSettle = 15s;                          // nothing is placed sooner after a load
+        // 2.0.2: SkyrimNet switched off while copies are out (game thread; the Papyrus answers come back through tasks).
+        enum class Hush { Off, Asking, On };
+        Hush g_hush = Hush::Off;
+        int g_hushWaiting = 0;                                 // Papyrus answers still to come
+        bool g_hushEvents = false, g_hushAi = false;           // what was on (and is turned off, then back on)
+        Clock::time_point g_hushAsked{}, g_hushIdleSince{};
+        bool g_hushChecked = false;                            // a pause left by a crash or a load looked for
         constexpr auto kGrace = 3s;                            // a copy let go is deleted this long after it is disabled
 
         int Setting(const char* a_key, int a_def)
@@ -330,6 +346,109 @@ namespace Studio
             }
         }
 
+        // ---- SkyrimNet's switch ---------------------------------------------------------------------------------------
+        class PapyrusAnswer final : public RE::BSScript::IStackCallbackFunctor
+        {
+        public:
+            explicit PapyrusAnswer(std::function<void(RE::BSScript::Variable)> a_fn) : _fn(std::move(a_fn)) {}
+            void operator()(RE::BSScript::Variable a_result) override { _fn(a_result); }
+            void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+
+        private:
+            std::function<void(RE::BSScript::Variable)> _fn;
+        };
+        // A global of SkyrimNetApi; a_done gets its result on the game thread (false: it could not be called).
+        template <class... Args>
+        bool CallSkyrimNet(const char* a_fn, std::function<void(bool, RE::BSScript::Variable)> a_done, Args&&... a_args)
+        {
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) return false;
+            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new PapyrusAnswer([a_done](RE::BSScript::Variable a_result) {
+                Util::Task("Studio SkyrimNet answer", [a_done, a_result]() { a_done(true, a_result); });
+            }));
+            auto* args = RE::MakeFunctionArguments(std::forward<Args>(a_args)...);
+            return vm->DispatchStaticCall("SkyrimNetApi", a_fn, args, cb);
+        }
+        void PatchSkyrimNet(const char* a_config, const char* a_json)
+        {
+            const std::string what = std::string(a_config) + " " + a_json;
+            const bool sent = CallSkyrimNet(
+                "PatchConfig", [what](bool, RE::BSScript::Variable a_r) {
+                    if (!(a_r.IsBool() && a_r.GetBool())) logger::warn("Studio: SkyrimNet refused {}", what);
+                },
+                RE::BSFixedString(a_config), RE::BSFixedString(a_json));
+            if (!sent) logger::warn("Studio: could not reach SkyrimNetApi.PatchConfig ({})", what);
+        }
+        // Puts back what a pause turned off (this one, or one a crash or a load left in the settings).
+        void Unhush(bool a_events, bool a_ai, const char* a_why)
+        {
+            if (a_ai) PatchSkyrimNet("Game", "{ \"general\": { \"globalAIEnabled\": true } }");
+            if (a_events) PatchSkyrimNet("Events", "{ \"global\": { \"enabled\": true } }");
+            if (a_events || a_ai) logger::info("Studio: SkyrimNet switched back on ({}{}{}; {})", a_ai ? "master switch" : "",
+                a_events && a_ai ? ", " : "", a_events ? "event processing" : "", a_why);
+            Config::Set("stSkyrimNetPaused", json{ { "events", false }, { "ai", false } });
+        }
+        void EndHush(const char* a_why)
+        {
+            if (g_hush == Hush::Off) return;
+            const bool events = g_hushEvents, ai = g_hushAi;
+            g_hush = Hush::Off;
+            g_hushEvents = g_hushAi = false;
+            g_hushWaiting = 0;
+            Unhush(events, ai, a_why);
+        }
+        // Before the first copy: reads SkyrimNet's switch and turns off what is on. true once it is safe to place.
+        bool Hushed()
+        {
+            if (!Flag("stPauseSkyrimNet", true)) {
+                if (g_hush != Hush::Off) EndHush("the setting was turned off");
+                return true;
+            }
+            if (g_hush == Hush::On) return true;
+            const auto now = Clock::now();
+            if (g_hush == Hush::Asking) {
+                if (g_hushWaiting > 0 && now - g_hushAsked < 5s) return false;
+                if (g_hushWaiting > 0) logger::warn("Studio: SkyrimNet did not answer in time; copies are placed without pausing it");
+                // both read: turn off what was on, the state written first so a crash still puts it back
+                Config::Set("stSkyrimNetPaused", json{ { "events", g_hushEvents }, { "ai", g_hushAi } });
+                if (g_hushAi) PatchSkyrimNet("Game", "{ \"general\": { \"globalAIEnabled\": false } }");
+                if (g_hushEvents) PatchSkyrimNet("Events", "{ \"global\": { \"enabled\": false } }");
+                if (g_hushEvents || g_hushAi) logger::info("Studio: SkyrimNet switched off while copies are out ({}{}{})", g_hushAi ? "master switch" : "",
+                    g_hushEvents && g_hushAi ? ", " : "", g_hushEvents ? "event processing" : "");
+                g_hush = Hush::On;
+                g_hushAsked = now;   // the patches are queued in Papyrus: a moment before the first copy
+                return false;
+            }
+            g_hush = Hush::Asking;
+            g_hushAsked = now;
+            g_hushEvents = g_hushAi = false;
+            g_hushWaiting = 0;
+            const auto ask = [](const char* a_config, const char* a_path, bool* a_out) {
+                const bool sent = CallSkyrimNet(
+                    "GetConfigBool", [a_out](bool, RE::BSScript::Variable a_r) {
+                        if (g_hush != Hush::Asking) return;
+                        *a_out = a_r.IsBool() && a_r.GetBool();
+                        --g_hushWaiting;
+                    },
+                    RE::BSFixedString(a_config), RE::BSFixedString(a_path), true);
+                if (sent) ++g_hushWaiting;
+            };
+            ask("Game", "general.globalAIEnabled", &g_hushAi);
+            ask("Events", "global.enabled", &g_hushEvents);
+            if (!g_hushWaiting) logger::info("Studio: SkyrimNetApi could not be called; copies are placed without pausing SkyrimNet");
+            return false;
+        }
+        bool HushSettled() { return g_hush != Hush::On || Clock::now() - g_hushAsked >= 600ms; }
+        // A pause a crash or a load left behind (the settings say what was turned off): put back once, after a load.
+        void UnhushLeftover()
+        {
+            if (g_hushChecked || g_hush != Hush::Off) return;
+            g_hushChecked = true;
+            const auto v = Config::Get("stSkyrimNetPaused");
+            const bool events = Util::JBool(v, "events"), ai = Util::JBool(v, "ai");
+            if (events || ai) Unhush(events, ai, "left switched off by an earlier session or load");
+        }
+
         // A copy let go: disabled now, deleted kGrace later (Bury). Deleting an actor in the frame it was placed left
         // the game's own queued work for it running on a deleted actor (2.0.1's crash).
         void Remove(Slot& a_s)
@@ -494,9 +613,16 @@ namespace Studio
         {
             Bury();
             if (g_mode == Mode::Off) {
+                // SkyrimNet back on a moment after the last copy is gone
+                if (g_graves.empty() && g_hush != Hush::Off) {
+                    if (g_hushIdleSince == Clock::time_point{}) g_hushIdleSince = Clock::now();
+                    if (Clock::now() - g_hushIdleSince > 1s) EndHush("the copies are gone");
+                    return;
+                }
                 if (g_graves.empty()) g_loop = false;
                 return;
             }
+            g_hushIdleSince = {};
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!player || !player->Is3DLoaded()) return;
             if (player->IsInCombat()) {
@@ -505,7 +631,7 @@ namespace Studio
             }
             const auto now = Clock::now();
             const std::size_t width = g_mode == Mode::Scanner ? static_cast<std::size_t>(std::clamp(Setting("stCopies", 3), 1, 4)) : 1;
-            const bool ready = Ready();
+            const bool ready = Ready() && Hushed() && HushSettled();
             while (ready && g_slots.size() < width && !g_queue.empty()) {
                 auto s = std::make_shared<Slot>();
                 s->t = g_queue.front();
@@ -667,6 +793,12 @@ namespace Studio
         g_mode = Mode::Off;
         g_settledAt = {};
         g_swept = false;
+        // a pause stays written in the settings: Papyrus calls queued now may not survive the load, so it is put back
+        // once the new game has settled (UnhushLeftover)
+        g_hush = Hush::Off;
+        g_hushEvents = g_hushAi = false;
+        g_hushWaiting = 0;
+        g_hushChecked = false;
         {
             std::scoped_lock lock(g_copyMx);
             g_copies.clear();
@@ -788,7 +920,9 @@ namespace Studio
             g_swept = true;
             BuildReal();
             SweepLeftovers();
+            UnhushLeftover();
         }
+        if (g_hush != Hush::Off && g_mode == Mode::Off && g_graves.empty()) EnsureLoop();   // the loop puts SkyrimNet back
         if (!Pictures::StudioReady() || !Flag("wcAvatars", true)) return;
         TryShow();   // a window waiting for the box (a message box or a menu was up)
         if (g_mode != Mode::Off || g_asked || g_shown || !g_want.empty()) return;
