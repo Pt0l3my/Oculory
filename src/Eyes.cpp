@@ -90,6 +90,8 @@ namespace
         std::string why;                        // a photo: why they took it ("the fox finally held still")
         bool light = false;                     // their device's light was on for it (it was dark)
         std::string lightMiss;                  // 2.0.0: how the device's metering misjudged it ("", "strong", "weak", "off")
+        bool canRetake = false;                 // 2.0.0: they judge it on their screen and may take it again (once a subject)
+        int lightFix = 0;                       // 2.0.0: a retake: the light turned up (+1, it was too dark) or down (-1)
     };
     Shot g_shot;
 
@@ -501,6 +503,29 @@ namespace
     // brightness (at most 2.6 times), the highlights rolled off instead of clipped. 1.15.0's selfies indoors were near black.
     // a_lit (2.0.0): their device's light lit it, so its middle is lifted far less (at most 1.25 times) and the
     // highlights roll off from lower down, so a lit face is never burnt white.
+    // 2.0.0: how much someone cares how their pictures look, the same for them every time: about a third are fussy
+    // (they take a poor one again), a third hardly care (they keep it), the rest go by the picture and the moment.
+    std::string Fussy(const std::string& a_name)
+    {
+        std::uint32_t h = 2166136261u;
+        for (const char c : Util::Lower(a_name)) h = (h ^ static_cast<std::uint8_t>(c)) * 16777619u;
+        const auto r = (h >> 8) % 100;
+        return r < 33 ? "fussy" : r >= 67 ? "careless" : "";
+    }
+
+    // 2.0.0: the light to try on a retake, from what they said was wrong with it: +1 up (too dark), -1 down (washed out).
+    int LightFixFor(const std::string& a_why, const Shot& a_shot)
+    {
+        const auto w = Util::Lower(a_why);
+        const auto has = [&](std::initializer_list<const char*> a_words) {
+            for (const char* x : a_words) if (w.find(x) != std::string::npos) return true;
+            return false;
+        };
+        if (has({ "washed", "too bright", "blown", "glare", "overexposed", "shiny", "harsh", "flash", "blinding" })) return a_shot.light ? -1 : 0;
+        if (has({ "dark", "dim", "shadow", "black", "underexposed", "can't see", "cannot see", "barely" })) return 1;
+        return 0;
+    }
+
     void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h)
     {
         double sum = 0.0;
@@ -695,6 +720,9 @@ namespace
         }
         ctx["light"] = a_shot.light && a_shot.lightMiss != "off";   // 1.17.0: their device's light lit it
         ctx["light_miss"] = a_shot.light ? a_shot.lightMiss : "";     // 2.0.0: "strong", "weak", "off" (asked for, did not fire)
+        ctx["light_fix"] = a_shot.lightFix;          // 2.0.0: a retake with the light turned up (1) or down (-1) by hand
+        ctx["judge"] = a_shot.canRetake && a_shot.session != 0 && (a_shot.selfie || a_shot.photo);   // 2.0.0: KEEP / RETAKE line
+        ctx["fussy"] = Fussy(a_shot.name);           // 2.0.0: "fussy", "careless" or "" (how much they care how a picture looks)
         ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
         logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
@@ -705,6 +733,31 @@ namespace
             [file, a_shot, day, what](const char* a_response, int a_success) {
                 --g_describing;
                 auto text = Util::Trim(a_response ? a_response : "");
+                // 2.0.0: the last line may be their own judgement of it: "KEEP" or "RETAKE: what is wrong"
+                std::string verdict, verdictWhy;
+                {
+                    const auto nl = text.find_last_of('\n');
+                    const auto from = nl == std::string::npos ? 0 : nl + 1;
+                    auto last = Util::Trim(text.substr(from));
+                    while (!last.empty() && (last.front() == '*' || last.front() == '-' || last.front() == '[')) last.erase(0, 1);
+                    const auto low = Util::Lower(last);
+                    if (low.starts_with("keep") || low.starts_with("retake")) {
+                        verdict = low.starts_with("keep") ? "keep" : "retake";
+                        verdictWhy = Util::Trim(last.substr(verdict.size()));
+                        while (!verdictWhy.empty() && (verdictWhy.front() == ':' || verdictWhy.front() == '-' || verdictWhy.front() == ' ' || verdictWhy.front() == '*' || verdictWhy.front() == ']')) verdictWhy.erase(0, 1);
+                        text = Util::Trim(from == 0 ? std::string{} : text.substr(0, from));
+                    }
+                }
+                if (verdict.empty() && a_shot.canRetake) {   // on the description's own line: "... the light. RETAKE: too dark"
+                    const auto r = text.rfind("RETAKE"), k = text.rfind("KEEP");
+                    const auto p = r == std::string::npos ? k : k == std::string::npos ? r : std::max(r, k);
+                    if (p != std::string::npos && p > text.size() / 3) {
+                        verdict = text.compare(p, 4, "KEEP") == 0 ? "keep" : "retake";
+                        verdictWhy = Util::Trim(text.substr(p + (verdict == "keep" ? 4 : 6)));
+                        while (!verdictWhy.empty() && (verdictWhy.front() == ':' || verdictWhy.front() == '-' || verdictWhy.front() == ' ' || verdictWhy.front() == '*')) verdictWhy.erase(0, 1);
+                        text = Util::Trim(text.substr(0, p));
+                    }
+                }
                 while (text.size() >= 2 && (text.front() == '"' || text.front() == '\'') && text.back() == text.front()) text = Util::Trim(text.substr(1, text.size() - 2));
                 std::replace(text.begin(), text.end(), '\n', ' ');
                 if (text.size() > 500) text = text.substr(0, 500);
@@ -719,6 +772,17 @@ namespace
                     if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why);
                     return;
                 }
+                // 2.0.0: they looked at it on their screen, did not like it, and take it again (once a subject)
+                if (a_success && verdict == "retake" && a_shot.canRetake && a_shot.session && !text.empty()) {
+                    if (verdictWhy.empty()) verdictWhy = "it came out poorly";
+                    const int fix = LightFixFor(verdictWhy + " " + text, a_shot);
+                    logger::info("{}: {} looks at it and takes it again ({}{}): {}", what, a_shot.name, verdictWhy.substr(0, 120),
+                        fix > 0 ? ", the light turned up" : fix < 0 ? ", the light turned down" : "", text.substr(0, 120));
+                    std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+                    Selfies::Rejected(a_shot.session, a_shot.subjectKey, verdictWhy, true, fix);
+                    return;
+                }
+                if (verdict == "keep" && !verdictWhy.empty()) logger::debug("{}: {} keeps it as it is ({})", what, a_shot.name, verdictWhy.substr(0, 120));
                 if (!a_success || text.empty()) {
                     logger::warn("{}: no description for {}'s picture: {}", what, a_shot.name, text.substr(0, 200));
                     std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
@@ -905,9 +969,9 @@ namespace
             g_prep.shot.device = true;
             Slate::Hover(a_actor);
             Slate::Grip(a_actor, hand);
-            if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) {
+            if (Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || g_prep.shot.lightFix > 0)) {
                 g_prep.shot.light = true;
-                Slate::Light(a_actor, true, false);
+                Slate::Light(a_actor, true, false, g_prep.shot.lightFix);
                 g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
             }
             g_prep.shootAt = std::max(g_prep.shootAt, a_now + 900ms);
@@ -927,9 +991,9 @@ namespace
                 g_prep.shot.style = "held";
                 g_prep.shot.device = true;
                 Slate::Swap(a_actor);
-                if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) {
+                if (Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || g_prep.shot.lightFix > 0)) {
                     g_prep.shot.light = true;
-                    Slate::Light(a_actor, true, false);
+                    Slate::Light(a_actor, true, false, g_prep.shot.lightFix);
                     g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
                 }
                 g_prep.shootAt = a_now + 1700ms;
@@ -1075,6 +1139,8 @@ namespace
             prep.at = a_order->at;
             prep.shot.photo = a_order->photo;
             prep.shot.why = a_order->why;
+            prep.shot.canRetake = a_order->canRetake;
+            prep.shot.lightFix = a_order->lightFix;
             if (auto* w = a_order->with ? RE::TESForm::LookupByID<RE::Actor>(a_order->with) : nullptr) {
                 const char* n = w->IsPlayerRef() ? nullptr : w->GetDisplayFullName();
                 prep.shot.with = w->IsPlayerRef() ? Util::PlayerName() : n ? Util::GameText(n) : std::string{};
@@ -1150,12 +1216,12 @@ namespace
         prep.shot.wearing = WearingOf(a_actor);
         prep.shootAt = prep.started + (prep.photo ? 1600ms : prep.handCheck ? 2600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms);
         // 1.17.0: in the dark, the device's light comes on: toward their face for a selfie, out the back for a photo
-        if (prep.shot.device && Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
+        if (prep.shot.device && Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || prep.shot.lightFix > 0)) prep.shot.light = true;
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
         Slate::Still(a_actor, true);   // 2.0.0: no walking or turning while the pose is on (they slid and the picture failed)
         if (g_prep.shot.light) {
-            Slate::Light(a_actor, true, g_prep.photo);
+            Slate::Light(a_actor, true, g_prep.photo, g_prep.shot.lightFix);
             g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
         }
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,

@@ -1058,6 +1058,10 @@ namespace
         Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
             "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
         EndDisabled();
+        Toggle(v, "wcJudgePictures", "They judge their pictures",
+            "NPCs look at each selfie and photo on their screen. A poor one (washed out, too dark, blurred, crooked) the fussy "
+            "take again, with the light turned up or down when that was the trouble; others keep it as it is when they don't "
+            "mind or the moment matters more. Once a subject.");
         Toggle(v, "wcPictureExposure", "Brighten dark eye pictures",
             "What NPCs see in the dark is brightened, as eyes get used to it. Selfies and photos are kept as the device took "
             "them: its light does that work.");

@@ -287,6 +287,7 @@ namespace
         float walkBest = 0.0f;
         Clock::time_point walkCheck{};
         std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
+        std::map<std::string, int> lightFix;  // 2.0.0: a retake of a picture they judged poor: the light up (+1) or down (-1)
     };
     std::optional<Session> g_active;
     std::atomic<std::uint32_t> g_walkDone{ 0 };   // the session whose walk the game has ended (PathToReference returned)
@@ -1110,7 +1111,8 @@ namespace
             if (!photo && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true)) continue;
             RE::NiPoint3 target;
             const auto retake = a_s.retakes.find(sub.key);
-            const int attempt = retake == a_s.retakes.end() ? 0 : retake->second;
+            // a retake for the light (they judged it too dark or washed out) is taken from the same spot
+            const int attempt = retake == a_s.retakes.end() || a_s.lightFix.contains(sub.key) ? 0 : retake->second;
             if (photo ? !PlanPhoto(a_actor, sub, spot, yaw, target, a_s.noWalk, attempt) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
@@ -1171,6 +1173,8 @@ namespace
         order.with = a_s.cur.with;
         order.tilt = a_s.cur.tilt;
         order.kneel = a_s.cur.kneel;
+        if (const auto r = a_s.retakes.find(a_s.cur.key); (r == a_s.retakes.end() || r->second == 0) && Flag("wcJudgePictures", true)) order.canRetake = true;
+        if (const auto f = a_s.lightFix.find(a_s.cur.key); f != a_s.lightFix.end()) order.lightFix = f->second;
         if (a_s.cur.photo) {   // 1.17.0: a photo of it: they are not in it, nobody is "with" them
             order.photo = true;
             order.at = a_s.cur.at;
@@ -1414,7 +1418,7 @@ namespace Selfies
         if (auto it = g_shots.find(a_session); it != g_shots.end()) ++it->second.waiting;
     }
 
-    void Rejected(std::uint32_t a_session, const std::string& a_subjectKey, const std::string& a_why)
+    void Rejected(std::uint32_t a_session, const std::string& a_subjectKey, const std::string& a_why, bool a_poor, int a_lightFix)
     {
         {
             std::scoped_lock lock(g_mx);
@@ -1422,7 +1426,7 @@ namespace Selfies
         }
         // The session is the game thread's: the subject goes back there, once (not done this session, not remembered as
         // had), to be taken again from another angle.
-        Util::RunOnGameThread([a_session, key = a_subjectKey, why = a_why]() {
+        Util::RunOnGameThread([a_session, key = a_subjectKey, why = a_why, a_poor, a_lightFix]() {
             const auto forget = [&](const std::string& a_npcKey) {
                 std::scoped_lock lock(g_mx);
                 if (auto m = g_memory.find(a_npcKey); m != g_memory.end()) m->second.erase(key);
@@ -1434,7 +1438,9 @@ namespace Selfies
                 if (n <= 1 && !key.empty()) {
                     s.used.erase(key);
                     forget(s.key);
-                    logger::info("Selfies: {}'s picture was no good ({}); it is taken again from another angle", s.name, why);
+                    if (a_lightFix) s.lightFix[key] = a_lightFix;
+                    if (a_poor) logger::info("Selfies: {} did not like how it came out ({}); taking it again", s.name, why);
+                    else logger::info("Selfies: {}'s picture was no good ({}); it is taken again from another angle", s.name, why);
                 } else {
                     s.used.insert(key);
                     logger::info("Selfies: {}'s picture was no good again ({}); that subject is left", s.name, why);

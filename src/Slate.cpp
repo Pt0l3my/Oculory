@@ -869,13 +869,17 @@ namespace Slate
     // wcLightMistakes, 15% of lit pictures): far too strong (a washed-out, shiny face), too weak (a dim one), or it does
     // not fire at all. The picture is kept as it came out; its description says what went wrong, so people can point it
     // out. Without Follow the darkness the light is always the set strength, with no metering and no mistakes.
-    void Meter(User& a_u, RE::Actor* a_actor)
+    // a_fix (a retake of a picture they judged poor): +1 they turned the light up (it came out too dark, or the light did
+    // not come on), -1 down (it was washed out). Set by hand, so no metering mistake.
+    void Meter(User& a_u, RE::Actor* a_actor, int a_fix)
     {
         static std::mt19937 rng{ std::random_device{}() };
         std::uniform_real_distribution<float> u01(0.0f, 1.0f);
         a_u.lightDark = Darkness(a_actor);
         a_u.lightMiss.clear();
         const float pct = static_cast<float>(Num("wcDeviceLightStrength", 100, 10, 200)) / 100.0f;
+        if (a_fix > 0) { a_u.lightK = pct * std::max(0.6f, 1.4f * (0.2f + 0.8f * a_u.lightDark)); return; }
+        if (a_fix < 0) { a_u.lightK = pct * 0.45f * (Flag("wcDeviceLightAuto", true) ? 0.2f + 0.8f * a_u.lightDark : 1.0f); return; }
         if (!Flag("wcDeviceLightAuto", true)) { a_u.lightK = pct; return; }
         float k = pct * (0.2f + 0.8f * a_u.lightDark);
         const float miss = static_cast<float>(Num("wcLightMistakes", 15, 0, 50)) / 100.0f;
@@ -888,7 +892,7 @@ namespace Slate
         if (a_u.lightMiss == "off") logger::debug("Slate: {}'s device light did not fire (metering)", a_u.name);
     }
 
-    void Light(RE::Actor* a_actor, bool a_on, bool a_outward)
+    void Light(RE::Actor* a_actor, bool a_on, bool a_outward, int a_fix)
     {
         if (!a_actor) return;
         for (auto& u : g_users) {
@@ -896,7 +900,7 @@ namespace Slate
             if (u.light && u.lightOut != a_outward) LightOff(u);   // the other side: put on again there
             // how dark it is, measured once when the light is first asked for: once it is on, the level where they
             // stand includes the device's own light
-            if (a_on && !u.lightWanted && !u.light) Meter(u, a_actor);
+            if (a_on && !u.lightWanted && !u.light) Meter(u, a_actor, a_fix);
             u.lightWanted = a_on;
             u.lightOut = a_outward;
             Tend(u);

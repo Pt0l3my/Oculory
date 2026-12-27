@@ -494,6 +494,10 @@ namespace Eyes
         bool photo = false;     // 1.17.0: a photo of it from their device (they are not in it), toward `at`, for `why`
         RE::NiPoint3 at;
         std::string why;
+        // 2.0.0: the NPC looks at each picture on their screen and judges it (canRetake: once per subject); a retake after
+        // a poor one comes with lightFix: +1 the light on and turned up (it was too dark), -1 turned down (washed out)
+        bool canRetake = false;
+        int lightFix = 0;
     };
     bool CanShoot();                                            // game thread: no other picture on its way, no menu, the camera free
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
@@ -531,7 +535,7 @@ namespace Selfies
     void Kept(std::uint32_t session, const std::string& file, const std::string& description, const std::string& subject);   // any thread: described ("" none)
     // any thread (2.0.0): the vision row found the picture unusable (its subject hidden, cut off, too dark, a wall...):
     // it is not kept, and the subject goes back to the session once, to be taken again from another angle.
-    void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why);
+    void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why, bool poor = false, int lightFix = 0);   // poor: they judged it poor and take it again
     bool Busy();                                                // a session is under way
     bool Has(RE::Actor* actor);                                 // that NPC is in a session
     void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
@@ -652,7 +656,7 @@ namespace Slate
     void Grip(RE::Actor* actor, char hand);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
-    void Light(RE::Actor* actor, bool on, bool outward);            // game thread: their device's light (screen side, or the back)
+    void Light(RE::Actor* actor, bool on, bool outward, int fix = 0);            // game thread: their device's light (screen side, or the back)
     bool Dark(RE::Actor* actor);                                    // game thread: too dark where they are for a picture without light
     std::string LightMiss(RE::Actor* actor);                        // game thread: how their device's metering misjudged the light ("", "strong", "weak", "off")
     json SavePhotos();                                              // game thread: each NPC's last picture (co-save)

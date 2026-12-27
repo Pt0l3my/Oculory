@@ -110,7 +110,8 @@ namespace
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
             { "wcDeviceLightStrength", 100 }, // 2.0.0: how strong the device's soft light is (10 to 200%; 1.17.0's was about 300-400%)
             { "wcDeviceLightAuto", true },    // 2.0.0: the device meters the dark: the darker, the stronger (a faint glow just under Dark below)
-            { "wcLightMistakes", 15 },        // 2.0.0: % of lit pictures where the metering misjudges (too strong, too weak, no light)
+            { "wcLightMistakes", 15 },
+            { "wcJudgePictures", true },      // 2.0.0: NPCs look at each picture they take and take a poor one again, or keep it        // 2.0.0: % of lit pictures where the metering misjudges (too strong, too weak, no light)
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or Oculory's own
             { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)

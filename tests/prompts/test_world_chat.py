@@ -455,6 +455,13 @@ check_d("describe selfie, no light", dict(SCTX, light=False), absent=["It was da
 TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")
 check_d("describe photo, light too strong", dict(PCTX, light_miss="strong"), want=["washed out and glaring", "A photo that is only badly taken is kept"], absent=["small light lit"])
 check_d("describe photo, light misfired", dict(PCTX, light=False, light_miss="off"), want=["the photo may be very dark"])
+check_d("describe photo, judged", dict(PCTX, judge=True, fussy="careless"), want=["KEEP, or RETAKE:", "though they hardly care how a picture looks", "write only the description and the last line"])
+check_d("describe photo, not judged", PCTX, absent=["KEEP, or RETAKE", "and the last line"])
+check_d("describe photo, light up", dict(PCTX, light_fix=1), want=["with the light turned up"])
+TPL_D = os.path.join(PROMPTS, "oculory_describe_selfie.prompt")
+check_d("describe selfie, judged fussy", dict(SCTX, judge=True, fussy="fussy"), want=["KEEP, or RETAKE:", "they are fussy about their pictures", "when the moment matters more than the picture"])
+check_d("describe selfie, judged", dict(SCTX, judge=True), absent=["fussy about", "hardly care"])
+check_d("describe selfie, light down", dict(SCTX, light=True, light_fix=-1), want=["with the light turned down"])
 TPL_D = TPL_D_SAVE3
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
