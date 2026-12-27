@@ -689,7 +689,14 @@ namespace Studio
                         pos.z -= 6000.0f;
                         ref->SetPosition(pos);
                         ref->SetDisplayName(" ", true);   // a blank name: no search by name finds the copy
-                        if (auto* a = ref->As<RE::Actor>()) a->EnableAI(false);
+                        if (auto* a = ref->As<RE::Actor>()) {
+                            a->EnableAI(false);
+                            // 2.0.3: into SkyrimNet's own blacklist faction (SkyrimNet_ActorBlacklistFaction, what its
+                            // "block this NPC" uses), in the frame it is placed: SkyrimNet's nearby-actor scan applies its
+                            // actor filter, and it made an entry for every copy it saw (2.0.2's scan: 124 of 130).
+                            static RE::TESFaction* const s_blacklist = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(0x12DB, "SkyrimNet.esp");
+                            if (s_blacklist) a->AddToFaction(s_blacklist, 0);
+                        }
                         logger::info("Studio: copy {} of {} placed", Hex(s.copyId), s.t.name);
                     }
                 } else if (s.phase == 1) {   // its 3D, then a moment for the skins to bind

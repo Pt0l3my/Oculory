@@ -833,6 +833,15 @@ namespace Party
                 g_nextGroups = now + 4min;
             }
         }
+        // 2.0.3: the periodic party, faction and invite turns wait while the game is paused or at the main menu (they
+        // sent model requests from the pause menu); what is due goes a little later, not all at once after.
+        if (Util::GameHalted()) {
+            std::scoped_lock lock(g_mx);
+            for (auto* t : { &g_nextGroups, &g_nextChat, &g_nextFaction }) {
+                if (*t != Clock::time_point::max() && *t <= now + 5s) *t = now + 5s;
+            }
+            return;
+        }
         if (now >= g_nextGroups) {
             const auto m = minutes("ptGroupsMinutes", 10);
             g_nextGroups = m.count() ? now + m : Clock::time_point::max();

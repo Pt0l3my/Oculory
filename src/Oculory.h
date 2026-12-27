@@ -66,6 +66,9 @@ namespace Util
     std::string GameText(std::string_view s);
     // 2.0.2: an actor no scan of nearby people should touch: deleted, disabled, or a studio copy.
     bool Gone(const RE::Actor* a);
+    // 2.0.3: the game is paused (the pause menu, the inventory, the map...), at the main menu or loading: nothing
+    // that sends a model request on its own starts then. Game thread.
+    bool GameHalted();
     std::string PlayerName();
     float DistanceToPlayer(RE::TESObjectREFR* ref);
     // The instance of a Papyrus script attached to a form (a quest), or null. Game thread.

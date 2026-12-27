@@ -4903,7 +4903,7 @@ namespace
     {
         if (!g_worldReady.load()) return;
         const auto now = Clock::now();
-        if (auto* ui = RE::UI::GetSingleton()) g_paused = ui->GameIsPaused();
+        g_paused = Util::GameHalted();   // 2.0.3: the main menu and loading screens count too
 
         std::deque<json> events;
         {
@@ -4947,7 +4947,9 @@ namespace
                 const float minutes = Num("wcReactMinutes");
                 if (!Flag("wcReactions") || minutes <= 0.0f) g_nextReactions = Clock::time_point::max();
                 else if (g_nextReactions == Clock::time_point::max()) ScheduleReactions(Rand(60.0f, 120.0f));
-                else if (now >= g_nextReactions && !g_reacting.load()) {
+                else if (g_paused.load()) {   // 2.0.3: reactions wait while the game is paused (they sent requests from the pause menu)
+                    if (now >= g_nextReactions) g_nextReactions = now + 5s;
+                } else if (now >= g_nextReactions && !g_reacting.load()) {
                     react = true;
                     g_nextReactions = now + std::chrono::duration_cast<Clock::duration>(Seconds(minutes * 60.0f * Rand(0.8f, 1.2f)));
                 }

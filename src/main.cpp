@@ -163,6 +163,12 @@ namespace Util
         }
     }
 
+    bool GameHalted()
+    {
+        auto* ui = RE::UI::GetSingleton();
+        return !ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+    }
+
     bool Gone(const RE::Actor* a_actor)
     {
         return !a_actor || a_actor->IsDeleted() || a_actor->IsDisabled() || Studio::IsCopy(a_actor->GetFormID());
