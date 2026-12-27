@@ -404,6 +404,16 @@
 <style>
 /* ---- standing: Flare names, tier marks, faction badges (the chatbox's own look) ---------------------------------- */
 .ntag{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;max-width:100%}
+/* 2.0.0: a name tag keeps its own layout wherever it is put. Pages style the spans and b's of their rows as blocks
+   (.tpost span, .pcard b...), which stacked the flare mark, the name and the badge and stretched the badge into a bar
+   with its tag spilling under it. */
+.ntag{display:inline-flex!important;flex-wrap:wrap;align-items:center;row-gap:2px;white-space:normal;line-height:1.25}
+.ntag>.fmk{display:inline-block!important;flex:none;margin:0!important}
+.ntag>.flr{display:inline-block!important;margin:0!important;max-width:100%}
+.ntag>.bdg{display:inline-flex!important;width:auto!important;white-space:nowrap;margin:0!important}
+.ntag>.bdg>b{display:inline!important;font:inherit!important;margin:0!important;padding:0!important;color:inherit!important}
+.ntag>.bdg>svg{display:block!important;flex:none}
+.ntag>.cbadge{display:inline-block!important;flex:none}
 .fmk{display:inline-block;width:1.05em;height:1.05em;flex:none}.fmk svg{display:block;width:100%;height:100%}.fmk.none{color:#888;text-align:center}
 .flr{border-radius:3px}
 
@@ -411,37 +421,37 @@
 
 .flr.flare2 { text-shadow: 1px 1px 0 rgba(58, 34, 14, 0.95), -0.5px -0.5px 0 rgba(222, 160, 90, 0.7), 0 0 3px rgba(205, 140, 70, 0.55); }
 
-.flr.flare3 { text-shadow: 0 0 1px #ffffff, 0 0 5px rgba(205, 225, 255, 0.9), 0 0 10px rgba(160, 195, 255, 0.5); }
+.flr.flare3 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 5px rgba(205, 225, 255, 0.9), 0 0 10px rgba(160, 195, 255, 0.5); }
 
 .flr.flare4 { text-shadow: 0 -1px 0 rgba(255, 228, 150, 0.75), 1px 1px 0 rgba(30, 18, 4, 0.95), 0 0 7px rgba(255, 205, 100, 0.5); }
 
-.flr.flare5 { letter-spacing: 0.03em; text-shadow: 0 0 1px #fff6d0, 0 0 6px #ffd75e, 0 0 14px rgba(255, 170, 40, 0.55); }
+.flr.flare5 { letter-spacing: 0.03em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 6px #ffd75e, 0 0 14px rgba(255, 170, 40, 0.55); }
 
 .flr.flare6, .flr.flare7, .flr.flare8, .flr.flare9, .flr.flare10 { padding: 0 0.3em; border-radius: 3px; }
-.flr.flare6 { text-shadow: 0 0 1px #e8fcff, 0 0 6px #5fd8f0, 0 0 12px rgba(95, 216, 240, 0.45);
-  background: linear-gradient(90deg, rgba(95, 216, 240, 0), rgba(95, 216, 240, 0.2) 18%, rgba(95, 216, 240, 0.2) 82%, rgba(95, 216, 240, 0)); }
+.flr.flare6 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 6px #5fd8f0, 0 0 12px rgba(95, 216, 240, 0.45);
+  background: linear-gradient(90deg, rgba(95, 216, 240, 0), rgba(95, 216, 240, 0.13) 18%, rgba(95, 216, 240, 0.13) 82%, rgba(95, 216, 240, 0)); }
 
-.flr.flare7 { text-shadow: 0 0 1px #fff0e0, 0 0 7px #ff6a3a, 0 0 15px rgba(255, 60, 30, 0.45);
-  background: linear-gradient(90deg, rgba(200, 40, 20, 0), rgba(200, 40, 20, 0.26) 18%, rgba(255, 150, 60, 0.22) 82%, rgba(255, 150, 60, 0)); }
+.flr.flare7 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 7px #ff6a3a, 0 0 15px rgba(255, 60, 30, 0.45);
+  background: linear-gradient(90deg, rgba(200, 40, 20, 0), rgba(200, 40, 20, 0.17) 18%, rgba(255, 150, 60, 0.14) 82%, rgba(255, 150, 60, 0)); }
 
-.flr.flare8 { font-variant: small-caps; letter-spacing: 0.03em; text-shadow: 0 0 1px #fff, 0 0 7px #c58aff, 0 0 15px rgba(255, 200, 90, 0.45);
-  background: radial-gradient(circle at 18% 35%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 1.2px),
-              radial-gradient(circle at 52% 75%, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0) 1px),
-              radial-gradient(circle at 84% 30%, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 1.1px),
-              linear-gradient(90deg, rgba(130, 70, 210, 0), rgba(130, 70, 210, 0.3) 15%, rgba(230, 170, 70, 0.24) 85%, rgba(230, 170, 70, 0)); }
+.flr.flare8 { font-variant: small-caps; letter-spacing: 0.03em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 7px #c58aff, 0 0 15px rgba(255, 200, 90, 0.45);
+  background: radial-gradient(circle at 18% 35%, rgba(255, 255, 255, 0.36) 0, rgba(255, 255, 255, 0) 1.2px),
+              radial-gradient(circle at 52% 75%, rgba(255, 255, 255, 0.29) 0, rgba(255, 255, 255, 0) 1px),
+              radial-gradient(circle at 84% 30%, rgba(255, 255, 255, 0.33) 0, rgba(255, 255, 255, 0) 1.1px),
+              linear-gradient(90deg, rgba(130, 70, 210, 0), rgba(130, 70, 210, 0.2) 15%, rgba(230, 170, 70, 0.16) 85%, rgba(230, 170, 70, 0)); }
 
-.flr.flare9 { font-variant: small-caps; letter-spacing: 0.05em; text-shadow: 0 0 2px #fff, 0 0 9px #ffe9a0, 0 0 18px rgba(255, 215, 94, 0.6);
-  background: repeating-linear-gradient(100deg, rgba(255, 241, 184, 0) 0, rgba(255, 241, 184, 0) 5px, rgba(255, 241, 184, 0.16) 5px, rgba(255, 241, 184, 0.16) 7px),
-              linear-gradient(90deg, rgba(255, 220, 120, 0), rgba(255, 220, 120, 0.24) 15%, rgba(255, 220, 120, 0.24) 85%, rgba(255, 220, 120, 0));
+.flr.flare9 { font-variant: small-caps; letter-spacing: 0.05em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 9px #ffe9a0, 0 0 18px rgba(255, 215, 94, 0.6);
+  background: repeating-linear-gradient(100deg, rgba(255, 241, 184, 0) 0, rgba(255, 241, 184, 0) 5px, rgba(255, 241, 184, 0.1) 5px, rgba(255, 241, 184, 0.1) 7px),
+              linear-gradient(90deg, rgba(255, 220, 120, 0), rgba(255, 220, 120, 0.16) 15%, rgba(255, 220, 120, 0.16) 85%, rgba(255, 220, 120, 0));
   background-size: 40px 100%, 100% 100%; }
 
-.flr.flare10 { font-variant: small-caps; letter-spacing: 0.06em; text-shadow: 0 0 2px #fff, 0 0 9px rgba(201, 160, 255, 0.95), 0 0 18px rgba(122, 200, 255, 0.6);
-  background: linear-gradient(90deg, rgba(255, 90, 90, 0.3), rgba(255, 215, 94, 0.3), rgba(90, 255, 180, 0.3), rgba(90, 180, 255, 0.3), rgba(200, 90, 255, 0.3), rgba(255, 90, 90, 0.3));
+.flr.flare10 { font-variant: small-caps; letter-spacing: 0.06em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 9px rgba(201, 160, 255, 0.95), 0 0 18px rgba(122, 200, 255, 0.6);
+  background: linear-gradient(90deg, rgba(255, 90, 90, 0.2), rgba(255, 215, 94, 0.2), rgba(90, 255, 180, 0.2), rgba(90, 180, 255, 0.2), rgba(200, 90, 255, 0.2), rgba(255, 90, 90, 0.2));
   background-size: 300% 100%; }
 .sb:not(.dark) .flr{text-shadow:none}
 .sb:not(.dark) .flr.flare6,.sb:not(.dark) .flr.flare7,.sb:not(.dark) .flr.flare8,.sb:not(.dark) .flr.flare9,.sb:not(.dark) .flr.flare10{color:#1c1e21}
 .st.light .flr{text-shadow:none}
-.bdg{display:inline-flex;align-items:center;gap:3px;height:1.45em;padding:0 5px 0 3px;border:1px solid var(--bc);border-radius:4px;font:700 .68em/1 var(--ui);letter-spacing:.05em;color:var(--bc);background:color-mix(in srgb,var(--bc) 12%,transparent);flex:none;vertical-align:middle}
+.bdg{display:inline-flex;align-items:center;gap:3px;height:1.45em;padding:0 5px 0 3px;border:1px solid var(--bc);border-radius:4px;font:700 .68em/1 var(--ui);letter-spacing:.05em;color:var(--bc);background:rgba(0,0,0,.28);background:color-mix(in srgb,var(--bc) 12%,rgba(0,0,0,.28));flex:none;vertical-align:middle}
 .bdg svg{width:1.15em;height:1.15em;display:block}.bdg.big{font-size:.8em;height:1.9em;padding:0 8px 0 5px;letter-spacing:.02em}.bdg.big svg{width:1.4em;height:1.4em}
 .bdg.sec{border-style:dashed}
 .stand{padding:4px 16px 14px}.stand .row1{display:flex;gap:10px;align-items:center}.stand .row1 .fmk{width:30px;height:30px}.stand b{font-size:16px;padding:0 4px}.stand small{display:block;color:#8a8d91;font-size:13px;margin-top:2px}

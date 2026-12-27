@@ -80,6 +80,17 @@ with sync_playwright() as p:
     pg.evaluate("() => window.obShow('{}')")
     pg.wait_for_timeout(400)
     shot(pg, '1_home.png')
+    # 2.0.0: name tags inside rows that style their spans and b's as blocks stay on one line (the flare mark, the name,
+    # the badge as a compact pill)
+    pg.locator('.view.on .tposts').scroll_into_view_if_needed(); pg.wait_for_timeout(150); shot(pg, '1b_home_talked.png')
+    bad = pg.evaluate("""() => [...document.querySelectorAll('.view.on .ntag')].filter(t => {
+        const kids = [...t.children].filter(k => k.offsetParent);
+        if (kids.length < 2) return false;
+        const b = t.querySelector('.bdg'), f = t.querySelector('.flr');
+        const tops = kids.map(k => Math.round(k.getBoundingClientRect().top + k.getBoundingClientRect().height / 2));
+        return (b && f && b.getBoundingClientRect().width > f.getBoundingClientRect().width * 1.5 + 80) || Math.max(...tops) - Math.min(...tops) > 30;
+      }).map(t => t.textContent)""")
+    if bad: errors.append('name tags stacked or stretched: ' + ', '.join(bad[:5]))
     pg.click('#menuBtn'); pg.wait_for_timeout(200); shot(pg, '5_settings.png')
     pg.fill('#url', 'skyrim.net/world'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300)
     shot(pg, '2_world.png')
@@ -103,6 +114,7 @@ with sync_playwright() as p:
     pg.click('.view.on .ptabs button:has-text("Posts")'); pg.wait_for_timeout(200)
     pg.click('.view.on .ptabs button:has-text("Pictures")'); pg.wait_for_timeout(200); shot(pg, '7_pictures.png')
     pg.fill('#url', 'skyrim.net/skybook/groups'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '8_groups.png')
+    pg.fill('#url', 'skyrim.net/skybook/people'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '8b_people.png')
     pg.fill('#url', 'skyrim.net/skytube'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '9_tube.png')
     state = {'points': 2400, 'owned': ['frame_stars', 'adorn_halo', 'name_aurora'], 'worn': {'frame': 'frame_stars', 'adorn': 'adorn_halo', 'name': 'name_aurora'},
              'fame': {'companions': 12, 'whiterun': 0}, 'history': [{'amount': 1000, 'why': 'welcome'}, {'amount': 250, 'why': '+10 renown'}, {'amount': -3000, 'why': 'bought Aetherial'}],

@@ -54,7 +54,7 @@ namespace
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = World chat's own, oculory_world_chat)
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
-            { "wcRecallOwn", 20 },            // how many of their own last posts (up to 50 kept)
+            { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
             { "wcRecallChannel", 15 },        // the channel's latest lines in their talk
             { "wcEyes", true },               // NPCs near you take pictures of what they see (eye pictures)
             { "wcEyesMinutes", 5 },           // at most one eye picture every this many minutes
@@ -96,7 +96,8 @@ namespace
             { "stCopies", 3 },                // copies the scanner works on at once
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
-            { "obKeyMod", "shift" },          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
+            { "obKeyMod", "shift" },
+            { "obKey", 0 },                   // 2.0.0: a key of Oculory's own (a scan code; 0 none)          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
             { "obPause", false },             // the game paused while Oculory is open
             { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
             { "wcPictureExposure", true },    // eye pictures brightened when dark (1.16.0; since 2.0.0 not the device's pictures)
@@ -153,6 +154,8 @@ namespace
             { "wcTalkChance", 20.0 },         // % of posts by you or someone beside you that come up out loud in talk (0 = never)       // followers see your world chat: your posts and whispers, and what is written to you
             { "wcPanel", true },              // your panel at one end of the chat window: avatar, flare, renown, likes and hype
             { "wcPanelSide", "right" },       // which end: right or left
+            { "wcPanelFloat", true },         // 2.0.0: your avatar floats outside the chat window, dragged where you like
+            { "wcPanelPos", json{ { "x", -1.0 }, { "y", -1.0 } } },   // its place (screen fractions); x < 0: beside the window
             { "wcAvatars", true },            // avatars: a Phantasm portrait of you and of each of the channel's people near you
             { "wcDeeds", true },              // deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news
             { "wcBadges", true },             // faction badges beside names

@@ -217,8 +217,10 @@ namespace UIState
         if (auto* host = Hosts::Get()) {
             json names = json::array();
             for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
-            host->Call("cbFocus", Util::Dump({ { "names", names } }));
+            const auto ob = Config::Get("obKey");
+            host->Call("cbFocus", Util::Dump({ { "names", names }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 } }));
         }
+        Studio::OnBoxOpened();   // 2.0.0: the avatar scanner's window, if one was waiting for the box
     }
 
     void OnUnfocused()
@@ -267,6 +269,15 @@ namespace UIState
         }
         if (command == "partyFaction") {
             Party::SetFaction(arg);
+            return;
+        }
+        if (command == "panelPos") {   // 2.0.0: your floating avatar was dragged: {x, y} as fractions of the screen
+            try {
+                const auto j = json::parse(arg);
+                const double x = j.value("x", -1.0), y = j.value("y", -1.0);
+                if (x >= 0.0 && x <= 1.0 && y >= 0.0 && y <= 1.0) Config::Set("wcPanelPos", json{ { "x", x }, { "y", y } });
+            } catch (...) {}
+            WorldChat::PushPage();   // the other view (the HUD's) moves it too
             return;
         }
         if (command == "scanAnswer" || command == "scanStop" || command == "scanClose") {   // 2.0.0: the avatar scanner's window

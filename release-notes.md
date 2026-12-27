@@ -28,6 +28,18 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.0.1: fixes from the first days of 2.0.0
+
+- **Fix: studio copies never run scripts.** A copy of an NPC whose base carries Papyrus scripts ran them like the real NPC: rendering Durnehviir taught the player a word of Soul Tear and moved his quest on. NPCs whose base has scripts (dragons among them) are no longer copied: they keep their emblem or monogram until a real portrait is taken near them, and the avatar report says why. If the Soul Tear objective appeared in your game during a scan, load a save from before it.
+- **The avatar scanner's window shows.** The ask after a load waited for nothing and was dropped when the load's message boxes were up, and a scan started from the SKSE menu never opened its window while the menu was open. Now the ask waits for a quiet moment, and the window opens as soon as the box can take the input (close the SKSE menu and it appears). The menu's rows read "taken", "skipped" or "not taken" in colour (the menu's font has no check marks).
+- **Emblems by race:** only dragons and dogs or wolves get a drawn emblem; innkeepers of Dragon Bridge, the Naked Dragon and Legacy of the Dragonborn's staff no longer show a dragon. Alduin gets one.
+- **Too dark to make out:** a picture rejected for darkness is taken again with the device's light on (or turned up), from the same spot.
+- **Your avatar outside the chat window** (on): your avatar, flare, bar and badge float on their own, dragged anywhere while the box is open, so the chat has the window's whole width. **Your avatar outside the chat window** off puts them back as a rail at one end; **Put it back beside the window** resets the place.
+- **Oculory's own key:** besides the open key with its modifier, a key of its own opens and closes Oculory (SKSE menu, Chatbox > Oculory, the browser). A key that types a character is not taken while you are typing.
+- **Recall up to 100:** NPCs can be reminded of up to 100 of their own posts and 100 of the channel's lines in a talk (100 posts each and 120 lines are now kept with the save).
+- **Name tags in Oculory stay on one line:** the flare mark, the name and the badge no longer stack, and the badge is a compact pill again (Talked about, SkyBook's cards and People, and anywhere else).
+- **Readable flare names:** the white glow at the heart of the brighter flare effects is now a dark edge under the letters, and the patterned backgrounds behind the highest tiers are toned down, in the box and in Oculory.
+
 ### New in 2.0.0: Oculory (SNChatbox is renamed), its browser, and fixes
 
 - **SNChatbox is now Oculory.** Disable the SNChatbox mod. Settings, pictures, avatars, selfies and shots are copied over once on the first start; saves keep their World chat. **Set World chat's LLM row again** in SkyrimNet: it is now `oculory_world_chat`.

@@ -8,6 +8,13 @@
 // the real NPC the next time they are near (Pictures). Leveled NPCs are skipped (a copy would roll another face), the
 // gods have drawn sigils, and a creature that cannot be drawn shows its drawn emblem.
 //
+// No copy of an NPC whose base carries Papyrus scripts is made (2.0.0, after a test): a copy runs its base's scripts
+// like the real NPC, and Durnehviir's taught the player a word of Soul Tear and moved his quest on when a copy of him
+// loaded in Tamriel. Whether the base has scripts is read from the real NPC (the scripts bound to their reference,
+// which include their base's) before a copy is made; when no real one is found, from the copy the moment it is placed,
+// and the copy is deleted before its 3D loads (so OnLoad and the like never run). Those people keep their emblem or
+// monogram until they are near the player and have a real portrait taken.
+//
 // - The scanner: after a save loads, a sleep or a fast travel (a loading or sleep screen closing), if more than
 //   stAskOver (10) people can be taken and the player is not fighting, a window in the chatbox asks; Yes takes them
 //   all at once (three copies at a time) in a window that has the input (controls off, the camera still) and shows
@@ -62,7 +69,16 @@ namespace Studio
         bool g_asked = false;                          // the ask window is up
         bool g_shown = false;                          // the scanner window is up
         bool g_finished = false;                       // the results are up
+        // 2.0.0: the window wanted on screen ("ask", "run", "done"): it opens the box as soon as the box can take the
+        // input (a message box or another mod's menu at the moment stops it; it is tried again each second), and only
+        // then counts as shown. Before, a refused open left the ask "up" where nobody saw it, and the menu's scan never
+        // showed its window.
+        std::string g_want;
+        Clock::time_point g_wantSince{};
         std::atomic<bool> g_loop{ false };
+        std::map<RE::FormID, std::string> g_scripted;          // base -> its scripts ("" none), read once a session (g_mx)
+        std::unordered_map<RE::FormID, RE::FormID> g_realOf;   // base -> a real actor of it (built once, game thread)
+        bool g_realBuilt = false;
 
         int Setting(const char* a_key, int a_def)
         {
@@ -90,8 +106,77 @@ namespace Studio
                 auto* tn = t->As<RE::TESNPC>();
                 t = tn && tn != npc ? tn->baseTemplateForm : nullptr;
             }
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_scripted.find(npc->GetFormID()); it != g_scripted.end() && !it->second.empty())
+                    return "has scripts of its own (" + it->second + "): a copy would run them";
+            }
             a_npc = npc;
             return {};
+        }
+
+        // The Papyrus scripts bound to a reference (its own and its base's), comma-separated; "" for none. Read from the
+        // VM's table of attached scripts under its lock, as Papyrus Extender's IsScriptAttachedToForm does.
+        std::string ScriptsOn(RE::TESObjectREFR* a_ref)
+        {
+            auto* vm = a_ref ? RE::BSScript::Internal::VirtualMachine::GetSingleton() : nullptr;
+            auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+            if (!policy) return {};
+            const auto handle = policy->GetHandleForObject(a_ref->GetFormType(), a_ref);
+            if (handle == policy->EmptyHandle()) return {};
+            std::string out;
+            RE::BSSpinLockGuard lock(vm->attachedScriptsLock);
+            if (const auto it = vm->attachedScripts.find(handle); it != vm->attachedScripts.end()) {
+                for (const auto& s : it->second) {
+                    const auto* obj = s.get();
+                    const auto* type = obj ? obj->GetTypeInfo() : nullptr;
+                    if (!type || !type->GetName()) continue;
+                    if (!out.empty()) out += ", ";
+                    out += type->GetName();
+                }
+            }
+            return out;
+        }
+
+        // A real actor of this base (not a copy), found once among all forms: its bound scripts tell whether the base
+        // has any before a copy is made. Game thread.
+        RE::Actor* RealOf(RE::FormID a_base)
+        {
+            if (!g_realBuilt) {
+                g_realBuilt = true;
+                auto [map, lock] = RE::TESForm::GetAllForms();
+                RE::BSReadLockGuard guard(lock);
+                if (map) {
+                    for (auto& [id, form] : *map) {
+                        if (!form || form->GetFormType() != RE::FormType::ActorCharacter || form->IsDeleted()) continue;
+                        auto* actor = static_cast<RE::Actor*>(form);
+                        auto* base = actor->GetActorBase();
+                        if (!base || g_copies.contains(id)) continue;
+                        auto& slot = g_realOf[base->GetFormID()];
+                        if (!slot || (slot >= 0xFF000000 && id < 0xFF000000)) slot = id;   // a placed one over a spawned one
+                    }
+                }
+                logger::info("Studio: {} bases with a real actor", g_realOf.size());
+            }
+            const auto it = g_realOf.find(a_base);
+            auto* actor = it == g_realOf.end() ? nullptr : RE::TESForm::LookupByID<RE::Actor>(it->second);
+            return actor && !actor->IsDeleted() && actor->GetActorBase() && actor->GetActorBase()->GetFormID() == a_base ? actor : nullptr;
+        }
+
+        // The base's scripts as read from a real actor of it, remembered for the session. nullopt: no real actor to
+        // read (the copy is checked the moment it is placed). Game thread.
+        std::optional<std::string> ScriptsOfBase(RE::FormID a_base)
+        {
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_scripted.find(a_base); it != g_scripted.end()) return it->second;
+            }
+            auto* real = RealOf(a_base);
+            if (!real) return std::nullopt;
+            auto scripts = ScriptsOn(real);
+            std::scoped_lock lock(g_mx);
+            g_scripted[a_base] = scripts;
+            return scripts;
         }
 
         std::vector<Target> Missing(int* a_skipped = nullptr)
@@ -164,10 +249,31 @@ namespace Studio
             if (auto* host = Hosts::Get()) host->Call("cbScan", Util::Dump(StateJson(a_state)));
         }
 
+        // The window to show: pushed at once when the box has the input, else the box is opened as soon as it can be
+        // (TryShow, each second and when the box gets the input).
         void ShowWindow(const char* a_state)
         {
-            if (!UIState::IsOpen()) UIState::TryOpen();
-            Push(a_state);
+            if (g_want != a_state) g_wantSince = Clock::now();
+            g_want = a_state;
+            if (UIState::IsOpen()) {
+                g_shown = g_want != "ask";
+                g_asked = g_want == "ask";
+                Push(a_state);
+            } else {
+                UIState::TryOpen();   // OnBoxOpened pushes it once the box has the input
+            }
+        }
+
+        void TryShow()
+        {
+            if (g_want.empty() || g_shown || g_asked) return;
+            if (g_want == "ask" && Clock::now() - g_wantSince > 90s) {   // never got the box: ask after the next load
+                logger::info("Studio: the ask window could not be shown (the box could not take the input)");
+                g_want.clear();
+                return;
+            }
+            if (UIState::IsOpen()) ShowWindow(g_want.c_str());
+            else if (Quiet()) UIState::TryOpen();
         }
 
         void Loop();
@@ -199,7 +305,12 @@ namespace Studio
                 logger::info("Studio: scan done in {} s: {} taken, {} skipped, {} failed{}", std::chrono::duration_cast<std::chrono::seconds>(Clock::now() - g_scanStart).count(),
                     g_okN, g_skipN, g_failN, a_why.empty() ? "" : " (" + a_why + ")");
                 WriteReport();
-                if (g_shown) Push("done");
+                if (g_shown) {
+                    g_want = "done";
+                    Push("done");
+                } else if (g_want == "run") {
+                    g_want = "done";   // the results show when the box next opens
+                }
                 WorldChat::PushPage();
             }
         }
@@ -229,9 +340,35 @@ namespace Studio
             for (auto it = g_slots.begin(); it != g_slots.end();) {
                 auto& s = **it;
                 bool done = false;
-                if (s.phase == 0) {   // place the copy
+                if (s.phase == 0) {   // place the copy (never of an NPC whose base has scripts)
                     auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(s.t.base);
+                    const auto known = npc ? ScriptsOfBase(s.t.base) : std::nullopt;
+                    if (known && !known->empty()) {
+                        logger::info("Studio: {} is not copied: their base has scripts ({})", s.t.name, *known);
+                        Note(s.t, "skip", "has scripts of its own", 0);
+                        done = true;
+                        changed = true;
+                        it = g_slots.erase(it);
+                        continue;
+                    }
                     auto ref = npc ? player->PlaceObjectAtMe(npc, false) : nullptr;
+                    if (ref && !known) {   // no real actor to read: the copy's own, before its 3D can load
+                        const auto scripts = ScriptsOn(ref.get());
+                        {
+                            std::scoped_lock lock(g_mx);
+                            g_scripted[s.t.base] = scripts;
+                        }
+                        if (!scripts.empty()) {
+                            ref->Disable();
+                            ref->SetDelete(true);
+                            logger::info("Studio: {}'s copy is deleted at once: their base has scripts ({})", s.t.name, scripts);
+                            Note(s.t, "skip", "has scripts of its own", 0);
+                            done = true;
+                            changed = true;
+                            it = g_slots.erase(it);
+                            continue;
+                        }
+                    }
                     if (!ref) {
                         Note(s.t, "fail", "could not place a copy", 0);
                         done = true;
@@ -372,16 +509,15 @@ namespace Studio
         g_finished = false;
         g_asked = false;
         g_scanStart = g_progressAt = Clock::now();
+        g_shown = false;
         if (g_queue.empty()) {
-            g_shown = !a_fromMenu;
             g_finished = true;
-            if (g_shown) ShowWindow("done");
+            if (!a_fromMenu) ShowWindow("done");
             return true;
         }
         g_mode = Mode::Scanner;
-        logger::info("Studio: scanning {} portrait(s){}", g_total, a_fromMenu ? " (from the menu)" : "");
-        g_shown = !a_fromMenu || !(RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused());
-        if (g_shown) ShowWindow("run");
+        logger::info("Studio: scanning {} portrait(s){}", g_total, a_fromMenu ? " (from the menu: its window opens when the menu closes)" : "");
+        ShowWindow("run");
         EnsureLoop();
         return true;
     }
@@ -396,6 +532,7 @@ namespace Studio
     {
         if (a_cmd == "scanAnswer") {
             g_asked = false;
+            g_want.clear();
             if (a_arg == "yes") {
                 Start(false);
             } else {
@@ -408,6 +545,7 @@ namespace Studio
         } else if (a_cmd == "scanClose") {
             g_shown = false;
             g_finished = false;
+            g_want.clear();
             if (auto* host = Hosts::Get()) host->Call("cbScan", Util::Dump(json{ { "state", "hide" } }));
             UIState::Close();
         }
@@ -418,6 +556,7 @@ namespace Studio
     {
         if (g_asked) {
             g_asked = false;
+            g_want.clear();
             logger::info("Studio: the ask window was closed; no scan");
             if (auto* host = Hosts::Get()) host->Call("cbScan", Util::Dump(json{ { "state", "hide" } }));
         }
@@ -425,8 +564,15 @@ namespace Studio
         if (g_shown) {
             g_shown = false;
             g_finished = false;
+            g_want.clear();
             if (auto* host = Hosts::Get()) host->Call("cbScan", Util::Dump(json{ { "state", "hide" } }));
         }
+    }
+
+    // The box got the input: the window waiting for it.
+    void OnBoxOpened()
+    {
+        if (!g_want.empty() && !g_shown && !g_asked) ShowWindow(g_want.c_str());
     }
 
     // Game thread, once a second (World chat's tick): the ask after a load or rest, the background trickle, and the
@@ -435,12 +581,11 @@ namespace Studio
     {
         if (!Pictures::StudioReady() || !Flag("wcAvatars", true)) return;
         const auto now = Clock::now();
-        if (g_mode == Mode::Scanner && !g_shown && Quiet()) {   // started from the SKSE menu: the window once the game runs
-            g_shown = true;
-            ShowWindow("run");
-        }
-        if (g_mode != Mode::Off || g_asked || g_shown) return;
-        if (g_askAt != Clock::time_point{} && now >= g_askAt) {
+        TryShow();   // a window waiting for the box (a message box or a menu was up)
+        if (g_mode != Mode::Off || g_asked || g_shown || !g_want.empty()) return;
+        // The ask waits for a quiet moment after the load (the load's message boxes pause the game; 1.17.0-style
+        // startup notices often do), up to a minute and a half, instead of being dropped when the first check fails.
+        if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
             g_askAt = {};
             const int over = std::clamp(Setting("stAskOver", 10), 1, 500);
             if (Flag("stAsk", true) && Quiet() && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
@@ -448,7 +593,6 @@ namespace Studio
                 const auto missing = Missing(&skipped);
                 if (static_cast<int>(missing.size()) > over) {
                     g_lastAsk = now;
-                    g_asked = true;
                     {
                         std::scoped_lock lock(g_mx);
                         g_rows.clear();

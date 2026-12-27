@@ -12,7 +12,7 @@ namespace
 {
     using namespace ImGuiMCP;
 
-    std::atomic_bool g_capturing{ false };   // the next key pressed becomes the open key
+    std::atomic_int g_capturing{ 0 };   // the next key pressed becomes: 1 the open key, 2 Oculory's own key (2.0.0)
 
     // DirectInput scan codes, as the game's keyboard events carry them.
     std::string KeyLabel(std::uint32_t a_code)
@@ -702,10 +702,10 @@ namespace
     {
         Text("Open key: %s", KeyLabel(static_cast<std::uint32_t>(v.value("openKey", 28))).c_str());
         SameLine();
-        if (g_capturing.load()) {
+        if (g_capturing.load() == 1) {
             Button("Press a key... (Escape cancels)");
         } else if (Button("Change##openKey")) {
-            g_capturing = true;
+            g_capturing = 1;
         }
         Toggle(v, "openInDialogue", "Open it in the dialogue menu too",
             "In the dialogue menu Enter picks topics, so the box does not open there unless this is on.");
@@ -738,8 +738,21 @@ namespace
     void SecBrowser(const json& v)
     {
         Choice(v, "obKeyMod", "Opens with the open key and",
-            { { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" }, { "off", "nothing (the box's button only)" } },
+            { { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" }, { "off", "nothing" } },
             "Hold this and press the box's open key to open or close Oculory. The box's header has an Oculory button too.");
+        const auto own = static_cast<std::uint32_t>(v.value("obKey", 0));
+        Text("Its own key: %s", own ? KeyLabel(own).c_str() : "none");
+        SameLine();
+        if (g_capturing.load() == 2) {
+            Button("Press a key... (Escape cancels)##obKey");
+        } else if (Button("Change##obKey")) {
+            g_capturing = 2;
+        }
+        if (own) {
+            SameLine();
+            if (Button("Clear##obKey")) Config::Set("obKey", 0);
+        }
+        Tip("A key of its own that opens and closes Oculory, besides the open key with the modifier above.");
         Toggle(v, "obPause", "Pause the game while Oculory is open", "Off: World chat goes on while you read, and new posts come in.");
         if (auto* host = Hosts::Get(); host && !host->HasBrowser()) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Oculory's page (browser.html) is missing: reinstall Oculory.");
         else TextDisabled("%s", Browser::IsOpen() ? "Open now" : "Its window, text size, looks and tabs are kept between games.");
@@ -767,11 +780,12 @@ namespace
         if (state == "run") {
             const int total = st.value("total", 0), done = st.value("done", 0);
             ProgressBar(total ? static_cast<float>(done) / total : 0.0f, ImVec2(-1.0f, 0.0f), std::format("{} / {}", done, total).c_str());
-            if (st.value("paused", false))
-                TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Waiting: the game is paused while this menu is open. Close the menu and the scanner carries on in its own window.");
-            if (Button("Stop")) Studio::Stop();
+            TextColored(ImVec4(0.55f, 0.85f, 1.0f, 1.0f), "%s", st.value("paused", false)
+                ? "Waiting: the game is paused while this menu is open. Close the menu: the scanner window opens and carries on."
+                : "Close this menu to watch it in the scanner window.");
+            if (Button("Stop")) Util::Task("Studio stop", []() { Studio::Stop(); });
         } else if (Button(missing ? std::format("Take the {} missing portraits now", missing).c_str() : "Nothing to take")) {
-            if (missing) Studio::Start(true);
+            if (missing) Util::Task("Studio start", []() { Studio::Start(true); });
         }
         const auto rows = st.value("rows", json::array());
         if (!rows.empty()) {
@@ -789,8 +803,15 @@ namespace
                 if (tex) Image(tex, ImVec2(size, size));
                 else Dummy(ImVec2(size, size));
                 SameLine();
+                // the menu's font has no emoji or check marks: the result in words, in colour
                 const auto why = it->value("why", std::string{});
-                Text("%s", (name + (ok ? "  \u2713" : "  \u26A0 " + why)).c_str());
+                const auto state = it->value("state", std::string{});
+                AlignTextToFramePadding();
+                Text("%s", name.c_str());
+                SameLine();
+                if (ok) TextColored(ImVec4(0.45f, 0.9f, 0.45f, 1.0f), "%s", "taken");
+                else if (state == "skip") TextDisabled("%s", ("skipped: " + why).c_str());
+                else TextColored(ImVec4(1.0f, 0.55f, 0.35f, 1.0f), "%s", ("not taken: " + why).c_str());
             }
         }
         if (Button("Write the avatar report")) g_reportPath = Studio::WriteReport();
@@ -943,8 +964,10 @@ namespace
             "with the save), what was written to or about them, your whispers with them, and the channel's latest lines. So "
             "someone who asked for help in World knows it when you come to them.");
         BeginDisabled(!v.value("wcRecall", true));
-        Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 50.0f, "%.0f", true, "How many of their own last posts they are reminded of in a talk.");
-        Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 40.0f, "%.0f lines", true, "How many of World's latest lines they know in a talk.");
+        Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 100.0f, "%.0f", true,
+            "How many of their own last posts they are reminded of in a talk (up to 100 are kept). Every one is part of each of their replies' prompt.");
+        Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 100.0f, "%.0f lines", true,
+            "How many of World's latest lines they know in a talk (up to 120 are kept). Every one is part of each of their replies' prompt.");
         EndDisabled();
         Toggle(v, "wcNsfw", "NSFW (adult talk)",
             "Off by default. On, World chat is an adults' channel: swearing and crude words, dirty jokes, innuendo and adult "
@@ -1202,7 +1225,16 @@ namespace
             "flare, your tier and a bar to the next, renown, the likes and hype your posts got today and in all, and your "
             "hype left today. Hover a name in World for the same card of anyone.");
         BeginDisabled(!v.value("wcPanel", true));
-        Choice(v, "wcPanelSide", "Panel side", { { "right", "Right" }, { "left", "Left" } }, "Which end of the chat window the panel sits at.");
+        Toggle(v, "wcPanelFloat", "Your avatar outside the chat window",
+            "Your avatar, flare, bar and badge float on their own, outside the chat window, so the chat has the window's whole "
+            "width. Drag them anywhere while the box is open (Enter); hover or click for your card. Off: a slim rail at one end of the window.");
+        BeginDisabled(v.value("wcPanelFloat", true));
+        Choice(v, "wcPanelSide", "Panel side", { { "right", "Right" }, { "left", "Left" } }, "Which end of the chat window the panel sits at (when it is not floating).");
+        EndDisabled();
+        if (v.value("wcPanelFloat", true) && Button("Put it back beside the window")) {
+            Config::Set("wcPanelPos", json{ { "x", -1.0 }, { "y", -1.0 } });
+            Util::Task("Panel position", []() { WorldChat::PushPage(); });
+        }
         EndDisabled();
         Toggle(v, "wcAvatars", "Avatars (Phantasm)",
             "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
@@ -1458,9 +1490,9 @@ namespace
             return false;
         }
         const auto code = button->GetIDCode();
-        g_capturing = false;
+        const int what = g_capturing.exchange(0);
         if (code != 1) {   // Escape cancels
-            Config::Set("openKey", static_cast<int>(code));
+            Config::Set(what == 2 ? "obKey" : "openKey", static_cast<int>(code));
         }
         return true;   // the key is not also used by the menu or the game
     }
@@ -1476,6 +1508,7 @@ namespace Menu
     }
 
     bool WindowOpen() { return g_installed.load() && SKSEMenuFramework::IsAnyBlockingWindowOpened(); }
+    bool Capturing() { return g_capturing.load() != 0; }
 
     void Register()
     {

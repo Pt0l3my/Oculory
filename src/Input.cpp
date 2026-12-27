@@ -14,6 +14,14 @@ namespace
         }
     }
 
+    // Keys that type a character (letters, digits, punctuation, space): Oculory's own key on one of them is not taken
+    // while the box or Oculory has the input (2.0.0).
+    bool CharacterKey(std::uint32_t a_code)
+    {
+        return (a_code >= 0x02 && a_code <= 0x0D) || (a_code >= 0x10 && a_code <= 0x1B) || (a_code >= 0x1E && a_code <= 0x29) ||
+               (a_code >= 0x2B && a_code <= 0x35) || a_code == 0x39;
+    }
+
     // Enter (or the configured key) opens the box. Only the press edge counts (IsDown: value > 0 and no hold time),
     // so holding the key or its auto-repeat can never toggle it back.
     class KeySink final : public RE::BSTEventSink<RE::InputEvent*>
@@ -29,10 +37,20 @@ namespace
         {
             if (!a_events) return RE::BSEventNotifyControl::kContinue;
             const auto openKey = static_cast<std::uint32_t>(Config::OpenKey());
+            const auto ownKey = [] {   // Oculory's own key (2.0.0), 0 none
+                const auto v = Config::Get("obKey");
+                return v.is_number_integer() ? static_cast<std::uint32_t>(std::max(0, v.get<int>())) : 0u;
+            }();
             for (auto* e = *a_events; e; e = e->next) {
                 if (e->GetEventType() != RE::INPUT_EVENT_TYPE::kButton) continue;
                 const auto* b = e->AsButtonEvent();
                 if (!b || b->GetDevice() != RE::INPUT_DEVICE::kKeyboard || !b->IsDown()) continue;
+                if (ownKey && b->GetIDCode() == ownKey && ownKey != openKey) {
+                    // a letter, digit or punctuation key would also be typed: it works only while nothing takes text
+                    const bool typing = UIState::IsOpen() || Browser::IsOpen();
+                    if (!Menu::Capturing() && !(CharacterKey(ownKey) && typing)) Browser::Toggle();
+                    continue;
+                }
                 if (b->GetIDCode() != openKey) continue;
                 if (Snap::Aiming()) Snap::Shoot();   // the picture button: the open key takes the picture
                 else if (ModifierHeld()) Browser::Toggle();   // Oculory, the browser: the open key with its modifier (2.0.0)

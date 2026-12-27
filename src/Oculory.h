@@ -114,6 +114,7 @@ namespace Studio
     void Stop();
     void OnPage(const std::string& cmd, const std::string& arg);   // scanAnswer, scanStop, scanClose
     void OnBoxClosed();                               // the box lost the input: the ask is No, a scan stops
+    void OnBoxOpened();                               // the box got the input: a window waiting for it shows
     json Status();                                    // for the menu
     bool IsCopy(RE::FormID id);
     bool Busy();
@@ -184,6 +185,7 @@ namespace Menu
 {
     void Register();
     bool WindowOpen();   // a SKSE Menu Framework window that blocks input is open (false without that mod)
+    bool Capturing();    // the menu is waiting for a key to assign (the key sink leaves that press alone)
     std::string KeyName(std::uint32_t code);   // a DirectInput scan code's name ("Enter")
 }
 
@@ -364,6 +366,8 @@ namespace Pictures
         std::string id, file, description;   // file: under the page's pictures/ folder
     };
     void Init();                                     // kDataLoaded
+    // 2.0.0: lower-case name -> "dragon", "hound" or "" (a person), from each one's race: who gets a drawn emblem
+    void SetCreatures(std::unordered_map<std::string, std::string> kinds);
     void SetWorldReady(bool ready);
     void Tick(const std::unordered_set<std::string>& wanted);   // game thread; wanted: lower-case names of the channel
     bool Available();                                // Phantasm found and taking pictures

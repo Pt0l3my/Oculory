@@ -1053,6 +1053,9 @@ namespace
     };
     std::unordered_map<std::string, std::deque<Archived>> g_own;   // lower-case name -> their posts, oldest first
     int GameDay();
+    // 2.0.0: up to 100 of each one's own posts and 120 lines of the channel are kept (with the save), so an NPC can be
+    // reminded of up to 100 of each in a talk (wcRecallOwn, wcRecallChannel). 1.x kept 50 and 80.
+    constexpr std::size_t kOwnKept = 100, kLogKept = 120;
     void Archive(const Line& a_line)   // g_lock held
     {
         if (a_line.who.empty() || a_line.player || !a_line.with.empty()) return;
@@ -1060,14 +1063,14 @@ namespace
         if (text.size() > 260) text = text.substr(0, 260) + "...";
         auto& own = g_own[Util::Lower(a_line.who)];
         own.push_back({ GameDay(), a_line.type.empty() ? std::string("chat") : a_line.type, std::move(text) });
-        while (own.size() > 50) own.pop_front();
+        while (own.size() > kOwnKept) own.pop_front();
     }
 
     void Remember(const Line& a_line)
     {
         if ((!a_line.who.empty() || a_line.player) && a_line.with.empty()) Shop::OnPost(a_line.player ? std::string{} : a_line.who);   // Flare points
         g_log.push_back(a_line);
-        while (g_log.size() > 80) g_log.pop_front();
+        while (g_log.size() > kLogKept) g_log.pop_front();
         g_burst.push_back(a_line);
         g_burstLast = Clock::now();
         Archive(a_line);
@@ -3703,7 +3706,7 @@ namespace
 
     // ---- What an NPC recalls of the world chat in a talk (1.13.0) ------------------------------------------------
     // SkyrimNet's character bio of the speaker gets a part, prompts/submodules/character_bio/7150_oculory_world_recall,
-    // that calls oculory_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 50 kept), what was
+    // that calls oculory_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 100 kept), what was
     // written to or about them, whispers with the player, and the channel's latest lines (wcRecallChannel). In 1.12.0 an
     // NPC who had posted "women are being snatched, come to Bee and Barb" did not know it when asked there: only a
     // memory of mixed lines was stored, and SkyrimNet did not pick it.
@@ -3720,8 +3723,8 @@ namespace
             const auto v = Config::Get(k);
             return std::clamp(v.is_number() ? v.get<int>() : d, lo, hi);
         };
-        const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 50) : std::min(6, num("wcRecallOwn", 20, 0, 50));
-        const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 40) : std::min(5, num("wcRecallChannel", 15, 0, 40));
+        const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 100) : std::min(6, num("wcRecallOwn", 20, 0, 100));
+        const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 100) : std::min(5, num("wcRecallChannel", 15, 0, 100));
         const int aboutMax = a_full ? 10 : 3;
         const int today = GameDay();
         const auto player = Util::PlayerName();
@@ -5213,7 +5216,8 @@ namespace
                                                     { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
-                                                    { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") } } } }));
+                                                    { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") },
+                                                                 { "float", Flag("wcPanelFloat") }, { "pos", Config::Get("wcPanelPos") } } } }));
             PushReacts(reacts);
             Flare::SaveColorsIfDue(false);
         }
@@ -5274,6 +5278,25 @@ namespace WorldChat
         logger::info("World chat: {} notable NPC(s) found ({} not in this game), {} Daedric Prince(s) and god(s)", found, missing,
             g_seeded.size() - found);
         FindVendors();
+        {   // 2.0.0: who is a creature, by race, for their drawn emblem (Pictures)
+            const auto kindOf = [](RE::FormID a_base) -> std::string {
+                auto* npc = a_base ? RE::TESForm::LookupByID<RE::TESNPC>(a_base) : nullptr;
+                const char* id = npc && npc->race ? npc->race->GetFormEditorID() : nullptr;
+                const auto race = Util::Lower(id ? id : "");
+                if (race.find("dragon") != std::string::npos || race.find("alduin") != std::string::npos) return "dragon";
+                for (const char* k : { "dog", "wolf", "hound", "husky", "barbas" })
+                    if (race.find(k) != std::string::npos) return "hound";
+                return {};
+            };
+            std::unordered_map<std::string, std::string> kinds;
+            for (const auto& m : g_seeded) {   // the curated roles of notable people are trusted when the race says nothing
+                if (!m.base) continue;
+                if (auto k = kindOf(m.base); !k.empty() || Util::Lower(m.role).find("dragon") == std::string::npos) kinds[Util::Lower(m.name)] = std::move(k);
+            }
+            for (const auto& v : g_vendors)
+                if (v.base) kinds.try_emplace(Util::Lower(v.name), kindOf(v.base));
+            Pictures::SetCreatures(std::move(kinds));
+        }
         if (!Available()) {
             logger::info("World chat: needs SkyrimNet's API v8 or later; off");
         } else {
@@ -6021,7 +6044,7 @@ namespace WorldChat
                             if (a.is_array() && a.size() == 3 && a[0].is_number_integer() && a[1].is_string() && a[2].is_string())
                                 d.push_back({ a[0].get<int>(), a[1].get<std::string>(), a[2].get<std::string>() });
                         }
-                        while (d.size() > 50) d.pop_front();
+                        while (d.size() > kOwnKept) d.pop_front();
                     }
                 } else {   // a save from before 1.13.0: what the log still holds
                     for (const auto& l : g_log) {

@@ -769,7 +769,8 @@ namespace
                     if (why.empty()) why = "it did not show what it was of";
                     logger::info("{}: {}'s picture is not kept: {}", what, a_shot.name, why.substr(0, 200));
                     std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
-                    if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why);
+                    // 2.0.0: too dark to make out: the retake has the device's light on (or turned up), as anyone would
+                    if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why, false, (a_shot.selfie || a_shot.photo) ? LightFixFor(why, a_shot) : 0);
                     return;
                 }
                 // 2.0.0: they looked at it on their screen, did not like it, and take it again (once a subject)

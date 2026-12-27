@@ -909,11 +909,22 @@ namespace
     }
     std::size_t WriteAvatar(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool studio);
     // A creature's drawn emblem by its role ("a dragon", "Clavicus Vile's talking dog"), for when no picture of it exists.
-    std::string EmblemFor(const std::string& a_role)
+    // 2.0.0: who is a creature, by race (SetCreatures, from World chat's roster and traders). Before, the role's words
+    // decided, and the innkeeper of Dragon Bridge, the Naked Dragon's owner and Legacy of the Dragonborn's staff showed
+    // a dragon. Without a known race, only a role that is a dragon (the whole word, not a place) counts.
+    std::unordered_map<std::string, std::string> g_creature;   // lower-case name -> "dragon", "hound", "" (g_mx)
+    std::string EmblemFor(const std::string& a_name, const std::string& a_role)
     {
-        const auto r = Util::Lower(a_role);
-        if (r.find("dragon") != std::string::npos) return "emblem_dragon";
-        if (r.find(" dog") != std::string::npos || r.find("hound") != std::string::npos || r.find("wolf") != std::string::npos) return "emblem_hound";
+        if (const auto it = g_creature.find(Util::Lower(a_name)); it != g_creature.end())
+            return it->second.empty() ? std::string{} : "emblem_" + it->second;
+        auto r = " " + Util::Lower(a_role) + " ";
+        for (const char* place : { "dragon bridge", "naked dragon", "dragonsreach", "dragon's", "dragonborn" }) {
+            for (auto p = r.find(place); p != std::string::npos; p = r.find(place)) r.erase(p, std::strlen(place));
+        }
+        for (auto p = r.find("dragon"); p != std::string::npos; p = r.find("dragon", p + 1)) {
+            const char before = r[p - 1], after = r[p + 6];
+            if (!std::isalpha(static_cast<unsigned char>(before)) && (!std::isalpha(static_cast<unsigned char>(after)) || after == 's')) return "emblem_dragon";
+        }
         return {};
     }
     void OnAvatarStill(const PHANTASM_API::Still* a_still, void*)
@@ -1439,13 +1450,22 @@ namespace Pictures
 
     // A person's portrait beside the page: a god's drawn sigil first (they have no body to take), then their own
     // picture (taken near them or in the studio), then, for a creature, a drawn emblem.
+    void SetCreatures(std::unordered_map<std::string, std::string> a_kinds)
+    {
+        std::size_t n = 0;
+        for (const auto& [k, v] : a_kinds) n += v.empty() ? 0 : 1;
+        std::scoped_lock lock(g_mx);
+        g_creature = std::move(a_kinds);
+        logger::info("Pictures: {} of the channel's people are creatures (a drawn emblem until a portrait)", n);
+    }
+
     std::string AvatarOf(const std::string& a_name, const std::string& a_role)
     {
         std::scoped_lock lock(g_mx);
         const auto slug = Slug(a_name);
         if (g_sigils.contains("divine_" + slug)) return "avatars/divine_" + slug + ".png";
         if (g_avatars.contains(slug)) return "avatars/" + slug + ".png";
-        if (const auto emblem = EmblemFor(a_role); !emblem.empty() && g_sigils.contains(emblem)) return "avatars/" + emblem + ".png";
+        if (const auto emblem = EmblemFor(a_name, a_role); !emblem.empty() && g_sigils.contains(emblem)) return "avatars/" + emblem + ".png";
         return {};
     }
     std::string AvatarSource(const std::string& a_name, const std::string& a_role)
@@ -1454,7 +1474,7 @@ namespace Pictures
         const auto slug = Slug(a_name);
         if (g_sigils.contains("divine_" + slug)) return "sigil";
         if (g_avatars.contains(slug)) return g_studio.contains(slug) ? "studio" : "real";
-        if (const auto emblem = EmblemFor(a_role); !emblem.empty() && g_sigils.contains(emblem)) return "emblem";
+        if (const auto emblem = EmblemFor(a_name, a_role); !emblem.empty() && g_sigils.contains(emblem)) return "emblem";
         return "none";
     }
     bool HasOwnAvatar(const std::string& a_name)

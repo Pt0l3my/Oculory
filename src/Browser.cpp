@@ -60,7 +60,7 @@ namespace Browser
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
                 { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "sn", SkyNet::Available() },
                 { "people", WorldChat::People() }, { "pictures", Pictures() },
-                { "key", { { "mod", KeyModifier() }, { "code", openKey } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() } };
+                { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() } };
         }
 
         // A merchant's shop: their best wares, each with its picture once Phantasm has drawn it (sent again as each

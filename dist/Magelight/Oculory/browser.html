@@ -494,6 +494,16 @@ img{display:block;max-width:100%}
 <style>
 /* ---- standing: Flare names, tier marks, faction badges (the chatbox's own look) ---------------------------------- */
 .ntag{display:inline-flex;align-items:center;gap:4px;vertical-align:middle;max-width:100%}
+/* 2.0.0: a name tag keeps its own layout wherever it is put. Pages style the spans and b's of their rows as blocks
+   (.tpost span, .pcard b...), which stacked the flare mark, the name and the badge and stretched the badge into a bar
+   with its tag spilling under it. */
+.ntag{display:inline-flex!important;flex-wrap:wrap;align-items:center;row-gap:2px;white-space:normal;line-height:1.25}
+.ntag>.fmk{display:inline-block!important;flex:none;margin:0!important}
+.ntag>.flr{display:inline-block!important;margin:0!important;max-width:100%}
+.ntag>.bdg{display:inline-flex!important;width:auto!important;white-space:nowrap;margin:0!important}
+.ntag>.bdg>b{display:inline!important;font:inherit!important;margin:0!important;padding:0!important;color:inherit!important}
+.ntag>.bdg>svg{display:block!important;flex:none}
+.ntag>.cbadge{display:inline-block!important;flex:none}
 .fmk{display:inline-block;width:1.05em;height:1.05em;flex:none}.fmk svg{display:block;width:100%;height:100%}.fmk.none{color:#888;text-align:center}
 .flr{border-radius:3px}
 
@@ -501,37 +511,37 @@ img{display:block;max-width:100%}
 
 .flr.flare2 { text-shadow: 1px 1px 0 rgba(58, 34, 14, 0.95), -0.5px -0.5px 0 rgba(222, 160, 90, 0.7), 0 0 3px rgba(205, 140, 70, 0.55); }
 
-.flr.flare3 { text-shadow: 0 0 1px #ffffff, 0 0 5px rgba(205, 225, 255, 0.9), 0 0 10px rgba(160, 195, 255, 0.5); }
+.flr.flare3 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 5px rgba(205, 225, 255, 0.9), 0 0 10px rgba(160, 195, 255, 0.5); }
 
 .flr.flare4 { text-shadow: 0 -1px 0 rgba(255, 228, 150, 0.75), 1px 1px 0 rgba(30, 18, 4, 0.95), 0 0 7px rgba(255, 205, 100, 0.5); }
 
-.flr.flare5 { letter-spacing: 0.03em; text-shadow: 0 0 1px #fff6d0, 0 0 6px #ffd75e, 0 0 14px rgba(255, 170, 40, 0.55); }
+.flr.flare5 { letter-spacing: 0.03em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 6px #ffd75e, 0 0 14px rgba(255, 170, 40, 0.55); }
 
 .flr.flare6, .flr.flare7, .flr.flare8, .flr.flare9, .flr.flare10 { padding: 0 0.3em; border-radius: 3px; }
-.flr.flare6 { text-shadow: 0 0 1px #e8fcff, 0 0 6px #5fd8f0, 0 0 12px rgba(95, 216, 240, 0.45);
-  background: linear-gradient(90deg, rgba(95, 216, 240, 0), rgba(95, 216, 240, 0.2) 18%, rgba(95, 216, 240, 0.2) 82%, rgba(95, 216, 240, 0)); }
+.flr.flare6 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 6px #5fd8f0, 0 0 12px rgba(95, 216, 240, 0.45);
+  background: linear-gradient(90deg, rgba(95, 216, 240, 0), rgba(95, 216, 240, 0.13) 18%, rgba(95, 216, 240, 0.13) 82%, rgba(95, 216, 240, 0)); }
 
-.flr.flare7 { text-shadow: 0 0 1px #fff0e0, 0 0 7px #ff6a3a, 0 0 15px rgba(255, 60, 30, 0.45);
-  background: linear-gradient(90deg, rgba(200, 40, 20, 0), rgba(200, 40, 20, 0.26) 18%, rgba(255, 150, 60, 0.22) 82%, rgba(255, 150, 60, 0)); }
+.flr.flare7 { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 7px #ff6a3a, 0 0 15px rgba(255, 60, 30, 0.45);
+  background: linear-gradient(90deg, rgba(200, 40, 20, 0), rgba(200, 40, 20, 0.17) 18%, rgba(255, 150, 60, 0.14) 82%, rgba(255, 150, 60, 0)); }
 
-.flr.flare8 { font-variant: small-caps; letter-spacing: 0.03em; text-shadow: 0 0 1px #fff, 0 0 7px #c58aff, 0 0 15px rgba(255, 200, 90, 0.45);
-  background: radial-gradient(circle at 18% 35%, rgba(255, 255, 255, 0.55) 0, rgba(255, 255, 255, 0) 1.2px),
-              radial-gradient(circle at 52% 75%, rgba(255, 255, 255, 0.45) 0, rgba(255, 255, 255, 0) 1px),
-              radial-gradient(circle at 84% 30%, rgba(255, 255, 255, 0.5) 0, rgba(255, 255, 255, 0) 1.1px),
-              linear-gradient(90deg, rgba(130, 70, 210, 0), rgba(130, 70, 210, 0.3) 15%, rgba(230, 170, 70, 0.24) 85%, rgba(230, 170, 70, 0)); }
+.flr.flare8 { font-variant: small-caps; letter-spacing: 0.03em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 7px #c58aff, 0 0 15px rgba(255, 200, 90, 0.45);
+  background: radial-gradient(circle at 18% 35%, rgba(255, 255, 255, 0.36) 0, rgba(255, 255, 255, 0) 1.2px),
+              radial-gradient(circle at 52% 75%, rgba(255, 255, 255, 0.29) 0, rgba(255, 255, 255, 0) 1px),
+              radial-gradient(circle at 84% 30%, rgba(255, 255, 255, 0.33) 0, rgba(255, 255, 255, 0) 1.1px),
+              linear-gradient(90deg, rgba(130, 70, 210, 0), rgba(130, 70, 210, 0.2) 15%, rgba(230, 170, 70, 0.16) 85%, rgba(230, 170, 70, 0)); }
 
-.flr.flare9 { font-variant: small-caps; letter-spacing: 0.05em; text-shadow: 0 0 2px #fff, 0 0 9px #ffe9a0, 0 0 18px rgba(255, 215, 94, 0.6);
-  background: repeating-linear-gradient(100deg, rgba(255, 241, 184, 0) 0, rgba(255, 241, 184, 0) 5px, rgba(255, 241, 184, 0.16) 5px, rgba(255, 241, 184, 0.16) 7px),
-              linear-gradient(90deg, rgba(255, 220, 120, 0), rgba(255, 220, 120, 0.24) 15%, rgba(255, 220, 120, 0.24) 85%, rgba(255, 220, 120, 0));
+.flr.flare9 { font-variant: small-caps; letter-spacing: 0.05em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 9px #ffe9a0, 0 0 18px rgba(255, 215, 94, 0.6);
+  background: repeating-linear-gradient(100deg, rgba(255, 241, 184, 0) 0, rgba(255, 241, 184, 0) 5px, rgba(255, 241, 184, 0.1) 5px, rgba(255, 241, 184, 0.1) 7px),
+              linear-gradient(90deg, rgba(255, 220, 120, 0), rgba(255, 220, 120, 0.16) 15%, rgba(255, 220, 120, 0.16) 85%, rgba(255, 220, 120, 0));
   background-size: 40px 100%, 100% 100%; }
 
-.flr.flare10 { font-variant: small-caps; letter-spacing: 0.06em; text-shadow: 0 0 2px #fff, 0 0 9px rgba(201, 160, 255, 0.95), 0 0 18px rgba(122, 200, 255, 0.6);
-  background: linear-gradient(90deg, rgba(255, 90, 90, 0.3), rgba(255, 215, 94, 0.3), rgba(90, 255, 180, 0.3), rgba(90, 180, 255, 0.3), rgba(200, 90, 255, 0.3), rgba(255, 90, 90, 0.3));
+.flr.flare10 { font-variant: small-caps; letter-spacing: 0.06em; text-shadow: 0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75), 0 0 9px rgba(201, 160, 255, 0.95), 0 0 18px rgba(122, 200, 255, 0.6);
+  background: linear-gradient(90deg, rgba(255, 90, 90, 0.2), rgba(255, 215, 94, 0.2), rgba(90, 255, 180, 0.2), rgba(90, 180, 255, 0.2), rgba(200, 90, 255, 0.2), rgba(255, 90, 90, 0.2));
   background-size: 300% 100%; }
 .sb:not(.dark) .flr{text-shadow:none}
 .sb:not(.dark) .flr.flare6,.sb:not(.dark) .flr.flare7,.sb:not(.dark) .flr.flare8,.sb:not(.dark) .flr.flare9,.sb:not(.dark) .flr.flare10{color:#1c1e21}
 .st.light .flr{text-shadow:none}
-.bdg{display:inline-flex;align-items:center;gap:3px;height:1.45em;padding:0 5px 0 3px;border:1px solid var(--bc);border-radius:4px;font:700 .68em/1 var(--ui);letter-spacing:.05em;color:var(--bc);background:color-mix(in srgb,var(--bc) 12%,transparent);flex:none;vertical-align:middle}
+.bdg{display:inline-flex;align-items:center;gap:3px;height:1.45em;padding:0 5px 0 3px;border:1px solid var(--bc);border-radius:4px;font:700 .68em/1 var(--ui);letter-spacing:.05em;color:var(--bc);background:rgba(0,0,0,.28);background:color-mix(in srgb,var(--bc) 12%,rgba(0,0,0,.28));flex:none;vertical-align:middle}
 .bdg svg{width:1.15em;height:1.15em;display:block}.bdg.big{font-size:.8em;height:1.9em;padding:0 8px 0 5px;letter-spacing:.02em}.bdg.big svg{width:1.4em;height:1.4em}
 .bdg.sec{border-style:dashed}
 .stand{padding:4px 16px 14px}.stand .row1{display:flex;gap:10px;align-items:center}.stand .row1 .fmk{width:30px;height:30px}.stand b{font-size:16px;padding:0 4px}.stand small{display:block;color:#8a8d91;font-size:13px;margin-top:2px}
@@ -599,14 +609,14 @@ img{display:block;max-width:100%}
 .tpost{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;cursor:pointer;padding:6px;border-radius:8px}
 .tpost:hover{background:rgba(255,255,255,.04)}
 .tpost>img{width:96px;height:72px;object-fit:cover;border-radius:6px}.tpost>.av{margin:8px 20px}
-.tpost b{display:block}.tpost span{display:block;color:#bcd0da;font-size:14px}.tpost small{color:#7a8c98}
+.tpost>div>b{display:block}.tpost>div>span{display:block;color:#bcd0da;font-size:14px}.tpost small{color:#7a8c98}
 .home .pcard .av{flex:none}
 .home .side .row{cursor:pointer}
 .home.light{background:#f3f5f7;color:#1c2a33}.home.light .wrap .box,.home.light .mod{background:#fff;color:#1c2a33}
 /* SkyBook's people */
 .pdir{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .pdc{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:rgba(127,127,127,.08);cursor:pointer}
-.pdc:hover{background:rgba(127,127,127,.16)}.pdc b{display:block}.pdc span{display:block;font-size:13px;color:#8a8d91}.pdc small{font-size:12px;color:#8a8d91}
+.pdc:hover{background:rgba(127,127,127,.16)}.pdc>div>b{display:block}.pdc>div>span{display:block;font-size:13px;color:#8a8d91}.pdc small{font-size:12px;color:#8a8d91}
 .grp .more{font-size:13px;color:#8a8d91;padding:6px}
 /* shops */
 .ware{aspect-ratio:1;border-radius:8px;display:grid;place-items:center;overflow:hidden;box-shadow:inset 0 -18px 30px rgba(0,0,0,.35)}
@@ -706,24 +716,24 @@ img{display:block;max-width:100%}
     // name effects: a static look sets text-shadow !important; an animated one sets its animation !important (an
     // animation outranks the page's own name glow and inline colour, an !important text-shadow would freeze it)
     '.cn-ember{color:#ffb36b!important;animation:cnEmber 2.2s ease-in-out infinite!important}',
-    '@keyframes cnEmber{0%,100%{text-shadow:0 0 3px #ff7a2a,0 0 8px rgba(255,90,20,.5)}50%{text-shadow:0 0 5px #ffb040,0 0 12px rgba(255,120,30,.75)}}',
-    '.cn-frost{color:#d8f2ff!important;animation:none!important;text-shadow:0 0 3px #8fd3ff,0 0 9px rgba(120,190,255,.6),0 1px 0 #3a6a8a!important}',
+    '@keyframes cnEmber{0%,100%{text-shadow:0 1px 1px rgba(0,0,0,.85),0 0 3px #ff7a2a,0 0 8px rgba(255,90,20,.5)}50%{text-shadow:0 1px 1px rgba(0,0,0,.85),0 0 5px #ffb040,0 0 12px rgba(255,120,30,.75)}}',
+    '.cn-frost{color:#d8f2ff!important;animation:none!important;text-shadow:0 1px 1px rgba(0,0,0,.85),0 0 3px #8fd3ff,0 0 9px rgba(120,190,255,.6),0 1px 0 #3a6a8a!important}',
     '.cn-verdant{color:#b9f0a0!important;animation:none!important;text-shadow:0 0 4px rgba(90,200,90,.75),0 1px 0 #1e3a14!important}',
     '.cn-gold{color:#ffe08a!important;animation:cnGold 2.6s ease-in-out infinite!important}',
-    '@keyframes cnGold{0%,100%{text-shadow:0 0 2px #fff2c0,0 1px 0 #6a4a10,0 0 6px rgba(255,200,80,.35)}50%{text-shadow:0 0 4px #fffbe8,0 1px 0 #6a4a10,0 0 12px rgba(255,215,100,.8)}}',
+    '@keyframes cnGold{0%,100%{text-shadow:0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75),0 1px 0 #6a4a10,0 0 6px rgba(255,200,80,.35)}50%{text-shadow:0 1px 1px rgba(0, 0, 0, 0.9), 0 0 2px rgba(0, 0, 0, 0.75),0 1px 0 #6a4a10,0 0 12px rgba(255,215,100,.8)}}',
     '.cn-shadow{color:#c4bfd4!important;animation:cnShadow 3.4s ease-in-out infinite!important}',
     '@keyframes cnShadow{0%,100%{opacity:1;text-shadow:0 0 4px #000,0 0 10px #2a1a3a}50%{opacity:.55;text-shadow:0 0 8px #000,0 0 16px #3a2050}}',
     '.cn-dwemer{color:#f0c070!important;animation:cnDwemer 1.6s ease-in-out infinite!important}',
     '@keyframes cnDwemer{0%,100%{text-shadow:0 1px 0 #3a2408,0 0 3px rgba(255,170,60,.4)}50%{text-shadow:0 1px 0 #3a2408,0 0 9px rgba(255,190,80,.9),0 0 2px #5fd8f0}}',
-    '.cn-aurora{animation:cnAurora 6s linear infinite!important;text-shadow:0 0 6px rgba(120,255,200,.45)!important}',
+    '.cn-aurora{animation:cnAurora 6s linear infinite!important;text-shadow:0 1px 1px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.7),0 0 6px rgba(120,255,200,.45)!important}',
     '@keyframes cnAurora{0%,100%{color:#7dffc8}25%{color:#5fd8f0}50%{color:#b48cff}75%{color:#8cffa0}}',
     '.cn-bloodmoon{color:#ff6a5a!important;animation:cnBlood 3s ease-in-out infinite!important}',
     '@keyframes cnBlood{0%,100%{text-shadow:0 0 3px #a01010,0 0 8px rgba(200,20,20,.5)}50%{text-shadow:0 0 5px #ff2a2a,0 0 14px rgba(255,40,40,.7)}}',
-    '.cn-ghost{color:rgba(225,242,255,.82)!important;animation:none!important;text-shadow:0 0 6px rgba(200,230,255,.85),0 0 14px rgba(160,210,255,.4)!important}',
-    '.cn-madness{animation:cnMad 2.4s linear infinite!important;text-shadow:0 0 4px rgba(255,255,255,.35)!important}',
+    '.cn-ghost{color:rgba(225,242,255,.9)!important;animation:none!important;text-shadow:0 1px 1px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.7),0 0 6px rgba(200,230,255,.85),0 0 14px rgba(160,210,255,.4)!important}',
+    '.cn-madness{animation:cnMad 2.4s linear infinite!important;text-shadow:0 1px 1px rgba(0,0,0,.9),0 0 2px rgba(0,0,0,.7),0 0 4px rgba(255,255,255,.35)!important}',
     '@keyframes cnMad{0%,100%{color:#ff6a6a}16%{color:#ffd34a}33%{color:#7dff7a}50%{color:#5fd8f0}66%{color:#8a8aff}83%{color:#ff7ae0}}',
     '.cn-thuum{display:inline-block;color:#dff4ff!important;animation:cnThuum 2.8s ease-in-out infinite!important}',
-    '@keyframes cnThuum{0%,80%,100%{transform:translate(0,0);text-shadow:0 0 4px #9fd3ff,0 0 10px rgba(110,180,255,.5)}84%{transform:translate(-1px,0)}88%{transform:translate(1px,0);text-shadow:0 0 8px #fff,0 0 18px rgba(140,200,255,.9)}92%{transform:translate(-1px,0)}96%{transform:translate(1px,0)}}',
+    '@keyframes cnThuum{0%,80%,100%{transform:translate(0,0);text-shadow:0 1px 1px rgba(0,0,0,.85),0 0 4px #9fd3ff,0 0 10px rgba(110,180,255,.5)}84%{transform:translate(-1px,0)}88%{transform:translate(1px,0);text-shadow:0 1px 1px rgba(0,0,0,.85),0 0 8px #bfe6ff,0 0 18px rgba(140,200,255,.9)}92%{transform:translate(-1px,0)}96%{transform:translate(1px,0)}}',
     '.cn-faction{color:var(--cn1,#c9a35a)!important;animation:none!important;text-shadow:0 0 5px var(--cn1,#c9a35a),1px 1px 0 var(--cn2,#000)!important}',
     // chat effects, on the text of a message
     '.cc-parchment,.cc-frost,.cc-ember,.cc-nordic,.cc-dwemer,.cc-starfall,.cc-daedric,.cc-void{padding:0 .32em;border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}',
@@ -1857,12 +1867,14 @@ function pageTube() {
 // ---- Oculory's own pages ---------------------------------------------------------------------------------------------------
 const MODS = ['Off', 'Shift', 'Ctrl', 'Alt'];
 const KEYNAMES = { 28: 'Enter', 41: '~', 15: 'Tab', 57: 'Space', 14: 'Backspace', 199: 'Home', 207: 'End', 210: 'Insert' };
-const keyText = () => S.key.mod ? `<b>${MODS[S.key.mod]} + ${esc(KEYNAMES[S.key.code] || 'the chatbox\'s key')}</b>` : 'The chatbox\'s Oculory button';
+const ownKeyName = () => { const c = typeof scanToCode === 'function' && S.key.own ? scanToCode(S.key.own) : ''; return c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num '); };
+const keyText = () => { const own = ownKeyName(); const mod = S.key.mod ? `<b>${MODS[S.key.mod]} + ${esc(KEYNAMES[S.key.code] || 'the chatbox\'s key')}</b>` : ''; return mod && own ? `${mod} or <b>${esc(own)}</b>` : mod || (own ? `<b>${esc(own)}</b>` : 'The chatbox\'s Oculory button'); };
 function pageSettings() {
   const sw = (id, on, act) => `<span class="sw"><input type="checkbox" id="${id}" data-act="${act}" ${on ? 'checked' : ''}><span></span></span>`;
   return `<div class="oc"><div class="in"><h1>Oculory settings</h1><p class="sub">The window and its sites. Saved at once.</p>
     <section><h2>Opening Oculory</h2>
       <div class="set"><div><b>Key</b><small>The chatbox's open key with a modifier held. Off: only the chatbox's Oculory button opens it.</small></div><div class="segs">${MODS.map((m, i) => `<button class="${S.key.mod === i ? 'on' : ''}" data-act="keymod" data-v="${i}">${m}</button>`).join('')}</div></div>
+      <div class="set"><div><b>Its own key</b><small>A key of its own that opens and closes Oculory: set it in the SKSE menu (Oculory &gt; Chatbox).</small></div><div>${ownKeyName() ? `<b>${esc(ownKeyName())}</b>` : 'none'}</div></div>
       <div class="set"><div><b>Pause the game while it is open</b><small>Off: World chat goes on while you read, and new posts come in.</small></div>${sw('ocpause', S.pause, 'pause')}</div></section>
     <section><h2>The window</h2>
       <div class="set"><div><b>Full screen</b><small>Or double-click the title bar.</small></div>${sw('ocfull', $('#win').classList.contains('full'), 'full')}</div>
@@ -2223,6 +2235,21 @@ page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() 
 
 // ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
 const KEYCODES = { 28: 'Enter', 41: 'Backquote', 15: 'Tab', 57: 'Space', 14: 'Backspace' };
+function scanToCode(n) {   // a DirectInput scan code as a KeyboardEvent code (Oculory's own key, 2.0.0)
+  var row = function (from, keys) { var i = n - from; return i >= 0 && i < keys.length ? keys[i] : ''; };
+  if (n >= 0x3B && n <= 0x44) return 'F' + (n - 0x3A);
+  var named = { 0x57: 'F11', 0x58: 'F12', 0x0B: 'Digit0', 0x0C: 'Minus', 0x0D: 'Equal', 0x0E: 'Backspace', 0x0F: 'Tab', 0x1A: 'BracketLeft', 0x1B: 'BracketRight',
+    0x1C: 'Enter', 0x27: 'Semicolon', 0x28: 'Quote', 0x29: 'Backquote', 0x2B: 'Backslash', 0x33: 'Comma', 0x34: 'Period', 0x35: 'Slash', 0x39: 'Space',
+    0x3A: 'CapsLock', 0x46: 'ScrollLock', 0x37: 'NumpadMultiply', 0x4A: 'NumpadSubtract', 0x4E: 'NumpadAdd', 0x53: 'NumpadDecimal', 0x9C: 'NumpadEnter',
+    0xB5: 'NumpadDivide', 0xC5: 'Pause', 0xC7: 'Home', 0xC9: 'PageUp', 0xCF: 'End', 0xD1: 'PageDown', 0xD2: 'Insert', 0xD3: 'Delete' };
+  if (named[n]) return named[n];
+  if (n >= 0x02 && n <= 0x0A) return 'Digit' + (n - 1);
+  var k = row(0x10, 'QWERTYUIOP') || row(0x1E, 'ASDFGHJKL') || row(0x2C, 'ZXCVBNM');
+  if (k) return 'Key' + k;
+  var pad = { 0x47: 7, 0x48: 8, 0x49: 9, 0x4B: 4, 0x4C: 5, 0x4D: 6, 0x4F: 1, 0x50: 2, 0x51: 3, 0x52: 0 };
+  return pad[n] !== undefined ? 'Numpad' + pad[n] : '';
+}
+function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const lb = cur && cur.el.querySelector('.lb.on');
@@ -2232,8 +2259,12 @@ addEventListener('keydown', e => {
   }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
   if (mod && KEYCODES[S.key.code] && e.code === KEYCODES[S.key.code] && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
-    e.preventDefault(); send('close', '');
+    e.preventDefault(); send('close', ''); return;
   }
+  // Oculory's own key (2.0.0) closes it; one that types a character only when no text field has the focus
+  const own = S.key.own || 0;
+  if (own && e.code === scanToCode(own) && !e.shiftKey && !e.ctrlKey && !e.altKey &&
+      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); send('close', ''); }
 });
 
 // ---- the window: drag, resize, full screen, text size ---------------------------------------------------------------

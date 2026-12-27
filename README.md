@@ -85,7 +85,9 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **The avatar scanner.** After a save loads, after sleeping or waiting, or after fast travel, when more than 10 of the channel's people have no avatar (**Ask when more than**), a window asks whether to take them now. Yes holds the screen still with the controls off and takes them at full speed: a count, and each person as `Name → portrait ✅` as it's taken (❌ with the reason when it can't be). Esc stops; at the end, a summary and OK (Enter or Space). It asks at most every 30 minutes. **Take the N missing portraits now** on the menu's Pictures page does the same at any time, with a progress bar and the last portraits taken.
 - **How it works.** Oculory places a short-lived copy of each person far below the world, waits for their body to load, has Phantasm take the portrait, and removes the copy. The real NPC never moves.
 - **Take one now and then** (on): when you say no, the missing ones are taken one at a time, one every 90 seconds, so play stays smooth. **Scanner: at once** (3 copies) sets the scanner's pace.
-- **Gods and creatures.** The Divines and the Daedric Princes have no body to draw, so each has a drawn sigil of their own: 26 of them, painted from their lore (Akatosh's dragon, Kynareth's hawk, Mara's heart, Azura's moon and star, Hermaeus Mora's eye, and so on). A dragon or a hound that never gets a portrait gets an emblem. Sigils are shipped files (`avatars/divine_*.png`, `emblem_*.png`) and are never retaken or deleted.
+- **Never a copy that would run scripts (2.0.1).** An NPC whose base carries Papyrus scripts (dragons, Durnehviir and other scripted uniques) is not copied: a copy would run those scripts like the real NPC (a copy of Durnehviir moved his quest on and taught a word of Soul Tear). Whether the base has scripts is read from the real NPC first, or from the copy the moment it is placed (and it is deleted before its 3D loads). They keep their emblem or monogram until a real portrait is taken near them; the report lists their scripts.
+- **The window waits for the box (2.0.1).** The ask waits for a quiet moment after the load (message boxes are often up then), and a scan started from the SKSE menu opens its window when the menu closes.
+- **Gods and creatures.** The Divines and the Daedric Princes have no body to draw, so each has a drawn sigil of their own: 26 of them, painted from their lore (Akatosh's dragon, Kynareth's hawk, Mara's heart, Azura's moon and star, Hermaeus Mora's eye, and so on). A dragon or a dog or wolf (by race since 2.0.1) that has no portrait gets an emblem. Sigils are shipped files (`avatars/divine_*.png`, `emblem_*.png`) and are never retaken or deleted.
 - **The avatar report.** **Write the avatar report** writes `Oculory_avatars.txt` next to the log: everyone in the channel with their group, base form, plugin, race, where their avatar comes from (sigil, portrait, scanner, emblem, none) and why the last attempt failed. Leveled templates, dynamic forms and actors with no base are listed, not taken.
 
 ## Pictures and the camera (2.0.0)
@@ -670,7 +672,8 @@ the channel.
 never over it, open or closed: your avatar in a ring of your tier's colour, your name with your flare's mark and effect,
 your tier and a bar to the next, then what your posts got (likes, dislikes and hype, today and in all), your renown, your
 hype left today and your badges. It updates as reactions come in. Switches: **Your panel in the chat window** (on by
-default) and **Panel side** (right or left).
+default) and **Panel side** (right or left). Since 2.0.1 it floats outside the chat window by default (**Your avatar outside
+the chat window**): drag it anywhere while the box is open, and the chat keeps the window's whole width; its card opens beside it.
 
 **Cards on names.** With the box open, rest the pointer on a name in World for a moment and a card shows that person:
 their avatar, their name in their flare, title and role, badge, tier, renown, and the likes, dislikes and hype their
@@ -832,6 +835,9 @@ switched off.
 | `wcNpcHype` | true | People of the channel boost posts they like from their day's hype |
 | `wcDeeds` | true | Deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news |
 | `wcPanel`, `wcPanelSide` | true, "right" | Your panel at one end of the chat window; which end (right or left) |
+| `wcPanelFloat`, `wcPanelPos` | true, {x: -1, y: -1} | 2.0.1: your avatar floats outside the chat window, where you drag it (screen fractions; x < 0 beside the window) |
+| `obKey` | 0 | 2.0.1: Oculory's own key (a scan code; 0 none) |
+| `wcLightMistakes`, `wcJudgePictures`, `wcDeviceLightAuto` | 15, true, true | 2.0.0: the device's metered light and how often it misjudges; NPCs judge their pictures |
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
@@ -841,7 +847,7 @@ switched off.
 | `wcAdded`, `wcRemoved` | [] | Names you added or took out |
 | `wcVariant` | "" | Another SkyrimNet LLM row for World chat (empty = its own, `oculory_world_chat`) |
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
-| `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 50 kept) and of the channel's latest lines |
+| `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 100, of 100 kept) and of the channel's latest lines (up to 100, of 120 kept) |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |
 | `wcSelfies`, `wcSelfiesMinutes`, `wcSelfiesCount`, `wcSelfiesPerSession` | true, 5, 24, 8 | Selfies: on, minutes between sessions, kept per NPC, selfies per session |

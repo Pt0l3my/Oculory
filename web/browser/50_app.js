@@ -209,6 +209,21 @@ page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() 
 
 // ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
 const KEYCODES = { 28: 'Enter', 41: 'Backquote', 15: 'Tab', 57: 'Space', 14: 'Backspace' };
+function scanToCode(n) {   // a DirectInput scan code as a KeyboardEvent code (Oculory's own key, 2.0.0)
+  var row = function (from, keys) { var i = n - from; return i >= 0 && i < keys.length ? keys[i] : ''; };
+  if (n >= 0x3B && n <= 0x44) return 'F' + (n - 0x3A);
+  var named = { 0x57: 'F11', 0x58: 'F12', 0x0B: 'Digit0', 0x0C: 'Minus', 0x0D: 'Equal', 0x0E: 'Backspace', 0x0F: 'Tab', 0x1A: 'BracketLeft', 0x1B: 'BracketRight',
+    0x1C: 'Enter', 0x27: 'Semicolon', 0x28: 'Quote', 0x29: 'Backquote', 0x2B: 'Backslash', 0x33: 'Comma', 0x34: 'Period', 0x35: 'Slash', 0x39: 'Space',
+    0x3A: 'CapsLock', 0x46: 'ScrollLock', 0x37: 'NumpadMultiply', 0x4A: 'NumpadSubtract', 0x4E: 'NumpadAdd', 0x53: 'NumpadDecimal', 0x9C: 'NumpadEnter',
+    0xB5: 'NumpadDivide', 0xC5: 'Pause', 0xC7: 'Home', 0xC9: 'PageUp', 0xCF: 'End', 0xD1: 'PageDown', 0xD2: 'Insert', 0xD3: 'Delete' };
+  if (named[n]) return named[n];
+  if (n >= 0x02 && n <= 0x0A) return 'Digit' + (n - 1);
+  var k = row(0x10, 'QWERTYUIOP') || row(0x1E, 'ASDFGHJKL') || row(0x2C, 'ZXCVBNM');
+  if (k) return 'Key' + k;
+  var pad = { 0x47: 7, 0x48: 8, 0x49: 9, 0x4B: 4, 0x4C: 5, 0x4D: 6, 0x4F: 1, 0x50: 2, 0x51: 3, 0x52: 0 };
+  return pad[n] !== undefined ? 'Numpad' + pad[n] : '';
+}
+function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const lb = cur && cur.el.querySelector('.lb.on');
@@ -218,8 +233,12 @@ addEventListener('keydown', e => {
   }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
   if (mod && KEYCODES[S.key.code] && e.code === KEYCODES[S.key.code] && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
-    e.preventDefault(); send('close', '');
+    e.preventDefault(); send('close', ''); return;
   }
+  // Oculory's own key (2.0.0) closes it; one that types a character only when no text field has the focus
+  const own = S.key.own || 0;
+  if (own && e.code === scanToCode(own) && !e.shiftKey && !e.ctrlKey && !e.altKey &&
+      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); send('close', ''); }
 });
 
 // ---- the window: drag, resize, full screen, text size ---------------------------------------------------------------

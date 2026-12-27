@@ -71,6 +71,14 @@ with sync_playwright() as p:
         you: !!document.querySelector('.msg .wname.you.cn-aurora') })""")
     for k, v in checks.items():
         if not v: errors.append('Flare ware not drawn: ' + k)
+    # 2.0.0: your avatar floats outside the box (wcPanelFloat), and a drag moves it and saves its place
+    fl = pg.evaluate("""() => { const p = document.getElementById('youPanel'), b = document.getElementById('box').getBoundingClientRect(), r = p.getBoundingClientRect();
+        return { outside: p.parentNode.id === 'screen', shown: r.width > 0 && r.height > 0, apart: r.left >= b.right - 1 || r.right <= b.left + 1, x: r.left + r.width / 2, y: r.top + 12 }; }""")
+    if not (fl['outside'] and fl['shown'] and fl['apart']): errors.append('the floating avatar is not outside the box: %r' % fl)
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.mouse.move(fl['x'], fl['y']); pg.mouse.down(); pg.mouse.move(fl['x'] + 60, fl['y'] + 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
+    if not any(s.startswith('panelPos') for s in pg.evaluate("() => window.__sent")[before:]): errors.append('dragging the floating avatar saved no place')
+    shot(pg, '1c_float.png')
     # a picture opened large, then a click away from the box: the picture closes, the box keeps the input (2.0.0)
     pg.click('.msg:visible .memepic'); pg.wait_for_timeout(300); shot(pg, '2b_picture.png')
     before = len(pg.evaluate("() => window.__sent"))

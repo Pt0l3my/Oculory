@@ -212,12 +212,14 @@ function pageTube() {
 // ---- Oculory's own pages ---------------------------------------------------------------------------------------------------
 const MODS = ['Off', 'Shift', 'Ctrl', 'Alt'];
 const KEYNAMES = { 28: 'Enter', 41: '~', 15: 'Tab', 57: 'Space', 14: 'Backspace', 199: 'Home', 207: 'End', 210: 'Insert' };
-const keyText = () => S.key.mod ? `<b>${MODS[S.key.mod]} + ${esc(KEYNAMES[S.key.code] || 'the chatbox\'s key')}</b>` : 'The chatbox\'s Oculory button';
+const ownKeyName = () => { const c = typeof scanToCode === 'function' && S.key.own ? scanToCode(S.key.own) : ''; return c.replace(/^(Key|Digit)/, '').replace(/^Numpad/, 'Num '); };
+const keyText = () => { const own = ownKeyName(); const mod = S.key.mod ? `<b>${MODS[S.key.mod]} + ${esc(KEYNAMES[S.key.code] || 'the chatbox\'s key')}</b>` : ''; return mod && own ? `${mod} or <b>${esc(own)}</b>` : mod || (own ? `<b>${esc(own)}</b>` : 'The chatbox\'s Oculory button'); };
 function pageSettings() {
   const sw = (id, on, act) => `<span class="sw"><input type="checkbox" id="${id}" data-act="${act}" ${on ? 'checked' : ''}><span></span></span>`;
   return `<div class="oc"><div class="in"><h1>Oculory settings</h1><p class="sub">The window and its sites. Saved at once.</p>
     <section><h2>Opening Oculory</h2>
       <div class="set"><div><b>Key</b><small>The chatbox's open key with a modifier held. Off: only the chatbox's Oculory button opens it.</small></div><div class="segs">${MODS.map((m, i) => `<button class="${S.key.mod === i ? 'on' : ''}" data-act="keymod" data-v="${i}">${m}</button>`).join('')}</div></div>
+      <div class="set"><div><b>Its own key</b><small>A key of its own that opens and closes Oculory: set it in the SKSE menu (Oculory &gt; Chatbox).</small></div><div>${ownKeyName() ? `<b>${esc(ownKeyName())}</b>` : 'none'}</div></div>
       <div class="set"><div><b>Pause the game while it is open</b><small>Off: World chat goes on while you read, and new posts come in.</small></div>${sw('ocpause', S.pause, 'pause')}</div></section>
     <section><h2>The window</h2>
       <div class="set"><div><b>Full screen</b><small>Or double-click the title bar.</small></div>${sw('ocfull', $('#win').classList.contains('full'), 'full')}</div>
