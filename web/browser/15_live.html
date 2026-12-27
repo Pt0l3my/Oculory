@@ -1,0 +1,74 @@
+<style>
+/* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
+.av.ini{user-select:none}
+.netmark{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1d2a33;color:#7fe0c4;font-size:18px}
+.npcnote{color:#8a8d91;margin:8px 0;font-size:15px}
+.htag{color:#6aa6ff}.at{color:inherit}
+/* reactions */
+.rx{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;margin:0 4px 4px 0;border-radius:12px;background:rgba(127,127,127,.16);font-size:14px;line-height:1.5}
+.rx.mine{background:rgba(88,140,230,.3);outline:1px solid rgba(120,170,255,.6)}
+.rx.plus{opacity:.7}.rx:hover{background:rgba(127,127,127,.3)}
+.stats .emo{display:flex;flex-wrap:wrap;align-items:center}.stats .none{color:#8a8d91;font-size:13px;margin-right:6px}
+.rxadd{position:relative;display:inline-block}
+.rxpick{position:absolute;z-index:6;left:0;bottom:30px;display:flex;flex-wrap:wrap;gap:2px;width:max-content;max-width:420px;padding:6px;border-radius:12px;background:#242526;border:1px solid #3a3b3c;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.rxpick button{font-size:20px;padding:4px 6px;border-radius:8px;color:#e4e6eb}.rxpick button:hover{background:#3a3b3c}
+.rxpick .sep{flex-basis:100%;height:0}
+.rxpick button[data-act="hype"]{font-size:13px;padding:4px 8px}
+.wc .msg .re{margin-top:4px}.wc .msg .re .rxpick{bottom:28px}
+/* posts */
+.post .body{white-space:pre-wrap;word-wrap:break-word}
+.pf{margin:0;position:relative;overflow:hidden}.pf img{display:block}
+.pf.tall{grid-row:span 2}.pf.tall img{height:100%;aspect-ratio:auto}
+.pf .meme{position:absolute;left:0;right:0;top:8px;padding:0 10px;text-align:center;font:900 26px/1.05 Impact,'Arial Black',sans-serif;color:#fff;text-transform:uppercase;text-shadow:2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000;pointer-events:none}
+.cmtform{display:flex;gap:8px;align-items:center;margin-top:6px}
+.cmtform input{flex:1;border:0;border-radius:18px;padding:8px 12px;background:#eceef1;color:inherit;font:inherit;font-size:14px;outline:0}
+.sb.dark .cmtform input{background:#3a3b3c;color:#e4e6eb}
+.lb .cmtform input{background:#3a3b3c;color:#e4e6eb}
+.lb aside{display:block}
+.lb{grid-template-rows:100%}.lb .im{min-height:0;height:100%;overflow:hidden}.lb .im img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.lb.dark aside{background:#242526;color:#e4e6eb}.lb.dark .cmt div{background:#3a3b3c;color:#e4e6eb}
+.home .lead img{max-height:360px;width:100%;object-fit:cover}
+.wc .re .rxadd{background:none;padding:0;border:0}.wc .msg .rxadd{opacity:0}.wc .msg:hover .rxadd{opacity:1}
+.lb aside .body{margin-top:10px;white-space:pre-wrap}
+.compose .r input{flex:1;border:0;border-radius:20px;padding:10px 14px;background:#eceef1;color:#1c1e21;font:inherit;outline:0}
+.sb.dark .compose .r input{background:#3a3b3c;color:#e4e6eb}
+.compose .go{padding:8px 16px;border-radius:8px;background:#1b74e4;color:#fff;font-weight:700}
+.compose .hint{margin-top:8px;font-size:13px;color:#8a8d91}
+.sb .chips{position:static;background:none;padding:2px 0 10px}
+.sb.dark .chips button{background:#3a3b3c;color:#e4e6eb}.sb.dark .chips button.on{background:#e4e6eb;color:#18191a}
+.cover img.blur{filter:blur(18px) brightness(.7);transform:scale(1.15)}
+.arch{padding:8px 0;border-top:1px solid rgba(127,127,127,.2);font-size:15px}.arch small{display:block;color:#8a8d91;font-size:12px}
+/* World chat */
+.wc .msg .netmark{width:40px;height:40px}
+.wpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;position:relative}
+.wpics .pic{width:180px;height:180px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #4a3c26}
+.wcap{flex-basis:100%;font:900 15px Impact,'Arial Black',sans-serif;text-transform:uppercase;color:#f3ead6;letter-spacing:.02em}
+.quote{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:13px;color:#a89a80;cursor:pointer}.quote img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.wc form select{background:#120f0b;color:var(--ink);border:1px solid #3a2f1f;border-radius:8px;padding:0 8px;font:inherit;font-size:14px}
+.online>div{cursor:pointer}
+/* home */
+.tposts{display:grid;gap:10px}
+.tpost{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;align-items:center;cursor:pointer;padding:6px;border-radius:8px}
+.tpost:hover{background:rgba(255,255,255,.04)}
+.tpost>img{width:96px;height:72px;object-fit:cover;border-radius:6px}.tpost>.av{margin:8px 20px}
+.tpost b{display:block}.tpost span{display:block;color:#bcd0da;font-size:14px}.tpost small{color:#7a8c98}
+.home .pcard .av{flex:none}
+.home .side .row{cursor:pointer}
+.home.light{background:#f3f5f7;color:#1c2a33}.home.light .wrap .box,.home.light .mod{background:#fff;color:#1c2a33}
+/* SkyBook's people */
+.pdir{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.pdc{display:flex;gap:10px;align-items:center;padding:10px;border-radius:10px;background:rgba(127,127,127,.08);cursor:pointer}
+.pdc:hover{background:rgba(127,127,127,.16)}.pdc b{display:block}.pdc span{display:block;font-size:13px;color:#8a8d91}.pdc small{font-size:12px;color:#8a8d91}
+.grp .more{font-size:13px;color:#8a8d91;padding:6px}
+/* SkyTube */
+.tube{min-height:100%;background:#0f0f0f;color:#f1f1f1}.tube.light{background:#fff;color:#0f0f0f}
+.ttop{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:1px solid rgba(127,127,127,.2)}
+.ttop .tl{display:flex;align-items:center;gap:8px;font-size:20px;cursor:pointer}
+.tin{padding:18px}
+.sgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.tempty{max-width:520px;margin:60px auto;text-align:center;color:#aaa}.tempty h2{color:inherit;margin:14px 0 6px}
+/* Oculory's own pages */
+.segs{display:flex;gap:4px}.segs button{padding:6px 12px;border-radius:8px;background:#2a241a;color:var(--dim)}.segs button.on{background:var(--brass2);color:#fff}
+.btn{padding:6px 14px;border-radius:8px;background:#2a241a;color:var(--ink)}
+#me{cursor:pointer;display:grid;place-items:center}
+</style>

@@ -1,0 +1,228 @@
+// ===================================================================================================================
+// The sites: Skyrim.net (Home), World chat, SkyBook, SkyTube, and Oculory's own Settings and About. Each page is drawn
+// from S (30_live.js) and drawn again when what it shows changes.
+// ===================================================================================================================
+const THEME = { home: 'dark', book: 'dark', tube: 'dark' };
+const themeBtn = site => `<button class="thm" data-act="theme" data-s="${site}" title="${THEME[site] === 'dark' ? 'Light mode' : 'Dark mode'}" aria-label="Dark or light mode">${THEME[site] === 'dark' ? '\u2600' : '\u263E'}</button>`;
+const goP = (name, sec) => `data-go="p:${encodeURIComponent(name)}${sec ? ':' + sec : ''}"`;
+const empty = t => `<p class="npcnote">${esc(t)}</p>`;
+function ago(ms) {
+  if (!ms) return '';
+  const s = Math.max(0, (Date.now() - ms) / 1000);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min';
+  if (s < 86400) return Math.floor(s / 3600) + ' h';
+  return Math.floor(s / 86400) + ' d';
+}
+const textHtml = t => esc(t).replace(/(^|\s)@([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)/g, '$1<b class="at">@$2</b>').replace(/(^|\s)(#[\w]+)/g, '$1<span class="htag">$2</span>');
+const postsOf = name => [...S.posts.values()].filter(p => lower(p.who) === lower(name)).reverse();
+const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
+const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo', eye: 'Eye picture' }[k] || 'Picture');
+
+// ---- reactions and comments under a post -----------------------------------------------------------------------------
+function reactsHtml(id, compact) {
+  const R = reactRow(id);
+  const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${x.e} ${x.n}</button>`).join('');
+  const mine = (S.posts.get(+id) || {}).you;
+  const add = S.reactions && !R.own && !mine ? `<span class="rxadd"><button class="rx plus" data-act="rxpick" data-id="${id}" title="React">\u263A+</button></span>` : '';
+  return compact ? (chips || add ? `<div class="re">${chips}${add}</div>` : '') : `<div class="stats"><span class="emo">${chips || '<span class="none">No reactions yet</span>'}${add}</span><span>${plural((S.comments.get(id) || []).length, 'comment')}</span></div>`;
+}
+function pickerHtml(id) {
+  return `<div class="rxpick" data-for="${id}">${REACT_PICK.map(e => `<button data-act="react" data-id="${id}" data-e="${e}">${e}</button>`).join('')}${S.boosts.length ? `<span class="sep"></span>${S.boosts.map((b, k) => `<button data-act="hype" data-id="${id}" data-k="${k}" title="${esc(b.name)}: ${b.cost} hype">\u2728${esc(b.name)}</button>`).join('')}` : ''}</div>`;
+}
+function commentsHtml(id) {
+  const list = S.comments.get(id) || [];
+  return `<div class="cmts">${list.map(c => `<div class="cmt">${av(c.who, 32)}<div><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b>${textHtml(c.text)}</div></div>`).join('')}
+    ${S.world ? `<form class="cmtform" data-form="comment" data-id="${id}">${av(S.player, 32)}<input name="t" placeholder="Write a comment..." autocomplete="off" aria-label="Write a comment"></form>` : ''}</div>`;
+}
+function picsHtml(p) {
+  if (!p.pics.length) return '';
+  const n = p.pics.length;
+  return `<div class="imgs ${n === 1 ? 'one' : ''}">${p.pics.map((o, i) => `<figure class="pf${n === 3 && i === 0 ? ' tall' : ''}"><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lb:${p.id}:${i}" loading="lazy">${i === 0 && p.cap ? `<figcaption class="meme">${esc(p.cap)}</figcaption>` : ''}</figure>`).join('')}</div>`;
+}
+function postHtml(p) {
+  const P = personOf(p.who), sub = [KINDS[p.type] || 'Chat', ago(p.time)].filter(Boolean).join(' \u00b7 ');
+  return `<article class="card post" data-post="${p.id}"><div class="ph">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who)}</b><span>${esc(sub)}${P.role && !p.you ? ' \u00b7 ' + esc(P.title || P.role) : ''}</span></div></div>
+    ${p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}${picsHtml(p)}
+    ${reactsHtml(p.id)}${commentsHtml(p.id)}</article>`;
+}
+
+// ---- Skyrim.net home -------------------------------------------------------------------------------------------------
+function trending(n) {
+  const score = p => reactRow(p.id).total * 2 + (S.comments.get(p.id) || []).length * 3 + (p.pics.length ? 2 : 0);
+  return [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system').sort((a, b) => score(b) - score(a) || b.time - a.time).slice(0, n);
+}
+function pageHome() {
+  const news = S.lines.filter(l => l.type === 'news' || l.type === 'hardcore').slice(-8).reverse();
+  const top = trending(8), lead = top.find(p => p.pics.length);
+  const known = S.people.filter(p => p.avatar && p.group !== 'divine').slice(0, 8);
+  const renowned = [...S.people].filter(p => p.renown).sort((a, b) => b.renown - a.renown).slice(0, 6);
+  const count = S.roster.size;
+  return `<div class="home ${THEME.home}">
+  <header class="hero" style="--bgimg:url(${photo({ scene: 'vista', seed: 21, w: 1200, h: 420 })})">
+    <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
+    <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
+  </header>
+  <div class="wrap"><main>
+    <h2>The Resonance Herald <small>news from World chat</small></h2>
+    ${lead ? `<article class="lead" data-go="lb:${lead.id}:0"><img src="${pic(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || lead.text.slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
+    <div class="news">${news.length ? news.map(l => `<div class="nitem"><div class="av">${l.who ? av(l.who, 44) : '<span class="netmark">\u25C9</span>'}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
+    <section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
+      ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${pic(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + p.text).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
+    <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
+      ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div></div>`).join('')}</div>` : empty('No shorts yet.')}</section>
+    <section class="mod"><div class="mh"><h2 style="margin:0"><span style="color:#8fb7e6">sky</span>book <small>people of the channel</small></h2><button class="open" data-go="tab:skybook">Open SkyBook</button></div>
+      ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
+  </main>
+  <aside class="side">
+    <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
+    <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
+    <div class="box"><h2>Oculory</h2><p style="margin:0;color:#bcd0da">${keyText()} opens and closes this window; Escape closes it too. Pages open as tabs beside this one.</p></div>
+  </aside></div></div>`;
+}
+function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}px;width:auto;vertical-align:-5px" aria-hidden="true"><path d="M3 2h28v13c0 5-6 8-14 10C9 23 3 20 3 15z" fill="#d8352a"/><path d="M13 7.5l9 5.5-9 5.5z" fill="#fff"/></svg>`; }
+
+// ---- World chat ---------------------------------------------------------------------------------------------------------
+let wcChan = 'all', wcType = 'chat';
+const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News']];
+const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80' };
+function lineHtml(l) {
+  const quote = l.re ? `<div class="quote" data-go="${S.posts.has(l.re) ? 'lb:' + l.re + ':0' : ''}">\u21AA ${l.rePic ? `<img src="${pic(l.rePic)}" alt="">` : ''}${esc(l.reWho || 'the Network')}${l.reText ? ': ' + esc(l.reText.slice(0, 90)) : ''}</div>` : '';
+  const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
+  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(KINDS[l.type] || 'Chat')}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
+    ${quote}${l.text ? `<div>${textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
+}
+function pageWorld() {
+  const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);
+  const count = t => S.lines.filter(l => t === 'all' || l.type === t || (t === 'news' && l.type === 'hardcore')).length;
+  const online = [...S.roster.values()].filter(r => r.group !== 'divine').sort((a, b) => (b.flare || 0) - (a.flare || 0) || a.name.localeCompare(b.name)).slice(0, 80);
+  return `<div class="wc"><nav class="chan"><h4>Channels</h4>${CHANS.map(([c, n]) => `<button class="${c === wcChan ? 'on' : ''}" data-act="chan" data-c="${c}"># ${n}${count(c) ? `<small>${count(c)}</small>` : ''}</button>`).join('')}
+      <h4 style="margin-top:18px">About</h4><p style="font-size:13px;color:#8a7a5a;margin:0 6px">The chatbox's World chat in a big window. Hover a name's mark for its flare; click a name for their SkyBook page.</p></nav>
+    <section class="main"><div class="log">${list.length ? list.map(lineHtml).join('') : empty(S.world ? 'Nothing in this channel yet.' : 'World chat is off (Oculory > World chat in the SKSE menu).')}</div>
+      ${S.world ? `<form data-form="world"><select name="ty" aria-label="Chat type">${CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news').map(([c, n]) => `<option value="${c}"${c === wcType ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="wcIn" name="t" aria-label="Message" placeholder="Say something in World..." autocomplete="off"><button>Send</button></form>` : ''}</section>
+    <aside class="online"><h4>In the channel (${S.roster.size})</h4>${online.map(r => `<div ${goP(r.name)}>${av(r.name, 28)}${nt(r.name, { badge: false })}</div>`).join('')}</aside></div>`;
+}
+
+// ---- SkyBook -------------------------------------------------------------------------------------------------------------
+let bookAll = false, bookQuery = '';
+function sbTop(active) {
+  const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
+  return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
+    <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
+    ${themeBtn('book')}<span data-go="book:@you" style="cursor:pointer">${av(S.player, 40)}</span></div>`;
+}
+function pageBook(r) {
+  if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
+  if (r.v === 'profile') return `<div class="sb ${THEME.book}">${sbTop('')}${profileHtml(r.who, r.sec || 'posts')}</div>`;
+  const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
+  const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
+  return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button></nav>
+    <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
+      <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
+      ${posts.length ? posts.map(postHtml).join('') : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
+    <aside class="rcol"><h6>People with faces</h6>${contacts.length ? contacts.map(c => `<div class="contact" ${goP(c.name)}>${av(c.name, 36)}${nt(c.name, { badge: false })}</div>`).join('') : empty('Nobody yet.')}</aside>
+  </div></div>`;
+}
+function peopleHtml() {
+  const q = lower(bookQuery);
+  const list = S.people.filter(p => !q || lower(p.name).includes(q) || lower(p.role).includes(q) || lower(p.title).includes(q)).slice(0, 300);
+  return `<div class="groups"><h2>People <small>${S.people.length} in the channel and among the traders${q ? ' \u00b7 ' + list.length + ' match \u201C' + esc(bookQuery) + '\u201D' : ''}</small></h2>
+    <div class="pdir">${list.map(p => `<div class="pdc" ${goP(p.name)}>${av(p.name, 56)}<div><b>${nt(p.name)}</b><span>${esc(p.title || p.role || '')}</span><small>${esc(GROUPS[p.group] || '')}${p.dead ? ' \u00b7 dead' : ''}${(S.pictures[p.name] || []).length ? ' \u00b7 ' + S.pictures[p.name].length + ' pictures' : ''}</small></div></div>`).join('') || empty('Nobody matches.')}</div></div>`;
+}
+function groupsHtml() {
+  const by = {};
+  S.people.forEach(p => { if (p.badge && badgeOk(p.badge)) (by[p.badge] = by[p.badge] || []).push(p.name); });
+  (S.you.badges || []).forEach(b => { if (badgeOk(b)) (by[b] = by[b] || []).unshift(S.player); });
+  const fam = {};
+  S.people.forEach(p => { if (p.group) (fam[p.group] = fam[p.group] || []).push(p.name); });
+  const card = (title, sub, color, icon, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh">${icon}<div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+      <div class="gm">${names.slice(0, 40).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 40 ? `<div class="more">and ${names.length - 40} more</div>` : ''}</div></section>`;
+  const badges = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
+  return `<div class="groups"><h2>Groups <small>a group for each faction; its badge sits beside its members' names everywhere on Skyrim.net and in World chat</small></h2>
+    <div class="ggrid">${badges.map(b => card(S.badges[b].label, plural(by[b].length, 'member') + (S.badges[b].secret ? ' \u00b7 secret: only members see it' : ''), S.badges[b].color, BADGE_ICON[b] || '', by[b])).join('') || empty('Nobody carries a badge yet (Oculory > Standing > Badges).')}</div>
+    <h2 style="margin-top:22px">How they know you <small>the channel by how each came into it</small></h2>
+    <div class="ggrid">${Object.keys(fam).map(g => card(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', '', fam[g])).join('')}</div></div>`;
+}
+function profileHtml(name, sec) {
+  const you = isYou(name), P = personOf(name), key = lower(you ? S.player : name), prof = S.profiles[key] || {};
+  name = you ? S.player : (P.name || name);
+  const pics = (you ? [] : (prof.pictures || S.pictures[name] || []));
+  const posted = postsOf(name);
+  const archive = (prof.posts || []).filter(x => !posted.some(p => p.text && x.text && x.text.indexOf(p.text.slice(0, 40)) >= 0));
+  const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
+  const score = you ? S.you.score || 0 : (prof.renown || P.renown || 0) + (prof.standing || 0);
+  const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
+  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
+  const portrait = pics.find(o => o.k === 'portrait');
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies'], ['about', 'About']];
+  const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
+  const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
+    <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
+    ${badges.length ? `<div class="bdgs">${badges.map(b => badgeChip(b, true)).join('')}</div>` : '<div class="nob">No faction badge</div>'}</div></section>`;
+  const got = prof.received || (you ? S.you.received : null);
+  const today = got ? `<section class="card"><h5>Today</h5><div class="stat"><div><b>${got.likes || 0}</b><span>Likes</span></div><div><b>${got.dislikes || 0}</b><span>Dislikes</span></div><div><b>${got.hype || 0}</b><span>Hype</span></div></div></section>` : '';
+  const grid = (list, big) => list.length ? `<div class="pgrid${big ? ' big' : ''}">${list.map(o => `<figure><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lbp:${encodeURIComponent(name)}:${pics.indexOf(o)}" loading="lazy">${big ? `<figcaption><b>${esc(kindLabel(o.k))}</b>${o.at ? ' \u00b7 ' + esc(o.at) : ''}${o.of ? ' \u00b7 of ' + esc(o.of) : ''}<br>${esc((o.d || '').slice(0, 160))}</figcaption>` : ''}</figure>`).join('')}</div>` : '';
+  let body = '', full = false;
+  if (sec === 'posts') {
+    body = `<div>${stand}${today}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+      <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
+      ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
+  } else if (sec === 'photos' || sec === 'selfies') {
+    full = true;
+    const list = pics.filter(o => sec === 'selfies' ? o.k === 'selfie' : o.k !== 'selfie');
+    body = `<section class="card"><h5>${sec === 'selfies' ? 'Selfies' : 'Pictures'} <small style="font-weight:400;color:#8a8d91">${sec === 'selfies' ? 'taken with their own device' : 'Phantasm portraits, their photos and what their eyes caught'}</small></h5>${grid(list, true) || empty('None yet.')}</section>`;
+  } else {
+    full = true;
+    body = `<div>${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
+  }
+  return `<div class="prof"><div class="cover">${portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
+    <div class="headw"><div class="head"><div class="pic">${av(name, 168)}</div>
+      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
+      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
+      <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
+    <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+// ---- SkyTube -------------------------------------------------------------------------------------------------------------
+function pageTube() {
+  return `<div class="tube ${THEME.tube}"><div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>
+    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div><small>${nt(s.who, { badge: false })}</small></div>`).join('')}</div>`
+      : `<div class="tempty">${tubeLogo(64)}<h2>No shorts yet</h2><p>Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.</p></div>`}</div></div>`;
+}
+
+// ---- Oculory's own pages ---------------------------------------------------------------------------------------------------
+const MODS = ['Off', 'Shift', 'Ctrl', 'Alt'];
+const KEYNAMES = { 28: 'Enter', 41: '~', 15: 'Tab', 57: 'Space', 14: 'Backspace', 199: 'Home', 207: 'End', 210: 'Insert' };
+const keyText = () => S.key.mod ? `<b>${MODS[S.key.mod]} + ${esc(KEYNAMES[S.key.code] || 'the chatbox\'s key')}</b>` : 'The chatbox\'s Oculory button';
+function pageSettings() {
+  const sw = (id, on, act) => `<span class="sw"><input type="checkbox" id="${id}" data-act="${act}" ${on ? 'checked' : ''}><span></span></span>`;
+  return `<div class="oc"><div class="in"><h1>Oculory settings</h1><p class="sub">The window and its sites. Saved at once.</p>
+    <section><h2>Opening Oculory</h2>
+      <div class="set"><div><b>Key</b><small>The chatbox's open key with a modifier held. Off: only the chatbox's Oculory button opens it.</small></div><div class="segs">${MODS.map((m, i) => `<button class="${S.key.mod === i ? 'on' : ''}" data-act="keymod" data-v="${i}">${m}</button>`).join('')}</div></div>
+      <div class="set"><div><b>Pause the game while it is open</b><small>Off: World chat goes on while you read, and new posts come in.</small></div>${sw('ocpause', S.pause, 'pause')}</div></section>
+    <section><h2>The window</h2>
+      <div class="set"><div><b>Full screen</b><small>Or double-click the title bar.</small></div>${sw('ocfull', $('#win').classList.contains('full'), 'full')}</div>
+      <div class="set"><div><b>Text and buttons size</b><small>The window's own scale, from 70% to 160%.</small></div><div><input type="range" id="ocui" min="70" max="160" step="5" value="${Math.round(uiSize * 100)}"><span id="ocuiv">${Math.round(uiSize * 100)}%</span></div></div>
+      <div class="set"><div><b>Reset the window</b><small>Back to its first place and size.</small></div><button class="btn" data-act="winreset">Reset</button></div></section>
+    <section><h2>Looks</h2>${['home', 'book', 'tube'].map(s => `<div class="set"><div><b>${{ home: 'Skyrim.net', book: 'SkyBook', tube: 'SkyTube' }[s]}</b><small>Dark or light.</small></div><div class="segs"><button class="${THEME[s] === 'dark' ? 'on' : ''}" data-act="themeset" data-s="${s}" data-v="dark">Dark</button><button class="${THEME[s] === 'light' ? 'on' : ''}" data-act="themeset" data-s="${s}" data-v="light">Light</button></div></div>`).join('')}</section>
+  </div></div>`;
+}
+function pageAbout() {
+  return `<div class="oc"><div class="in"><h1>About Oculory</h1><p class="sub">Version ${esc(S.version || '?')}</p>
+    <section><p>Oculory is the browser of the resonance network: the chatbox's World chat, its people and their pictures, in a window of its own. Everything on its pages comes from the game and SkyrimNet: what the people of the channel post, the pictures Phantasm and their devices take, their flare and their factions.</p>
+    <p>Sites: <b>Skyrim.net</b> (news and what is talked about), <b>World chat</b>, <b>SkyBook</b> (people, their posts and pictures, groups) and <b>SkyTube</b> (shorts).</p></section></div></div>`;
+}
+
+// ---- the picture viewer ------------------------------------------------------------------------------------------------------
+function lightboxHtml() { return `<div class="lb ${THEME.book}" role="dialog" aria-label="Picture"><div class="im"><button class="x" data-act="lbclose" aria-label="Close">\u2715</button><img alt=""></div><aside></aside></div>`; }
+function openLightbox(src, who, kind, desc, postId) {
+  const lb = cur.el.querySelector('.lb'); if (!lb) return;
+  lb.querySelector('img').src = src;
+  lb.dataset.post = postId || '';
+  const p = postId ? S.posts.get(postId) : null;
+  lb.querySelector('aside').innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(who, 40)}<div><b ${goP(who)}>${nt(who)}</b><div style="font-size:13px;color:#8a8d91">${esc(kind)}</div></div></div>
+    ${p && p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}<div class="desc">${esc(desc || '')}</div>${p ? reactsHtml(p.id) + commentsHtml(p.id) : ''}`;
+  lb.classList.add('on');
+}

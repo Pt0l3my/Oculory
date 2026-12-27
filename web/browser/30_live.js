@@ -1,0 +1,183 @@
+// ===================================================================================================================
+// What Oculory shows, as the plugin gives it. The chat lines, the roster and the reactions reach this page as they reach
+// the chatbox (cbAdd, cbWorld, cbReact, cbYou); the rest is the browser's own (obInit, obShow, obProfile, obPeople).
+// Nothing here is made up: a page with nothing to show says so.
+// ===================================================================================================================
+const CH = {}, FILTERS = {};   // the drawn scenery's people and filters: not used here
+const S = {
+  player: 'You', ready: false, open: false, world: true, sn: true, version: '',
+  key: { mod: 1, code: 28 }, pause: false,
+  lines: [],                   // World lines in order: { id, who, you, kind, text, time, post, re }
+  posts: new Map(),            // post number -> post
+  comments: new Map(),         // post number -> its comments (lines)
+  roster: new Map(),           // lower-case name -> the row (name, role, group, color, title, badge, flare, avatar...)
+  you: { flare: 0, badges: [], score: 0, next: 0, from: 0 },
+  badges: {}, boosts: [], reactions: true, showBadges: true,
+  reacts: {},                  // post number -> its reaction state
+  people: [],                  // the browser's people (WorldChat::People)
+  pictures: {},                // name -> [{ f, k: portrait | selfie | photo | eye, d, at, of, id }]
+  profiles: {},                // name -> the last profile the plugin gave
+  page: {},                    // the page's own saved state
+  shorts: [],                  // SkyTube's shorts (none until NPCs film them)
+};
+const NO_CAPTION = '\uD83D\uDCF7';
+const lower = s => String(s || '').toLowerCase();
+const send = (cmd, arg) => {
+  const text = cmd + '\u001f' + (arg == null ? '' : typeof arg === 'string' ? arg : JSON.stringify(arg));
+  try { if (window.sncb) window.sncb(text); } catch (e) { /* not in the game */ }
+};
+const parse = a => { if (a == null || a === '') return null; if (typeof a !== 'string') return a; try { return JSON.parse(a); } catch (e) { return null; } };
+function guard(name, fn) {
+  return function (arg) {
+    try { fn(arg); } catch (e) { send('log', name + ': ' + (e && e.message ? e.message : e)); }
+  };
+}
+
+// ---- a World line's target: "chat:you|id=12|pic=a.jpg|cap=...|pd=...|more=b.jpg,c.jpg|mpd=...|re=9|rew=...|ret=...|rep=..."
+function field(target, key) {
+  const t = String(target || ''), at = t.indexOf('|' + key + '=');
+  if (at < 0) return '';
+  const raw = t.slice(at + key.length + 2).split('|')[0];
+  try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
+}
+const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network' };
+function readLine(m) {
+  const target = String(m.target || ''), head = target.split('|')[0].split(':');
+  const type = head[0] || 'chat', mark = head[1] || '';
+  const L = {
+    lid: m.id, who: m.speaker || '', you: mark === 'you', divine: mark === 'divine', ad: mark === 'ad', type,
+    text: m.text === NO_CAPTION ? '' : String(m.text || ''), time: m.time || 0,
+    id: +field(target, 'id') || 0, re: +field(target, 're') || 0,
+    reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'),
+    pics: [],
+  };
+  if (L.you) L.who = S.player;
+  const pic = field(target, 'pic');
+  if (pic) {
+    L.pics.push({ f: pic, d: field(target, 'pd') });
+    const more = field(target, 'more'), descs = field(target, 'mpd').split('\u001e');
+    if (more) more.split(',').forEach((f, i) => { if (f) L.pics.push({ f, d: descs[i] || '' }); });
+    L.cap = field(target, 'cap');
+    const c = /\[caption\s*[:=-]?\s*([^\]]*)\]\s*/i.exec(L.text);   // a caption saved in the words (the chatbox does the same)
+    if (c) { if (!L.cap) L.cap = c[1].trim(); L.text = (L.text.slice(0, c.index) + L.text.slice(c.index + c[0].length)).trim(); }
+  }
+  return L;
+}
+function addLine(m, quiet) {
+  if (!m || m.cat !== 'world') return false;
+  if (S.lines.some(x => x.lid === m.id && m.id)) return false;
+  const L = readLine(m);
+  S.lines.push(L);
+  if (S.lines.length > 400) S.lines.splice(0, S.lines.length - 400);
+  if (L.re) {
+    if (!S.comments.has(L.re)) S.comments.set(L.re, []);
+    S.comments.get(L.re).push(L);
+  }
+  if (L.id && !L.re) S.posts.set(L.id, L);
+  if (!quiet) changed('lines');
+  return true;
+}
+
+// ---- people ---------------------------------------------------------------------------------------------------------
+const row = name => S.roster.get(lower(name)) || null;
+const isYou = name => lower(name) === lower(S.player) || name === '@you';
+function personOf(name) {
+  if (isYou(name)) return { name: S.player, you: true, flare: S.you.flare || 0, badges: S.you.badges || [], avatar: S.you.avatar || '', score: S.you.score || 0 };
+  const r = row(name) || S.people.find(p => lower(p.name) === lower(name)) || { name };
+  return { ...r, badges: r.badge ? [r.badge] : [] };
+}
+const flareOf = name => personOf(name).flare || 0;
+function badgeOk(b) {   // a secret guild's sigil shows only to a fellow member, as in World chat
+  const B = S.badges[b];
+  return B && S.showBadges && (!B.secret || (S.you.badges || []).includes(b));
+}
+function badgeChip(b, big) {
+  const B = S.badges[b]; if (!B) return '';
+  return `<span class="bdg${big ? ' big' : ''}${B.secret ? ' sec' : ''}" style="--bc:${esc(B.color || '#c9a35a')}" title="${esc(B.label)}${B.secret ? ' (only fellow members see it)' : ''}">${BADGE_ICON[b] || ''}<b>${esc(big ? B.label : (B.tag || B.label))}</b></span>`;
+}
+const flareMark = t => t ? `<span class="fmk" title="Flare ${t}: ${esc(FLARE_NAMES[t] || '')}">${FLARE_MARK[t] || ''}</span>` : '';
+// A name as Skyrim.net shows it: its flare mark, the name in its flare effect, the first badge.
+function nt(name, o = {}) {
+  const P = personOf(name), b = (P.badges || []).filter(badgeOk)[0];
+  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}">${esc(P.name || name)}</span>${o.badge === false || !b ? '' : badgeChip(b)}</span>`;
+}
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+// A face: the Phantasm portrait the plugin keeps under avatars/, else initials on their colour.
+function av(name, size = 40, cls = '') {
+  const P = personOf(name), src = P.avatar || '';
+  const st = `width:${size}px;height:${size}px`;
+  if (src) return `<img class="av ${cls}" src="${esc(src)}" alt="" style="${st};border-radius:50%;object-fit:cover">`;
+  const col = P.color || '#5a4a2e';
+  return `<span class="av ini ${cls}" style="${st};border-radius:50%;display:inline-grid;place-items:center;flex:none;background:${esc(col)}33;border:1px solid ${esc(col)}88;color:${esc(col)};font:700 ${Math.round(size * 0.38)}px var(--ui)">${esc(initials(P.name || name))}</span>`;
+}
+const pic = f => 'pictures/' + encodeURIComponent(f);
+const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', trader: 'Trader' };
+
+// ---- what changed reaches the page ---------------------------------------------------------------------------------
+let pend = 0;
+function changed(what) {
+  S.dirty = S.dirty || {};
+  S.dirty[what] = true;
+  if (pend) return;
+  pend = setTimeout(() => { pend = 0; const d = S.dirty; S.dirty = {}; if (typeof onData === 'function') onData(d); }, 120);
+}
+
+window.cbPing = guard('cbPing', () => send('ready', ''));
+window.obInit = guard('obInit', a => {
+  const d = parse(a) || {};
+  S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
+  S.key = d.key || S.key; S.pause = !!d.pause;
+  S.people = d.people || []; S.pictures = d.pictures || {};
+  S.lines = []; S.posts.clear(); S.comments.clear();
+  (d.backlog || []).forEach(m => addLine(m, true));
+  S.ready = true;
+  if (typeof onInit === 'function') onInit();
+  changed('all');
+});
+window.obShow = guard('obShow', a => {
+  const d = parse(a) || {};
+  S.open = true;
+  if (d.people) S.people = d.people;
+  if (d.pictures) S.pictures = d.pictures;
+  if ('world' in d) S.world = !!d.world;
+  if (typeof onShow === 'function') onShow();
+  changed('people');
+});
+window.obHide = guard('obHide', () => { S.open = false; if (typeof onHide === 'function') onHide(); });
+window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
+window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
+window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
+window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
+window.cbClear = guard('cbClear', () => { S.lines = []; S.posts.clear(); S.comments.clear(); changed('all'); });
+window.cbWorld = guard('cbWorld', a => {
+  const d = parse(a) || {};
+  S.world = d.enabled !== false;
+  S.roster.clear();
+  (d.roster || []).forEach(r => S.roster.set(lower(r.name), r));
+  if (d.badges) S.badges = d.badges;
+  if (d.you) S.you = d.you;
+  if (d.boosts) S.boosts = d.boosts;
+  S.reactions = d.reactions !== false; S.showBadges = d.showBadges !== false;
+  changed('people');
+});
+window.cbYou = guard('cbYou', a => { const y = parse(a); if (y) { S.you = y; changed('you'); } });
+window.cbReact = guard('cbReact', a => {
+  const d = parse(a); if (!d || !d.id) return;
+  S.reacts[d.id] = d;
+  if (d.hype) S.you.hype = d.hype;
+  changed('reacts');
+});
+window.cbSettings = guard('cbSettings', () => {});
+// The chatbox's own calls reach every view; the browser has nothing to do with these.
+['cbInit', 'cbFocus', 'cbBlur', 'cbFmr', 'cbSnap'].forEach(f => { window[f] = () => {}; });
+
+// ---- reactions: the counts as the plugin keeps them -------------------------------------------------------------------
+function reactRow(id) {
+  const st = S.reacts[id];
+  if (!st || !st.emojis) return { list: [], total: 0, mine: '' };
+  const list = st.emojis.map(e => ({ e: e.e, n: (e.who || []).length, who: e.who || [] })).filter(x => x.n);
+  return { list, total: list.reduce((a, b) => a + b.n, 0), mine: st.myEmoji || '', own: !!st.own };
+}
+const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21'];
+function react(id, e) { send('react', { id: +id, r: 'emoji', e }); }
+function hype(id, k) { send('react', { id: +id, r: 'boost', b: +k }); }

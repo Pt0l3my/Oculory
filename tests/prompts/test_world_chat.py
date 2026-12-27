@@ -129,7 +129,9 @@ check("picked writers", ctx(speakers=["Galmar Stone-Fist", "Klimmek", "Odahviing
 check("news", ctx(speakers=["Maven Black-Briar", "Hulda"], trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
       want=["The Network itself posts a news report", "about Maven Black-Briar or Hulda (one of them, or both together)",
             "Never trivial, silly or petty", "\n[News] <the report, one or two sentences", "Nobody writes a message: only the news.\n"],
-      absent=["This time the messages come from", "Write exactly one message, as\n[Chat]"])
+      absent=["This time the messages come from", "Write exactly one message, as\n[Chat]", "Adult scandal too"])
+check("news, nsfw", ctx(speakers=["Maven Black-Briar"], styles={"nsfw": True}, trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
+      want=["a marriage breaking up or a divorce", "the gods (a shrine's miracle", "Adult scandal too", "Only between adults, never forced, never graphic."])
 check("divine with a deed", ctx(trigger={"kind": "divine", "text": "", "to": "Sheogorath",
       "ad": {"god": "Sheogorath", "target": "Dragonborn", "deed": "Dragonborn absorbed the soul of Mirmulnir."}}),
       want=["Sheogorath speaks into the hum", "about a mortal: Dragonborn. What it is about: Dragonborn absorbed the soul of Mirmulnir.\n",

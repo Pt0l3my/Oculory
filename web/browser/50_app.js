@@ -1,0 +1,255 @@
+// ===================================================================================================================
+// The browser: tabs, history, the address bar, the window (moved, sized, full screen, its text size), and what it keeps
+// between games (the plugin saves it: obPage). Mouse events, not pointer events: the game's web view knows these.
+// ===================================================================================================================
+const page = $('#page'), strip = $('#tabstrip'), urlIn = $('#url'), win = $('#win');
+const SITES = {
+  home: { title: 'Skyrim.net', fav: '<span class="fav" style="background:#16303f;color:#7fe0c4;font:700 12px var(--lore)">S</span>', start: { p: 'home' } },
+  world: { title: 'World chat', fav: '<span class="fav" style="background:#2a2318;color:#c9a35a;font:700 12px var(--lore)">W</span>', start: { p: 'world' } },
+  skybook: { title: 'SkyBook', fav: '<span class="fav" style="background:#2f5f93;color:#fff;font:800 13px var(--ui)">s</span>', start: { p: 'book', v: 'feed' } },
+  skytube: { title: 'SkyTube', fav: `<span class="fav">${tubeLogo(16)}</span>`, start: { p: 'tube' } },
+  settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
+  about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
+};
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', settings: 'settings', about: 'about' };
+const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
+const tabs = []; let cur = null;
+function urlOf(r) {
+  if (r.p === 'home') return 'skyrim.net/';
+  if (r.p === 'world') return 'skyrim.net/world';
+  if (r.p === 'tube') return 'skyrim.net/skytube';
+  if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
+  return 'oculory/' + r.p;
+}
+function titleOf(r) {
+  if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
+  return SITES[SITE_OF[r.p] || r.p].title;
+}
+function drawTabs() {
+  strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
+  const r = cur.hist[cur.hi];
+  urlIn.value = urlOf(r); $('#back').disabled = cur.hi === 0; $('#fwd').disabled = cur.hi >= cur.hist.length - 1;
+}
+function openSite(site, route) {
+  let t = tabs.find(x => x.site === site);
+  if (!t) {
+    t = { id: site, site, hist: [route || SITES[site].start], hi: 0, el: document.createElement('div') };
+    t.el.className = 'view'; page.appendChild(t.el); tabs.push(t); t.dirty = true;
+  } else if (route) { go(t, route, true); }
+  focusTab(t);
+  saveState();
+  return t;
+}
+function focusTab(t) {
+  if (cur && cur !== t) cur.el.classList.remove('on');
+  cur = t; t.el.classList.add('on');
+  if (t.dirty) paint(t);
+  drawTabs();
+}
+function closeTab(id) {
+  const i = tabs.findIndex(t => t.id === id); if (i < 1) return;
+  const t = tabs[i]; t.el.remove(); tabs.splice(i, 1);
+  if (t === cur) { cur = null; focusTab(tabs[Math.min(i, tabs.length - 1)]); } else drawTabs();
+  saveState();
+}
+function go(t, route, noFocus) {
+  t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(route); t.hi++;
+  if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
+  paint(t); if (!noFocus) drawTabs();
+}
+function want(r) {   // what a page asks the plugin for when it opens
+  if (r.p === 'book' && r.v === 'profile') send('profile', isYou(r.who) ? S.player : r.who);
+}
+function paint(t, keep) {
+  t.dirty = false;
+  const r = t.hist[t.hi];
+  const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
+  const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
+  const lb0 = keep ? t.el.querySelector('.lb.on') : null;
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'settings' ? pageSettings() : pageAbout();
+  t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
+  const sc = t.el.firstChild;
+  if (keep) sc.scrollTop = top;
+  $('#status').textContent = 'res://' + urlOf(r);
+  if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
+  if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(lb0.querySelector('img').src, p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
+  if (!keep) want(r);
+}
+// Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
+function onData(d) {
+  if (d.all || d.people) $('#me').innerHTML = av(S.player, 34);
+  tabs.forEach(t => {
+    const r = t.hist[t.hi];
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts);
+    if (!shows) return;
+    if (t !== cur) { t.dirty = true; return; }
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value) { t.later = true; return; }   // not while typing
+    paint(t, true);
+  });
+}
+function routeFrom(text) {
+  const s = text.trim().replace(/^res:\/\//i, '').replace(/^www\./i, '').toLowerCase();
+  let m;
+  if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
+  if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
+    if (!m[1]) return ['skybook', { p: 'book', v: 'feed' }];
+    if (m[1] === 'groups' || m[1] === 'people') return ['skybook', { p: 'book', v: m[1] }];
+    const who = m[1] === 'me' ? '@you' : (S.people.find(p => slug(p.name) === m[1]) || {}).name;
+    return who ? ['skybook', { p: 'book', v: 'profile', who, sec: m[2] || 'posts' }] : null;
+  }
+  if ((m = s.match(/^oculory\/(settings|about)/))) return [m[1], { p: m[1] }];
+  if (/^(skyrim\.net\/)?world/.test(s)) return ['world', { p: 'world' }];
+  return null;
+}
+function note(text) { $('#status').textContent = String(text); }
+
+// ---- clicks -------------------------------------------------------------------------------------------------------
+strip.addEventListener('click', e => {
+  const x = e.target.closest('[data-close]'); if (x) { closeTab(x.dataset.close); e.stopPropagation(); return; }
+  const t = e.target.closest('[data-tab]'); if (t) { focusTab(tabs.find(k => k.id === t.dataset.tab)); saveState(); }
+});
+strip.addEventListener('auxclick', e => { const t = e.target.closest('[data-tab]'); if (t && e.button === 1) closeTab(t.dataset.tab); });
+$('#back').onclick = () => { if (cur.hi > 0) { cur.hi--; paint(cur); drawTabs(); } };
+$('#fwd').onclick = () => { if (cur.hi < cur.hist.length - 1) { cur.hi++; paint(cur); drawTabs(); } };
+$('#reload').onclick = () => { send('people', ''); paint(cur); drawTabs(); };
+$('#homeBtn').onclick = () => focusTab(tabs[0]);
+$('#menuBtn').onclick = () => openSite('settings');
+$('#addr').addEventListener('submit', e => {
+  e.preventDefault(); const r = routeFrom(urlIn.value);
+  if (!r) { note('No page answers at res://' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube and world)'); return; }
+  const [site, route] = r; const t = tabs.find(k => k.site === site);
+  if (t) { focusTab(t); go(t, route); } else openSite(site, route);
+});
+function goTo(v) {
+  const [k, a, b] = v.split(':');
+  if (k === 'tab') return openSite(a);
+  if (k === 'book') {
+    if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
+    return openSite('skybook', { p: 'book', v: 'profile', who: a, sec: b || 'posts' });   // "book:@you[:sec]"
+  }
+  if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
+  if (k === 'lb') {
+    const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
+    openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id);
+    const lb = cur.el.querySelector('.lb'); if (lb) lb.dataset.i = b;
+    return;
+  }
+  if (k === 'lbp') {
+    const name = decodeURIComponent(a), prof = S.profiles[lower(name)] || {}, list = prof.pictures || S.pictures[name] || [], o = list[+b];
+    if (o) openLightbox(pic(o.f), name, kindLabel(o.k) + (o.at ? ' \u00b7 ' + o.at : ''), o.d, 0);
+  }
+}
+page.addEventListener('click', e => {
+  const pk = cur.el.querySelector('.rxpick');
+  if (pk && !e.target.closest('.rxpick') && !e.target.closest('[data-act="rxpick"]')) pk.remove();
+  const g = e.target.closest('[data-go]');
+  if (g && g.dataset.go) { e.preventDefault(); goTo(g.dataset.go); return; }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const d = a.dataset;
+  switch (d.act) {
+    case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
+    case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
+    case 'chan': wcChan = d.c; paint(cur); break;
+    case 'bookall': bookAll = d.v === '1'; paint(cur, true); break;
+    case 'react': react(d.id, d.e); if (pk) pk.remove(); break;
+    case 'hype': hype(d.id, d.k); if (pk) pk.remove(); break;
+    case 'rxpick': { if (pk) { pk.remove(); if (pk.dataset.for === d.id) break; } a.parentNode.insertAdjacentHTML('beforeend', pickerHtml(d.id)); break; }
+    case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
+    case 'whisper': send('chatbox', ''); break;
+    case 'keymod': S.key.mod = +d.v; send('set', { key: 'obKeyMod', value: ['off', 'shift', 'ctrl', 'alt'][+d.v] }); paint(cur, true); drawHint(); break;
+    case 'winreset': ['--x', '--y', '--w', '--h'].forEach(k => win.style.removeProperty(k)); uiSize = 1; setFull(false); setUi(1); paint(cur, true); break;
+  }
+});
+page.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.act === 'full') setFull(t.checked);
+  if (t.dataset.act === 'pause') { S.pause = t.checked; send('set', { key: 'obPause', value: t.checked }); }
+  if (t.name === 'ty') wcType = t.value;
+});
+page.addEventListener('input', e => {
+  if (e.target.id === 'ocui') { setUi(+e.target.value / 100); const v = cur.el.querySelector('#ocuiv'); if (v) v.textContent = e.target.value + '%'; }
+});
+page.addEventListener('submit', e => {
+  const f = e.target; e.preventDefault();
+  const val = f.elements.t ? f.elements.t.value.trim() : '';
+  switch (f.dataset.form) {
+    case 'world': if (val) { send('world', { type: wcType, text: val }); f.elements.t.value = ''; } break;
+    case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
+    case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
+    case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
+  }
+  if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
+});
+page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() => { const a = document.activeElement; if (!(a && a.value)) { cur.later = false; paint(cur, true); } }, 50); } });
+
+// ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
+const KEYCODES = { 28: 'Enter', 41: 'Backquote', 15: 'Tab', 57: 'Space', 14: 'Backspace' };
+addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    const lb = cur && cur.el.querySelector('.lb.on');
+    if (lb) { lb.classList.remove('on'); e.preventDefault(); return; }
+    send('close', ''); return;
+  }
+  const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
+  if (mod && KEYCODES[S.key.code] && e.code === KEYCODES[S.key.code] && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
+    e.preventDefault(); send('close', '');
+  }
+});
+
+// ---- the window: drag, resize, full screen, text size ---------------------------------------------------------------
+let uiSize = 1;
+function setUi(v) { uiSize = clamp(v, 0.7, 1.6); win.style.setProperty('--uis', win.classList.contains('full') ? 1 : uiSize); saveState(); }
+function setFull(on) { win.classList.toggle('full', on); win.style.setProperty('--uis', on ? 1 : uiSize); $('#fullBtn').textContent = on ? '\u2750' : '\u26F6'; saveState(); }
+$('#fullBtn').onclick = () => setFull(!win.classList.contains('full'));
+$('#closeBtn').onclick = () => send('close', '');
+$('#uiBtn').onclick = () => openSite('settings');
+$('#titlebar').addEventListener('dblclick', e => { if (!e.target.closest('.tab,button')) setFull(!win.classList.contains('full')); });
+function rect() { const r = win.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
+function startDrag(e, mode) {
+  if (win.classList.contains('full') || e.button !== 0) return;
+  e.preventDefault(); const r0 = rect(), x0 = e.clientX, y0 = e.clientY;
+  const move = ev => {
+    const dx = ev.clientX - x0, dy = ev.clientY - y0; let { x, y, w, h } = r0;
+    if (mode === 'move') { x = clamp(x + dx, -w + 120, innerWidth - 120); y = clamp(y + dy, 0, innerHeight - 40); }
+    else { if (mode.includes('e')) w = Math.max(560, w + dx); if (mode.includes('s')) h = Math.max(380, h + dy); if (mode.includes('w')) { const nw = Math.max(560, w - dx); x += w - nw; w = nw; } if (mode.includes('n')) { const nh = Math.max(380, h - dy); y += h - nh; h = nh; } }
+    win.style.setProperty('--x', x + 'px'); win.style.setProperty('--y', y + 'px'); win.style.setProperty('--w', w + 'px'); win.style.setProperty('--h', h + 'px');
+  };
+  const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); saveState(); };
+  addEventListener('mousemove', move); addEventListener('mouseup', up);
+}
+$('#titlebar').addEventListener('mousedown', e => { if (!e.target.closest('.tab,button,#brand')) startDrag(e, 'move'); });
+win.querySelectorAll('[data-rz]').forEach(h => h.addEventListener('mousedown', e => startDrag(e, h.dataset.rz)));
+
+// ---- kept between games ------------------------------------------------------------------------------------------------
+let saveT = 0;
+function saveState() {
+  if (!S.ready) return;
+  clearTimeout(saveT);
+  saveT = setTimeout(() => {
+    const st = { win: { x: win.style.getPropertyValue('--x'), y: win.style.getPropertyValue('--y'), w: win.style.getPropertyValue('--w'), h: win.style.getPropertyValue('--h'), full: win.classList.contains('full'), ui: uiSize },
+      theme: THEME, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
+    send('save', st);
+  }, 400);
+}
+function restore(st) {
+  if (!st) return;
+  const w = st.win || {};
+  ['x', 'y', 'w', 'h'].forEach(k => { if (w[k]) win.style.setProperty('--' + k, w[k]); });
+  uiSize = clamp(+w.ui || 1, 0.7, 1.6);
+  win.classList.toggle('full', !!w.full);
+  win.style.setProperty('--uis', w.full ? 1 : uiSize);
+  $('#fullBtn').textContent = w.full ? '\u2750' : '\u26F6';
+  if (st.theme) Object.keys(THEME).forEach(k => { if (st.theme[k] === 'dark' || st.theme[k] === 'light') THEME[k] = st.theme[k]; });
+  (st.tabs || []).forEach(x => { if (x.site !== 'home' && SITES[x.site] && x.route && x.route.p) openSite(x.site, x.route); });
+  const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);
+}
+function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
+function onInit() { restore(S.page); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
+function onShow() { $('#me').innerHTML = av(S.player, 34); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
+
+openSite('home');
+drawHint();
+send('ready', '');
