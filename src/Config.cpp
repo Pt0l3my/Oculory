@@ -92,9 +92,12 @@ namespace
             { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
             { "stAsk", true },                // 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
             { "stAskOver", 10 },              // ...when more than this many portraits can be taken
-            { "stBackground", true },         // one portrait every 90 seconds at a quiet moment otherwise
+            { "stBackground", false },        // one portrait every 90 seconds at a quiet moment (2.0.2: off by default; it
+                                              // switches SkyrimNet off for a few seconds each time)
+            { "stBackgroundReset", false },   // 2.0.2: stBackground turned off once on the upgrade (Load)
             { "stCopies", 3 },                // copies the scanner works on at once
             { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
+            { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },
@@ -267,6 +270,15 @@ namespace Config
         std::lock_guard lk(g_mutex);
         g_cfg = Defaults();
         if (!ReadInto(kPath)) WriteLocked();   // creates the settings file outside the mod's folder
+        // 2.0.2: the studio's background portraits are off by default now (each switches SkyrimNet off for a few seconds
+        // and is a short stutter); a settings file written by 2.0.0 or 2.0.1 holds the old default, so it is turned off
+        // once. Turned on again in the menu, it stays on.
+        if (!g_cfg.value("stBackgroundReset", false)) {
+            g_cfg["stBackgroundReset"] = true;
+            if (g_cfg.value("stBackground", false)) logger::info("Config: stBackground turned off once (2.0.2: off by default)");
+            g_cfg["stBackground"] = false;
+            WriteLocked();
+        }
 
         ApplyLogLevelLocked();
         logger::info("Config loaded (openKey {}, logLevel '{}')", g_cfg.value("openKey", 28), g_cfg.value("logLevel", std::string("info")));

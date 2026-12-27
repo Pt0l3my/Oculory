@@ -47,7 +47,7 @@ namespace
     // What the pointer rests on is explained in the help box at the foot of the page (2.0.2), as a mod configuration
     // menu does, instead of in tooltips that covered the settings below them.
     // A tab that is one list (the roster, each NPC's pictures) has no help pane: there it is a tooltip.
-    std::string g_help, g_helpTitle;
+    std::string g_help, g_helpTitle, g_helpWarn;   // g_helpWarn: a warning, shown in yellow above the help
     bool g_tabHelp = true;
     void Tip(const char* a_text)
     {
@@ -55,6 +55,7 @@ namespace
         if (g_tabHelp) {
             g_help = a_text;
             g_helpTitle.clear();
+            g_helpWarn.clear();
         } else if (BeginTooltip()) {
             PushTextWrapPos(GetFontSize() * 30.0f);
             TextUnformatted(a_text);
@@ -540,7 +541,7 @@ namespace
         SetNextItemWidth(-1.0f);
         return r;
     }
-    bool RowEnd(const Row& a_row, const char* a_label, const char* a_tip)
+    bool RowEnd(const Row& a_row, const char* a_label, const char* a_tip, const char* a_warn = nullptr)
     {
         const auto mouse = GetMousePos();
         const float bottom = std::max(a_row.nameBottom, GetItemRectMax().y) + GetStyle()->CellPadding.y;
@@ -548,6 +549,7 @@ namespace
         if (!hovered) return false;
         g_help = a_tip ? a_tip : "";
         g_helpTitle = a_label;
+        g_helpWarn = a_warn ? a_warn : "";
         TableSetBgColor(ImGuiTableBgTarget_RowBg1, GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.11f)));
         return g_off == 0 && mouse.x < a_row.controlX && IsMouseClicked(0);
     }
@@ -575,12 +577,12 @@ namespace
         PopTextWrapPos();
     }
 
-    void Toggle(const json& a_v, const char* a_key, const char* a_label, const char* a_tip)
+    void Toggle(const json& a_v, const char* a_key, const char* a_label, const char* a_tip, const char* a_warn = nullptr)
     {
         bool on = a_v.value(a_key, false);
         const auto row = RowName(a_label);
         const bool changed = Checkbox(("##" + std::string(a_key)).c_str(), &on);
-        if (RowEnd(row, a_label, a_tip) && !changed) {
+        if (RowEnd(row, a_label, a_tip, a_warn) && !changed) {
             on = !on;
             Save(a_key, on);
         } else if (changed) {
@@ -748,6 +750,12 @@ namespace
                 PopTextWrapPos();
                 Spacing();
             }
+            if (!g_helpWarn.empty()) {
+                PushTextWrapPos(0.0f);
+                TextColored(kWarn, "%s", g_helpWarn.c_str());
+                PopTextWrapPos();
+                Spacing();
+            }
             PushTextWrapPos(0.0f);
             TextUnformatted(g_help.empty() ? "No more to say about this one." : g_help.c_str());
             PopTextWrapPos();
@@ -766,6 +774,7 @@ namespace
             g_helpTab = a_name;
             g_help.clear();
             g_helpTitle.clear();
+            g_helpWarn.clear();
         }
         g_tabHelp = a_help;
         const auto size = !a_help ? ImVec2(0.0f, 0.0f) : g_helpSide ? ImVec2(std::floor(GetContentRegionAvail().x * 0.62f), 0.0f) : ImVec2(0.0f, -HelpHeight());
@@ -1365,14 +1374,17 @@ namespace
             Slider(v, "stAskOver", "Ask when more than", 1.0f, 100.0f, "%.0f missing", true, "How many people without a portrait it takes before the window asks.");
         }
         Toggle(v, "stBackground", "Take one now and then",
-            "One portrait every 90 seconds at a quiet moment (no fight, no menu, no talk), so the rest fill in by themselves.");
+            "Off by default. On, one missing portrait is taken every 90 seconds at a quiet moment (no fight, no menu, no talk), "
+            "so the rest fill in by themselves. A scan does them all at once instead.",
+            "It switches SkyrimNet off for several seconds every now and then, and each portrait is a stutter: a copy of the NPC "
+            "is placed near you to draw their avatar.");
         Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
-        Toggle(v, "stPauseSkyrimNet", "Switch SkyrimNet off during a scan",
+        Toggle(v, "stPauseSkyrimNet", "Switch SkyrimNet off while copies are out",
             "SkyrimNet notices every actor that appears, copies too, and keeps an entry for each. On, a scan (the scanner window "
-            "or the button below) switches SkyrimNet off from just before its first copy until its last one is gone: its master "
-            "switch (the one its toggle hotkey flips) and its event processing, quietly, without the hotkey's notices. Only what "
-            "was on is turned off, and it is put back as it was; a crash or a load in between is put right after the next load. "
-            "The occasional portrait taken now and then never switches SkyrimNet off.");
+            "or the button below) and Take one now and then switch SkyrimNet off from just before the first copy until the last "
+            "one is gone: its master switch (the one its toggle hotkey flips) and its event processing, quietly, without the "
+            "hotkey's notices. Only what was on is turned off, and it is put back as it was; a crash or a load in between is put "
+            "right after the next load.");
         const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
         const auto state = st.value("state", std::string("idle"));
         {
