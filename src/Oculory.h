@@ -278,6 +278,7 @@ namespace WorldChat
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
     json People();                                   // the browser: everyone it can show, with their standing
+    json Stock(const std::string& name);             // game thread: a merchant's best wares [{id, n, price, count}]
 }
 
 namespace Pictures
@@ -313,6 +314,10 @@ namespace Pictures
     std::string AvatarOf(const std::string& name);   // "avatars/<slug>.png" (beside the page) or "" (none yet)
     void ForgetAvatars();                            // every avatar is taken again
     std::size_t AvatarCount();
+    // An item drawn on its own by Phantasm (a transparent PNG, pictures/shop_<form id>.png, kept): "" until it is there.
+    // Game thread: Item asks for it when missing and calls done on the game thread once it is saved (or failed).
+    std::string ItemPicture(RE::FormID item);
+    void Item(RE::FormID item, std::function<void()> done);
 }
 
 namespace Flare

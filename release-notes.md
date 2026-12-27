@@ -25,6 +25,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.0.0: Oculory (SNChatbox is renamed), its browser, and fixes
+
+- **SNChatbox is now Oculory.** Disable the SNChatbox mod. Settings, pictures, avatars, selfies and shots are copied over once on the first start; saves keep their World chat. **Set World chat's LLM row again** in SkyrimNet: it is now `oculory_world_chat`.
+- **Oculory, the browser:** Shift + Enter (or the eye button in the box's header) opens a window with tabs: Skyrim.net's news, World chat in a big window, SkyBook (posts with pictures, reactions, comments, profiles with standing, pictures, selfies, past posts and merchants' shops drawn by Phantasm, people, groups) and SkyTube. Drag, resize from any edge, full screen, text size, dark or light, all kept between games.
+- **The box:** the profile panel is a slim rail that opens a card on hover or click; resize from any edge or corner; pictures in a post are all the same size; a post without words keeps its layout; a "[caption: ...]" written in the words becomes the caption; picture ids never show in captions.
+- **The idle camera** no longer circles while you type (held off three ways, and its countdown starts over after).
+- **Selfies and photos:** the device light is a soft fill (Device light strength, 45%) and pictures taken with it are not brightened again; NPCs hold the slate in their hand unless Hands-free poses is on (off by default), and the slate sits on EnaPoser's phone at the phone's own angle; photos and eye pictures hide the taker's own body (no hands lit white in front of the lens); the screen hold keeps back every frame while the camera is away (frame generation showed one).
+- **Pictures are checked:** the vision prompts reject a picture whose subject is hidden, cut off, too dark or blurred, or mostly wall; the NPC retakes it once from another angle. Reactions judge pictures by what they show, and a bad one is not liked.
+- **News:** the Network reports real news (crime, politics, trade, danger, discovery, drama, the famous, the gods' deeds, and adult scandal with the NSFW switch), about courts and factions first.
+- **The SKSE menu** has five pages of two-column cards (Chatbox, World chat, Pictures, Selfies and photos, Standing); its picture viewers are opaque with white text.
+
 ### New in 1.17.0: photos, the shutter, the light, the last picture on the screen, and pose packs in Phantasm's pictures
 
 - **NPCs take photos, not only selfies.** In a session some pictures are photos of what caught their eye, for the reasons people take them: an animal that finally held still, the sky, a landmark to remember, a trophy, the Dragonborn caught off guard, a friend, a meal on the table. They walk to a distance that suits it, face it, hold the slate up in one of EnaPoser's photo poses (or let it hover in front of their chest) and take it from the back of the device. A new prompt, `oculory_describe_photo`, describes it with what it is of, why they took it and who else is in view. Photos are kept with the selfies (marked "(photo)" in the menu) and posted with them; the post knows which are photos. **Photos too** (on) and **How often a photo** (100%).

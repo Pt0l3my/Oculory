@@ -5486,6 +5486,48 @@ namespace WorldChat
         return g_wanted;
     }
 
+    // A merchant's shop on SkyBook (2.0.0): the most valuable things in their merchant chest, a dozen at most, each kind
+    // once, at its value. Empty for someone who sells nothing (or a fence). Game thread.
+    json Stock(const std::string& a_name)
+    {
+        json out = json::array();
+        const auto key = Util::Lower(a_name);
+        const Vendor* v = nullptr;
+        for (const auto& c : g_vendors) {
+            if (Util::Lower(c.name) == key && c.faction && !c.fence) {
+                v = &c;
+                break;
+            }
+        }
+        auto* chest = v ? v->faction->vendorData.merchantContainer : nullptr;
+        if (!chest) return out;
+        struct Item
+        {
+            std::int32_t value;
+            RE::FormID id;
+            std::string name;
+            std::int32_t count;
+        };
+        std::vector<Item> stock;
+        auto inv = chest->GetInventory([](RE::TESBoundObject& a_obj) {
+            const char* n = a_obj.GetName();
+            return n && *n && a_obj.GetFormID() != 0xF && !a_obj.Is(RE::FormType::LeveledItem) && !a_obj.Is(RE::FormType::KeyMaster);
+        });
+        for (auto& [obj, data] : inv) {
+            const auto& [count, entry] = data;
+            if (!obj || count <= 0 || (entry && entry->IsQuestObject())) continue;
+            const auto value = entry ? entry->GetValue() : obj->GetGoldValue();
+            if (value <= 0) continue;
+            stock.push_back({ value, obj->GetFormID(), ItemName(entry && entry->GetDisplayName() ? entry->GetDisplayName() : obj->GetName()), count });
+        }
+        std::sort(stock.begin(), stock.end(), [](const Item& a, const Item& b) { return a.value > b.value; });
+        for (const auto& i : stock) {
+            if (out.size() >= 12) break;
+            out.push_back({ { "id", i.id }, { "n", i.name }, { "price", i.value }, { "count", i.count } });
+        }
+        return out;
+    }
+
     // The browser's people (2.0.0): the channel and the traders, with what SkyBook shows on their cards.
     json People()
     {

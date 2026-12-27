@@ -269,7 +269,7 @@ function person(ctx, x, y, hh, p, pose = {}) {
     ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(hx, hy, 3.2 * k, 0, 7); ctx.fill();
     return [hx, hy];
   };
-  const hl = arm(-1, pose.armL ?? 0.15), hr = arm(1, pose.armR ?? 0.15);
+  const hl = arm(-1, pose.armL != null ? pose.armL : 0.15), hr = arm(1, pose.armR != null ? pose.armR : 0.15);
   if (pose.vsign) { ctx.strokeStyle = skin; ctx.lineWidth = 1.8 * k; const [vx, vy] = hl; ctx.beginPath(); ctx.moveTo(vx, vy); ctx.lineTo(vx - 2.5 * k, vy - 7 * k); ctx.moveTo(vx, vy); ctx.lineTo(vx + 1.5 * k, vy - 7.5 * k); ctx.stroke(); }
   if (pose.hold) {
     const [px, py] = hr; ctx.save(); ctx.translate(px, py - 4 * k); ctx.rotate(0.15);

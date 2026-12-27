@@ -84,6 +84,8 @@ body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"]
   padding: 0 calc(2px * var(--s));
 }
 .icon:hover { color: var(--accent); }
+#ocBtn svg { width: calc(14px * var(--s)); height: calc(14px * var(--s)); vertical-align: calc(-2px * var(--s)); }
+body:not(.open) #ocBtn { display: none; }
 
 /* Panes: General (the log) and FMR (the report). The Split tab shows both with a divider between them. */
 #panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
@@ -873,6 +875,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       <span id="title">Chat</span>
       <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
       <span id="dragHint">drag to move</span>
+      <span class="icon" id="ocBtn" title="Oculory: Skyrim.net, SkyBook, SkyTube (2.0.0)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="currentColor"/></svg></span>
       <span class="icon" id="gear" title="Settings">&#9881;</span>
     </div>
     <div id="settingsPage">
@@ -3140,6 +3143,9 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     if (!on && state.open) { scrollToEnd(true); input.focus(); }
   }
   $('gear').addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  // Oculory, the browser (2.0.0): the plugin hands input from the box to its window.
+  $('ocBtn').addEventListener('mousedown', function (e) { e.stopPropagation(); });
+  $('ocBtn').addEventListener('click', function () { send('browser', ''); });
   $('gear').addEventListener('click', function () { setSettings(!document.body.classList.contains('settings')); });
 
   FADES.forEach(function (sec) {

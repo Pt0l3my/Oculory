@@ -156,7 +156,8 @@ function profileHtml(name, sec) {
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
   const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies'], ['about', 'About']];
+  const wares = you ? [] : (S.shops[key] || []);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -173,6 +174,9 @@ function profileHtml(name, sec) {
     full = true;
     const list = pics.filter(o => sec === 'selfies' ? o.k === 'selfie' : o.k !== 'selfie');
     body = `<section class="card"><h5>${sec === 'selfies' ? 'Selfies' : 'Pictures'} <small style="font-weight:400;color:#8a8d91">${sec === 'selfies' ? 'taken with their own device' : 'Phantasm portraits, their photos and what their eyes caught'}</small></h5>${grid(list, true) || empty('None yet.')}</section>`;
+  } else if (sec === 'shop') {
+    full = true;
+    body = shopHtml(name, wares);
   } else {
     full = true;
     body = `<div>${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
@@ -183,6 +187,14 @@ function profileHtml(name, sec) {
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+let surface = 'wood';
+const SURF = { wood: 'Wooden counter', stone: 'Stone slab', velvet: 'Velvet cloth', brass: 'Brass tray' };
+function shopHtml(name, wares) {
+  return `<section class="card"><h5>${esc(name)}'s shop <small style="font-weight:400;color:#8a8d91">the best of their stock, at its value</small></h5><div class="shop"><div class="surf">${Object.entries(SURF).map(([k, n]) => `<button class="${k === surface ? 'on' : ''}" data-act="surface" data-s="${k}">${n}</button>`).join('')}</div>
+    <div class="goods">${wares.map(w => `<div class="good"><div class="ware s-${surface}">${w.f ? `<img src="${pic(w.f)}" alt="">` : '<span class="drawing">drawing…</span>'}</div><div><b>${esc(w.n)}</b><span>${w.price} gold${w.count > 1 ? ' · ' + w.count + ' in stock' : ''}</span></div></div>`).join('')}</div>
+    <p class="npcnote" style="padding:12px 0 0">Each piece is drawn on its own by Phantasm the first time a shop shows it, and kept.</p></div></section>`;
 }
 
 // ---- SkyTube -------------------------------------------------------------------------------------------------------------

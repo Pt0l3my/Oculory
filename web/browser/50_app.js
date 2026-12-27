@@ -57,8 +57,15 @@ function go(t, route, noFocus) {
   if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
   paint(t); if (!noFocus) drawTabs();
 }
-function want(r) {   // what a page asks the plugin for when it opens
-  if (r.p === 'book' && r.v === 'profile') send('profile', isYou(r.who) ? S.player : r.who);
+let lastWant = { who: '', at: 0 };
+function want(r) {   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
+  if (r.p === 'book' && r.v === 'profile') {
+    const now = Date.now();
+    if (lastWant.who === r.who && now - lastWant.at < 5000) return;
+    lastWant = { who: r.who, at: now };
+    send('profile', isYou(r.who) ? S.player : r.who);
+    if (!isYou(r.who)) send('shop', r.who);
+  }
 }
 function paint(t, keep) {
   t.dirty = false;
@@ -152,6 +159,7 @@ page.addEventListener('click', e => {
     case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'chan': wcChan = d.c; paint(cur); break;
+    case 'surface': surface = d.s; paint(cur, true); break;
     case 'bookall': bookAll = d.v === '1'; paint(cur, true); break;
     case 'react': react(d.id, d.e); if (pk) pk.remove(); break;
     case 'hype': hype(d.id, d.k); if (pk) pk.remove(); break;

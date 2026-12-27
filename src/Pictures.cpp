@@ -1404,4 +1404,105 @@ namespace Pictures
         }
         return out;
     }
+    // ---- items on their own, for SkyBook's shops (2.0.0) -------------------------------------------------------------
+    namespace
+    {
+        struct ItemJob
+        {
+            RE::FormID id = 0;
+            std::vector<std::function<void()>> done;
+        };
+        std::deque<ItemJob> g_itemQueue;   // game thread
+        bool g_itemBusy = false;
+        std::string ItemFile(RE::FormID a_id) { return std::format("shop_{:08X}.png", a_id); }
+        void NextItem();
+        void ItemDone(RE::FormID a_id)
+        {
+            std::vector<std::function<void()>> calls;
+            for (auto it = g_itemQueue.begin(); it != g_itemQueue.end(); ++it) {
+                if (it->id == a_id) {
+                    calls = std::move(it->done);
+                    g_itemQueue.erase(it);
+                    break;
+                }
+            }
+            g_itemBusy = false;
+            for (auto& c : calls) Util::Safely("A shop picture's answer", c);
+            NextItem();
+        }
+        void OnItemStill(const PHANTASM_API::Still* a_still, void* a_user)
+        {
+            const auto id = static_cast<RE::FormID>(reinterpret_cast<std::uintptr_t>(a_user));
+            if (!a_still || !a_still->ok || !a_still->rgba || !a_still->width || !a_still->height) {
+                logger::info("Pictures: no picture of item {:08X} ({})", id, a_still && a_still->reason ? a_still->reason : "");
+                ItemDone(id);
+                return;
+            }
+            const int w = static_cast<int>(a_still->width), h = static_cast<int>(a_still->height);
+            std::vector<std::uint8_t> px(a_still->rgba, a_still->rgba + static_cast<std::size_t>(w) * h * 4);
+            Util::Spawn("Pictures.cpp item worker", [px = std::move(px), w, h, id]() mutable {
+                for (std::size_t p = 0; p < px.size(); p += 4) {   // premultiplied in linear light -> straight sRGB
+                    const float a = px[p + 3] / 255.0f;
+                    for (int k = 0; k < 3; ++k) px[p + k] = a > 0.001f ? ToSrgb(std::min(1.0f, ToLinear(px[p + k]) / a)) : 0;
+                }
+                std::vector<std::uint8_t> png;
+                const auto put = [](void* ctx, void* data, int size) {
+                    auto* v = static_cast<std::vector<std::uint8_t>*>(ctx);
+                    v->insert(v->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
+                };
+                if (stbi_write_png_to_func(put, &png, w, h, 4, px.data(), w * 4)) {
+                    try {
+                        std::filesystem::create_directories(Folder());
+                        std::ofstream file(Folder() / std::filesystem::path(ItemFile(id)), std::ios::binary | std::ios::trunc);
+                        file.write(reinterpret_cast<const char*>(png.data()), static_cast<std::streamsize>(png.size()));
+                    } catch (...) {}
+                }
+                Util::RunOnGameThread([id]() { ItemDone(id); });
+            });
+        }
+        void NextItem()
+        {
+            while (!g_itemBusy && !g_itemQueue.empty()) {
+                const auto id = g_itemQueue.front().id;
+                std::uint32_t request = 0;
+                if (g_api && g_api->RequestItemStill(g_client, id, 256, 256, "", &OnItemStill, reinterpret_cast<void*>(static_cast<std::uintptr_t>(id)), &request) ==
+                                 PHANTASM_API::Result::Ok) {
+                    g_itemBusy = true;
+                    return;
+                }
+                ItemDone(id);   // refused: its callers hear at once, the next one is asked
+                return;
+            }
+        }
+    }
+
+    std::string ItemPicture(RE::FormID a_item)
+    {
+        std::error_code ec;
+        const auto file = ItemFile(a_item);
+        return std::filesystem::exists(Folder() / std::filesystem::path(file), ec) ? file : std::string{};
+    }
+
+    void Item(RE::FormID a_item, std::function<void()> a_done)
+    {
+        if (!a_item || !ItemPicture(a_item).empty() || !g_api) {
+            if (a_done) a_done();
+            return;
+        }
+        for (auto& j : g_itemQueue) {
+            if (j.id == a_item) {
+                if (a_done) j.done.push_back(std::move(a_done));
+                return;
+            }
+        }
+        if (g_itemQueue.size() >= 48) {   // far behind: not now
+            if (a_done) a_done();
+            return;
+        }
+        ItemJob job{ a_item, {} };
+        if (a_done) job.done.push_back(std::move(a_done));
+        g_itemQueue.push_back(std::move(job));
+        NextItem();
+    }
+
 }

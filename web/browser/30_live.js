@@ -19,6 +19,7 @@ const S = {
   profiles: {},                // name -> the last profile the plugin gave
   page: {},                    // the page's own saved state
   shorts: [],                  // SkyTube's shorts (none until NPCs film them)
+  shops: {},                   // lower-case name -> a merchant's wares [{ id, n, price, count, f }]
 };
 const NO_CAPTION = '\uD83D\uDCF7';
 const lower = s => String(s || '').toLowerCase();
@@ -145,6 +146,7 @@ window.obShow = guard('obShow', a => {
 });
 window.obHide = guard('obHide', () => { S.open = false; if (typeof onHide === 'function') onHide(); });
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
+window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));

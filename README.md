@@ -1,6 +1,8 @@
 # Oculory
 
-A chat window for SkyrimNet that stays on screen. It shows SkyrimNet's lines, the game's own subtitles and corner notifications, and you can type to SkyrimNet from it. It also carries **World chat**: Skyrim's notable people talking in a World of Warcraft style world channel that you can join. Press Enter to type, drag the title bar to move it, and drag the bottom-right corner to resize it. It draws through Magelight UI.
+A chat window for SkyrimNet that stays on screen. It shows SkyrimNet's lines, the game's own subtitles and corner notifications, and you can type to SkyrimNet from it. It also carries **World chat**: Skyrim's notable people talking in a World of Warcraft style world channel that you can join. Press Enter to type, drag the title bar to move it, and drag any edge or corner to resize it. It draws through Magelight UI.
+
+Since 2.0.0 it also has a browser, **Oculory** (Shift + Enter, or the eye button in the box's header): Skyrim.net's news, World chat in a big window, SkyBook (the people of the channel, their posts, pictures, standing, groups and shops) and SkyTube. Oculory was called **SNChatbox** before 2.0.0; see [Coming from SNChatbox](#coming-from-snchatbox).
 
 With Magelight, the box you see while playing is a click-through HUD view that holds no menu open, so other UI mods (QuickLoot and the like), Escape and the Journal behave exactly as without it. The interactive view is shown only between Enter and sending or Escape.
 
@@ -20,11 +22,32 @@ Install the zip with MO2 like any other mod. It contains:
 
 ```
 SKSE/Plugins/Oculory.dll
-Magelight/Oculory/index.html         the window, in Magelight UI's own folder
+Magelight/Oculory/index.html         the chat window, in Magelight UI's own folder
+Magelight/Oculory/browser.html       Oculory, the browser (2.0.0)
 SKSE/Plugins/SkyrimNet/external/community.oculory/    World chat's SkyrimNet prompt and LLM row (a SkyrimNet plugin bundle)
 ```
 
 Settings are kept in `SKSE/Plugins/Oculory_Settings.json`. The zip does not contain that file: the plugin creates it on the first start, so under MO2 it lands in **Overwrite** (or in whichever mod you move it to) and survives updating, reinstalling or removing Oculory. Versions before 1.2.3 kept the settings in `Oculory.json` inside the mod's own folder, so every update replaced them; if `Oculory_Settings.json` does not exist yet, those settings are taken over once.
+
+## Coming from SNChatbox
+
+2.0.0 renames SNChatbox to Oculory: `Oculory.dll`, `Magelight/Oculory`, `SKSE/Plugins/Oculory`, and the SkyrimNet bundle `community.oculory`.
+
+- **Disable or remove the SNChatbox mod** before enabling Oculory. If both are loaded, Oculory says so in the box and in its log, because both would open on Enter and both would run World chat.
+- **Your settings, pictures, avatars, selfies and screenshots are copied over once**, on the first start: `SNChatbox_Settings.json` becomes `Oculory_Settings.json`, and the pictures, avatars and shots folders are copied into Oculory's. Nothing of SNChatbox's is changed or deleted. `SKSE/Plugins/Oculory/migrated.json` marks it done.
+- **Saves keep their World chat** (the log, reactions, renown, the roster's changes): the save data's tag is the same.
+- **SkyrimNet's LLM row for World chat is now `oculory_world_chat`** (it was `snchatbox_world_chat`). SkyrimNet keeps row settings by name, so set the model for the new row again in SkyrimNet's LLM settings.
+
+## Oculory, the browser (2.0.0)
+
+A window of its own with tabs, an address bar, back and forward. Open it with **Shift + Enter** (the box's open key with a modifier: Shift, Ctrl, Alt or off, in the SKSE menu under Chatbox > Oculory, the browser) or the eye button in the box's header. Escape, the same key, or its X close it. Shift + `~` was the first idea, but `~` opens the console whatever else is held.
+
+- **The window:** drag the title bar, resize from any edge or corner, double-click the title bar (or ⛶) for full screen, and set its text size (70 to 160%) on its settings page. Each site is dark or light. Its place, size, text size, looks and open tabs are kept between games (in `Oculory_Settings.json`, `obPage`).
+- **Skyrim.net:** the network's news, the picture everyone is talking about, the posts with the most reactions, the most renowned people, and your own standing.
+- **World chat:** the channel itself, with its chat types as channels (World, Chat, Trade, LFM, LFG, Defense, Guild, News), pictures, captions, reactions and comments, who is in it, and a line to write in with its chat type.
+- **SkyBook:** a feed of the posts with pictures (or everything), with reactions (and hype), comments and a line to post to World. Profiles: the flare tier, badges, renown and standing, what they received today, their pictures (Phantasm's portraits, their photos, what their eyes caught) and selfies, their posts in World and what they wrote before (from the save), and for merchants a **Shop**: the most valuable things in their merchant chest, each drawn on its own by Phantasm the first time it is shown (kept as `pictures/shop_<form id>.png`), on a counter, slab, cloth or tray of your choice. **People** lists the whole channel (searchable); **Groups** gathers members by faction badge and by how they came into the channel.
+- **SkyTube:** shorts, once people film them.
+- Everything in it comes from the game: the same chat lines, roster, flare, badges and reactions as the box. Pausing the game while it is open is a setting (off: posts keep coming in).
 
 ## Use
 
@@ -926,6 +949,8 @@ Push the repository to GitHub. The `Build` workflow compiles the DLL on Windows 
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake
 cmake --build build
 ```
+
+The browser's page is built from its parts in `web/browser/` (markup, styles, scripts) by `python3 tools/browser/build.py`, which also copies the badges' sigils and the flare marks from the chat window's page so both draw names alike; `--check` fails when `dist/Magelight/Oculory/browser.html` is out of date. `tests/browser/test_browser.py` runs the page in Chromium with sample data (Playwright), and `tests/prompts/` renders World chat's prompts.
 
 `ports/commonlibsse-ng` is Magelight UI's pinned CommonLibSSE-NG port (MinLL/CommonLibVR, MIT). It supports the 1.7.x address library.
 

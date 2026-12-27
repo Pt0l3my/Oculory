@@ -712,6 +712,16 @@ namespace
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
     }
+    // Oculory, the browser (2.0.0).
+    void SecBrowser(const json& v)
+    {
+        Choice(v, "obKeyMod", "Opens with the open key and",
+            { { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" }, { "off", "nothing (the box's button only)" } },
+            "Hold this and press the box's open key to open or close Oculory. The box's header has an Oculory button too.");
+        Toggle(v, "obPause", "Pause the game while Oculory is open", "Off: World chat goes on while you read, and new posts come in.");
+        if (auto* host = Hosts::Get(); host && !host->HasBrowser()) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Oculory's page (browser.html) is missing: reinstall Oculory.");
+        else TextDisabled("%s", Browser::IsOpen() ? "Open now" : "Its window, text size, looks and tabs are kept between games.");
+    }
     void SecSend(const json& v)
     {
         Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
@@ -1267,6 +1277,7 @@ namespace
         const auto v = Config::Values();
         BeginCards("##cbCards");
         Card("Opening the box", v, SecOpening);
+        Card("Oculory, the browser", v, SecBrowser);
         Card("What you send", v, SecSend);
         Card("What the box shows", v, SecShows);
         Card("Advanced", v, SecBoxAdvanced);

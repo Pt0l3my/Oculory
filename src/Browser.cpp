@@ -63,6 +63,17 @@ namespace Browser
                 { "key", { { "mod", KeyModifier() }, { "code", openKey } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() } };
         }
 
+        // A merchant's shop: their best wares, each with its picture once Phantasm has drawn it (sent again as each
+        // one comes in).
+        void SendShop(const std::string& a_name)
+        {
+            auto* host = Hosts::Get();
+            if (!host) return;
+            auto items = WorldChat::Stock(a_name);
+            for (auto& i : items) i["f"] = Pictures::ItemPicture(i.value("id", 0u));
+            host->CallBrowser("obShop", Util::Dump(json{ { "name", a_name }, { "items", items } }));
+        }
+
         bool Refused(const char* why)
         {
             logger::debug("Oculory: not opening ({})", why);
@@ -162,6 +173,13 @@ namespace Browser
             const auto pics = Pictures();
             p["pictures"] = pics.contains(a_arg) ? pics[a_arg] : json::array();
             host->CallBrowser("obProfile", Util::Dump(p));
+        } else if (a_command == "shop") {
+            if (a_arg.empty() || a_arg.size() > 120) return;
+            SendShop(a_arg);
+            for (const auto& i : WorldChat::Stock(a_arg)) {
+                const RE::FormID id = i.value("id", 0u);
+                if (Pictures::ItemPicture(id).empty()) Pictures::Item(id, [name = a_arg]() { if (g_open.load()) SendShop(name); });
+            }
         } else if (a_command == "people") {
             host->CallBrowser("obPeople", Util::Dump(json{ { "people", WorldChat::People() }, { "pictures", Pictures() } }));
         } else if (a_command == "react") {
