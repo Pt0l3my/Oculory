@@ -23,7 +23,7 @@ find_package(CommonLibSSE CONFIG REQUIRED)
 
 set(PLUGIN_NAME "${PROJECT_NAME}")
 set(PLUGIN_AUTHOR "Oculory contributors")
-set(RC_DESCRIPTION "Oculory - persistent SkyrimNet chat window")
+set(RC_DESCRIPTION "Oculory - SkyrimNet chat window and in-game browser")
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.rc.in ${CMAKE_CURRENT_BINARY_DIR}/version.rc @ONLY)
 
 add_library(${PROJECT_NAME} SHARED
@@ -32,6 +32,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Config.cpp
     src/Chat.cpp
     src/UIState.cpp
+    src/Browser.cpp
     src/HostMagelight.cpp
     src/Hosts.cpp
     src/SkyNet.cpp
