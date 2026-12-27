@@ -201,7 +201,9 @@ namespace
             for (const auto& [key, p] : j.value("npcs", json::object()).items()) {
                 Person person{ p.value("name", key), {} };
                 for (const auto& e : p.value("pictures", json::array())) {
-                    person.pictures.push_back({ e.value("id", std::string{}), e.value("file", std::string{}), e.value("description", std::string{}) });
+                    auto file = e.value("file", std::string{});
+                    if (!Util::IsLeafName(file)) continue;   // only files in the pictures folder
+                    person.pictures.push_back({ e.value("id", std::string{}), std::move(file), e.value("description", std::string{}) });
                 }
                 g_index[key] = std::move(person);
             }

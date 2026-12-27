@@ -735,7 +735,7 @@ namespace Snap
 
     void Drop(const std::string& a_file)
     {
-        if (a_file.empty() || !a_file.starts_with("player_snap_") || a_file.find_first_of("/\\") != std::string::npos) return;
+        if (!a_file.starts_with("player_snap_") || !Util::IsLeafName(a_file)) return;
         {
             std::scoped_lock lock(g_mx);
             g_desc.erase(a_file);

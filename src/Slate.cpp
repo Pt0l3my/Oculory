@@ -689,6 +689,8 @@ namespace Slate
             }
             if (!v.is_string() || !a_intfc->ResolveFormID(fid, resolved) || !resolved) continue;
             const auto tex = v.get<std::string>();   // "textures\\SNChatbox\\shots\\x.dds": only while the file is still there
+            constexpr std::string_view kShots = "textures\\SNChatbox\\shots\\";
+            if (!tex.starts_with(kShots) || !Util::IsLeafName(std::string_view(tex).substr(kShots.size()))) continue;   // only the plugin's own shots
             if (std::filesystem::exists(Pictures::FolderFs().parent_path().parent_path().parent_path() / std::filesystem::path(tex), ec)) g_lastPhoto[resolved] = tex;
         }
     }

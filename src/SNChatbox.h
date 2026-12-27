@@ -8,6 +8,17 @@
 
 namespace Util
 {
+    // A bare file name: no folder part, drive or stream, and not "." or "..", so joined to a folder it stays in that
+    // folder. File names read back from the co-save or the plugin's own index files are checked with it (a shared or
+    // edited save must not point a delete or a texture at a file elsewhere: folder / "C:\\x" is "C:\\x").
+    inline bool IsLeafName(std::string_view a_name)
+    {
+        if (a_name.empty() || a_name == "." || a_name == ".." || a_name.size() > 200) return false;
+        for (const char c : a_name) {
+            if (c == '/' || c == '\\' || c == ':' || static_cast<unsigned char>(c) < 0x20) return false;
+        }
+        return true;
+    }
     // Game strings are not always UTF-8 (localized installs): replace bad bytes instead of throwing.
     inline std::string Dump(const json& j, int indent = -1)
     {

@@ -11,7 +11,9 @@ on:
         default: ""
 
 permissions:
-  contents: write   # the release step publishes a GitHub Release on v* tags
+  contents: write   # the release step publishes a GitHub Release on v* tags; pull requests from forks get a read-only token
+
+# Actions are pinned to the commits their version tags pointed to (a moved tag cannot change what runs with this token).
 
 jobs:
   build:
@@ -46,7 +48,7 @@ jobs:
 
       - name: Restore vcpkg packages
         id: vcpkg-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
         with:
           path: |
             C:\b\vi
@@ -56,7 +58,7 @@ jobs:
             vcpkg-
 
       - name: Set up MSVC
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756   # v1.13.0
         with:
           arch: x64
 
@@ -94,7 +96,7 @@ jobs:
       # Saved as soon as the libraries are built, so a later failure does not throw away ~25 minutes of vcpkg work.
       - name: Save vcpkg packages
         if: always() && steps.configure.outcome == 'success' && steps.vcpkg-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830   # v4.3.0
         with:
           path: |
             C:\b\vi
@@ -169,7 +171,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "push failed" }
 
       # Upload the mod folder's contents so SKSE/ and Magelight/ sit at the zip's root, where MO2 expects them.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
           name: SNChatbox-mod
           path: stage/SNChatbox/

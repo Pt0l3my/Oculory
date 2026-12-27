@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Upstream compatibility check.
 
-This repo depends on other mods (SkyrimNet, OStimNet, DeD, Fertility Mode Reloaded, SeverActions, M.A.R.A.S, ...).
-compat/upstream.json lists every point where it touches one of them, as a labelled touchpoint, with the facts the
-code relies on: hashes of upstream files we replace or mirror, symbols that must still exist (decorators, StorageUtil
-keys, script properties, DLL exports, JSON fields), and field lists. Every file in this repo that relies on a
-touchpoint carries its label as a comment tag, e.g. "SNX:MARAS-REL-0010", so one search finds the code to revisit.
+This repo depends on other mods (SkyrimNet and its devkit, Magelight UI, Fertility Mode Reloaded, Ultimate Immersion
+Toggle, SNSextras, SKSE Menu Framework, EnaPoser, a face pack, Photo Mode). compat/upstream.json lists every point where
+it touches one of them, as a labelled touchpoint, with the facts the code relies on: hashes of upstream files we replace
+or mirror, symbols that must still exist (API functions, DLL exports, JSON fields, file contents), and field lists.
+Every file in this repo that relies on a touchpoint carries its label as a comment tag, e.g. "SNC:SN-...", so one
+search finds the code to revisit.
 
 Usage (run from the repo root, with Python 3.9 or later; no packages needed):
 

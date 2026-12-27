@@ -5807,12 +5807,13 @@ namespace WorldChat
                 for (const auto& l : j.value("log", json::array())) {
                     Line line{ l.value("who", std::string{}), l.value("text", std::string{}), l.value("player", false), l.value("group", std::string{}),
                         "", l.value("type", std::string{}), l.value("pic", std::string{}) };
+                    if (!line.pic.empty() && !Util::IsLeafName(line.pic)) line.pic.clear();   // only files in the pictures folder
                     if (!line.pic.empty()) {   // before 1.12.0 a picture's text was its caption
                         if (l.contains("cap")) line.cap = l.value("cap", std::string{});
                         else if (line.text != kNoCaption) line.cap = std::exchange(line.text, std::string{});
                         if (line.text == kNoCaption) line.text.clear();
                         for (const auto& m : l.value("more", json::array())) {   // more pictures in the post (1.15.0)
-                            if (m.is_string() && !m.get<std::string>().empty()) line.more.push_back(m.get<std::string>());
+                            if (m.is_string() && Util::IsLeafName(m.get<std::string>())) line.more.push_back(m.get<std::string>());
                         }
                     }
                     line.id = l.value("id", 0u);

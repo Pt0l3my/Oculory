@@ -4,3 +4,11 @@ stage/
 vcpkg_installed/
 *.user
 .vs/
+# local leftovers: logs, Python caches, environment files, debug symbols, crash dumps
+*.log
+__pycache__/
+*.pyc
+.env
+.env.*
+*.pdb
+*.dmp

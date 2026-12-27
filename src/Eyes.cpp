@@ -154,7 +154,7 @@ namespace
                     EyePic pic{ e.value("file", std::string{}), e.value("description", std::string{}), e.value("place", std::string{}), e.value("day", 0),
                         e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}), e.value("photo", false) };
                     std::error_code ec;
-                    if (!pic.file.empty() && std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) bank.push_back(std::move(pic));
+                    if (Util::IsLeafName(pic.file) && std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) bank.push_back(std::move(pic));
                 }
             }
         } catch (...) {}
