@@ -163,10 +163,14 @@ namespace Util
         }
     }
 
+    // 2.0.4: also while a SKSE Menu Framework window or the journal (MCM, the pause menu) is open, paused or not. Oculory's
+    // own box or browser pausing the game (Pause the game while typing) is not a halt: answers to you keep coming.
     bool GameHalted()
     {
         auto* ui = RE::UI::GetSingleton();
-        return !ui || ui->GameIsPaused() || ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME);
+        if (!ui || ui->IsMenuOpen(RE::MainMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || ui->IsMenuOpen(RE::JournalMenu::MENU_NAME)) return true;
+        if (Menu::WindowOpen()) return true;
+        return ui->GameIsPaused() && !UIState::IsOpen() && !Browser::IsOpen();
     }
 
     bool Gone(const RE::Actor* a_actor)

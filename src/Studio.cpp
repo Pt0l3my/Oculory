@@ -830,7 +830,7 @@ namespace Studio
                 return;
             }
             const auto now = Clock::now();
-            const std::size_t width = g_mode == Mode::Scanner ? static_cast<std::size_t>(std::clamp(Setting("stCopies", 3), 1, 4)) : 1;
+            const std::size_t width = g_mode == Mode::Scanner ? static_cast<std::size_t>(std::clamp(Setting("stCopies", 4), 1, 8)) : 1;   // 2.0.4: up to 8
             const bool ready = Ready() && Hushed() && HushSettled();
             while (ready && g_slots.size() < width && !g_queue.empty()) {
                 auto s = std::make_shared<Slot>();
@@ -906,7 +906,7 @@ namespace Studio
                         done = true;
                     } else if (ref->Is3DLoaded()) {
                         if (s.loaded == Clock::time_point{}) s.loaded = now;
-                        if (now - s.loaded > 700ms) {
+                        if (now - s.loaded > 500ms) {   // 2.0.4: 500 ms (700 before)
                             auto slot = *it;
                             const bool asked = Pictures::StudioShot(s.copyId, s.t.name, [slot](bool a_ok, std::string a_why) {
                                 std::scoped_lock lock(g_mx);

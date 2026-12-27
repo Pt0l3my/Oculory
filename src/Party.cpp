@@ -258,6 +258,129 @@ namespace Party
             Line("faction", a_who.empty() ? Util::PlayerName() : a_who, a_text, "f:" + a_faction + (a_who.empty() ? ":you" : "") + "|n=" + Enc(label));
         }
 
+        // ---- lines one by one (2.0.4) --------------------------------------------------------------------------------
+        // A party or faction turn's lines (up to three) came all at once. With ptPace they come one by one, as World's do:
+        // the first a moment after the turn (a few seconds when it answers you), each next ptPaceMin to ptPaceMax seconds
+        // after the one before, and the next turn's lines after the last of these in the same chat. In your party during
+        // a fight (you in combat, or sneaking with an enemy near: ptCombatQuick), they come a second or two apart, as
+        // quick call-outs. A writer near you takes the slate out first, and the line comes when they have typed it.
+        struct Staged
+        {
+            Clock::time_point at;
+            int kind = 0;              // 0 the player's party, 1 an NPC party, 2 a faction
+            Group g;                   // kind 1: the party (kind 0 reads the player's party when it shows)
+            std::string faction;       // kind 2
+            std::string who, text;
+            bool waited = false;       // held once for its writer to type it
+            bool quick = false;        // a fight's call-out: no slate
+        };
+        std::deque<Staged> g_staged;                              // g_mx; in time order
+        std::map<std::string, Clock::time_point> g_channelLast;   // g_mx; "p<id>" or "f<badge>": its last staged line
+
+        float Rand(float a_lo, float a_hi)
+        {
+            static std::mt19937 rng{ std::random_device{}() };
+            return std::uniform_real_distribution<float>(a_lo, std::max(a_lo, a_hi))(rng);
+        }
+        Clock::duration Secs(float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); }
+        // The player in a fight: in combat, or sneaking with someone hostile and alive within about 35 m.
+        bool InAFight()
+        {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (!player) return false;
+            if (player->IsInCombat()) return true;
+            if (!player->IsSneaking()) return false;
+            auto* lists = RE::ProcessLists::GetSingleton();
+            if (!lists) return false;
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a->IsDead() || !a->Is3DLoaded() || Util::Gone(a.get())) continue;
+                if (a->GetPosition().GetDistance(player->GetPosition()) > 2500.0f) continue;
+                if (a->IsHostileToActor(player)) return true;
+            }
+            return false;
+        }
+        std::string Channel(int a_kind, const Group& a_g, const std::string& a_faction)
+        {
+            return a_kind == 2 ? "f" + a_faction : "p" + std::to_string(a_kind == 0 ? 1u : a_g.id);
+        }
+        void Show(const Staged& a_s)
+        {
+            Group g = a_s.g;
+            {
+                std::scoped_lock lock(g_mx);
+                if (a_s.kind == 0) g = g_mine;
+                Keep({ a_s.kind == 2 ? 0u : g.id, a_s.kind == 2 ? a_s.faction : std::string{}, a_s.who, a_s.text });
+            }
+            if (a_s.kind == 0) ShowParty(g, a_s.who, a_s.text, true);
+            else if (a_s.kind == 1) {
+                if (Flag("ptSeeOtherParties", false)) ShowParty(g, a_s.who, a_s.text, false);
+            } else {
+                ShowFaction(a_s.faction, a_s.who, a_s.text);
+            }
+            if (a_s.kind != 1 || Flag("ptSeeOtherParties", false)) {
+                Activity::Note(a_s.who, std::format("wrote in {} chat: \"{}\"", a_s.kind == 2 ? a_s.faction + " faction" : g.name.empty() ? std::string("party") : "party " + g.name, a_s.text));
+                Slate::Posted(a_s.who, a_s.text);
+            }
+        }
+        // Game thread (an answer's callback): a turn's lines, one by one or all now.
+        void Stage(int a_kind, const Group& a_g, const std::string& a_faction, const std::vector<std::string>& a_who,
+            const std::vector<std::string>& a_lines, bool a_answer)
+        {
+            const auto now = Clock::now();
+            if (!Flag("ptPace", true)) {
+                for (std::size_t i = 0; i < a_lines.size(); ++i) Show({ now, a_kind, a_g, a_faction, a_who[i], a_lines[i] });
+                return;
+            }
+            const bool quick = a_kind == 0 && Flag("ptCombatQuick", true) && InAFight();
+            const float lo = static_cast<float>(Num("ptPaceMin", 4, 1, 120)), hi = std::max(lo, static_cast<float>(Num("ptPaceMax", 15, 1, 300)));
+            std::scoped_lock lock(g_mx);
+            const auto key = Channel(a_kind, a_g, a_faction);
+            auto t = now + Secs(quick ? Rand(0.3f, 1.2f) : a_answer ? Rand(2.0f, 5.0f) : Rand(0.0f, 2.0f));
+            if (const auto it = g_channelLast.find(key); it != g_channelLast.end() && it->second > now) t = std::max(t, it->second + Secs(quick ? Rand(1.0f, 3.0f) : Rand(lo, hi)));
+            for (std::size_t i = 0; i < a_lines.size(); ++i) {
+                if (i > 0) t += Secs(quick ? Rand(1.0f, 3.0f) : Rand(lo, hi));
+                Staged st{ t, a_kind, a_g, a_faction, a_who[i], a_lines[i] };
+                st.quick = quick;
+                const auto at = std::upper_bound(g_staged.begin(), g_staged.end(), t, [](const Clock::time_point& x, const Staged& y) { return x < y.at; });
+                g_staged.insert(at, std::move(st));
+            }
+            g_channelLast[key] = t;
+        }
+        // Game thread, from Tick: the lines due now (a writer near you types theirs first).
+        void PostStaged()
+        {
+            const auto now = Clock::now();
+            std::vector<Staged> due;
+            {
+                std::scoped_lock lock(g_mx);
+                while (!g_staged.empty() && g_staged.front().at <= now) {
+                    due.push_back(std::move(g_staged.front()));
+                    g_staged.pop_front();
+                }
+            }
+            for (auto& d : due) {
+                if (!d.waited && !d.quick && (d.kind != 1 || Flag("ptSeeOtherParties", false)) && !Slate::Typing(d.who)) {
+                    d.waited = true;
+                    if (const auto at = Slate::BeginPost(d.who, d.text, 0, {}); at && *at > now) {
+                        const auto shift = *at - d.at;
+                        std::scoped_lock lock(g_mx);
+                        const auto key = Channel(d.kind, d.g, d.faction);
+                        for (auto& q : g_staged) {
+                            if (Channel(q.kind, q.g, q.faction) == key) q.at += shift;
+                        }
+                        if (auto it = g_channelLast.find(key); it != g_channelLast.end()) it->second += shift;
+                        d.at = *at;
+                        const auto pos = std::upper_bound(g_staged.begin(), g_staged.end(), d.at, [](const Clock::time_point& x, const Staged& y) { return x < y.at; });
+                        g_staged.insert(pos, std::move(d));
+                        std::stable_sort(g_staged.begin(), g_staged.end(), [](const Staged& a, const Staged& b) { return a.at < b.at; });
+                        continue;
+                    }
+                }
+                Show(d);
+            }
+        }
+
         // ---- the LLM ------------------------------------------------------------------------------------------------
         std::string Row()
         {
@@ -344,18 +467,11 @@ namespace Party
             auto* player = RE::PlayerCharacter::GetSingleton();
             json ctx = { { "kind", "party" }, { "party", { { "name", name }, { "members", who }, { "mine", true } } }, { "chat", chat }, { "said", a_said },
                 { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() } };
-            Ask(std::move(ctx), [members](std::string a_text) {
+            const bool answer = !a_said.empty();
+            Ask(std::move(ctx), [members, answer](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, members, 3, who);
-                for (std::size_t i = 0; i < lines.size(); ++i) {
-                    Group g;
-                    {
-                        std::scoped_lock lock(g_mx);
-                        Keep({ g_mine.id, {}, who[i], lines[i] });
-                        g = g_mine;
-                    }
-                    ShowParty(g, who[i], lines[i], true);
-                }
+                Stage(0, Group{}, {}, who, lines, answer);
             });
         }
         // An NPC party talks (only while the player can see other parties' chat). Game thread.
@@ -385,13 +501,7 @@ namespace Party
             Ask(std::move(ctx), [g, all](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, all, 3, who);
-                for (std::size_t i = 0; i < lines.size(); ++i) {
-                    {
-                        std::scoped_lock lock(g_mx);
-                        Keep({ g.id, {}, who[i], lines[i] });
-                    }
-                    if (Flag("ptSeeOtherParties", false)) ShowParty(g, who[i], lines[i], false);
-                }
+                Stage(1, g, {}, who, lines, false);
             });
         }
         // The people of one of the player's factions talk in its chat (or answer the player there). Game thread.
@@ -433,16 +543,11 @@ namespace Party
                 if (const auto l = g_leaders.find(a_faction); l != g_leaders.end()) leader = l->second.empty() ? Util::PlayerName() : l->second;
             }
             json ctx = { { "kind", "faction" }, { "faction", { { "label", label }, { "members", who }, { "leader", leader } } }, { "chat", chat }, { "said", a_said } };
-            Ask(std::move(ctx), [members, a_faction](std::string a_text) {
+            const bool answer = !a_said.empty();
+            Ask(std::move(ctx), [members, a_faction, answer](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, members, 3, who);
-                for (std::size_t i = 0; i < lines.size(); ++i) {
-                    {
-                        std::scoped_lock lock(g_mx);
-                        Keep({ 0, a_faction, who[i], lines[i] });
-                    }
-                    ShowFaction(a_faction, who[i], lines[i]);
-                }
+                Stage(2, Group{}, a_faction, who, lines, answer);
             });
         }
 
@@ -763,9 +868,22 @@ namespace Party
         return out;
     }
 
+    // 2.0.4: a menu was open this long (World chat's tick): the lines waiting move on with it.
+    void Hold(std::chrono::steady_clock::duration a_step)
+    {
+        if (a_step <= Clock::duration::zero()) return;
+        std::scoped_lock lock(g_mx);
+        for (auto& st : g_staged) st.at += a_step;
+        for (auto& [k, t] : g_channelLast) t += a_step;
+        for (auto* t : { &g_nextGroups, &g_nextChat, &g_nextFaction }) {
+            if (*t != Clock::time_point::max()) *t += a_step;
+        }
+    }
+
     void Tick()
     {
         if (g_loadDone.exchange(false)) Arrivals();
+        PostStaged();
         const auto now = Clock::now();
         if (now >= g_nextRanks) {
             g_nextRanks = now + 2min;
@@ -1184,6 +1302,8 @@ namespace Party
         g_invited.clear();
         g_arrive.clear();
         g_said.clear();
+        g_staged.clear();       // 2.0.4: lines still to come belong to the old game
+        g_channelLast.clear();
         g_pending.reset();
         g_asked.clear();
         g_warned = false;

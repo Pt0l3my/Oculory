@@ -49,7 +49,7 @@ function readLine(m) {
     lid: m.id, who: m.speaker || '', you: mark === 'you', divine: mark === 'divine', ad: mark === 'ad', type,
     text: m.text === NO_CAPTION ? '' : String(m.text || ''), time: m.time || 0,
     id: +field(target, 'id') || 0, re: +field(target, 're') || 0,
-    reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'),
+    reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'), reWords: field(target, 'rwd'),
     pics: [],
   };
   if (L.you) L.who = S.player;
@@ -140,7 +140,7 @@ window.cbPing = guard('cbPing', () => send('ready', ''));
 window.obInit = guard('obInit', a => {
   const d = parse(a) || {};
   S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
-  S.key = d.key || S.key; S.pause = !!d.pause;
+  S.key = d.key || S.key; S.pause = !!d.pause; S.quote = d.quote || { rows: 2, flare: true };
   S.people = d.people || []; S.pictures = d.pictures || {};
   S.lines = []; S.posts.clear(); S.comments.clear();
   (d.backlog || []).forEach(m => addLine(m, true));

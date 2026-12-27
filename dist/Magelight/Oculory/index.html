@@ -299,7 +299,7 @@ body.cs-oculory .msg.cat-world.wt-defense .txt { color: #ff8f7a; }
 body.cs-oculory .msg.cat-world.wt-guild .txt { color: #92e89b; }
 body.cs-oculory .msg.cat-world.wt-ad .txt { color: #a6d6ff; }
 body.cs-oculory .msg.cat-world.wt-hardcore .txt { color: #ffb0a6; }
-body.cs-oculory .msg.cat-world .reply { order: 1; flex: 0 0 100%; }
+body.cs-oculory .msg.cat-world .reply, body.cs-oculory .msg.cat-world .quote { order: 1; flex: 0 0 100%; }
 body.cs-oculory .msg.haspic .picwords { display: block; order: 2; flex: 0 0 100%; max-width: none; margin: 0; }
 body.cs-oculory .msg.cat-world > .memepic, body.cs-oculory .msg.cat-world > .picset { order: 3; margin-top: 0.22em; }
 /* The head line ends here whatever follows: a picture posted without words starts its own row too. */
@@ -840,6 +840,31 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 .msg .reply .arrow { color: var(--accent); }
 .msg .reply img { height: 1.25em; width: auto; max-width: 2.4em; border-radius: 2px; object-fit: cover; }
 .msg .reply .rtext { overflow: hidden; text-overflow: ellipsis; }
+/* 2.0.4: a reply's quote, a block above the reply: a small picture, the writer's name (in their flare, the plate behind
+   the brightest tiers dimmed 30% to read), the post's words, --qrows lines at most. A click finds the post. */
+.msg .quote { display: flex; align-items: flex-start; gap: 0.45em; box-sizing: border-box; max-width: 100%; margin: 0.12em 0 0.18em;
+  padding: 0.22em 0.55em 0.24em 0.45em; border-left: 3px solid rgba(201, 168, 76, 0.65); border-radius: 0 0.45em 0.45em 0;
+  background: rgba(255, 255, 255, 0.055); font: 0.86em/1.3 var(--font-ui); font-style: normal; color: #cfc6b0; cursor: pointer; text-shadow: none; }
+.msg .quote:hover { background: rgba(255, 255, 255, 0.1); }
+.msg .quote .qthumb { flex: 0 0 auto; height: calc(var(--qrows, 2) * 1.3em + 1.3em); max-height: 6em; width: auto; max-width: 6em;
+  border-radius: 3px; object-fit: cover; }
+.msg .quote .qbody { flex: 1 1 auto; min-width: 0; }
+.msg .quote .qhead { display: flex; align-items: center; gap: 0.3em; white-space: nowrap; overflow: hidden; }
+.msg .quote .arrow { color: var(--accent); }
+.msg .quote .qname { font-weight: 700; color: #e6c35c; font-size: 1em; }
+.msg .quote .wname.flare6, .msg .quote .wname.flare7, .msg .quote .wname.flare8, .msg .quote .wname.flare9, .msg .quote .wname.flare10 {
+  box-shadow: inset 0 0 0 100em rgba(0, 0, 0, 0.3); }
+.msg .quote .qtext { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--qrows, 2); overflow: hidden;
+  max-height: calc(var(--qrows, 2) * 1.3em); color: #d9d0bc; word-break: break-word; }
+/* The WoW chat style keeps it on the line, one line of words. */
+body:not(.cs-oculory) .msg .quote { display: inline-flex; vertical-align: middle; max-width: 60%; margin: 0 0.35em 0 0.2em; padding: 0 0.45em 0 0.3em; }
+body:not(.cs-oculory) .msg .quote .qtext { -webkit-line-clamp: 1; max-height: 1.3em; }
+body:not(.cs-oculory) .msg .quote .qthumb { height: 1.5em; }
+@keyframes hlPost { 0%, 35% { background: rgba(230, 195, 92, 0.26); box-shadow: inset 3px 0 0 #e6c35c; } 100% { background: rgba(230, 195, 92, 0); box-shadow: inset 3px 0 0 rgba(230, 195, 92, 0); } }
+.msg.hlpost { animation: hlPost 2.4s ease-out; }
+#qnote { position: fixed; left: 50%; bottom: 12%; transform: translateX(-50%); padding: 0.35em 0.8em; border-radius: 0.5em; background: rgba(0, 0, 0, 0.8);
+  color: #ece3cf; font: 0.9em/1.3 var(--font-ui); opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 50; }
+#qnote.on { opacity: 1; }
 
 /* The picture button (1.12.0): the camera by the emoji button, the picture waiting to be posted (pulsing while
    SkyrimNet describes it, a green tick when it is ready), the frozen screen to cut it from, and the aim hint. */
@@ -1032,6 +1057,9 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
         <div class="section">Avatars</div>
         <div class="row" title="The faces beside World chat, party and faction posts and whispers (Oculory chat style)"><span>Avatar size</span><span class="ctl"><input type="range" min="50" max="200" step="5" id="avSize"><span class="val" id="avSizeVal"></span></span></div>
         <div class="row" title="Your avatar beside the chat window or floating outside it, with its bar and badge"><span>Your avatar</span><span class="ctl"><input type="range" min="50" max="250" step="5" id="youSize"><span class="val" id="youSizeVal"></span></span></div>
+        <div class="section">Replies</div>
+        <div class="row" title="How many lines of the post a reply answers show above the reply"><span>Lines of the post</span><span class="ctl"><input type="range" min="1" max="6" step="1" id="quoteRows"><span class="val" id="quoteRowsVal"></span></span></div>
+        <div class="row" title="The name over a reply's quote in its writer's flare (the plate behind the brightest tiers dimmed to read)"><span>Name keeps its flare</span><span class="toggle" id="quoteFlareToggle"></span></div>
         <div class="section">Show</div>
         <div id="filterRows"></div>
         <div class="row"><span>Timestamps</span><span class="toggle" id="timesToggle"></span></div>
@@ -1440,7 +1468,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       layout: { x: 0.015, y: 0.55, w: 0.21, h: 0.23 },
       filters: {},
       // style: the log's own options (fade, timestamps). Its text and backdrop values only seed styles/backdrops once.
-      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100 },
+      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100, quoteRows: 2, quoteFlare: true },
       tab: 'general',            // 'general' | 'world' | 'fmr' | 'split'
       palette: 'wow',            // line colours: 'wow' (World of Warcraft's chat colours) or 'classic' (SkyrimNet's)
       chatStyle: 'oculory',      // World chat and whispers: 'oculory' (posts with a face, as Oculory's World chat page) or 'wow' ([Chat] [Name]: text)
@@ -1699,6 +1727,12 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     var avs = clamp(Math.round(num(st.style.avatarSize, 100)), 50, 200), yas = clamp(Math.round(num(st.style.yourAvatarSize, 100)), 50, 250);
     document.documentElement.style.setProperty('--avs', (avs / 100).toFixed(2));
     document.documentElement.style.setProperty('--yas', (yas / 100).toFixed(2));
+    // 2.0.4: a reply's quote: how many lines of the post, and whether the name keeps its flare
+    var qr = clamp(Math.round(num(st.style.quoteRows, 2)), 1, 6);
+    document.documentElement.style.setProperty('--qrows', String(qr));
+    $('quoteRows').value = qr;
+    $('quoteRowsVal').textContent = qr + (qr === 1 ? ' line' : ' lines');
+    $('quoteFlareToggle').classList.toggle('on', st.style.quoteFlare !== false);
     $('avSize').value = avs;
     $('avSizeVal').textContent = avs + '%';
     $('youSize').value = yas;
@@ -2448,32 +2482,65 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     var raw = t.slice(at + key.length + 2).split('|')[0];
     try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
   }
-  // A comment's quote (1.13.0): "↪ Nazeem's picture" with its thumbnail, or "↪ Lydia: words..."; a click opens it.
+  // A reply's quote (1.13.0; 2.0.4 a block above the reply): the arrow, a small picture for a selfie, photo or meme, the
+  // writer's name (in their flare, with style.quoteFlare) and the post's own words, style.quoteRows lines at most. A
+  // click finds the post in the box and lights it up; a click on the picture opens it.
   function commentQuote(target) {
     var re = fieldOf(target, 're');
     if (!re) return null;
-    var who = fieldOf(target, 'rew') || 'the Network', text = fieldOf(target, 'ret'), pic = fieldOf(target, 'rep');
-    var q = span('reply', '');
-    q.appendChild(span('arrow', '\u21AA'));
+    var who = fieldOf(target, 'rew') || 'the Network', desc = fieldOf(target, 'ret'), pic = fieldOf(target, 'rep'), words = fieldOf(target, 'rwd');
+    var q = span('quote', '');
+    q.title = (pic ? (desc || 'A picture') : (words || desc)) + '\n(click to find the post)';
     if (pic) {
       var img = document.createElement('img');
+      img.className = 'qthumb';
       img.alt = '';
       img.src = 'pictures/' + encodeURIComponent(pic);
       img.onerror = function () { img.style.display = 'none'; };
-      q.appendChild(img);
-      q.appendChild(span('rwho', who + '\u2019s picture'));
-      q.title = text || 'A picture';
-      q.addEventListener('mousedown', function (e) {
+      img.addEventListener('mousedown', function (e) {
         if (e.button !== 0) return;
         e.preventDefault(); e.stopPropagation();
-        openPicture('pictures/' + encodeURIComponent(pic), '', { id: re, who: who, desc: text });
+        openPicture('pictures/' + encodeURIComponent(pic), '', { id: re, who: who, desc: desc });
       });
-    } else {
-      q.appendChild(span('rwho', who + ':'));
-      q.appendChild(span('rtext', text.length > 60 ? text.slice(0, 60) + '\u2026' : text));
-      q.title = text;
+      q.appendChild(img);
     }
+    var body = span('qbody', ''), head = span('qhead', '');
+    head.appendChild(span('arrow', '\u21AA'));
+    var styled = state.settings.style.quoteFlare !== false && who !== 'the Network';
+    var nm = styled ? nameSpan(who, false) : span('qname', who);
+    if (styled) { nm.className += ' qname'; Cos.name(nm, cosOf(who)); }
+    head.appendChild(nm);
+    body.appendChild(head);
+    var text = span('qtext', '');
+    if (words) { appendWorldText(text, words); Cos.emojify(text, cosOf(who)); }   // their own emoji pack, as in the post
+    else text.textContent = pic ? (who === 'the Network' ? 'a picture' : who + '\u2019s picture') : desc;
+    body.appendChild(text);
+    q.appendChild(body);
+    q.addEventListener('mousedown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault(); e.stopPropagation();
+      gotoPost(re);
+    });
     return q;
+  }
+  // 2.0.4: the post a reply answers, scrolled into view and lit up a moment (if it is still in the box).
+  function gotoPost(id) {
+    var el = log.querySelector('.msg[data-wid="' + String(id).replace(/[^0-9]/g, '') + '"]');
+    if (!el) { flashNote('That post is no longer in the box.'); return; }
+    if (el.style.display === 'none') { flashNote('That post is in a hidden tab or filter.'); return; }
+    try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
+    el.classList.remove('hlpost');
+    void el.offsetWidth;
+    el.classList.add('hlpost');
+    setTimeout(function () { el.classList.remove('hlpost'); }, 2400);
+  }
+  function flashNote(text) {
+    var n = $('qnote');
+    if (!n) { n = document.createElement('div'); n.id = 'qnote'; document.body.appendChild(n); }
+    n.textContent = text;
+    n.classList.add('on');
+    clearTimeout(flashNote.t);
+    flashNote.t = setTimeout(function () { n.classList.remove('on'); }, 1800);
   }
   function memePicture(file, caption, info) {
     var fig = document.createElement('span');
@@ -3807,6 +3874,14 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
   });
   $('timesToggle').addEventListener('click', function () {
     state.settings.style.showTimestamps = !state.settings.style.showTimestamps;
+    saveStyle();
+  });
+  $('quoteRows').addEventListener('input', function () {
+    state.settings.style.quoteRows = clamp(Math.round(Number($('quoteRows').value) || 2), 1, 6);
+    saveStyle();
+  });
+  $('quoteFlareToggle').addEventListener('click', function () {
+    state.settings.style.quoteFlare = state.settings.style.quoteFlare === false;
     saveStyle();
   });
   [['avSize', 'avatarSize', 200], ['youSize', 'yourAvatarSize', 250]].forEach(function (a) {

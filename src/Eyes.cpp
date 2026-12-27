@@ -62,6 +62,7 @@ namespace
 
     // The hop (game thread only, but for g_hopOn).
     std::atomic<bool> g_hopOn{ false };
+    bool g_visualsBack = false;   // 2.0.4: the HUD, the views, the device and the body are back (the frame was read)
     RE::NiPoint3 g_eye, g_fwd;
     bool g_menusShown = true;
     RE::NiAVObject* g_firstPerson = nullptr;
@@ -92,6 +93,7 @@ namespace
         std::string lightMiss;                  // 2.0.0: how the device's metering misjudged it ("", "strong", "weak", "off")
         bool canRetake = false;                 // 2.0.0: they judge it on their screen and may take it again (once a subject)
         int lightFix = 0;                       // 2.0.0: a retake: the light turned up (+1, it was too dark) or down (-1)
+        std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
     };
     Shot g_shot;
 
@@ -116,8 +118,14 @@ namespace
         bool handCheck = false;
         Clock::time_point handAt{};
         char grip = 0;
+        // 2.0.4: an EnaPoser phone selfie to play instead (both hands were busy), tried again until heldUntil: right after
+        // the pack pose is stopped, the animation graph can refuse a new pose for a moment (2.0.3 then took the selfie
+        // with no device at all)
+        bool heldRetry = false;
+        Clock::time_point heldNext{}, heldUntil{};
     };
     Prep g_prep;
+    std::string KindOf(const Shot& a_s) { return a_s.photo ? "photo" : a_s.selfie ? "selfie" : "eye picture"; }
     std::atomic<bool> g_snapOn{ false };   // the hop draws a snapped selfie: arm and hand set each frame
     RE::FormID g_snapFid = 0;
     Poses::SnapPlan g_snapPlan;
@@ -274,6 +282,7 @@ namespace
     void Restore(bool a_ok);   // game thread
     void PrepFrame();   // game thread
     void EndPrep(bool a_ok, const char* a_why = "");   // game thread
+    void RestoreVisuals(bool a_read);   // game thread
 
     // The camera's per-frame update: after the game, the slate, the selfie sessions and a pose being struck get their
     // frame; while a hop runs, the camera root goes to the NPC's eyes (or the selfie's lens).
@@ -285,6 +294,9 @@ namespace
             func(a_this);
             Util::Safely("The camera's frame", [&] {
                 if (!g_cameraSeen.exchange(true)) logger::info("Eye pictures: the camera's frames are arriving");
+                // 2.0.4: the hop's frame was read: everything back now, before this frame is drawn (the picture is
+                // still being converted on a worker; Restore follows when it is done)
+                if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
                 Slate::Frame();
                 Selfies::Frame();
                 PrepFrame();
@@ -369,11 +381,14 @@ namespace
         logger::info("Eye pictures: the camera update is hooked (TESCamera::Update in PlayerCamera::Update), and NPC animation updates");
     }
 
-    // Game thread: back to normal after a hop (or when one is given up).
-    void Restore(bool a_ok)
+    // Game thread: what a hop hid comes back: the HUD and Oculory's views, the first-person arms, the taker's body; the
+    // selfie's arm is let go; a pose struck for it moves on to the look at the photo on the device (the device shown
+    // again), with the shutter's click. 2.0.4: as soon as the hop's frame is read (a_read), not once the picture is
+    // converted (Restore): the HUD blinked off for that long at every picture, and the device was gone from their hand.
+    void RestoreVisuals(bool a_read)
     {
-        g_hopOn = false;
-        Screen::EndHop();
+        if (g_visualsBack) return;
+        g_visualsBack = true;
         if (auto* ui = RE::UI::GetSingleton(); ui && g_menusShown && !ui->IsShowingMenus()) ui->ShowMenus(true);
         if (g_taker) {
             g_taker->SetAppCulled(false);
@@ -384,12 +399,11 @@ namespace
             g_firstPerson = nullptr;
         }
         UIState::HideForSnap(false);
-        Pictures::Hold(Pictures::kHoldEyes, false);
         g_snapOn = false;
-        if (a_ok && g_shot.device) {   // the shutter's click from their device (1.17.0)
+        if (a_read && g_shot.device) {   // the shutter's click from their device (1.17.0)
             if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(g_shot.fid); taker && taker->Is3DLoaded()) Slate::Shutter(taker);
         }
-        if (a_ok && g_prep.on) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
+        if (a_read && g_prep.on && !g_prep.review) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
             g_prep.review = true;
             // 2.0.3: as long as Device time says they look at it
             g_prep.reviewUntil = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::ReviewSeconds()));
@@ -397,11 +411,21 @@ namespace
                 Slate::Show(actor, true);
                 Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
             }
-            return;
         }
-        EndPrep(a_ok, a_ok ? "" : "the picture was not drawn");
+        Screen::HopRestored();
     }
 
+    // Game thread: back to normal after a hop (or when one is given up).
+    void Restore(bool a_ok)
+    {
+        g_hopOn = false;
+        Screen::EndHop();
+        if (!g_visualsBack) RestoreVisuals(a_ok);
+        g_visualsBack = false;
+        Pictures::Hold(Pictures::kHoldEyes, false);
+        if (a_ok && g_prep.on) return;   // the look at the photo goes on (PrepFrame ends it)
+        EndPrep(a_ok, a_ok ? "" : "the picture was not drawn");
+    }
     // The people in front of a_from's eyes, left to right (the player only when their body is drawn).
     std::vector<std::string> PeopleInView(RE::Actor* a_from, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd)
     {
@@ -769,6 +793,8 @@ namespace
                     while (!why.empty() && (why.front() == ':' || why.front() == '-' || why.front() == ' ')) why.erase(0, 1);
                     if (why.empty()) why = "it did not show what it was of";
                     logger::info("{}: {}'s picture is not kept: {}", what, a_shot.name, why.substr(0, 200));
+                    Activity::Note(a_shot.name, std::format("the {} is not kept: {} [{}; pose {}; device: {}]", KindOf(a_shot), why.substr(0, 200), file,
+                        a_shot.pose.empty() ? std::string("none") : a_shot.pose, a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen));
                     std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
                     // 2.0.0: too dark to make out: the retake has the device's light on (or turned up), as anyone would
                     if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why, false, (a_shot.selfie || a_shot.photo) ? LightFixFor(why, a_shot) : 0);
@@ -778,6 +804,7 @@ namespace
                 if (a_success && verdict == "retake" && a_shot.canRetake && a_shot.session && !text.empty()) {
                     if (verdictWhy.empty()) verdictWhy = "it came out poorly";
                     const int fix = LightFixFor(verdictWhy + " " + text, a_shot);
+                    Activity::Note(a_shot.name, std::format("looks at the {} and takes it again: {} [pose {}]", KindOf(a_shot), verdictWhy.substr(0, 160), a_shot.pose.empty() ? std::string("none") : a_shot.pose));
                     logger::info("{}: {} looks at it and takes it again ({}{}): {}", what, a_shot.name, verdictWhy.substr(0, 120),
                         fix > 0 ? ", the light turned up" : fix < 0 ? ", the light turned down" : "", text.substr(0, 120));
                     std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
@@ -808,6 +835,9 @@ namespace
                 }
                 Save();
                 logger::info("{}: {} keeps it ({} of this kind): {}", what, a_shot.name, kind, text.substr(0, 160));
+                Activity::Note(a_shot.name, std::format("kept the {} as {} (the {}{} of theirs) [pose {}; device: {}]: {}", KindOf(a_shot), file, kind,
+                    kind == 1 ? "st" : kind == 2 ? "nd" : kind == 3 ? "rd" : "th", a_shot.pose.empty() ? std::string("none") : a_shot.pose,
+                    a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen, text.substr(0, 200)));
                 if (a_shot.session) Selfies::Kept(a_shot.session, file, text, a_shot.subject);
             });
         if (!queued) {
@@ -865,6 +895,7 @@ namespace
         UIState::HideForSnap(true);
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_hopStarted = Clock::now();
+        g_visualsBack = false;
         g_hopOn = true;
         return true;
     }
@@ -960,6 +991,35 @@ namespace
 
     // Hands-free poses off (2.0.0): the pose has settled; a free hand takes the device, else the pose gives way to one of
     // EnaPoser's held selfie poses (or an arm out with no device). What the pose left free is kept, so it is measured once.
+    // One of EnaPoser's phone selfies (the device held up at arm's length), the slate in place of its phone. 2.0.4.
+    bool PlayHeld(RE::Actor* a_actor, Clock::time_point a_now)
+    {
+        const auto held = Poses::EnaPoses(Poses::Use::Selfie);
+        if (held.empty()) return false;
+        static std::mt19937 rng{ std::random_device{}() };
+        const auto pose = held[std::uniform_int_distribution<std::size_t>(0, held.size() - 1)(rng)];
+        if (!Poses::Play(a_actor, pose)) return false;
+        g_prep.ena = true;
+        g_prep.shot.pose = pose;
+        g_prep.shot.style = "held";
+        g_prep.shot.device = true;
+        g_prep.shot.gesture.clear();   // the pose's own hands
+        Slate::Swap(a_actor);
+        if (Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || g_prep.shot.lightFix > 0)) {
+            g_prep.shot.light = true;
+            Slate::Light(a_actor, true, false, g_prep.shot.lightFix);
+            g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
+        }
+        g_prep.shootAt = a_now + std::max<Clock::duration>(1700ms, std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(
+            Slate::FrameSeconds(g_prep.with ? 2 : 1, g_prep.shot.light))));
+        Activity::Note(g_prep.shot.name, "plays EnaPoser's phone selfie " + pose + " instead (the device held up)");
+        return true;
+    }
+
+    // Hands-free poses off (2.0.0): the pose has settled; a free hand takes the device, else the pose gives way to one of
+    // EnaPoser's held selfie poses. What the pose left free is kept, so it is measured once. 2.0.4: never a selfie
+    // without the device while hands-free poses are off: the held pose is tried again for a second and a half, and if
+    // none will play, this selfie is given up (2.0.3 took it with an arm out and no device).
     void HandCheck(RE::Actor* a_actor, Clock::time_point a_now)
     {
         g_prep.handCheck = false;
@@ -978,35 +1038,45 @@ namespace
             }
             g_prep.shootAt = std::max(g_prep.shootAt, a_now + 900ms);
             logger::debug("Selfies: {} holds the device in the {} hand ({})", g_prep.shot.name, hand == 'l' ? "left" : "right", g_prep.shot.pose);
+            Activity::Note(g_prep.shot.name, std::format("the device goes into the {} hand ({})", hand == 'l' ? "left" : "right", g_prep.shot.pose));
             return;
         }
         logger::debug("Selfies: {}'s pose {} keeps both hands busy; a held selfie instead", g_prep.shot.name, g_prep.shot.pose);
+        Activity::Note(g_prep.shot.name, "the pose " + g_prep.shot.pose + " keeps both hands busy (remembered: it is not picked again while hands-free poses are off)");
         Poses::Stop(a_actor);
         g_prep.posed = 0;
-        const auto held = Poses::EnaPoses(Poses::Use::Selfie);
-        static std::mt19937 rng{ std::random_device{}() };
-        if (!held.empty()) {
-            const auto pose = held[std::uniform_int_distribution<std::size_t>(0, held.size() - 1)(rng)];
-            if (Poses::Play(a_actor, pose)) {
-                g_prep.ena = true;
-                g_prep.shot.pose = pose;
-                g_prep.shot.style = "held";
-                g_prep.shot.device = true;
-                Slate::Swap(a_actor);
-                if (Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || g_prep.shot.lightFix > 0)) {
-                    g_prep.shot.light = true;
-                    Slate::Light(a_actor, true, false, g_prep.shot.lightFix);
-                    g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
-                }
-                g_prep.shootAt = a_now + 1700ms;
-                return;
-            }
+        g_prep.ena = false;
+        if (PlayHeld(a_actor, a_now)) return;
+        g_prep.heldRetry = true;
+        g_prep.heldNext = a_now + 250ms;
+        g_prep.heldUntil = a_now + 1500ms;
+        g_prep.shootAt = g_prep.heldUntil + 2s;
+    }
+    // The held pose would not play at once: again, or (in time) the selfie without it.
+    bool HeldRetry(RE::Actor* a_actor, Clock::time_point a_now)   // false: the shot is given up
+    {
+        if (a_now < g_prep.heldNext) return true;
+        if (PlayHeld(a_actor, a_now)) {
+            g_prep.heldRetry = false;
+            return true;
         }
-        g_prep.ena = false;   // the arm out, no device
+        if (a_now < g_prep.heldUntil) {
+            g_prep.heldNext = a_now + 250ms;
+            return true;
+        }
+        g_prep.heldRetry = false;
+        if (!Flag("wcHandsFreePoses", false) && !Poses::EnaPoses(Poses::Use::Selfie).empty()) {
+            logger::info("Selfies: {}'s selfie is given up: no pose would hold the device", g_prep.shot.name);
+            Activity::Note(g_prep.shot.name, "gave the selfie up: EnaPoser's phone selfie would not play, and hands-free poses are off");
+            return false;
+        }
+        g_prep.ena = false;   // the arm out, no device (hands-free poses on, or no phone selfies)
         g_prep.shot.pose.clear();
         g_prep.shot.style = "snapped";
         g_prep.shot.device = false;
         g_prep.shootAt = a_now + 800ms;
+        Activity::Note(g_prep.shot.name, "takes it with the arm out, no device (no phone selfie pose)");
+        return true;
     }
 
     // Game thread, every frame while a pose is struck: the head to the lens, and the shot when the pose has settled.
@@ -1034,6 +1104,7 @@ namespace
             const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" :
                               moved ? "they moved" : now > g_prep.shootAt + 4s ? "it was not taken in time" : "they were busy";
             logger::info("{}: {}'s picture is given up ({})", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name, why);
+            Activity::Note(g_prep.shot.name, std::format("gave the {} up ({})", KindOf(g_prep.shot), why));
             EndPrep(false, why);
             return;
         }
@@ -1051,6 +1122,10 @@ namespace
             HeadToLens(g_prep.fid, c ? *c : lens);
         } else if (g_prep.shot.selfie) {
             if (g_prep.handCheck && now >= g_prep.handAt) HandCheck(actor, now);
+            if (g_prep.heldRetry && !HeldRetry(actor, now)) {
+                EndPrep(false, "no pose would hold the device");
+                return;
+            }
             if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
                 const auto head = HeadOf(actor);
                 auto c = Slate::Where(actor);
@@ -1067,11 +1142,13 @@ namespace
         if (!g_prep.solid && g_prep.ena) {   // EnaPoser's phone kept as the device: its screen opaque once it is there
             g_prep.solid = !Flag("wcPhoneScreen", true) || !Slate::Device().starts_with("phone") || Poses::SolidScreens(actor) > 0 || now - g_prep.started > 3s;
         }
-        if (now < g_prep.shootAt) return;
+        if (now < g_prep.shootAt || g_prep.heldRetry) return;
         if (!Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
             g_prep.shootAt = now + 500ms;
             return;
         }
+        g_prep.shot.deviceSeen = Slate::Describe(actor);   // 2.0.4: before it is hidden for the picture
+        Activity::Note(g_prep.shot.name, std::format("takes the {} ({}): device: {}", KindOf(g_prep.shot), g_prep.shot.pose.empty() ? std::string("no pose") : g_prep.shot.pose, g_prep.shot.deviceSeen));
         RE::NiPoint3 eye, fwd;
         if (g_prep.photo) {
             eye = lens;
@@ -1154,9 +1231,12 @@ namespace
             if (auto k = Poses::EnaPoses(Poses::Use::Kneel); !k.empty()) poses = k;
         }
         const bool posesOn = a_selfie ? Flag("wcSelfiePoses", true) : Flag("wcEyesPoses", true);
+        const bool handsFree = Flag("wcHandsFreePoses", false);   // 2.0.0: off = the device always in a hand
         // A selfie (1.16.0): now and then the device held up in one of EnaPoser's phone selfies, mostly one of the
         // hundreds of poses of the installed pose packs with the device hovering in front of them (both hands free).
-        const bool held = !a_selfie || kneel || Poses::PosingCount() == 0 ||
+        // 2.0.4: with hands-free poses off, always a phone selfie: a pack pose with the device put in a free hand never
+        // looked like someone taking a selfie.
+        const bool held = !a_selfie || kneel || Poses::PosingCount() == 0 || !handsFree ||
                           std::uniform_int_distribution<int>(0, 99)(rng) < std::clamp(static_cast<int>(Config::Get("wcSelfieHeldChance").is_number() ? Config::Get("wcSelfieHeldChance").get<int>() : 25), 0, 100);
         if (prep.photo) {   // 1.17.0: a photo: EnaPoser's photo pose (the slate held up), else the device hovering before them
             const auto photoPoses = Poses::EnaPoses(Poses::Use::Photo);
@@ -1180,8 +1260,7 @@ namespace
                 Slate::Swap(a_actor);   // EnaPoser's phone becomes the slate (unless the smartphone is everyone's device)
             }
         }
-        const bool handsFree = Flag("wcHandsFreePoses", false);   // 2.0.0: off = the device always in a hand
-        if (a_selfie && !prep.photo && posesOn && !prep.ena && Poses::PosingCount() > 0) {
+        if (a_selfie && !prep.photo && posesOn && !prep.ena && handsFree && Poses::PosingCount() > 0) {
             for (int i = 0; i < 4 && !prep.posed; ++i) {
                 const auto p = Poses::PickPosing(a_actor->GetFormID(), !handsFree);
                 if (!p) break;
@@ -1197,6 +1276,26 @@ namespace
                 prep.handCheck = true;
                 prep.handAt = prep.started + 900ms;
             }
+        }
+        // 2.0.4: no pack pose would play: with hands-free poses off, one of EnaPoser's phone selfies rather than an arm
+        // out with no device
+        if (a_selfie && !prep.photo && posesOn && !prep.ena && !handsFree && !poses.empty()) {
+            for (int i = 0; i < 3 && !prep.ena; ++i) {
+                const auto pose = pick(poses);
+                if (Poses::Play(a_actor, pose)) {
+                    prep.ena = true;
+                    prep.shot.pose = pose;
+                    prep.shot.style = "held";
+                    Slate::Swap(a_actor);
+                }
+            }
+        }
+        // 2.0.4: hands-free poses off and the phone selfie would not play yet: tried again for a second and a half
+        // (HeldRetry), then given up; never an arm out with no device
+        if (a_selfie && !prep.photo && posesOn && !prep.ena && !handsFree && !poses.empty()) {
+            prep.heldRetry = true;
+            prep.heldNext = prep.started + 250ms;
+            prep.heldUntil = prep.started + 1500ms;
         }
         if (!a_selfie && !prep.ena) return false;   // an eye picture without the pose is taken the old way
         if (prep.photo && !prep.ena && !prep.posed) return false;   // a photo needs the device (the session moves on)
@@ -1231,6 +1330,13 @@ namespace
             Slate::Light(a_actor, true, g_prep.photo, g_prep.shot.lightFix);
             g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
         }
+        Activity::Note(g_prep.shot.name, std::format("strikes a pose for {} {}: {}{}{}{}{}", g_prep.shot.photo ? "a" : a_selfie ? "a" : "an", KindOf(g_prep.shot),
+            g_prep.posed ? std::format("pose-pack pose {} (kind {}, {})", g_prep.shot.pose, g_prep.posed, g_prep.handCheck ? "the device to a free hand" : "the device hovering") :
+            g_prep.ena ? "EnaPoser's " + g_prep.shot.pose + (a_selfie && !g_prep.photo ? " (the device held up)" : "") : std::string("arm out, no device"),
+            g_prep.shot.face.empty() ? std::string{} : ", face " + g_prep.shot.face,
+            g_prep.shot.subject.empty() ? std::string{} : ", of " + g_prep.shot.subject,
+            g_prep.shot.with.empty() ? std::string{} : ", with " + g_prep.shot.with,
+            g_prep.shot.place.empty() ? std::string{} : ", at " + g_prep.shot.place));
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
             g_prep.posed ? std::string(1, g_prep.posed) + " " + g_prep.shot.pose + (g_prep.handCheck ? ", the device to a free hand" : ", the device hovering") : g_prep.ena ? "EnaPoser " + g_prep.shot.pose :
             g_prep.shot.gesture.empty() ? std::string("arm out") : "arm out, " + g_prep.shot.gesture,

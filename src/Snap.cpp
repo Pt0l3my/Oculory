@@ -408,6 +408,11 @@ namespace
     // NPC's lens went out right after it, a flash of their view. The hold gives up after 400 ms, so a hop whose frames
     // never come can't freeze the screen.
     std::atomic<std::int64_t> g_hopSince{ 0 }, g_holdUntil{ 0 };
+    // 2.0.4: after the frame is read, the screen stays held until the game thread has put the HUD, Oculory's views, the
+    // device and the camera back (Eyes' RestoreVisuals, a frame or two), at most 250 ms. 2.0.3 let frames through 45 ms
+    // after the read while the HUD was still hidden until the picture had been converted: the HUD and the box blinked
+    // off at every picture.
+    std::atomic<bool> g_waitRestore{ false };
     std::mutex g_hopMx;
     Screen::Pixels g_hopDone;
 
@@ -429,12 +434,13 @@ namespace
             done = std::move(g_hopDone);
             g_hopDone = nullptr;
         }
+        if (g_hopHold.load()) {   // set before the hop ends, so no present slips through between
+            g_holdAfter = 2;
+            g_holdUntil = (Clock::now() + std::chrono::milliseconds(250)).time_since_epoch().count();
+            g_waitRestore = true;
+        }
         g_hopActive = false;
         if (g_hopDof.exchange(false)) Reshade::DofRestore();
-        if (g_hopHold.load()) {
-            g_holdAfter = 2;
-            g_holdUntil = (Clock::now() + std::chrono::milliseconds(45)).time_since_epoch().count();
-        }
         if (!done) return;
         Util::Spawn("Snap.cpp:426 worker", [raw = std::move(raw), d, why, done = std::move(done)]() mutable {
             if (!why.empty()) {
@@ -459,6 +465,10 @@ namespace
                 const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
                 if (g_hopMarked.exchange(false)) HopFrame(a_this);
                 if (hold) return 0;   // S_OK: not shown
+            } else if (g_waitRestore.load()) {   // 2.0.4: until the game thread has put everything back (250 ms at most)
+                if (now < g_holdUntil.load()) return 0;
+                g_waitRestore = false;
+                g_holdAfter = 0;
             } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load()) {
                 if (g_holdAfter.load() > 0) --g_holdAfter;
                 return 0;
@@ -805,10 +815,19 @@ namespace Screen
         return true;
     }
     void MarkHopFrame() { g_hopMarked = true; }
+    void HopRestored()
+    {
+        if (!g_waitRestore.exchange(false)) return;
+        // the frame being drawn may still be the one from before: two more presents (frame generation makes one up
+        // between two real ones) and at least 45 ms
+        g_holdAfter = 2;
+        g_holdUntil = (Clock::now() + std::chrono::milliseconds(45)).time_since_epoch().count();
+    }
     bool HopActive() { return g_hopActive.load(); }
     std::string ReshadeStatus() { return Reshade::Status(); }
     void EndHop()
     {
+        g_waitRestore = false;
         g_hopActive = false;
         g_hopMarked = false;
         if (g_hopDof.exchange(false)) Reshade::DofRestore();

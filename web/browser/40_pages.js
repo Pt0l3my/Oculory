@@ -63,17 +63,17 @@ function pageHome() {
     <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
-  <div class="wrap"><main>
+  <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
     ${lead ? `<article class="lead" data-go="lb:${lead.id}:0"><img src="${pic(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || lead.text.slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
     <div class="news">${news.length ? news.map(l => `<div class="nitem"><div class="av">${l.who ? av(l.who, 44) : '<span class="netmark">\u25C9</span>'}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
-    <section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
+    </div><div class="mods"><section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
       ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${pic(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + p.text).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
       ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div></div>`).join('')}</div>` : empty('No shorts yet.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0"><span style="color:#8fb7e6">sky</span>book <small>people of the channel</small></h2><button class="open" data-go="tab:skybook">Open SkyBook</button></div>
       ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
-  </main>
+  </div></main>
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
     <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
@@ -89,11 +89,22 @@ const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', '
 const TYCOL = { chat: '#e8dcc4', trade: '#ff9a52', lfm: '#66e6d2', lfg: '#8cc8ff', defense: '#ff7a66', guild: '#7fe38a', news: '#ffd36e', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 // 2.0.0: each chat type's words in its own colour, as in the chatbox (ordinary chat keeps the page's own)
 const TXTCOL = { trade: '#e8915a', lfm: '#7fe8d6', lfg: '#9fd0ff', defense: '#ff8f7a', guild: '#92e89b', news: '#f6d98a', hardcore: '#ffb0a6', party: '#c4c4ff', faction: '#8cff8c' };
+// 2.0.4: a reply's quote above it: a small picture, the writer in their flare (the chatbox's gear page decides), the post's
+// own words in as many lines as the chatbox shows; a click finds the post (the picture opens it).
+function quoteHtml(l) {
+  const Q = S.quote || { rows: 2, flare: true }, rows = Math.min(6, Math.max(1, +Q.rows || 2));
+  const who = l.reWho || 'the Network';
+  const name = l.reWho && Q.flare !== false ? nt(l.reWho, { badge: false, cls: 'qn' }) : `<b class="qn">${esc(who)}</b>`;
+  // the words plain (no chat-effect background), only the writer's emoji pack; the name alone keeps its flare
+  const words = l.reWords ? (l.reWho ? OcCos.emojiHtml(textHtml(l.reWords), personOf(l.reWho).cos) : textHtml(l.reWords)) : esc(l.rePic ? who + '\u2019s picture' : l.reText || '');
+  const img = l.rePic ? `<img src="${pic(l.rePic)}" alt=""${S.posts.has(l.re) ? ` data-go="lb:${l.re}:0"` : ''}>` : '';
+  return `<div class="quote" data-act="hlpost" data-id="${l.re}" style="--qr:${rows}" title="${esc((l.rePic ? l.reText : l.reWords || l.reText) || '')}">${img}<div class="qb"><div class="qh">\u21AA ${name}</div><div class="qt">${words}</div></div></div>`;
+}
 function lineHtml(l) {
-  const quote = l.re ? `<div class="quote" data-go="${S.posts.has(l.re) ? 'lb:' + l.re + ':0' : ''}">\u21AA ${l.rePic ? `<img src="${pic(l.rePic)}" alt="">` : ''}${esc(l.reWho || 'the Network')}${l.reText ? ': ' + esc(l.reText.slice(0, 90)) : ''}</div>` : '';
+  const quote = l.re ? quoteHtml(l) : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
-  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
+  return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
     ${quote}${l.text ? `<div${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
@@ -125,7 +136,7 @@ function pageBook(r) {
     <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
-      ${posts.length ? posts.map(postHtml).join('') : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
+      ${posts.length ? `<div class="posts">${posts.map(postHtml).join('')}</div>` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
     <aside class="rcol"><h6>People with faces</h6>${contacts.length ? contacts.map(c => `<div class="contact" ${goP(c.name)}>${av(c.name, 36)}${nt(c.name, { badge: false })}</div>`).join('') : empty('Nobody yet.')}</aside>
   </div></div>`;
 }

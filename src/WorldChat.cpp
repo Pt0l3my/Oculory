@@ -414,6 +414,8 @@ namespace
         // Kept with the comment, so it still reads right once the post itself has left the log.
         std::uint32_t re = 0;
         std::string reWho, reText, rePic;
+        std::string reWords;   // 2.0.4: the post's own words (or its caption), for the quote on the page
+        std::string reHint;    // 2.0.4: a model's line that copied the log's "(replying to Name: ...)": whom (not kept)
     };
 
     // The reactions (1.13.0): the page's picker, the NPCs' answers. Value: 1 counts as a like, -1 as a dislike, 0 as
@@ -1088,7 +1090,10 @@ namespace
         if (a_line.re) {
             auto text = a_line.reText;
             if (text.size() > 200) text = text.substr(0, 200) + "...";
-            re = "|re=" + std::to_string(a_line.re) + "|rew=" + EncTarget(a_line.reWho) + "|ret=" + EncTarget(text) + "|rep=" + a_line.rePic;
+            auto words = a_line.reWords;
+            if (words.size() > 360) words = words.substr(0, 360) + "...";
+            re = "|re=" + std::to_string(a_line.re) + "|rew=" + EncTarget(a_line.reWho) + "|ret=" + EncTarget(text) + "|rep=" + a_line.rePic +
+                 "|rwd=" + EncTarget(words);   // 2.0.4: the post's own words, for the quote above the reply
         }
         // More pictures in the post (1.15.0): "|more=" their files (a-z, 0-9, '_' and '.': no ',' in them), "|mpd=" what
         // each shows, split by U+001E.
@@ -1133,6 +1138,8 @@ namespace
         }
         a_line.reWho = target->player ? Util::PlayerName() : target->who;
         a_line.rePic = target->pic;
+        a_line.reWords = !target->text.empty() ? target->text : target->cap;
+        if (!target->more.empty()) a_line.reWords += std::string(a_line.reWords.empty() ? "" : " ") + "(+" + std::to_string(target->more.size()) + " more)";
         if (!target->pic.empty()) {
             a_line.reText = PictureText(target->pic);
             if (!target->more.empty()) a_line.reText += " (and " + std::to_string(target->more.size()) + " more picture" + (target->more.size() > 1 ? "s" : "") + ")";
@@ -1145,6 +1152,7 @@ namespace
     void Post(const Line& a_line)
     {
         if (!a_line.with.empty()) {
+            if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.with, a_line.text));   // 2.0.4
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
@@ -1158,10 +1166,108 @@ namespace
             if (!line.id && line.type != "system" && line.type != "hardcore") line.id = g_nextPostId++;   // a post people can react to
             FillComment(line);
         }
+        if (!line.player && line.type != "system") {   // 2.0.4: the activity log (the Network's own news too)
+            std::string pics;
+            if (!line.pic.empty()) {
+                pics = " [picture " + line.pic;
+                for (const auto& m : line.more) pics += ", " + m;
+                pics += "]";
+            }
+            Activity::Note(line.who, std::format("posted #{}{}: \"{}\"{}", line.id, line.type.empty() || line.type == "chat" ? std::string{} : " [" + line.type + "]", line.text, pics));
+        }
         // A picture without words: the page reads kNoCaption as none (an empty line would be dropped as nothing).
         Chat::Add(Chat::kWorld, line.who, line.text.empty() && !line.pic.empty() ? std::string(kNoCaption) : line.text, WorldTarget(line));
         std::scoped_lock lock(g_lock);
         Remember(line);
+    }
+
+    // 2.0.4 (wcReplies): replies, not @Name. A reply ("re #N") needs no "@Name" of the one it answers (the quote shows
+    // them): it is taken off. A message that starts with "@Name" right after one of that person's posts (among the last
+    // eight) answers it: it becomes a reply to their latest post, without the @. Any other @Name stays: talking to someone
+    // in public. g_lock held.
+    void TidyReply(Line& a_l)
+    {
+        if (!a_l.with.empty() || a_l.player) return;
+        const auto lead = [&](const std::string& a_name) -> std::size_t {   // the length of "@Name" at the front, or 0
+            if (a_name.empty() || a_l.text.size() < a_name.size() + 1 || a_l.text[0] != '@') return 0;
+            const auto low = Util::Lower(a_l.text.substr(1, a_name.size()));
+            const auto end = 1 + a_name.size();
+            const bool cut = end >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[end])) || a_l.text[end] == '\'');
+            if (low == Util::Lower(a_name) && cut) return end;
+            const auto first = a_name.substr(0, a_name.find(' '));   // "@Elisif" for Elisif the Fair
+            if (first.size() >= 4 && first.size() < a_name.size()) {
+                const auto fend = 1 + first.size();
+                const bool fcut = fend >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[fend])) || a_l.text[fend] == '\'');
+                if (Util::Lower(a_l.text.substr(1, first.size())) == Util::Lower(first) && fcut) return fend;
+            }
+            return 0;
+        };
+        const auto drop = [&](std::size_t a_n) {
+            auto rest = a_l.text.substr(a_n);
+            std::size_t i = 0;
+            while (i < rest.size() && (rest[i] == ' ' || rest[i] == ',' || rest[i] == ':' || rest[i] == '-')) ++i;
+            rest = rest.substr(i);
+            if (!rest.empty()) a_l.text = rest;
+        };
+        if (a_l.re) {
+            if (const auto* t = LineById(a_l.re)) {
+                if (const auto n = lead(t->player ? Util::PlayerName() : t->who)) drop(n);
+            }
+            return;
+        }
+        if (!a_l.reHint.empty()) {   // copied "(replying to Name: ...)": their latest post among the last twelve
+            int n = 0;
+            for (auto it = g_log.rbegin(); it != g_log.rend() && n < 12; ++it) {
+                if (!it->id || !it->with.empty() || it->type == "system" || it->type == "hardcore") continue;
+                ++n;
+                const auto author = it->player ? Util::PlayerName() : it->who.empty() ? std::string("the Network") : it->who;
+                if (Util::Lower(author) == Util::Lower(a_l.reHint) && Util::Lower(author) != Util::Lower(a_l.who)) {
+                    a_l.re = it->id;
+                    if (const auto k = lead(author)) drop(k);
+                    return;
+                }
+            }
+        }
+        if (a_l.text.empty() || a_l.text[0] != '@') return;
+        int seen = 0;
+        for (auto it = g_log.rbegin(); it != g_log.rend() && seen < 8; ++it) {
+            if (!it->id || !it->with.empty() || it->type == "system" || it->type == "hardcore") continue;
+            ++seen;
+            const auto author = it->player ? Util::PlayerName() : it->who;
+            if (author.empty() || Util::Lower(author) == Util::Lower(a_l.who)) continue;
+            if (const auto n = lead(author)) {
+                a_l.re = it->id;
+                drop(n);
+                return;
+            }
+        }
+    }
+
+    // 2.0.4: the log shows a comment as "(replying to Name: their words) the comment" or "(on Name's picture: ...)", and
+    // the model now and then copies that note into its own message (it showed in the chat). Taken off; whom it named is
+    // kept to make the message a reply to their post (TidyReply).
+    void TakeEchoedContext(Line& a_l)
+    {
+        auto& t = a_l.text;
+        std::size_t start = 0;
+        while (start < t.size() && t[start] == ' ') ++start;
+        const auto low = Util::Lower(t.substr(start, 20));
+        const bool replying = low.starts_with("(replying to "), on = low.starts_with("(on ");
+        if (!replying && !on) return;
+        int depth = 0;
+        std::size_t close = std::string::npos;
+        for (std::size_t i = start; i < t.size() && i < start + 600; ++i) {
+            if (t[i] == '(') ++depth;
+            else if (t[i] == ')' && --depth == 0) { close = i; break; }
+        }
+        if (close == std::string::npos) return;
+        auto inner = t.substr(start + (replying ? 13 : 4), close - start - (replying ? 13 : 4));
+        auto name = inner.substr(0, inner.find(':'));
+        if (const auto pic = Util::Lower(name).find("'s picture"); pic != std::string::npos) name = name.substr(0, pic);
+        auto rest = Util::Trim(t.substr(close + 1));
+        if (rest.empty()) return;
+        a_l.reHint = Util::Trim(name);
+        t = rest;
     }
 
     // "re #3 lol", "re#3:", "(re #3)", "↪ #3": a comment on line 3 of the log as the prompt numbers it, taken off the
@@ -1294,6 +1400,7 @@ namespace
             if (text.size() > 400) text = text.substr(0, 400);
             Line parsed{ match->name, text, false, match->group, "", type };
             parsed.re = TakeCommentRef(parsed.text);   // "re #3 ...": a comment on the prompt's line #3 (mapped to its post later)
+            TakeEchoedContext(parsed);   // 2.0.4: "(replying to Cereth: ...) words": the log's own note, copied
             out.push_back(std::move(parsed));
         }
         return out;
@@ -2744,6 +2851,7 @@ namespace
             ctx["nearby"] = nearby;
         }
         ctx["max_lines"] = std::clamp(static_cast<int>(Num("wcMaxLines")), 1, 6);
+        ctx["replies"] = Flag("wcReplies");   // 2.0.4: answers to a message reply to it ("re #N"); @Name is for talking to someone
         ctx["styles"] = { { "wow", Flag("wcWow") }, { "brainrot", Flag("wcBrainrot") }, { "emoji", Flag("wcEmoji") }, { "ascii", Flag("wcAscii") },
                            { "hashtags", Flag("wcHashtags") }, { "nsfw", Flag("wcNsfw") } };
         ctx["network"] = { { "aware", Flag("wcAware") }, { "lore", Flag("wcLore") } };
@@ -3145,6 +3253,7 @@ namespace
                     for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
                         l.re = l.re >= 1 && l.re <= chatIds.size() ? chatIds[l.re - 1] : 0;
                     }
+
                     for (auto& l : lines) {
                         if (!news) break;
                         const auto low = Util::Lower(l.text);
@@ -3194,6 +3303,9 @@ namespace
                         std::vector<Line> queued;
                         for (const auto& p : g_posting) queued.push_back(p.line);
                         repeats = DropRepeats(lines, g_log, queued);
+                        if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
+                            for (auto& l : lines) TidyReply(l);
+                        }
                         TrimMentions(lines, g_log, queued);
                         DropSpotlight(lines, kind);
                         PlaceEmojis(lines, g_log, queued);
@@ -4012,6 +4124,8 @@ namespace
         if (!l || OwnPost(*l, a_r.who) || ReactOf(*l, a_r.who)) return;
         if (!SetReaction(*l, a_r.who, a_r.emoji)) return;
         logger::debug("World chat: {} reacts {} to post {}", a_r.who, a_r.emoji, a_r.id);
+        Activity::Note(a_r.who, std::format("reacted {} to #{} by {}: \"{}\"", a_r.emoji, a_r.id, l->who.empty() ? std::string("the Network") : l->who,
+            l->text.size() > 120 ? l->text.substr(0, 120) + "..." : l->text));
         if (a_r.value > 0 && Flag("wcFlare") && Flag("wcNpcHype")) {
             const int day = GameDay();
             const auto* m = MemberOf(a_r.who);
@@ -4030,6 +4144,7 @@ namespace
                     const int kind = kinds[static_cast<std::size_t>(pick(rng))];
                     if (BoostPost(*l, a_r.who, tier, kind)) {
                         logger::info("World chat: {} hyped post {} with a {} ({} hype)", a_r.who, a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind));
+                        Activity::Note(a_r.who, std::format("boosted #{} with a {} ({} hype)", a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind)));
                     }
                 }
             }
@@ -4929,7 +5044,19 @@ namespace
     {
         if (!g_worldReady.load()) return;
         const auto now = Clock::now();
-        g_paused = Util::GameHalted();   // 2.0.3: the main menu and loading screens count too
+        // 2.0.3: the main menu and loading screens count too. 2.0.4: a SKSE Menu Framework window, the journal (MCM)
+        // and the pause menu hold everything (halted); the game paused by Oculory's own box only holds new topics and
+        // reactions, so answers to you keep coming while you type.
+        const bool halted = Util::GameHalted();
+        auto* ui = RE::UI::GetSingleton();
+        g_paused = halted || (ui && ui->GameIsPaused());
+        Clock::duration step{};
+        {
+            std::scoped_lock lock(g_lock);
+            step = g_lastTick == Clock::time_point{} ? Clock::duration::zero() : now - g_lastTick;
+            g_lastTick = now;
+        }
+        if (step < Clock::duration::zero() || step > 5s) step = Clock::duration::zero();
 
         std::deque<json> events;
         {
@@ -4937,6 +5064,22 @@ namespace
             events.swap(g_snEvents);
         }
         for (const auto& ev : events) HandleSnEvent(ev);
+
+        if (halted) {   // 2.0.4: everything waiting moves on with the time spent in the menu; nothing is sent or posted
+            static bool s_said = false;
+            if (!s_said) {
+                s_said = true;
+                logger::info("World chat: on hold while a menu is open (SKSE menu, MCM, the pause menu); it carries on when it closes");
+            }
+            std::scoped_lock lock(g_lock);
+            for (auto& p : g_posting) p.at += step;
+            for (auto& r : g_reactQueue) r.due += step;
+            for (auto& q : g_selfiePosts) q.at += step;
+            for (auto& w : g_whisperQueue) w.at += step;
+            if (now >= g_nextReactions) g_nextReactions = now + 5s;
+            Party::Hold(step);
+            return;
+        }
 
         static std::unordered_set<std::string> s_pictureWanted;   // who of the channel may have pictures taken
         if (now - g_lastFollowers > 5s) {
@@ -5022,9 +5165,7 @@ namespace
         std::vector<Pending> due;
         {
             std::scoped_lock lock(g_lock);
-            const auto step = now - g_lastTick;
-            g_lastTick = now;
-            if (g_paused.load() && step > Clock::duration::zero() && step < 5s) {
+            if (g_paused.load() && step > Clock::duration::zero()) {
                 for (auto& p : g_posting) {
                     if (p.initial) p.at += step;
                 }
@@ -5202,7 +5343,20 @@ namespace
             const int most = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, std::min(6, static_cast<int>(pics.size())));
             const int least = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, most);
             logger::debug("World chat: {} picks {} to {} of their {} new selfie(s) for a post", q.who, least, most, pics.size());
-            StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn } });
+            // 2.0.4: the moment, for a caption that fits it (captions spoke of twilight at 3 AM indoors): the time of day
+            // with the hour, and whether it is indoors (selfie sessions happen near the player)
+            std::string when, where;
+            if (auto* cal = RE::Calendar::GetSingleton()) {
+                const int h = static_cast<int>(cal->GetHour()) % 24;
+                when = std::format("{} ({} {})", Eyes::When(), h % 12 == 0 ? 12 : h % 12, h < 12 ? "AM" : "PM");
+            }
+            if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+                const auto* cell = pc->GetParentCell();
+                const auto place = Eyes::Place(pc);
+                where = std::string(cell && cell->IsInteriorCell() ? "indoors" : "outdoors") + (place.empty() ? std::string{} : ", " + place);
+            }
+            StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn },
+                { "when", when }, { "where", where } });
             return;
         }
         if (kind == "askedanswer") {   // the one whispered at someone's asking answers
@@ -5992,7 +6146,7 @@ namespace WorldChat
                     for (const auto& x : l.reacts) r.push_back({ x.name, x.value, x.emoji });
                     e["reacts"] = r;
                 }
-                if (l.re) e["re"] = { l.re, l.reWho, l.reText, l.rePic };
+                if (l.re) e["re"] = { l.re, l.reWho, l.reText, l.rePic, l.reWords };
                 if (!l.boostedBy.empty()) {
                     json b = json::array();
                     for (const auto& [n, k] : l.boostedBy) b.push_back({ n, k });
@@ -6073,6 +6227,7 @@ namespace WorldChat
                         line.reWho = (*re)[1].is_string() ? (*re)[1].get<std::string>() : std::string{};
                         line.reText = (*re)[2].is_string() ? (*re)[2].get<std::string>() : std::string{};
                         line.rePic = (*re)[3].is_string() ? (*re)[3].get<std::string>() : std::string{};
+                        if (re->size() > 4 && (*re)[4].is_string()) line.reWords = (*re)[4].get<std::string>();
                     }
                     for (const auto& b : l.value("boosted", json::array())) {
                         if (!b.is_array() || b.size() != 2 || !b[0].is_string() || !b[1].is_number_integer()) continue;

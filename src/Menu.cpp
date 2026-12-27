@@ -100,6 +100,37 @@ namespace
         }
     };
 
+    // 2.0.4: pictures in rows that wrap at the width there is: a_n cells of a_cell wide each. Begin, then Next before each.
+    struct Grid
+    {
+        float cell, avail, x0;
+        int perRow, col = 0;
+        explicit Grid(float a_cell) : cell(a_cell), avail(GetContentRegionAvail().x), x0(GetCursorPosX())
+        {
+            const float gap = GetStyle()->ItemSpacing.x;
+            perRow = std::max(1, static_cast<int>((avail + gap) / (cell + gap)));
+        }
+        void Next()
+        {
+            if (col > 0) SameLine(x0 + static_cast<float>(col) * (cell + GetStyle()->ItemSpacing.x));
+            if (++col >= perRow) col = 0;
+        }
+    };
+    // Text cut to a width, with an ellipsis.
+    std::string FitText(const std::string& a_text, float a_width)
+    {
+        if (CalcTextSize(a_text.c_str()).x <= a_width) return a_text;
+        std::string t = a_text;
+        while (!t.empty() && CalcTextSize((t + "...").c_str()).x > a_width) {
+            t.pop_back();
+            while (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0x80) t.pop_back();   // whole UTF-8 letters
+            if (!t.empty() && (static_cast<unsigned char>(t.back()) & 0xC0) == 0xC0) t.pop_back();
+        }
+        return t + "...";
+    }
+    // A picture's preview size: larger on big screens (the font grows with the screen), at least 224 px.
+    float PreviewSize() { return std::max(224.0f, GetFontSize() * 13.0f); }
+
     // Each NPC's meme pictures: pick someone, see the pictures with their descriptions, delete one or have them all
     // taken again.
     void PictureChecker()
@@ -140,13 +171,12 @@ namespace
         // Previews at 224 px; a click opens the picture itself at full size (640 px, less on a short screen).
         static std::string viewFile, viewDescription;
         bool openView = false;
-        const float size = 224.0f, avail = GetContentRegionAvail().x;
-        const int perRow = std::max(1, static_cast<int>(avail / (size + 12.0f)));
+        const float size = PreviewSize();
+        Grid grid(size);
         std::string removeId;
-        int col = 0;
         for (const auto& p : chosen->second) {
             PushID(p.id.c_str());
-            if (col > 0) SameLine();
+            grid.Next();
             BeginGroup();
             const auto path = Pictures::PathOf(p.file);
             const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { size, size });
@@ -160,10 +190,9 @@ namespace
             if (IsItemHovered()) SetTooltip("%s\n%s\n(click for full size)", p.description.c_str(), p.file.c_str());
             if (SmallButton("Delete")) removeId = p.id;
             SameLine();
-            TextDisabled("%s", p.id.c_str());
+            TextDisabled("%s", FitText(p.id, size * 0.6f).c_str());
             EndGroup();
             PopID();
-            if (++col >= perRow) col = 0;
         }
         if (!removeId.empty()) {
             for (const auto& p : chosen->second) {
@@ -243,15 +272,15 @@ namespace
         RadioButton("Both###wcSelfieShow2", &show, 2);
         static std::string viewFile, viewText;
         bool openView = false;
-        const float size = 224.0f, avail = GetContentRegionAvail().x;
-        const int perRow = std::max(1, static_cast<int>(avail / (size + 12.0f)));
+        const float size = PreviewSize();
+        Grid grid(size);
         std::string removeFile;
-        int col = 0, shown = 0;
+        int shown = 0;
         for (const auto& e : chosen->second) {
             if ((show == 0 && !e.selfie) || (show == 1 && e.selfie)) continue;
             ++shown;
             PushID(e.file.c_str());
-            if (col > 0) SameLine();
+            grid.Next();
             BeginGroup();
             const auto path = Pictures::PathOf(e.file);
             const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { size, size * (e.selfie ? 1.25f : 0.5625f) });
@@ -267,11 +296,14 @@ namespace
             }
             if (IsItemHovered()) SetTooltip("%s\n\n%s (click for full size)", text.c_str(), e.file.c_str());
             if (SmallButton("Delete")) removeFile = e.file;
-            SameLine();
-            TextDisabled("%s%s%s", e.id.c_str(), e.photo ? " (photo)" : "", e.subject.empty() ? "" : (": " + (e.subject.size() > 26 ? e.subject.substr(0, 26) + "..." : e.subject)).c_str());
+            {   // the id and what it is of, cut to the picture's width so the rows keep their place
+                const float room = size - GetItemRectSize().x - GetStyle()->ItemSpacing.x;
+                SameLine();
+                const auto label = e.id + (e.photo ? " (photo)" : "") + (e.subject.empty() ? std::string{} : ": " + e.subject);
+                TextDisabled("%s", FitText(label, std::max(40.0f, room)).c_str());
+            }
             EndGroup();
             PopID();
-            if (++col >= perRow) col = 0;
         }
         if (!shown) TextDisabled("None of that kind.");
         if (!removeFile.empty()) {
@@ -712,9 +744,10 @@ namespace
             PushStyleColor(ImGuiCol_TableRowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
             PushStyleColor(ImGuiCol_TableRowBgAlt, ImVec4(1.0f, 1.0f, 1.0f, 0.03f));
             PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.0f, 4.0f));
-            const float avail = GetContentRegionAvail().x, w = std::min(avail, 1180.0f);
-            if (avail > w + 8.0f) SetCursorPosX(GetCursorPosX() + (avail - w) * 0.5f);
-            g_helpSide = w >= 720.0f;
+            // 2.0.4: the whole width, from the left. 2.0.2 capped it at 1180 pixels and centred it: on a 5K screen that
+            // was a narrow strip in the middle of the panel, and pictures did not fit.
+            const float w = GetContentRegionAvail().x;
+            g_helpSide = w >= 56.0f * GetFontSize();
             BeginChild(a_id, ImVec2(w, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
             g_formN = 0;
             g_depth = 0;
@@ -1038,6 +1071,11 @@ namespace
         Choice(v, "logLevel", "Oculory.log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
             "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in Oculory.log (never the "
             "text itself). Takes effect at once.");
+        Toggle(v, "logActivity", "Activity log",
+            "Oculory_activity.log beside Oculory.log: what each NPC did, one line each with the time. Selfies and photos (the pose, "
+            "where the device was at the shot, kept or not and why, the picture's file), eye pictures, World posts and whispers "
+            "(the post's number and words), reactions (to which post), the slate taken out to read or write and for how long, "
+            "party and faction lines, Flare purchases. Search it for a name to follow someone. New each session.");
         Section("The box's look");
         Line("The box's font, colours, filters and tabs are set on its own gear page, in the box itself.");
     }
@@ -1167,6 +1205,14 @@ namespace
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
 
+        Section("Replies");
+        Toggle(v, "wcReplies", "Reply to posts, not @Name",
+            "An NPC answering a post replies to it: the box shows the post they answer above their words (its writer's name, a "
+            "few lines of it, a small picture for a selfie or photo); click it to find the post. @Name is then for talking to "
+            "someone in public, not for answering a post: a reply needs no @ of the one it answers, and a message that starts "
+            "with @Name right after that person's post becomes a reply to it. How many lines of the post show is set on the "
+            "box's gear page (Replies).");
+
         Section("Adult talk");
         Toggle(v, "wcNsfw", "NSFW (adult talk)",
             "Off by default. On, World chat is an adults' channel: swearing and crude words, dirty jokes, innuendo and adult "
@@ -1268,8 +1314,20 @@ namespace
         const auto st = Party::State();
         Note(std::format("Your party: {} of {}{}", st.value("size", 1), st.value("max", 5), st.value("over", false) ? " (over the limit)" : ""));
         Toggle(v, "ptFactionChat", "Faction chat", "The people of your factions (by badge) talk in the Faction tab now and then and answer you there.");
-        Dep faction(!On(v, "ptFactionChat"));
-        Slider(v, "ptFactionMinutes", "Faction chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write there.");
+        {
+            Dep faction(!On(v, "ptFactionChat"));
+            Slider(v, "ptFactionMinutes", "Faction chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write there.");
+        }
+        Section("Pace");
+        Toggle(v, "ptPace", "Lines one by one",
+            "A party or faction turn's lines (up to three) come one by one, as World chat's do: the first a moment after the turn "
+            "(a few seconds when it answers you), each next one some seconds after the one before. Someone near you takes the "
+            "slate out and the line comes when they have typed it. Off: all of a turn's lines at once.");
+        Dep pace(!On(v, "ptPace"));
+        Slider(v, "ptPaceMin", "Between lines, at least", 1.0f, 120.0f, "%.0f s", true, "The shortest wait between two lines of the same chat.");
+        Slider(v, "ptPaceMax", "Between lines, at most", 1.0f, 300.0f, "%.0f s", true, "The longest wait between two lines of the same chat.");
+        Toggle(v, "ptCombatQuick", "Quick call-outs in a fight",
+            "In your party while you fight, or sneak with an enemy near, the lines come a second or two apart, without the slate.");
     }
     void TabWorldAdvanced(const json& v)
     {
@@ -1357,8 +1415,11 @@ namespace
             "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
             "a transparent ground) and kept in Data/Magelight/Oculory/avatars. Without one, a monogram in their colour. Gods "
             "have drawn sigils, creatures an emblem.");
-        if (Action("Everyone's avatars", "Take them again", std::format("{} taken", Pictures::AvatarCount()), "Forgets every avatar; they are taken again.")) {
+        if (Action("Everyone's avatars", "Take them again", std::format("{} taken", Pictures::AvatarCount()),
+                "Forgets every avatar and takes them all again: the people near you in person, everyone else with the scanner at full speed "
+                "(its window opens when this menu closes).")) {
             Pictures::ForgetAvatars();
+            Studio::Start(true);   // 2.0.4: the rest at once (only the people near you came back, one every 12 seconds)
         }
 
         Section("The studio: portraits of people never near you");
@@ -1378,7 +1439,7 @@ namespace
             "so the rest fill in by themselves. A scan does them all at once instead.",
             "It switches SkyrimNet off for several seconds every now and then, and each portrait is a stutter: a copy of the NPC "
             "is placed near you to draw their avatar.");
-        Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
+        Slider(v, "stCopies", "Scanner: at once", 1.0f, 8.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
         Toggle(v, "stPauseSkyrimNet", "Switch SkyrimNet off while copies are out",
             "SkyrimNet notices every actor that appears, copies too, and keeps an entry for each. On, a scan (the scanner window "
             "or the button below) and Take one now and then switch SkyrimNet off from just before the first copy until the last "
@@ -1550,18 +1611,19 @@ namespace
         {
             Dep d(!On(v, "wcSelfiePoses"));
             Toggle(v, "wcHandsFreePoses", "Hands-free poses (the device hovering)",
-                "On: poses that need both hands (hearts, both-hand V-signs, dances) with the device hovering in front of them by Dwemer "
-                "levitation. Off: the device is always in a hand. A pose is struck, and once it has settled the mod looks at the hands: "
-                "one raised in front at about arm's length, apart from the other, takes the device; a pose with both hands busy gives "
-                "way to one of EnaPoser's held selfie poses. Each pose is measured once and remembered (pose_hands.json).");
+                "Off (the default): every selfie is one of EnaPoser's phone selfie poses, the device held up at arm's length toward "
+                "their face, as a real selfie is taken (2.0.4; before, pose-pack poses were struck with the device put in whichever "
+                "hand was free, which never looked like taking a selfie). On: the pose packs' poses too (hearts, V-signs, dances), "
+                "the device hovering in front of them by Dwemer levitation, mixed with the phone selfies as Held up instead says.");
             const auto c = Poses::CountHands();
             if (c.total) {
                 Note(std::format("Measured: {} of {} poses. {} leave a hand free for the device, {} need both hands{}.",
                     c.measured, c.total, c.oneHand, c.busy, c.measured < c.total ? " (the rest are measured the first time they are struck)" : ""));
             }
-            Dep e(!Poses::EnaPoser(), false);
+            Dep e(!Poses::EnaPoser() || !On(v, "wcHandsFreePoses", false));
             Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
-                "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
+                "With hands-free poses on: how many selfies are one of EnaPoser's phone selfie poses (the device at arm's length) "
+                "instead of a pose-pack pose with the device hovering. With hands-free poses off, every selfie is a phone selfie.");
         }
 
         Section("Hands and faces");

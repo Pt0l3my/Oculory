@@ -43,7 +43,11 @@
 .wpics{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;position:relative}
 .wpics .pic{width:180px;height:180px;object-fit:cover;border-radius:6px;cursor:pointer;border:1px solid #4a3c26}
 .wcap{flex-basis:100%;font:900 15px Impact,'Arial Black',sans-serif;text-transform:uppercase;color:#f3ead6;letter-spacing:.02em}
-.quote{display:flex;align-items:center;gap:6px;margin:3px 0;font-size:13px;color:#a89a80;cursor:pointer}.quote img{width:28px;height:28px;object-fit:cover;border-radius:4px}
+.quote{display:flex;align-items:flex-start;gap:8px;margin:4px 0 5px;padding:5px 10px 6px 8px;border-left:3px solid rgba(201,168,76,.65);border-radius:0 8px 8px 0;background:rgba(255,255,255,.05);font-size:13px;line-height:1.35;color:#bcb29c;cursor:pointer;max-width:min(100%,900px);box-sizing:border-box}.quote:hover{background:rgba(255,255,255,.09)}
+.quote img{height:calc(var(--qr,2)*1.35em + 1.35em);max-height:6.5em;width:auto;max-width:6.5em;object-fit:cover;border-radius:4px;flex:none}.quote .qb{min-width:0;flex:1}.quote .qh{white-space:nowrap;overflow:hidden;color:#c9a84c}
+.quote .qn{font-weight:700}.quote .flr.flare6,.quote .flr.flare7,.quote .flr.flare8,.quote .flr.flare9,.quote .flr.flare10{box-shadow:inset 0 0 0 100em rgba(0,0,0,.3)}
+.quote .qt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--qr,2);overflow:hidden;max-height:calc(var(--qr,2)*1.35em);color:#d6ccb6;word-break:break-word}
+@keyframes hlPost{0%,35%{background:rgba(230,195,92,.22);box-shadow:inset 3px 0 0 #e6c35c}100%{background:rgba(230,195,92,0);box-shadow:inset 3px 0 0 rgba(230,195,92,0)}}.msg.hl{animation:hlPost 2.4s ease-out}
 .wc form select{background:#120f0b;color:var(--ink);border:1px solid #3a2f1f;border-radius:8px;padding:0 8px;font:inherit;font-size:14px}
 .online>div{cursor:pointer}
 /* home */

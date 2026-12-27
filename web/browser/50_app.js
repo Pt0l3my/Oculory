@@ -165,6 +165,15 @@ page.addEventListener('click', e => {
     case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'chan': wcChan = d.c; paint(cur); break;
+    case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
+      let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);
+      if (!el && wcChan !== 'all' && S.lines.some(l => l.id === +d.id)) { wcChan = 'all'; paint(cur); el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`); }
+      if (!el) break;
+      try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
+      el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl');
+      setTimeout(() => el.classList.remove('hl'), 2400);
+      break;
+    }
     case 'surface': surface = d.s; paint(cur, true); break;
     case 'bookall': bookAll = d.v === '1'; paint(cur, true); break;
     case 'react': react(d.id, d.e); if (pk) pk.remove(); break;
@@ -258,6 +267,7 @@ function startDrag(e, mode) {
     if (mode === 'move') { x = clamp(x + dx, -w + 120, innerWidth - 120); y = clamp(y + dy, 0, innerHeight - 40); }
     else { if (mode.includes('e')) w = Math.max(560, w + dx); if (mode.includes('s')) h = Math.max(380, h + dy); if (mode.includes('w')) { const nw = Math.max(560, w - dx); x += w - nw; w = nw; } if (mode.includes('n')) { const nh = Math.max(380, h - dy); y += h - nh; h = nh; } }
     win.style.setProperty('--x', x + 'px'); win.style.setProperty('--y', y + 'px'); win.style.setProperty('--w', w + 'px'); win.style.setProperty('--h', h + 'px');
+    if (mode !== 'move') fitWidth();
   };
   const up = () => { removeEventListener('mousemove', move); removeEventListener('mouseup', up); saveState(); };
   addEventListener('mousemove', move); addEventListener('mouseup', up);
@@ -265,9 +275,18 @@ function startDrag(e, mode) {
 $('#titlebar').addEventListener('mousedown', e => { if (!e.target.closest('.tab,button,#brand')) startDrag(e, 'move'); });
 win.querySelectorAll('[data-rz]').forEach(h => h.addEventListener('mousedown', e => startDrag(e, h.dataset.rz)));
 
+// 2.0.4: the pages' wide layouts follow the window's own width (the screen's is the same however small the window is):
+// classes on #page, set whenever the window is moved, resized, zoomed or made full screen.
+function fitWidth() {
+  const w = page.clientWidth || 0;
+  [['w1560', 1560], ['w1700', 1700], ['w1900', 1900], ['w2300', 2300]].forEach(([c, n]) => page.classList.toggle(c, w >= n));
+}
+addEventListener('resize', fitWidth);
+
 // ---- kept between games ------------------------------------------------------------------------------------------------
 let saveT = 0;
 function saveState() {
+  fitWidth();
   if (!S.ready) return;
   clearTimeout(saveT);
   saveT = setTimeout(() => {
@@ -289,8 +308,8 @@ function restore(st) {
   const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);
 }
 function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
-function onInit() { restore(S.page); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { $('#me').innerHTML = av(S.player, 34); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
+function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 
 openSite('home');

@@ -162,7 +162,8 @@ Without that mod the settings are edited in the file:
 | `captureGameSubtitles` | true | Log vanilla subtitles (read from the game's subtitle list, not the HUD) |
 | `captureNotifications` | true | Log corner notifications |
 | `logLevel` | info | `info`, or `debug` to also trace every Enter press (and why an open was refused), each send and its target, SkyrimNet's answer, and every captured line |
-| `page` | | Layout, tabs, filters, colours (`palette`: `wow` or `classic`) and styles. The box writes these itself. `style.avatarSize` (50 to 200, %) sizes the faces beside World chat, party and faction posts and whispers; `style.yourAvatarSize` (50 to 250, %) sizes your avatar, beside the window or floating, with its bar and badge (2.0.3, **Avatars** on the gear page). Defaults: about a fifth of the screen wide, text size 11 (at 1080p; it scales with the screen height). Text size changes only the chat lines. `textOpacity` (0.2 to 1) and `textOutline` (0 to 1, a dark edge that keeps text readable over bright scenes) apply to the chat lines only, separate from the backdrop sliders (`bgIdle`, `bgFocus`) |
+| `logActivity` | true | 2.0.4: `Oculory_activity.log` beside `Oculory.log`: what each NPC did, one line each (selfies and photos with the pose, the device at the shot and the outcome; posts, whispers, reactions, slate uses, party and faction lines, Flare purchases). New each session, 32 MB at most |
+| `page` | | Layout, tabs, filters, colours (`palette`: `wow` or `classic`) and styles. The box writes these itself. `style.avatarSize` (50 to 200, %) sizes the faces beside World chat, party and faction posts and whispers; `style.yourAvatarSize` (50 to 250, %) sizes your avatar, beside the window or floating, with its bar and badge (2.0.3, **Avatars** on the gear page). `style.quoteRows` (1 to 6, 2) is how many lines of the post a reply's quote shows and `style.quoteFlare` (true) whether its writer's name keeps their flare (2.0.4, **Replies** on the gear page). Defaults: about a fifth of the screen wide, text size 11 (at 1080p; it scales with the screen height). Text size changes only the chat lines. `textOpacity` (0.2 to 1) and `textOutline` (0 to 1, a dark edge that keeps text readable over bright scenes) apply to the chat lines only, separate from the backdrop sliders (`bgIdle`, `bgFocus`) |
 
 ## World chat
 
@@ -310,6 +311,14 @@ small quote of the picture in front (↪, its thumbnail, whose picture it was; c
 people of the channel read it as "(on Nazeem's picture: ...) your words". They comment on pictures too: the chat history
 the model reads is numbered, and a message that starts with `re #4` is a comment on line 4 of it (most of all a
 picture), shown with the same quote. Rest the pointer on any picture in World to read what it shows.
+
+**Replies (2.0.4).** With **Reply to posts, not @Name** on (World chat > Writing), an NPC answering any post replies to it
+with `re #N` rather than starting with @ and the name. The quote sits above their words in the Oculory chat style (on the
+line in the WoW style): ↪, a small picture for a selfie, photo or meme, the writer's name in their flare (the plate behind
+flare 6 to 10 dimmed 30% to read), and the post's own words, as many lines as **Lines of the post** on the box's gear page
+(Replies) allows. Click it and the box scrolls to the post and lights it up; a click on the small picture opens the picture.
+A reply's leading @ of the one it answers is taken off, and a message that starts with @Name right after that person's post
+(among the last eight) becomes a reply to it. Any other @Name stays: it is for talking to someone in public.
 
 **NPC whispers.** With **NPCs whisper to you** on (the default), now and then someone whispers to you unasked: a tip,
 a warning, an offer, gossip, a favour. Only someone with a reason: a follower, someone you whispered to before,
@@ -865,7 +874,7 @@ switched off.
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
 | `stAsk`, `stAskOver` | true, 10 | The avatar scanner asks after a load, a rest or a fast travel when more than this many portraits can be taken |
 | `stBackground` | false | Take one missing portrait now and then (one every 90 seconds at a quiet moment; switches SkyrimNet off for several seconds each time). 2.0.2: off by default, turned off once on the upgrade |
-| `stCopies` | 3 | The scanner's copies at once (1 to 4) |
+| `stCopies` | 4 | The scanner's copies at once (1 to 8; 2.0.4: up to 8, 4 by default) |
 | `stPauseSkyrimNet` | true | 2.0.2: SkyrimNet's master switch and event processing are turned off while studio copies are out (a scan, or Take one now and then), and put back after (only what was on) |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
@@ -884,13 +893,15 @@ switched off.
 | `wcNoSignal` | true | Selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel |
 | `wcPostPicsMin`, `wcPostPicsMax` | 1, 3 | An NPC's own photos in one World post: at least, at most (memes stay one) |
 | `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | Pose packs' poses with the device hovering (else the snapped pose), the free hand's gesture, a face |
-| `wcSelfieHeldChance` | 25 | With EnaPoser: % of selfies that are its phone selfies held up instead |
+| `wcSelfieHeldChance` | 25 | With EnaPoser: % of selfies that are its phone selfies held up instead | Only with `wcHandsFreePoses` on: with it off (the default), every selfie is a phone selfie (2.0.4), and it is given up rather than taken with no device when no phone selfie will play |
 | `wcPictureExposure` | true | Dark selfies and eye pictures brightened |
 | `wcNsfwSelfies` | true | With `wcNsfw` on: an NPC may choose to take something off for selfies, for a reason of their own |
 | `wcUndressAskChance`, `wcUndressAskDays`, `wcUndressSeconds` | 35, 1, 60 | % of sessions that ask, at most once in so many game days per NPC, seconds for each undressed selfie |
 | `wcSlate`, `wcSlateSound`, `wcSlateRange`, `wcSlatePoses` | true, true, 2000, true | The resonance slate while NPCs write and read: on, typing sounds, how far from you, EnaPoser's phone poses instead of the reading pose |
 | `wcDevicePhone` | false | With EnaPoser: its smartphone is the device instead of the Dwemer slate (its phone poses for writing and reading, its phone kept in selfies) |
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
+| `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |
+| `ptPace`, `ptPaceMin`, `ptPaceMax`, `ptCombatQuick` | true, 4, 15, true | 2.0.4: party and faction lines one by one, this many seconds apart (someone near takes the slate out first); in your party during a fight, a second or two apart |
 | `wcDeviceAuto`, `wcDeviceScale`, `wcDeviceSeconds` | true, 100, 8 | 2.0.3, Device time: how long NPCs use the device follows what they do with it (letters typed at each NPC's own pace, emojis, tags, pictures, words read, reactions; 3 to 30 s for a post, 2 to 25 s for reading), all scaled by `wcDeviceScale` (50 to 200%); without Auto, `wcDeviceSeconds` (2 to 30) for every use |
 | `wcPostsWait` | true | 2.0.3: a post by an NPC you can see appears when they finish typing it; the rest of that exchange waits as long |
 | `wcPoseHold` | true | 2.0.3: a reading or phone pose that ends before they are done is played again (three times at most), then the slate stays in their hand |
@@ -1029,6 +1040,14 @@ With Magelight UI as the host, the box can blink once a second or two after anot
 ## Logs
 
 `Documents\My Games\Skyrim Special Edition\SKSE\Oculory.log`.
+
+**The activity log (2.0.4).** `Oculory_activity.log` in the same folder (**Activity log**, Chatbox > Advanced, on): one line for
+each thing an NPC did with Oculory, with the time, new each session. Selfies, photos and eye pictures: the pose struck (EnaPoser's
+phone selfie or a pose-pack pose, and whether the device went into a free hand), where the device was at the shot (held how,
+hidden or shown, how far from each hand and the face, in cm), then kept (with the picture's file), not kept and why, or taken
+again. World posts (`posted #12: "..."`) and whispers, reactions (`reacted 🫡 to #7 by Lydia: "..."`), boosts, the slate taken
+out and put away (for how long, and why it ended), party and faction lines, and Flare purchases. Search it for a name to follow
+someone, or for "HIDDEN" or "gave the selfie up" to find the poses that go wrong.
 
 - **Always:** which UI host was picked, the SkyrimNet API version, page loads, a one-time line when SkyrimNet events, game subtitles and notifications first arrive, and every warning and error (including page errors, and SkyrimNet refusing a line). World chat logs each turn (why it started, how many messages came back), memories and world knowledge it writes, and who left the channel.
 - **With `"logLevel": "debug"`** (Log: Detailed in the in-game menu): every open-key press and why it did not open, each line sent and to whom (crosshair, last speaker or `@name`), SkyrimNet's answer to each call, every captured line, page console output, and World chat lines dropped from a reply (and why).

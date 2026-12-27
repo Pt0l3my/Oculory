@@ -26,6 +26,15 @@ namespace Browser
             auto v = Config::Get("obPage");
             return v.is_object() ? v : json::object();
         }
+        // 2.0.4: a reply's quote as the chatbox shows it (its gear page): lines of the post, the name in its flare
+        json QuoteStyle()
+        {
+            const auto page = Config::Get("page");
+            const auto style = page.is_object() && page.contains("style") && page["style"].is_object() ? page["style"] : json::object();
+            const auto rows = style.contains("quoteRows") && style["quoteRows"].is_number() ? std::clamp(style["quoteRows"].get<int>(), 1, 6) : 2;
+            const bool flare = !(style.contains("quoteFlare") && style["quoteFlare"].is_boolean()) || style["quoteFlare"].get<bool>();
+            return { { "rows", rows }, { "flare", flare } };
+        }
 
         // Everyone's pictures the browser can show, by name: the pictures Phantasm took of them (pictures/), and the
         // selfies, photos and eye pictures they took themselves. Files only, under the page's pictures/ folder.
@@ -60,7 +69,8 @@ namespace Browser
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
                 { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "sn", SkyNet::Available() },
                 { "people", WorldChat::People() }, { "pictures", Pictures() },
-                { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() } };
+                { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
+                { "quote", QuoteStyle() } };
         }
 
         // A merchant's shop: their best wares, each with its picture once Phantasm has drawn it (sent again as each

@@ -58,6 +58,8 @@ with sync_playwright() as p:
             ('world', 'Brynjolf', 'Lad, I have a job for you.', 'chat|id=11'),
             ('world', 'Dragonborn', 'Nice one, Lydia', 'chat:you|id=12'),
             ('world', 'Lydia', 'Bleak Falls, the view', 'chat|id=13|pic=demo.jpg|pd=Lydia on the barrow steps.'),
+            ('world', 'Brynjolf', 'Fine view, lass :sweetroll:', 'chat|id=14|re=13|rew=Lydia|ret=Lydia%20on%20the%20barrow%20steps.|rep=demo.jpg|rwd=Bleak%20Falls%2C%20the%20view'),
+            ('world', 'Tolfdir', 'Indeed, they are curious creatures.', 'chat|id=15|re=10|rew=Tolfdir|ret=x|rep=|rwd=A%20%3Amudcrab%3A%20wandered%20into%20the%20Arcanaeum%20%3Askeever%3A%20and%20it%20would%20not%20leave%20for%20an%20hour%20no%20matter%20what%20anyone%20tried%2C%20not%20even%20Urag'),
             ('party', 'Lydia', 'My Thane, the road is long.', 'p:1|n=Moon Hunters|mine'),
             ('faction', 'Tolfdir', 'The Eye has been humming again.', 'f:college|n=College of Winterhold')]):
         pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 500 + i, 'cat': cat, 'speaker': who, 'target': target, 'text': text, 'time': now, 'old': False}))
@@ -79,6 +81,19 @@ with sync_playwright() as p:
     pg.mouse.move(fl['x'], fl['y']); pg.mouse.down(); pg.mouse.move(fl['x'] + 60, fl['y'] + 40, steps=6); pg.mouse.up(); pg.wait_for_timeout(200)
     if not any(s.startswith('panelPos') for s in pg.evaluate("() => window.__sent")[before:]): errors.append('dragging the floating avatar saved no place')
     shot(pg, '1c_float.png')
+    # 2.0.4: a reply's quote above it: the picture's thumbnail, the name, the post's words in two lines at most; a click
+    # lights up the post it answers
+    q = pg.evaluate("""() => { const qs = [...document.querySelectorAll('.msg .quote')].filter(e => e.offsetParent);
+        const t = qs[1] && qs[1].querySelector('.qtext'), lh = t ? parseFloat(getComputedStyle(t).lineHeight) : 0;
+        return { n: qs.length, thumb: !!(qs[0] && qs[0].querySelector('img.qthumb')), words: qs[0] ? qs[0].querySelector('.qtext').textContent : '',
+                 emoji: qs[1] ? qs[1].querySelectorAll('.cemo, .semo, svg, img').length : 0, lines: t && lh ? Math.round(t.getBoundingClientRect().height / lh) : 0,
+                 named: !!(qs[0] && qs[0].querySelector('.wname.qname')) }; }""")
+    if not (q['n'] == 2 and q['thumb'] and 'Bleak Falls' in q['words'] and q['named'] and 1 <= q['lines'] <= 2):
+        errors.append('the reply quotes did not draw as expected: %r' % q)
+    pg.evaluate("() => { const qs = [...document.querySelectorAll('.msg .quote')].filter(e => e.offsetParent); qs[1].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 })); }")
+    pg.wait_for_timeout(150)
+    if not pg.evaluate("() => !!document.querySelector('.msg.hlpost[data-wid=\"10\"]')"): errors.append('a click on a quote did not light up the post it answers')
+    shot(pg, '1e_quotes.png')
     # 2.0.3: the gear page's avatar sizes: the faces in the chat and your avatar grow with them
     size = lambda: pg.evaluate("() => ({ chat: Math.max(0, ...[...document.querySelectorAll('.msg .wav')].map(e => e.getBoundingClientRect().width)), you: document.querySelector('#youPanel .rail .av').getBoundingClientRect().width })")
     small = size()

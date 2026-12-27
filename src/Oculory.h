@@ -88,6 +88,7 @@ namespace Party
     void Init();                                      // kDataLoaded
     bool On();
     void Tick();                                      // game thread
+    void Hold(std::chrono::steady_clock::duration step);   // 2.0.4: a menu was open this long: what waits moves on
     json State();                                     // for the page (cbParty)
     void PushPage();
     std::string PublicTagOf(const std::string& name); // a public party's name for its member, else ""
@@ -643,6 +644,14 @@ namespace Poses
     void ApplySnap(RE::Actor* actor, const SnapPlan& plan);     // a drawn frame of a snapped selfie
 }
 
+// Oculory_activity.log beside the SKSE logs (Activity.cpp, 2.0.4): what each NPC did, one line each. Any thread.
+namespace Activity
+{
+    bool On();
+    std::string FileName();
+    void Note(const std::string& who, const std::string& what);   // who "" = the Network's own
+}
+
 namespace Slate
 {
     // The resonance slate in NPCs' hands while they write or read in World chat (Slate.cpp).
@@ -676,6 +685,7 @@ namespace Slate
     void Grip(RE::Actor* actor, char hand);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
+    std::string Describe(RE::Actor* actor);                         // game thread, 2.0.4: where their device is (the activity log)
     void Light(RE::Actor* actor, bool on, bool outward, int fix = 0);            // game thread: their device's light (screen side, or the back)
     bool Dark(RE::Actor* actor);                                    // game thread: too dark where they are for a picture without light
     std::string LightMiss(RE::Actor* actor);                        // game thread: how their device's metering misjudged the light ("", "strong", "weak", "off")
@@ -711,6 +721,7 @@ namespace Screen
     void MarkHopFrame();                             // the camera hook: this frame is drawn from the NPC's eyes
     bool HopActive();
     void EndHop();                                   // give up a hop
+    void HopRestored();                              // 2.0.4: the game thread put the HUD and all back: show frames again
     std::string ReshadeStatus();
     std::vector<std::uint8_t> Fit(const std::vector<std::uint8_t>& rgba, int w, int x, int y, int cw, int ch, int max, int& ow, int& oh);
     std::string Base64Of(const std::vector<std::uint8_t>& bytes);

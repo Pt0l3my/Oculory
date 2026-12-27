@@ -12,6 +12,12 @@
 .home .search button{padding:0 18px;color:#7fe0c4;font-weight:700}
 .home .wrap{max-width:1240px;margin:0 auto;padding:22px 24px 40px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px}
 @media(max-width:900px){.home .wrap{grid-template-columns:minmax(0,1fr)}}
+/* 2.0.4: a wide window (classes on #page from the window's own width, fitWidth): the Herald and the other sections
+   side by side, the side column beside them; wider still, the side column's boxes in two columns */
+#page.w1560 .home .wrap{max-width:2400px;grid-template-columns:minmax(0,3fr) minmax(300px,1fr)}
+#page.w1560 .home main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:24px;align-items:start}
+#page.w1560 .home .mods>.mod:first-child{margin-top:0}
+#page.w2300 .home .side{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-content:start}#page.w2300 .home .side .box{margin:0}
 .home h2{font:700 20px var(--lore);margin:0 0 12px;color:#f4f1e8}
 .home h2 small{font:500 14px var(--ui);color:#8fb0bf;margin-left:8px}
 .lead{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;background:#142230;border:1px solid #22384a;border-radius:12px;overflow:hidden;cursor:pointer}
@@ -168,6 +174,9 @@
 .sb .feedwrap{display:grid;grid-template-columns:280px minmax(0,600px) 280px;gap:24px;justify-content:center;padding:18px 16px 40px}
 @media(max-width:1200px){.sb .feedwrap{grid-template-columns:minmax(0,600px) 280px}.sb .lnav{display:none}}
 @media(max-width:860px){.sb .feedwrap{grid-template-columns:minmax(0,1fr)}.sb .rcol{display:none}}
+/* 2.0.4: a wide window: the feed's posts in two columns (the composer and the filters keep the whole width) */
+#page.w1700 .sb .feedwrap{grid-template-columns:280px minmax(0,1260px) 300px}
+#page.w1700 .sb .posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}#page.w1700 .sb .posts>.card{margin:0}
 .sb .lnav button{display:flex;align-items:center;gap:12px;width:100%;padding:8px;border-radius:8px;font-weight:500;text-align:left}
 .sb .lnav button:hover{background:#dfe2e6}
 .sb .lnav img,.sb .lnav i{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:18px;background:#dfe2e6;flex:none}
@@ -229,6 +238,7 @@
 .prof .ptabs .npc{margin-left:auto;color:#7a5a1e}
 .prof .pbody{max-width:1040px;margin:0 auto;padding:16px 20px 40px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px}
 @media(max-width:860px){.prof .pbody{grid-template-columns:minmax(0,1fr)}}
+#page.w1700 .prof .cover,#page.w1700 .prof .head,#page.w1700 .prof .ptabs,#page.w1700 .prof .pbody{max-width:1500px}
 .prof .pbody.full{grid-template-columns:minmax(0,1fr)}
 .intro{padding:4px 16px 14px}
 .intro .bio{text-align:center;padding:8px 0 12px;border-bottom:1px solid #e4e6eb;margin-bottom:8px;font-style:italic}
@@ -279,6 +289,7 @@
 /* ---- Oculory pages: settings and about --------------------------------------------------------------------------- */
 .oc{min-height:100%;background:#16130e;color:var(--ink)}
 .oc .in{max-width:900px;margin:0 auto;padding:28px 24px 48px}
+#page.w1700 .oc .in{max-width:1200px}
 .oc h1{font:700 34px/1.1 var(--lore);color:var(--brass);margin:0 0 6px}
 .oc .sub{color:var(--dim);margin:0 0 22px}
 .oc section{background:#1d1912;border:1px solid #3a2f1f;border-radius:12px;padding:16px 18px;margin-bottom:16px}

@@ -1055,7 +1055,7 @@ namespace
         if (!AvatarsOn() || now < g_nextAvatar) return;
         if (g_avatarPending && now - g_avatarAsked < 30s) return;
         g_avatarPending = false;
-        g_nextAvatar = now + 12s;
+        g_nextAvatar = now + 1500ms;   // 2.0.4: one every second and a half while anyone near lacks one (12 s before)
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* lists = RE::ProcessLists::GetSingleton();
         if (!player || !lists || player->IsInCombat()) return;

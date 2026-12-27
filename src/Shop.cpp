@@ -298,6 +298,7 @@ namespace Shop
             g_worn[key][i->kind] = i->id;
             if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
             logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
+            Activity::Note(r.name, std::format("bought {} in the Flare shop for {} points", i->name, price));
             browsed.emplace_back(r.name, i->tier);
             ++bought;
         }

@@ -335,9 +335,13 @@ namespace
         a_u.parent.reset();
     }
 
-    void Finish(User& a_u, bool a_stopPose)
+    void Finish(User& a_u, bool a_stopPose, const char* a_why = nullptr)
     {
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_u.fid);
+        if (!a_u.external && a_why) {   // 2.0.4: the activity log
+            Activity::Note(a_u.name, std::format("put the slate away after {:.1f} s ({}{})", std::chrono::duration<float>(Clock::now() - a_u.started).count(), a_why,
+                a_u.replays ? std::format(", the pose played again {} time(s)", a_u.replays) : std::string{}));
+        }
         if (a_u.held) HoldStill(actor, false);   // 2.0.0: free to move a moment after the pose ends
         a_u.held = false;
         if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(200);
@@ -575,6 +579,9 @@ namespace
         logger::debug("Slate: {} takes the slate out to {} for {:.1f} s ({})", u.name, u.why == Why::Typing ? "write" : "read",
             std::chrono::duration<float>(u.until - u.started).count(),
             u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand");
+        Activity::Note(u.name, std::format("took the {} out to {} for {:.1f} s ({})", PhoneMode() && u.phone ? "phone" : "slate", u.why == Why::Typing ? "write a post" : "read",
+            std::chrono::duration<float>(u.until - u.started).count(),
+            u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand"));
         HoldStill(actor, true);
         u.held = true;
         g_users.push_back(std::move(u));
@@ -824,6 +831,19 @@ namespace Slate
         }
         if (a_u.lightWanted && !a_u.light) LightOn(a_u);
         else if (!a_u.lightWanted && a_u.light) LightOff(a_u);
+        // 2.0.4: the picture on the screen the right way up: on a pose's prop or in the hand, the slate follows the hand,
+        // and some poses hold their phone upside down (the picture was shown upside down). Turned half round on its
+        // screen when its top points down; the hovering device is always placed upright.
+        if (a_u.how != How::Hover && a_u.slate->parent && a_u.slate->world.rotate.entry[2][1] < -0.25f) {
+            auto& r = a_u.slate->local.rotate;
+            for (int i = 0; i < 3; ++i) {
+                r.entry[i][0] = -r.entry[i][0];
+                r.entry[i][1] = -r.entry[i][1];
+            }
+            RE::NiUpdateData ud{};
+            a_u.slate->Update(ud);
+            logger::debug("Slate: {}'s slate turned the right way up", a_u.name);
+        }
     }
 
     void Frame()
@@ -852,7 +872,7 @@ namespace Slate
             const bool broken = !gone && !u.external && (left || actor->IsInCombat() || (pc && pc->IsInCombat()) || actor->IsMoving() ||
                                                            (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()));
             if (gone || broken || now >= u.until || (!On() && !u.external)) {
-                Finish(u, !gone && !u.external);
+                Finish(u, !gone && !u.external, gone ? "they were gone" : broken ? "interrupted: they moved, fought or left you" : now >= u.until ? "done" : "the slate was switched off");
                 u.fid = 0;
                 continue;
             }
@@ -902,7 +922,7 @@ namespace Slate
                         PlayPose(u, actor);
                         u.solid = false;
                     } else {
-                        Finish(u, false);
+                        Finish(u, false, "the phone pose ended before they were done");
                         u.fid = 0;
                         continue;
                     }
@@ -926,7 +946,7 @@ namespace Slate
                         }
                         continue;
                     }
-                    Finish(u, false);
+                    Finish(u, false, "the pose ended before they were done");
                     u.fid = 0;
                     continue;
                 }
@@ -1064,6 +1084,52 @@ namespace Slate
         return std::nullopt;
     }
 
+    // 2.0.4: where their device is, for the activity log: which device, how it is held, whether anything hides it, how
+    // far it is from each hand and the face (cm), its size. Game thread.
+    std::string Describe(RE::Actor* a_actor)
+    {
+        if (!a_actor) return "no one";
+        const User* u = nullptr;
+        for (const auto& x : g_users) {
+            if (x.fid == a_actor->GetFormID()) u = &x;
+        }
+        auto* root = a_actor->Get3D(false);
+        const auto at = [&](const char* a_name) -> std::optional<RE::NiPoint3> {
+            auto* o = root ? root->GetObjectByName(a_name) : nullptr;
+            return o ? std::optional<RE::NiPoint3>(o->world.translate) : std::nullopt;
+        };
+        const auto cm = [](const RE::NiPoint3& a, const std::optional<RE::NiPoint3>& b) { return b ? std::format("{:.0f}", a.GetDistance(*b) * 1.428f) : std::string("?"); };
+        const auto props = Poses::Props(a_actor);
+        std::string propText;
+        for (auto* p : props) {
+            const bool hidden = p->GetAppCulled();
+            propText += (propText.empty() ? "" : ", ") + std::string(p->name.c_str()) + (hidden ? " (hidden)" : "");
+        }
+        if (!u) return props.empty() ? "no device" : "no slate; the pose's prop: " + propText;
+        if (u->phone) return "EnaPoser's phone (the pose's own prop" + (propText.empty() ? std::string(", not there now)") : ": " + propText + ")");
+        if (!u->slate) return std::string("the slate is not out yet (") + (u->how == How::Hover ? "to hover" : u->how == How::Ena ? "for EnaPoser's phone" : u->how == How::Book ? "for the book" : "for the hand") + ")";
+        std::string culled;
+        for (const RE::NiAVObject* o = u->slate.get(); o; o = o->parent) {
+            if (o->GetAppCulled()) culled += (culled.empty() ? "" : ", ") + std::string(o == u->slate.get() ? "the slate itself" : o->name.c_str());
+        }
+        int shapes = 0, hidden = 0;
+        RE::BSVisit::TraverseScenegraphGeometries(u->slate.get(), [&](RE::BSGeometry* a_geom) {
+            ++shapes;
+            if (a_geom && a_geom->GetAppCulled()) ++hidden;
+            return RE::BSVisit::BSVisitControl::kContinue;
+        });
+        if (hidden) culled += (culled.empty() ? "" : ", ") + std::format("its shapes ({} of {})", hidden, shapes);
+
+        const auto w = u->slate->world.translate;
+        return std::format("the slate {} ({}), {}{}, {} cm from the right hand, {} cm from the left, {} cm from the head, size {:.2f}{}",
+            u->how == How::Hover ? (u->grip ? std::string("gripped in the ") + (u->grip == 'l' ? "left" : "right") + " hand" : std::string("hovering")) :
+            u->how == How::Ena ? "on EnaPoser's phone" : u->how == How::Book ? "in place of the book" : "in the hand",
+            u->parent ? u->parent->name.c_str() : "?", culled.empty() ? std::string("shown") : "HIDDEN by " + culled,
+            u->light ? std::format(", its light on ({:.0f}%)", u->lightK * 100.0f) : std::string(u->lightWanted ? ", its light wanted but not on" : ""),
+            cm(w, at("NPC R Hand [RHnd]")), cm(w, at("NPC L Hand [LHnd]")), cm(w, at("NPC Head [Head]")), u->slate->world.scale,
+            propText.empty() ? std::string{} : "; the pose's prop: " + propText);
+    }
+
     void Shutter(RE::Actor* a_actor)
     {
         if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 0.8f);
@@ -1170,11 +1236,19 @@ namespace Slate
         }
     }
 
+    // 2.0.4: only the slate's shapes are hidden for a picture taken from it. 2.0.3 hid the slate's whole node, and the
+    // device's light hangs under it: the light went out for the very frames of the picture (pictures too dark, retaken
+    // with the light "turned up", dark again).
     void Show(RE::Actor* a_actor, bool a_show)
     {
         if (!a_actor) return;
         for (auto& u : g_users) {
-            if (u.fid == a_actor->GetFormID() && u.slate) u.slate->SetAppCulled(!a_show);
+            if (u.fid != a_actor->GetFormID() || !u.slate) continue;
+            u.slate->SetAppCulled(false);
+            RE::BSVisit::TraverseScenegraphGeometries(u.slate.get(), [&](RE::BSGeometry* a_geom) {
+                if (a_geom) a_geom->SetAppCulled(!a_show);
+                return RE::BSVisit::BSVisitControl::kContinue;
+            });
         }
     }
 }

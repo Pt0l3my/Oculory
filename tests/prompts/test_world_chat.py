@@ -71,6 +71,10 @@ check("player turn", ctx(), want=["[ system ]\n", "\n[ user ]\n", "- Balgruuf th
 # 1.13.0: comments on a line of the log ("re #N"), only when there is a log
 check("comment instruction", ctx(), want=['it starts with re #N (N that line\'s number above), then the words, as in "re #4 his face lmao".'])
 check("no comment instruction on an empty log", ctx(chat=[]), absent=["re #N"])
+# 2.0.4: with replies on, an answer to a post replies to it ("re #N") and @Name is for talking to someone
+check("replies", ctx(replies=True), want=['replies to it: it starts with re #N (N that line\'s number above)', "never starts with @ or the name of the one it answers",
+      "@Name is for talking to someone in particular in public"], absent=['"I am talking to you". To answer someone in particular'])
+check("replies off", ctx(replies=False), want=['"I am talking to you". To answer someone in particular'], absent=["never starts with @ or the name"])
 check("whisper", ctx(trigger={"kind": "whisper", "text": "meet me at the Bannered Mare", "to": "Ulfric Stormcloak"},
       whispers=[{"who": "Dragonborn", "text": "psst"}, {"who": "Ulfric Stormcloak", "text": "what do u want"}]),
       want=["This is a whisper, not World", "[Ulfric Stormcloak]: what do u want\n", 'Dragonborn just whispered to Ulfric Stormcloak: "meet me at the Bannered Mare"',
@@ -175,7 +179,8 @@ check("pictures offered", ctx(pictures=[{"who": "Nazeem", "items": [{"id": "smug
       want=["\nPictures they could post: meme pictures of themselves, pictures they took of what they saw ([pic:eyeN]: real moments from their day, good for news, a warning, a brag or a laugh about where they are), and selfies they took on their slate ([pic:selfieN]: themselves, good for showing off, a mood, an outfit, where they are or who they are with). What each shows, and in brackets when it fits:\n- Nazeem: [pic:smug] Nazeem with a smug little grin, close up (gloating); [pic:slow_clap] Nazeem slow-clapping (sarcastic approval)\n",
             "- Lydia (travels with Dragonborn and loves posting these): [pic:rage_closeup] Lydia's face twisted in pure rage (rage)\nOne of them posts a picture this turn when one matches",
             "pick the one whose face and pose show the very feeling of the message", "if none of theirs matches, they post words only",
-            "the writer's message starts with [pic:id|caption]: the caption goes on the picture in meme letters, under 10 words (or [pic:id] for none), and anything after it is a chat message shown beside the picture"],
+            "the writer's message starts with [pic:id|caption]: the caption goes on the picture in meme letters, under 10 words (or [pic:id] for none, better than a weak one), and anything after it is a chat message shown beside the picture",
+            "never a poetic title for it"],
       absent=["Nazeem (travels with"])
 check("whisper closing line", ctx(trigger={"kind": "whisper", "text": "hi", "to": "Ulfric Stormcloak"}),
       want=["Write Ulfric Stormcloak's whispered answer now: 1 or 2 lines, each as Ulfric Stormcloak: message. This replaces the output format above"],
@@ -391,6 +396,10 @@ check("selfies turn", ctx(trigger={"kind": "selfies", "text": "", "to": "Lydia",
             "Write exactly one message, as\n[Chat] Lydia: [pic:<ids>|<caption>] <a few words in their own voice beside the pictures>\n<ids> are 1 to 3 of the ids above, comma-separated",
             "Nobody else writes.", "Write Lydia's one message now. This replaces the output format above: one line only."],
       absent=["Write the next messages now.", "where the resonance does not reach", "This time the messages come from"])
+# 2.0.4: the caption fits the moment: the time and place given, no poetic titles
+check("selfies turn, the moment", ctx(trigger={"kind": "selfies", "text": "", "to": "Lydia", "ad": {"who": "Lydia", "pictures": SHOTS, "min": 1, "max": 3, "taken_in": "",
+      "when": "at night (3 AM)", "where": "indoors, at Fort Dawnguard"}}),
+      want=["It is at night (3 AM), indoors, at Fort Dawnguard. The caption goes on the first picture", "Never a poetic title or a name for the picture", "under 8 words"])
 check("selfies turn, one each, from the Soul Cairn", ctx(trigger={"kind": "selfies", "text": "", "to": "Serana", "ad": {"who": "Serana", "pictures": SHOTS[:1], "min": 1, "max": 1, "taken_in": "Soul Cairn"}}),
       want=["Serana just took 1 picture on their resonator (selfies, and photos of what caught their eye) in Soul Cairn, where the resonance does not reach, and posts them now that they are back in Tamriel", "<ids> are 1 of the ids above"],
       absent=["1 pictures", "1 to 1", "a photo they took"])
