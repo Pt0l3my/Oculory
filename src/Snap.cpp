@@ -396,7 +396,10 @@ namespace
     // An NPC's eye picture (Eyes.cpp): the frames the camera hook marks as moved to the NPC's eyes. The last of them is
     // read; while g_hopHold, none of them is shown (the screen keeps its last frame), nor are the two after it, while the
     // HUD comes back.
-    constexpr int kHopFrames = 3;   // the third: temporal anti-aliasing has settled on the new view
+    // The third: temporal anti-aliasing has settled on the new view. 2.0.0: wcHopFrames (3 to 30) lets a depth-of-field
+    // focus settle too; the hold lasts as long as those frames take (at least 400 ms).
+    std::atomic<int> g_hopFrames{ 3 };
+    std::atomic<bool> g_hopDof{ false };   // ReShade's depth of field was switched off for this hop
     std::atomic<bool> g_hopActive{ false }, g_hopHold{ false }, g_hopMarked{ false };
     std::atomic<int> g_hopSeen{ 0 }, g_holdAfter{ 0 };
     // 2.0.0: with the hold on, nothing presented during a hop is shown, marked or not, and the hold after it lasts at
@@ -411,7 +414,7 @@ namespace
     void HopFrame(W::IDXGISwapChain* a_sc)
     {
         const int n = ++g_hopSeen;
-        if (n < kHopFrames) return;
+        if (n < g_hopFrames.load()) return;
         std::vector<std::uint8_t> raw;
         W::D3D11_TEXTURE2D_DESC d{};
         std::string why;
@@ -427,6 +430,7 @@ namespace
             g_hopDone = nullptr;
         }
         g_hopActive = false;
+        if (g_hopDof.exchange(false)) Reshade::DofRestore();
         if (g_hopHold.load()) {
             g_holdAfter = 2;
             g_holdUntil = (Clock::now() + std::chrono::milliseconds(45)).time_since_epoch().count();
@@ -451,7 +455,8 @@ namespace
         if (a_this == g_swap) {
             const auto now = Clock::now().time_since_epoch().count();
             if (g_hopActive.load()) {
-                const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(400)).count();
+                const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
+                const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
                 if (g_hopMarked.exchange(false)) HopFrame(a_this);
                 if (hold) return 0;   // S_OK: not shown
             } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load()) {
@@ -788,16 +793,25 @@ namespace Screen
         g_hopSeen = 0;
         g_hopMarked = false;
         g_hopHold = a_hold;
+        {
+            const auto frames = Config::Get("wcHopFrames");
+            g_hopFrames = std::clamp(frames.is_number() ? frames.get<int>() : 3, 3, 30);
+            const auto mode = Config::Get("wcReshadeMode");
+            const auto m = mode.is_string() ? mode.get<std::string>() : std::string("dof");
+            g_hopDof = m != "off" && Reshade::DofOff(m == "all") > 0;
+        }
         g_hopSince = Clock::now().time_since_epoch().count();
         g_hopActive = true;
         return true;
     }
     void MarkHopFrame() { g_hopMarked = true; }
     bool HopActive() { return g_hopActive.load(); }
+    std::string ReshadeStatus() { return Reshade::Status(); }
     void EndHop()
     {
         g_hopActive = false;
         g_hopMarked = false;
+        if (g_hopDof.exchange(false)) Reshade::DofRestore();
         std::scoped_lock lock(g_hopMx);
         g_hopDone = nullptr;
     }

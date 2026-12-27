@@ -9,10 +9,11 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - SKSE and Address Library
 - SkyrimNet (built against 1.5.0-rc1's plugin API and works with 1.4.2; World chat needs plugin API 8 or later, quest givers 19)
 - Magelight UI 0.30.1 or later
+- Optional: Phantasm for avatars and pictures; ReShade with add-on support to keep depth of field out of pictures
 
 ## Use
 
-- **Enter** opens the box for typing; Enter sends, and Enter on an empty line, Esc, or a click outside closes it
+- **Enter** opens the box for typing; Enter sends, and Enter on an empty line, Esc, or a click outside closes it (a click outside an open picture closes only the picture)
 - Drag the title bar to move the box, and the bottom-right corner to resize it
 - The gear icon opens the settings page inside the box: filters (NPC, You, Narration, Thoughts, Game, Ambient, Notices, System), text size, font, backdrop, timestamps and fading. The gear (now an X) goes back to the chat
 - Text opacity and a text outline are set separately from the backdrop, so the text can stay solid over a nearly clear box. System and notice lines are no longer dimmed several times over
@@ -36,6 +37,15 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **Whispers are private.** World chat is one channel everyone reads, you included, and anyone can bring up its public lines; a whisper is known only to the two who whisper. **Followers see your world chat** is gone: it also told your followers your whispers.
 - **Parties and faction chat:** you and your followers are a party; invite others (right-click a name, /invite) and they answer in character; those who join become SeverActions tag-alongs and catch up with you at the next load screen or rest. NPCs invite you (a dialog in the middle of the screen with a chime) and each other (parties of their own). Party names, public party tags, size limits (5 each, a warning and an offer to raise it when your party is bigger), the Faction and Party tabs, /p /f /invite /kick /leave /pname /ppublic /accept /decline, faction ranks and leaders. NPCs know how Oculory's sites, parties and faction chat work.
 - **Flare, the points market:** a site in Oculory where Flare points (earned with renown and posts) buy name and chat effects, portrait frames, ears, horns, halos and gestures, portrait tints, badges, an emoji pack and backgrounds; faction wares (members pay less, sales raise the faction's fame) and wares for each of Tamriel's holidays. NPCs shop too, and what everyone wears shows in the box and on every site.
+- **Avatars for everyone:** when more than 10 of the channel's people have no avatar, Oculory asks after a load, a rest or fast travel whether to take them now. Yes holds the screen and takes them at full speed (`Name → portrait ✅`, a count, Esc stops, OK at the end); No takes them slowly in the background. It works with short-lived copies placed out of sight, so the real NPCs never move. Also on the menu's Pictures page, with progress and the last portraits.
+- **Sigils for the gods:** the Divines and the Daedric Princes, who have no body to draw, each have a painted sigil from their lore; dragons and hounds without a portrait get an emblem. **Write the avatar report** lists everyone's avatar source and why any failed (`Oculory_avatars.txt` next to the log).
+- **No sliding in poses:** NPCs stand still and keep their heading while they pose with the slate, and turn smoothly to the picture before it. Followers put it away when you walk off or fight.
+- **ReShade depth of field:** with ReShade's add-on version, Oculory is a ReShade add-on and switches depth of field off (or every effect, or nothing: **ReShade while a picture is taken**) only for the frames an NPC's picture is read from. **Frames before the picture** (3 to 30) is the fallback without add-ons.
+- **Smoother text:** a soft shadow around the letters replaces the hard outline (**Text shadow**), and a **Book** font (EB Garamond).
+- **Chat types stand out:** Trade is rust, LFM teal, LFG sky blue, Defense red, Guild green, News gold and whispers pink, in both chat styles and in Oculory.
+- **The picture viewer** moves its words and comment box under the picture when there's no room beside it, and a click outside closes only the picture, not the box.
+- **More slang:** deeper MMO jargon for the WoW chat style, and adult internet slang when both the NSFW switch and a slang style are on.
+- **Fix:** the undress decision prompt no longer fails to render in SkyrimNet ("expected statement, got '{'").
 - **NSFW language** (the NSFW switch): NPCs swear, use slang and talk about sex openly, each in their own voice, in World, party and faction chat.
 - **Avatars** have smooth rings instead of stair-stepped edges.
 - **News:** the Network reports real news (crime, politics, trade, danger, discovery, drama, the famous, the gods' deeds, and adult scandal with the NSFW switch), about courts and factions first.

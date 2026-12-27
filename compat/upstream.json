@@ -50,6 +50,11 @@
       "name": "Photo Mode",
       "version": "3.0.4 (source bf50c35)",
       "where": "powerofthree's Photo Mode source (github.com/powerof3/PhotoMode): src/PhotoMode/Manager.cpp, src/Screenshots/Manager.cpp."
+    },
+    "reshade": {
+      "name": "ReShade (add-on API headers)",
+      "version": "6.0.0 (API 10)",
+      "where": "The ReShade source at tag v6.0.0 (include/reshade*.hpp); vendored in include/reshade/."
     }
   },
   "touchpoints": [
@@ -538,6 +543,43 @@
             "GetDocumentsFolder(\"Photos\"sv)",
             "Screenshot_{}.png",
             "sScreenShotBaseName:Display"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "RESHADE",
+      "upstream": "reshade",
+      "kind": "calls",
+      "summary": "Registers as a ReShade add-on (ReShadeRegisterAddon, ReShadeRegisterEvent for init/destroy_effect_runtime) and switches techniques off and on by name (enumerate_techniques, get_technique_name, get/set_technique_state, get/set_effects_state) around a picture's frames",
+      "checks": [
+        {
+          "type": "text-symbols",
+          "glob": "**/include/reshade.hpp",
+          "symbols": [
+            "ReShadeRegisterAddon",
+            "ReShadeRegisterEvent",
+            "get_reshade_module_handle"
+          ]
+        },
+        {
+          "type": "text-symbols",
+          "glob": "**/include/reshade_api.hpp",
+          "symbols": [
+            "enumerate_techniques",
+            "get_technique_name",
+            "get_technique_state",
+            "set_technique_state",
+            "get_effects_state",
+            "set_effects_state"
+          ]
+        },
+        {
+          "type": "text-symbols",
+          "glob": "**/include/reshade_events.hpp",
+          "symbols": [
+            "init_effect_runtime",
+            "destroy_effect_runtime"
           ]
         }
       ]

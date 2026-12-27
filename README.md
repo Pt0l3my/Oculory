@@ -12,6 +12,7 @@ With Magelight, the box you see while playing is a click-through HUD view that h
 - SkyrimNet (built against 1.5.0-rc1's plugin API, v22, and works with 1.4.2; its lines need API v5 or later, World chat API v8 or later, quest givers v19)
 - Magelight UI 0.30.1 or later (the only UI host since 1.10.0; PrismaUI is no longer used)
 - Optional: SKSE Menu Framework (Nexus 120352), for the settings in its in-game menu
+- Optional: ReShade with add-on support (6.0 or later), to keep a preset's depth of field out of NPCs' pictures
 - Optional: EnaPoser (Nexus 123007) or other Poser Hotkeys pose packs for selfie poses (EnaPoser also for its photo and phone poses and its phone); a Poser Hotkeys Plus face pack such as Nuance (Nexus 101948) for selfie faces; powerofthree's Photo Mode (Nexus 91701) to post its photos
 
 Disable the old **ChatBox** mod. It also opens on Enter, and both would try to take the key.
@@ -76,6 +77,23 @@ A site in Oculory (the flame button in its address bar, or `skyrim.net/flare`), 
 - **Holidays:** each of Tamriel's holidays (New Life, Heart's Day, First Planting, Mid Year, the Merchants' Festival, Harvest's End, the Witches' Festival, Saturalia) has wares sold from a week before it to three days after, by the game's calendar.
 - **Everyone shops:** now and then someone in the channel buys a ware that suits them (their faction's and the holiday's first) and wears it.
 - **Everywhere:** what people wear shows in the box (names, messages, portraits, the cards on names) and on every Oculory site. The catalogue is `SKSE/Plugins/Oculory/flare_shop.json` (written by `tools/flare/make_catalog.py`); points, wares and fame are kept with the save. All the art is Oculory's own drawing (`web/cosmetics.js`).
+
+## Avatars for everyone (2.0.0)
+
+Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the people you had met had a face. Now:
+
+- **The avatar scanner.** After a save loads, after sleeping or waiting, or after fast travel, when more than 10 of the channel's people have no avatar (**Ask when more than**), a window asks whether to take them now. Yes holds the screen still with the controls off and takes them at full speed: a count, and each person as `Name → portrait ✅` as it's taken (❌ with the reason when it can't be). Esc stops; at the end, a summary and OK (Enter or Space). It asks at most every 30 minutes. **Take the N missing portraits now** on the menu's Pictures page does the same at any time, with a progress bar and the last portraits taken.
+- **How it works.** Oculory places a short-lived copy of each person far below the world, waits for their body to load, has Phantasm take the portrait, and removes the copy. The real NPC never moves.
+- **Take one now and then** (on): when you say no, the missing ones are taken one at a time, one every 90 seconds, so play stays smooth. **Scanner: at once** (3 copies) sets the scanner's pace.
+- **Gods and creatures.** The Divines and the Daedric Princes have no body to draw, so each has a drawn sigil of their own: 26 of them, painted from their lore (Akatosh's dragon, Kynareth's hawk, Mara's heart, Azura's moon and star, Hermaeus Mora's eye, and so on). A dragon or a hound that never gets a portrait gets an emblem. Sigils are shipped files (`avatars/divine_*.png`, `emblem_*.png`) and are never retaken or deleted.
+- **The avatar report.** **Write the avatar report** writes `Oculory_avatars.txt` next to the log: everyone in the channel with their group, base form, plugin, race, where their avatar comes from (sigil, portrait, scanner, emblem, none) and why the last attempt failed. Leveled templates, dynamic forms and actors with no base are listed, not taken.
+
+## Pictures and the camera (2.0.0)
+
+- **No more sliding.** Every posed use of the slate (selfies, photos, reading and typing in a pose) holds the NPC still and keeps their heading, so they no longer slide across the floor in a pose. Turning to face the picture is eased over half a second before the pose, not snapped.
+- **Followers put it away.** A follower using the slate stops when you walk off (more than 600 units) or when you're in combat.
+- **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
+- **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
 ## Use
 
@@ -874,6 +892,13 @@ set how much World chat costs.
   colour and the time, then the words below in a light ink, pictures under the words and reactions last.
 - **WoW**, World of Warcraft's chat frame: `[Trade] [Name]: text` on one line, in the chat type's colour.
 
+In both, each chat type has its own colour, tag and words alike: Trade rust, LFM teal, LFG sky blue, Defense red, Guild
+green, News gold, whispers pink; plain Chat stays in the light ink.
+
+Text in the box has a soft shadow around the letters (**Text shadow** on the gear page) instead of a hard outline, so it
+reads over bright snow without looking jagged. **Font** adds **Book**, EB Garamond (shipped in `fonts/`, SIL Open Font
+Licence).
+
 ## Colours
 
 By default every line takes the colour of its World of Warcraft chat type, name and text alike, as WoW's chat frame
@@ -983,10 +1008,10 @@ The browser's page is built from its parts in `web/browser/` (markup, styles, sc
 
 ## Licences
 
-MIT for this mod. Vendored headers: Magelight UI API (MIT, `include/magelight`), SkyrimNet plugin API (MIT, `include/skyrimnet`), SKSE Menu Framework API (MIT, `include/smf`), Phantasm API by Severause (MIT, `include/phantasm`), stb_image and stb_image_write by Sean Barrett (public domain or MIT, `include/stb`).
+MIT for this mod. Vendored headers: Magelight UI API (MIT, `include/magelight`), SkyrimNet plugin API (MIT, `include/skyrimnet`), SKSE Menu Framework API (MIT, `include/smf`), Phantasm API by Severause (MIT, `include/phantasm`), stb_image and stb_image_write by Sean Barrett (public domain or MIT, `include/stb`), ReShade add-on API 6.0.0 by Patrick Mours (BSD 3-Clause, `include/reshade`). The Book font is EB Garamond by Georg Duffner and Octavio Pardo (SIL Open Font Licence 1.1, `dist/Magelight/Oculory/fonts/OFL-EBGaramond.txt`). The gods' sigils and emblems are Oculory's own drawing (`tools/sigils/`).
 
 ## Maintenance
 
 `compat/` tracks every point where Oculory depends on another mod (SkyrimNet, Magelight UI, Fertility
-Mode Reloaded, Ultimate Immersion Toggle, SKSE Menu Framework), with labels (`SNC:...`) in the code. When one of them updates,
+Mode Reloaded, Ultimate Immersion Toggle, SKSE Menu Framework, ReShade), with labels (`SNC:...`) in the code. When one of them updates,
 `compat/check.py` reports what changed and which files to revisit; see `compat/README.md`.

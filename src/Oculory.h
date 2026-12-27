@@ -104,6 +104,22 @@ namespace Party
     void Clear();
 }
 
+// The avatar studio (Studio.cpp, 2.0.0): portraits of the network's people who were never near the player, from a
+// temporary copy of each; the scanner window, the background trickle and the avatar report.
+namespace Studio
+{
+    void Init();
+    void Tick();                                      // game thread, once a second
+    bool Start(bool fromMenu);                        // the scanner; game thread
+    void Stop();
+    void OnPage(const std::string& cmd, const std::string& arg);   // scanAnswer, scanStop, scanClose
+    void OnBoxClosed();                               // the box lost the input: the ask is No, a scan stops
+    json Status();                                    // for the menu
+    bool IsCopy(RE::FormID id);
+    bool Busy();
+    std::string WriteReport();                        // Oculory_avatars.txt beside the SKSE logs; its path or ""
+}
+
 // Flare, the points shop (Shop.cpp, 2.0.0): Flare points, the catalogue, purchases, what each person wears, NPC
 // shoppers, faction fame and Tamriel's holiday wares.
 namespace Shop
@@ -310,6 +326,13 @@ namespace WorldChat
         RE::FormID base = 0;                 // the NPC's base form (0: none known)
     };
     std::vector<RosterRow> Roster();                 // as of the last rebuild; any thread
+    // 2.0.0: everyone of the network (the roster and the traders) with the NPC base each is known by (0 none).
+    struct Person
+    {
+        std::string name, role, group;
+        RE::FormID base = 0;
+    };
+    std::vector<Person> Network();
     std::string RowNote();                           // a warning about World chat's LLM row ("" = none)
     json FlareStatus();                              // the player's flare and badges, the most renowned (for the menu)
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
@@ -363,7 +386,16 @@ namespace Pictures
     std::vector<std::uint8_t> Jpeg(const std::uint8_t* rgba, int w, int h, int quality);   // empty on failure; any thread
     void ForgetPerson(const std::string& name);      // one NPC's pictures are taken again
     void Remove(const std::string& name, const std::string& id);   // one picture out
-    std::string AvatarOf(const std::string& name);   // "avatars/<slug>.png" (beside the page) or "" (none yet)
+    std::string AvatarOf(const std::string& name, const std::string& role = {});   // "avatars/<file>.png" beside the page, or ""
+    std::string AvatarSource(const std::string& name, const std::string& role = {});   // real, studio, sigil, emblem, none
+    bool HasOwnAvatar(const std::string& name);       // a picture of them (taken near them or in the studio)
+    bool HasSigil(const std::string& name);           // a god's drawn sigil
+    bool StudioReady();                               // Phantasm is there
+    std::uint32_t PhantasmVersion();
+    // The studio (2.0.0): a Portrait of an actor (a copy of the NPC), saved as the name's avatar and marked as from the
+    // studio; done(ok, Phantasm's reason or classic-pose / save-failed) on a worker thread. False if not asked.
+    bool StudioShot(RE::FormID actor, const std::string& name, std::function<void(bool, std::string)> done);
+    void StudioCancel(const std::string& name);
     void ForgetAvatars();                            // every avatar is taken again
     std::size_t AvatarCount();
     // An item drawn on its own by Phantasm (a transparent PNG, pictures/shop_<form id>.png, kept): "" until it is there.
@@ -607,6 +639,11 @@ namespace Slate
     bool Free(RE::Actor* actor, float range);                   // game thread: standing, idle, near enough
     void Swap(RE::Actor* actor);                                // game thread: a picture's pose prop becomes the slate
     void Release(RE::Actor* actor);
+    // 2.0.0: held where they stand and facing one way while a phone pose is on (counted: each on needs its off). The
+    // slate's own uses hold by themselves; Eyes holds for a picture's pose.
+    void Still(RE::Actor* actor, bool on);
+    json SaveStill();                                           // the held, when the game is saved...
+    void LoadStill(const json& j);                              // ...released once loaded
     void Show(RE::Actor* actor, bool show);
     std::optional<RE::NiPoint3> Where(RE::Actor* actor);       // game thread: the slate's middle, if it is held
     bool Hover(RE::Actor* actor);                               // game thread: a device in the air in front of them (until Release)
@@ -629,6 +666,15 @@ namespace PhotoMode
     std::string Status();                                       // for the menu
 }
 
+// ReShade (Reshade.cpp, 2.0.0): Oculory as a ReShade add-on, to switch depth of field off while a picture is read.
+namespace Reshade
+{
+    void Init();                                     // SKSE plugin load
+    int DofOff(bool all);                            // how many were switched off (0: none, or no ReShade)
+    void DofRestore();
+    std::string Status();
+}
+
 namespace Screen
 {
     // The game's screen, read at its swap chain's Present (Snap.cpp), for the picture button and NPCs' eye pictures.
@@ -640,6 +686,7 @@ namespace Screen
     void MarkHopFrame();                             // the camera hook: this frame is drawn from the NPC's eyes
     bool HopActive();
     void EndHop();                                   // give up a hop
+    std::string ReshadeStatus();
     std::vector<std::uint8_t> Fit(const std::vector<std::uint8_t>& rgba, int w, int x, int y, int cw, int ch, int max, int& ow, int& oh);
     std::string Base64Of(const std::vector<std::uint8_t>& bytes);
     bool Write(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes);

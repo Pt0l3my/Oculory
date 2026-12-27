@@ -86,13 +86,15 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 // ---- World chat ---------------------------------------------------------------------------------------------------------
 let wcChan = 'all', wcType = 'chat';
 const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
-const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
+const TYCOL = { chat: '#e8dcc4', trade: '#ff9a52', lfm: '#66e6d2', lfg: '#8cc8ff', defense: '#ff7a66', guild: '#7fe38a', news: '#ffd36e', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
+// 2.0.0: each chat type's words in its own colour, as in the chatbox (ordinary chat keeps the page's own)
+const TXTCOL = { trade: '#e8915a', lfm: '#7fe8d6', lfg: '#9fd0ff', defense: '#ff8f7a', guild: '#92e89b', news: '#f6d98a', hardcore: '#ffb0a6', party: '#c4c4ff', faction: '#8cff8c' };
 function lineHtml(l) {
   const quote = l.re ? `<div class="quote" data-go="${S.posts.has(l.re) ? 'lb:' + l.re + ':0' : ''}">\u21AA ${l.rePic ? `<img src="${pic(l.rePic)}" alt="">` : ''}${esc(l.reWho || 'the Network')}${l.reText ? ': ' + esc(l.reText.slice(0, 90)) : ''}</div>` : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
   return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
-    ${quote}${l.text ? `<div>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
+    ${quote}${l.text ? `<div${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
   const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);

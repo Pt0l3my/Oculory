@@ -44,6 +44,8 @@ add_library(${PROJECT_NAME} SHARED
     src/WorldChat.cpp
     src/Party.cpp
     src/Shop.cpp
+    src/Studio.cpp
+    src/Reshade.cpp
     src/Pictures.cpp
     src/Flare.cpp
     src/Snap.cpp
@@ -63,6 +65,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     include/smf
     include/phantasm
     include/stb
+    include
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)

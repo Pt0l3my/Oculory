@@ -270,6 +270,10 @@ namespace
         int planned = 8, taken = 0, fails = 0, skips = 0;
         Step step = Step::Choose;
         Clock::time_point stepAt{}, startedAt{}, progressAt{};
+        // 2.0.0: they turn to face what the picture is of before the pose, over half a second (not in one jump, and
+        // never during the pose, where they are held facing one way)
+        float turnFrom = std::numeric_limits<float>::quiet_NaN(), turnTo = 0.0f;
+        Clock::time_point turnAt{};
         RE::NiPoint3 anchor;
         Subject cur;
         RE::ObjectRefHandle marker;
@@ -1146,7 +1150,9 @@ namespace
                 DropMarker(a_s);
                 logger::debug("Selfies: {} could not be sent walking to {}; taken where they stand", a_s.name, sub.name);
             }
-            a_actor->SetHeading(yaw);
+            a_s.turnFrom = a_actor->GetHeading(false);
+            a_s.turnTo = yaw;
+            a_s.turnAt = Clock::now();
             a_s.step = Step::Settle;
             a_s.stepAt = Clock::now() + 700ms;
             return;
@@ -1494,7 +1500,9 @@ namespace Selfies
                 if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f)) {
                     DropMarker(s);
                     if (ended && !g_walkOk.load() && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
-                    actor->SetHeading(s.cur.yaw);
+                    s.turnFrom = actor->GetHeading(false);
+                    s.turnTo = s.cur.yaw;
+                    s.turnAt = now;
                     s.step = Step::Settle;
                     s.stepAt = now + 900ms;
                     s.progressAt = now;
@@ -1514,6 +1522,15 @@ namespace Selfies
                 break;
             }
         case Step::Settle:
+            if (!std::isnan(s.turnFrom) && !std::isnan(s.turnTo)) {   // the turn, eased over 500 ms
+                const float t = std::clamp(std::chrono::duration<float>(now - s.turnAt).count() / 0.5f, 0.0f, 1.0f);
+                float d = s.turnTo - s.turnFrom;
+                while (d > RE::NI_PI) d -= RE::NI_TWO_PI;
+                while (d < -RE::NI_PI) d += RE::NI_TWO_PI;
+                const float e = t * t * (3.0f - 2.0f * t);
+                actor->SetHeading(s.turnFrom + d * e);
+                if (t >= 1.0f) s.turnFrom = std::numeric_limits<float>::quiet_NaN();
+            }
             if (now >= s.stepAt) {
                 // In place: anything they chose to take off for these selfies comes off now, before the pose (1.16.0)
                 if (const int u = Undress::Prepare(actor, s.id); u != 0) {

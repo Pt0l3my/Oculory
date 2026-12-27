@@ -90,6 +90,12 @@ namespace
             { "ptChatMinutes", 6 },           // party chat now and then (0: only answers to the player)
             { "ptFactionMinutes", 8 },        // faction chat now and then (0: only answers)
             { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
+            { "stAsk", true },                // 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
+            { "stAskOver", 10 },              // ...when more than this many portraits can be taken
+            { "stBackground", true },         // one portrait every 90 seconds at a quiet moment otherwise
+            { "stCopies", 3 },                // copies the scanner works on at once
+            { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
+            { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
             { "obPause", false },             // the game paused while Oculory is open
             { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand

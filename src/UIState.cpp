@@ -230,6 +230,7 @@ namespace UIState
         g_lastClose = clock::now();
         if (auto* host = Hosts::Get()) host->Call("cbBlur", "");
         if (g_immersionHidden.load()) ApplyVisibility();   // hidden again after typing
+        Studio::OnBoxClosed();   // 2.0.0: the avatar scanner's window goes with the input
     }
 
     void OnPage(const std::string& command, const std::string& arg, const std::string& role)
@@ -266,6 +267,10 @@ namespace UIState
         }
         if (command == "partyFaction") {
             Party::SetFaction(arg);
+            return;
+        }
+        if (command == "scanAnswer" || command == "scanStop" || command == "scanClose") {   // 2.0.0: the avatar scanner's window
+            Studio::OnPage(command, arg);
             return;
         }
         if (command == "browser") {   // the box's Oculory button

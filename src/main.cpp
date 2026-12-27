@@ -45,6 +45,7 @@ namespace
             WorldChat::Init();
             Party::Init();
             Shop::Init();
+            Studio::Init();
             Pictures::Init();
             Flare::Init();
             FMR::Init();
@@ -234,6 +235,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     logger::info("Oculory {} loading", PLUGIN_VERSION);
     Migrate::Run();   // before anything reads its files: SNChatbox's settings and data, copied once
     SKSE::AllocTrampoline(64);   // the camera's per-frame hook (a call site in PlayerCamera::Update, 1.15.0)
+    Reshade::Init();   // 2.0.0: before the game makes its window, so ReShade announces its effect runtime to Oculory
 
     // World chat's lines, recent events, NPCs met and the dead are saved with the game.
     if (auto* serial = SKSE::GetSerializationInterface()) {

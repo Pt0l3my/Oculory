@@ -15,7 +15,8 @@ subprocess.run([sys.executable, str(ROOT / 'tools' / 'browser' / 'build.py'), '-
 OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-chatbox-'))
 shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html', WORK / 'index.html')
-(WORK / 'avatars').mkdir()
+(WORK / 'avatars').mkdir(); (WORK / 'pictures').mkdir()
+Image.new('RGB', (819, 1024), (110, 80, 60)).save(WORK / 'pictures' / 'demo.jpg')
 for n, c in [('lydia', (120, 90, 70)), ('tolfdir', (90, 80, 110)), ('dragonborn', (70, 90, 80))]:
     im = Image.new('RGB', (256, 256), c); d = ImageDraw.Draw(im)
     d.ellipse([78, 40, 178, 150], fill=tuple(min(255, v + 60) for v in c)); d.rectangle([48, 170, 208, 256], fill=tuple(max(0, v - 30) for v in c))
@@ -56,6 +57,7 @@ with sync_playwright() as p:
             ('world', 'Tolfdir', 'A :mudcrab: wandered into the Arcanaeum :skeever:', 'chat|id=10'),
             ('world', 'Brynjolf', 'Lad, I have a job for you.', 'chat|id=11'),
             ('world', 'Dragonborn', 'Nice one, Lydia', 'chat:you|id=12'),
+            ('world', 'Lydia', 'Bleak Falls, the view', 'chat|id=13|pic=demo.jpg|pd=Lydia on the barrow steps.'),
             ('party', 'Lydia', 'My Thane, the road is long.', 'p:1|n=Moon Hunters|mine'),
             ('faction', 'Tolfdir', 'The Eye has been humming again.', 'f:college|n=College of Winterhold')]):
         pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 500 + i, 'cat': cat, 'speaker': who, 'target': target, 'text': text, 'time': now, 'old': False}))
@@ -69,6 +71,13 @@ with sync_playwright() as p:
         you: !!document.querySelector('.msg .wname.you.cn-aurora') })""")
     for k, v in checks.items():
         if not v: errors.append('Flare ware not drawn: ' + k)
+    # a picture opened large, then a click away from the box: the picture closes, the box keeps the input (2.0.0)
+    pg.click('.msg:visible .memepic'); pg.wait_for_timeout(300); shot(pg, '2b_picture.png')
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.mouse.click(2400, 1500); pg.wait_for_timeout(200)
+    after = pg.evaluate("() => window.__sent")[before:]
+    if any(s.startswith('close') for s in after): errors.append('a click away from an open picture closed the box')
+    if pg.evaluate("() => document.getElementById('picView').classList.contains('on')"): errors.append('a click away did not close the picture')
     pg.click('.tab[data-tab="party"]'); pg.wait_for_timeout(200); shot(pg, '3_party.png')
     pg.click('#ptInvite button'); pg.wait_for_timeout(100)
     pg.click('.tab[data-tab="world"]'); pg.wait_for_timeout(200)
@@ -81,12 +90,25 @@ with sync_playwright() as p:
     pg.fill('#input', '/f hello faction'); pg.press('#input', 'Enter')
     pg.fill('#input', '/invite Brynjolf'); pg.press('#input', 'Enter')
     shot(pg, '4_faction.png')
+    # the avatar scanner (2.0.0): the ask, a run with portraits coming in, the results; keys answer it
+    pg.evaluate("a => window.cbScan(a)", json.dumps({'state': 'ask', 'total': 47}))
+    pg.wait_for_timeout(150); shot(pg, '5_scan_ask.png')
+    pg.keyboard.press('y')
+    pg.evaluate("a => window.cbScan(a)", json.dumps({'state': 'run', 'total': 47, 'done': 3, 'ok': 2, 'fail': 1, 'working': ['Vilkas', 'Farkas'],
+        'rows': [{'name': 'Lydia', 'state': 'ok', 'avatar': 'avatars/lydia.png'}, {'name': 'Tolfdir', 'state': 'ok', 'avatar': 'avatars/tolfdir.png'},
+                 {'name': 'Whiterun Guard', 'state': 'fail', 'why': 'its 3D never loaded'}]}))
+    pg.wait_for_timeout(300); shot(pg, '6_scan_run.png')
+    pg.evaluate("a => window.cbScan(a)", json.dumps({'state': 'done', 'total': 47, 'done': 47, 'ok': 44, 'fail': 3, 'rows': [{'name': 'Lydia', 'state': 'ok', 'avatar': 'avatars/lydia.png'}]}))
+    pg.wait_for_timeout(150); shot(pg, '7_scan_done.png')
+    pg.keyboard.press('Enter')
+    if pg.evaluate("() => document.getElementById('scanBox').className") == 'on': errors.append('the scanner window stayed open after OK')
     sent = pg.evaluate("() => window.__sent")
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 cmds = [s.split('\x1f')[0] for s in sent]
 problems = list(errors)
-for want in ('party', 'faction', 'partycmd', 'partyAnswer'):
+for want in ('party', 'faction', 'partycmd', 'partyAnswer', 'scanAnswer', 'scanClose'):
     if want not in cmds: problems.append('never sent ' + want)
+if 'scanAnswer\x1fyes' not in sent: problems.append('Y did not answer the scanner with yes')
 print('\n'.join(problems) if problems else 'chatbox page: World, party and faction lines and Flare wares drew, %d commands sent' % len(sent))
 sys.exit(1 if problems else 0)

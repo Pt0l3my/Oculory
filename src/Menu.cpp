@@ -744,6 +744,72 @@ namespace
         if (auto* host = Hosts::Get(); host && !host->HasBrowser()) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Oculory's page (browser.html) is missing: reinstall Oculory.");
         else TextDisabled("%s", Browser::IsOpen() ? "Open now" : "Its window, text size, looks and tabs are kept between games.");
     }
+    // The avatar studio (2.0.0): portraits of the network's people who were never near you.
+    std::string g_reportPath;
+    void SecAvatars(const json& v)
+    {
+        const auto st = Studio::Status();
+        if (!st.value("ready", false)) {
+            TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Needs Phantasm.");
+            return;
+        }
+        Toggle(v, "stAsk", "Ask after a load, a rest or a fast travel",
+            "When more portraits than the number below can be taken, a window asks whether to take them now. It asks at most once every 30 minutes, never in a fight.");
+        BeginDisabled(!v.value("stAsk", true));
+        Slider(v, "stAskOver", "Ask when more than", 1.0f, 100.0f, "%.0f missing", true, "How many people without a portrait it takes before the window asks.");
+        EndDisabled();
+        Toggle(v, "stBackground", "Take one now and then",
+            "One portrait every 90 seconds at a quiet moment (no fight, no menu, no talk), so the rest fill in by themselves.");
+        Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
+        const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
+        TextDisabled("%s", std::format("{} can be taken now; {} cannot (leveled, or not in this game). Gods have drawn sigils.", missing, skipped).c_str());
+        const auto state = st.value("state", std::string("idle"));
+        if (state == "run") {
+            const int total = st.value("total", 0), done = st.value("done", 0);
+            ProgressBar(total ? static_cast<float>(done) / total : 0.0f, ImVec2(-1.0f, 0.0f), std::format("{} / {}", done, total).c_str());
+            if (st.value("paused", false))
+                TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Waiting: the game is paused while this menu is open. Close the menu and the scanner carries on in its own window.");
+            if (Button("Stop")) Studio::Stop();
+        } else if (Button(missing ? std::format("Take the {} missing portraits now", missing).c_str() : "Nothing to take")) {
+            if (missing) Studio::Start(true);
+        }
+        const auto rows = st.value("rows", json::array());
+        if (!rows.empty()) {
+            const float size = 40.0f;
+            int shown = 0;
+            for (auto it = rows.rbegin(); it != rows.rend() && shown < 8; ++it, ++shown) {
+                const auto name = it->value("name", std::string{}), avatar = it->value("avatar", std::string{});
+                const bool ok = it->value("state", std::string{}) == "ok";
+                ImTextureID tex{};
+                if (ok && !avatar.empty()) {
+                    std::string path = "Data\\Magelight\\Oculory\\" + avatar;
+                    std::replace(path.begin(), path.end(), '/', '\\');
+                    tex = SKSEMenuFramework::LoadTexture(path, { size, size });
+                }
+                if (tex) Image(tex, ImVec2(size, size));
+                else Dummy(ImVec2(size, size));
+                SameLine();
+                const auto why = it->value("why", std::string{});
+                Text("%s", (name + (ok ? "  \u2713" : "  \u26A0 " + why)).c_str());
+            }
+        }
+        if (Button("Write the avatar report")) g_reportPath = Studio::WriteReport();
+        Tip("Oculory_avatars.txt beside the SKSE logs: everyone of the network, where their portrait came from and why one could not be taken.");
+        if (!g_reportPath.empty()) TextDisabled("%s", ("Written: " + std::filesystem::path(g_reportPath).filename().string()).c_str());
+    }
+    // How an NPC's picture is read from the screen (eye pictures, selfies and photos).
+    void SecCamera(const json& v)
+    {
+        Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
+            "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
+            "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
+        Choice(v, "wcReshadeMode", "ReShade while a picture is taken",
+            { { "dof", "Depth of field off" }, { "all", "All effects off" }, { "off", "Leave it as it is" } },
+            "Oculory registers itself as a ReShade add-on and switches off, for the few frames a picture is read from, either the depth-of-field techniques "
+            "(their names have DOF, DepthOfField or Bokeh; the rest of your preset stays in the picture) or every effect, then puts them back as they were. "
+            "Needs ReShade 6.0 or later with add-on support.");
+        TextDisabled("%s", Screen::ReshadeStatus().c_str());
+    }
     void SecSend(const json& v)
     {
         Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
@@ -1330,6 +1396,8 @@ namespace
         Card("Meme pictures (Phantasm)", v, SecMemes);
         Card("Eye pictures", v, SecEyes);
         Card("Photo Mode", v, SecPhotoMode);
+        Card("Portraits (avatars)", v, SecAvatars);
+        Card("The camera", v, SecCamera);
         EndCards();
         Panel("Each NPC's pictures");
         PictureChecker();

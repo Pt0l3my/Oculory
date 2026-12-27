@@ -811,6 +811,7 @@ namespace
             if (g_prep.ena) Poses::Stop(actor);
             if (g_prep.shot.selfie && !g_prep.shot.face.empty()) Poses::ClearFace(actor);
         }
+        Slate::Still(actor, false);
         Pictures::Hold(Pictures::kHoldEyes, false);
         if (session) Selfies::ShotDone(session, a_ok, a_why ? a_why : "");
     }
@@ -1146,6 +1147,7 @@ namespace
         if (prep.shot.device && Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
+        Slate::Still(a_actor, true);   // 2.0.0: no walking or turning while the pose is on (they slid and the picture failed)
         if (g_prep.shot.light) Slate::Light(a_actor, true, g_prep.photo);
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
             g_prep.posed ? std::string(1, g_prep.posed) + " " + g_prep.shot.pose + (g_prep.handCheck ? ", the device to a free hand" : ", the device hovering") : g_prep.ena ? "EnaPoser " + g_prep.shot.pose :

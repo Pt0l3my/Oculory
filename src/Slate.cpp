@@ -1,5 +1,9 @@
 #include "Oculory.h"
 
+#ifdef GetObject
+#    undef GetObject   // <windows.h>'s, over BSScript::Variable::GetObject
+#endif
+
 #include <cmath>
 #include <format>
 #include <random>
@@ -59,7 +63,84 @@ namespace
         // screen's, toward their face for a selfie, or the back, toward what a photo is of)
         bool lightWanted = false, lightOut = false;
         RE::NiPointer<RE::NiPointLight> light;
+        bool held = false;       // 2.0.0: held still while they hold it (HoldStill)
     };
+
+    // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
+    // A phone pose is a full-body idle: an NPC whose AI walks or turns them while it plays slides along the ground or
+    // spins on the spot, and their picture fails. While they hold the slate (any pose, for a post or a picture) they are
+    // held where they stand, as Papyrus SetDontMove does, and kept facing the way they faced when it began; they turn
+    // before the pose, never during it. The hold ends a moment after the pose does (the pose blends out first), and a
+    // save made meanwhile releases them again once loaded (SaveStill / LoadStill).
+    struct Still
+    {
+        RE::FormID fid = 0;
+        float yaw = 0.0f;
+        int refs = 0;
+    };
+    std::vector<Still> g_still;                                          // game thread
+    std::vector<std::pair<RE::FormID, Clock::time_point>> g_unstill;     // released at that time (after the blend out)
+    std::vector<RE::FormID> g_staleStill;                                // held when a save was made: released once seen
+
+    void DontMove(RE::Actor* a_actor, bool a_on)
+    {
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm || !a_actor) return;
+        RE::BSScript::Variable self;
+        RE::BSScript::PackValue(&self, a_actor);   // binds a script object to the actor if it has none
+        if (!self.IsObject()) return;
+        auto object = self.GetObject();
+        if (!object) return;
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+        vm->DispatchMethodCall(object, "SetDontMove", RE::MakeFunctionArguments(static_cast<bool>(a_on)), none);
+    }
+    void HoldStill(RE::Actor* a_actor, bool a_on)
+    {
+        if (!a_actor) return;
+        const auto fid = a_actor->GetFormID();
+        auto it = std::find_if(g_still.begin(), g_still.end(), [&](const Still& s) { return s.fid == fid; });
+        if (a_on) {
+            std::erase_if(g_unstill, [&](const auto& p) { return p.first == fid; });   // held again before the last release
+            if (it != g_still.end()) {
+                ++it->refs;
+                return;
+            }
+            g_still.push_back({ fid, a_actor->GetHeading(false), 1 });
+            DontMove(a_actor, true);
+            a_actor->StopMoving(0.0f);
+            return;
+        }
+        if (it == g_still.end() || --it->refs > 0) return;
+        g_still.erase(it);
+        g_unstill.emplace_back(fid, Clock::now() + 600ms);
+    }
+    // Every frame: the held keep their heading (their AI may turn them toward someone), and releases fall due.
+    void TendStill()
+    {
+        const auto now = Clock::now();
+        for (const auto& s : g_still) {
+            auto* a = RE::TESForm::LookupByID<RE::Actor>(s.fid);
+            if (!a || !a->Is3DLoaded()) continue;
+            float d = a->GetHeading(false) - s.yaw;
+            while (d > RE::NI_PI) d -= RE::NI_TWO_PI;
+            while (d < -RE::NI_PI) d += RE::NI_TWO_PI;
+            if (std::abs(d) > 0.01f) a->SetHeading(s.yaw);
+        }
+        for (auto& [fid, at] : g_unstill) {
+            if (now < at) continue;
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(fid)) DontMove(a, false);
+            fid = 0;
+        }
+        std::erase_if(g_unstill, [](const auto& p) { return p.first == 0; });
+        for (auto& fid : g_staleStill) {
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(fid)) {
+                DontMove(a, false);
+                logger::debug("Slate: {} let go (held when the game was saved)", Util::GameText(a->GetDisplayFullName()));
+            }
+            fid = 0;
+        }
+        std::erase_if(g_staleStill, [](RE::FormID f) { return f == 0; });
+    }
 
     std::mutex g_mx;                  // g_plans (any thread)
     std::vector<Plan> g_plans;
@@ -241,6 +322,8 @@ namespace
     void Finish(User& a_u, bool a_stopPose)
     {
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_u.fid);
+        if (a_u.held) HoldStill(actor, false);   // 2.0.0: free to move a moment after the pose ends
+        a_u.held = false;
         if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(200);
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
@@ -465,6 +548,8 @@ namespace
         }
         logger::debug("Slate: {} takes the slate out to {} ({})", u.name, u.why == Why::Typing ? "write" : "read",
             u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand");
+        HoldStill(actor, true);
+        u.held = true;
         g_users.push_back(std::move(u));
     }
 }
@@ -554,6 +639,7 @@ namespace Slate
     void Frame()
     {
         if (!g_worldReady.load()) return;
+        TendStill();
         const auto now = Clock::now();
         std::vector<Plan> due;
         {
@@ -571,7 +657,10 @@ namespace Slate
         for (auto& u : g_users) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid);
             const bool gone = !actor || !actor->Is3DLoaded() || actor->IsDead();
-            const bool broken = !gone && !u.external && (actor->IsInCombat() || actor->IsMoving() || (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()));
+            auto* pc = RE::PlayerCharacter::GetSingleton();
+            const bool left = !gone && pc && actor->IsPlayerTeammate() && pc->GetPosition().GetDistance(actor->GetPosition()) > 600.0f;   // 2.0.0: put away, then follow
+            const bool broken = !gone && !u.external && (left || actor->IsInCombat() || (pc && pc->IsInCombat()) || actor->IsMoving() ||
+                                                           (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()));
             if (gone || broken || now >= u.until || (!On() && !u.external)) {
                 Finish(u, !gone && !u.external);
                 u.fid = 0;
@@ -659,7 +748,29 @@ namespace Slate
         u.external = true;
         u.started = Clock::now();
         u.until = u.started + 12s;
+        HoldStill(a_actor, true);
+        u.held = true;
         g_users.push_back(std::move(u));
+    }
+
+    void Still(RE::Actor* a_actor, bool a_on) { HoldStill(a_actor, a_on); }
+
+    json SaveStill()
+    {
+        json out = json::array();
+        for (const auto& s : g_still) out.push_back(s.fid);
+        for (const auto& [fid, at] : g_unstill) out.push_back(fid);
+        return out;
+    }
+    void LoadStill(const json& a_j)
+    {
+        g_still.clear();
+        g_unstill.clear();
+        g_staleStill.clear();
+        if (!a_j.is_array()) return;
+        for (const auto& f : a_j) {
+            if (f.is_number_unsigned()) g_staleStill.push_back(f.get<RE::FormID>());
+        }
     }
 
     void Release(RE::Actor* a_actor)
@@ -685,6 +796,8 @@ namespace Slate
         u.external = true;
         u.started = Clock::now();
         u.until = u.started + 20s;
+        HoldStill(a_actor, true);
+        u.held = true;
         g_users.push_back(std::move(u));
         return true;
     }

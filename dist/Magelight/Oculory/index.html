@@ -25,6 +25,7 @@
   --loot: #00aa00;                /* WoW's loot green */
   --money: #ffff00;               /* WoW's money and system yellow */
   --font-serif: Georgia, 'Times New Roman', serif;
+  --font-book: 'EB Garamond', Georgia, 'Times New Roman', serif;   /* 2.0.0: shipped under fonts/ (SIL OFL) */
   --font-sans: 'Bahnschrift', 'Segoe UI', 'Yu Gothic UI', 'Microsoft YaHei UI', 'Malgun Gothic', sans-serif;
   --font-ui: system-ui, 'Segoe UI', 'Yu Gothic UI', 'Microsoft YaHei UI', 'Malgun Gothic', sans-serif;
   --font: var(--font-serif);
@@ -34,8 +35,12 @@
   --fmr-near: #e3ba5c;
   --fmr-nearby: #7cbcd8;
 }
+@font-face { font-family: 'EB Garamond'; src: url('fonts/EBGaramond-Regular.ttf') format('truetype'); font-weight: 400; font-style: normal; }
+@font-face { font-family: 'EB Garamond'; src: url('fonts/EBGaramond-Italic.ttf') format('truetype'); font-weight: 400; font-style: italic; }
+@font-face { font-family: 'EB Garamond'; src: url('fonts/EBGaramond-SemiBold.ttf') format('truetype'); font-weight: 600; font-style: normal; }
+@font-face { font-family: 'EB Garamond'; src: url('fonts/EBGaramond-Bold.ttf') format('truetype'); font-weight: 700; font-style: normal; }
 html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
-body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; }
+body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; font-kerning: normal; }
 /* The page fills the screen but takes the pointer only on the box (Magelight content hit testing). */
 #screen { position: fixed; inset: 0; pointer-events: none; }
 
@@ -50,7 +55,7 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
   font-family: var(--font-ui);
   font-size: calc(13px * var(--s));
   line-height: 1.4;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 0 calc(1.5px * var(--s)) rgba(0, 0, 0, 0.5), 0 calc(1px * var(--s)) calc(4px * var(--s)) rgba(0, 0, 0, 0.5);
   pointer-events: none;
   --bg: var(--bg-idle, 0.3);      /* backdrop per tab: --bg-idle / --bg-focus are set on the box */
   transition: background 120ms linear, border-color 120ms linear;
@@ -125,9 +130,10 @@ body.open #splitter:hover::before, #splitter.drag::before {
   font-family: var(--font);
   font-size: calc(var(--fs) * var(--s) * 1px);
   line-height: 1.625;
-  /* a crisp 1px edge, then a soft halo behind the letters */
-  text-shadow: 1px 0 0 rgba(0, 0, 0, var(--sh)), -1px 0 0 rgba(0, 0, 0, var(--sh)), 0 1px 0 rgba(0, 0, 0, var(--sh)),
-    0 -1px 0 rgba(0, 0, 0, var(--sh)), 0 0 calc(5px * var(--s)) rgba(0, 0, 0, var(--sh2));
+  /* 2.0.0: a soft shadow all round the letters, a little heavier below, instead of a hard 1 px outline (four offset
+     copies drew stair-stepped edges on the game's web view). Its strength is the Text shadow setting. */
+  text-shadow: 0 0 calc(1.5px * var(--s)) rgba(0, 0, 0, var(--sh)), 0 calc(1px * var(--s)) calc(3px * var(--s)) rgba(0, 0, 0, var(--sh)),
+    0 0 calc(6px * var(--s)) rgba(0, 0, 0, var(--sh2)), 0 calc(2px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, var(--sh2));
 }
 #log, #fmrScroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
@@ -229,6 +235,12 @@ body.pal-wow #mode { color: var(--player); }
 .msg.cat-world.wt-news .chan, .msg.cat-world.wt-news .txt,
 .msg.cat-world.wt-ad .chan, .msg.cat-world.wt-ad .txt, .msg.cat-world.wt-ad .wsep { color: #4fb0ff; font-style: normal; }
 .msg.cat-world.wt-system .txt { color: #ffff00; font-style: normal; }
+/* 2.0.0: the chat types told apart in WoW style too (the tag and the words) */
+.msg.cat-world.wt-trade .chan, .msg.cat-world.wt-trade .txt, .msg.cat-world.wt-trade .wsep { color: #e8915a; }
+.msg.cat-world.wt-lfm .chan, .msg.cat-world.wt-lfm .txt, .msg.cat-world.wt-lfm .wsep { color: #7fe8d6; }
+.msg.cat-world.wt-lfg .chan, .msg.cat-world.wt-lfg .txt, .msg.cat-world.wt-lfg .wsep { color: #9fd0ff; }
+.msg.cat-world.wt-defense .chan, .msg.cat-world.wt-defense .txt, .msg.cat-world.wt-defense .wsep { color: #ff8f7a; }
+.msg.cat-world.wt-guild .chan, .msg.cat-world.wt-guild .txt, .msg.cat-world.wt-guild .wsep { color: #92e89b; }
 .msg.cat-world.wt-hardcore .chan, .msg.cat-world.wt-hardcore .txt { color: #ff4040; font-style: normal; }
 .msg .wname { font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.02em; color: var(--npc); }
 .msg .wname.you { color: var(--player); }
@@ -260,11 +272,13 @@ body.cs-oculory .msg .wav.net { box-shadow: none; background: none; }
 body.cs-oculory .msg .wav svg { display: block; width: 100%; height: 100%; }
 body.cs-oculory .msg .chan { align-self: center; margin: 0; padding: 0.26em 0.46em; border-radius: 4px; font: 700 0.7em/1 var(--font-ui);
   letter-spacing: 0.03em; font-style: normal; color: #e8dcc4; background: rgba(255, 240, 210, 0.09); text-shadow: none; }
-body.cs-oculory .msg.wt-trade .chan { color: #ffb84a; background: rgba(255, 184, 74, 0.13); }
-body.cs-oculory .msg.wt-lfm .chan, body.cs-oculory .msg.wt-lfg .chan { color: #7fd3ff; background: rgba(127, 211, 255, 0.12); }
-body.cs-oculory .msg.wt-defense .chan { color: #ff8a6a; background: rgba(255, 110, 80, 0.13); }
-body.cs-oculory .msg.wt-guild .chan { color: #7fe38a; background: rgba(110, 227, 120, 0.12); }
-body.cs-oculory .msg.cat-world.wt-ad .chan, body.cs-oculory .msg.cat-world.wt-news .chan { color: #8ccaff; background: rgba(79, 176, 255, 0.15); }
+body.cs-oculory .msg.wt-trade .chan { color: #ff9a52; background: rgba(214, 104, 44, 0.24); }
+body.cs-oculory .msg.wt-lfm .chan { color: #66e6d2; background: rgba(60, 200, 180, 0.18); }
+body.cs-oculory .msg.wt-lfg .chan { color: #8cc8ff; background: rgba(110, 170, 255, 0.18); }
+body.cs-oculory .msg.wt-defense .chan { color: #ff7a66; background: rgba(255, 90, 70, 0.2); }
+body.cs-oculory .msg.wt-guild .chan { color: #7fe38a; background: rgba(110, 227, 120, 0.18); }
+body.cs-oculory .msg.cat-world.wt-ad .chan { color: #8ccaff; background: rgba(79, 176, 255, 0.18); }
+body.cs-oculory .msg.cat-world.wt-news .chan { color: #ffd36e; background: rgba(230, 180, 70, 0.22); }
 body.cs-oculory .msg.cat-world.wt-hardcore .chan { color: #ff7a6a; background: rgba(255, 64, 64, 0.15); }
 body.cs-oculory .msg.cat-whisper .chan.wh { display: inline-block; color: #ff9fe0; background: rgba(255, 128, 223, 0.13); }
 body.cs-oculory .msg.cat-world .wname, body.cs-oculory .msg.cat-whisper .wname { font-weight: 700; }
@@ -272,8 +286,16 @@ body.cs-oculory .msg .wtime { display: inline; font: 400 0.72em/1 var(--font-ui)
 body.cs-oculory .msg.cat-world .wsep, body.cs-oculory .msg.cat-whisper .wsep { display: none; }
 body.cs-oculory .msg.cat-whisper .warrow { display: inline; color: var(--muted); }
 body.cs-oculory .msg.cat-world .txt, body.cs-oculory .msg.cat-whisper .txt { order: 2; flex: 0 0 100%; min-width: 0; color: #ece3cf; font-style: normal; }
-body.cs-oculory .msg.cat-whisper .txt { color: #ffd2f1; }
-body.cs-oculory .msg.cat-world.wt-news .txt { color: #d4e8f8; }
+/* 2.0.0: each chat type's words in its own colour, strong enough to tell apart at a glance: Trade rust, LFM teal, LFG
+   sky blue, Defense red, Guild green, News gold, whispers pink; ordinary chat stays parchment. */
+body.cs-oculory .msg.cat-whisper .txt { color: #ff9ce6; }
+body.cs-oculory .msg.cat-world.wt-news .txt { color: #f6d98a; }
+body.cs-oculory .msg.cat-world.wt-trade .txt { color: #e8915a; }
+body.cs-oculory .msg.cat-world.wt-lfm .txt { color: #7fe8d6; }
+body.cs-oculory .msg.cat-world.wt-lfg .txt { color: #9fd0ff; }
+body.cs-oculory .msg.cat-world.wt-defense .txt { color: #ff8f7a; }
+body.cs-oculory .msg.cat-world.wt-guild .txt { color: #92e89b; }
+body.cs-oculory .msg.cat-world.wt-ad .txt { color: #a6d6ff; }
 body.cs-oculory .msg.cat-world.wt-hardcore .txt { color: #ffb0a6; }
 body.cs-oculory .msg.cat-world .reply { order: 1; flex: 0 0 100%; }
 body.cs-oculory .msg.haspic .picwords { display: block; order: 2; flex: 0 0 100%; max-width: none; margin: 0; }
@@ -337,6 +359,33 @@ body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
   text-shadow: 1px 1px 0 #000; border: 1px solid #000; border-radius: 4px; cursor: pointer;
   background: linear-gradient(#a8120f, #6e0a08 55%, #4a0605); box-shadow: inset 0 0 0 1px #d9a441, inset 0 1px 0 2px rgba(255, 210, 120, 0.25); }
 #ptInvite button:hover { background: linear-gradient(#c8231b, #8a0e0b 55%, #5c0807); color: #fff; }
+/* The avatar scanner (2.0.0): a window of its own while portraits are taken; it has the input. */
+#scanBox { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; width: calc(560px * var(--s, 1)); max-height: 78vh;
+  flex-direction: column; padding: calc(16px * var(--s, 1)) calc(20px * var(--s, 1)); border-radius: calc(10px * var(--s, 1)); pointer-events: auto;
+  font: 400 calc(14px * var(--s, 1))/1.45 var(--font-ui); color: #efe6d2; text-shadow: none;
+  background: radial-gradient(130% 120% at 50% 0%, rgba(36, 30, 22, 0.98), rgba(12, 10, 8, 0.98)); border: 1px solid #7a6136;
+  box-shadow: 0 0 0 1px #000, inset 0 1px 0 rgba(255, 220, 150, 0.12), 0 18px 60px rgba(0, 0, 0, 0.75); }
+#scanBox.on { display: flex; }
+#scanBox h3 { margin: 0 0 0.35em; font: 700 calc(19px * var(--s, 1))/1.2 'Trajan Pro', 'Cinzel', Georgia, serif; letter-spacing: 0.04em; color: #e8c77a; }
+#scanBox p { margin: 0 0 0.8em; color: #d8ccb2; }
+#scanBox .bar { height: calc(8px * var(--s, 1)); border-radius: 4px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin: 0.3em 0 0.25em; }
+#scanBox .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a77a2c, #ffd479); transition: width 300ms ease; }
+#scanBox .count { display: flex; justify-content: space-between; font-size: 0.92em; color: #b9ab8c; margin-bottom: 0.6em; }
+#scanBox .count b { color: #ffe2a0; font-size: 1.15em; }
+#scanBox .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; max-height: calc(320px * var(--s, 1)); }
+#scanBox .row { display: flex; align-items: center; gap: 0.6em; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
+#scanBox .row .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#scanBox .row .ar { color: #8a7a5a; }
+#scanBox .row img, #scanBox .row .ph { width: calc(38px * var(--s, 1)); height: calc(38px * var(--s, 1)); border-radius: 50%; object-fit: cover; object-position: 50% 20%; flex: none;
+  background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(201, 163, 90, 0.5); }
+#scanBox .row .st { width: 1.4em; text-align: center; flex: none; }
+#scanBox .row.fail .why, #scanBox .row.skip .why { color: #e7b38a; font-size: 0.86em; }
+#scanBox .row.working { opacity: 0.6; }
+#scanBox .btns { display: flex; justify-content: flex-end; gap: 0.6em; margin-top: 0.9em; }
+#scanBox button { min-width: 6.5em; padding: 0.38em 1.1em; border-radius: 6px; cursor: pointer; font: 600 calc(14px * var(--s, 1))/1.2 var(--font-ui);
+  color: #2a1400; background: linear-gradient(#ffcf6e, #d99a35); border: 1px solid #6a4512; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+#scanBox button.ghost { color: #efe6d2; background: rgba(255, 255, 255, 0.06); border-color: #5a4a30; }
+#scanBox .keys { margin-top: 0.5em; font-size: 0.82em; color: #9a8c70; text-align: right; }
 #ptInvite .hint { margin-top: 0.7em; font: 400 calc(12px * var(--s, 1))/1.3 var(--font-ui); color: #c9c2b0; text-shadow: none; }
 body.open #ptInvite .hint { display: none; }
 #youPanel .ptwarn { display: none; color: #ff7a5a; font: 800 1em/1 var(--font-ui); }
@@ -388,11 +437,11 @@ body.hide-badges .msg .badge { display: none; }
 /* 1 Kindled: an ember, a warm under-glow */
 .msg .wname.flare1 { text-shadow: 0 0 4px rgba(217, 120, 60, 0.75); }
 /* 2 Burnished: a bronze disc, a toon edge of bronze */
-.msg .wname.flare2 { text-shadow: 1px 1px 0 rgba(58, 34, 14, 0.95), -0.5px -0.5px 0 rgba(222, 160, 90, 0.7), 0 0 3px rgba(205, 140, 70, 0.55); }
+.msg .wname.flare2 { text-shadow: 0.5px 1px 1.5px rgba(58, 34, 14, 0.95), -0.5px -0.5px 1px rgba(222, 160, 90, 0.6), 0 0 3px rgba(205, 140, 70, 0.55); }
 /* 3 Resonant: a tuning fork, silver neon */
 .msg .wname.flare3 { text-shadow: 0 0 1px #ffffff, 0 0 5px rgba(205, 225, 255, 0.9), 0 0 10px rgba(160, 195, 255, 0.5); }
 /* 4 Harmonic: twin rings, embossed gold (a gilt top edge, a dark under-edge, a gold glow) */
-.msg .wname.flare4 { text-shadow: 0 -1px 0 rgba(255, 228, 150, 0.75), 1px 1px 0 rgba(30, 18, 4, 0.95), 0 0 7px rgba(255, 205, 100, 0.5); }
+.msg .wname.flare4 { text-shadow: 0 -0.5px 1px rgba(255, 228, 150, 0.7), 0.5px 1px 1.5px rgba(30, 18, 4, 0.95), 0 0 7px rgba(255, 205, 100, 0.5); }
 /* 5 Crowned: a crown, gold neon, a little spaced */
 .msg .wname.flare5 { letter-spacing: 0.03em; text-shadow: 0 0 1px #fff6d0, 0 0 6px #ffd75e, 0 0 14px rgba(255, 170, 40, 0.55); }
 /* 6 Aetherium: a crystal, cyan neon on an Aetherium nameplate */
@@ -427,8 +476,8 @@ body.hide-badges .msg .badge { display: none; }
 .msg:nth-last-child(-n+40) .wname.flare10 { animation: flPrismAura 6s linear infinite, flPrismPlate 8s linear infinite; }
 @keyframes flNeon { 0%, 100% { text-shadow: 0 0 1px #fff, 0 0 3px rgba(205, 225, 255, 0.7), 0 0 6px rgba(160, 195, 255, 0.3); }
   50% { text-shadow: 0 0 1px #fff, 0 0 7px rgba(205, 225, 255, 1), 0 0 14px rgba(160, 195, 255, 0.65); } }
-@keyframes flPop { 0%, 100% { text-shadow: 0 -1px 0 rgba(255, 228, 150, 0.6), 1px 1px 0 rgba(30, 18, 4, 0.95), 0 0 4px rgba(255, 205, 100, 0.35); }
-  50% { text-shadow: 0 -1px 0 rgba(255, 238, 180, 0.95), 1px 1px 0 rgba(30, 18, 4, 0.95), 0 0 11px rgba(255, 205, 100, 0.7); } }
+@keyframes flPop { 0%, 100% { text-shadow: 0 -0.5px 1px rgba(255, 228, 150, 0.55), 0.5px 1px 1.5px rgba(30, 18, 4, 0.95), 0 0 4px rgba(255, 205, 100, 0.35); }
+  50% { text-shadow: 0 -0.5px 1px rgba(255, 238, 180, 0.9), 0.5px 1px 1.5px rgba(30, 18, 4, 0.95), 0 0 11px rgba(255, 205, 100, 0.7); } }
 @keyframes flGold { 0%, 100% { text-shadow: 0 0 1px #fff6d0, 0 0 5px #ffd75e, 0 0 10px rgba(255, 170, 40, 0.4); }
   50% { text-shadow: 0 0 2px #fffbe8, 0 0 9px #ffd75e, 0 0 20px rgba(255, 170, 40, 0.75); } }
 @keyframes flAether { 0%, 100% { text-shadow: 0 0 1px #e8fcff, 0 0 4px #5fd8f0, 0 0 8px rgba(95, 216, 240, 0.3); }
@@ -760,8 +809,14 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 #picView .piccard { display: flex; align-items: flex-start; gap: calc(14px * var(--s)); max-width: calc(100% - 30px); max-height: calc(100% - 30px);
   cursor: default; }
 #picView .piccard .memepic.big img { max-width: calc(100vw * 0.55); max-height: calc(100vh * 0.7); }
-#picView .picside { display: flex; flex-direction: column; gap: calc(8px * var(--s)); width: calc(260px * var(--s)); min-width: 0;
+#picView .picside { display: flex; flex-direction: column; gap: calc(8px * var(--s)); width: calc(260px * var(--s)); min-width: 0; flex: none; overflow-y: auto;
   font: calc(13px * var(--s))/1.4 var(--font-ui); color: var(--text); position: relative; }
+/* 2.0.0: too narrow for the picture with the column beside it: the column goes under the picture (fitPicCard). */
+#picView .piccard.stack { flex-direction: column; align-items: center; overflow-y: auto; }
+#picView .piccard.stack .picnav { position: absolute; top: 40%; z-index: 2; }
+#picView .piccard.stack .picnav:first-child { left: 0; }
+#picView .piccard.stack .picnav:not(:first-child) { right: 0; }
+#picView .piccard.stack .picside { align-self: center; }
 #picView .picwho { font-weight: 600; color: #ffe9a0; overflow-wrap: anywhere; }
 #picView .picdesc { color: #cfc6b0; font-style: italic; overflow-wrap: anywhere; max-height: calc(160px * var(--s)); overflow-y: auto; }
 #picView .rxrow { display: flex; flex-wrap: wrap; gap: 0.3em; }
@@ -951,8 +1006,8 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       <div id="preview" class="textpane"></div>
       <div class="row"><span>Text size</span><span class="ctl"><input type="range" min="8" max="32" step="1" id="fontSize"><span class="val" id="fsVal"></span></span></div>
       <div class="row"><span>Text opacity</span><span class="ctl"><input type="range" min="20" max="100" id="textOpacity"><span class="val" id="textOpacityVal"></span></span></div>
-      <div class="row"><span>Text outline</span><span class="ctl"><input type="range" min="0" max="100" id="textOutline"><span class="val" id="textOutlineVal"></span></span></div>
-      <div class="row"><span>Font</span><span class="seg" id="faceSeg"><button data-face="serif">Serif</button><button data-face="sans">Sans</button></span></div>
+      <div class="row"><span>Text shadow</span><span class="ctl"><input type="range" min="0" max="100" id="textOutline"><span class="val" id="textOutlineVal"></span></span></div>
+      <div class="row"><span>Font</span><span class="seg" id="faceSeg"><button data-face="serif">Serif</button><button data-face="book">Book</button><button data-face="sans">Sans</button></span></div>
       <div class="section" id="bdSection">Window</div>
       <div class="row"><span>Backdrop (idle)</span><span class="ctl"><input type="range" min="0" max="100" id="bgIdle"><span class="val" id="bgIdleVal"></span></span></div>
       <div class="row"><span>Backdrop (typing)</span><span class="ctl"><input type="range" min="0" max="100" id="bgFocus"><span class="val" id="bgFocusVal"></span></span></div>
@@ -1489,7 +1544,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       var c = st.styles[k] || {};
       st.styles[k] = {
         fontSize: clamp(num(c.fontSize, legacy.fontSize, 11), 8, 32),
-        font: (c.font || legacy.font) === 'sans' ? 'sans' : 'serif',
+        font: ['sans', 'book'].indexOf(c.font || legacy.font) >= 0 ? (c.font || legacy.font) : 'serif',
         textOpacity: clamp(num(c.textOpacity, legacy.textOpacity, 1), 0.2, 1),
         textOutline: clamp(num(c.textOutline, legacy.textOutline, 0.7), 0, 1)
       };
@@ -1532,7 +1587,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
   function applyTextVars(el, st) {
     var to = clamp(num(st.textOpacity, 1), 0.2, 1), sh = clamp(num(st.textOutline, 0.7), 0, 1), s = el.style;
     s.setProperty('--fs', String(st.fontSize));
-    s.setProperty('--font', st.font === 'sans' ? 'var(--font-sans)' : 'var(--font-serif)');
+    s.setProperty('--font', st.font === 'sans' ? 'var(--font-sans)' : st.font === 'book' ? 'var(--font-book)' : 'var(--font-serif)');
     s.setProperty('--o', to.toFixed(3));
     s.setProperty('--o-dim', (to * 0.85).toFixed(3));
     s.setProperty('--o-old', (to * 0.9).toFixed(3));
@@ -2509,7 +2564,35 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     card.appendChild(side);
     view.appendChild(card);
     view.classList.add('on');
+    fitPicCard();
+    img.addEventListener('load', fitPicCard);
   }
+  // 2.0.0: the picture and its column sized to the box, not the screen: beside each other while the picture keeps at
+  // least about half the width, else the column under the picture (the box narrow or tall).
+  function fitPicCard() {
+    var view = $('picView'), card = view && view.querySelector('.piccard');
+    if (!card || !view.classList.contains('on')) return;
+    var img = card.querySelector('.memepic.big img'), side = card.querySelector('.picside');
+    if (!img || !side) return;
+    var s = parseFloat(getComputedStyle(box).getPropertyValue('--s')) || 1;
+    var W = view.clientWidth - 30, H = view.clientHeight - 30, gap = 14 * s, sideW = 260 * s;
+    var navs = card.querySelectorAll('.picnav').length * (34 * s + gap);
+    var room = W - sideW - gap - navs;
+    var wide = room >= Math.max(W * 0.45, 220 * s);
+    card.classList.toggle('stack', !wide);
+    if (wide) {
+      img.style.maxWidth = Math.floor(room) + 'px';
+      img.style.maxHeight = Math.floor(H) + 'px';
+      side.style.width = Math.floor(sideW) + 'px';
+      side.style.maxHeight = Math.floor(H) + 'px';
+    } else {
+      img.style.maxWidth = Math.floor(W - 2 * (34 * s + 4)) + 'px';
+      img.style.maxHeight = Math.floor(Math.max(H * 0.6, 120)) + 'px';
+      side.style.width = Math.floor(Math.min(W, Math.max(sideW, img.clientWidth || sideW))) + 'px';
+      side.style.maxHeight = Math.floor(Math.max(H - (img.clientHeight || H * 0.6) - gap, 90)) + 'px';
+    }
+  }
+  window.addEventListener('resize', fitPicCard);
   function closePicture() { var v = $('picView'); if (v) v.classList.remove('on'); picFor = ''; picNow = null; }
   document.addEventListener('keydown', function (e) {   // the arrows step through a post's pictures (no comment box focused)
     if (!pictureOpen() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
@@ -3368,6 +3451,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     if (ev.target.closest && ev.target.closest('.piccard')) return;   // inside the card: its buttons and its comment box
     ev.preventDefault();
     closePicture();
+    if (state.open && input) input.focus();   // back to typing in the box
   });
   document.addEventListener('mousedown', function (ev) {
     if (emoOpen() && !emoPick.contains(ev.target) && ev.target !== emoBtn) closeEmoji();
@@ -3526,9 +3610,18 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     renderSnap();
   });
 
-  // A click outside the box closes it (the host keeps input on this page while it is open).
+  // A click outside the box closes it (the host keeps input on this page while it is open). 2.0.0: with a picture open,
+  // the click closes only the picture and the box keeps the input; the avatar scanner's window keeps it too.
   document.addEventListener('mousedown', function (e) {
-    if (state.open && !box.contains(e.target) && !snapPick.contains(e.target)) close();
+    if (!state.open || box.contains(e.target) || snapPick.contains(e.target)) return;
+    if (scan.el && scan.el.className === 'on') { e.preventDefault(); return; }
+    if (pictureOpen()) {
+      e.preventDefault();
+      closePicture();
+      if (input && document.activeElement !== input) input.focus();
+      return;
+    }
+    close();
   });
 
   // ---- drag & resize ------------------------------------------------------------------------------------------
@@ -4089,6 +4182,107 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     ptInvite.appendChild(span('hint', 'Press Enter to answer (or type /accept or /decline)'));
     ptInvite.classList.add('on');
   }
+  // ---- The avatar scanner (2.0.0): the ask, the run with each portrait as it comes, the results ------------------------
+  var scan = { state: 'hide', el: null };
+  function scanEl() {
+    if (!scan.el) {
+      scan.el = document.createElement('div');
+      scan.el.id = 'scanBox';
+      scan.el.setAttribute('role', 'dialog');
+      scan.el.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      scan.el.addEventListener('click', function (e) {
+        var b = e.target.closest ? e.target.closest('button[data-scan]') : null;
+        if (b) scanAct(b.getAttribute('data-scan'));
+      });
+      document.body.appendChild(scan.el);
+    }
+    return scan.el;
+  }
+  function scanAct(a) {
+    if (a === 'yes') send('scanAnswer', 'yes');
+    else if (a === 'no') send('scanAnswer', 'no');
+    else if (a === 'stop') send('scanStop', '');
+    else if (a === 'ok') { send('scanClose', ''); scanEl().className = ''; scan.state = 'hide'; }
+  }
+  function scanRow(r) {
+    var row = span('row ' + r.state, '');
+    row.appendChild(span('nm', r.name));
+    row.appendChild(span('ar', '\u2192'));
+    if (r.state === 'ok' && /^avatars\/[a-z0-9_]+\.png$/.test(r.avatar || '')) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.src = r.avatar + '?t=' + Date.now();   // a file written a moment ago
+      row.appendChild(img);
+    } else {
+      row.appendChild(span('ph', ''));
+    }
+    row.appendChild(span('st', r.state === 'ok' ? '\u2705' : r.state === 'working' ? '\u23F3' : '\u26A0\uFE0F'));
+    if (r.why) row.appendChild(span('why', r.why));
+    return row;
+  }
+  window.cbScan = guarded('cbScan', function (arg) {
+    var d = typeof arg === 'string' ? JSON.parse(arg) : arg;
+    if (!d || state.role === 'feed') return;
+    var el = scanEl();
+    scan.state = d.state;
+    if (d.state === 'hide') { el.className = ''; return; }
+    var total = d.total || 0, done = d.done || 0;
+    el.innerHTML = '';
+    var h = document.createElement('h3');
+    var p = document.createElement('p');
+    if (d.state === 'ask') {
+      h.textContent = 'Portraits';
+      p.textContent = total + ' people of the network have no portrait yet. Take them now? The game keeps running; your controls are off while the scanner works (about ' +
+        Math.max(1, Math.round(total * 1.4 / 60)) + ' min). Gods have their sigils; leveled people are left out.';
+      el.appendChild(h); el.appendChild(p);
+      var b1 = span('btns', '');
+      b1.innerHTML = '<button class="ghost" data-scan="no">No</button><button data-scan="yes">Yes</button>';
+      el.appendChild(b1);
+      el.appendChild(span('keys', 'Y or Enter: yes \u00b7 N or Escape: no'));
+    } else {
+      h.textContent = d.state === 'done' ? 'Portraits taken' : 'Taking portraits';
+      el.appendChild(h);
+      var cnt = span('count', '');
+      cnt.innerHTML = '<span><b>' + done + '</b> / ' + total + '</span><span>' + (d.ok || 0) + ' taken \u00b7 ' + (d.fail || 0) + ' failed' + (d.skip ? ' \u00b7 ' + d.skip + ' skipped' : '') + '</span>';
+      el.appendChild(cnt);
+      var bar = span('bar', '');
+      var fill = document.createElement('i');
+      fill.style.width = (total ? Math.round(100 * done / total) : 100) + '%';
+      bar.appendChild(fill);
+      el.appendChild(bar);
+      var rows = span('rows', '');
+      (d.working || []).forEach(function (n) { rows.appendChild(scanRow({ name: n, state: 'working', why: 'in the studio' })); });
+      (d.rows || []).slice().reverse().forEach(function (r) { rows.appendChild(scanRow(r)); });
+      el.appendChild(rows);
+      if (d.state === 'done') {
+        var note = document.createElement('p');
+        note.style.margin = '0.7em 0 0';
+        note.textContent = (d.stop === 'a fight started' ? 'A fight started, so the scanner stopped. ' : d.stop === 'stopped' ? 'Stopped. ' : '') +
+          (d.ok ? 'Their portraits are in World chat and on SkyBook now. People you meet later replace their studio portrait with one taken in person.' : 'No portrait could be taken. Oculory_avatars.txt beside the SKSE logs says why for each.');
+        el.appendChild(note);
+      }
+      var b2 = span('btns', '');
+      b2.innerHTML = d.state === 'done' ? '<button data-scan="ok">OK</button>' : '<button class="ghost" data-scan="stop">Stop</button>';
+      el.appendChild(b2);
+      el.appendChild(span('keys', d.state === 'done' ? 'Enter or Space: OK' : 'Escape: stop'));
+    }
+    el.className = 'on';
+  });
+  document.addEventListener('keydown', function (e) {
+    if (scan.state === 'hide' || !scan.el || scan.el.className !== 'on') return;
+    var k = e.key;
+    if (scan.state === 'ask') {
+      if (k === 'y' || k === 'Y' || k === 'Enter') scanAct('yes');
+      else if (k === 'n' || k === 'N' || k === 'Escape') scanAct('no');
+    } else if (scan.state === 'done') {
+      if (k === 'Enter' || k === ' ' || k === 'Escape') scanAct('ok');
+    } else if (k === 'Escape') {
+      scanAct('stop');
+    }
+    e.preventDefault();
+    e.stopPropagation();   // nothing reaches the box while the scanner has the window
+  }, true);
+
   window.cbParty = guarded('cbParty', function (arg) {
     var d = typeof arg === 'string' ? JSON.parse(arg) : arg;
     if (!d) return;

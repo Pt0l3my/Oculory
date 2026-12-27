@@ -4931,6 +4931,7 @@ namespace
         if (On() && g_worldReady.load()) {   // 2.0.0
             Party::Tick();
             Shop::Tick();
+            Studio::Tick();
         }
         if (On() && g_worldReady.load()) {
             FlushKills();
@@ -5183,7 +5184,7 @@ namespace
                         if (got.value("likes", 0) || got.value("dislikes", 0) || got.value("hype", 0)) r["received"] = got;
                     }
                 }
-                if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) r["avatar"] = av;
+                if (const auto av = Pictures::AvatarOf(m.name, m.role); !av.empty()) r["avatar"] = av;
                 if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
@@ -5492,7 +5493,7 @@ namespace WorldChat
                 p["tierName"] = Flare::TierName(tier);
                 p["renown"] = Flare::Renown(m.name);
             }
-            if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) p["avatar"] = av;
+            if (const auto av = Pictures::AvatarOf(m.name, m.role); !av.empty()) p["avatar"] = av;
             if (const auto own = g_own.find(key); own != g_own.end()) p["posts"] = own->second.size();
             if (g_dead.contains(key)) p["dead"] = true;
             if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) p["party"] = tag;
@@ -5503,6 +5504,29 @@ namespace WorldChat
         for (const auto& t : g_traders) {
             if (seen.insert(Util::Lower(t.name)).second)
                 out.push_back({ { "name", t.name }, { "role", t.role }, { "group", "trader" }, { "color", Flare::ColorOf(t.name) } });
+        }
+        return out;
+    }
+
+    std::vector<Person> Network()
+    {
+        std::vector<Person> out;
+        std::scoped_lock lock(g_lock);
+        std::set<std::string> seen;
+        const auto baseOf = [](const std::string& a_key, RE::FormID a_known) {
+            if (a_known) return a_known;
+            if (const auto it = g_uniqueByName.find(a_key); it != g_uniqueByName.end()) return it->second;
+            if (const auto it = g_anyByName.find(a_key); it != g_anyByName.end()) return it->second;
+            return RE::FormID{ 0 };
+        };
+        for (const auto& m : g_roster) {
+            const auto key = Util::Lower(m.name);
+            if (!seen.insert(key).second) continue;
+            out.push_back({ m.name, m.role, m.group, baseOf(key, m.base) });
+        }
+        for (const auto& t : g_traders) {
+            const auto key = Util::Lower(t.name);
+            if (seen.insert(key).second) out.push_back({ t.name, t.role, "trader", baseOf(key, 0) });
         }
         return out;
     }
@@ -5899,7 +5923,7 @@ namespace WorldChat
             }
             j = { { "own", own }, { "log", log }, { "events", events }, { "met", met }, { "dead", json(g_dead) }, { "whispers", whispers },
                 { "lastWhisperFrom", g_lastWhisperFrom }, { "questAds", questAds }, { "renown", Flare::Save() },
-                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() }, { "lastPhotos", Slate::SavePhotos() },
+                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() }, { "lastPhotos", Slate::SavePhotos() }, { "still", Slate::SaveStill() },
                 { "undressed", Undress::Save() } };
             j["party"] = Party::Save();   // 2.0.0
             j["shop"] = Shop::Save();
@@ -6009,7 +6033,8 @@ namespace WorldChat
                 }
                 Selfies::Load(j.value("selfieSubjects", json::object()));   // what each NPC has had a selfie with (1.15.0)
                 Undress::Load(j.value("undressed", json::array()), a_intfc);
-                Slate::LoadPhotos(j.value("lastPhotos", json::object()), a_intfc);   // each NPC's last picture on their device (1.17.0)   // saved with something off: back on once loaded (1.16.0)
+                Slate::LoadPhotos(j.value("lastPhotos", json::object()), a_intfc);
+                Slate::LoadStill(j.value("still", json::array()));   // 2.0.0: anyone held when this was saved is let go   // each NPC's last picture on their device (1.17.0)   // saved with something off: back on once loaded (1.16.0)
                 Flare::Load(j.value("renown", json::object()));
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));

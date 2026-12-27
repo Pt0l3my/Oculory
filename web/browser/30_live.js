@@ -184,7 +184,7 @@ window.cbReact = guard('cbReact', a => {
 });
 window.cbSettings = guard('cbSettings', () => {});
 // The chatbox's own calls reach every view; the browser has nothing to do with these.
-['cbInit', 'cbFocus', 'cbBlur', 'cbFmr', 'cbSnap'].forEach(f => { window[f] = () => {}; });
+['cbInit', 'cbFocus', 'cbBlur', 'cbFmr', 'cbSnap', 'cbScan', 'cbParty'].forEach(f => { window[f] = () => {}; });
 
 // ---- reactions: the counts as the plugin keeps them -------------------------------------------------------------------
 function reactRow(id) {

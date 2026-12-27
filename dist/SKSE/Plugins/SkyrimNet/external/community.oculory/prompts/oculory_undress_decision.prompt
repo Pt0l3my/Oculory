@@ -15,7 +15,7 @@ Almost always the answer is no. Taking clothing off is a real decision with a re
 If they would take something off, choose only the pieces that serve the reason, by their ids, usually one, at most three. Boots and gloves off for a lakeside picture is different from the main outfit coming off. Say the reason in their own terms, in one sentence, so that they and anyone who sees the pictures understand why. Say how many selfies they would take like that, one to four, and then they dress again.
 
 Answer with one JSON object and nothing else:
-{"take_off": [], "reason": "", "selfies": 1}
+{{ "{" }}"take_off": [], "reason": "", "selfies": 1{{ "}" }}
 [ end system ]
 [ user ]
 ## {{ npc_name }}
@@ -29,5 +29,5 @@ Answer with one JSON object and nothing else:
 ## What {{ npc_name }} wears, piece by piece
 {% for p in pieces %}{{ p.id }}. {{ p.name }}: covers {{ p.slots }}
 {% endfor %}
-Would {{ npc_name }} take anything off for these selfies? Most of the time: {"take_off": [], "reason": "", "selfies": 1}
+Would {{ npc_name }} take anything off for these selfies? Most of the time: {{ "{" }}"take_off": [], "reason": "", "selfies": 1{{ "}" }}
 [ end user ]

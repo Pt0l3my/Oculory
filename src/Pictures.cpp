@@ -855,6 +855,10 @@ namespace
     // for the box's avatars (the player's panel, the cards on names).
     std::filesystem::path AvatarFolder() { return GameFolder() / L"Data" / L"Magelight" / L"Oculory" / L"avatars"; }
     std::set<std::string> g_avatars;   // slugs with a file
+    std::set<std::string> g_sigils;    // the shipped drawings: divine_<god>, emblem_<kind> (2.0.0); never deleted
+    std::set<std::string> g_studio;    // slugs taken in the studio (a copy of the NPC in their default outfit): retaken
+                                       // from the real NPC once they are near (avatars/studio.json)
+    std::set<std::string> g_realTried; // studio slugs the nearby capture already tried again this session
     std::map<std::string, Clock::time_point> g_avatarRetry;
     std::uint32_t g_avatarRequest = 0;
     bool g_avatarPending = false;
@@ -866,12 +870,31 @@ namespace
         const auto v = Config::Get("wcAvatars");
         return (!v.is_boolean() || v.get<bool>()) && Config::Get("worldChat") != json(false);
     }
+    void SaveStudioList()   // g_mx held
+    {
+        try {
+            std::filesystem::create_directories(AvatarFolder());
+            std::ofstream(AvatarFolder() / L"studio.json", std::ios::trunc) << json(g_studio).dump();
+        } catch (...) {}
+    }
     void LoadAvatars()
     {
         std::error_code ec;
         for (const auto& e : std::filesystem::directory_iterator(AvatarFolder(), ec)) {
-            if (e.path().extension() == L".png") g_avatars.insert(e.path().stem().string());
+            if (e.path().extension() != L".png") continue;
+            const auto stem = e.path().stem().string();
+            if (stem.starts_with("divine_") || stem.starts_with("emblem_")) g_sigils.insert(stem);
+            else g_avatars.insert(stem);
         }
+        try {
+            std::ifstream in(AvatarFolder() / L"studio.json");
+            if (in) {
+                for (const auto& s : json::parse(in)) {
+                    if (s.is_string() && g_avatars.contains(s.get<std::string>())) g_studio.insert(s.get<std::string>());
+                }
+            }
+        } catch (...) {}
+        logger::info("Pictures: {} avatar(s) ({} from the studio), {} drawn sigil(s) and emblem(s)", g_avatars.size(), g_studio.size(), g_sigils.size());
     }
     float ToLinear(std::uint8_t a_c)
     {
@@ -883,6 +906,15 @@ namespace
         a_lin = std::clamp(a_lin, 0.0f, 1.0f);
         const float c = a_lin <= 0.0031308f ? a_lin * 12.92f : 1.055f * std::pow(a_lin, 1.0f / 2.4f) - 0.055f;
         return static_cast<std::uint8_t>(std::lround(c * 255.0f));
+    }
+    std::size_t WriteAvatar(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool studio);
+    // A creature's drawn emblem by its role ("a dragon", "Clavicus Vile's talking dog"), for when no picture of it exists.
+    std::string EmblemFor(const std::string& a_role)
+    {
+        const auto r = Util::Lower(a_role);
+        if (r.find("dragon") != std::string::npos) return "emblem_dragon";
+        if (r.find(" dog") != std::string::npos || r.find("hound") != std::string::npos || r.find("wolf") != std::string::npos) return "emblem_hound";
+        return {};
     }
     void OnAvatarStill(const PHANTASM_API::Still* a_still, void*)
     {
@@ -911,6 +943,14 @@ namespace
             rgba.assign(a_still->rgba, a_still->rgba + static_cast<std::size_t>(w) * h * 4);
         }
         Util::Spawn("Pictures.cpp:848 worker", [rgba = std::move(rgba), w, h, name]() {
+            if (WriteAvatar(name, rgba, w, h, false)) WorldChat::PushPage();
+        });
+    }
+    // Worker thread: a Portrait still (premultiplied, linear-averaged as it comes) saved as avatars/<slug>.png; studio
+    // marks it as taken from a copy. The size in bytes, 0 if it could not be saved.
+    std::size_t WriteAvatar(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool studio)
+    {
+        {
             // Half the size, averaged in linear light (premultiplied, as it comes), then straight alpha in sRGB.
             const int ow = w / 2, oh = h / 2;
             std::vector<std::uint8_t> out(static_cast<std::size_t>(ow) * oh * 4);
@@ -949,12 +989,52 @@ namespace
                 {
                     std::scoped_lock lock(g_mx);
                     g_avatars.insert(slug);
+                    if (studio ? g_studio.insert(slug).second : g_studio.erase(slug) > 0) SaveStudioList();
                 }
-                logger::info("Pictures: avatar of {} saved ({} KB)", name, png.size() / 1024);
-                WorldChat::PushPage();
-            } else {
-                logger::warn("Pictures: the avatar of {} could not be saved", name);
+                logger::info("Pictures: avatar of {} saved ({} KB{})", name, png.size() / 1024, studio ? ", from the studio" : "");
+                return png.size();
             }
+            logger::warn("Pictures: the avatar of {} could not be saved", name);
+            return 0;
+        }
+    }
+
+    // ---- The studio's shots (2.0.0): a Portrait of a copy of the NPC, by request id, each with its own answer ----------
+    struct StudioJob
+    {
+        std::string name;
+        std::function<void(bool, std::string)> done;
+        Clock::time_point asked;
+    };
+    std::map<std::uint32_t, StudioJob> g_studioJobs;   // g_mx
+    void OnStudioStill(const PHANTASM_API::Still* a_still, void*)
+    {
+        if (!a_still) return;
+        StudioJob job;
+        std::vector<std::uint8_t> rgba;
+        int w = 0, h = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = g_studioJobs.find(a_still->requestId);
+            if (it == g_studioJobs.end()) return;
+            job = std::move(it->second);
+            g_studioJobs.erase(it);
+            if (!a_still->ok || !a_still->rgba || !a_still->width || !a_still->height) {
+                const std::string why = a_still->reason && *a_still->reason ? a_still->reason : "no picture";
+                Util::Spawn("Pictures studio answer", [job, why]() { job.done(false, why); });
+                return;
+            }
+            if (a_still->size >= offsetof(PHANTASM_API::Still, classicPose) + sizeof(bool) && a_still->classicPose) {
+                Util::Spawn("Pictures studio answer", [job]() { job.done(false, "classic-pose"); });
+                return;
+            }
+            w = static_cast<int>(a_still->width);
+            h = static_cast<int>(a_still->height);
+            rgba.assign(a_still->rgba, a_still->rgba + static_cast<std::size_t>(w) * h * 4);
+        }
+        Util::Spawn("Pictures studio worker", [job = std::move(job), rgba = std::move(rgba), w, h]() {
+            const auto bytes = WriteAvatar(job.name, rgba, w, h, true);
+            job.done(bytes > 0, bytes > 0 ? std::string{} : std::string("save-failed"));
         });
     }
     // g_mx held, game thread: one portrait at a time, the player's first, then the nearest of the channel's people.
@@ -971,7 +1051,9 @@ namespace
         if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) return;
         const auto ok = [&](const std::string& a_name) {
             const auto it = g_avatarRetry.find(Util::Lower(a_name));
-            return !g_avatars.contains(Slug(a_name)) && (it == g_avatarRetry.end() || now >= it->second);
+            const auto slug = Slug(a_name);
+            const bool want = !g_avatars.contains(slug) || (g_studio.contains(slug) && !g_realTried.contains(slug));   // a studio portrait: once more, in person
+            return want && (it == g_avatarRetry.end() || now >= it->second);
         };
         RE::Actor* pick = nullptr;
         std::string name = Util::PlayerName();
@@ -1001,7 +1083,8 @@ namespace
             g_avatarPending = true;
             g_avatarName = name;
             g_avatarAsked = now;
-            logger::info("Pictures: taking {}'s avatar", name);
+            if (g_studio.contains(Slug(name))) g_realTried.insert(Slug(name));
+            logger::info("Pictures: taking {}'s avatar{}", name, g_studio.contains(Slug(name)) ? " in person (their studio portrait is replaced)" : "");
         } else {
             g_avatarRetry[Util::Lower(name)] = now + 10min;
         }
@@ -1354,19 +1437,69 @@ namespace Pictures
         }
     }
 
-    std::string AvatarOf(const std::string& a_name)
+    // A person's portrait beside the page: a god's drawn sigil first (they have no body to take), then their own
+    // picture (taken near them or in the studio), then, for a creature, a drawn emblem.
+    std::string AvatarOf(const std::string& a_name, const std::string& a_role)
     {
         std::scoped_lock lock(g_mx);
         const auto slug = Slug(a_name);
-        return g_avatars.contains(slug) ? "avatars/" + slug + ".png" : std::string{};
+        if (g_sigils.contains("divine_" + slug)) return "avatars/divine_" + slug + ".png";
+        if (g_avatars.contains(slug)) return "avatars/" + slug + ".png";
+        if (const auto emblem = EmblemFor(a_role); !emblem.empty() && g_sigils.contains(emblem)) return "avatars/" + emblem + ".png";
+        return {};
+    }
+    std::string AvatarSource(const std::string& a_name, const std::string& a_role)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto slug = Slug(a_name);
+        if (g_sigils.contains("divine_" + slug)) return "sigil";
+        if (g_avatars.contains(slug)) return g_studio.contains(slug) ? "studio" : "real";
+        if (const auto emblem = EmblemFor(a_role); !emblem.empty() && g_sigils.contains(emblem)) return "emblem";
+        return "none";
+    }
+    bool HasOwnAvatar(const std::string& a_name)
+    {
+        std::scoped_lock lock(g_mx);
+        return g_avatars.contains(Slug(a_name));
+    }
+    bool HasSigil(const std::string& a_name)
+    {
+        std::scoped_lock lock(g_mx);
+        return g_sigils.contains("divine_" + Slug(a_name));
+    }
+    bool StudioReady() { return g_api != nullptr; }
+    std::uint32_t PhantasmVersion() { return g_api ? g_api->pluginVersion : 0; }
+    bool StudioShot(RE::FormID a_actor, const std::string& a_name, std::function<void(bool, std::string)> a_done)
+    {
+        if (!g_api) return false;
+        std::scoped_lock lock(g_mx);
+        std::uint32_t id = 0;
+        const auto r = g_api->RequestStillHinted(g_client, a_actor, 384, 384, PHANTASM_API::Framing::Portrait, "aim=face;zoom=1.25;lighting=studio",
+            &OnStudioStill, nullptr, &id);
+        if (r != PHANTASM_API::Result::Ok) return false;
+        g_studioJobs[id] = { a_name, std::move(a_done), Clock::now() };
+        return true;
+    }
+    void StudioCancel(const std::string& a_name)
+    {
+        std::scoped_lock lock(g_mx);
+        for (auto it = g_studioJobs.begin(); it != g_studioJobs.end();) {
+            if (it->second.name == a_name) {
+                if (g_api && g_api->size >= offsetof(PHANTASM_API::Interface1, CancelStill) + sizeof(void*)) g_api->CancelStill(g_client, it->first);
+                it = g_studioJobs.erase(it);
+            } else ++it;
+        }
     }
 
     void ForgetAvatars()
     {
         std::scoped_lock lock(g_mx);
         std::error_code ec;
-        for (const auto& slug : g_avatars) std::filesystem::remove(AvatarFolder() / std::filesystem::path(slug + ".png"), ec);
+        for (const auto& slug : g_avatars) std::filesystem::remove(AvatarFolder() / std::filesystem::path(slug + ".png"), ec);   // never the shipped sigils
         g_avatars.clear();
+        g_studio.clear();
+        g_realTried.clear();
+        std::filesystem::remove(AvatarFolder() / L"studio.json", ec);
         g_avatarRetry.clear();
         logger::info("Pictures: every avatar is forgotten; they are taken again");
     }
