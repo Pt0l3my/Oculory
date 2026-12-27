@@ -477,55 +477,7 @@ namespace
         Tip(a_tip);
     }
 
-    void __stdcall RenderSettings()
-    {
-        const auto v = Config::Values();
 
-        SeparatorText("Opening the box");
-        Text("Open key: %s", KeyLabel(static_cast<std::uint32_t>(v.value("openKey", 28))).c_str());
-        SameLine();
-        if (g_capturing.load()) {
-            Button("Press a key... (Escape cancels)");
-        } else if (Button("Change##openKey")) {
-            g_capturing = true;
-        }
-        Toggle(v, "openInDialogue", "Open it in the dialogue menu too",
-            "In the dialogue menu Enter picks topics, so the box does not open there unless this is on.");
-        Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
-        Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
-
-        SeparatorText("What you send");
-        Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
-        Slider(v, "targetMaxDistance", "Who you talk to: range", 200.0f, 10000.0f, "%.0f units", false,
-            "The NPC under the crosshair, the last NPC who spoke to you, or the one you name with @ must be this close "
-            "(about 70 units to a metre).");
-
-        SeparatorText("What the box shows");
-        Toggle(v, "captureGameSubtitles", "The game's own subtitles", "Vanilla and mod dialogue that is not SkyrimNet's.");
-        Slider(v, "floatingMaxDistance", "Overheard lines: range", 200.0f, 10000.0f, "%.0f units", false,
-            "Lines NPCs say to each other (floating subtitles) are shown from this close.");
-        Toggle(v, "captureNotifications", "The game's notifications", "The messages at the top left of the screen.");
-        Toggle(v, "hideInMenus", "Hide in menus", "Inventory, map, journal and other full-screen menus hide the box.");
-        Toggle(v, "othersOnTop", "Let other UI draw over the box",
-            "Other mods' Magelight pages are drawn over the box, and it steps aside while another mod's menu "
-            "(a SkyUI or UIExtensions menu, a mod's own menu, a message box), a SKSE Menu Framework window or another "
-            "page that takes input is open. Takes effect at once.");
-        Toggle(v, "prefillHistory", "Fill it with recent history after a load",
-            "SkyrimNet's recent events, so the box is not empty when a save loads.");
-        BeginDisabled(!v.value("prefillHistory", true));
-        Slider(v, "prefillCount", "Lines of history", 5.0f, 100.0f, "%.0f", true, "How many recent events fill the box.");
-        EndDisabled();
-        Slider(v, "maxMessages", "Lines kept", 20.0f, 2000.0f, "%.0f", true, "Older lines drop off the top.");
-
-        SeparatorText("Advanced");
-        Choice(v, "logLevel", "Log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
-            "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in Oculory.log (never the "
-            "text itself). Takes effect at once.");
-
-        Spacing();
-        TextDisabled("The box's look (font, colours, filters, tabs) is on its own gear page.");
-        TextDisabled("Saved at once to SKSE/Plugins/Oculory_Settings.json.");
-    }
 
     // Roster groups in menu order: key, name in the table.
     constexpr std::pair<const char*, const char*> kGroups[] = { { "court", "court" }, { "faction", "faction" },
@@ -703,9 +655,9 @@ namespace
         if (!dead.empty() && (status == 2 || status == 3) && Button("Let the dead back in")) WorldChat::ClearDead();
     }
 
-    void __stdcall RenderWorld()
+    // ---- the sections (2.0.0): each a function, laid out as cards on the pages below ---------------------------------
+    void WorldSwitch(const json& v)
     {
-        const auto v = Config::Values();
 
         if (const auto note = WorldChat::RowNote(); !note.empty()) {
             PushTextWrapPos(0.0f);
@@ -717,9 +669,58 @@ namespace
             "to it with /1 or /world in front of a line, or switch the box to World with its World tab or by clicking "
             "Say. /w Name whispers to one of them, /r answers the last whisper; click a name to whisper, right-click it "
             "for more. Needs SkyrimNet.");
-        BeginDisabled(!v.value("worldChat", true));
+    }
+    void SecOpening(const json& v)
+    {
+        Text("Open key: %s", KeyLabel(static_cast<std::uint32_t>(v.value("openKey", 28))).c_str());
+        SameLine();
+        if (g_capturing.load()) {
+            Button("Press a key... (Escape cancels)");
+        } else if (Button("Change##openKey")) {
+            g_capturing = true;
+        }
+        Toggle(v, "openInDialogue", "Open it in the dialogue menu too",
+            "In the dialogue menu Enter picks topics, so the box does not open there unless this is on.");
+        Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
+        Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
+    }
+    void SecSend(const json& v)
+    {
+        Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
+        Slider(v, "targetMaxDistance", "Who you talk to: range", 200.0f, 10000.0f, "%.0f units", false,
+            "The NPC under the crosshair, the last NPC who spoke to you, or the one you name with @ must be this close "
+            "(about 70 units to a metre).");
+    }
+    void SecShows(const json& v)
+    {
+        Toggle(v, "captureGameSubtitles", "The game's own subtitles", "Vanilla and mod dialogue that is not SkyrimNet's.");
+        Slider(v, "floatingMaxDistance", "Overheard lines: range", 200.0f, 10000.0f, "%.0f units", false,
+            "Lines NPCs say to each other (floating subtitles) are shown from this close.");
+        Toggle(v, "captureNotifications", "The game's notifications", "The messages at the top left of the screen.");
+        Toggle(v, "hideInMenus", "Hide in menus", "Inventory, map, journal and other full-screen menus hide the box.");
+        Toggle(v, "othersOnTop", "Let other UI draw over the box",
+            "Other mods' Magelight pages are drawn over the box, and it steps aside while another mod's menu "
+            "(a SkyUI or UIExtensions menu, a mod's own menu, a message box), a SKSE Menu Framework window or another "
+            "page that takes input is open. Takes effect at once.");
+        Toggle(v, "prefillHistory", "Fill it with recent history after a load",
+            "SkyrimNet's recent events, so the box is not empty when a save loads.");
+        BeginDisabled(!v.value("prefillHistory", true));
+        Slider(v, "prefillCount", "Lines of history", 5.0f, 100.0f, "%.0f", true, "How many recent events fill the box.");
+        EndDisabled();
+        Slider(v, "maxMessages", "Lines kept", 20.0f, 2000.0f, "%.0f", true, "Older lines drop off the top.");
+    }
+    void SecBoxAdvanced(const json& v)
+    {
+        Choice(v, "logLevel", "Log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
+            "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in Oculory.log (never the "
+            "text itself). Takes effect at once.");
 
-        SeparatorText("How much they talk");
+        Spacing();
+        TextDisabled("The box's look (font, colours, filters, tabs) is on its own gear page.");
+        TextDisabled("Saved at once to SKSE/Plugins/Oculory_Settings.json.");
+    }
+    void SecTalk(const json& v)
+    {
         Slider(v, "wcAmbientMinutes", "They start a conversation every", 0.0f, 30.0f, "%.1f min", false,
             "About this often, new topics start on their own (0 = never). Their messages come at random intervals that "
             "add up to this time, not all at once. Waits while the game is paused.", true);
@@ -801,8 +802,9 @@ namespace
             "leads (their dialogue as the game offers it now; main quests left out). Each quest at most twice a save. "
             "Needs SkyrimNet's Dialogue Actions on.");
         EndDisabled();
-
-        SeparatorText("How they write");
+    }
+    void SecWrite(const json& v)
+    {
         Toggle(v, "wcWow", "WoW chat speak",
             "lol, lmao, gg, glhf, brb, afk, wts, lfg, noob... and gamer slang (poggers, sadge, copium, kekw, skill issue...), "
             "typos, caps and !!!1. Used for emphasis, not in every line.");
@@ -823,8 +825,9 @@ namespace
             "subjects (sex, drink, skooma, gore), each person still in their own way. Children leave the channel while it is "
             "on. Off, they keep to Skyrim's mild curses and no sexual talk.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
-
-        SeparatorText("Meme pictures (Phantasm)");
+    }
+    void SecMemes(const json& v)
+    {
         TextWrapped("%s", Pictures::Status().c_str());
         Toggle(v, "wcPictures", "Meme pictures",
             "With Phantasm installed, people of the channel near you have meme pictures taken of themselves (a pose, a face, "
@@ -842,8 +845,9 @@ namespace
             "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
         if (Button("Take them all again")) Pictures::Forget();
         EndDisabled();
-
-        SeparatorText("Eye pictures");
+    }
+    void SecEyes(const json& v)
+    {
         Toggle(v, "wcEyes", "NPCs take pictures of what they see",
             "Now and then, while you roam, a notable NPC near you takes a picture of what is in front of their eyes: the "
             "camera is put at their eyes for three frames, the third is kept, and SkyrimNet's vision row says what it shows "
@@ -864,8 +868,9 @@ namespace
         SameLine();
         TextDisabled("%zu kept", Eyes::Count(false));
         EndDisabled();
-
-        SeparatorText("Selfies");
+    }
+    void SecSelfies(const json& v)
+    {
         Toggle(v, "wcSelfies", "NPCs take selfies",
             "NPCs of the channel near you take selfies in sessions: when one has had some time to themselves (idle, not walking, "
             "talking or fighting), they take a few selfies in a row, each with something worth it around them (a landmark, a "
@@ -982,16 +987,15 @@ namespace
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();
         TextDisabled("%zu kept", Eyes::Count(true));
-        SelfieTools();
         EndDisabled();
         Slider(v, "wcPostPicsMin", "Pictures per post: at least", 1.0f, 6.0f, "%.0f", true,
             "When an NPC posts photos of their own (selfies, eye pictures), at least this many go in one post (padded with their "
             "newest). Meme pictures always go one a post.");
         Slider(v, "wcPostPicsMax", "Pictures per post: at most", 1.0f, 6.0f, "%.0f", true,
             "And at most this many: after a selfie session the NPC picks the best of them for one post.");
-        SelfieChecker();
-
-        SeparatorText("Resonance slate");
+    }
+    void SecSlate(const json& v)
+    {
         Toggle(v, "wcSlate", "NPCs hold the slate while they write and read",
             "The Dwemer resonance slate the world chat runs on: an NPC near you who writes a post takes it out a few seconds "
             "before it appears (the book-reading pose, the slate in place of the book), and NPCs named in a post read it on "
@@ -1015,15 +1019,16 @@ namespace
         EndDisabled();
         EndDisabled();
         EndDisabled();
-
-        SeparatorText("Photo Mode");
+    }
+    void SecPhotoMode(const json& v)
+    {
         Toggle(v, "wcPhotoMode", "Your Photo Mode photos go to World chat",
             "With powerofthree's Photo Mode: when you close it, your newest photo from it is put in World chat's picture slot and "
             "described, ready to post with your words.");
         TextDisabled("Photo Mode %s", PhotoMode::Status().c_str());
-        PictureChecker();
-
-        SeparatorText("Flare");
+    }
+    void SecFlare(const json& v)
+    {
         Toggle(v, "wcFlare", "Flare",
             "Ten tiers of renown in the hum, each with a title and its own glow on the name, like Discord's Nitro name "
             "effects but earned, never bought. The Dwemer lattice under Skyrim tunes itself to the voices it carries: the "
@@ -1069,17 +1074,18 @@ namespace
             "What you, your followers and the channel's people do near you is told as Network news with the renown it earned: "
             "notable foes slain (trolls, giants, dragon priests, bandit chiefs, named enemies: not dragons), quests finished and "
             "places cleared (shared with your party), and your dragon souls. Reactions to that news credit whom it is about.");
-        FlarePanel();
         EndDisabled();
-
-        SeparatorText("Badges");
+    }
+    void SecBadges(const json& v)
+    {
         Toggle(v, "wcBadges", "Badges",
             "A guild's, court's or order's sigil and tag beside its members' names, as a Discord server tag: COMP for the "
             "Companions, CoW for the College, WHRN for Whiterun's court, SONS for the Stormcloaks... Secret guilds (the "
             "Thieves Guild, the Dark Brotherhood) show theirs only to a fellow member. Yours come from the factions you "
             "join. Each NPC's badge and flare are also in the list under Who is in it.");
-
-        SeparatorText("The network in the world");
+    }
+    void SecNetwork(const json& v)
+    {
         Toggle(v, "wcRemember", "They remember the chat",
             "Each conversation becomes a SkyrimNet memory for those who wrote in it and for your followers, and each "
             "whisper for the one you whispered, so they can bring it up face to face.");
@@ -1101,8 +1107,9 @@ namespace
             "resonators found in the ruins send words through that hum. Already there in a new game; nothing to unlock. "
             "Also told to those in the chat.");
         EndDisabled();
-
-        SeparatorText("Who is in it");
+    }
+    void SecWho(const json& v)
+    {
         Toggle(v, "wcTitles", "Titles before names",
             "Jarl Balgruuf the Greater, Arch-Mage Savos Aren, Harbinger Kodlak Whitemane, Steward Proventus Avenicci: "
             "a title in front of the name in the box, as WoW shows one. Clicking a name still gives @ and the name alone.");
@@ -1144,11 +1151,9 @@ namespace
         }
         Tip("Anyone, even someone who is not in the game: they join under that name.");
         if (const auto note = WorldChat::MenuNote(); !note.empty()) TextDisabled("%s", note.c_str());
-
-        const auto rosterSize = WorldChat::Roster().size();
-        if (CollapsingHeader(std::format("The roster ({} in the channel)###wcRoster", rosterSize).c_str())) RosterTable(v);
-
-        SeparatorText("Advanced");
+    }
+    void SecWorldAdvanced(const json& v)
+    {
         Slider(v, "wcPromptRoster", "People named in a prompt", 20.0f, 400.0f, "%.0f", true,
             "A bigger channel is listed to the model by a sample of this many, the same for a quarter of an hour so a "
             "server's prompt cache keeps it; whoever is part of the talk is always named too. More costs more tokens.");
@@ -1178,8 +1183,119 @@ namespace
         Tip("The picture button by the chatbox's input sends what you cut out of the screen to this SkyrimNet LLM row, "
             "which says what it shows; that description is what people in World chat read. It needs a model that sees "
             "images: SkyrimNet's own vision row (the one OmniSight uses) is the default. Empty uses it too.");
+    }
+
+    // ---- the layout (2.0.0): two columns of cards on a wide window, one on a narrow one -----------------------------
+    // Cards fill a table's cells left to right, top to bottom; each starts with its title. A page's full-width panels
+    // (the roster, the checkers, the flare ladder) come after its cards.
+    bool g_twoCols = false;
+    void BeginCards(const char* a_id)
+    {
+        g_twoCols = GetContentRegionAvail().x >= 760.0f;
+        if (g_twoCols) BeginTable(a_id, 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_BordersInnerV);
+    }
+    void Card(const char* a_title, const json& a_v, void (*a_body)(const json&))
+    {
+        if (g_twoCols) {
+            TableNextColumn();
+            Spacing();
+        }
+        SeparatorText(a_title);
+        PushID(a_title);
+        a_body(a_v);
+        PopID();
+        Spacing();
+    }
+    void EndCards()
+    {
+        if (g_twoCols) EndTable();
+        g_twoCols = false;
+    }
+    void Panel(const char* a_title)
+    {
+        Spacing();
+        SeparatorText(a_title);
+    }
+    // Pages that need World chat say so, and grey out, while it is off.
+    bool WorldOff(const json& a_v)
+    {
+        const bool off = !a_v.value("worldChat", true);
+        if (off) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "World chat is off (World chat page): these settings wait for it.");
+        BeginDisabled(off);
+        return off;
+    }
+
+    // ---- the pages ---------------------------------------------------------------------------------------------------
+    void __stdcall PageChatbox()
+    {
+        const auto v = Config::Values();
+        BeginCards("##cbCards");
+        Card("Opening the box", v, SecOpening);
+        Card("What you send", v, SecSend);
+        Card("What the box shows", v, SecShows);
+        Card("Advanced", v, SecBoxAdvanced);
+        EndCards();
+    }
+
+    void __stdcall PageWorld()
+    {
+        const auto v = Config::Values();
+        WorldSwitch(v);
+        BeginDisabled(!v.value("worldChat", true));
+        BeginCards("##wcCards");
+        Card("How much they talk", v, SecTalk);
+        Card("How they write", v, SecWrite);
+        Card("The network in the world", v, SecNetwork);
+        Card("Who is in it", v, SecWho);
+        Card("Advanced", v, SecWorldAdvanced);
+        EndCards();
+        const auto rosterSize = WorldChat::Roster().size();
+        Spacing();
+        if (CollapsingHeader(std::format("The roster ({} in the channel)###wcRoster", rosterSize).c_str())) RosterTable(v);
         EndDisabled();
     }
+
+    void __stdcall PagePictures()
+    {
+        const auto v = Config::Values();
+        WorldOff(v);
+        BeginCards("##picCards");
+        Card("Meme pictures (Phantasm)", v, SecMemes);
+        Card("Eye pictures", v, SecEyes);
+        Card("Photo Mode", v, SecPhotoMode);
+        EndCards();
+        Panel("Each NPC's pictures");
+        PictureChecker();
+        EndDisabled();
+    }
+
+    void __stdcall PageSelfies()
+    {
+        const auto v = Config::Values();
+        WorldOff(v);
+        BeginCards("##sfCards");
+        Card("Selfies and photos", v, SecSelfies);
+        Card("The device", v, SecSlate);
+        EndCards();
+        Panel("Each NPC's selfies");
+        SelfieTools();
+        SelfieChecker();
+        EndDisabled();
+    }
+
+    void __stdcall PageStanding()
+    {
+        const auto v = Config::Values();
+        WorldOff(v);
+        BeginCards("##stCards");
+        Card("Flare", v, SecFlare);
+        Card("Badges", v, SecBadges);
+        EndCards();
+        Panel("Tiers and renown");
+        FlarePanel();
+        EndDisabled();
+    }
+
 
     bool __stdcall OnInput(RE::InputEvent* a_event)
     {
@@ -1218,9 +1334,12 @@ namespace Menu
         }
         g_installed = true;
         SKSEMenuFramework::SetSection("Oculory");
-        SKSEMenuFramework::AddSectionItem("Settings", RenderSettings);
-        SKSEMenuFramework::AddSectionItem("World chat", RenderWorld);
+        SKSEMenuFramework::AddSectionItem("Chatbox", PageChatbox);
+        SKSEMenuFramework::AddSectionItem("World chat", PageWorld);
+        SKSEMenuFramework::AddSectionItem("Pictures", PagePictures);
+        SKSEMenuFramework::AddSectionItem("Selfies and photos", PageSelfies);
+        SKSEMenuFramework::AddSectionItem("Standing", PageStanding);
         SKSEMenuFramework::AddInputEvent(OnInput);
-        logger::info("Settings added to SKSE Menu Framework's menu (Oculory > Settings)");
+        logger::info("Settings added to SKSE Menu Framework's menu (Oculory: Chatbox, World chat, Pictures, Selfies and photos, Standing)");
     }
 }

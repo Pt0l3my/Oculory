@@ -256,6 +256,39 @@ namespace
     }
 
     // Puts the slate where the pose's prop is (its screen to the face, its size), or in the right hand.
+    // EnaPoser's phones (2.0.0): each mesh holds its screen at its own angle in its model (the vertices are authored that
+    // way), so the slate takes the angle of the one the pose carries. Which one it is shows by where its screen's middle
+    // sits in the model (the "Picture" shape's stored bound). Measured from each mesh's "Picture" shape: its short side
+    // (across), long side toward the end away from the grip (up), the way it faces, and its middle. 1.17.0 turned the
+    // slate's screen to the face once, as the prop appeared, while the pose was still blending in: it came out edge-on.
+    struct PhoneAxes
+    {
+        const char* mesh;
+        RE::NiPoint3 across, up, face, middle;
+    };
+    constexpr PhoneAxes kPhones[] = {
+        { "DovaPhoneCamera", { -0.8931f, -0.3114f, -0.3248f }, { -0.4186f, 0.3103f, 0.8535f }, { -0.1650f, 0.8982f, -0.4074f }, { -4.6502f, 4.6341f, 6.9548f } },
+        { "DovaPhoneCameraL", { 0.9028f, -0.3875f, -0.1865f }, { 0.3315f, 0.9034f, -0.2720f }, { 0.2739f, 0.1837f, 0.9440f }, { 2.2661f, 3.9901f, -0.8654f } },
+        { "DovaPhoneCameraL2", { 0.8462f, -0.4862f, -0.2181f }, { 0.4218f, 0.8612f, -0.2835f }, { 0.3257f, 0.1479f, 0.9338f }, { 4.2735f, 4.5803f, -1.3085f } },
+        { "DovaPhoneLine", { 0.9011f, -0.3315f, -0.2795f }, { 0.2312f, 0.9126f, -0.3371f }, { 0.3668f, 0.2392f, 0.8990f }, { 1.4782f, 2.4040f, 0.1689f } },
+        { "DovaPhoneLine2", { 0.4819f, -0.3145f, -0.8179f }, { 0.3952f, 0.9110f, -0.1174f }, { 0.7820f, -0.2667f, 0.5633f }, { 0.3324f, 1.9148f, 2.3998f } },
+        { "DovaPhoneTalk/Suika/X", { 0.8868f, -0.3772f, -0.2671f }, { 0.2981f, 0.9084f, -0.2933f }, { 0.3533f, 0.1805f, 0.9179f }, { 1.9196f, 2.4106f, 0.0912f } },
+    };
+    const PhoneAxes* PhoneOf(RE::NiAVObject* a_prop)
+    {
+        auto* node = a_prop ? a_prop->AsNode() : nullptr;
+        auto* picture = node ? node->GetObjectByName("Picture") : nullptr;
+        if (!picture || picture->worldBound.radius <= 0.0f) return nullptr;
+        const auto local = a_prop->world.Invert() * picture->worldBound.center;   // the screen's middle in the model
+        const PhoneAxes* best = nullptr;
+        float bestD = 1.5f;
+        for (const auto& p : kPhones) {
+            const float d = local.GetDistance(p.middle);
+            if (d < bestD) bestD = d, best = &p;
+        }
+        return best;
+    }
+
     bool Attach(User& a_u, RE::Actor* a_actor)
     {
         auto* model = Model();
@@ -284,6 +317,31 @@ namespace
         RE::NiPointer<RE::NiAVObject> slate(cloned ? cloned->AsNode() : nullptr);
         if (!slate) return false;
         slate->name = "OculorySlate";
+        if (const auto* phone = props.empty() ? nullptr : PhoneOf(anchor)) {
+            // On the phone's screen, at the phone's own angle: beside it under the pose's AnimObject node, which is what
+            // the animation moves, so it follows the hand as the phone would.
+            RE::NiTransform onPhone;
+            const auto set = [&](int c, const RE::NiPoint3& v) {
+                onPhone.rotate.entry[0][c] = v.x;
+                onPhone.rotate.entry[1][c] = v.y;
+                onPhone.rotate.entry[2][c] = v.z;
+            };
+            set(0, phone->across);
+            set(1, phone->up);
+            set(2, phone->face);
+            onPhone.translate = phone->middle;
+            onPhone.scale = scale / std::max(0.01f, anchor->world.scale);
+            slate->local = anchor->local * onPhone;
+            parent->AttachChild(slate.get(), true);
+            RE::NiUpdateData ud{};
+            slate->Update(ud);
+            Poses::HideProps(a_actor, true);
+            a_u.onProp = true;
+            a_u.slate = slate;
+            a_u.parent.reset(parent);
+            logger::debug("Slate: {} holds the slate (on EnaPoser's {}, size {:.2f})", a_u.name, phone->mesh, scale);
+            return true;
+        }
         // The screen (+Z) toward the face, upright (+Y) as the world's up allows.
         const auto head = Eyes::Head(a_actor);
         const auto z = Unit(head - center);
