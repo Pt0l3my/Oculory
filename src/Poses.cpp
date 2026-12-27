@@ -655,6 +655,11 @@ namespace Poses
     int ShowOnScreen(RE::NiAVObject* a_device, const std::string& a_texture)
     {
         if (!a_device || a_texture.empty()) return 0;
+        // 2.0.5: the slate's screen glows with the picture alone, at Screen brightness (wcScreenBright, 45%): 2.0.4 kept the
+        // glass's own strong glow and its shine, and the picture was lit as well (the device's light is a hand away), so
+        // it came out white and harsh. Now the lit layer is black, the glow is the picture, and the glass does not shine.
+        const auto setting = Config::Get("wcScreenBright");
+        const float bright = std::clamp((setting.is_number() ? setting.get<float>() : 45.0f) / 100.0f, 0.1f, 1.5f);
         int done = 0;
         RE::BSVisit::TraverseScenegraphGeometries(a_device, [&](RE::BSGeometry* a_geom) {
             if (!a_geom) return RE::BSVisit::BSVisitControl::kContinue;
@@ -672,16 +677,27 @@ namespace Poses
             fresh->CopyMembers(material);
             fresh->ClearTextures();
             fresh->materialAlpha = 1.0f;
+            fresh->specularColorScale = 0.0f;   // 2.0.5: no shine on the glass
+            const bool glow = material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap;
             if (auto* set = RE::BSShaderTextureSet::Create()) {
-                set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, a_texture.c_str());
+                set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, glow ? "textures\\Oculory\\slate\\slate_screen_off.dds" : a_texture.c_str());
                 set->SetTexturePath(RE::BSTextureSet::Texture::kNormal, "textures\\Oculory\\slate\\slate_screen_n.dds");
-                if (material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap)
-                    set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_texture.c_str());
+                if (glow) set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_texture.c_str());
                 fresh->OnLoadTextureSet(0, set);
             }
+            const float wasMult = lighting->emissiveMult;
             lighting->SetMaterial(fresh, true);
             lighting->SetupGeometry(a_geom);
             lighting->FinishSetupGeometry(a_geom);
+            if (glow) {   // the picture as it is, at the brightness set
+                if (lighting->emissiveColor) *lighting->emissiveColor = RE::NiColor{ 1.0f, 1.0f, 1.0f };
+                lighting->emissiveMult = bright;
+                static bool logged = false;
+                if (!logged) {
+                    logged = true;
+                    logger::debug("Poses: the screen glows at {:.2f} (its own glow was {:.2f})", bright, wasMult);
+                }
+            }
             fresh->~BSLightingShaderMaterialBase();
             RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
             a_geom->SetAppCulled(false);

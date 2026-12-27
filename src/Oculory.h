@@ -408,8 +408,10 @@ namespace Pictures
     // studio; done(ok, Phantasm's reason or classic-pose / save-failed) on a worker thread. False if not asked.
     bool StudioShot(RE::FormID actor, const std::string& name, std::function<void(bool, std::string)> done);
     void StudioCancel(const std::string& name);
-    void ForgetAvatars();                            // every avatar is taken again
+    void ForgetAvatars();                            // every avatar is deleted (the people near you come back in person)
+    void ForgetStudioAvatars();                      // 2.0.5: only those taken in the studio
     std::size_t AvatarCount();
+    std::size_t StudioAvatarCount();                 // 2.0.5: of AvatarCount, those taken in the studio
     // An item drawn on its own by Phantasm (a transparent PNG, pictures/shop_<form id>.png, kept): "" until it is there.
     // Game thread: Item asks for it when missing and calls done on the game thread once it is saved (or failed).
     std::string ItemPicture(RE::FormID item);

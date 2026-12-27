@@ -395,10 +395,36 @@ namespace
     // selfie's arm is let go; a pose struck for it moves on to the look at the photo on the device (the device shown
     // again), with the shutter's click. 2.0.4: as soon as the hop's frame is read (a_read), not once the picture is
     // converted (Restore): the HUD blinked off for that long at every picture, and the device was gone from their hand.
+    // 2.0.5: the eye's adaptation held still while the camera is at the NPC's lens. The hop's frames are drawn like any
+    // others, so the game's eye adaptation took them in: a close, lit face (or a dark corner) moved the exposure, and
+    // back at the player's view the whole screen came out too bright or too dark for a moment, fading back: the white
+    // or dark flash at each picture. While a hop runs, the imagespace in use is a copy of the current one with the
+    // adaptation speed at 0 (ImageSpaceManager's override, as Photo Mode overrides it); it is let go when the view is
+    // back. Not when something else (Photo Mode) holds the override.
+    RE::ImageSpaceBaseData g_frozenLook{};
+    bool g_lookFrozen = false;
+    void FreezeAdaptation(bool a_on)
+    {
+        auto* ism = RE::ImageSpaceManager::GetSingleton();
+        if (!ism) return;
+        auto& d = ism->GetRuntimeData();
+        if (a_on) {
+            if (g_lookFrozen || d.overrideBaseData || !d.currentBaseData) return;
+            g_frozenLook = *d.currentBaseData;
+            g_frozenLook.hdr.eyeAdaptSpeed = 0.0f;
+            d.overrideBaseData = &g_frozenLook;
+            g_lookFrozen = true;
+        } else if (g_lookFrozen) {
+            if (d.overrideBaseData == &g_frozenLook) d.overrideBaseData = nullptr;
+            g_lookFrozen = false;
+        }
+    }
+
     void RestoreVisuals(bool a_read)
     {
         if (g_visualsBack) return;
         g_visualsBack = true;
+        FreezeAdaptation(false);
         if (auto* ui = RE::UI::GetSingleton(); ui && g_menusShown && !ui->IsShowingMenus()) ui->ShowMenus(true);
         if (g_taker) {
             g_taker->SetAppCulled(false);
@@ -885,6 +911,7 @@ namespace
         }
         g_menusShown = ui->IsShowingMenus();
         if (g_menusShown) ui->ShowMenus(false);
+        if (Flag("wcHoldExposure", true)) FreezeAdaptation(true);
         if (camera->IsInFirstPerson()) {
             if (auto* fp = player->Get3D(true); fp && !fp->GetAppCulled()) {
                 fp->SetAppCulled(true);

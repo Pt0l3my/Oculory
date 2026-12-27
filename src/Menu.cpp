@@ -714,6 +714,25 @@ namespace
         RowEnd(row, a_label, a_tip);
     }
     // A button on a row, with a note beside it ("12 kept"). Returns whether it was pressed.
+    // 2.0.5: a button for something that cannot be undone: the first click turns it into "Sure? Click again" for four
+    // seconds, and only a second click in that time acts.
+    bool SureButton(const std::string& a_label, const char* a_id)
+    {
+        static std::string armed;
+        static std::chrono::steady_clock::time_point armedAt{};
+        const auto now = std::chrono::steady_clock::now();
+        const bool isArmed = armed == a_id && now - armedAt < std::chrono::seconds(4);
+        const auto text = std::format("{}##{}", isArmed ? std::string("Sure? Click again") : a_label, a_id);
+        if (!Button(text.c_str())) return false;
+        if (isArmed) {
+            armed.clear();
+            return true;
+        }
+        armed = a_id;
+        armedAt = now;
+        return false;
+    }
+
     bool Action(const char* a_label, const char* a_button, const std::string& a_beside = {}, const char* a_tip = nullptr)
     {
         const auto row = RowName(a_label);
@@ -1410,19 +1429,20 @@ namespace
     std::string g_reportPath;
     void TabPortraits(const json& v)
     {
-        Section("Avatars in the chat");
+        // 2.0.5: one portrait per person, taken one of two ways; one section (2.0.4's "Take them again" up here also ran
+        // the scanner, so two places did the same, and neither said they make the same picture)
+        Section("Portraits");
         Toggle(v, "wcAvatars", "Avatars (Phantasm)",
-            "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
-            "a transparent ground) and kept in Data/Magelight/Oculory/avatars. Without one, a monogram in their colour. Gods "
-            "have drawn sigils, creatures an emblem.");
-        if (Action("Everyone's avatars", "Take them again", std::format("{} taken", Pictures::AvatarCount()),
-                "Forgets every avatar and takes them all again: the people near you in person, everyone else with the scanner at full speed "
-                "(its window opens when this menu closes).")) {
-            Pictures::ForgetAvatars();
-            Studio::Start(true);   // 2.0.4: the rest at once (only the people near you came back, one every 12 seconds)
-        }
+            "One portrait for each person, used everywhere their face shows: the chat, World chat, Oculory's pages and SkyBook "
+            "profiles. Head and shoulders on a transparent ground, taken with Phantasm and kept in Data/Magelight/Oculory/avatars. "
+            "It is taken one of two ways. In person: when they are near you, from the real NPC, in what they wear then (you too). "
+            "In the studio: the scanner below draws everyone else from a copy of them in their default outfit. A studio portrait "
+            "is taken again in person the next time they come near. Without one, a monogram in their colour; gods have drawn "
+            "sigils, creatures an emblem.");
+        const auto all = Pictures::AvatarCount(), studio = Pictures::StudioAvatarCount();
+        Note(std::format("{} portrait(s): {} taken in person, {} in the studio.", all, all - std::min(all, studio), studio));
 
-        Section("The studio: portraits of people never near you");
+        Section("The scanner: portraits of people never near you");
         const auto st = Studio::Status();
         if (!st.value("ready", false)) {
             Warn("Needs Phantasm.");
@@ -1469,6 +1489,30 @@ namespace
                 ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
         }
         Note(std::format("{} can be taken now; {} cannot (leveled, or not in this game).", missing, skipped));
+        if (state != "run") {   // 2.0.5: take them again, or delete them (each asks for a second click)
+            const char* label = "Take them again";
+            const auto row = RowName(label);
+            if (SureButton(std::format("The {} from the studio", studio), "stAgainStudio")) {
+                Pictures::ForgetStudioAvatars();
+                Util::Task("Studio start", []() { Studio::Start(true); });
+            }
+            SameLine();
+            if (SureButton(std::format("All {}", all), "stAgainAll")) {
+                Pictures::ForgetAvatars();
+                Util::Task("Studio start", []() { Studio::Start(true); });   // 2.0.4 called it here, off the game thread
+            }
+            RowEnd(row, label,
+                "Deletes portraits and starts the scanner on everyone without one (its window opens when this menu closes). "
+                "The studio ones: only those the scanner took; the ones taken in person stay. All: every portrait, yours too; the "
+                "people near you are taken in person again within seconds, the rest by the scanner. Each asks for a second click.");
+            const char* delLabel = "Delete them";
+            const auto delRow = RowName(delLabel);
+            if (SureButton(std::format("Delete all {} portraits", all), "stDeleteAll")) Pictures::ForgetAvatars();
+            RowEnd(delRow, delLabel,
+                "Deletes every portrait, yours too, and takes none: monograms until a portrait is taken again. With Avatars on, "
+                "the people near you are taken in person again within seconds; the scanner takes the rest when you start it (or "
+                "Take one now and then, or the window after a load). Asks for a second click.");
+        }
         if (Action("The avatar report", "Write it", g_reportPath.empty() ? std::string{} : "Written: " + std::filesystem::path(g_reportPath).filename().string(),
                 "Oculory_avatars.txt beside the SKSE logs: everyone of the network, where their portrait came from and why one could not be taken.")) {
             g_reportPath = Studio::WriteReport();
@@ -1508,6 +1552,11 @@ namespace
         Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
             "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
             "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
+        Toggle(v, "wcHoldExposure", "Hold the exposure",
+            "On: while the camera is at the NPC's lens, the game's eye adaptation stands still, so the frames from there (a close, "
+            "lit face or a dark corner) do not change the exposure of your own view: without it the screen could come back too "
+            "bright or too dark for a moment after each picture. Only the game's own adaptation; an ENB's adaptation is its own. "
+            "Left alone while Photo Mode is changing the image.");
         Choice(v, "wcReshadeMode", "ReShade while a picture is taken",
             { { "dof", "Depth of field off" }, { "all", "All effects off" }, { "off", "Leave it as it is" } },
             "Oculory registers itself as a ReShade add-on and switches off, for the few frames a picture is read from, either the depth-of-field techniques "
@@ -1668,6 +1717,10 @@ namespace
             Dep d(!On(v, "wcSlate"));
             Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC.");
             Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
+            Slider(v, "wcScreenBright", "Screen brightness", 10.0f, 150.0f, "%.0f%%", true,
+                "How bright the picture just taken glows on the slate's screen. The screen shows the picture by its own light, not "
+                "the room's or the device's, so it looks the same anywhere; lower it if bloom makes it glare. Pictures taken after a "
+                "change show it.");
             Dep e(!Poses::EnaPoser(), false);
             Toggle(v, "wcDevicePhone", "Use EnaPoser's smartphone instead of the slate",
                 "With EnaPoser installed: its smartphone is the device everyone uses. NPCs write and read in its phone poses, and "

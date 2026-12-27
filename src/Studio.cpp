@@ -23,7 +23,12 @@
 //
 // SkyrimNet watches every actor that appears, copies too: each copy got an entity and a row in its database (named
 // " " once the copy is renamed; its events were dropped as too far away). Its actor filter does not stop that: it
-// decides who may speak or get a diary, after the entity exists. 2.0.2: while copies are out (a scan, or the
+// decides who may speak or get a diary, after the entity exists. 2.0.5, from a 103-portrait scan: the copy shield
+// keeps every event about copies from SkyrimNet (10,329 of them), but the rows still come: SkyrimNet's nearby-actor
+// scan runs on the main thread about every 0.75 s and adds each actor it finds as an entity with a UUID row, with
+// its AI and events switched off and the blacklist faction on the copy. No event is involved, so no sink stops it.
+// The only actor it skipped was one with no name at all; a copy cannot have none (an empty display name falls back
+// to the NPC's own name), so each copy leaves one row: Name ' ', BioTemplate '__<id>'. 2.0.2: while copies are out (a scan, or the
 // background's one now and then, which is therefore off by default), SkyrimNet is switched off: its master switch (Game general.globalAIEnabled, the setting its
 // toggle hotkey flips: "all AI systems are disabled regardless of their individual settings") and its event
 // processing (Events global.enabled, the "SkyrimNet Enabled" switch of its own config menu). Both are read first with
@@ -151,7 +156,9 @@ namespace Studio
         // a copy that lives a few seconds runs none of what they do (2.0.3).
         bool HarmlessScript(const std::string& a_name)
         {
-            static const std::set<std::string> kHarmless{ "widdeadbodycleanupscript", "rentroomscript", "trainergoldscript" };
+            // 2.0.5: "wideadbodycleanupscript" was spelt with two d's, so the one script on most vanilla NPCs (it only acts
+            // after their death) refused them all: 215 of 336 refusals in one report
+            static const std::set<std::string> kHarmless{ "wideadbodycleanupscript", "rentroomscript", "trainergoldscript" };
             return kHarmless.contains(Util::Lower(a_name));
         }
         // What a copy of this base would run, as read from its plugin record: "" none; nullopt not known (with why).

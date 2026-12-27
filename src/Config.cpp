@@ -98,6 +98,7 @@ namespace
             { "stCopies", 4 },                // copies the scanner works on at once
             { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
+            { "wcHoldExposure", true },       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },
@@ -128,6 +129,7 @@ namespace
             { "wcSlateRange", 2000 },         // how far from you (game units) NPCs take the slate out
             { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
+            { "wcScreenBright", 45 },         // 2.0.5: how bright the picture on the slate's screen glows (10 to 150%)
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
             { "wcDeviceAuto", true },         // 2.0.3: how long NPCs use the device follows what they do with it (Slate.cpp)
             { "wcDeviceScale", 100 },         // 2.0.3: with Auto, all of it slower or faster (50 to 200%)

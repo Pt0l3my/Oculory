@@ -1528,13 +1528,35 @@ namespace Pictures
         g_realTried.clear();
         std::filesystem::remove(AvatarFolder() / L"studio.json", ec);
         g_avatarRetry.clear();
-        logger::info("Pictures: every avatar is forgotten; they are taken again");
+        logger::info("Pictures: every avatar is deleted");
+    }
+
+    // 2.0.5: the studio's portraits go (for the scanner to take again); those taken in person stay.
+    void ForgetStudioAvatars()
+    {
+        std::scoped_lock lock(g_mx);
+        std::error_code ec;
+        const auto n = g_studio.size();
+        for (const auto& slug : g_studio) {
+            std::filesystem::remove(AvatarFolder() / std::filesystem::path(slug + ".png"), ec);
+            g_avatars.erase(slug);
+        }
+        g_studio.clear();
+        g_realTried.clear();
+        SaveStudioList();
+        logger::info("Pictures: {} studio portrait(s) deleted; those taken in person are kept", n);
     }
 
     std::size_t AvatarCount()
     {
         std::scoped_lock lock(g_mx);
         return g_avatars.size();
+    }
+
+    std::size_t StudioAvatarCount()
+    {
+        std::scoped_lock lock(g_mx);
+        return g_studio.size();
     }
 
     void Forget()

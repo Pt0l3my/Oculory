@@ -1300,17 +1300,39 @@ namespace
     std::uint32_t TakeCommentRef(std::string& a_text)
     {
         if (const auto n = TakeCommentRefFront(a_text)) return n;
-        // 2.0.5: behind an emoji or two ("🙄 re #9 oh please" was posted as written): taken out, the emoji kept
-        const auto low = Util::Lower(a_text);
-        for (const char* key : { "re #", "re#", "(re #" }) {
-            const auto p = low.find(key);
-            if (p == std::string::npos || p == 0 || p > 16) continue;
-            if (std::any_of(a_text.begin(), a_text.begin() + static_cast<std::ptrdiff_t>(p), [](char c) { return std::isalnum(static_cast<unsigned char>(c)); })) continue;
-            auto rest = a_text.substr(p);
-            if (const auto n = TakeCommentRefFront(rest)) {
-                a_text = Util::Trim(a_text.substr(0, p)) + " " + rest;
-                return n;
+        // 2.0.5: behind an emoji or two, an :emoji: code or a picture tag ("🙄 re #9 oh please", "[pic:sure_buddy] re #30
+        // you're lucky": posted as written, not as replies): taken out from there, what was in front kept
+        std::size_t i = 0;
+        int tags = 0;
+        while (i < a_text.size()) {
+            const auto c = a_text[i];
+            const auto u = static_cast<unsigned char>(c);
+            if (c == '[' && tags < 3) {
+                const auto e = a_text.find(']', i);
+                if (e == std::string::npos || e - i > 300) break;
+                i = e + 1;
+                ++tags;
+                continue;
             }
+            if (c == ':') {   // ":resonator:"
+                std::size_t k = i + 1;
+                while (k < a_text.size() && k - i <= 24 && (std::isalnum(static_cast<unsigned char>(a_text[k])) || a_text[k] == '_')) ++k;
+                if (k < a_text.size() && a_text[k] == ':' && k > i + 1) {
+                    i = k + 1;
+                    continue;
+                }
+            }
+            if (u >= 0x80 || c == ' ' || (std::ispunct(u) && c != '(' && c != '#' && c != '[')) {
+                ++i;
+                continue;
+            }
+            break;
+        }
+        if (i == 0 || i >= a_text.size() || i > 400) return 0;
+        auto rest = a_text.substr(i);
+        if (const auto n = TakeCommentRefFront(rest)) {
+            a_text = Util::Trim(a_text.substr(0, i)) + " " + rest;
+            return n;
         }
         return 0;
     }

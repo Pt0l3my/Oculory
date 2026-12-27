@@ -818,10 +818,11 @@ namespace Screen
     void HopRestored()
     {
         if (!g_waitRestore.exchange(false)) return;
-        // the frame being drawn may still be the one from before: two more presents (frame generation makes one up
-        // between two real ones) and at least 45 ms
-        g_holdAfter = 2;
-        g_holdUntil = (Clock::now() + std::chrono::milliseconds(45)).time_since_epoch().count();
+        // the frame being drawn may still be the one from before: four more presents (frame generation makes one up
+        // between two real ones) and at least 90 ms. 2.0.5: twice 2.0.4's, so temporal anti-aliasing (or DLSS), which
+        // blends the last frames, has let go of the NPC's view before the screen moves on.
+        g_holdAfter = 4;
+        g_holdUntil = (Clock::now() + std::chrono::milliseconds(90)).time_since_epoch().count();
     }
     bool HopActive() { return g_hopActive.load(); }
     std::string ReshadeStatus() { return Reshade::Status(); }
