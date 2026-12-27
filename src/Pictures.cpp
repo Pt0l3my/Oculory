@@ -685,9 +685,50 @@ namespace
         else Wind("done");
     }
 
+    // 1.17.0: the installed pose packs' poses as pictures too: Phantasm plays a pose's animation file on its view of the
+    // NPC (the idle hint "file:..."), found through the packs' FNIS lists (Poses.cpp). A few of each kind, picked once a
+    // session, so NPCs' pictures are not only their own idles and faces. Off with wcPhantasmPoses.
+    void AddPoseMemes()   // g_mx held, once
+    {
+        static bool added = false;
+        if (added) return;
+        added = true;
+        const auto flag = Config::Get("wcPhantasmPoses");
+        if (flag.is_boolean() && !flag.get<bool>()) return;
+        struct Kind
+        {
+            const char* word;
+            const char* expression;
+            const char* lighting;
+            const char* say;
+            const char* use;
+        };
+        static const Kind kinds[] = {
+            { "vsign", "happy", "daylight", "{name} flashing a V sign, the whole figure", "cheerful, posing, a win, showing off" },
+            { "heart", "happy", "studio", "{name} making a heart with their hands", "love, thanks, affection, flirting" },
+            { "posestand", "", "studio", "{name} striking a pose, the whole figure", "confident, showing off an outfit, ready for anything" },
+            { "kneel", "", "hearth", "{name} kneeling, posing for the picture", "humble, pleading, dramatic, devoted" },
+            { "posesit", "", "hearth", "{name} sitting on the ground, posing", "relaxing, waiting, bored, at ease" },
+            { "dance", "happy", "studio", "{name} mid-dance", "celebrating, partying, good news" },
+            { "ballet", "", "studio", "{name} in a graceful ballet pose", "elegance, grace, showing off" },
+        };
+        int added_n = 0;
+        for (const auto& k : kinds) {
+            int i = 0;
+            for (const auto& pose : Poses::PosingSample(k.word, 3)) {
+                Meme meme{ std::format("pose_{}_{}", k.word, ++i), "figure", k.expression, k.lighting, k.say, k.use };
+                meme.idle.push_back("file:" + pose.file);
+                g_catalog.push_back(std::move(meme));
+                ++added_n;
+            }
+        }
+        if (added_n) logger::info("Pictures: {} pose-pack poses added to the pictures", added_n);
+    }
+
     // g_mx held: the NPC's idles are known; pick the pictures they can play.
     void Plan(const json& a_reply)
     {
+        AddPoseMemes();
         std::vector<std::pair<std::string, std::string>> idles;   // id, its id and label in lower case
         for (const auto& i : a_reply.value("idles", json::array())) {
             const auto id = i.value("id", std::string{});

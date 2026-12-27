@@ -82,7 +82,7 @@ namespace
     }
 
     // ---- subjects -----------------------------------------------------------------------------------------------
-    enum class Kind { Moment, Trophy, Realm, Place, Landmark, Person, Wildlife, Sky, Point, Common };
+    enum class Kind { Moment, Trophy, Realm, Place, Landmark, Person, Wildlife, Sky, Point, Common, Food };
     const char* KindName(Kind a_kind)
     {
         switch (a_kind) {
@@ -93,6 +93,7 @@ namespace
         case Kind::Landmark: return "landmark";
         case Kind::Person: return "person";
         case Kind::Wildlife: return "wildlife";
+        case Kind::Food: return "food";
         case Kind::Sky: return "sky";
         case Kind::Point: return "point";
         default: return "common";
@@ -114,6 +115,8 @@ namespace
         bool kneel = false;
         RE::FormID with = 0;             // someone in the selfie with them
         float distance = 0.0f;
+        bool photo = false;              // 1.17.0: a photo of it, not a selfie (decided when it is chosen)
+        bool photoOnly = false;          // only ever a photo (a meal on the table)
     };
 
     // The realms: worldspace names. The resonance does not reach the first three (wcNoSignal).
@@ -657,6 +660,22 @@ namespace
                 auto* base = a_ref->GetBaseObject();
                 if (!base) return RE::BSContainer::ForEachResult::kContinue;
                 const auto type = base->GetFormType();
+                if (type == RE::FormType::AlchemyItem) {   // 1.17.0: food on a table (only ever a photo)
+                    auto* food = base->As<RE::AlchemyItem>();
+                    const float fd = a_ref->GetPosition().GetDistance(here);
+                    const char* fn = base->GetName();
+                    if (food && food->IsFood() && fd < 450.0f && fn && *fn && Flag("wcPhotos", true)) {
+                        const auto nm = Util::GameText(fn);
+                        Subject s{ "food:" + Util::Lower(nm) + "@" + place, Article(Util::Lower(nm)), "of " + Article(Util::Lower(nm)), Kind::Food, 22 };
+                        s.ref = a_ref->GetHandle();
+                        s.at = a_ref->GetPosition();
+                        s.radius = 12.0f;
+                        s.distance = fd;
+                        s.photo = s.photoOnly = true;
+                        add(s);
+                    }
+                    return RE::BSContainer::ForEachResult::kContinue;
+                }
                 if (type != RE::FormType::Activator && type != RE::FormType::Furniture && type != RE::FormType::Static && type != RE::FormType::MovableStatic &&
                     type != RE::FormType::Tree && type != RE::FormType::Flora && type != RE::FormType::TalkingActivator && type != RE::FormType::Door) {
                     return RE::BSContainer::ForEachResult::kContinue;
@@ -965,14 +984,112 @@ namespace
     }
 
     // The next subject, and off they go (or straight to the pose when it is where they stand).
+    // 1.17.0: some shots are photos of the subject, not selfies: what people take photos of, and why. A fox that
+    // finally held still, the sky, a landmark to remember, a friend who did not see it coming, a meal on the table.
+    bool InDungeon(RE::Actor* a_actor)
+    {
+        auto* cell = a_actor ? a_actor->GetParentCell() : nullptr;
+        auto* loc = a_actor ? a_actor->GetCurrentLocation() : nullptr;
+        if (!cell || !cell->IsInteriorCell() || !loc) return false;
+        for (const char* k : { "LocTypeDungeon", "LocTypeDraugrCrypt", "LocTypeDwarvenAutomatons", "LocTypeFalmerHive", "LocTypeVampireLair",
+                 "LocTypeWarlockLair", "LocTypeAnimalDen", "LocTypeDragonPriestLair" }) {
+            if (loc->HasKeywordString(k)) return true;
+        }
+        return false;
+    }
+    bool WantPhoto(RE::Actor* a_actor, const Subject& a_s)
+    {
+        if (a_s.photoOnly) return true;
+        if (!Flag("wcPhotos", true)) return false;
+        if (InDungeon(a_actor)) {   // the dungeon switches (1.17.0)
+            const bool selfies = Flag("wcSelfiesInDungeons", true), photos = Flag("wcPhotosInDungeons", true);
+            if (!selfies) return true;
+            if (!photos) return false;
+        }
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        int chance = 25;
+        switch (a_s.kind) {
+        case Kind::Wildlife: chance = 65; break;
+        case Kind::Sky: chance = 45; break;
+        case Kind::Landmark: chance = 35; break;
+        case Kind::Trophy: chance = 30; break;
+        case Kind::Person: chance = player && a_s.with == player->GetFormID() ? 40 : 25; break;
+        case Kind::Common: chance = a_s.key.starts_with("animal:") ? 60 : 25; break;
+        case Kind::Moment: chance = 15; break;
+        default: break;
+        }
+        chance = chance * Num("wcPhotoShare", 100, 0, 300) / 100;
+        static std::mt19937 rng{ std::random_device{}() };
+        return std::uniform_int_distribution<int>(0, 99)(rng) < chance;
+    }
+    std::string PhotoWhy(const Subject& a_s)
+    {
+        static std::mt19937 rng{ std::random_device{}() };
+        const auto pick = [&](std::initializer_list<const char*> a_list) {
+            std::vector<const char*> v(a_list);
+            return std::string(v[std::uniform_int_distribution<std::size_t>(0, v.size() - 1)(rng)]);
+        };
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        switch (a_s.kind) {
+        case Kind::Food: return pick({ "it looked too good not to", "proof they eat well", "to make everyone hungry" });
+        case Kind::Wildlife: return pick({ "it held still for once", "nobody would believe them otherwise", "it was too close to pass up" });
+        case Kind::Sky: return pick({ "the sky was worth keeping", "it will not look like that again", "everyone should see this" });
+        case Kind::Landmark: case Kind::Place: case Kind::Realm: return pick({ "to remember they were here", "to show everyone where they made it to", "proof they saw it" });
+        case Kind::Trophy: return pick({ "proof of the kill", "nobody would believe the size of it", "for the bragging" });
+        case Kind::Person:
+            if (player && a_s.with == player->GetFormID()) return pick({ "a candid of the Dragonborn, who did not see it coming", "the Dragonborn looked like a hero for once", "to tease the Dragonborn later" });
+            return pick({ "a candid, they did not see it coming", "a good moment of a friend", "to tease them about it later" });
+        case Kind::Common: return a_s.key.starts_with("animal:") ? pick({ "an animal worth a picture", "it looked so calm" }) : pick({ "it caught their eye", "something to remember the day by" });
+        default: return pick({ "it was a moment worth keeping", "to remember the day" });
+        }
+    }
+    // Where to stand for a photo and which way to face: toward it, from a distance that fits it (no walk past the
+    // usual reach; from where they stand when it is far or walking is off). Whether it is in sight.
+    bool PlanPhoto(RE::Actor* a_actor, const Subject& a_s, RE::NiPoint3& a_spot, float& a_yaw, RE::NiPoint3& a_target, bool a_noWalk)
+    {
+        const auto here = a_actor->GetPosition();
+        a_target = a_s.at;
+        if (auto ref = a_s.ref.get()) {
+            a_target = ref->GetPosition();
+            if (auto* root = ref->Get3D(); root && root->worldBound.radius > 1.0f) a_target = root->worldBound.center;
+            if (auto* actor = ref->As<RE::Actor>()) a_target.z += actor->GetHeight() * 0.55f;
+        }
+        if (a_s.kind == Kind::Sky || (!a_s.ref && a_s.at == RE::NiPoint3{})) {   // the sky, or where they are: from here, looking up
+            const float yaw = std::isnan(a_s.yaw) ? a_actor->GetAngleZ() : a_s.yaw + 3.14159265f;
+            a_spot = here;
+            a_yaw = yaw;
+            a_target = here + RE::NiPoint3{ std::sin(yaw), std::cos(yaw), 0.0f } * 4000.0f + RE::NiPoint3{ 0.0f, 0.0f, 900.0f + a_s.tilt * 40.0f };
+            return true;
+        }
+        const float d = Dist2D(a_target, here);
+        if (d > 6000.0f) return false;
+        const float want = a_s.kind == Kind::Food ? 70.0f : a_s.with ? 230.0f : std::clamp(a_s.radius * 2.4f, 160.0f, 1400.0f);
+        a_spot = here;
+        if (!a_noWalk && d > want * 1.6f && d - want < kMaxWalk) {
+            a_spot = a_target + Flat(here - a_target) * want;
+            a_spot.z = here.z;
+        } else if (d < 40.0f) {
+            return false;   // right on top of it
+        }
+        a_yaw = YawOf(Flat(a_target - a_spot));
+        return true;
+    }
+
     void Choose(RE::Actor* a_actor, Session& a_s, const std::unordered_set<std::string>& a_wanted)
     {
+        if (InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true) && !Flag("wcPhotosInDungeons", true)) {
+            Park(a_s, "no pictures in dungeons (the settings)");
+            return;
+        }
         const auto subjects = Around(a_actor, a_s.key, a_s.used, a_wanted);
         for (const auto& sub : subjects) {
             RE::NiPoint3 spot;
             float yaw = 0.0f;
-            if (sub.kind == Kind::Common && a_s.used.contains("@common")) continue;   // one common thing a session, at most
-            if (!Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
+            if ((sub.kind == Kind::Common || sub.kind == Kind::Food) && a_s.used.contains("@common")) continue;   // one common thing a session, at most
+            const bool photo = WantPhoto(a_actor, sub);
+            if (!photo && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true)) continue;
+            RE::NiPoint3 target;
+            if (photo ? !PlanPhoto(a_actor, sub, spot, yaw, target, a_s.noWalk) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
             }
@@ -990,6 +1107,8 @@ namespace
             a_s.unposeTries = 0;
             a_s.cur = sub;
             a_s.cur.yaw = yaw;
+            a_s.cur.photo = photo;
+            if (photo) a_s.cur.at = target;
             a_s.spot = spot;
             a_s.progressAt = Clock::now();
             if (a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
@@ -1028,11 +1147,29 @@ namespace
         order.with = a_s.cur.with;
         order.tilt = a_s.cur.tilt;
         order.kneel = a_s.cur.kneel;
+        if (a_s.cur.photo) {   // 1.17.0: a photo of it: they are not in it, nobody is "with" them
+            order.photo = true;
+            order.at = a_s.cur.at;
+            order.why = PhotoWhy(a_s.cur);
+            order.with = 0;
+            order.kneel = false;
+            order.phrase = a_s.cur.photoOnly || a_s.cur.phrase.starts_with("of ") ? a_s.cur.phrase : "of " + a_s.cur.name;
+        }
         if (Eyes::Selfie(a_actor, order)) {
-            SetStatus(a_s.name + ": selfie " + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ", " + a_s.cur.phrase);
+            SetStatus(a_s.name + ": " + (a_s.cur.photo ? "photo " : "selfie ") + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ", " + order.phrase);
             a_s.step = Step::Shoot;
             a_s.stepAt = Clock::now() + 15s;
             a_s.progressAt = Clock::now();
+            return;
+        }
+        if (a_s.cur.photo && Eyes::CanShoot()) {   // the device could not be set for a photo: a selfie of it, or the next subject
+            if (a_s.cur.photoOnly) {
+                a_s.used.insert(a_s.cur.key);
+                a_s.step = Step::Gap;
+                a_s.stepAt = Clock::now() + 500ms;
+            } else {
+                a_s.cur.photo = false;
+            }
             return;
         }
         if (Clock::now() - a_s.progressAt > 6s) Park(a_s, "the camera was busy");
@@ -1216,7 +1353,7 @@ namespace Selfies
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid); actor && Undress::Active(actor)) Undress::Shot(actor);
             s.stopping = false;   // a stop asked while the frame was being drawn: the shot made it, the next check decides
             s.used.insert(s.cur.key);
-            if (s.cur.kind == Kind::Common) s.used.insert("@common");
+            if (s.cur.kind == Kind::Common || s.cur.kind == Kind::Food) s.used.insert("@common");
             {
                 std::scoped_lock lock(g_mx);
                 g_memory[s.key][s.cur.key] = Had{ GameDay(), s.cur.name };
@@ -1458,6 +1595,7 @@ namespace Selfies
         for (const auto& o : options) {
             const auto name = Util::GameText(o.actor->GetDisplayFullName());
             const auto key = Util::Lower(name);
+            if (::InDungeon(o.actor) && !Flag("wcSelfiesInDungeons", true) && !Flag("wcPhotosInDungeons", true)) continue;   // the settings (1.17.0)
             std::set<std::string> used;
             if (o.resume) used = g_parked[o.actor->GetFormID()].used;
             const auto subjects = ::Around(o.actor, key, used, a_wanted);
@@ -1465,7 +1603,7 @@ namespace Selfies
             for (const auto& sub : subjects) {
                 RE::NiPoint3 spot;
                 float yaw;
-                if (sub.kind == Kind::Common) continue;   // a forge is no reason to start (or resume): only something interesting
+                if (sub.kind == Kind::Common || sub.kind == Kind::Food) continue;   // a forge or a meal is no reason to start (or resume): only something interesting
                 if (Plan(o.actor, sub, o.actor->GetPosition(), spot, yaw)) {
                     reachable = true;
                     special = sub.kind == Kind::Trophy || sub.kind == Kind::Moment;

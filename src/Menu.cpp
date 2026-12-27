@@ -228,7 +228,7 @@ namespace
             const ImVec2 box(size, size * (e.selfie ? 1.25f : 0.5625f));
             if (tex) Image(tex, box);
             else Button(path.empty() ? "missing" : "no preview", box);
-            const auto text = (e.subject.empty() ? std::string{} : "Of: " + e.subject + "\n") + (e.place.empty() ? std::string{} : "At: " + e.place + "\n") +
+            const auto text = std::string(e.photo ? "A photo they took\n" : "") + (e.subject.empty() ? std::string{} : "Of: " + e.subject + "\n") + (e.place.empty() ? std::string{} : "At: " + e.place + "\n") +
                               "Day " + std::to_string(e.day) + (e.nsfw ? " (NSFW: posted only while NSFW is on)" : "") + "\n\n" + e.description;
             if (tex && IsItemClicked()) {
                 viewFile = e.file;
@@ -238,7 +238,7 @@ namespace
             if (IsItemHovered()) SetTooltip("%s\n\n%s (click for full size)", text.c_str(), e.file.c_str());
             if (SmallButton("Delete")) removeFile = e.file;
             SameLine();
-            TextDisabled("%s%s", e.id.c_str(), e.subject.empty() ? "" : (": " + (e.subject.size() > 26 ? e.subject.substr(0, 26) + "..." : e.subject)).c_str());
+            TextDisabled("%s%s%s", e.id.c_str(), e.photo ? " (photo)" : "", e.subject.empty() ? "" : (": " + (e.subject.size() > 26 ? e.subject.substr(0, 26) + "..." : e.subject)).c_str());
             EndGroup();
             PopID();
             if (++col >= perRow) col = 0;
@@ -831,6 +831,10 @@ namespace
             "a light), kept on disk with a description, and post one now and then in World, from anywhere. Without "
             "Phantasm they keep and post the ones they have.");
         BeginDisabled(!v.value("wcPictures", true));
+        Toggle(v, "wcPhantasmPoses", "Pose-pack poses in the pictures",
+            "Phantasm plays a pose's own animation file on the NPC, so the Poser Hotkeys pose packs you have go into the meme "
+            "pictures too: a few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses, picked each "
+            "session (the files are found through the packs' FNIS lists). Takes effect for pictures planned after it is set.");
         Slider(v, "wcPictureCount", "Pictures each", 1.0f, 24.0f, "%.0f", true,
             "How many pictures each NPC gets, picked at random from the catalog (SKSE/Plugins/SNChatbox/memes.json): "
             "only poses they can play.");
@@ -937,6 +941,27 @@ namespace
             "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
         TextDisabled("%s", Undress::Status().c_str());
         EndDisabled();
+        EndDisabled();
+        Toggle(v, "wcPhotos", "Photos too",
+            "In a session some pictures are photos of what caught the NPC's eye instead of selfies, for the reasons people take "
+            "them: a fox that held still, the sky, a landmark to remember, the Dragonborn caught off guard, a friend, a meal on "
+            "the table. They hold the slate up (EnaPoser's photo poses) or let it hover in front of them, and face what it is "
+            "of. Kept and posted with the selfies, each with why they took it.");
+        BeginDisabled(!v.value("wcPhotos", true));
+        Slider(v, "wcPhotoShare", "How often a photo", 0.0f, 300.0f, "%.0f%%", true,
+            "100% is each kind's own chance (an animal 65%, the sky 45%, a landmark 35%, a person 25%...); 0 none, 200 twice as often.");
+        EndDisabled();
+        Toggle(v, "wcSelfiesInDungeons", "Selfies in dungeons", "Selfies inside dungeons (crypts, Dwemer ruins, caves, lairs).");
+        Toggle(v, "wcPhotosInDungeons", "Photos in dungeons", "Photos inside dungeons. With selfies off there, every picture in one is a photo.");
+        Toggle(v, "wcShutterSound", "Shutter sound", "The device clicks when it takes a picture (heard at the NPC).");
+        Toggle(v, "wcKeepPhoto", "Last picture stays on the screen",
+            "Each NPC's last picture stays on their slate's screen whenever they take it out, until the next one (kept with the save).");
+        Toggle(v, "wcDeviceLight", "Light on the device in the dark",
+            "Where it is dark, a small light at the device comes on for the picture: toward their face for a selfie, out the "
+            "back for a photo. It lights what is close, the way a phone's light does.");
+        BeginDisabled(!v.value("wcDeviceLight", true));
+        Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
+            "The light level where they stand (the one sneaking uses) under which the light comes on.");
         EndDisabled();
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();

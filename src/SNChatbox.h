@@ -352,6 +352,9 @@ namespace Eyes
         RE::FormID with = 0;
         float tilt = 0.0f;
         bool kneel = false;
+        bool photo = false;     // 1.17.0: a photo of it from their device (they are not in it), toward `at`, for `why`
+        RE::NiPoint3 at;
+        std::string why;
     };
     bool CanShoot();                                            // game thread: no other picture on its way, no menu, the camera free
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
@@ -362,6 +365,7 @@ namespace Eyes
         std::string id, file, description, place, subject;
         int day = 0;
         bool selfie = false, nsfw = false;
+        bool photo = false;   // a photo they took (1.17.0), listed with the selfies
     };
     std::vector<std::pair<std::string, std::vector<Entry>>> List();   // every NPC's eye pictures and selfies, newest first
     void Remove(const std::string& name, const std::string& file);
@@ -454,7 +458,11 @@ namespace Poses
         std::string event;
         char kind = 's';
         std::string pack;
+        std::string group;   // its group in the pack's list, lower case ("ena_vsignstand_")
+        std::string file;    // its animation file under meshes ("actors\\character\\animations\\EnaPoser\\x.hkx"), "" unknown (1.17.0)
     };
+    // Up to `count` poses with their animation file whose group has `word` in it ("vsign", "heart", "kneel"...), at random.
+    std::vector<Pose> PosingSample(const std::string& word, std::size_t count);
     std::size_t PosingCount();                                  // any thread
     std::optional<Pose> PickPosing(RE::FormID npc);             // any thread: one they have not struck lately
     int ShowOnScreen(RE::NiAVObject* device, const std::string& texture);   // the picture on a device's screen
@@ -481,7 +489,12 @@ namespace Slate
     std::optional<RE::NiPoint3> Where(RE::Actor* actor);       // game thread: the slate's middle, if it is held
     bool Hover(RE::Actor* actor);                               // game thread: a device in the air in front of them (until Release)
     void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to
-    void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen
+    void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
+    void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
+    void Light(RE::Actor* actor, bool on, bool outward);            // game thread: their device's light (screen side, or the back)
+    bool Dark(RE::Actor* actor);                                    // game thread: too dark where they are for a picture without light
+    json SavePhotos();                                              // game thread: each NPC's last picture (co-save)
+    void LoadPhotos(const json& j, SKSE::SerializationInterface* intfc);
     std::string Device();                                       // any thread: "slate", or "phone" (EnaPoser's smartphone)
 }
 

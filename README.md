@@ -263,7 +263,11 @@ from a catalog of 138 (`SKSE/Plugins/SNChatbox/memes.json`: a pose from their ow
 a close-up or the whole figure, a camera swing and how close, and what it shows; since 1.11.0 also intense ones: rage,
 horror, disbelief and ugly-crying filling the frame, side-eye and judging in profile, a maniac grin in firelight, a
 thousand-yard stare, and gestures such as come at me, a fist pump, hands up, a contemptuous slow clap, waving for
-attention, a meltdown, arms flung to the sky and an accusing finger). Phantasm draws them in its own studio, one at a time, with no
+attention, a meltdown, arms flung to the sky and an accusing finger). Since 1.17.0 the Poser Hotkeys pose packs you have
+join them (**Pose-pack poses in the pictures**): Phantasm plays a pose's own animation file on its view of the NPC, so a
+few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses (picked each session) are pictures too.
+Each pose's file is found through its pack's FNIS list (`meshes/actors/character/animations/<pack>/FNIS_<pack>_List.txt`,
+which Nemesis and newer behavior engines read as well); poses with an animated object are left out. Phantasm draws them in its own studio, one at a time, with no
 effect on the NPC in the world; SNChatbox saves each as a JPEG under the page's folder (`Magelight/SNChatbox/pictures`,
 with `index.json`; pictures from before 1.10.0 are copied over from the old `PrismaUI/views/SNChatbox/pictures` once) and writes down what it shows. From then on, in about 45% of turns (**Offered
 in**; twice as often when a follower writes, and followers are offered all their pictures), a turn's writers are told
@@ -390,8 +394,25 @@ the same way as an eye picture, and the picture is kept upright (4:5). SkyrimNet
 `snchatbox_describe_selfie`, told who took it, where, when, the face and gesture, who else is in view, and since 1.15.0
 what it is of (its subject, by name, which the picture alone would not tell). A pose that is not taken within 4 seconds
 of its time is given up, and none lasts longer than 12 seconds whatever happens. After the shot (1.16.0) they look at it
-for a moment on their device, and the picture is on its screen (written as a texture to `Data/Textures/SNChatbox/shots`,
-the newest 12 kept). Dark pictures are brightened (**Brighten dark pictures**). No NPC picture is taken while a menu, a
+for a moment on their device, and the picture is on its screen (written as a texture to `Data/Textures/SNChatbox/shots`).
+Since 1.17.0 the device clicks like a camera when it takes a picture (**Shutter sound**), and each NPC's last picture
+stays on their slate's screen whenever they take it out, until the next one (**Last picture stays on the screen**; each
+NPC's newest two textures are kept, 80 at most in all, and which is whose is kept with the save). Where it is dark (the
+light level where they stand, the one sneaking uses, under **Dark below**, 30), a small light at the device comes on for
+the picture (**Light on the device in the dark**): toward their face for a selfie, out the back for a photo; the vision row
+is told it was lit by it. Dark pictures are brightened as well (**Brighten dark pictures**).
+
+**Photos (1.17.0).** In a session some pictures are photos of what caught the NPC's eye instead of selfies (**Photos too**),
+for the reasons people take them: an animal that held still (65% of the time it is an animal), the sky (45%), a landmark to
+remember (35%), a trophy (30%), the Dragonborn caught off guard (40%) or a friend (25%), and a meal on a table within six
+metres (food is only ever a photo; one common thing a session, as before). **How often a photo** scales those chances.
+They walk to a distance that fits what it is (8 m at most, as for selfies), face it, and hold the slate up in one of
+EnaPoser's photo poses, or let it hover in front of their chest; the picture is taken from the back of the device toward it,
+upright like a selfie. The vision row describes it through `snchatbox_describe_photo`: what it is of (by name), why they
+took it, who else is in view, and that they are behind the device. Photos are kept and counted with the selfies (files
+`photo_<name>_<time>.jpg`, marked "(photo)" in the menu) and posted with them: the post's prompt says which pictures are
+photos. Inside dungeons (crypts, Dwemer ruins, Falmer hives, lairs, dens) **Selfies in dungeons** and **Photos in
+dungeons** decide: with selfies off there, every picture is a photo; with both off, no session starts or goes on there. No NPC picture is taken while a menu, a
 SKSE Menu Framework window, the chatbox in use or another mod's page is on screen. The vision row is told what they wear,
 piece by piece, and that a dark patch is not bare skin.
 
@@ -726,6 +747,11 @@ switched off.
 | `wcNsfw` | false | **NSFW (adult talk)**: swearing, crude words, dirty jokes and adult subjects in World chat; off, they keep to Skyrim's mild curses. While it is on, children leave the channel |
 | `wcTitles` | true | A title in front of a name in World: Jarl Balgruuf the Greater |
 | `wcPictures`, `wcPictureCount`, `wcPictureChance` | true, 12, 45 | Meme pictures (with Phantasm); pictures each NPC gets; % of turns whose writers are offered theirs |
+| `wcPhantasmPoses` | true | Pose-pack poses among the meme pictures (1.17.0) |
+| `wcPhotos`, `wcPhotoShare` | true, 100 | Photos in selfie sessions; how often (% of each kind's own chance) |
+| `wcSelfiesInDungeons`, `wcPhotosInDungeons` | true, true | Selfies and photos inside dungeons |
+| `wcShutterSound`, `wcKeepPhoto` | true, true | The shutter's click; each NPC's last picture kept on their device's screen |
+| `wcDeviceLight`, `wcDeviceLightLevel` | true, 30 | The device's light for pictures in the dark; the light level under which it is dark |
 | `wcBadges`, `wcFlare`, `wcFlareNotices` | true | Badges beside names; flare tiers; a Network line when a flare rises |
 | `wcAdFlare` | 1 | The flare an ad needs to go out as a blue broadcast (0 = every ad) |
 | `wcFlareFx` | 1 | Your flare's effect: the 1st, 2nd or 3rd your tier offers |

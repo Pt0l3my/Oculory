@@ -54,6 +54,10 @@ namespace
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
         RE::BSSoundHandle sound;
         Clock::time_point soundAt{};   // the next try at the typing sound
+        // 1.17.0: a small light at the device for pictures in the dark: wanted (Eyes.cpp), and on which side (the
+        // screen's, toward their face for a selfie, or the back, toward what a photo is of)
+        bool lightWanted = false, lightOut = false;
+        RE::NiPointer<RE::NiPointLight> light;
     };
 
     std::mutex g_mx;                  // g_plans (any thread)
@@ -68,6 +72,41 @@ namespace
     std::string g_soundPrefix;           // what the audio manager takes before "Sound\\FX\\..." ("" or "Data\\")
     bool g_soundTried = false;
     constexpr float kSlateRadius = 10.4f;   // the mesh's own size (12 x 17 units)
+    std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
+    RE::BSSoundHandle g_shutterSound;                // game thread
+
+    // The device's light (1.17.0): a point light under the device, so it goes where the device goes, added to the
+    // scene the way light mods add theirs (no shadows, never faded out). Game thread.
+    void LightOn(User& a_u)
+    {
+        if (a_u.light || !a_u.slate) return;
+        auto* ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
+        auto* node = a_u.slate->AsNode();
+        auto* light = ssn && node ? RE::NiPointLight::Create() : nullptr;
+        if (!light) return;
+        auto& d = light->GetLightRuntimeData();
+        d.ambient = { 0.0f, 0.0f, 0.0f };
+        d.diffuse = { 1.0f, 0.95f, 0.86f };   // a warm white
+        d.radius = { 300.0f, 300.0f, 300.0f };
+        d.fade = 1.6f;
+        light->SetLightAttenuation(300.0f);
+        // the slate's screen faces its +Z, EnaPoser's phone's its measured normal
+        const RE::NiPoint3 n = a_u.phone ? RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f } : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
+        light->local.translate = n * (a_u.lightOut ? -10.0f : 10.0f);
+        node->AttachChild(light, true);
+        RE::NiUpdateData ud{};
+        light->Update(ud);
+        ssn->AddLight(light);
+        a_u.light.reset(light);
+        logger::debug("Slate: {}'s device light is on ({})", a_u.name, a_u.lightOut ? "the back" : "the screen side");
+    }
+    void LightOff(User& a_u)
+    {
+        if (!a_u.light) return;
+        if (auto* ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0]) ssn->RemoveLight(a_u.light.get());
+        if (auto* parent = a_u.light->parent) parent->DetachChild(a_u.light.get());
+        a_u.light.reset();
+    }
 
     bool Flag(const char* a_key, bool a_default)
     {
@@ -187,6 +226,7 @@ namespace
 
     void Detach(User& a_u)
     {
+        LightOff(a_u);
         if (a_u.slate && a_u.parent && a_u.slate->parent == a_u.parent.get()) a_u.parent->DetachChild(a_u.slate.get());
         a_u.slate.reset();
         a_u.parent.reset();
@@ -201,6 +241,7 @@ namespace
             Poses::HideProps(actor, false);
             if (a_stopPose) Poses::Stop(actor);
         } else {
+            LightOff(a_u);
             a_u.slate.reset();
             a_u.parent.reset();
         }
@@ -431,6 +472,21 @@ namespace Slate
     }
 
     // Game thread, every drawn frame (the camera's update).
+    // Each frame, once the device is there: its last picture on the screen (until the next one), its light as wanted.
+    void Tend(User& a_u)
+    {
+        if (!a_u.slate) return;
+        if (a_u.photo.empty() && Flag("wcKeepPhoto", true)) {
+            if (const auto it = g_lastPhoto.find(a_u.fid); it != g_lastPhoto.end()) a_u.photo = it->second;
+        }
+        if (!a_u.photo.empty() && a_u.photo != "-") {
+            Poses::ShowOnScreen(a_u.slate.get(), a_u.photo);
+            a_u.photo = "-";   // shown; "-" keeps the last picture from being put on again each frame
+        }
+        if (a_u.lightWanted && !a_u.light) LightOn(a_u);
+        else if (!a_u.lightWanted && a_u.light) LightOff(a_u);
+    }
+
     void Frame()
     {
         if (!g_worldReady.load()) return;
@@ -469,10 +525,7 @@ namespace Slate
                     RE::NiUpdateData ud{};
                     u.slate->Update(ud);
                 }
-                if (u.slate && !u.photo.empty()) {
-                    Poses::ShowOnScreen(u.slate.get(), u.photo);
-                    u.photo.clear();
-                }
+                Tend(u);
                 continue;
             }
             if (u.phone) {
@@ -489,6 +542,7 @@ namespace Slate
                 }
                 Poses::HideProps(actor, true);   // the pose may bring its prop back (its shapes, which the game leaves alone)
             }
+            Tend(u);
             if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
                 PlayAt(u.sound, "slate_typing.wav", actor, 0.55f);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
@@ -565,10 +619,15 @@ namespace Slate
     void ShowPhoto(RE::Actor* a_actor, const std::string& a_texture)
     {
         if (!a_actor || a_texture.empty()) return;
+        g_lastPhoto[a_actor->GetFormID()] = a_texture;   // kept on their device until the next one (1.17.0)
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID()) continue;
-            if (u.slate) Poses::ShowOnScreen(u.slate.get(), a_texture);
-            else u.photo = a_texture;   // once it is there
+            if (u.slate) {
+                Poses::ShowOnScreen(u.slate.get(), a_texture);
+                u.photo = "-";
+            } else {
+                u.photo = a_texture;   // once it is there
+            }
             return;
         }
         for (auto* p : Poses::Props(a_actor)) Poses::ShowOnScreen(p, a_texture);   // EnaPoser's own phone
@@ -581,6 +640,57 @@ namespace Slate
             if (u.fid == a_actor->GetFormID() && u.slate) return u.slate->world.translate;
         }
         return std::nullopt;
+    }
+
+    void Shutter(RE::Actor* a_actor)
+    {
+        if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 0.8f);
+    }
+
+    void Light(RE::Actor* a_actor, bool a_on, bool a_outward)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID()) continue;
+            if (u.light && u.lightOut != a_outward) LightOff(u);   // the other side: put on again there
+            u.lightWanted = a_on;
+            u.lightOut = a_outward;
+            Tend(u);
+        }
+    }
+
+    bool Dark(RE::Actor* a_actor)
+    {
+        auto* process = a_actor ? a_actor->GetActorRuntimeData().currentProcess : nullptr;
+        if (!process || !process->high) return false;
+        const auto v = Config::Get("wcDeviceLightLevel");
+        const float level = v.is_number() ? v.get<float>() : 30.0f;
+        return process->high->lightLevel < level;
+    }
+
+    json SavePhotos()
+    {
+        json out = json::object();
+        for (const auto& [fid, tex] : g_lastPhoto) out[std::to_string(fid)] = tex;
+        return out;
+    }
+
+    void LoadPhotos(const json& a_j, SKSE::SerializationInterface* a_intfc)
+    {
+        g_lastPhoto.clear();
+        if (!a_j.is_object() || !a_intfc) return;
+        std::error_code ec;
+        for (const auto& [k, v] : a_j.items()) {
+            RE::FormID fid = 0, resolved = 0;
+            try {
+                fid = static_cast<RE::FormID>(std::stoul(k));
+            } catch (...) {
+                continue;
+            }
+            if (!v.is_string() || !a_intfc->ResolveFormID(fid, resolved) || !resolved) continue;
+            const auto tex = v.get<std::string>();   // "textures\\SNChatbox\\shots\\x.dds": only while the file is still there
+            if (std::filesystem::exists(Pictures::FolderFs().parent_path().parent_path().parent_path() / std::filesystem::path(tex), ec)) g_lastPhoto[resolved] = tex;
+        }
     }
 
     void Show(RE::Actor* a_actor, bool a_show)

@@ -53,6 +53,7 @@ namespace
         int day = 0;
         bool selfie = false, nsfw = false;
         std::string subject;   // a selfie's subject as written ("the Gildergreen", 1.15.0)
+        bool photo = false;    // a photo they took of it, not a selfie (1.17.0; kept and counted with the selfies)
     };
     std::mutex g_mx;   // g_bank, g_names, g_loaded
     std::map<std::string, std::deque<EyePic>> g_bank;   // lower-case name -> their eye pictures, oldest first
@@ -84,6 +85,9 @@ namespace
         std::string style;                      // a selfie: "held" (the device in hand), "posed" (it hovers), "snapped"
         bool device = false, phone = false;     // a device took it (its screen shows the photo after), EnaPoser's phone
         std::string wearing, look;              // what they wear (each piece), how they look undressed (Undress.cpp)
+        bool photo = false;                     // 1.17.0: a photo of the subject from their device (they are not in it)
+        std::string why;                        // a photo: why they took it ("the fox finally held still")
+        bool light = false;                     // their device's light was on for it (it was dark)
     };
     Shot g_shot;
 
@@ -101,6 +105,8 @@ namespace
         char posed = 0;        // a posed selfie (1.16.0): the pose's kind ('u', 's', 'k', 'g'), the device hovering in front
         bool review = false;   // the shot is taken: the photo is on the device's screen a moment before the pose ends
         Clock::time_point reviewUntil{};
+        bool photo = false;    // 1.17.0: a photo, taken from the device toward `at`
+        RE::NiPoint3 at;
     };
     Prep g_prep;
     std::atomic<bool> g_snapOn{ false };   // the hop draws a snapped selfie: arm and hand set each frame
@@ -146,7 +152,7 @@ namespace
                 auto& bank = g_bank[key];
                 for (const auto& e : p.value("pictures", json::array())) {
                     EyePic pic{ e.value("file", std::string{}), e.value("description", std::string{}), e.value("place", std::string{}), e.value("day", 0),
-                        e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}) };
+                        e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}), e.value("photo", false) };
                     std::error_code ec;
                     if (!pic.file.empty() && std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) bank.push_back(std::move(pic));
                 }
@@ -162,6 +168,7 @@ namespace
             for (const auto& p : bank) {
                 json e = { { "file", p.file }, { "description", p.description }, { "place", p.place }, { "day", p.day } };
                 if (p.selfie) e["selfie"] = true;
+                if (p.photo) e["photo"] = true;
                 if (p.nsfw) e["nsfw"] = true;
                 if (!p.subject.empty()) e["subject"] = p.subject;
                 pics.push_back(std::move(e));
@@ -366,6 +373,9 @@ namespace
         UIState::HideForSnap(false);
         Pictures::Hold(Pictures::kHoldEyes, false);
         g_snapOn = false;
+        if (a_ok && g_shot.device) {   // the shutter's click from their device (1.17.0)
+            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(g_shot.fid); taker && taker->Is3DLoaded()) Slate::Shutter(taker);
+        }
         if (a_ok && g_prep.on) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
             g_prep.review = true;
             g_prep.reviewUntil = Clock::now() + 2500ms;
@@ -509,7 +519,7 @@ namespace
     // The picture for the device's screen (1.16.0): its middle cut to the screen's shape (EnaPoser's phone 1:2, the
     // slate's glass about 5:7), an uncompressed DDS (B8G8R8A8, one level) in Data/Textures/SNChatbox/shots, the newest
     // twelve kept. Returns the game's path to it ("textures\SNChatbox\shots\..."), "" if it was not written.
-    std::string ScreenTexture(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_phone, std::uint32_t a_serial)
+    std::string ScreenTexture(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_phone, std::uint32_t a_serial, RE::FormID a_fid)
     {
         const int tw = 512, th = a_phone ? 1024 : 712;
         int cw = a_w, ch = a_h;
@@ -546,7 +556,7 @@ namespace
         const auto data = Pictures::FolderFs().parent_path().parent_path().parent_path();   // Data
         const auto folder = data / L"Textures" / L"SNChatbox" / L"shots";
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        const auto name = std::format("shot_{}_{}.dds", stamp, a_serial);
+        const auto name = std::format("shot_{:08X}_{}_{}.dds", a_fid, stamp, a_serial);
         try {
             std::error_code ec;
             std::filesystem::create_directories(folder, ec);
@@ -556,12 +566,36 @@ namespace
             f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
             if (!f) return {};
             f.close();
-            std::vector<std::filesystem::path> old;   // the newest twelve stay
+            // 1.17.0: each NPC's last picture stays on their device until the next one, so each keeps their newest two
+            // (the one on the screen, and the one before while the new one goes on); 80 at most in all.
+            struct Old
+            {
+                std::string who;
+                long long stamp;
+                std::filesystem::path path;
+            };
+            std::vector<Old> old;
             for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
-                if (e.is_regular_file(ec) && e.path().filename().string().starts_with("shot_")) old.push_back(e.path());
+                const auto fn = e.path().stem().string();
+                if (!e.is_regular_file(ec) || !fn.starts_with("shot_")) continue;
+                std::vector<std::string> parts;   // shot, who, stamp, serial (1.16.0: shot, stamp, serial)
+                for (std::size_t a = 0, b; a <= fn.size(); a = b + 1) {
+                    b = fn.find('_', a);
+                    if (b == std::string::npos) b = fn.size();
+                    parts.push_back(fn.substr(a, b - a));
+                }
+                long long st = 0;
+                try {
+                    st = std::stoll(parts.size() >= 4 ? parts[2] : parts.size() >= 2 ? parts[1] : "0");
+                } catch (...) {}
+                old.push_back({ parts.size() >= 4 ? parts[1] : std::string{}, st, e.path() });
             }
-            std::sort(old.begin(), old.end());
-            for (std::size_t i = 0; i + 12 < old.size(); ++i) std::filesystem::remove(old[i], ec);
+            std::sort(old.begin(), old.end(), [](const Old& a, const Old& b) { return a.stamp > b.stamp; });
+            std::map<std::string, int> seen;
+            for (std::size_t i = 0; i < old.size(); ++i) {
+                const int n = ++seen[old[i].who];
+                if (i >= 80 || old[i].who.empty() || n > 2) std::filesystem::remove(old[i].path, ec);
+            }
         } catch (...) {
             return {};
         }
@@ -601,7 +635,7 @@ namespace
         auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
         if (Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
         if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
-            if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial); !tex.empty()) {
+            if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial, a_shot.fid); !tex.empty()) {
                 Util::RunOnGameThread([fid = a_shot.fid, tex]() {
                     if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid); actor && actor->Is3DLoaded()) Slate::ShowPhoto(actor, tex);
                 });
@@ -609,7 +643,7 @@ namespace
         }
         const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 86);
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        const auto file = std::format("{}_{}_{}.jpg", a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
+        const auto file = std::format("{}_{}_{}.jpg", a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
         const char* what = a_shot.selfie ? "Selfies" : "Eye pictures";
         if (jpg.empty() || !Screen::Write(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
             logger::warn("{}: {}'s picture could not be saved", what, a_shot.name);
@@ -640,14 +674,17 @@ namespace
             ctx["with"] = a_shot.with;
             ctx["style"] = a_shot.style;             // 1.16.0: "posed" = the device hovered in front of them, hands free
             ctx["look"] = a_shot.look;               // how they look with those pieces off (described from a render)
+            ctx["photo"] = a_shot.photo;             // 1.17.0: a photo of the subject, not a selfie
+            ctx["why"] = a_shot.why;
         }
+        ctx["light"] = a_shot.light;                 // 1.17.0: their device's light lit it
         ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
         logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
-            a_shot.selfie ? "selfie" : "picture", a_shot.place.empty() ? std::string("?") : a_shot.place, ow, oh, jpg.size() / 1024,
+            a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "picture", a_shot.place.empty() ? std::string("?") : a_shot.place, ow, oh, jpg.size() / 1024,
             a_shot.people.size(), a_shot.off.empty() ? std::string{} : ", " + a_shot.off + " off", row);
         const auto day = static_cast<int>(RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0f);
-        const bool queued = PublicSendCustomPromptToLLM(a_shot.selfie ? "snchatbox_describe_selfie" : "snchatbox_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
+        const bool queued = PublicSendCustomPromptToLLM(a_shot.photo ? "snchatbox_describe_photo" : a_shot.selfie ? "snchatbox_describe_selfie" : "snchatbox_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
             [file, a_shot, day, what](const char* a_response, int a_success) {
                 --g_describing;
                 auto text = Util::Trim(a_response ? a_response : "");
@@ -665,7 +702,7 @@ namespace
                 Load();
                 g_names[a_shot.key] = a_shot.name;
                 auto& bank = g_bank[a_shot.key];
-                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, !a_shot.off.empty(), a_shot.subject });
+                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, !a_shot.off.empty(), a_shot.subject, a_shot.photo });
                 const auto keep = static_cast<std::size_t>(a_shot.selfie ? Num("wcSelfiesCount", 24, 1, 60) : Num("wcEyesCount", 12, 1, 40));
                 std::size_t kind = 0;
                 for (const auto& p : bank) kind += p.selfie == a_shot.selfie ? 1 : 0;
@@ -845,7 +882,18 @@ namespace
             return;
         }
         RE::NiPoint3 lens, look;
-        if (g_prep.shot.selfie) {
+        if (g_prep.photo) {   // 1.17.0: from the device, toward what it is of; they look at their screen
+            const auto head = HeadOf(actor);
+            const float yaw = actor->GetAngleZ();
+            const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
+            if (g_prep.posed == 'p') Slate::HoverAt(actor, head + ahead * 26.0f - RE::NiPoint3{ 0.0f, 0.0f, 9.0f }, head);
+            auto c = Slate::Where(actor);
+            if (!c) c = Poses::PropCenter(actor);
+            lens = c && c->GetDistance(head) < 90.0f ? *c : head + ahead * 22.0f - RE::NiPoint3{ 0.0f, 0.0f, 6.0f };
+            look = Unit(g_prep.at - lens);
+            lens = lens + look * 4.0f;   // just in front of the device's back
+            HeadToLens(g_prep.fid, c ? *c : lens);
+        } else if (g_prep.shot.selfie) {
             SelfieFrame(actor, lens, look);
             HeadToLens(g_prep.fid, lens);
             HeadToLens(g_prep.with, lens);
@@ -860,7 +908,13 @@ namespace
             return;
         }
         RE::NiPoint3 eye, fwd;
-        if (g_prep.shot.selfie) {
+        if (g_prep.photo) {
+            eye = lens;
+            fwd = look;
+            Slate::Show(actor, false);   // the device is the camera: not in its own picture
+            Poses::HideProps(actor, true);
+            g_prep.shot.people = PeopleInView(actor, eye, fwd);
+        } else if (g_prep.shot.selfie) {
             eye = lens;
             fwd = look;
             Slate::Show(actor, false);       // the slate is at the lens: out of the picture
@@ -918,6 +972,10 @@ namespace
             prep.shot.subjectKind = a_order->subjectKind;
             prep.with = a_order->with;
             prep.tilt = a_order->tilt;
+            prep.photo = a_order->photo;
+            prep.at = a_order->at;
+            prep.shot.photo = a_order->photo;
+            prep.shot.why = a_order->why;
             if (auto* w = a_order->with ? RE::TESForm::LookupByID<RE::Actor>(a_order->with) : nullptr) {
                 const char* n = w->IsPlayerRef() ? nullptr : w->GetDisplayFullName();
                 prep.shot.with = w->IsPlayerRef() ? Util::PlayerName() : n ? Util::GameText(n) : std::string{};
@@ -933,7 +991,20 @@ namespace
         // hundreds of poses of the installed pose packs with the device hovering in front of them (both hands free).
         const bool held = !a_selfie || kneel || Poses::PosingCount() == 0 ||
                           std::uniform_int_distribution<int>(0, 99)(rng) < std::clamp(static_cast<int>(Config::Get("wcSelfieHeldChance").is_number() ? Config::Get("wcSelfieHeldChance").get<int>() : 25), 0, 100);
-        if (posesOn && held && !poses.empty()) {
+        if (prep.photo) {   // 1.17.0: a photo: EnaPoser's photo pose (the slate held up), else the device hovering before them
+            const auto photoPoses = Poses::EnaPoses(Poses::Use::Photo);
+            if (posesOn && !photoPoses.empty()) {
+                const auto pose = pick(photoPoses);
+                if (Poses::Play(a_actor, pose)) {
+                    prep.ena = true;
+                    prep.shot.pose = pose;
+                    Slate::Swap(a_actor);
+                }
+            }
+            if (!prep.ena && Slate::Hover(a_actor)) prep.posed = 'p';
+            prep.shot.style = "photo";
+        }
+        if (!prep.photo && posesOn && held && !poses.empty()) {
             const auto pose = pick(poses);
             if (Poses::Play(a_actor, pose)) {
                 prep.ena = true;
@@ -942,7 +1013,7 @@ namespace
                 Slate::Swap(a_actor);   // EnaPoser's phone becomes the slate (unless the smartphone is everyone's device)
             }
         }
-        if (a_selfie && posesOn && !prep.ena && Poses::PosingCount() > 0) {
+        if (a_selfie && !prep.photo && posesOn && !prep.ena && Poses::PosingCount() > 0) {
             for (int i = 0; i < 4 && !prep.posed; ++i) {
                 const auto p = Poses::PickPosing(a_actor->GetFormID());
                 if (!p) break;
@@ -956,7 +1027,8 @@ namespace
             if (prep.posed) Slate::Hover(a_actor);
         }
         if (!a_selfie && !prep.ena) return false;   // an eye picture without the pose is taken the old way
-        if (a_selfie) {
+        if (prep.photo && !prep.ena && !prep.posed) return false;   // a photo needs the device (the session moves on)
+        if (a_selfie && !prep.photo) {
             if (prep.shot.style.empty()) prep.shot.style = "snapped";
             if (!prep.ena && Flag("wcSelfieGestures", true)) prep.shot.gesture = pick({ "vsign", "vsign", "thumbsup", "wave", "", "" });
             if (Flag("wcSelfieFaces", true)) {
@@ -969,12 +1041,15 @@ namespace
             prep.shot.look = Undress::Look(a_actor);
         }
         prep.shot.fid = a_actor->GetFormID();
-        prep.shot.device = prep.ena;
+        prep.shot.device = prep.ena || prep.posed;
         prep.shot.phone = Slate::Device().starts_with("phone");
         prep.shot.wearing = WearingOf(a_actor);
-        prep.shootAt = prep.started + (prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms);
+        prep.shootAt = prep.started + (prep.photo ? 1600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms);
+        // 1.17.0: in the dark, the device's light comes on: toward their face for a selfie, out the back for a photo
+        if (prep.shot.device && Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
+        if (g_prep.shot.light) Slate::Light(a_actor, true, g_prep.photo);
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
             g_prep.posed ? std::string(1, g_prep.posed) + " " + g_prep.shot.pose + ", the device hovering" : g_prep.ena ? "EnaPoser " + g_prep.shot.pose :
             g_prep.shot.gesture.empty() ? std::string("arm out") : "arm out, " + g_prep.shot.gesture,
@@ -1104,7 +1179,7 @@ namespace Eyes
 
     std::string Describe(const std::string& a_file)
     {
-        if (!a_file.starts_with("eye_") && !a_file.starts_with("selfie_")) return {};
+        if (!a_file.starts_with("eye_") && !a_file.starts_with("selfie_") && !a_file.starts_with("photo_")) return {};
         std::scoped_lock lock(g_mx);
         Load();
         for (const auto& [key, bank] : g_bank) {
@@ -1159,7 +1234,7 @@ namespace Eyes
             int eyes = 0, selfies = 0;
             for (auto p = bank.rbegin(); p != bank.rend(); ++p) {
                 const auto id = p->selfie ? "selfie" + std::to_string(++selfies) + (p->nsfw ? "_nsfw" : "") : "eye" + std::to_string(++eyes);
-                list.push_back({ id, p->file, p->description, p->place, p->subject, p->day, p->selfie, p->nsfw });
+                list.push_back({ id, p->file, p->description, p->place, p->subject, p->day, p->selfie, p->nsfw, p->photo });
             }
             out.emplace_back(g_names.contains(key) ? g_names[key] : key, std::move(list));
         }

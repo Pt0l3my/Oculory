@@ -5139,7 +5139,8 @@ namespace
             }
             json pics = json::array();
             for (const auto& [file, description] : q.pictures) {
-                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", description } });
+                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", description },
+                    { "photo", file.starts_with("photo_") } });   // 1.17.0: a photo they took, not a selfie
             }
             if (pics.empty() || !Flag("wcPictures")) return;
             const int most = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, std::min(6, static_cast<int>(pics.size())));
@@ -5780,7 +5781,7 @@ namespace WorldChat
             }
             j = { { "own", own }, { "log", log }, { "events", events }, { "met", met }, { "dead", json(g_dead) }, { "whispers", whispers },
                 { "lastWhisperFrom", g_lastWhisperFrom }, { "questAds", questAds }, { "renown", Flare::Save() },
-                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() },
+                { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() }, { "lastPhotos", Slate::SavePhotos() },
                 { "undressed", Undress::Save() } };
         }
         const auto text = Util::Dump(j);
@@ -5886,7 +5887,8 @@ namespace WorldChat
                     }
                 }
                 Selfies::Load(j.value("selfieSubjects", json::object()));   // what each NPC has had a selfie with (1.15.0)
-                Undress::Load(j.value("undressed", json::array()), a_intfc);   // saved with something off: back on once loaded (1.16.0)
+                Undress::Load(j.value("undressed", json::array()), a_intfc);
+                Slate::LoadPhotos(j.value("lastPhotos", json::object()), a_intfc);   // each NPC's last picture on their device (1.17.0)   // saved with something off: back on once loaded (1.16.0)
                 Flare::Load(j.value("renown", json::object()));
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));

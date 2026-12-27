@@ -80,6 +80,14 @@ namespace
             { "wcSelfiePoses", true },        // the installed pose packs' poses (the device hovering) and EnaPoser's phone selfies
             { "wcSelfieHeldChance", 25 },     // of those, the share held up in EnaPoser's phone selfie poses (1.16.0)
             { "wcPictureExposure", true },    // NPC pictures brightened when dark (auto exposure, 1.16.0)
+            { "wcPhotos", true },             // in selfie sessions, photos of what caught their eye too (1.17.0)
+            { "wcPhotoShare", 100 },          // how likely a subject is a photo rather than a selfie (% of each kind's own chance)
+            { "wcSelfiesInDungeons", true },  // selfies inside dungeons
+            { "wcPhotosInDungeons", true },   // photos inside dungeons
+            { "wcShutterSound", true },       // the shutter's click when a device takes a picture (1.17.0)
+            { "wcKeepPhoto", true },          // each NPC's last picture stays on their device's screen until the next one
+            { "wcDeviceLight", true },        // the device's light comes on for a picture in the dark
+            { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or SNChatbox's own
             { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)
@@ -126,6 +134,7 @@ namespace
             { "wcDeeds", true },              // deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news
             { "wcBadges", true },             // faction badges beside names
             { "wcPictures", true },           // meme pictures (taken with Phantasm), posted now and then
+            { "wcPhantasmPoses", true },      // pose-pack poses among the meme pictures (Phantasm plays their files, 1.17.0)
             { "wcPictureCount", 12 },         // pictures each NPC gets
             { "wcPictureChance", 45 },        // % of turns whose writers are offered their pictures             // a title in front of a name in the box: Jarl Balgruuf the Greater
             { "wcHashtags", true },           // hashtag memes now and then: #ulfricsucks, #sweetrollgate

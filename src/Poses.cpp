@@ -128,10 +128,43 @@ namespace
         return 0;
     }
 
+    // Each pose's animation file (1.17.0), from the FNIS lists the packs ship (Nemesis and newer behavior engines read the same lists):
+    // "b -h,md Ena_PoseStand_1 Ena_PoseStand_1.hkx" in meshes/actors/character/animations/EnaPoser/FNIS_EnaPoser_List.txt.
+    // Phantasm plays such a file on its view of an NPC (the idle hint "file:<path>"), so the poses go into its pictures.
+    // Animated-object lines ("o") are left out: their object would be missing.
+    std::map<std::string, std::string> AnimFiles()   // g_mx held, once
+    {
+        std::map<std::string, std::string> out;
+        std::error_code ec;
+        const auto root = GameFolder() / L"Data" / L"meshes" / L"actors" / L"character" / L"animations";
+        for (const auto& dir : std::filesystem::directory_iterator(root, ec)) {
+            if (!dir.is_directory(ec)) continue;
+            for (const auto& f : std::filesystem::directory_iterator(dir.path(), ec)) {
+                const auto name = Util::Lower(f.path().filename().string());
+                if (!f.is_regular_file(ec) || !name.starts_with("fnis_") || !name.ends_with("_list.txt")) continue;
+                std::ifstream in(f.path());
+                std::string line;
+                const auto folder = dir.path().filename().string();
+                while (std::getline(in, line)) {
+                    if (line.size() < 4 || line[0] != 'b' || (line[1] != ' ' && line[1] != '\t')) continue;
+                    std::istringstream words(line);
+                    std::string type, w1, w2, w3;
+                    words >> type >> w1 >> w2 >> w3;
+                    const bool opts = w1.starts_with("-");   // "-h,md" options come before the event and the file
+                    const std::string ev = opts ? w2 : w1, file = opts ? w3 : w2;
+                    if (ev.empty() || !Util::Lower(file).ends_with(".hkx")) continue;
+                    out.emplace(Util::Lower(ev), "actors\\character\\animations\\" + folder + "\\" + file);
+                }
+            }
+        }
+        return out;
+    }
+
     void LoadPosing()   // g_mx held
     {
         if (g_posingLoaded) return;
         g_posingLoaded = true;
+        const auto files = AnimFiles();
         std::error_code ec;
         std::map<std::string, int> packs;
         for (const auto& e : std::filesystem::directory_iterator(PoserFolder() / L"poserdata", ec)) {
@@ -152,7 +185,8 @@ namespace
                     if (!kind || !list.is_array()) continue;
                     for (const auto& ev : list) {
                         if (!ev.is_string() || ev.get<std::string>().empty()) continue;
-                        g_posing.push_back({ ev.get<std::string>(), kind, pack });
+                        const auto f = files.find(Util::Lower(ev.get<std::string>()));
+                        g_posing.push_back({ ev.get<std::string>(), kind, pack, Util::Lower(group), f == files.end() ? std::string{} : f->second });
                         ++packs[pack];
                     }
                 }
@@ -160,7 +194,9 @@ namespace
         }
         std::string list;
         for (const auto& [pack, n] : packs) list += (list.empty() ? "" : ", ") + std::format("{} ({})", pack, n);
-        logger::info("Poses: {} poses to strike for selfies{}", g_posing.size(), list.empty() ? std::string{} : ": " + list);
+        const auto withFile = std::count_if(g_posing.begin(), g_posing.end(), [](const Poses::Pose& a_p) { return !a_p.file.empty(); });
+        logger::info("Poses: {} poses to strike for selfies{} ({} with their animation file, for Phantasm's pictures)", g_posing.size(),
+            list.empty() ? std::string{} : ": " + list, withFile);
     }
 
     void LoadEna()   // g_mx held
@@ -494,6 +530,20 @@ namespace Poses
         recent.push_back(pick->event);
         while (recent.size() > 40) recent.pop_front();
         return *pick;
+    }
+
+    std::vector<Pose> PosingSample(const std::string& a_word, std::size_t a_count)
+    {
+        std::scoped_lock lock(g_mx);
+        LoadPosing();
+        std::vector<Pose> fit;
+        for (const auto& p : g_posing) {
+            if (!p.file.empty() && p.group.find(a_word) != std::string::npos) fit.push_back(p);
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        std::shuffle(fit.begin(), fit.end(), rng);
+        if (fit.size() > a_count) fit.resize(a_count);
+        return fit;
     }
 
     // The picture just taken on a device's screen (1.16.0): the slate's glass ("SlateScreen", its glow too) or EnaPoser's

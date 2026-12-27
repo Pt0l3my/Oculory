@@ -416,7 +416,7 @@
       "label": "ENAPOSER-POSES",
       "upstream": "enaposer",
       "kind": "reads",
-      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 60 the kneeling selfie, 1.15.0; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R, whose see-through screen's black panel (shape \"Picture\", material alpha 0) is made opaque with the smartphone as the device (1.15.0), and shows the selfie just taken (1.16.0); posed selfies (1.16.0) strike the poses of its standing, kneeling, sitting, V-sign, heart, dance, ballet and figure groups (any Poser Hotkeys list's groups, by name), and a hovering phone is its DovaPhoneCamera.nif (its \"disp\" camera overlay hidden)",
+      "summary": "EnaPoser's phone poses played by animation event (ObjPose 58, 59, 94 selfies; 60 the kneeling selfie, 1.15.0; 61, 62 photos; 65, 98 reading), checked against its Poser Hotkeys list; its phone is an animation object under AnimObjectL/R, whose see-through screen's black panel (shape \"Picture\", material alpha 0) is made opaque with the smartphone as the device (1.15.0), and shows the selfie just taken (1.16.0); posed selfies (1.16.0) strike the poses of its standing, kneeling, sitting, V-sign, heart, dance, ballet and figure groups (any Poser Hotkeys list's groups, by name), and a hovering phone is its DovaPhoneCamera.nif (its \"disp\" camera overlay hidden); since 1.17.0 each pose's animation file is read from its FNIS list (\"b -h,md <event> <file>.hkx\") so Phantasm can play it in pictures, its files being 64-bit Skyrim SE packfiles",
       "checks": [
         {
           "type": "text-symbols",
@@ -478,6 +478,22 @@
             "Picture",
             "disp",
             "blackscreen.dds"
+          ]
+        },
+        {
+          "type": "text-symbols",
+          "glob": "**/meshes/actors/character/animations/EnaPoser/FNIS_EnaPoser_List.txt",
+          "symbols": [
+            "b -h,md Ena_PoseStand_1 Ena_PoseStand_1.hkx",
+            "b -h,md Ena_VsignStand_1 Ena_VsignStand_1.hkx"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/meshes/actors/character/animations/EnaPoser/Ena_PoseStand_1.hkx",
+          "symbols": [
+            "hk_2010.2.0-r1",
+            "hkaSplineCompressedAnimation"
           ]
         }
       ]

@@ -21,6 +21,7 @@ This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }
 {% else if default(gesture, "") != "" %}{% if gesture == "vsign" %}They were making a V sign.{% else if gesture == "thumbsup" %}They were giving a thumbs-up.{% else %}They were waving.{% endif %}
 {% endif %}{% if default(subject, "") != "" %}They took it {{ subject }}: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.
 {% endif %}{% if length(default(people, [])) > 0 %}Behind or beside them, from left to right: {{ join(people, ", ") }}.
+{% endif %}{% if default(light, false) %}It was dark: their resonator's small light lit their face.
 {% endif %}{% if default(style, "") == "posed" %}Their resonator hovered in front of them on its own, by Dwemer levitation, so both hands were free for the pose.
 {% endif %}{% if default(wearing, "-") == "-" %}{% else if wearing != "" %}They are wearing: {{ wearing }}.
 {% else %}They are wearing nothing at all.

@@ -25,6 +25,15 @@ Drag `SNChatbox-v*.zip` into Mod Organizer 2 (or install it with any mod manager
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 1.17.0: photos, the shutter, the light, the last picture on the screen, and pose packs in Phantasm's pictures
+
+- **NPCs take photos, not only selfies.** In a session some pictures are photos of what caught their eye, for the reasons people take them: an animal that finally held still, the sky, a landmark to remember, a trophy, the Dragonborn caught off guard, a friend, a meal on the table. They walk to a distance that suits it, face it, hold the slate up in one of EnaPoser's photo poses (or let it hover in front of their chest) and take it from the back of the device. A new prompt, `snchatbox_describe_photo`, describes it with what it is of, why they took it and who else is in view. Photos are kept with the selfies (marked "(photo)" in the menu) and posted with them; the post knows which are photos. **Photos too** (on) and **How often a photo** (100%).
+- **The shutter clicks** when a device takes a picture, heard at the NPC (**Shutter sound**).
+- **The last picture stays on the screen.** Each NPC's last picture stays on their slate's screen whenever they take it out (to type, to read, for the next selfie) until they take another. It's kept with the save (**Last picture stays on the screen**).
+- **A light on the device in the dark.** Where it's dark, a small warm light at the device comes on for the picture: toward their face for a selfie, out the back for a photo. It lights what's close, the way a phone's light does, and the description knows (**Light on the device in the dark**, **Dark below** light level 30).
+- **Pose packs in Phantasm's pictures.** Phantasm can play an animation file on its view of an NPC, so the Poser Hotkeys pose packs you have now go into the meme pictures too: a few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses, picked each session. Each pose's file is read from its pack's FNIS list (Nemesis and newer behavior engines read the same lists). **Pose-pack poses in the pictures** (on).
+- **Dungeon switches.** **Selfies in dungeons** and **Photos in dungeons** (both on). With selfies off there, every picture in a dungeon is a photo; with both off, no session starts or goes on inside one.
+
 ### New in 1.16.0: undressing only for a reason, hundreds of poses, the photo on the screen, no more sliding, and posts that draw attention
 
 - **Fix: followers no longer take clothes off at random.** The undressed meme pictures (1.13.0) took a piece or two off NPCs out of your sight, without a reason, and hid it from SkyrimNet, which is why Serana and others were seen with a piece missing soon after a load, doing nothing with it. They are gone. What was off from an older save is put back on when you load it.
