@@ -962,6 +962,8 @@ namespace
         BeginDisabled(!v.value("wcDeviceLight", true));
         Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
             "The light level where they stand (the one sneaking uses) under which the light comes on.");
+        Slider(v, "wcDeviceLightStrength", "Device light strength", 5.0f, 100.0f, "%.0f%%", true,
+            "How strong the device's light is. It is a soft fill that lifts a close face evenly; lower it if faces still come out too bright.");
         EndDisabled();
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();

@@ -62,12 +62,43 @@ namespace
 
 namespace UIState
 {
-    // While the box has input the game gets none, so when it is not paused its idle camera (auto-vanity: after a while
-    // without input it starts circling the player) takes over while you type. Held off from opening to closing; the
-    // idle countdown starts over after.
+    // While the box (or Oculory) has input the game gets none, so when it is not paused its idle camera (auto-vanity:
+    // it zooms in and circles the player) takes over while you type. 2.0.0 holds it off three ways from opening to
+    // closing, so no single one has to work on every game version: the game's own switch (the [Camera] INI setting
+    // bDisableAutoVanityMode), an idle delay no one reaches (fAutoVanityModeDelay), and a watch that puts the camera
+    // back behind the player if it starts circling anyway. On closing the idle countdown starts over: the game's idle
+    // timer is reset in whichever direction it was seen to run while the box was open (1.17.0 and before set it to the
+    // delay, which, where the timer counts up, started the circling at once).
     namespace
     {
-    std::optional<bool> g_autoVanity;   // game thread: the game's own switch while the box holds it off
+    struct IdleHold
+    {
+        bool held = false;
+        std::optional<bool> allow, disable;   // the game's own values while held
+        std::optional<float> delay;
+        float timerAtOpen = 0.0f;
+    };
+    IdleHold g_idle;                      // game thread
+    std::atomic<std::uint32_t> g_idleWatch{ 0 };
+
+    RE::Setting* IniSetting(const char* a_name)
+    {
+        auto* ini = RE::INISettingCollection::GetSingleton();
+        return ini ? ini->GetSetting(a_name) : nullptr;
+    }
+    RE::Setting* GameSetting(const char* a_name)
+    {
+        auto* gmst = RE::GameSettingCollection::GetSingleton();
+        return gmst ? gmst->GetSetting(a_name) : nullptr;
+    }
+
+    void BackBehind(RE::PlayerCamera* a_cam)
+    {
+        if (a_cam && a_cam->currentState && a_cam->currentState->id == RE::CameraState::kAutoVanity) {
+            a_cam->ForceThirdPerson();
+            logger::info("The game's idle camera started circling the player; back behind them while the box is open");
+        }
+    }
 
     void HoldIdleCamera(bool a_hold)
     {
@@ -75,24 +106,56 @@ namespace UIState
             auto* cam = RE::PlayerCamera::GetSingleton();
             if (!cam) return;
             auto& d = cam->GetRuntimeData2();
+            auto* disable = IniSetting("bDisableAutoVanityMode:Camera");
+            auto* delay = GameSetting("fAutoVanityModeDelay");
             if (a_hold) {
-                if (!g_autoVanity) g_autoVanity = d.allowAutoVanityMode;
+                if (!g_idle.held) {
+                    g_idle.held = true;
+                    g_idle.allow = d.allowAutoVanityMode;
+                    g_idle.timerAtOpen = d.idleTimer;
+                    if (disable && disable->GetType() == RE::Setting::Type::kBool) g_idle.disable = disable->data.b;
+                    if (delay && delay->GetType() == RE::Setting::Type::kFloat) g_idle.delay = delay->data.f;
+                }
                 d.allowAutoVanityMode = false;
-                if (cam->currentState && cam->currentState->id == RE::CameraState::kAutoVanity) {
-                    cam->ForceThirdPerson();
-                    logger::info("The game's idle camera was circling the player; back behind them while the box is open");
-                }
-            } else if (g_autoVanity) {
-                d.allowAutoVanityMode = *g_autoVanity;
-                g_autoVanity.reset();
-                float delay = 120.0f;
-                if (auto* gmst = RE::GameSettingCollection::GetSingleton()) {
-                    if (auto* s = gmst->GetSetting("fAutoVanityModeDelay"); s && s->GetType() == RE::Setting::Type::kFloat) {
-                        delay = s->GetFloat();
+                if (disable && disable->GetType() == RE::Setting::Type::kBool) disable->data.b = true;
+                if (delay && delay->GetType() == RE::Setting::Type::kFloat) delay->data.f = 1.0e9f;
+                BackBehind(cam);
+                // The watch: a few times a second while held, in case this game version circles anyway.
+                const auto id = ++g_idleWatch;
+                Util::Spawn("idle camera watch", [id]() {
+                    while (g_idleWatch.load() == id) {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+                        if (g_idleWatch.load() != id) break;
+                        Util::RunOnGameThread([]() {
+                            if (!g_idle.held) return;
+                            auto* c = RE::PlayerCamera::GetSingleton();
+                            // Any camera change while the box is open goes in the log: if something else moves it, the
+                            // log says what it became (the state's id: 0 first person, 3 free, 9 third person, 10 auto-vanity...).
+                            static int last = -1;
+                            const int id = c && c->currentState ? static_cast<int>(c->currentState->id) : -1;
+                            if (id != last) {
+                                if (last != -1) logger::info("Camera: state {} -> {} while the box is open", last, id);
+                                last = id;
+                            }
+                            BackBehind(c);
+                        });
                     }
-                }
-                d.idleTimer = std::max(d.idleTimer, delay);
+                });
+                return;
             }
+            if (!g_idle.held) return;
+            ++g_idleWatch;   // ends the watch
+            const float now = d.idleTimer, before = g_idle.timerAtOpen;
+            if (g_idle.disable && disable && disable->GetType() == RE::Setting::Type::kBool) disable->data.b = *g_idle.disable;
+            const float wait = g_idle.delay ? *g_idle.delay : 120.0f;
+            if (g_idle.delay && delay && delay->GetType() == RE::Setting::Type::kFloat) delay->data.f = *g_idle.delay;
+            if (g_idle.allow) d.allowAutoVanityMode = *g_idle.allow;
+            // The countdown starts over: a timer that rose while open counts idle time up (back to 0), one that fell
+            // counts the time left down (back to the full delay). Unmoved, it is left as it is.
+            if (now > before + 0.01f) d.idleTimer = 0.0f;
+            else if (now < before - 0.01f) d.idleTimer = std::max(now, wait);
+            BackBehind(cam);
+            g_idle = {};
         });
     }
     }

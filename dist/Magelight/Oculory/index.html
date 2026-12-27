@@ -274,8 +274,9 @@ body.cs-oculory .msg.cat-world.wt-news .txt { color: #d4e8f8; }
 body.cs-oculory .msg.cat-world.wt-hardcore .txt { color: #ffb0a6; }
 body.cs-oculory .msg.cat-world .reply { order: 1; flex: 0 0 100%; }
 body.cs-oculory .msg.haspic .picwords { display: block; order: 2; flex: 0 0 100%; max-width: none; margin: 0; }
-body.cs-oculory .msg.cat-world .memepic, body.cs-oculory .msg.cat-world .picset { order: 3; margin-top: 0.22em; }
-body.cs-oculory .msg.cat-world .picset + .txt, body.cs-oculory .msg.cat-world .memepic + .txt { order: 2; }
+body.cs-oculory .msg.cat-world > .memepic, body.cs-oculory .msg.cat-world > .picset { order: 3; margin-top: 0.22em; }
+/* The head line ends here whatever follows: a picture posted without words starts its own row too. */
+body.cs-oculory .msg.cat-world.haspic::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
 body.cs-oculory .msg .rxrow { order: 4; flex: 0 0 100%; margin: 0.26em 0 0.04em; }
 body.cs-oculory .msg.cat-world.wt-system { padding-left: 2.8em; font-size: 0.9em; }
 body.cs-oculory .msg.cat-world.wt-system .txt { color: var(--muted); font-style: italic; }
@@ -661,12 +662,11 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 /* The words that go with a picture, beside it on the right (wrapping in the space left). */
 .msg.haspic .picwords { display: inline-block; vertical-align: top; max-width: calc(100% - 175px * var(--s));
   margin: calc(2px * var(--s)) 0 0 calc(8px * var(--s)); white-space: pre-wrap; }
-/* Several of an NPC's own pictures in one post (1.15.0): the first full size, the others smaller beside it. */
-.msg .picset { display: inline-flex; vertical-align: top; align-items: flex-start; gap: calc(3px * var(--s)); }
-.msg .picmore { display: grid; grid-template-columns: repeat(2, auto); gap: calc(3px * var(--s)); margin-top: calc(2px * var(--s)); }
-.msg .picmore .memepic { margin: 0; }
-.msg .picmore .memepic img { width: calc(68px * var(--s)); height: calc(68px * var(--s)); }
-.msg .picmore .memepic .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px;
+/* Several of an NPC's own pictures in one post (1.15.0): since 2.0.0 all the same size, side by side, wrapping; past five
+   the last shows how many more (a click opens the post's pictures, the arrows step through them). */
+.msg .picset { display: inline-flex; flex-wrap: wrap; vertical-align: top; align-items: flex-start; gap: calc(4px * var(--s)); max-width: 100%; }
+.msg .picset .memepic { margin: 0; }
+.msg .picset .memepic .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px;
   background: rgba(0, 0, 0, 0.55); color: #fff; font-weight: 600; font-size: calc(16px * var(--s)); }
 .msg.haspic.multi .picwords { display: block; max-width: none; margin: calc(3px * var(--s)) 0 0 calc(2px * var(--s)); }
 #picView .picnav { align-self: center; flex: none; width: calc(34px * var(--s)); height: calc(54px * var(--s)); border-radius: 6px; cursor: pointer;
@@ -1875,21 +1875,21 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     if (pic) {   // the picture (its caption on it), the words beside it (before 1.12.0 lines: the text was the caption)
       var cap = capOf(m.target), words = String(m.text || '');
       if (cap === null) { cap = words; words = ''; }
+      var cm = /\[caption\s*[:=-]?\s*([^\]]*)\]\s*/i.exec(words);   // a "[caption: ...]" saved in the words before 2.0.0: the caption
+      if (cm) { words = (words.slice(0, cm.index) + words.slice(cm.index + cm[0].length)).trim(); if (!cap) cap = cm[1].trim().replace(/^["']|["']$/g, ''); }
       el.classList.add('haspic');
       var gallery = galleryOf(m.target, pic);
       var picInfo = { id: idOf(m.target), who: who, desc: fieldOf(m.target, 'pd'), words: words !== NO_CAPTION ? words : '', gallery: gallery, index: 0, cap: cap };
-      if (gallery.length > 1) {   // several of their own pictures (1.15.0)
+      if (gallery.length > 1) {   // several of their own pictures (1.15.0): all the same size (2.0.0)
         el.classList.add('multi');
         var set = span('picset', '');
         set.appendChild(memePicture(pic, cap, picInfo));
-        var rest = span('picmore', '');
         var shown = Math.min(gallery.length - 1, 4);
         for (var gi = 1; gi <= shown; gi++) {
           var more = memePicture(gallery[gi].file, '', Object.assign({}, picInfo, { desc: gallery[gi].desc, index: gi }));
           if (gi === shown && gallery.length - 1 > shown) more.appendChild(span('count', '+' + (gallery.length - 1 - shown)));
-          rest.appendChild(more);
+          set.appendChild(more);
         }
-        set.appendChild(rest);
         el.appendChild(set);
       } else {
         el.appendChild(memePicture(pic, cap, picInfo));

@@ -488,7 +488,9 @@ namespace
 
     // Phone cameras brighten a dim room, and so does this (1.16.0): the picture's middle is lifted toward a fair
     // brightness (at most 2.6 times), the highlights rolled off instead of clipped. 1.15.0's selfies indoors were near black.
-    void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h)
+    // a_lit (2.0.0): their device's light lit it, so its middle is lifted far less (at most 1.25 times) and the
+    // highlights roll off from lower down, so a lit face is never burnt white.
+    void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_lit = false)
     {
         double sum = 0.0;
         std::size_t n = 0;
@@ -501,12 +503,13 @@ namespace
         }
         if (!n) return;
         const double mean = sum / static_cast<double>(n) / 255.0;
-        const double gain = std::clamp(0.40 / std::max(mean, 0.02), 1.0, 2.6);
-        if (gain < 1.05) return;
+        const double gain = std::clamp((a_lit ? 0.36 : 0.40) / std::max(mean, 0.02), 1.0, a_lit ? 1.25 : 2.6);
+        if (gain < 1.05 && !a_lit) return;
+        const double knee = a_lit ? 0.62 : 0.75;
         std::array<std::uint8_t, 256> lut{};
         for (int v = 0; v < 256; ++v) {
             const double x = v / 255.0 * gain;
-            const double y = x < 0.75 ? x : 0.75 + 0.25 * std::tanh((x - 0.75) / 0.25);
+            const double y = x < knee ? x : knee + (1.0 - knee) * std::tanh((x - knee) / (1.0 - knee));
             lut[static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(std::lround(std::clamp(y, 0.0, 1.0) * 255.0));
         }
         for (std::size_t i = 0; i + 3 < a_px.size(); i += 4) {
@@ -633,7 +636,7 @@ namespace
         }
         int ow = 0, oh = 0;
         auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
-        if (Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
+        if (Flag("wcPictureExposure", true)) Expose(pic, ow, oh, a_shot.light);
         if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
             if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial, a_shot.fid); !tex.empty()) {
                 Util::RunOnGameThread([fid = a_shot.fid, tex]() {

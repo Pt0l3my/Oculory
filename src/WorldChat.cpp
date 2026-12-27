@@ -2351,6 +2351,17 @@ namespace
             }
             std::vector<std::string> ids;
             std::string caption;
+            // "[caption: words]" written beside the tag instead of after its "|" (2.0.0): the caption all the same.
+            for (auto at = Util::Lower(l.text).find("[caption"); at != std::string::npos; at = Util::Lower(l.text).find("[caption")) {
+                const auto end = l.text.find(']', at);
+                if (end == std::string::npos) break;
+                auto inside = l.text.substr(at + 8, end - at - 8);
+                while (!inside.empty() && (inside.front() == ':' || inside.front() == '=' || inside.front() == '-' || inside.front() == ' ')) inside.erase(0, 1);
+                inside = Util::Trim(inside);
+                if (inside.size() >= 2 && (inside.front() == '"' || inside.front() == '\'') && inside.back() == inside.front()) inside = Util::Trim(inside.substr(1, inside.size() - 2));
+                if (caption.empty()) caption = inside;
+                l.text = Util::Trim(Util::Trim(l.text.substr(0, at)) + " " + Util::Trim(l.text.substr(end + 1)));
+            }
             for (auto at = Util::Lower(l.text).find("[pic:"); at != std::string::npos; at = Util::Lower(l.text).find("[pic:")) {
                 const auto end = l.text.find(']', at);
                 if (end == std::string::npos) break;

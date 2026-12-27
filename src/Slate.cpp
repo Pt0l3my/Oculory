@@ -77,6 +77,7 @@ namespace
 
     // The device's light (1.17.0): a point light under the device, so it goes where the device goes, added to the
     // scene the way light mods add theirs (no shadows, never faded out). Game thread.
+    int Num(const char* a_key, int a_default, int a_lo, int a_hi);
     void LightOn(User& a_u)
     {
         if (a_u.light || !a_u.slate) return;
@@ -84,15 +85,19 @@ namespace
         auto* node = a_u.slate->AsNode();
         auto* light = ssn && node ? RE::NiPointLight::Create() : nullptr;
         if (!light) return;
+        // A soft fill, not a spot (2.0.0): dim and spread wide, so a face a forearm away is lifted evenly instead of
+        // burnt white (1.17.0's was bright and short, and the picture's brightening came on top). Device light strength
+        // (wcDeviceLightStrength, 45% by default) scales it.
+        const float k = static_cast<float>(Num("wcDeviceLightStrength", 45, 5, 100)) / 100.0f;
         auto& d = light->GetLightRuntimeData();
         d.ambient = { 0.0f, 0.0f, 0.0f };
-        d.diffuse = { 1.0f, 0.95f, 0.86f };   // a warm white
-        d.radius = { 300.0f, 300.0f, 300.0f };
-        d.fade = 1.6f;
-        light->SetLightAttenuation(300.0f);
+        d.diffuse = { 0.80f, 0.76f, 0.69f };   // a warm white
+        d.radius = { 520.0f, 520.0f, 520.0f };
+        d.fade = 1.5f * k;
+        light->SetLightAttenuation(520.0f);
         // the slate's screen faces its +Z, EnaPoser's phone's its measured normal
         const RE::NiPoint3 n = a_u.phone ? RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f } : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
-        light->local.translate = n * (a_u.lightOut ? -10.0f : 10.0f);
+        light->local.translate = n * (a_u.lightOut ? -18.0f : 18.0f);
         node->AttachChild(light, true);
         RE::NiUpdateData ud{};
         light->Update(ud);

@@ -87,6 +87,7 @@ namespace
             { "wcKeepPhoto", true },          // each NPC's last picture stays on their device's screen until the next one
             { "wcDeviceLight", true },        // the device's light comes on for a picture in the dark
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
+            { "wcDeviceLightStrength", 45 },  // 2.0.0: how strong the device's soft light is (5 to 100%)
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or Oculory's own
             { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)
