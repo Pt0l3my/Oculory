@@ -297,10 +297,28 @@ namespace
     // The camera's per-frame update: after the game, the slate, the selfie sessions and a pose being struck get their
     // frame; while a hop runs, the camera root goes to the NPC's eyes (or the selfie's lens).
     void HopFrame(RE::PlayerCamera* a_this);
+    // 2.0.5: the camera root as the game left it, before a hop frame moved it to the NPC's lens; put back before the
+    // game's next camera update. The game's camera states read the root's place from the frame before (the third-person
+    // camera eases from it), so after a hop the view eased back from the NPC's lens to you: a zoom for a split second,
+    // then back, at every picture.
+    RE::NiTransform g_rootBefore;
+    bool g_rootMoved = false;
+    void PutRootBack()
+    {
+        if (!g_rootMoved) return;
+        g_rootMoved = false;
+        auto* pc = RE::PlayerCamera::GetSingleton();
+        auto* root = pc ? pc->cameraRoot.get() : nullptr;
+        if (!root) return;
+        root->local = g_rootBefore;
+        RE::NiUpdateData ud{};
+        root->Update(ud);
+    }
     struct CameraUpdate
     {
         static void thunk(RE::TESCamera* a_this)
         {
+            Util::Safely("The camera's root back", [] { PutRootBack(); });
             func(a_this);
             Util::Safely("The camera's frame", [&] {
                 if (!g_cameraSeen.exchange(true)) logger::info("Eye pictures: the camera's frames are arriving");
@@ -358,6 +376,10 @@ namespace
             world.rotate = *rot;
             world.translate = g_eye;
             world.scale = root->world.scale;
+            if (!g_rootMoved) {   // the game's own place for it this frame, put back before its next update
+                g_rootBefore = root->local;
+                g_rootMoved = true;
+            }
             root->local = root->parent ? root->parent->world.Invert() * world : world;
             RE::NiUpdateData ud{};
             root->Update(ud);

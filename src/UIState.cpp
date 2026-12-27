@@ -77,6 +77,7 @@ namespace UIState
         std::optional<bool> allow, disable;   // the game's own values while held
         std::optional<float> delay;
         float timerAtOpen = 0.0f;
+        bool lookingOff = false, zoomOff = false;   // 2.0.5: the camera's controls turned off while held (only if they were on)
     };
     IdleHold g_idle;                      // game thread
     std::atomic<std::uint32_t> g_idleWatch{ 0 };
@@ -117,6 +118,16 @@ namespace UIState
                     if (delay && delay->GetType() == RE::Setting::Type::kFloat) g_idle.delay = delay->data.f;
                 }
                 d.allowAutoVanityMode = false;
+                // 2.0.5: the camera's own controls off too (looking around, the wheel's zoom): while the box has the
+                // input, the mouse and the wheel could still reach the camera, which drifted and zoomed while you typed
+                if (auto* cm = RE::ControlMap::GetSingleton(); cm && !g_idle.lookingOff && !g_idle.zoomOff) {
+                    using F = RE::UserEvents::USER_EVENT_FLAG;
+                    auto& ec = cm->GetRuntimeData().enabledControls;
+                    g_idle.lookingOff = ec.all(F::kLooking);
+                    g_idle.zoomOff = ec.all(F::kWheelZoom);
+                    if (g_idle.lookingOff) ec.reset(F::kLooking);
+                    if (g_idle.zoomOff) ec.reset(F::kWheelZoom);
+                }
                 if (disable && disable->GetType() == RE::Setting::Type::kBool) disable->data.b = true;
                 if (delay && delay->GetType() == RE::Setting::Type::kFloat) delay->data.f = 1.0e9f;
                 BackBehind(cam);
@@ -150,6 +161,12 @@ namespace UIState
             const float wait = g_idle.delay ? *g_idle.delay : 120.0f;
             if (g_idle.delay && delay && delay->GetType() == RE::Setting::Type::kFloat) delay->data.f = *g_idle.delay;
             if (g_idle.allow) d.allowAutoVanityMode = *g_idle.allow;
+            if (auto* cm = RE::ControlMap::GetSingleton()) {   // 2.0.5: back as they were
+                using F = RE::UserEvents::USER_EVENT_FLAG;
+                auto& ec = cm->GetRuntimeData().enabledControls;
+                if (g_idle.lookingOff) ec.set(F::kLooking);
+                if (g_idle.zoomOff) ec.set(F::kWheelZoom);
+            }
             // The countdown starts over: a timer that rose while open counts idle time up (back to 0), one that fell
             // counts the time left down (back to the full delay). Unmoved, it is left as it is.
             if (now > before + 0.01f) d.idleTimer = 0.0f;
