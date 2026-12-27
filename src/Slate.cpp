@@ -77,6 +77,8 @@ namespace
         bool held = false;       // 2.0.0: held still while they hold it (HoldStill)
         Clock::time_point poseAt{};   // 2.0.3: when the pose was (last) played
         int replays = 0;              // 2.0.3: times the pose was played again after it ended on its own
+        std::string pose, notPose;    // 2.0.5: EnaPoser's phone pose played (and one not to play again for this use)
+        bool leanChecked = false;     // 2.0.5: the pose was measured for a lean with nothing behind
         float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
     };
 
@@ -603,6 +605,73 @@ namespace
         return true;
     }
 
+    // 2.0.5: a phone pose that leans back (on a wall that is not there: one of EnaPoser's two typing poses leaves the
+    // NPC hanging at an angle wherever they stand). Once a pose has settled, the head's place against the feet says
+    // whether it leans and which way, kept for the session per pose (in the NPC's own frame); a short ray behind the
+    // shoulders says whether anything is there to lean on. A leaning pose with nothing behind is swapped for another,
+    // and is played again only where something is behind them.
+    std::map<std::string, RE::NiPoint3> g_leans;   // pose -> lean direction (x right, y forward), game thread
+    std::optional<RE::NiPoint3> BoneAt(RE::Actor* a_actor, const char* a_name)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        auto* bone = root ? root->GetObjectByName(a_name) : nullptr;
+        if (!bone) return std::nullopt;
+        return bone->world.translate;
+    }
+    // The world in the way between two points (walls, rocks, furniture; not actors), by the game's line-of-sight layer.
+    bool WorldBetween(RE::Actor* a_actor, const RE::NiPoint3& a_from, const RE::NiPoint3& a_to)
+    {
+        auto* cell = a_actor ? a_actor->GetParentCell() : nullptr;
+        auto* world = cell ? cell->GetbhkWorld() : nullptr;
+        if (!world) return false;
+        RE::bhkPickData pick;
+        const float scale = RE::bhkWorld::GetWorldScale();
+        pick.rayInput.from = RE::hkVector4(a_from * scale);
+        pick.rayInput.to = RE::hkVector4(a_to * scale);
+        pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+        RE::BSReadLockGuard lock(world->worldLock);
+        return world->PickObject(pick) && pick.rayOutput.HasHit();
+    }
+    RE::NiPoint3 WorldDir(RE::Actor* a_actor, const RE::NiPoint3& a_local)
+    {
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 fwd{ std::sin(yaw), std::cos(yaw), 0.0f }, right{ std::cos(yaw), -std::sin(yaw), 0.0f };
+        return right * a_local.x + fwd * a_local.y;
+    }
+    // Something to lean on that way, at shoulder height (within about 45 cm of the shoulders).
+    bool Backed(RE::Actor* a_actor, const RE::NiPoint3& a_localDir)
+    {
+        auto at = BoneAt(a_actor, "NPC Spine2 [Spn2]");
+        if (!at) {
+            at = a_actor->GetPosition();
+            at->z += 100.0f;
+        }
+        const auto dir = WorldDir(a_actor, a_localDir);
+        return WorldBetween(a_actor, *at - dir * 4.0f, *at + dir * 32.0f);
+    }
+    // The pose just measured: true when it leans with nothing behind (the caller plays another).
+    bool LeansOnNothing(User& a_u, RE::Actor* a_actor)
+    {
+        const auto head = BoneAt(a_actor, "NPC Head [Head]");
+        const auto lf = BoneAt(a_actor, "NPC L Foot [Lft ]"), rf = BoneAt(a_actor, "NPC R Foot [Rft ]");
+        if (!head || !lf || !rf) return false;
+        RE::NiPoint3 v = *head - (*lf + *rf) * 0.5f;
+        v.z = 0.0f;
+        const float mag = v.Length();
+        if (mag < 14.0f) return false;   // upright (within about 20 cm)
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 fwd{ std::sin(yaw), std::cos(yaw), 0.0f }, right{ std::cos(yaw), -std::sin(yaw), 0.0f };
+        const RE::NiPoint3 local{ Dot(v, right) / mag, Dot(v, fwd) / mag, 0.0f };
+        g_leans[a_u.pose] = local;
+        if (Backed(a_actor, local)) {
+            logger::debug("Slate: {}'s pose {} leans ({:.0f} cm) on something behind them", a_u.name, a_u.pose, mag * 1.428f);
+            return false;
+        }
+        logger::info("Slate: {}'s pose {} leans {:.0f} cm with nothing to lean on; another pose", a_u.name, a_u.pose, mag * 1.428f);
+        Activity::Note(a_u.name, std::format("the phone pose {} leans with nothing behind them ({:.0f} cm): another pose", a_u.pose, mag * 1.428f));
+        return true;
+    }
+
     // Game thread: a plan whose time has come, if the NPC is near and free.
     // Plays the pose for a use: EnaPoser's phone poses (with its smartphone, or wcSlatePoses), else the game's reading
     // idle, else none (the slate in the hand). 2.0.3: also to play it again when it ended on its own.
@@ -613,12 +682,20 @@ namespace
         const bool phone = PhoneMode();
         a_u.phone = false;
         if (phone || Flag("wcSlatePoses", false)) {   // EnaPoser's phone poses, when chosen and installed
-            const auto poses = Poses::EnaPoses(Poses::Use::Typing);
+            auto poses = Poses::EnaPoses(Poses::Use::Typing);
+            std::erase_if(poses, [&](const std::string& p) {   // 2.0.5: not one that leans on nothing here
+                if (p == a_u.notPose) return true;
+                const auto it = g_leans.find(p);
+                return it != g_leans.end() && !Backed(a_actor, it->second);
+            });
             if (!poses.empty()) {
-                posed = Poses::Play(a_actor, poses[std::uniform_int_distribution<std::size_t>(0, poses.size() - 1)(rng)]);
+                const auto pose = poses[std::uniform_int_distribution<std::size_t>(0, poses.size() - 1)(rng)];
+                posed = Poses::Play(a_actor, pose);
                 if (posed) {
                     a_u.how = How::Ena;
                     a_u.phone = phone;   // its smartphone stays; no slate
+                    a_u.pose = pose;
+                    a_u.leanChecked = false;
                 }
             }
         }
@@ -985,6 +1062,21 @@ namespace Slate
                 }
                 Tend(u);
                 continue;
+            }
+            // 2.0.5: a phone pose that has settled, measured once: leaning back on nothing, another pose (or the book)
+            if (u.how == How::Ena && !u.external && !u.pose.empty() && !u.leanChecked && now - u.poseAt > 900ms) {
+                u.leanChecked = true;
+                if (LeansOnNothing(u, actor)) {
+                    u.notPose = u.pose;
+                    u.pose.clear();
+                    if (!u.phone && u.slate) {
+                        Detach(u);
+                        u.onProp = false;
+                    }
+                    PlayPose(u, actor);
+                    u.solid = false;
+                    continue;
+                }
             }
             if (u.phone) {
                 // EnaPoser's smartphone is the device: nothing to put in place, its screen made opaque once it is there
