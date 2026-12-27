@@ -416,7 +416,9 @@ namespace
         std::string reWho, reText, rePic;
         std::string reWords;   // 2.0.4: the post's own words (or its caption), for the quote on the page
         std::string reHint;    // 2.0.4: a model's line that copied the log's "(replying to Name: ...)": whom (not kept)
+        std::int64_t ms = 0;   // 2.0.4: when it was posted (unix ms, kept with the save), for the box after a load
     };
+    std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
     // The reactions (1.13.0): the page's picker, the NPCs' answers. Value: 1 counts as a like, -1 as a dislike, 0 as
     // neither. ❤️ is a love when an NPC gives it (it may bring hype).
@@ -1156,11 +1158,13 @@ namespace
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
+            if (!g_whispers.back().ms) g_whispers.back().ms = WallMs();
             while (g_whispers.size() > 60) g_whispers.pop_front();
             if (!a_line.player && a_line.type != "npc") g_lastWhisperFrom = a_line.with;
             return;
         }
         Line line = a_line;
+        if (!line.ms) line.ms = WallMs();
         {
             std::scoped_lock lock(g_lock);
             if (!line.id && line.type != "system" && line.type != "hardcore") line.id = g_nextPostId++;   // a post people can react to
@@ -5560,7 +5564,7 @@ namespace WorldChat
         std::vector<Line> back, whispers;
         {
             std::scoped_lock lock(g_lock);
-            const auto start = g_log.size() > 20 ? g_log.size() - 20 : 0;
+            const auto start = g_log.size() > 40 ? g_log.size() - 40 : 0;   // 2.0.4: 40 (20 before)
             back.assign(g_log.begin() + static_cast<std::ptrdiff_t>(start), g_log.end());
             const auto wstart = g_whispers.size() > 10 ? g_whispers.size() - 10 : 0;
             whispers.assign(g_whispers.begin() + static_cast<std::ptrdiff_t>(wstart), g_whispers.end());
@@ -5574,10 +5578,31 @@ namespace WorldChat
             g_lastEventTurn = Clock::now();
             g_knowledgeRecheck = Clock::now() + 75s;
         }
-        for (const auto& l : back) {
-            Chat::Add(Chat::kWorld, l.who, l.text, WorldTarget(l), true);
+        // 2.0.4: the save's World chat goes back into the box in the order it happened, each line at the time it was
+        // posted, under a note that this is the chat as the save kept it. 2.0.3 added the last 20 posts and then the last
+        // 10 whispers after them, all at the time of the load: old whispers sat at the bottom as if just written, and the
+        // feed looked stuck at the same place after every load. Lines from saves before 2.0.4 have no time: they keep
+        // their order (posts, then whispers) as before.
+        struct Item
+        {
+            std::int64_t ms;
+            bool whisper;
+            const Line* line;
+        };
+        std::vector<Item> items;
+        const std::int64_t from = !back.empty() && back.front().ms ? back.front().ms : 0;
+        for (const auto& l : back) items.push_back({ l.ms, false, &l });
+        for (const auto& l : whispers) {
+            if (!from || !l.ms || l.ms >= from) items.push_back({ l.ms, true, &l });
         }
-        for (const auto& l : whispers) Chat::Add(Chat::kWhisper, WhisperSpeaker(l), l.text, WhisperTarget(l), true);
+        if (std::all_of(items.begin(), items.end(), [](const Item& i) { return i.ms > 0; })) {
+            std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.ms < b.ms; });
+        }
+        if (!items.empty()) Chat::Add(Chat::kWorld, "", "World chat as it was when this game was saved", "system", true, items.front().ms ? items.front().ms - 1 : 0);
+        for (const auto& i : items) {
+            if (i.whisper) Chat::Add(Chat::kWhisper, WhisperSpeaker(*i.line), i.line->text, WhisperTarget(*i.line), true, i.ms);
+            else Chat::Add(Chat::kWorld, i.line->who, i.line->text, WorldTarget(*i.line), true, i.ms);
+        }
         Util::RunOnGameThread([]() { RegisterDeedSinks(); });
         EnsureKnowledge();
         CheckDead();
@@ -6140,6 +6165,7 @@ namespace WorldChat
                     if (!l.more.empty()) e["more"] = l.more;
                 }
                 if (l.id) e["id"] = l.id;
+                if (l.ms) e["ms"] = l.ms;
                 if (!l.subjects.empty()) e["subjects"] = l.subjects;
                 if (!l.reacts.empty()) {
                     json r = json::array();
@@ -6159,7 +6185,7 @@ namespace WorldChat
             json whispers = json::array();
             for (const auto& w : g_whispers) {
                 whispers.push_back({ { "who", w.who }, { "text", w.text }, { "player", w.player }, { "group", w.group }, { "with", w.with },
-                    { "type", w.type } });   // "npc": between two NPCs
+                    { "type", w.type }, { "ms", w.ms } });   // "npc": between two NPCs
             }
             json questAds = json::array();
             for (const auto& [id, qa] : g_questAds) questAds.push_back({ { "quest", id }, { "count", qa.count } });
@@ -6209,6 +6235,7 @@ namespace WorldChat
                         }
                     }
                     line.id = l.value("id", 0u);
+                    line.ms = l.value("ms", static_cast<std::int64_t>(0));   // 2.0.4
                     for (const auto& s : l.value("subjects", json::array())) {
                         if (s.is_string()) line.subjects.push_back(s.get<std::string>());
                     }
@@ -6259,6 +6286,7 @@ namespace WorldChat
                 for (const auto& w : j.value("whispers", json::array())) {
                     Line l{ w.value("who", std::string{}), w.value("text", std::string{}), w.value("player", false), w.value("group", std::string{}),
                         w.value("with", std::string{}), w.value("type", std::string{}) };
+                    l.ms = w.value("ms", static_cast<std::int64_t>(0));
                     if (!l.with.empty()) g_whispers.push_back(std::move(l));
                 }
                 g_lastWhisperFrom = j.value("lastWhisperFrom", std::string{});

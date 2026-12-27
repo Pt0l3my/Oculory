@@ -62,7 +62,7 @@ namespace
 
 namespace Chat
 {
-    void Add(std::string_view category, std::string_view a_speaker, std::string_view a_text, std::string_view target, bool old)
+    void Add(std::string_view category, std::string_view a_speaker, std::string_view a_text, std::string_view target, bool old, std::int64_t a_timeMs)
     {
         // Every line passes here: whatever came from game data in another code page reaches the page as UTF-8.
         const auto speakerText = Util::GameText(a_speaker);
@@ -92,7 +92,7 @@ namespace Chat
                 g_recent.push_back({ speakerKey, textKey, now });
             }
 
-            line = { g_nextId++, std::string(category), Util::Trim(speaker), Util::Trim(target), std::move(clean), NowMs(), old };
+            line = { g_nextId++, std::string(category), Util::Trim(speaker), Util::Trim(target), std::move(clean), a_timeMs > 0 ? a_timeMs : NowMs(), old };
             g_lines.push_back(line);
             const auto max = static_cast<std::size_t>(Config::MaxMessages());
             while (g_lines.size() > max) g_lines.pop_front();

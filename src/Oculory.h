@@ -214,7 +214,7 @@ namespace Chat
     // Thread-safe. Drops a line the same speaker said within the last few seconds (SN and the game can both
     // report one line; the player's own line is echoed locally and comes back as an SN event).
     void Add(std::string_view category, std::string_view speaker, std::string_view text,
-             std::string_view target = {}, bool old = false);
+             std::string_view target = {}, bool old = false, std::int64_t timeMs = 0);   // 2.0.4: timeMs: when it was said (0 now)
     void System(std::string_view text);
     void Clear();
     json Backlog();

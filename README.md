@@ -907,7 +907,7 @@ switched off.
 | `wcPoseHold` | true | 2.0.3: a reading or phone pose that ends before they are done is played again (three times at most), then the slate stays in their hand |
 | `wcPhotoMode` | true | Photo Mode's newest photo goes to World chat's picture slot when it closes |
 
-The chat, recent events, the NPCs you have met and who has died are kept in your save (SKSE co-save).
+The chat, recent events, the NPCs you have met and who has died are kept in your save (SKSE co-save). A save brings back World chat as it was when it was saved, as SkyrimNet's memories are; what was posted after the last save is gone if you quit without saving. After a load the box shows the save's last 40 posts and its whispers in the order they happened, each at the time it was posted, under the line "World chat as it was when this game was saved" (2.0.5; saves from before 2.0.5 have no times until they are saved again).
 
 **Its own LLM row.** World chat has its own row on SkyrimNet's **AI > LLMs** page, `oculory_world_chat`, so it can
 run on its own model and provider with its own temperature, token limit, timeout and other settings, apart from NPC
