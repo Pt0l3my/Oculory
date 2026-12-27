@@ -48,6 +48,7 @@ namespace
         bool phone = false;      // EnaPoser's smartphone kept instead of the slate (wcDevicePhone)
         bool solid = false;      // its see-through screen made opaque (wcPhoneScreen, 1.15.0), or given up on
         RE::NiPoint3 hoverAt, hoverLook;   // a hovering device: where, and the face its screen turns to
+        RE::NiPoint3 hoverCur;             // where it is now (it glides to hoverAt)
         bool hoverSet = false;
         std::string photo;       // a picture waiting to go on its screen (once the device is there)
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
@@ -309,6 +310,7 @@ namespace
         RE::NiPointer<RE::NiAVObject> device(cloned ? cloned->AsNode() : nullptr);
         if (!device) return false;
         device->name = "SNChatboxSlate";
+        a_u.hoverCur = a_u.hoverAt;
         device->local = parent->world.Invert() * HoverWorld(phone, a_u.hoverAt, a_u.hoverLook, phone ? 1.0f : 0.75f);
         parent->AttachChild(device.get(), true);
         RE::NiUpdateData ud{};
@@ -460,7 +462,8 @@ namespace Slate
                     AttachHover(u, actor);
                 } else if (u.parent && u.hoverSet) {
                     const float t = std::chrono::duration<float>(now - u.started).count();
-                    auto at = u.hoverAt;
+                    u.hoverCur = u.hoverCur + (u.hoverAt - u.hoverCur) * 0.12f;   // a glide, not a jump
+                    auto at = u.hoverCur;
                     at.z += std::sin(t * 2.2f) * 0.6f;
                     u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, at, u.hoverLook, u.phone ? 1.0f : 0.75f);
                     RE::NiUpdateData ud{};

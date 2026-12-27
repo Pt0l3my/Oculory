@@ -269,7 +269,7 @@ namespace
         g_off[a_fid] = std::move(off);
         // Phantasm draws them as they are now; the vision row says how they look, and they are told.
         const auto wearingNow = still.empty() ? std::string("nothing") : Join(still);
-        Pictures::RenderLook(a_fid, [a_fid, name, wearingNow](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
+        auto describe = [a_fid, name, wearingNow](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
             if (!SkyNet::Available() || !PublicSendCustomPromptToLLM || !PublicGetVersion || PublicGetVersion() < 8) return;   // pictures need 8+
             const auto jpg = Pictures::Jpeg(a_rgba.data(), a_w, a_h, 85);
             if (jpg.empty()) return;
@@ -296,6 +296,17 @@ namespace
                 }
                 logger::info("Undress: how {} looks now: {}", name, text.substr(0, 200));
                 Tell(a_fid, "How " + name + " looks right now: " + text);
+            });
+        };
+        // A moment first: the game puts the new look on their 3D a frame or more after the change.
+        Util::Spawn("Undress look", [a_fid, describe = std::move(describe)]() mutable {
+            std::this_thread::sleep_for(1500ms);
+            Util::RunOnGameThread([a_fid, describe = std::move(describe)]() mutable {
+                {
+                    std::scoped_lock lock(g_mx);
+                    if (!g_off.contains(a_fid)) return;   // dressed again already
+                }
+                Pictures::RenderLook(a_fid, std::move(describe));
             });
         });
         return true;

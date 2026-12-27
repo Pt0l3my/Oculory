@@ -825,8 +825,14 @@ namespace
         if (g_prep.review) {   // the shot is taken: they look at the photo on their device, then the pose ends
             if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
                 EndPrep(true);
-            } else if (const auto at = Slate::Where(actor)) {
-                HeadToLens(g_prep.fid, *at);
+            } else {
+                if (g_prep.posed) {   // the hovering device comes in close, its screen to their face, while they look
+                    const auto head = HeadOf(actor);
+                    const float yaw = actor->GetAngleZ();
+                    const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
+                    Slate::HoverAt(actor, head + ahead * 34.0f - RE::NiPoint3{ 0.0f, 0.0f, 9.0f }, head);
+                }
+                if (const auto at = Slate::Where(actor)) HeadToLens(g_prep.fid, *at);
             }
             return;
         }
