@@ -73,6 +73,7 @@ namespace
         float lightK = 1.0f;     // 2.0.0: the strength the device's metering chose (1 = the soft fill at 100%; 0 = it did not fire)
         std::string lightMiss;   // 2.0.0: how the metering went wrong: "" (right), "strong", "weak" or "off"
         RE::NiPointer<RE::NiPointLight> light;
+        RE::NiPointer<RE::NiAVObject> lamp;   // 2.0.5: the light's visible source on the device (wcDeviceLamp)
         bool held = false;       // 2.0.0: held still while they hold it (HoldStill)
         Clock::time_point poseAt{};   // 2.0.3: when the pose was (last) played
         int replays = 0;              // 2.0.3: times the pose was played again after it ended on its own
@@ -174,6 +175,67 @@ namespace
     // scene the way light mods add theirs (no shadows, never faded out). Game thread.
     int Num(const char* a_key, int a_default, int a_lo, int a_hi);
     bool Flag(const char* a_key, bool a_default);
+    RE::NiPoint3 Unit(const RE::NiPoint3& a, const RE::NiPoint3& a_else);
+    RE::NiPoint3 Cross(const RE::NiPoint3& a, const RE::NiPoint3& b);
+
+    // 2.0.5: the light's visible source, a small glowing dot with a soft halo (meshes/Oculory/devicelamp.nif, made by
+    // tools/slate/make_lamp.cpp). Since 2.0.0 the light is a soft fill spread wide, which lights the face evenly but
+    // left nothing on the device to show it was on (1.17.0's short, bright light had lit the device and the hand).
+    // On the slate: on the top edge of its face for the screen side (its halo shows over the edge from behind too), on
+    // the back near the top for a photo. On EnaPoser's phone: on its back for a photo; on the screen side the screen is
+    // the light, as on a real phone.
+    RE::NiPointer<RE::NiNode> g_lampModel;
+    bool g_lampTried = false;
+    RE::NiNode* LampModel()
+    {
+        if (g_lampModel || g_lampTried) return g_lampModel.get();
+        g_lampTried = true;
+        RE::BSModelDB::DBTraits::ArgsType args{};
+        RE::BSModelDB::Demand("Oculory\\devicelamp.nif", g_lampModel, args);
+        if (!g_lampModel) RE::BSModelDB::Demand("Meshes\\Oculory\\devicelamp.nif", g_lampModel, args);
+        logger::info("Slate: the device lamp's mesh {}", g_lampModel ? "is loaded" : "could not be loaded");
+        return g_lampModel.get();
+    }
+    void LampOn(User& a_u, RE::NiNode* a_node)
+    {
+        if (a_u.lamp || !a_node || !Flag("wcDeviceLamp", true)) return;
+        if (a_u.phone && !a_u.lightOut) return;   // the phone's screen is its light
+        auto* model = LampModel();
+        auto* cloned = model ? model->Clone() : nullptr;
+        RE::NiPointer<RE::NiAVObject> lamp(cloned ? cloned->AsNode() : nullptr);
+        if (!lamp) return;
+        lamp->name = "OculoryLamp";
+        RE::NiTransform t;
+        if (a_u.phone) {   // its measured screen normal; the lamp faces out of the back
+            const RE::NiPoint3 z = RE::NiPoint3{ 0.165f, -0.8982f, 0.4074f };
+            const auto x = Unit(Cross(RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, z), RE::NiPoint3{ 1.0f, 0.0f, 0.0f });
+            const auto y = Cross(z, x);
+            for (int r = 0; r < 3; ++r) {
+                t.rotate.entry[r][0] = r == 0 ? x.x : r == 1 ? x.y : x.z;
+                t.rotate.entry[r][1] = r == 0 ? y.x : r == 1 ? y.y : y.z;
+                t.rotate.entry[r][2] = r == 0 ? z.x : r == 1 ? z.y : z.z;
+            }
+            t.translate = z * 0.8f;
+            t.scale = 0.55f;
+        } else if (a_u.lightOut) {   // the slate's back, near the top, facing away
+            t.rotate.entry[0][0] = -1.0f;
+            t.rotate.entry[2][2] = -1.0f;
+            t.translate = { 0.0f, 6.6f, -0.6f };
+        } else {                     // the top edge of its face (the screen's glass ends at 7.6, the slate at 8.5)
+            t.translate = { 0.0f, 8.15f, 0.6f };
+        }
+        lamp->local = t;
+        a_node->AttachChild(lamp.get(), true);
+        RE::NiUpdateData ud{};
+        lamp->Update(ud);
+        a_u.lamp = lamp;
+    }
+    void LampOff(User& a_u)
+    {
+        if (!a_u.lamp) return;
+        if (auto* parent = a_u.lamp->parent) parent->DetachChild(a_u.lamp.get());
+        a_u.lamp.reset();
+    }
     void LightOn(User& a_u)
     {
         if (a_u.light || !a_u.slate || a_u.lightK <= 0.0f) return;   // lightK 0: the light misfired
@@ -199,12 +261,14 @@ namespace
         light->Update(ud);
         ssn->AddLight(light);
         a_u.light.reset(light);
+        LampOn(a_u, node);
         logger::debug("Slate: {}'s device light is on ({}, darkness {:.2f}, strength {:.0f}%{})", a_u.name,
             a_u.lightOut ? "the back" : "the screen side", a_u.lightDark, a_u.lightK * 100.0f,
             a_u.lightMiss.empty() ? "" : ", metered " + std::string(a_u.lightMiss == "strong" ? "too strong" : "too weak"));
     }
     void LightOff(User& a_u)
     {
+        LampOff(a_u);
         if (!a_u.light) return;
         if (auto* ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0]) ssn->RemoveLight(a_u.light.get());
         if (auto* parent = a_u.light->parent) parent->DetachChild(a_u.light.get());
@@ -295,8 +359,17 @@ namespace
             auto* head = root->GetObjectByName("NPC Head [Head]");
             a_handle.SetObjectToFollow(head ? head : root);
         }
-        a_handle.SetVolume(a_volume);
-        return a_handle.Play();
+        // 2.0.5: Device sounds volume (wcSlateVolume), and the first plays of each sound in the log ("never hear typing
+        // or the shutter": the files were also made louder, about 8 to 11 dB)
+        const float volume = std::clamp(a_volume * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
+        a_handle.SetVolume(volume);
+        const bool played = a_handle.Play();
+        static std::map<std::string, int> s_logged;
+        if (s_logged[a_file]++ < 2) {
+            logger::info("Slate: {} at {} ({:.0f}% volume): {}", a_file, Util::GameText(a_actor->GetDisplayFullName()), volume * 100.0f,
+                played ? "playing" : "the audio manager would not play it");
+        }
+        return played;
     }
 
     // Whether an NPC is free to take the slate out now (a_range: how far from the player at most).
@@ -785,7 +858,7 @@ namespace Slate
                 u.sent = true;
                 u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
                 if (u.sound.IsValid()) u.sound.FadeOutAndRelease(100);
-                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) PlayAt(u.sound, "slate_sent.wav", actor, 0.7f);
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
             }
             // Someone near who is named reads it; now and then someone near checks the hum anyway.
             auto* lists = RE::ProcessLists::GetSingleton();
@@ -954,7 +1027,7 @@ namespace Slate
             }
             Tend(u);
             if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
-                PlayAt(u.sound, "slate_typing.wav", actor, 0.55f);
+                PlayAt(u.sound, "slate_typing.wav", actor, 0.8f);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
             }
         }
@@ -1130,9 +1203,23 @@ namespace Slate
             propText.empty() ? std::string{} : "; the pose's prop: " + propText);
     }
 
+    // 2.0.5: the SKSE menu's test: the shutter and the typing at the player, to hear whether the sounds play at all
+    std::string TestSounds()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || !player->Is3DLoaded()) return "Load a game first.";
+        if (!Flag("wcSlateSound", true)) return "Typing sounds is off: no device sound plays.";
+        static RE::BSSoundHandle s_a, s_b;
+        const bool a = PlayAt(s_a, "shutter.wav", player, 1.0f);
+        const bool b = PlayAt(s_b, "slate_typing.wav", player, 0.8f);
+        return a && b ? "Both are playing at you now: the shutter, then about three seconds of typing." :
+               a || b ? std::string(a ? "The shutter plays, the typing would not." : "The typing plays, the shutter would not.") :
+                        "Neither would play: the files under Data/Sound/FX/Oculory may be missing or overwritten (Oculory.log says more).";
+    }
+
     void Shutter(RE::Actor* a_actor)
     {
-        if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 0.8f);
+        if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 1.0f);
     }
 
     float Darkness(RE::Actor* a_actor);

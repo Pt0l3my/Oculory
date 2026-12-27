@@ -1715,7 +1715,28 @@ namespace
             "theirs. Only standing, idle NPCs; two at a time.");
         {
             Dep d(!On(v, "wcSlate"));
-            Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC.");
+            Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC. Off, the shutter is silent too.");
+            {
+                Dep sv(!On(v, "wcSlateSound", true));
+                Slider(v, "wcSlateVolume", "Device sounds volume", 10.0f, 100.0f, "%.0f%%", true,
+                    "How loud the typing, the chime and the shutter are. They play at the NPC, so they fade with distance like any sound in the world.");
+                static std::mutex s_soundsMx;
+                static std::string s_sounds;
+                std::string said;
+                {
+                    std::scoped_lock lock(s_soundsMx);
+                    said = s_sounds;
+                }
+                if (Action("Hear them", "Play them at me", said,
+                        "Plays the shutter and a few seconds of typing at you, to check that they play at all. Close this menu to hear them "
+                        "(the game is paused while it is open).")) {
+                    Util::Task("Sound test", []() {
+                        auto r = Slate::TestSounds();
+                        std::scoped_lock lock(s_soundsMx);
+                        s_sounds = std::move(r);
+                    });
+                }
+            }
             Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
             Slider(v, "wcScreenBright", "Screen brightness", 10.0f, 150.0f, "%.0f%%", true,
                 "How bright the picture just taken glows on the slate's screen. The screen shows the picture by its own light, not "
@@ -1779,6 +1800,10 @@ namespace
             "Where it is dark, a small light at the device comes on for the picture: toward their face for a selfie, out the "
             "back for a photo. It lights what is close, the way a phone's light does.");
         Dep d(!On(v, "wcDeviceLight"));
+        Toggle(v, "wcDeviceLamp", "Show the lamp",
+            "A small glowing lamp on the device while its light is on, so you can see where the light comes from: on the slate's "
+            "top edge for a selfie (its glow shows over the edge from behind), on its back for a photo, on the back of "
+            "EnaPoser's phone for a photo (for a selfie the phone's screen is its light). Hidden for the picture itself.");
         Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
             "The light level where they stand (the one sneaking uses) under which the light comes on.");
         Slider(v, "wcDeviceLightStrength", "Strength", 10.0f, 200.0f, "%.0f%%", true,

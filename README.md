@@ -906,6 +906,8 @@ switched off.
 | `wcSlate`, `wcSlateSound`, `wcSlateRange`, `wcSlatePoses` | true, true, 2000, true | The resonance slate while NPCs write and read: on, typing sounds, how far from you, EnaPoser's phone poses instead of the reading pose |
 | `wcDevicePhone` | false | With EnaPoser: its smartphone is the device instead of the Dwemer slate (its phone poses for writing and reading, its phone kept in selfies) |
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
+| `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.5) |
+| `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.5) |
 | `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.5) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.5) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |

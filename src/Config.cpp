@@ -112,7 +112,9 @@ namespace
             { "wcPhotosInDungeons", true },   // photos inside dungeons
             { "wcShutterSound", true },       // the shutter's click when a device takes a picture (1.17.0)
             { "wcKeepPhoto", true },          // each NPC's last picture stays on their device's screen until the next one
-            { "wcDeviceLight", true },        // the device's light comes on for a picture in the dark
+            { "wcDeviceLight", true },
+            { "wcDeviceLamp", true },
+            { "wcSlateVolume", 100 },         // 2.0.5: the device's sounds (typing, sent, shutter), 10 to 100%         // 2.0.5: a small glowing lamp on the device while its light is on        // the device's light comes on for a picture in the dark
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
             { "wcDeviceLightStrength", 100 }, // 2.0.0: how strong the device's soft light is (10 to 200%; 1.17.0's was about 300-400%)
             { "wcDeviceLightAuto", true },    // 2.0.0: the device meters the dark: the darker, the stronger (a faint glow just under Dark below)

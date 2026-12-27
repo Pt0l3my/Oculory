@@ -687,6 +687,7 @@ namespace Slate
     void Grip(RE::Actor* actor, char hand);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
+    std::string TestSounds();                                       // game thread: 2.0.5, the menu's sound test at the player
     std::string Describe(RE::Actor* actor);                         // game thread, 2.0.4: where their device is (the activity log)
     void Light(RE::Actor* actor, bool on, bool outward, int fix = 0);            // game thread: their device's light (screen side, or the back)
     bool Dark(RE::Actor* actor);                                    // game thread: too dark where they are for a picture without light
