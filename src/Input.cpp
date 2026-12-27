@@ -2,6 +2,18 @@
 
 namespace
 {
+    // The browser's modifier (Browser::KeyModifier) held down with the open key, either side of the keyboard.
+    bool ModifierHeld()
+    {
+        const auto held = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+        switch (Browser::KeyModifier()) {
+        case 1: return held(VK_SHIFT);
+        case 2: return held(VK_CONTROL);
+        case 3: return held(VK_MENU);
+        default: return false;
+        }
+    }
+
     // Enter (or the configured key) opens the box. Only the press edge counts (IsDown: value > 0 and no hold time),
     // so holding the key or its auto-repeat can never toggle it back.
     class KeySink final : public RE::BSTEventSink<RE::InputEvent*>
@@ -23,7 +35,8 @@ namespace
                 if (!b || b->GetDevice() != RE::INPUT_DEVICE::kKeyboard || !b->IsDown()) continue;
                 if (b->GetIDCode() != openKey) continue;
                 if (Snap::Aiming()) Snap::Shoot();   // the picture button: the open key takes the picture
-                else if (!UIState::IsOpen()) UIState::TryOpen();
+                else if (ModifierHeld()) Browser::Toggle();   // Oculory, the browser: the open key with its modifier (2.0.0)
+                else if (!UIState::IsOpen() && !Browser::IsOpen()) UIState::TryOpen();
             }
             return RE::BSEventNotifyControl::kContinue;
         }

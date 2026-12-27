@@ -399,6 +399,12 @@ namespace
     constexpr int kHopFrames = 3;   // the third: temporal anti-aliasing has settled on the new view
     std::atomic<bool> g_hopActive{ false }, g_hopHold{ false }, g_hopMarked{ false };
     std::atomic<int> g_hopSeen{ 0 }, g_holdAfter{ 0 };
+    // 2.0.0: with the hold on, nothing presented during a hop is shown, marked or not, and the hold after it lasts at
+    // least 45 ms as well as two presents. Frame generation presents twice per game frame (a made-up frame between two
+    // real ones): 1.17.0 kept back only the present that came first after each moved frame, so the real frame from the
+    // NPC's lens went out right after it, a flash of their view. The hold gives up after 400 ms, so a hop whose frames
+    // never come can't freeze the screen.
+    std::atomic<std::int64_t> g_hopSince{ 0 }, g_holdUntil{ 0 };
     std::mutex g_hopMx;
     Screen::Pixels g_hopDone;
 
@@ -421,7 +427,10 @@ namespace
             g_hopDone = nullptr;
         }
         g_hopActive = false;
-        if (g_hopHold.load()) g_holdAfter = 2;
+        if (g_hopHold.load()) {
+            g_holdAfter = 2;
+            g_holdUntil = (Clock::now() + std::chrono::milliseconds(45)).time_since_epoch().count();
+        }
         if (!done) return;
         Util::Spawn("Snap.cpp:426 worker", [raw = std::move(raw), d, why, done = std::move(done)]() mutable {
             if (!why.empty()) {
@@ -440,12 +449,13 @@ namespace
     W::HRESULT PresentHook(W::IDXGISwapChain* a_this, std::uint32_t a_sync, std::uint32_t a_flags)
     {
         if (a_this == g_swap) {
-            if (g_hopActive.load() && g_hopMarked.exchange(false)) {
-                const bool hold = g_hopHold.load();
-                HopFrame(a_this);
+            const auto now = Clock::now().time_since_epoch().count();
+            if (g_hopActive.load()) {
+                const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(std::chrono::milliseconds(400)).count();
+                if (g_hopMarked.exchange(false)) HopFrame(a_this);
                 if (hold) return 0;   // S_OK: not shown
-            } else if (g_holdAfter.load() > 0) {
-                --g_holdAfter;
+            } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load()) {
+                if (g_holdAfter.load() > 0) --g_holdAfter;
                 return 0;
             }
             if (g_armed.load() && Clock::now().time_since_epoch().count() >= g_armAt.load()) {
@@ -778,6 +788,7 @@ namespace Screen
         g_hopSeen = 0;
         g_hopMarked = false;
         g_hopHold = a_hold;
+        g_hopSince = Clock::now().time_since_epoch().count();
         g_hopActive = true;
         return true;
     }

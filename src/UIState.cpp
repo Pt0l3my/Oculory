@@ -160,6 +160,17 @@ namespace UIState
     }
     }
 
+    // The box and the browser both hold the idle camera off while they have input; it comes back once neither does.
+    void HoldIdle(bool a_hold, const char* a_who)
+    {
+        static std::set<std::string> holders;   // game thread
+        const bool before = !holders.empty();
+        if (a_hold) holders.insert(a_who);
+        else holders.erase(a_who);
+        const bool now = !holders.empty();
+        if (now != before) HoldIdleCamera(now);
+    }
+
     bool TryOpen()
     {
         auto* host = Hosts::Get();
@@ -202,7 +213,7 @@ namespace UIState
         logger::debug("Box has input");
         g_pending = false;
         g_open = true;
-        HoldIdleCamera(true);
+        HoldIdle(true, "box");
         if (auto* host = Hosts::Get()) {
             json names = json::array();
             for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
@@ -215,7 +226,7 @@ namespace UIState
         if (g_open.load() || g_pending.load()) logger::debug("Box closed");
         g_pending = false;
         g_open = false;
-        HoldIdleCamera(false);
+        HoldIdle(false, "box");
         g_lastClose = clock::now();
         if (auto* host = Hosts::Get()) host->Call("cbBlur", "");
         if (g_immersionHidden.load()) ApplyVisibility();   // hidden again after typing
@@ -225,6 +236,14 @@ namespace UIState
     {
         auto* host = Hosts::Get();
         if (!host) return;
+        if (role == "browser") {
+            Browser::OnPage(command, arg);
+            return;
+        }
+        if (command == "browser") {   // the box's Oculory button
+            if (!Browser::Open()) Chat::System(host->HasBrowser() ? "Oculory can't open right now." : "Oculory's page (browser.html) is missing: reinstall Oculory.");
+            return;
+        }
         if (command == "ready") {
             logger::info("Page loaded ({}, {} view), {} line(s) in the log", host->Name(), role, Chat::Backlog().size());
             if (role != "feed") g_pageReady = true;   // the view that takes input decides whether Enter can open
@@ -358,7 +377,10 @@ namespace UIState
     void SetMenuHidden(bool hidden)
     {
         if (g_menuHidden.exchange(hidden) == hidden) return;
-        if (hidden) Close();
+        if (hidden) {
+            Close();
+            Browser::Close();
+        }
         ApplyVisibility();
     }
 

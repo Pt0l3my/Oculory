@@ -65,6 +65,7 @@ namespace
     RE::NiPoint3 g_eye, g_fwd;
     bool g_menusShown = true;
     RE::NiAVObject* g_firstPerson = nullptr;
+    RE::NiPointer<RE::NiAVObject> g_taker;   // the taker's body, hidden for a photo or an eye picture (2.0.0)
     std::uint32_t g_serial = 0;
     Clock::time_point g_next{}, g_hopStarted{};
     std::atomic<bool> g_worldReady{ false };
@@ -371,6 +372,10 @@ namespace
         g_hopOn = false;
         Screen::EndHop();
         if (auto* ui = RE::UI::GetSingleton(); ui && g_menusShown && !ui->IsShowingMenus()) ui->ShowMenus(true);
+        if (g_taker) {
+            g_taker->SetAppCulled(false);
+            g_taker.reset();
+        }
         if (g_firstPerson) {
             g_firstPerson->SetAppCulled(false);
             g_firstPerson = nullptr;
@@ -774,6 +779,17 @@ namespace
             if (auto* fp = player->Get3D(true); fp && !fp->GetAppCulled()) {
                 fp->SetAppCulled(true);
                 g_firstPerson = fp;
+            }
+        }
+        // A photo or an eye picture is taken from their device or their eyes, looking away from them: their own body is
+        // hidden for those frames. 1.17.0 left it, and the hands round the device sat right in front of the lens, lit
+        // white by the device's light: a bright blur at the bottom of each photo.
+        if (!a_shot.selfie && a_shot.fid) {
+            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(a_shot.fid); taker && taker->Is3DLoaded()) {
+                if (auto* body = taker->Get3D(false); body && !body->GetAppCulled()) {
+                    body->SetAppCulled(true);
+                    g_taker.reset(body);
+                }
             }
         }
         UIState::HideForSnap(true);
@@ -1231,6 +1247,7 @@ namespace Eyes
         shot.place = PlaceOf(pick->actor);
         shot.when = WhenText();
         shot.people = PeopleInView(pick->actor, pick->eye, pick->fwd);
+        shot.fid = pick->actor->GetFormID();   // their own hair or hood out of the frame (2.0.0)
         shot.serial = ++g_serial;
         if (StartHop(shot, pick->eye, pick->fwd)) logger::debug("Eye pictures: {} looks ({} in view)", shot.name, shot.people.size());
     }

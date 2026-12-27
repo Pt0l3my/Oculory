@@ -76,6 +76,19 @@ namespace Migrate
     bool OldModLoaded();    // SNChatbox.dll is loaded too (the old mod still enabled)
 }
 
+// Oculory, the browser (Browser.cpp): Skyrim.net's Home, World chat, SkyBook and SkyTube in a window of its own.
+namespace Browser
+{
+    bool Open();                                      // game thread; false when refused at once
+    void Close();                                     // game thread
+    bool Toggle();                                    // game thread: the key or the chatbox's button
+    bool IsOpen();
+    void OnFocused();                                 // the host: the browser has input
+    void OnUnfocused();                               // the host: it lost it (Escape, close, load, the chatbox took it)
+    void OnPage(const std::string& command, const std::string& arg);   // game thread
+    int KeyModifier();                                // 0 off, 1 Shift, 2 Ctrl, 3 Alt (with the chatbox's open key)
+}
+
 namespace Config
 {
     void Load();
@@ -148,6 +161,12 @@ public:
     virtual bool OtherUIActive() = 0;                                 // another page holds input
     // Below other mods' pages (true) or at the host's own place (false). The box being typed into stays on top. Game thread.
     virtual void SetBelowOthers(bool below) = 0;
+    // Oculory, the browser (2.0.0): its own view and page (browser.html beside the chatbox's), shown only while open.
+    // Call() reaches it too, so it hears the chat lines, the roster and the reactions as the chatbox does.
+    virtual bool HasBrowser() const = 0;
+    virtual void BrowserFocus(bool pauseGame) = 0;                    // game thread: shown and given input
+    virtual void BrowserUnfocus() = 0;                                // game thread
+    virtual void CallBrowser(const char* fn, const std::string& arg) = 0;
 };
 
 namespace Hosts
@@ -172,6 +191,7 @@ namespace UIState
     void SetSNSextrasHidden(bool hidden);            // game thread: the SNSextras page is open
     void SetOthersHidden(const std::string& why);    // game thread: another mod's menu or window is up ("" = none)
     void HideForSnap(bool hidden);                   // game thread: out of the player's screenshot for a moment
+    void HoldIdle(bool hold, const char* who);       // game thread: the idle camera held off while "box" or "browser" has input
     void OnPreLoad();
     // The page's one listener channel. Both hosts install window.sncb for it; the page calls
     // window.sncb("<command>\x1f<payload>") with command = ready | send | close | settings | clear.
@@ -256,6 +276,8 @@ namespace WorldChat
     // reach (held until then): its name. Any thread.
     void SelfiePost(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& takenIn);
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
+    json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
+    json People();                                   // the browser: everyone it can show, with their standing
 }
 
 namespace Pictures

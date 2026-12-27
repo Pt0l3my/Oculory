@@ -78,7 +78,10 @@ namespace
             { "wcPostPicsMax", 3 },           // and at most (meme pictures stay one a post)
             { "wcSelfiePoses", true },        // the installed pose packs' poses (the device hovering) and EnaPoser's phone selfies
             { "wcSelfieHeldChance", 25 },     // of those, the share held up in EnaPoser's phone selfie poses (1.16.0)
-            { "wcHandsFreePoses", false },    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
+            { "wcHandsFreePoses", false },
+            { "obKeyMod", "shift" },          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
+            { "obPause", false },             // the game paused while Oculory is open
+            { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
             { "wcPictureExposure", true },    // NPC pictures brightened when dark (auto exposure, 1.16.0)
             { "wcPhotos", true },             // in selfie sessions, photos of what caught their eye too (1.17.0)
             { "wcPhotoShare", 100 },          // how likely a subject is a photo rather than a selfie (% of each kind's own chance)
@@ -297,14 +300,16 @@ namespace Config
         if (key == "page" || !defaults.contains(key)) return;
         const auto& d = defaults[key];
         const bool sameKind = (d.is_boolean() && value.is_boolean()) || (d.is_number() && value.is_number()) ||
-                              (d.is_string() && value.is_string()) || (d.is_array() && value.is_array());
+                              (d.is_string() && value.is_string()) || (d.is_array() && value.is_array()) ||
+                              (d.is_object() && value.is_object());
         if (!sameKind) return;
         std::lock_guard lk(g_mutex);
         if (g_cfg.contains(key) && g_cfg[key] == value) return;
         g_cfg[key] = value;
         WriteLocked();
         if (key == "logLevel") ApplyLogLevelLocked();
-        logger::info("Config: {} set to {} (in-game menu)", key, Util::Dump(value));
+        if (key == "obPage") logger::debug("Config: Oculory's page state saved");   // moved or resized: often
+        else logger::info("Config: {} set to {} (in-game menu)", key, Util::Dump(value));
     }
 
     json PageSettings()

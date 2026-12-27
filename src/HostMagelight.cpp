@@ -10,6 +10,10 @@
 // open over gameplay it reads to the engine and to other mods as an open menu: QuickLoot refuses to show, Escape stops
 // opening the Journal. So only the click-through feed stays up; the interactive view exists on screen just while the
 // player types, which is when a menu-like state is correct anyway.
+// A third view, browser (2.0.0): Oculory's own page (browser.html beside the chatbox's, so the pictures and avatars
+// folders serve both), Layer::Panel, shown only while the browser is open. UI mode moves between the input view and
+// the browser in place (Magelight switches a mod's own views without an exit), so the box and the browser hand input to
+// each other: which view holds it is kept here (_modeView) and every exit goes to whichever that was.
 
 namespace
 {
@@ -61,10 +65,23 @@ namespace
                 _api->SetViewPrepaint(_input, true);
             }
             if (!Listen(_feed, &_feedCtx) || !Listen(_input, &_inputCtx)) return false;
+            // The browser is optional: without its page (or a view for it) the chatbox goes on alone.
+            const auto browserPage = std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(page.data()), page.size())).parent_path() / L"browser.html";
+            std::error_code ec;
+            if (std::filesystem::exists(browserPage, ec)) {
+                const auto u8 = browserPage.u8string();
+                _browser = MakeView(std::string(reinterpret_cast<const char*>(u8.data()), u8.size()), "browser", Layer::Panel, false, false);
+                if (_browser) {
+                    if (_api->hostVersionNumber >= PackVersion(1, 9, 2) && _api->QueryCapability("hitTest") == 1) _api->SetViewHitTest(_browser, kHitTestContent);
+                    if (!Listen(_browser, &_browserCtx)) _browser = 0;
+                }
+            } else {
+                logger::warn("Magelight: no browser.html beside the page; Oculory's browser is off");
+            }
             _canOrder = _api->QueryCapability("viewOrder") == 1 && _api->GetViewOrder(_feed, &_feedOrder) == Result::Ok;
 
-            logger::info("Magelight {}: feed view {} (HUD, click-through), input view {} (panel, shown while typing) on {}",
-                _api->hostVersion ? _api->hostVersion : "?", _feed, _input, page);
+            logger::info("Magelight {}: feed view {} (HUD, click-through), input view {} (panel, shown while typing), browser view {} on {}",
+                _api->hostVersion ? _api->hostVersion : "?", _feed, _input, _browser, page);
             return true;
         }
 
@@ -72,12 +89,58 @@ namespace
         {
             if (_feed) _api->InteropCall(_feed, fn, arg.c_str());
             if (_input) _api->InteropCall(_input, fn, arg.c_str());
+            if (_browser) _api->InteropCall(_browser, fn, arg.c_str());
         }
 
         void CallRole(const std::string& role, const char* fn, const std::string& arg) override
         {
-            const ViewId v = role == "feed" ? _feed : role == "input" ? _input : 0;
+            const ViewId v = role == "feed" ? _feed : role == "input" ? _input : role == "browser" ? _browser : 0;
             if (v) _api->InteropCall(v, fn, arg.c_str());
+        }
+
+        bool HasBrowser() const override { return _browser != 0; }
+
+        void CallBrowser(const char* fn, const std::string& arg) override
+        {
+            if (_browser) _api->InteropCall(_browser, fn, arg.c_str());
+        }
+
+        void BrowserFocus(bool pauseGame) override
+        {
+            if (!_browser) {
+                Browser::OnUnfocused();
+                return;
+            }
+            _api->ShowView(_browser, true);
+            _api->RaiseView(_browser);
+            _browserAsked = true;
+            const auto r = _api->RequestUIMode(_browser, pauseGame ? kUIModeFlagPause : kUIModeFlagNone);
+            if (r != Result::Ok) {
+                logger::info("Magelight: UI mode not granted to the browser ({})", static_cast<int>(r));
+                _browserAsked = false;
+                _api->ShowView(_browser, false);
+                Browser::OnUnfocused();
+            } else if (_modeView == _browser) {   // it already held it: no event comes
+                _browserAsked = false;
+                Browser::OnFocused();
+            }
+        }
+
+        void BrowserUnfocus() override
+        {
+            if (_modeView != _browser) {
+                if (_browserAsked && _api->hostVersionNumber >= PackVersion(1, 1, 0) && _api->QueryCapability("uiModeCancel") == 1)
+                    _api->CancelUIModeRequest(_mod);
+                _browserAsked = false;
+                if (_browser) _api->ShowView(_browser, false);
+                Browser::OnUnfocused();
+                return;
+            }
+            if (_api->ReleaseUIMode(_mod) != Result::Ok) {
+                _modeView = 0;
+                _api->ShowView(_browser, false);
+                Browser::OnUnfocused();
+            }
         }
 
         void Focus(bool pauseGame) override
@@ -113,7 +176,7 @@ namespace
             _hidden = !visible;
             if (!visible) {
                 _api->ShowView(_feed, false);
-                _api->ShowView(_input, false);
+                if (_modeView != _input) _api->ShowView(_input, false);
             } else if (!_typing) {
                 _api->ShowView(_feed, true);
             }
@@ -175,29 +238,65 @@ namespace
             _api->ShowView(_input, false);
         }
 
-        const char* RoleOf(ViewId v) const { return v == _feed ? "feed" : v == _input ? "input" : "?"; }
+        const char* RoleOf(ViewId v) const { return v == _feed ? "feed" : v == _input ? "input" : v == _browser ? "browser" : "?"; }
+
+        // The browser lost input (an exit, or the box took it): hidden.
+        void BrowserGone()
+        {
+            _browserAsked = false;
+            if (_browser) _api->ShowView(_browser, false);
+            Browser::OnUnfocused();
+        }
 
         // Game thread (CallbackThread::GameThread).
         static void OnEvent(const EventData* ev, void* user)
         {
             auto* self = static_cast<MagelightHost*>(user);
             if (!ev || !self) return;
-            if (ev->view && ev->view != self->_feed && ev->view != self->_input) return;
+            if (ev->view && ev->view != self->_feed && ev->view != self->_input && (!self->_browser || ev->view != self->_browser)) return;
             switch (ev->type) {
-            case Event::UIModeEntered:
-                if (ev->view != self->_input) break;
-                self->_typing = true;
-                self->_api->ShowView(self->_feed, false);
-                UIState::OnFocused();
+            case Event::UIModeEntered: {
+                const auto before = self->_modeView;
+                self->_modeView = ev->view;
+                if (ev->view == self->_input) {
+                    if (before == self->_browser && self->_browser) self->BrowserGone();   // the box took it from the browser
+                    self->_typing = true;
+                    self->_api->ShowView(self->_feed, false);
+                    UIState::OnFocused();
+                } else if (self->_browser && ev->view == self->_browser) {
+                    self->_browserAsked = false;
+                    if (before == self->_input || self->_typing) {   // the browser took it from the box
+                        self->ShowIdle();
+                        UIState::OnUnfocused();
+                    }
+                    Browser::OnFocused();
+                }
                 break;
-            case Event::UIModeExited:
-                self->ShowIdle();
-                UIState::OnUnfocused();
+            }
+            case Event::UIModeExited: {
+                const auto was = self->_modeView;
+                self->_modeView = 0;
+                if (self->_browser && (was == self->_browser || (was == 0 && self->_browserAsked))) {
+                    self->BrowserGone();
+                    if (self->_typing) {
+                        self->ShowIdle();
+                        UIState::OnUnfocused();
+                    }
+                } else {
+                    self->ShowIdle();
+                    UIState::OnUnfocused();
+                    if (self->_browserAsked) self->BrowserGone();
+                }
                 break;
+            }
             case Event::UIModeRefused:
                 logger::info("Magelight refused UI mode: {}", ev->detail ? ev->detail : "another page holds it");
-                self->ShowIdle();
-                UIState::OnUnfocused();
+                if (self->_browser && (ev->view == self->_browser || self->_browserAsked)) {
+                    self->BrowserGone();
+                } else {
+                    self->ShowIdle();
+                    UIState::OnUnfocused();
+                }
                 break;
             case Event::ViewDomReady:
             case Event::ViewReloaded:
@@ -246,10 +345,14 @@ namespace
         ModId _mod = 0;
         ViewId _feed = 0;
         ViewId _input = 0;
+        ViewId _browser = 0;    // 0: no browser page
+        ViewId _modeView = 0;   // the view holding UI mode (game thread)
+        bool _browserAsked = false;   // the browser asked for UI mode, no answer yet
         bool _typing = false;   // game thread
         bool _hidden = false;   // game thread
         ListenerCtx _feedCtx{ this, "feed" };
         ListenerCtx _inputCtx{ this, "input" };
+        ListenerCtx _browserCtx{ this, "browser" };
     };
 }
 

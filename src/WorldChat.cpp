@@ -5482,6 +5482,87 @@ namespace WorldChat
         return g_wanted;
     }
 
+    // The browser's people (2.0.0): the channel and the traders, with what SkyBook shows on their cards.
+    json People()
+    {
+        json out = json::array();
+        std::scoped_lock lock(g_lock);
+        const bool flare = Flag("wcFlare"), titles = Flag("wcTitles");
+        std::set<std::string> seen;
+        for (const auto& m : g_roster) {
+            const auto key = Util::Lower(m.name);
+            if (!seen.insert(key).second) continue;
+            json p = { { "name", m.name }, { "role", m.role }, { "group", m.group }, { "color", Flare::ColorOf(m.name) } };
+            if (titles && m.group != "divine") {
+                if (const auto title = TitleFor(m.name, m.role); !title.empty()) p["title"] = title;
+            }
+            if (const auto b = BadgeFor(m); !b.empty()) p["badge"] = b;
+            if (flare) {
+                const int tier = TierOfMember(m);
+                p["flare"] = tier;
+                p["tierName"] = Flare::TierName(tier);
+                p["renown"] = Flare::Renown(m.name);
+            }
+            if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) p["avatar"] = av;
+            if (const auto own = g_own.find(key); own != g_own.end()) p["posts"] = own->second.size();
+            if (g_dead.contains(key)) p["dead"] = true;
+            out.push_back(std::move(p));
+        }
+        for (const auto& t : g_traders) {
+            if (seen.insert(Util::Lower(t.name)).second)
+                out.push_back({ { "name", t.name }, { "role", t.role }, { "group", "trader" }, { "color", Flare::ColorOf(t.name) } });
+        }
+        return out;
+    }
+
+    // One person's profile for the browser (2.0.0): who they are, their standing and what they wrote in World (their own
+    // archive, newest first, beyond the log's last lines). The player's comes from their own lines in the log.
+    json Profile(const std::string& a_name)
+    {
+        json p = { { "name", a_name }, { "posts", json::array() } };
+        std::scoped_lock lock(g_lock);
+        const int day = GameDay();
+        p["today"] = day;
+        if (Util::Lower(a_name) == Util::Lower(Util::PlayerName())) {
+            p["you"] = YouState();
+            const auto tier = PlayerTier();
+            p["flare"] = tier;
+            p["tierName"] = Flare::TierName(tier);
+            const auto catalog = Flare::BadgeCatalog();
+            json badges = json::array();
+            for (const auto& b : g_playerBadges) badges.push_back(b);
+            p["badges"] = badges;
+            for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
+                if (it->player && it->with.empty()) p["posts"].push_back({ { "type", it->type.empty() ? "chat" : it->type }, { "text", Readable(*it) }, { "id", it->id } });
+            }
+            return p;
+        }
+        if (const auto* m = MemberOf(a_name)) {
+            p["name"] = m->name;
+            p["role"] = m->role;
+            p["group"] = m->group;
+            if (Flag("wcTitles") && m->group != "divine") {
+                if (const auto title = TitleFor(m->name, m->role); !title.empty()) p["title"] = title;
+            }
+            if (const auto b = BadgeFor(*m); !b.empty()) p["badge"] = b;
+            const int tier = TierOfMember(*m);
+            p["flare"] = tier;
+            p["tierName"] = Flare::TierName(tier);
+            p["renown"] = Flare::Renown(m->name);
+            p["standing"] = StandingOf(*m);
+            p["received"] = Flare::ReceivedOf(m->name, day);
+            p["member"] = true;
+        }
+        p["color"] = Flare::ColorOf(a_name);
+        if (const auto av = Pictures::AvatarOf(a_name); !av.empty()) p["avatar"] = av;
+        if (g_dead.contains(Util::Lower(a_name))) p["dead"] = true;
+        if (const auto own = g_own.find(Util::Lower(a_name)); own != g_own.end()) {
+            for (auto it = own->second.rbegin(); it != own->second.rend(); ++it)
+                p["posts"].push_back({ { "type", it->type }, { "text", it->text }, { "day", it->day } });
+        }
+        return p;
+    }
+
     json FlareStatus()
     {
         json out;

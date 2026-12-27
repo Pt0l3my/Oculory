@@ -1,0 +1,189 @@
+// Oculory, the browser (2.0.0): Skyrim.net in a window of its own, on its own Magelight view and page (browser.html).
+//
+// The page draws its window (moved, sized, full screen, its own text size, dark or light) and its sites: Home (the
+// network's news and what people talk about), World chat (the channel itself, to read and write in), SkyBook (the
+// people of the channel: their posts with pictures, their profiles, selfies and photos, their groups) and SkyTube
+// (their shorts). What it shows comes from what the plugin already has: the chat lines and the roster reach it as they
+// reach the chatbox (Host::Call), and this file answers what only the browser asks for (profiles, the people and their
+// pictures, its own saved state). It opens on the chatbox's open key with a modifier (Shift by default) or the box's
+// button, and closes on Escape, its own close button or the same key.
+
+#include "Oculory.h"
+
+namespace Browser
+{
+    namespace
+    {
+        std::atomic<bool> g_open{ false };
+        std::atomic<bool> g_pending{ false };
+        std::atomic<bool> g_ready{ false };
+        std::chrono::steady_clock::time_point g_lastClose{};
+        std::chrono::steady_clock::time_point g_pendingSince{};
+
+        // The page's own state (window place and size, text size, theme, the tabs it had open), kept as it gives it.
+        json PageState()
+        {
+            auto v = Config::Get("obPage");
+            return v.is_object() ? v : json::object();
+        }
+
+        // Everyone's pictures the browser can show, by name: the pictures Phantasm took of them (pictures/), and the
+        // selfies, photos and eye pictures they took themselves. Files only, under the page's pictures/ folder.
+        json Pictures()
+        {
+            json out = json::object();
+            for (const auto& [name, pics] : Pictures::All()) {
+                auto& p = out[name];
+                for (const auto& pic : pics) {
+                    p.push_back({ { "f", pic.file }, { "k", "portrait" }, { "d", pic.description }, { "id", pic.id } });
+                }
+            }
+            for (const auto& [name, entries] : Eyes::List()) {
+                auto& p = out[name];
+                for (const auto& e : entries) {
+                    const bool selfie = e.id.starts_with("selfie");
+                    p.push_back({ { "f", e.file }, { "k", e.photo ? "photo" : selfie ? "selfie" : "eye" }, { "d", e.description },
+                        { "at", e.place }, { "of", e.subject }, { "id", e.id } });
+                }
+            }
+            return out;
+        }
+
+        json InitPayload()
+        {
+            json backlog = json::array();
+            for (auto& l : Chat::Backlog()) {
+                const auto cat = l.value("cat", std::string{});
+                if (cat == Chat::kWorld) backlog.push_back(std::move(l));
+            }
+            const auto openKey = Config::OpenKey();
+            return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
+                { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "sn", SkyNet::Available() },
+                { "people", WorldChat::People() }, { "pictures", Pictures() },
+                { "key", { { "mod", KeyModifier() }, { "code", openKey } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() } };
+        }
+
+        bool Refused(const char* why)
+        {
+            logger::debug("Oculory: not opening ({})", why);
+            return false;
+        }
+    }
+
+    int KeyModifier()
+    {
+        const auto v = Config::Get("obKeyMod");
+        const auto s = v.is_string() ? Util::Lower(v.get<std::string>()) : std::string("shift");
+        return s == "off" ? 0 : s == "ctrl" ? 2 : s == "alt" ? 3 : 1;
+    }
+
+    bool IsOpen() { return g_open.load(); }
+
+    bool Open()
+    {
+        auto* host = Hosts::Get();
+        if (!host || !host->HasBrowser()) return Refused("no browser page");
+        if (!g_ready.load()) return Refused("the page has not loaded yet");
+        const auto now = std::chrono::steady_clock::now();
+        if (g_open.load()) return Refused("already open");
+        if (g_pending.load() && now - g_pendingSince < std::chrono::seconds(3)) return Refused("already opening");
+        if (now - g_lastClose < std::chrono::milliseconds(250)) return Refused("just closed");
+        if (auto* ui = RE::UI::GetSingleton(); ui && (ui->GameIsPaused() && !UIState::IsOpen())) return Refused("a menu has the game paused");
+        if (host->OtherUIActive()) return Refused("another page has input");
+        g_pending = true;
+        g_pendingSince = now;
+        const auto pause = Config::Get("obPause");
+        host->BrowserFocus(pause.is_boolean() && pause.get<bool>());
+        return true;
+    }
+
+    void Close()
+    {
+        auto* host = Hosts::Get();
+        if (!host || (!g_open.load() && !g_pending.load())) return;
+        host->BrowserUnfocus();
+    }
+
+    bool Toggle()
+    {
+        if (g_open.load()) {
+            Close();
+            return true;
+        }
+        return Open();
+    }
+
+    void OnFocused()
+    {
+        g_pending = false;
+        if (g_open.exchange(true)) return;
+        logger::info("Oculory open");
+        UIState::HoldIdle(true, "browser");
+        if (auto* host = Hosts::Get()) {
+            host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() } }));
+        }
+    }
+
+    void OnUnfocused()
+    {
+        g_pending = false;
+        if (!g_open.exchange(false)) return;
+        logger::info("Oculory closed");
+        g_lastClose = std::chrono::steady_clock::now();
+        UIState::HoldIdle(false, "browser");
+        if (auto* host = Hosts::Get()) host->CallBrowser("obHide", "");
+    }
+
+    void OnPage(const std::string& a_command, const std::string& a_arg)
+    {
+        auto* host = Hosts::Get();
+        if (!host) return;
+        if (a_command == "ready") {
+            g_ready = true;
+            logger::info("Oculory page loaded");
+            host->CallBrowser("obInit", Util::Dump(InitPayload()));
+            WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
+            return;
+        }
+        if (a_command == "log") {
+            logger::warn("Oculory page: {}", a_arg);
+            return;
+        }
+        if (!g_open.load()) return;   // nothing below comes from a closed page
+        if (a_command == "close") {
+            Close();
+        } else if (a_command == "save") {   // the page's own state, as an object
+            try {
+                auto j = json::parse(a_arg);
+                if (j.is_object() && a_arg.size() < 16384) Config::Set("obPage", j);
+            } catch (...) {}
+        } else if (a_command == "profile") {
+            json p = WorldChat::Profile(a_arg);
+            const auto pics = Pictures();
+            p["pictures"] = pics.contains(a_arg) ? pics[a_arg] : json::array();
+            host->CallBrowser("obProfile", Util::Dump(p));
+        } else if (a_command == "people") {
+            host->CallBrowser("obPeople", Util::Dump(json{ { "people", WorldChat::People() }, { "pictures", Pictures() } }));
+        } else if (a_command == "react") {
+            WorldChat::PlayerReacts(a_arg);
+        } else if (a_command == "world") {   // {type, text, re}: a post or a comment in World
+            json j;
+            try { j = json::parse(a_arg); } catch (...) { return; }
+            if (!WorldChat::Enabled()) {
+                host->CallBrowser("obNote", Util::Dump(json("World chat is off (Oculory > World chat in the SKSE menu).")));
+                return;
+            }
+            auto text = Util::Trim(j.value("text", std::string{}));
+            if (text.empty()) return;
+            if (text.size() > 600) text.resize(600);
+            static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
+            auto type = Util::Lower(j.value("type", std::string("chat")));
+            if (!kTypes.contains(type)) type = "chat";
+            std::uint32_t re = 0;
+            if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
+            WorldChat::PlayerSays(text, type, {}, re);
+        } else if (a_command == "chatbox") {   // the address bar's "open the box" button: input goes to the box
+            UIState::TryOpen();
+        }
+    }
+}
