@@ -1276,7 +1276,7 @@ namespace
 
     // "re #3 lol", "re#3:", "(re #3)", "↪ #3": a comment on line 3 of the log as the prompt numbers it, taken off the
     // front of the message. 0 for none.
-    std::uint32_t TakeCommentRef(std::string& a_text)
+    std::uint32_t TakeCommentRefFront(std::string& a_text)
     {
         std::size_t i = 0;
         const bool paren = !a_text.empty() && a_text[0] == '(';
@@ -1296,6 +1296,23 @@ namespace
         if (i >= a_text.size()) return 0;   // nothing but the reference: keep it as written
         a_text = a_text.substr(i);
         return n;
+    }
+    std::uint32_t TakeCommentRef(std::string& a_text)
+    {
+        if (const auto n = TakeCommentRefFront(a_text)) return n;
+        // 2.0.5: behind an emoji or two ("🙄 re #9 oh please" was posted as written): taken out, the emoji kept
+        const auto low = Util::Lower(a_text);
+        for (const char* key : { "re #", "re#", "(re #" }) {
+            const auto p = low.find(key);
+            if (p == std::string::npos || p == 0 || p > 16) continue;
+            if (std::any_of(a_text.begin(), a_text.begin() + static_cast<std::ptrdiff_t>(p), [](char c) { return std::isalnum(static_cast<unsigned char>(c)); })) continue;
+            auto rest = a_text.substr(p);
+            if (const auto n = TakeCommentRefFront(rest)) {
+                a_text = Util::Trim(a_text.substr(0, p)) + " " + rest;
+                return n;
+            }
+        }
+        return 0;
     }
 
     // "Name: message" lines from the model; only names in the roster, never the player's. a_only (a whisper's
@@ -1473,7 +1490,29 @@ namespace
     std::string Loose(const std::string& a_text);
 
     // Caller holds g_lock. a_lines in order; each is also checked against the ones before it in the same answer.
-    std::size_t DropRepeats(std::vector<Line>& a_lines, const std::deque<Line>& a_log, const std::vector<Line>& a_queued)
+    // 2.0.5: the first a_n words in order, lowercase, without a leading WTS/WTB ("master one handed training").
+    std::string Opening(const std::string& a_text, std::size_t a_n)
+    {
+        std::vector<std::string> out;
+        std::string word;
+        const auto flush = [&]() {
+            if (!word.empty() && !(out.empty() && (word == "wts" || word == "wtb" || word == "selling" || word == "buying"))) out.push_back(word);
+            word.clear();
+        };
+        for (const char c : a_text) {
+            if (out.size() >= a_n) break;
+            const auto u = static_cast<unsigned char>(c);
+            if (u >= 0x80 || std::isalnum(u)) word += static_cast<char>(u < 0x80 ? std::tolower(u) : u);
+            else flush();
+        }
+        if (out.size() < a_n) flush();
+        if (out.size() < a_n) return {};
+        std::string joined;
+        for (std::size_t i = 0; i < a_n; ++i) joined += (i ? " " : "") + out[i];
+        return joined;
+    }
+
+    std::size_t DropRepeats(std::vector<Line>& a_lines, const std::deque<Line>& a_log, const std::vector<Line>& a_queued, bool a_sameOffer = true)
     {
         struct Seen
         {
@@ -1481,6 +1520,16 @@ namespace
             std::vector<std::string> words;
         };
         std::vector<Seen> seen;
+        // 2.0.5: the same offer from another seller within the last 40 lines ("WTS Master One-handed training. 1000g"
+        // five times in ten minutes): trade lines whose first four words match a recent trade line
+        std::set<std::string> offers;
+        const auto offerOf = [](const Line& l) { return l.type == "trade" ? Opening(l.text, 4) : std::string{}; };
+        for (std::size_t i = a_log.size() > 40 ? a_log.size() - 40 : 0; i < a_log.size(); ++i) {
+            if (auto o = offerOf(a_log[i]); !o.empty()) offers.insert(o);
+        }
+        for (const auto& l : a_queued) {
+            if (auto o = offerOf(l); !o.empty()) offers.insert(o);
+        }
         const auto add = [&](const Line& l) { seen.push_back({ Util::Lower(l.who), Loose(l.text), Words(l.text) }); };
         const auto start = a_log.size() > 80 ? a_log.size() - 80 : 0;
         for (std::size_t i = start; i < a_log.size(); ++i) add(a_log[i]);
@@ -1503,11 +1552,18 @@ namespace
                 if (it->loose == loose) repeat = true;
                 else if (it->words.size() >= 4) repeat = Overlap(words, it->words) >= (same ? 0.6f : 0.75f);
             }
+            const auto offer = offerOf(l);
+            if (!repeat && a_sameOffer && !offer.empty() && offers.contains(offer)) {
+                ++dropped;
+                logger::debug("World chat: dropped the same offer again from {}: {}", l.who, l.text.substr(0, 120));
+                continue;
+            }
             if (repeat) {
                 ++dropped;
                 logger::debug("World chat: dropped a repeat from {}: {}", l.who, l.text.substr(0, 120));
                 continue;
             }
+            if (!offer.empty()) offers.insert(offer);
             seen.push_back({ who, loose, words });
             kept.push_back(std::move(l));
         }
@@ -3239,8 +3295,9 @@ namespace
                 for (const auto& n : speakers) names += (names.empty() ? "" : ", ") + n.get<std::string>();
                 logger::debug("World chat: this turn's writers: {}", names);
             }
+            const auto sentMs = WallMs();   // 2.0.5: lines posted after this, the model did not see
             const bool queued = PublicSendCustomPromptToLLM(kPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
-                [maxLines, kind, whisper, ad, news, divine, selfies, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds](const char* a_response, int a_success) {
+                [maxLines, kind, whisper, ad, news, divine, selfies, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds, sentMs](const char* a_response, int a_success) {
                     try {   // SkyrimNet's thread: an exception here would end the game, and the turn would never finish
                     const std::string text = a_response ? a_response : "";
                     if (!a_success) {
@@ -3306,9 +3363,40 @@ namespace
                         std::scoped_lock lock(g_lock);
                         std::vector<Line> queued;
                         for (const auto& p : g_posting) queued.push_back(p.line);
-                        repeats = DropRepeats(lines, g_log, queued);
+                        repeats = DropRepeats(lines, g_log, queued, !ad);
                         if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
                             for (auto& l : lines) TidyReply(l);
+                        }
+                        // 2.0.5: one message from each person at a time: a second line from someone in the same answer,
+                        // or while one of theirs is still waiting to be posted, is the same answer again in other words
+                        // (Valerica answered an @ twice); and a second reply from someone to the same post goes too.
+                        // Not for a selfie post, an ad, news or a god's word: those are posts of their own.
+                        if (!selfies && !ad && !news && !divine) {
+                            std::set<std::string> waiting;
+                            for (const auto& q : queued) {
+                                if (!q.who.empty()) waiting.insert(Util::Lower(q.who));
+                            }
+                            std::set<std::pair<std::string, std::uint32_t>> replied;
+                            int seen = 0;
+                            for (auto it = g_log.rbegin(); it != g_log.rend() && seen < 30; ++it, ++seen) {
+                                if (it->re && !it->who.empty()) replied.insert({ Util::Lower(it->who), it->re });
+                                // posted since this turn was sent (still waiting then): the model did not see it, so a
+                                // second line from them answers the same thing again
+                                if (!it->who.empty() && it->ms >= sentMs && it->with.empty()) waiting.insert(Util::Lower(it->who));
+                            }
+                            const auto before = lines.size();
+                            std::erase_if(lines, [&](const Line& l) {
+                                if (l.who.empty() || !l.with.empty()) return false;
+                                const auto k = Util::Lower(l.who);
+                                if (waiting.contains(k) || (l.re && replied.contains({ k, l.re }))) {
+                                    logger::debug("World chat: dropped a second message from {} ({})", l.who, l.text.substr(0, 80));
+                                    return true;
+                                }
+                                waiting.insert(k);
+                                if (l.re) replied.insert({ k, l.re });
+                                return false;
+                            });
+                            repeats += before - lines.size();
                         }
                         TrimMentions(lines, g_log, queued);
                         DropSpotlight(lines, kind);
@@ -5272,7 +5360,9 @@ namespace
                 g_playerTurnAt.reset();
                 g_followupAt.reset();
                 g_followups = 0;
-            } else if (!g_paused.load() && rested && !answersPending) {
+            } else if (!g_paused.load() && rested && !answersPending && !g_playerTurnAt) {
+                // 2.0.5: not while your message waits for its own turn (2 s): a followup sent in that gap saw your @Name
+                // and answered it, then your turn answered it again (Valerica, twice).
                 const auto cooldown = Seconds(std::max(0.5f, Num("wcEventCooldown")) * 60.0f);
                 if (!g_newEvents.empty() && Flag("wcReactToEvents") && now - g_lastEventTurn >= cooldown) {
                     kind = "event";

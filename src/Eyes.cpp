@@ -123,8 +123,18 @@ namespace
         // with no device at all)
         bool heldRetry = false;
         Clock::time_point heldNext{}, heldUntil{};
+        // 2.0.5: a hand between the lens and the face (SelfieFrame): the lens went this many degrees round the face
+        // (90: from above); blocked when no angle was clear, by this much (game units); reposed once another phone
+        // selfie was played for it; notPose, the pose that was in the way
+        int orbit = 0;
+        bool blocked = false, reposed = false;
+        float blockedBy = 0.0f;
+        std::string notPose;
     };
     Prep g_prep;
+    // 2.0.5: each phone selfie pose's shots: clear, and with a hand in front of the face from every angle. One that keeps
+    // getting in the way (twice, and more often than not) is not picked while others are clear.
+    std::map<std::string, std::pair<int, int>> g_heldScore;
     std::string KindOf(const Shot& a_s) { return a_s.photo ? "photo" : a_s.selfie ? "selfie" : "eye picture"; }
     std::atomic<bool> g_snapOn{ false };   // the hop draws a snapped selfie: arm and hand set each frame
     RE::FormID g_snapFid = 0;
@@ -932,6 +942,46 @@ namespace
         const auto right = Unit(Cross(fwd, up));
         return head + fwd * 44.0f + right * 9.0f + up * 11.0f;
     }
+    // 2.0.5: the hands: wrists, finger tips and the middle of each forearm (a hand in front of the face spoils a selfie).
+    std::vector<RE::NiPoint3> HandPoints(RE::Actor* a_actor)
+    {
+        std::vector<RE::NiPoint3> out;
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return out;
+        for (const char* side : { "L", "R" }) {
+            const auto at = [&](const std::string& a_name) -> std::optional<RE::NiPoint3> {
+                if (auto* o = root->GetObjectByName(a_name.c_str())) return o->world.translate;
+                return std::nullopt;
+            };
+            const auto hand = at(std::format("NPC {} Hand [{}Hnd]", side, side));
+            const auto fore = at(std::format("NPC {} Forearm [{}Lar]", side, side));
+            if (hand) out.push_back(*hand);
+            if (hand && fore) out.push_back((*hand + *fore) * 0.5f);
+            for (int f = 0; f <= 4; ++f) {   // thumb to little finger, their tips
+                if (const auto tip = at(std::format("NPC {} Finger{}2 [{}F{}2]", side, f, side, f))) out.push_back(*tip);
+            }
+        }
+        return out;
+    }
+    // How far (game units) the worst of a_pts reaches into the cone from the lens to the face; 0 when none is in the way.
+    // The hand holding the device (at the lens) and a hand beside or behind the face do not count.
+    float Blocks(const RE::NiPoint3& a_lens, const RE::NiPoint3& a_head, const std::vector<RE::NiPoint3>& a_pts)
+    {
+        const auto toHead = a_head - a_lens;
+        const float d = toHead.Length() - 6.0f;   // the face, in front of the head's bone
+        if (d < 12.0f) return 0.0f;
+        const auto dir = Unit(toHead);
+        float worst = 0.0f;
+        for (const auto& p : a_pts) {
+            const auto v = p - a_lens;
+            const float t = Dot(v, dir);
+            if (t < 6.0f || t > d - 2.0f) continue;
+            const float r = (v - dir * t).Length();
+            worst = std::max(worst, 7.0f * t / d + 3.5f - r);   // the face's half width at that depth, and a hand's
+        }
+        return worst;
+    }
+
     // The camera's vertical half-angle as a tangent (from its frustum), for framing; 0.45 if it cannot be read.
     float HalfTanV()
     {
@@ -985,6 +1035,42 @@ namespace
             lens.z -= g_prep.tilt;
             look.z += g_prep.tilt * 0.6f;
         }
+        // 2.0.5: a hand between the lens and the face (EnaPoser's Ena_ObjPose_59: "face obscured by gloved hand" in all
+        // three of its pictures): the lens goes round the face, away from it, 20 or 40 degrees, else a little from above.
+        // With nothing clear, the shot (Frame) plays another phone selfie instead.
+        g_prep.orbit = 0;
+        g_prep.blocked = false;
+        g_prep.blockedBy = 0.0f;
+        if (!g_prep.with) {
+            const auto pts = HandPoints(a_actor);
+            float worst = Blocks(lens, head, pts);
+            if (worst > 0.0f) {
+                auto best = lens;
+                int bestDeg = 0;
+                const auto v = lens - look;
+                for (const int deg : { 20, -20, 40, -40, 90 }) {
+                    RE::NiPoint3 cand;
+                    if (deg == 90) {
+                        const float len = v.Length();
+                        cand = look + Unit(v + up * (len * 0.27f)) * len;
+                    } else {
+                        const float r = static_cast<float>(deg) * 0.0174533f;
+                        cand = look + RE::NiPoint3{ v.x * std::cos(r) - v.y * std::sin(r), v.x * std::sin(r) + v.y * std::cos(r), v.z };
+                    }
+                    const float b = Blocks(cand, head, pts);
+                    if (b < worst) {
+                        worst = b;
+                        best = cand;
+                        bestDeg = deg;
+                    }
+                    if (worst <= 0.0f) break;
+                }
+                lens = best;
+                g_prep.orbit = bestDeg;
+            }
+            g_prep.blocked = worst > 0.0f;
+            g_prep.blockedBy = worst;
+        }
         a_eye = lens;
         a_fwd = Unit(look - lens);
     }
@@ -994,8 +1080,17 @@ namespace
     // One of EnaPoser's phone selfies (the device held up at arm's length), the slate in place of its phone. 2.0.4.
     bool PlayHeld(RE::Actor* a_actor, Clock::time_point a_now)
     {
-        const auto held = Poses::EnaPoses(Poses::Use::Selfie);
+        auto held = Poses::EnaPoses(Poses::Use::Selfie);
         if (held.empty()) return false;
+        {   // 2.0.5: not the one just in the way, nor one that keeps getting in the way, while others are clear
+            auto clear = held;
+            std::erase_if(clear, [](const std::string& p) {
+                if (p == g_prep.notPose) return true;
+                const auto it = g_heldScore.find(p);
+                return it != g_heldScore.end() && it->second.second >= 2 && it->second.second > it->second.first;
+            });
+            if (!clear.empty()) held = std::move(clear);
+        }
         static std::mt19937 rng{ std::random_device{}() };
         const auto pose = held[std::uniform_int_distribution<std::size_t>(0, held.size() - 1)(rng)];
         if (!Poses::Play(a_actor, pose)) return false;
@@ -1146,6 +1241,30 @@ namespace
         if (!Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
             g_prep.shootAt = now + 500ms;
             return;
+        }
+        if (g_prep.shot.selfie && g_prep.ena && !g_prep.grip && g_prep.shot.style == "held" && !g_prep.shot.pose.empty()) {
+            auto& score = g_heldScore[g_prep.shot.pose];
+            (g_prep.blocked ? score.second : score.first) += 1;
+            if (g_prep.blocked && !g_prep.reposed) {   // 2.0.5: a hand in front of the face from every angle: another phone selfie
+                g_prep.reposed = true;
+                g_prep.notPose = g_prep.shot.pose;
+                logger::debug("Selfies: {}'s pose {} has a hand in front of the face from every angle; another phone selfie", g_prep.shot.name, g_prep.shot.pose);
+                Activity::Note(g_prep.shot.name, std::format("a hand is in front of the face in {} from every angle ({:.0f} cm in the way): another phone selfie",
+                    g_prep.shot.pose, g_prep.blockedBy * 1.428f));
+                Poses::Stop(actor);
+                g_prep.ena = false;
+                if (!PlayHeld(actor, now)) {
+                    g_prep.heldRetry = true;
+                    g_prep.heldNext = now + 250ms;
+                    g_prep.heldUntil = now + 1500ms;
+                    g_prep.shootAt = g_prep.heldUntil + 2s;
+                }
+                return;
+            }
+            if (g_prep.orbit) {
+                Activity::Note(g_prep.shot.name, g_prep.orbit == 90 ? std::format("a hand was in front of the face in {}: the lens went a little higher", g_prep.shot.pose) :
+                    std::format("a hand was in front of the face in {}: the lens went {} degrees round the face", g_prep.shot.pose, std::abs(g_prep.orbit)));
+            }
         }
         g_prep.shot.deviceSeen = Slate::Describe(actor);   // 2.0.4: before it is hidden for the picture
         Activity::Note(g_prep.shot.name, std::format("takes the {} ({}): device: {}", KindOf(g_prep.shot), g_prep.shot.pose.empty() ? std::string("no pose") : g_prep.shot.pose, g_prep.shot.deviceSeen));

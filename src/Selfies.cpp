@@ -285,6 +285,9 @@ namespace
         bool noWalk = false;
         int unposeTries = 0;
         float walkBest = 0.0f;
+        bool walkRetried = false;        // 2.0.5: sent again, straight to the person or the thing itself
+        bool reached = false;            // ...and that walk is the one under way
+        Clock::time_point walkStart{};
         Clock::time_point walkCheck{};
         std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
         std::map<std::string, int> lightFix;  // 2.0.0: a retake of a picture they judged poor: the light up (+1) or down (-1)
@@ -370,7 +373,9 @@ namespace
     // Free this moment: standing, idle, near the player (not yet "has had time": that is FreeFor).
     bool FreeNow(RE::Actor* a_actor, float a_range = 3200.0f)
     {
-        if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
+        // 2.0.5: not while their slate is out to write or read a post (Aranea's session began while she was writing: the
+        // writing slate stayed in her hand in front of her face for the selfie)
+        if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Slate::Holds(a_actor) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
         if (auto* race = a_actor->GetRace(); race && race->IsChildRace()) return false;
         return true;
     }
@@ -1147,6 +1152,9 @@ namespace
                     a_s.stepAt = Clock::now() + std::chrono::milliseconds(std::min(12000, static_cast<int>(2500.0f + away / 70.0f * 1200.0f)));
                     a_s.walkBest = away;
                     a_s.walkCheck = Clock::now() + 3s;
+                    a_s.walkRetried = false;
+                    a_s.reached = false;
+                    a_s.walkStart = Clock::now();
                     return;
                 }
                 DropMarker(a_s);
@@ -1503,8 +1511,36 @@ namespace Selfies
                     s.walkBest = left;
                     s.walkCheck = now + 3s;
                 }
-                if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f)) {
+                // 2.0.5: the spot beside someone or in front of something can be off the walkable ground (a table, a
+                // wall): the game gave up at once ("could not get to" in 1.5 to 3 s, four times in one log). Sent once
+                // more, straight to the person or the thing; arriving there is close enough.
+                if (ended && !g_walkOk.load() && !s.walkRetried && left >= 80.0f && now < s.walkStart + 4s && s.cur.ref) {
+                    s.walkRetried = true;
+                    RE::TESObjectREFR* to = nullptr;
+                    if (s.cur.with) to = RE::TESForm::LookupByID<RE::Actor>(s.cur.with);
+                    RE::NiPointer<RE::TESObjectREFR> thing;
+                    if (!to) {
+                        thing = s.cur.ref.get();
+                        to = thing.get();
+                    }
+                    g_walkDone = 0;
+                    if (to && PathTo(actor, to, s.id)) {
+                        DropMarker(s);
+                        logger::debug("Selfies: {} could not walk to the spot by {}; going straight to {}", s.name, s.cur.name, s.cur.with ? "them" : "it");
+                        s.walkBest = left;
+                        s.walkCheck = now + 3s;
+                        s.stepAt = now + std::chrono::milliseconds(std::min(12000, static_cast<int>(2500.0f + left / 70.0f * 1200.0f)));
+                        s.reached = true;
+                        break;
+                    }
+                    g_walkDone = s.id;
+                }
+                const bool arrived = ended && g_walkOk.load() && s.reached;   // straight to it, and there
+                if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f) || arrived) {
                     DropMarker(s);
+                    if (arrived && left >= 220.0f && !s.cur.with) {   // from here: their back to it, or facing it for a photo
+                        s.cur.yaw = s.cur.photo ? YawOf(Flat(s.cur.at - actor->GetPosition())) : YawOf(Flat(actor->GetPosition() - s.cur.at));
+                    }
                     if (ended && !g_walkOk.load() && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
                     s.turnFrom = actor->GetHeading(false);
                     s.turnTo = s.cur.yaw;

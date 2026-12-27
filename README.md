@@ -469,6 +469,9 @@ Every selfie is posed and taken one at a time:
 - With **EnaPoser** (Nexus 123007) installed, **Held up instead** (25%) of selfies are one of its phone selfies (ObjPose
   58, 59 or 94), played by its animation event as Poser Hotkeys does; its phone is swapped for the resonance slate (each
   of its shapes hidden every frame, since the game shows an animation object again by its root).
+- Before each selfie the hands (wrists, finger tips, forearms) are checked against the line from the lens to the face
+  (2.0.5). With a hand in the way the lens goes 20 or 40 degrees round the face, or a little higher; with no clear angle
+  another phone selfie is played, and a pose that keeps covering the face is not picked while others are clear.
 - Otherwise the plugin snaps the pose itself for the frames that are drawn: the right arm reaches for the lens (two-bone
   IK on the NPC's own skeleton, so any body or race fits), and with **Hand gestures** the other hand makes a V-sign, a
   thumbs-up or a wave (finger bones bent toward the palm), or stays as it is. No animation file is used.
@@ -807,7 +810,10 @@ prompt names them and nobody else writes; their SkyrimNet speech styles go with 
 the prompt asks for something new in every message and for subjects to be let go after a few exchanges (after two
 follow-ups in a row, someone starts something new). Famous lines (the Cloud District, an arrow to the knee) are kept
 rare, and no slang word comes twice in one answer. The plugin also drops any message that repeats one of the last
-80, word for word or nearly (most of the same words: 60% from the same person, 75% from anyone), before it is posted.
+80, word for word or nearly (most of the same words: 60% from the same person, 75% from anyone), before it is posted,
+and a trade post whose first four words match a trade post in the last 40 lines (the same offer again from another
+seller; ads excepted). Each person has one message at a time: a second line from them in one answer, or while their
+last is still waiting to be posted or was posted after the turn was sent, is dropped (2.0.5).
 
 **Special characters.** Names, places and items from the game are converted to UTF-8 when the game has them in its
 own 8-bit encoding (Windows-1252), so apostrophes, accents and umlauts show as they should (Arcadia's Cauldron, not Arcadia�s Cauldron).
