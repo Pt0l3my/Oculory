@@ -10,16 +10,23 @@
 //
 // No copy of an NPC whose base carries Papyrus scripts is made (2.0.0, after a test): a copy runs its base's scripts
 // like the real NPC, and Durnehviir's taught the player a word of Soul Tear and moved his quest on when a copy of him
-// loaded in Tamriel. Whether the base has scripts is read from the real NPC (the scripts bound to their reference,
-// which include their base's) before a copy is made; when no real one is found, from the copy the moment it is placed,
-// and the copy is deleted before its 3D loads (so OnLoad and the like never run). Those people keep their emblem or
-// monogram until they are near the player and have a real portrait taken.
+// loaded in Tamriel. Whether the base has scripts is read from a real NPC of that base (the scripts bound to their
+// reference, which include their base's) before anything is placed. 2.0.2: a base with no real NPC to read is not
+// copied at all, and neither is a dragon or any creature with a drawn emblem. (2.0.1 placed such a copy to read its
+// scripts and deleted it in the same frame; the game still had work queued for the new actor and crashed on it a
+// second later.) Bases found to have scripts are remembered across sessions (Oculory/studio_refused.json). Those
+// people keep their emblem or monogram until they are near the player and have a real portrait taken.
+//
+// A copy is never deleted in the frame it was placed or let go: it is disabled at once and deleted a few seconds
+// later (Bury). Nothing is placed until the game has settled after a load (Ready: the loading screen gone for a while,
+// no message box, the player's 3D loaded, no fight, no dialogue). Each copy is logged before it is placed, with its
+// base, its plugins and who asked for it, then when it is disabled and deleted.
 //
 // - The scanner: after a save loads, a sleep or a fast travel (a loading or sleep screen closing), if more than
 //   stAskOver (10) people can be taken and the player is not fighting, a window in the chatbox asks; Yes takes them
 //   all at once (three copies at a time) in a window that has the input (controls off, the camera still) and shows
 //   each name and portrait as it comes, then the results. The game is not paused: a copy's 3D finishes loading in the
-//   world's update. A fight stops it. The SKSE menu starts it too (Pictures > Avatars).
+//   world's update. A fight stops it. The SKSE menu starts it too (Pictures > Portraits).
 // - In the background, otherwise, one every 90 seconds at a quiet moment (stBackground).
 // - Oculory_avatars.txt (beside the SKSE logs): one row per person, where their portrait came from and the last
 //   attempt's result with Phantasm's reason, written after each scan and from the menu.
@@ -77,8 +84,24 @@ namespace Studio
         Clock::time_point g_wantSince{};
         std::atomic<bool> g_loop{ false };
         std::map<RE::FormID, std::string> g_scripted;          // base -> its scripts ("" none), read once a session (g_mx)
-        std::unordered_map<RE::FormID, RE::FormID> g_realOf;   // base -> a real actor of it (built once, game thread)
-        bool g_realBuilt = false;
+        std::unordered_map<RE::FormID, RE::FormID> g_realOf;   // base -> a real actor of it (built after each load; g_mx)
+        bool g_realBuilt = false;                              // (g_mx)
+        std::map<std::string, std::string> g_refused;          // "plugin|local id" -> scripts, kept across sessions (g_mx)
+        bool g_refusedRead = false;
+        // 2.0.2: copies being let go, disabled at once and deleted a few seconds later (game thread).
+        struct Grave
+        {
+            RE::ObjectRefHandle copy;
+            RE::FormID id = 0;
+            std::string name;
+            Clock::time_point placed{}, disabled{};
+        };
+        std::vector<Grave> g_graves;
+        std::mutex g_copyMx;                                   // g_copies, read from other threads (IsCopy)
+        Clock::time_point g_settledAt{};                       // when the last loading screen closed; {} while loading
+        bool g_swept = false;                                  // copies left in a save looked for since the load
+        constexpr auto kSettle = 15s;                          // nothing is placed sooner after a load
+        constexpr auto kGrace = 3s;                            // a copy let go is deleted this long after it is disabled
 
         int Setting(const char* a_key, int a_def)
         {
@@ -91,6 +114,63 @@ namespace Studio
             return v.is_boolean() ? v.get<bool>() : a_def;
         }
         std::string Hex(RE::FormID a_id) { return std::format("{:08X}", a_id); }
+
+        // A base as "plugin|local id", the same in every load order.
+        std::string BaseKey(const RE::TESForm* a_form)
+        {
+            const auto* file = a_form ? a_form->GetFile(0) : nullptr;
+            if (!file) return {};
+            const auto local = file->IsLight() ? a_form->GetFormID() & 0xFFF : a_form->GetFormID() & 0xFFFFFF;
+            return std::format("{}|{:06X}", file->GetFilename(), local);
+        }
+        std::filesystem::path RefusedPath() { return std::filesystem::path("Data/SKSE/Plugins/Oculory/studio_refused.json"); }
+        void ReadRefused()   // g_mx held
+        {
+            if (g_refusedRead) return;
+            g_refusedRead = true;
+            try {
+                std::ifstream in(RefusedPath());
+                if (!in) return;
+                const auto j = json::parse(in, nullptr, false);
+                if (!j.is_object()) return;
+                for (const auto& [k, v] : j.items()) {
+                    if (v.is_string()) g_refused[k] = v.get<std::string>();
+                }
+                logger::info("Studio: {} base(s) known to have scripts (studio_refused.json)", g_refused.size());
+            } catch (...) {
+            }
+        }
+        void WriteRefused()   // g_mx held
+        {
+            try {
+                std::filesystem::create_directories(RefusedPath().parent_path());
+                json j = json::object();
+                for (const auto& [k, v] : g_refused) j[k] = v;
+                std::ofstream(RefusedPath(), std::ios::trunc) << j.dump(1);
+            } catch (...) {
+            }
+        }
+        // A base found to have scripts: remembered for the session and across sessions.
+        void RememberScripts(const RE::TESNPC* a_npc, const std::string& a_scripts)   // g_mx held
+        {
+            g_scripted[a_npc->GetFormID()] = a_scripts;
+            if (a_scripts.empty()) return;
+            const auto key = BaseKey(a_npc);
+            if (key.empty() || g_refused.contains(key)) return;
+            g_refused[key] = a_scripts;
+            WriteRefused();
+        }
+        bool IsDragon(const RE::TESNPC* a_npc)
+        {
+            if (!a_npc) return false;
+            if (a_npc->HasKeywordString("ActorTypeDragon")) return true;
+            if (const auto* race = a_npc->race) {
+                if (race->HasKeywordString("ActorTypeDragon")) return true;
+                const char* id = race->GetFormEditorID();
+                if (id && Util::Lower(id).find("dragon") != std::string::npos && Util::Lower(id).find("dragonpriest") == std::string::npos) return true;
+            }
+            return false;
+        }
 
         // Whether a copy of this NPC would look like them, and why not.
         std::string Refusal(const WorldChat::Person& a_p, RE::TESNPC*& a_npc)
@@ -106,10 +186,17 @@ namespace Studio
                 auto* tn = t->As<RE::TESNPC>();
                 t = tn && tn != npc ? tn->baseTemplateForm : nullptr;
             }
+            if (IsDragon(npc)) return "a dragon: drawn emblem";
+            if (!Pictures::CreatureKind(a_p.name, a_p.role).empty()) return "a creature: drawn emblem";
             {
                 std::scoped_lock lock(g_mx);
+                ReadRefused();
                 if (const auto it = g_scripted.find(npc->GetFormID()); it != g_scripted.end() && !it->second.empty())
                     return "has scripts of its own (" + it->second + "): a copy would run them";
+                if (const auto it = g_refused.find(BaseKey(npc)); it != g_refused.end())
+                    return "has scripts of its own (" + it->second + "): a copy would run them";
+                if (g_realBuilt && !g_realOf.contains(npc->GetFormID()))
+                    return "no NPC of this base in the world to check for scripts first";
             }
             a_npc = npc;
             return {};
@@ -138,12 +225,18 @@ namespace Studio
             return out;
         }
 
-        // A real actor of this base (not a copy), found once among all forms: its bound scripts tell whether the base
-        // has any before a copy is made. Game thread.
-        RE::Actor* RealOf(RE::FormID a_base)
+        bool IsCopyId(RE::FormID a_id)
         {
-            if (!g_realBuilt) {
-                g_realBuilt = true;
+            std::scoped_lock lock(g_copyMx);
+            return g_copies.contains(a_id);
+        }
+
+        // Which bases have a real actor (not a copy): their bound scripts tell whether the base has any before a copy
+        // is made. Built once the game has settled after each load. Game thread.
+        void BuildReal()
+        {
+            std::unordered_map<RE::FormID, RE::FormID> real;
+            {
                 auto [map, lock] = RE::TESForm::GetAllForms();
                 RE::BSReadLockGuard guard(lock);
                 if (map) {
@@ -151,31 +244,43 @@ namespace Studio
                         if (!form || form->GetFormType() != RE::FormType::ActorCharacter || form->IsDeleted()) continue;
                         auto* actor = static_cast<RE::Actor*>(form);
                         auto* base = actor->GetActorBase();
-                        if (!base || g_copies.contains(id)) continue;
-                        auto& slot = g_realOf[base->GetFormID()];
+                        if (!base || IsCopyId(id)) continue;
+                        auto& slot = real[base->GetFormID()];
                         if (!slot || (slot >= 0xFF000000 && id < 0xFF000000)) slot = id;   // a placed one over a spawned one
                     }
                 }
-                logger::info("Studio: {} bases with a real actor", g_realOf.size());
             }
-            const auto it = g_realOf.find(a_base);
-            auto* actor = it == g_realOf.end() ? nullptr : RE::TESForm::LookupByID<RE::Actor>(it->second);
+            logger::info("Studio: {} bases with a real actor", real.size());
+            std::scoped_lock lock(g_mx);
+            g_realOf = std::move(real);
+            g_realBuilt = true;
+        }
+        RE::Actor* RealOf(RE::FormID a_base)
+        {
+            RE::FormID id = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_realOf.find(a_base); it != g_realOf.end()) id = it->second;
+            }
+            auto* actor = id ? RE::TESForm::LookupByID<RE::Actor>(id) : nullptr;
             return actor && !actor->IsDeleted() && actor->GetActorBase() && actor->GetActorBase()->GetFormID() == a_base ? actor : nullptr;
         }
 
-        // The base's scripts as read from a real actor of it, remembered for the session. nullopt: no real actor to
-        // read (the copy is checked the moment it is placed). Game thread.
-        std::optional<std::string> ScriptsOfBase(RE::FormID a_base)
+        // The base's scripts as read from a real actor of it, remembered. nullopt: no real actor to read, so it is not
+        // known, and nothing is placed. Game thread.
+        std::optional<std::string> ScriptsOfBase(RE::TESNPC* a_npc)
         {
             {
                 std::scoped_lock lock(g_mx);
-                if (const auto it = g_scripted.find(a_base); it != g_scripted.end()) return it->second;
+                ReadRefused();
+                if (const auto it = g_scripted.find(a_npc->GetFormID()); it != g_scripted.end()) return it->second;
+                if (const auto it = g_refused.find(BaseKey(a_npc)); it != g_refused.end()) return it->second;
             }
-            auto* real = RealOf(a_base);
+            auto* real = RealOf(a_npc->GetFormID());
             if (!real) return std::nullopt;
             auto scripts = ScriptsOn(real);
             std::scoped_lock lock(g_mx);
-            g_scripted[a_base] = scripts;
+            RememberScripts(a_npc, scripts);
             return scripts;
         }
 
@@ -204,6 +309,14 @@ namespace Studio
             if (ui->GameIsPaused() || ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME) || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) return false;
             return true;
         }
+        // 2.0.2: the one gate before anything is placed, for every path (the scanner, the background, the menu): quiet,
+        // the loading screen gone for kSettle and the real actors looked up since (Tick), no message box or fade.
+        bool Ready()
+        {
+            if (!g_swept || !Quiet() || g_settledAt == Clock::time_point{} || Clock::now() - g_settledAt < kSettle) return false;
+            auto* ui = RE::UI::GetSingleton();
+            return ui && !ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && !ui->IsMenuOpen(RE::FaderMenu::MENU_NAME);
+        }
 
         void Note(const Target& a_t, const std::string& a_state, const std::string& a_why, int a_ms)
         {
@@ -217,15 +330,76 @@ namespace Studio
             }
         }
 
+        // A copy let go: disabled now, deleted kGrace later (Bury). Deleting an actor in the frame it was placed left
+        // the game's own queued work for it running on a deleted actor (2.0.1's crash).
         void Remove(Slot& a_s)
         {
+            if (!a_s.copyId) return;
             if (auto ref = a_s.copy.get()) {
-                ref->Disable();
-                ref->SetDelete(true);
+                if (!ref->IsDisabled()) ref->Disable();
+                logger::info("Studio: copy {} of {} disabled", Hex(a_s.copyId), a_s.t.name);
+                g_graves.push_back({ a_s.copy, a_s.copyId, a_s.t.name, a_s.placed, Clock::now() });
+            } else {
+                std::scoped_lock lock(g_copyMx);
+                g_copies.erase(a_s.copyId);
             }
-            g_copies.erase(a_s.copyId);
             a_s.copy = {};
             a_s.copyId = 0;
+        }
+        // Game thread: the copies whose time has come are deleted.
+        void Bury()
+        {
+            if (g_graves.empty()) return;
+            const auto now = Clock::now();
+            for (auto it = g_graves.begin(); it != g_graves.end();) {
+                if (now - it->disabled < kGrace) {
+                    ++it;
+                    continue;
+                }
+                if (auto ref = it->copy.get(); ref && !ref->IsDeleted()) {
+                    ref->SetDelete(true);
+                    logger::info("Studio: copy {} of {} deleted ({} ms after it was placed)", Hex(it->id), it->name,
+                        std::chrono::duration_cast<std::chrono::milliseconds>(now - it->placed).count());
+                }
+                {
+                    std::scoped_lock lock(g_copyMx);
+                    g_copies.erase(it->id);
+                }
+                it = g_graves.erase(it);
+            }
+        }
+        // Copies a save kept (one made while a copy was out): nameless created actors of the network's bases. Disabled
+        // and deleted like any other. Game thread, once the game has settled after a load.
+        void SweepLeftovers()
+        {
+            std::unordered_set<RE::FormID> bases;
+            for (const auto& p : WorldChat::Network()) {
+                if (p.base) bases.insert(p.base);
+            }
+            std::vector<RE::Actor*> found;
+            {
+                auto [map, lock] = RE::TESForm::GetAllForms();
+                RE::BSReadLockGuard guard(lock);
+                if (map) {
+                    for (auto& [id, form] : *map) {
+                        if (id < 0xFF000000 || !form || form->GetFormType() != RE::FormType::ActorCharacter || form->IsDeleted()) continue;
+                        auto* actor = static_cast<RE::Actor*>(form);
+                        auto* base = actor->GetActorBase();
+                        const char* name = actor->GetDisplayFullName();
+                        if (base && bases.contains(base->GetFormID()) && name && std::string_view(name) == " ") found.push_back(actor);
+                    }
+                }
+            }
+            for (auto* actor : found) {
+                const auto id = actor->GetFormID();
+                {
+                    std::scoped_lock lock(g_copyMx);
+                    g_copies.insert(id);
+                }
+                actor->Disable();
+                g_graves.push_back({ actor->GetHandle(), id, "a copy left in the save", Clock::now(), Clock::now() });
+            }
+            if (!found.empty()) logger::info("Studio: {} copy(ies) left in the save found; they are removed", found.size());
         }
 
         json StateJson(const char* a_state)
@@ -318,8 +492,9 @@ namespace Studio
         // Game thread, every 150 ms while the studio works.
         void Loop()
         {
+            Bury();
             if (g_mode == Mode::Off) {
-                g_loop = false;
+                if (g_graves.empty()) g_loop = false;
                 return;
             }
             auto* player = RE::PlayerCharacter::GetSingleton();
@@ -330,7 +505,8 @@ namespace Studio
             }
             const auto now = Clock::now();
             const std::size_t width = g_mode == Mode::Scanner ? static_cast<std::size_t>(std::clamp(Setting("stCopies", 3), 1, 4)) : 1;
-            while (g_slots.size() < width && !g_queue.empty()) {
+            const bool ready = Ready();
+            while (ready && g_slots.size() < width && !g_queue.empty()) {
                 auto s = std::make_shared<Slot>();
                 s->t = g_queue.front();
                 g_queue.pop_front();
@@ -340,51 +516,50 @@ namespace Studio
             for (auto it = g_slots.begin(); it != g_slots.end();) {
                 auto& s = **it;
                 bool done = false;
-                if (s.phase == 0) {   // place the copy (never of an NPC whose base has scripts)
+                if (s.phase == 0) {   // place the copy: never of a base with scripts, or whose scripts are not known
+                    if (!ready) {
+                        ++it;
+                        continue;
+                    }
                     auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(s.t.base);
-                    const auto known = npc ? ScriptsOfBase(s.t.base) : std::nullopt;
-                    if (known && !known->empty()) {
-                        logger::info("Studio: {} is not copied: their base has scripts ({})", s.t.name, *known);
-                        Note(s.t, "skip", "has scripts of its own", 0);
-                        done = true;
+                    std::string refusal;
+                    std::optional<std::string> known;
+                    if (!npc) refusal = "not in this game";
+                    else if (IsDragon(npc)) refusal = "a dragon: drawn emblem";
+                    else if (!Pictures::CreatureKind(s.t.name, s.t.role).empty()) refusal = "a creature: drawn emblem";
+                    else if (known = ScriptsOfBase(npc); !known) refusal = "no NPC of this base in the world to check for scripts first";
+                    else if (!known->empty()) refusal = "has scripts of its own (" + *known + ")";
+                    if (!refusal.empty()) {
+                        logger::info("Studio: {} is not copied: {}", s.t.name, refusal);
+                        Note(s.t, "skip", refusal.starts_with("has scripts") ? std::string("has scripts of its own") : refusal, 0);
                         changed = true;
                         it = g_slots.erase(it);
                         continue;
                     }
-                    auto ref = npc ? player->PlaceObjectAtMe(npc, false) : nullptr;
-                    if (ref && !known) {   // no real actor to read: the copy's own, before its 3D can load
-                        const auto scripts = ScriptsOn(ref.get());
-                        {
-                            std::scoped_lock lock(g_mx);
-                            g_scripted[s.t.base] = scripts;
-                        }
-                        if (!scripts.empty()) {
-                            ref->Disable();
-                            ref->SetDelete(true);
-                            logger::info("Studio: {}'s copy is deleted at once: their base has scripts ({})", s.t.name, scripts);
-                            Note(s.t, "skip", "has scripts of its own", 0);
-                            done = true;
-                            changed = true;
-                            it = g_slots.erase(it);
-                            continue;
-                        }
-                    }
+                    const auto* first = npc->GetFile(0);
+                    const auto* last = npc->GetFile(-1);
+                    logger::info("Studio: placing a copy of {} (base {}, {}{}; for the {})", s.t.name, Hex(s.t.base), first ? first->GetFilename() : "?",
+                        last && last != first ? std::format(", last changed by {}", last->GetFilename()) : std::string{},
+                        g_mode == Mode::Scanner ? "scanner" : "background");
+                    auto ref = player->PlaceObjectAtMe(npc, false);
                     if (!ref) {
                         Note(s.t, "fail", "could not place a copy", 0);
                         done = true;
                     } else {
+                        s.copy = ref->GetHandle();
+                        s.copyId = ref->GetFormID();
+                        {
+                            std::scoped_lock lock(g_copyMx);
+                            g_copies.insert(s.copyId);
+                        }
+                        s.placed = now;
+                        s.phase = 1;
                         auto pos = player->GetPosition();
                         pos.z -= 6000.0f;
                         ref->SetPosition(pos);
                         ref->SetDisplayName(" ", true);   // a blank name: no search by name finds the copy
                         if (auto* a = ref->As<RE::Actor>()) a->EnableAI(false);
-                        s.copy = ref->GetHandle();
-                        s.copyId = ref->GetFormID();
-                        g_copies.insert(s.copyId);
-                        s.placed = now;
-                        s.phase = 1;
-                        auto* file = npc->GetFile(0);
-                        logger::info("Studio: {} placed (base {} from {})", s.t.name, Hex(s.t.base), file ? file->GetFilename() : "?");
+                        logger::info("Studio: copy {} of {} placed", Hex(s.copyId), s.t.name);
                     }
                 } else if (s.phase == 1) {   // its 3D, then a moment for the skins to bind
                     auto ref = s.copy.get();
@@ -459,8 +634,15 @@ namespace Studio
         public:
             RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_e, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
             {
-                if (a_e && !a_e->opening && (a_e->menuName == RE::LoadingMenu::MENU_NAME || a_e->menuName == RE::SleepWaitMenu::MENU_NAME))
-                    g_askAt = Clock::now() + 4s;   // after a load, a fast travel or a rest: ask in a moment (Tick)
+                if (!a_e || a_e->opening) return RE::BSEventNotifyControl::kContinue;
+                if (a_e->menuName == RE::LoadingMenu::MENU_NAME) {   // a load or a fast travel: the game settles first
+                    g_settledAt = Clock::now();
+                    g_swept = false;
+                    g_askAt = g_settledAt + kSettle;
+                    g_nextBackground = std::max(g_nextBackground, g_settledAt + kSettle + 30s);
+                } else if (a_e->menuName == RE::SleepWaitMenu::MENU_NAME) {
+                    g_askAt = Clock::now() + 4s;   // after a rest: ask in a moment (Tick)
+                }
                 return RE::BSEventNotifyControl::kContinue;
             }
         };
@@ -472,7 +654,27 @@ namespace Studio
         if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&sink);
     }
 
-    bool IsCopy(RE::FormID a_id) { return a_id && g_copies.contains(a_id); }
+    bool IsCopy(RE::FormID a_id) { return a_id && IsCopyId(a_id); }
+
+    // A save is about to load: the copies of this session go with the old world (their handles would be stale), and
+    // nothing is placed until the new one has settled.
+    void OnPreLoad()   // the game thread (SKSE's kPreLoadGame)
+    {
+        for (auto& s : g_slots) Pictures::StudioCancel(s->t.name);
+        g_slots.clear();
+        g_queue.clear();
+        g_graves.clear();
+        g_mode = Mode::Off;
+        g_settledAt = {};
+        g_swept = false;
+        {
+            std::scoped_lock lock(g_copyMx);
+            g_copies.clear();
+        }
+        std::scoped_lock lock(g_mx);
+        g_realOf.clear();
+        g_realBuilt = false;
+    }
     bool Busy() { return g_mode != Mode::Off; }
 
     json Status()
@@ -579,8 +781,15 @@ namespace Studio
     // scanner window when the menu that started a scan closes.
     void Tick()
     {
-        if (!Pictures::StudioReady() || !Flag("wcAvatars", true)) return;
+        Bury();
+        if (!g_graves.empty()) EnsureLoop();
         const auto now = Clock::now();
+        if (g_settledAt != Clock::time_point{} && now - g_settledAt >= kSettle && !g_swept && Quiet()) {
+            g_swept = true;
+            BuildReal();
+            SweepLeftovers();
+        }
+        if (!Pictures::StudioReady() || !Flag("wcAvatars", true)) return;
         TryShow();   // a window waiting for the box (a message box or a menu was up)
         if (g_mode != Mode::Off || g_asked || g_shown || !g_want.empty()) return;
         // The ask waits for a quiet moment after the load (the load's message boxes pause the game; 1.17.0-style
@@ -588,7 +797,7 @@ namespace Studio
         if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
             g_askAt = {};
             const int over = std::clamp(Setting("stAskOver", 10), 1, 500);
-            if (Flag("stAsk", true) && Quiet() && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
+            if (Flag("stAsk", true) && Quiet() && g_swept && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
                 int skipped = 0;
                 const auto missing = Missing(&skipped);
                 if (static_cast<int>(missing.size()) > over) {
@@ -605,7 +814,7 @@ namespace Studio
                 }
             }
         }
-        if (Flag("stBackground", true) && now >= g_nextBackground && Quiet() && !UIState::IsOpen()) {
+        if (Flag("stBackground", true) && now >= g_nextBackground && Ready() && !UIState::IsOpen()) {
             g_nextBackground = now + 90s;
             auto missing = Missing();
             if (!missing.empty()) {

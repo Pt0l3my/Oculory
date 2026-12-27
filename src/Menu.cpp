@@ -44,16 +44,24 @@ namespace
         if (key == "worldChat" || key.starts_with("wc")) WorldChat::OnSetting(key);
     }
 
+    // What the pointer rests on is explained in the help box at the foot of the page (2.0.2), as a mod configuration
+    // menu does, instead of in tooltips that covered the settings below them.
+    // A tab that is one list (the roster, each NPC's pictures) has no help pane: there it is a tooltip.
+    std::string g_help, g_helpTitle;
+    bool g_tabHelp = true;
     void Tip(const char* a_text)
     {
-        if (IsItemHovered()) {
-            SetTooltip("%s", a_text);
+        if (!a_text || !*a_text || !IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
+        if (g_tabHelp) {
+            g_help = a_text;
+            g_helpTitle.clear();
+        } else if (BeginTooltip()) {
+            PushTextWrapPos(GetFontSize() * 30.0f);
+            TextUnformatted(a_text);
+            PopTextWrapPos();
+            EndTooltip();
         }
     }
-
-    // Widgets take their ImGui ID from the setting's key ("label###key"), not the label: two settings with the same
-    // label ("One about every") would otherwise be one widget and move together.
-    std::string Id(const char* a_label, const char* a_key) { return std::string(a_label) + "###" + a_key; }
 
     ImVec4 HexColor(const std::string& a_hex)
     {
@@ -446,29 +454,150 @@ namespace
         TreePop();
     }
 
+    // ---- the form (2.0.2) ------------------------------------------------------------------------------------------
+    // A settings page as a mod's settings should read. Every setting is one row: its name on the left, its control on
+    // the right, every control in one column at one width; click a switch's name to flip it. Rows sit under headed
+    // sections; a setting that depends on another is indented under it and greyed out while that one is off. Each page
+    // is split into tabs, and what the pointer rests on is explained in a box at the foot of the page. (2.0.0 only cut
+    // the old single column of loose widgets into two.) Rows go into a two-column table that opens with the first row and
+    // closes for anything that spans the page (a heading, a list, a picture checker).
+    int g_formN = 0;          // tables made this frame (their IDs)
+    bool g_form = false;      // a form table is open
+    int g_depth = 0;          // how far the next rows are indented (Dep)
+    int g_off = 0;            // greyed-out levels around the next rows (Dep, a page that waits for World chat)
+    bool g_firstSection = true;
+    constexpr ImVec4 kGold{ 0.86f, 0.74f, 0.45f, 1.0f };
+    constexpr ImVec4 kWarn{ 1.0f, 0.72f, 0.3f, 1.0f };
+
+    void FormOpen()
+    {
+        if (g_form) return;
+        g_form = BeginTable(("##form" + std::to_string(++g_formN)).c_str(), 2, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg | ImGuiTableFlags_PadOuterX);
+        if (g_form) {
+            TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch, 0.46f);
+            TableSetupColumn("##control", ImGuiTableColumnFlags_WidthStretch, 0.54f);
+        }
+    }
+    void FormClose()
+    {
+        if (g_form) EndTable();
+        g_form = false;
+    }
+    // A section of a tab: its heading across the page, in gold.
+    void Section(const char* a_title)
+    {
+        FormClose();
+        if (!g_firstSection) {
+            Spacing();
+            Spacing();
+        }
+        g_firstSection = false;
+        PushStyleColor(ImGuiCol_Text, kGold);
+        SeparatorText(a_title);
+        PopStyleColor();
+    }
+    // Rows that depend on the setting above: indented under it, greyed out while it is off (a_indent false: greyed out
+    // only, for rows that need something without being part of it).
+    struct Dep
+    {
+        explicit Dep(bool a_off, bool a_indent = true) : off(a_off), indent(a_indent)
+        {
+            BeginDisabled(off);
+            if (off) ++g_off;
+            if (indent) ++g_depth;
+        }
+        ~Dep()
+        {
+            if (indent) --g_depth;
+            if (off) --g_off;
+            EndDisabled();
+        }
+        Dep(const Dep&) = delete;
+        Dep& operator=(const Dep&) = delete;
+        bool off, indent;
+    };
+
+    // One row: RowName draws the name and leaves the cursor in the control column at its full width; RowEnd, after the
+    // control, lights the row up while the pointer is on it, puts its help in the box, and says whether its name was
+    // clicked.
+    struct Row
+    {
+        float top = 0.0f, nameBottom = 0.0f, controlX = 0.0f;
+    };
+    Row RowName(const char* a_label)
+    {
+        FormOpen();
+        TableNextRow();
+        TableNextColumn();
+        Row r;
+        r.top = GetCursorScreenPos().y;
+        if (g_depth) SetCursorPosX(GetCursorPosX() + 18.0f * g_depth);
+        AlignTextToFramePadding();
+        TextWrapped("%s", a_label);
+        r.nameBottom = GetItemRectMax().y;
+        TableNextColumn();
+        r.controlX = GetCursorScreenPos().x;
+        SetNextItemWidth(-1.0f);
+        return r;
+    }
+    bool RowEnd(const Row& a_row, const char* a_label, const char* a_tip)
+    {
+        const auto mouse = GetMousePos();
+        const float bottom = std::max(a_row.nameBottom, GetItemRectMax().y) + GetStyle()->CellPadding.y;
+        const bool hovered = IsWindowHovered() && mouse.y >= a_row.top - GetStyle()->CellPadding.y && mouse.y < bottom;
+        if (!hovered) return false;
+        g_help = a_tip ? a_tip : "";
+        g_helpTitle = a_label;
+        TableSetBgColor(ImGuiTableBgTarget_RowBg1, GetColorU32(ImVec4(kGold.x, kGold.y, kGold.z, 0.11f)));
+        return g_off == 0 && mouse.x < a_row.controlX && IsMouseClicked(0);
+    }
+    // A line under the rows (counts, what was found): in the control column, wrapped.
+    void Note(const std::string& a_text, ImVec4 a_color = ImVec4(0.0f, 0.0f, 0.0f, 0.0f))
+    {
+        if (a_text.empty()) return;
+        if (g_form) {
+            TableNextRow();
+            TableNextColumn();
+            TableNextColumn();
+        }
+        PushTextWrapPos(0.0f);
+        if (a_color.w > 0.0f) TextColored(a_color, "%s", a_text.c_str());
+        else TextDisabled("%s", a_text.c_str());
+        PopTextWrapPos();
+    }
+    void Warn(const std::string& a_text) { Note(a_text, kWarn); }
+    // A line across the whole page (a hint above a list).
+    void Line(const std::string& a_text)
+    {
+        FormClose();
+        PushTextWrapPos(0.0f);
+        TextDisabled("%s", a_text.c_str());
+        PopTextWrapPos();
+    }
+
     void Toggle(const json& a_v, const char* a_key, const char* a_label, const char* a_tip)
     {
         bool on = a_v.value(a_key, false);
-        if (Checkbox(Id(a_label, a_key).c_str(), &on)) {
+        const auto row = RowName(a_label);
+        const bool changed = Checkbox(("##" + std::string(a_key)).c_str(), &on);
+        if (RowEnd(row, a_label, a_tip) && !changed) {
+            on = !on;
+            Save(a_key, on);
+        } else if (changed) {
             Save(a_key, on);
         }
-        Tip(a_tip);
     }
 
     // A slider is saved when it is let go (or its typed value entered), not on every frame of the drag.
     std::unordered_map<std::string, float> g_dragging;
-
-    // A slider's or list's width: up to 260, less in a narrow card so its label still fits beside it.
-    float FieldWidth() { return std::clamp(GetContentRegionAvail().x * 0.5f, 120.0f, 260.0f); }
 
     void Slider(const json& a_v, const char* a_key, const char* a_label, float a_min, float a_max, const char* a_format,
         bool a_int, const char* a_tip, bool a_halves = false)
     {
         const auto it = g_dragging.find(a_key);
         float value = it != g_dragging.end() ? it->second : a_v.value(a_key, a_min);
-        SetNextItemWidth(FieldWidth());
-        SliderFloat(Id(a_label, a_key).c_str(), &value, a_min, a_max, a_format, ImGuiSliderFlags_AlwaysClamp);
-        Tip(a_tip);
+        const auto row = RowName(a_label);
+        SliderFloat(("##" + std::string(a_key)).c_str(), &value, a_min, a_max, a_format, ImGuiSliderFlags_AlwaysClamp);
         if (IsItemDeactivatedAfterEdit()) {
             g_dragging.erase(a_key);
             if (a_int) {
@@ -483,6 +612,7 @@ namespace
         } else {
             g_dragging.erase(a_key);
         }
+        RowEnd(row, a_label, a_tip);
     }
 
     void Choice(const json& a_v, const char* a_key, const char* a_label,
@@ -493,8 +623,8 @@ namespace
         for (const auto& [value, label] : a_options) {
             if (current == value) preview = label;
         }
-        SetNextItemWidth(FieldWidth());
-        if (BeginCombo(Id(a_label, a_key).c_str(), preview)) {
+        const auto row = RowName(a_label);
+        if (BeginCombo(("##" + std::string(a_key)).c_str(), preview)) {
             for (const auto& [value, label] : a_options) {
                 if (Selectable(label, current == value)) {
                     Save(a_key, std::string(value));
@@ -502,10 +632,168 @@ namespace
             }
             EndCombo();
         }
-        Tip(a_tip);
+        RowEnd(row, a_label, a_tip);
+    }
+    // A choice kept as a number (0, 1, 2...).
+    void Pick(const json& a_v, const char* a_key, const char* a_label, std::initializer_list<const char*> a_options, int a_default, const char* a_tip)
+    {
+        const int n = static_cast<int>(a_options.size());
+        const int raw = a_v.value(a_key, a_default), current = raw >= 0 && raw < n ? raw : a_default;
+        const auto row = RowName(a_label);
+        if (BeginCombo(("##" + std::string(a_key)).c_str(), a_options.begin()[current])) {
+            for (int i = 0; i < n; ++i) {
+                if (Selectable(a_options.begin()[i], current == i)) Save(a_key, i);
+            }
+            EndCombo();
+        }
+        RowEnd(row, a_label, a_tip);
+    }
+    // A text field saved when it is left (a SkyrimNet LLM row's name).
+    void TextField(const json& a_v, const char* a_key, const char* a_label, const char* a_default, const char* a_tip)
+    {
+        static std::unordered_map<std::string, std::array<char, 96>> buffers;
+        auto& buf = buffers[a_key];
+        const auto row = RowName(a_label);
+        const auto id = "##" + std::string(a_key);
+        if (!IsAnyItemActive()) std::snprintf(buf.data(), buf.size(), "%s", a_v.value(a_key, std::string(a_default)).c_str());
+        InputText(id.c_str(), buf.data(), buf.size());
+        if (IsItemDeactivatedAfterEdit()) Save(a_key, std::string(buf.data()));
+        RowEnd(row, a_label, a_tip);
+    }
+    // A key to pick: its name, Change, and Clear for one that may be none. a_which is what g_capturing waits for.
+    void KeyField(const char* a_label, const char* a_key, std::uint32_t a_code, int a_which, bool a_clearable, const char* a_tip)
+    {
+        const auto row = RowName(a_label);
+        AlignTextToFramePadding();
+        Text("%s", a_code ? KeyLabel(a_code).c_str() : "none");
+        SameLine(0.0f, 12.0f);
+        const auto n = std::to_string(a_which);
+        if (g_capturing.load() == a_which) {
+            Button(("Press a key (Escape cancels)##key" + n).c_str());
+        } else if (Button(("Change##key" + n).c_str())) {
+            g_capturing = a_which;
+        }
+        if (a_clearable && a_code) {
+            SameLine();
+            if (Button(("Clear##key" + n).c_str())) Config::Set(a_key, 0);
+        }
+        RowEnd(row, a_label, a_tip);
+    }
+    // A button on a row, with a note beside it ("12 kept"). Returns whether it was pressed.
+    bool Action(const char* a_label, const char* a_button, const std::string& a_beside = {}, const char* a_tip = nullptr)
+    {
+        const auto row = RowName(a_label);
+        const bool pressed = Button(a_button);
+        if (!a_beside.empty()) {
+            SameLine(0.0f, 12.0f);
+            AlignTextToFramePadding();
+            TextDisabled("%s", a_beside.c_str());
+        }
+        RowEnd(row, a_label, a_tip);
+        return pressed;
     }
 
-
+    // A page: its tabs, each tab's settings on the left and the help pane on the right (below them on a narrow
+    // window), at most about 1180 wide and centred on a wider one. The help pane keeps the last setting the pointer
+    // rested on until another one, so moving across the gap between rows does not blank it. The menu's grey for notes
+    // is made lighter (the framework's "disabled" grey is hard to read on its dark see-through window) and rows get a
+    // faint alternate shade.
+    bool g_pageOff = false;    // the page waits for World chat: its tabs' settings are greyed out
+    bool g_helpSide = true;    // the help pane beside the settings (wide enough), else below them
+    std::string g_helpTab;     // the tab the help pane belongs to
+    float HelpHeight() { return GetTextLineHeightWithSpacing() * 6.0f + GetStyle()->WindowPadding.y * 2.0f; }
+    struct Page
+    {
+        explicit Page(const char* a_id)
+        {
+            PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.72f, 0.71f, 0.68f, 1.0f));
+            PushStyleColor(ImGuiCol_TableRowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+            PushStyleColor(ImGuiCol_TableRowBgAlt, ImVec4(1.0f, 1.0f, 1.0f, 0.03f));
+            PushStyleVar(ImGuiStyleVar_CellPadding, ImVec2(8.0f, 4.0f));
+            const float avail = GetContentRegionAvail().x, w = std::min(avail, 1180.0f);
+            if (avail > w + 8.0f) SetCursorPosX(GetCursorPosX() + (avail - w) * 0.5f);
+            g_helpSide = w >= 720.0f;
+            BeginChild(a_id, ImVec2(w, 0.0f), ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoScrollbar);
+            g_formN = 0;
+            g_depth = 0;
+            g_off = 0;
+            g_pageOff = false;
+            g_tabHelp = true;
+            g_firstSection = true;
+        }
+        ~Page()
+        {
+            FormClose();
+            EndChild();
+            PopStyleVar();
+            PopStyleColor(3);
+        }
+        Page(const Page&) = delete;
+        Page& operator=(const Page&) = delete;
+    };
+    void HelpPane()
+    {
+        PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.35f));
+        BeginChild("##help", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Border);
+        if (g_help.empty() && g_helpTitle.empty()) {
+            TextColored(kGold, "%s", "Help");
+            PushTextWrapPos(0.0f);
+            TextDisabled("%s", "Rest the pointer on a setting to read here what it does. Click a switch's name to flip it. "
+                               "Greyed-out settings wait for the one above them.");
+            PopTextWrapPos();
+        } else {
+            if (!g_helpTitle.empty()) {
+                PushTextWrapPos(0.0f);
+                TextColored(kGold, "%s", g_helpTitle.c_str());
+                PopTextWrapPos();
+                Spacing();
+            }
+            PushTextWrapPos(0.0f);
+            TextUnformatted(g_help.empty() ? "No more to say about this one." : g_help.c_str());
+            PopTextWrapPos();
+        }
+        Spacing();
+        TextDisabled("%s", "Saved at once to SKSE/Plugins/Oculory_Settings.json.");
+        EndChild();
+        PopStyleColor();
+    }
+    // A tab of a page: its settings scroll on their own beside (or above) the help pane.
+    // A list (the roster, each NPC's pictures) takes the tab's whole width, without the pane.
+    bool Tab(const char* a_name, bool a_help = true)
+    {
+        if (!BeginTabItem(a_name)) return false;
+        if (g_helpTab != a_name) {
+            g_helpTab = a_name;
+            g_help.clear();
+            g_helpTitle.clear();
+        }
+        g_tabHelp = a_help;
+        const auto size = !a_help ? ImVec2(0.0f, 0.0f) : g_helpSide ? ImVec2(std::floor(GetContentRegionAvail().x * 0.62f), 0.0f) : ImVec2(0.0f, -HelpHeight());
+        BeginChild("##body", size, ImGuiChildFlags_None, ImGuiWindowFlags_NoBackground);
+        BeginDisabled(g_pageOff);
+        if (g_pageOff) ++g_off;
+        g_firstSection = true;
+        Spacing();
+        return true;
+    }
+    void EndTab()
+    {
+        FormClose();
+        Spacing();
+        if (g_pageOff) --g_off;
+        EndDisabled();
+        EndChild();
+        if (g_tabHelp) {
+            if (g_helpSide) SameLine();
+            HelpPane();
+        }
+        EndTabItem();
+    }
+    bool Tabs(const char* a_id)
+    {
+        FormClose();
+        return BeginTabBar(a_id, ImGuiTabBarFlags_FittingPolicyScroll);
+    }
 
     // Roster groups in menu order: key, name in the table.
     constexpr std::pair<const char*, const char*> kGroups[] = { { "court", "court" }, { "faction", "faction" },
@@ -683,163 +971,39 @@ namespace
         if (!dead.empty() && (status == 2 || status == 3) && Button("Let the dead back in")) WorldChat::ClearDead();
     }
 
-    // ---- the sections (2.0.0): each a function, laid out as cards on the pages below ---------------------------------
-    void WorldSwitch(const json& v)
-    {
+    // ---- the tabs (2.0.2): each a function of the settings it shows --------------------------------------------------
+    bool On(const json& v, const char* a_key, bool a_default = true) { return v.value(a_key, a_default); }
 
-        if (const auto note = WorldChat::RowNote(); !note.empty()) {
-            PushTextWrapPos(0.0f);
-            TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", note.c_str());
-            PopTextWrapPos();
-        }
-        Toggle(v, "worldChat", "World chat",
-            "Skyrim's notable people talk in a World channel of the chatbox, like a World of Warcraft world chat. Write "
-            "to it with /1 or /world in front of a line, or switch the box to World with its World tab or by clicking "
-            "Say. /w Name whispers to one of them, /r answers the last whisper; click a name to whisper, right-click it "
-            "for more. Needs SkyrimNet.");
-    }
-    void SecOpening(const json& v)
+    // Chatbox ----------------------------------------------------------------------------------------------------------
+    void TabOpening(const json& v)
     {
-        Text("Open key: %s", KeyLabel(static_cast<std::uint32_t>(v.value("openKey", 28))).c_str());
-        SameLine();
-        if (g_capturing.load() == 1) {
-            Button("Press a key... (Escape cancels)");
-        } else if (Button("Change##openKey")) {
-            g_capturing = 1;
-        }
+        Section("The chatbox");
+        KeyField("Open key", "openKey", static_cast<std::uint32_t>(v.value("openKey", 28)), 1, false,
+            "The key that opens the box for typing (Enter by default). Press Change, then the key you want; Escape cancels.");
         Toggle(v, "openInDialogue", "Open it in the dialogue menu too",
             "In the dialogue menu Enter picks topics, so the box does not open there unless this is on.");
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
-    }
-    // Parties and faction chat (2.0.0).
-    void SecParty(const json& v)
-    {
-        Toggle(v, "ptParty", "Parties and faction chat",
-            "You and your followers are a party; invite others (right-click a name, /invite) and they tag along with you "
-            "(SeverActions). /p party chat, /f faction chat. Off: no parties, no party or faction chat.");
-        BeginDisabled(!v.value("ptParty", true));
-        Slider(v, "ptMaxPlayer", "Your party at most", 2.0f, 40.0f, "%.0f", true,
-            "Your followers are in it whatever the size; above this no one more can be invited.");
-        Slider(v, "ptMaxNpc", "An NPC party at most", 2.0f, 40.0f, "%.0f", true, "How many people a party of NPCs can have.");
-        Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: a dialog asks you (60 s to answer).");
-        Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
-        Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
-        Toggle(v, "ptSeeInvites", "See invites between others", "Who invites whom, the answer and how many are in the party, as notices.");
-        Toggle(v, "ptFactionChat", "Faction chat", "The people of your factions (by badge) talk in the Faction tab now and then and answer you there.");
-        Slider(v, "ptChatMinutes", "Party chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write in party chat.");
-        Slider(v, "ptFactionMinutes", "Faction chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write there.");
-        Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
-        const auto st = Party::State();
-        TextDisabled("%s", std::format("Your party: {} of {}{}", st.value("size", 1), st.value("max", 5), st.value("over", false) ? " (over the limit)" : "").c_str());
-        EndDisabled();
-    }
-    // Oculory, the browser (2.0.0).
-    void SecBrowser(const json& v)
-    {
+
+        Section("Oculory, the browser");
         Choice(v, "obKeyMod", "Opens with the open key and",
             { { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" }, { "off", "nothing" } },
             "Hold this and press the box's open key to open or close Oculory. The box's header has an Oculory button too.");
-        const auto own = static_cast<std::uint32_t>(v.value("obKey", 0));
-        Text("Its own key: %s", own ? KeyLabel(own).c_str() : "none");
-        SameLine();
-        if (g_capturing.load() == 2) {
-            Button("Press a key... (Escape cancels)##obKey");
-        } else if (Button("Change##obKey")) {
-            g_capturing = 2;
-        }
-        if (own) {
-            SameLine();
-            if (Button("Clear##obKey")) Config::Set("obKey", 0);
-        }
-        Tip("A key of its own that opens and closes Oculory, besides the open key with the modifier above.");
+        KeyField("Its own key", "obKey", static_cast<std::uint32_t>(v.value("obKey", 0)), 2, true,
+            "A key of its own that opens and closes Oculory, besides the open key with the modifier above. None by default.");
         Toggle(v, "obPause", "Pause the game while Oculory is open", "Off: World chat goes on while you read, and new posts come in.");
-        if (auto* host = Hosts::Get(); host && !host->HasBrowser()) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Oculory's page (browser.html) is missing: reinstall Oculory.");
-        else TextDisabled("%s", Browser::IsOpen() ? "Open now" : "Its window, text size, looks and tabs are kept between games.");
+        if (auto* host = Hosts::Get(); host && !host->HasBrowser()) Warn("Oculory's page (browser.html) is missing: reinstall Oculory.");
+        else Note(Browser::IsOpen() ? "Open now." : "Its window, text size, looks and tabs are kept between games.");
     }
-    // The avatar studio (2.0.0): portraits of the network's people who were never near you.
-    std::string g_reportPath;
-    void SecAvatars(const json& v)
+    void TabLines(const json& v)
     {
-        const auto st = Studio::Status();
-        if (!st.value("ready", false)) {
-            TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "Needs Phantasm.");
-            return;
-        }
-        Toggle(v, "stAsk", "Ask after a load, a rest or a fast travel",
-            "When more portraits than the number below can be taken, a window asks whether to take them now. It asks at most once every 30 minutes, never in a fight.");
-        BeginDisabled(!v.value("stAsk", true));
-        Slider(v, "stAskOver", "Ask when more than", 1.0f, 100.0f, "%.0f missing", true, "How many people without a portrait it takes before the window asks.");
-        EndDisabled();
-        Toggle(v, "stBackground", "Take one now and then",
-            "One portrait every 90 seconds at a quiet moment (no fight, no menu, no talk), so the rest fill in by themselves.");
-        Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
-        const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
-        TextDisabled("%s", std::format("{} can be taken now; {} cannot (leveled, or not in this game). Gods have drawn sigils.", missing, skipped).c_str());
-        const auto state = st.value("state", std::string("idle"));
-        if (state == "run") {
-            const int total = st.value("total", 0), done = st.value("done", 0);
-            ProgressBar(total ? static_cast<float>(done) / total : 0.0f, ImVec2(-1.0f, 0.0f), std::format("{} / {}", done, total).c_str());
-            TextColored(ImVec4(0.55f, 0.85f, 1.0f, 1.0f), "%s", st.value("paused", false)
-                ? "Waiting: the game is paused while this menu is open. Close the menu: the scanner window opens and carries on."
-                : "Close this menu to watch it in the scanner window.");
-            if (Button("Stop")) Util::Task("Studio stop", []() { Studio::Stop(); });
-        } else if (Button(missing ? std::format("Take the {} missing portraits now", missing).c_str() : "Nothing to take")) {
-            if (missing) Util::Task("Studio start", []() { Studio::Start(true); });
-        }
-        const auto rows = st.value("rows", json::array());
-        if (!rows.empty()) {
-            const float size = 40.0f;
-            int shown = 0;
-            for (auto it = rows.rbegin(); it != rows.rend() && shown < 8; ++it, ++shown) {
-                const auto name = it->value("name", std::string{}), avatar = it->value("avatar", std::string{});
-                const bool ok = it->value("state", std::string{}) == "ok";
-                ImTextureID tex{};
-                if (ok && !avatar.empty()) {
-                    std::string path = "Data\\Magelight\\Oculory\\" + avatar;
-                    std::replace(path.begin(), path.end(), '/', '\\');
-                    tex = SKSEMenuFramework::LoadTexture(path, { size, size });
-                }
-                if (tex) Image(tex, ImVec2(size, size));
-                else Dummy(ImVec2(size, size));
-                SameLine();
-                // the menu's font has no emoji or check marks: the result in words, in colour
-                const auto why = it->value("why", std::string{});
-                const auto state = it->value("state", std::string{});
-                AlignTextToFramePadding();
-                Text("%s", name.c_str());
-                SameLine();
-                if (ok) TextColored(ImVec4(0.45f, 0.9f, 0.45f, 1.0f), "%s", "taken");
-                else if (state == "skip") TextDisabled("%s", ("skipped: " + why).c_str());
-                else TextColored(ImVec4(1.0f, 0.55f, 0.35f, 1.0f), "%s", ("not taken: " + why).c_str());
-            }
-        }
-        if (Button("Write the avatar report")) g_reportPath = Studio::WriteReport();
-        Tip("Oculory_avatars.txt beside the SKSE logs: everyone of the network, where their portrait came from and why one could not be taken.");
-        if (!g_reportPath.empty()) TextDisabled("%s", ("Written: " + std::filesystem::path(g_reportPath).filename().string()).c_str());
-    }
-    // How an NPC's picture is read from the screen (eye pictures, selfies and photos).
-    void SecCamera(const json& v)
-    {
-        Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
-            "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
-            "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
-        Choice(v, "wcReshadeMode", "ReShade while a picture is taken",
-            { { "dof", "Depth of field off" }, { "all", "All effects off" }, { "off", "Leave it as it is" } },
-            "Oculory registers itself as a ReShade add-on and switches off, for the few frames a picture is read from, either the depth-of-field techniques "
-            "(their names have DOF, DepthOfField or Bokeh; the rest of your preset stays in the picture) or every effect, then puts them back as they were. "
-            "Needs ReShade 6.0 or later with add-on support.");
-        TextDisabled("%s", Screen::ReshadeStatus().c_str());
-    }
-    void SecSend(const json& v)
-    {
+        Section("What you send");
         Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
         Slider(v, "targetMaxDistance", "Who you talk to: range", 200.0f, 10000.0f, "%.0f units", false,
             "The NPC under the crosshair, the last NPC who spoke to you, or the one you name with @ must be this close "
             "(about 70 units to a metre).");
-    }
-    void SecShows(const json& v)
-    {
+
+        Section("What the box shows");
         Toggle(v, "captureGameSubtitles", "The game's own subtitles", "Vanilla and mod dialogue that is not SkyrimNet's.");
         Slider(v, "floatingMaxDistance", "Overheard lines: range", 200.0f, 10000.0f, "%.0f units", false,
             "Lines NPCs say to each other (floating subtitles) are shown from this close.");
@@ -849,25 +1013,44 @@ namespace
             "Other mods' Magelight pages are drawn over the box, and it steps aside while another mod's menu "
             "(a SkyUI or UIExtensions menu, a mod's own menu, a message box), a SKSE Menu Framework window or another "
             "page that takes input is open. Takes effect at once.");
+
+        Section("History");
         Toggle(v, "prefillHistory", "Fill it with recent history after a load",
             "SkyrimNet's recent events, so the box is not empty when a save loads.");
-        BeginDisabled(!v.value("prefillHistory", true));
-        Slider(v, "prefillCount", "Lines of history", 5.0f, 100.0f, "%.0f", true, "How many recent events fill the box.");
-        EndDisabled();
+        {
+            Dep d(!On(v, "prefillHistory"));
+            Slider(v, "prefillCount", "Lines of history", 5.0f, 100.0f, "%.0f", true, "How many recent events fill the box.");
+        }
         Slider(v, "maxMessages", "Lines kept", 20.0f, 2000.0f, "%.0f", true, "Older lines drop off the top.");
     }
-    void SecBoxAdvanced(const json& v)
+    void TabBoxAdvanced(const json& v)
     {
-        Choice(v, "logLevel", "Log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
+        Section("Log");
+        Choice(v, "logLevel", "Oculory.log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
             "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in Oculory.log (never the "
             "text itself). Takes effect at once.");
-
-        Spacing();
-        TextDisabled("The box's look (font, colours, filters, tabs) is on its own gear page.");
-        TextDisabled("Saved at once to SKSE/Plugins/Oculory_Settings.json.");
+        Section("The box's look");
+        Line("The box's font, colours, filters and tabs are set on its own gear page, in the box itself.");
     }
-    void SecTalk(const json& v)
+
+    // World chat -------------------------------------------------------------------------------------------------------
+    void WorldSwitch(const json& v)
     {
+        if (const auto note = WorldChat::RowNote(); !note.empty()) {
+            PushTextWrapPos(0.0f);
+            TextColored(kWarn, "%s", note.c_str());
+            PopTextWrapPos();
+        }
+        Toggle(v, "worldChat", "World chat",
+            "Skyrim's notable people talk in a World channel of the chatbox, like a World of Warcraft world chat. Write "
+            "to it with /1 or /world in front of a line, or switch the box to World with its World tab or by clicking "
+            "Say. /w Name whispers to one of them, /r answers the last whisper; click a name to whisper, right-click it "
+            "for more. Needs SkyrimNet.");
+        FormClose();
+    }
+    void TabActivity(const json& v)
+    {
+        Section("Conversations");
         Slider(v, "wcAmbientMinutes", "They start a conversation every", 0.0f, 30.0f, "%.1f min", false,
             "About this often, new topics start on their own (0 = never). Their messages come at random intervals that "
             "add up to this time, not all at once. Waits while the game is paused.", true);
@@ -876,410 +1059,148 @@ namespace
             "one answer turn's messages come at random intervals that add up to this time, and more answers may follow "
             "after it. 0 = as soon as written.", false);
         Toggle(v, "wcReplyToPlayer", "Answer you", "When you write in World, those addressed (or with something to say) answer.");
-        Toggle(v, "wcReactToEvents", "Talk about what happens",
-            "What happens (below) gets talked about by those it concerns, and is known to everyone in the channel.");
-        BeginDisabled(!v.value("wcReactToEvents", true));
-        Slider(v, "wcEventCooldown", "At most once every", 0.5f, 15.0f, "%.1f min", false,
-            "Events that happen sooner wait and are talked about together.", true);
-        Toggle(v, "wcEventQuests", "Your quests",
-            "Quests you finish (misc tasks left out), when Deeds earn renown is off; with it on they are told as deeds. Quests "
-            "you take up or move on are your own business: nobody in the channel hears of them.");
-        Toggle(v, "wcEventDragonSouls", "Dragon souls", "Dragon souls you absorb.");
-        Toggle(v, "wcEventDeaths", "Deaths (spoilers)",
-            "Off: when someone in the channel dies, World chat only says they left the channel, and nobody talks of it. "
-            "On: every notable death is announced the WoW Hardcore way (\"Nazeem the level 9 Redguard Merchant has been "
-            "slain by Uthgerd the Unbroken in Whiterun!\") and talked about. A spoiler for deaths you have not seen.");
-        EndDisabled();
-        Toggle(v, "wcNews", "Network news",
-            "Now and then the Network itself posts harmless gossip about people in the channel (Maven got watered-down "
-            "mead at the Bee and Barb and is furious!), and those it is about may answer. It changes nothing in the game.");
-        BeginDisabled(!v.value("wcNews", true));
-        Slider(v, "wcNewsMinutes", "News about every", 0.0f, 30.0f, "%.1f min", false,
-            "About this often (0 = never). Waits while the game is paused.", true);
-        EndDisabled();
-        Toggle(v, "wcDivineComments", "Gods and Princes comment on mortals",
-            "Now and then a Daedric Prince or a Divine in the channel speaks of a mortal: you, for a deed of yours (a "
-            "quest, a dragon soul), or someone the news or the happenings named, true to their sphere. Needs the Daedric "
-            "Princes and Divines in the channel.");
-        BeginDisabled(!v.value("wcDivineComments", true));
-        Slider(v, "wcDivineMinutes", "One about every", 0.0f, 60.0f, "%.1f min", false,
-            "About this often (0 = never). Waits while the game is paused.", true);
-        EndDisabled();
-        Toggle(v, "wcNpcWhispers", "NPCs whisper to you",
-            "Now and then someone whispers to you, unasked: a tip, a warning, an offer, gossip, a favour. Mostly someone "
-            "with a reason (travels with you, whispered with you before, you wrote to them, they talked about you, you "
-            "met them). Answer with Shift+click on the name or /r.");
-        Toggle(v, "wcAsked", "They message the chat when asked",
-            "Ask someone in a talk to message someone through the world chat (\"tell your mother how you are\") or to post in "
-            "World, and they do: SkyrimNet's actions get Oculory_WorldChat, and the one whispered answers. Needs "
-            "SkyrimNet's actions on. A whisper you asked for always shows, even with the switch below off.");
-        Toggle(v, "wcNpcWhispersBetween", "See NPCs whisper to each other",
-            "Now and then two NPCs whisper to each other, one of the last to write in World and someone they spoke of: "
-            "\"[A] whispers to [B]: ...\", shown a little faded.");
-        BeginDisabled(!v.value("wcNpcWhispers", true) && !v.value("wcNpcWhispersBetween", false));
-        Slider(v, "wcNpcWhisperMinutes", "A whisper about every", 0.0f, 30.0f, "%.1f min", false,
-            "About this often (0 = never); with both on, half to you and half between NPCs. Waits while the game is paused.", true);
-        EndDisabled();
         Slider(v, "wcMomentum", "Conversations go on", 0.0f, 90.0f, "%.0f%%", true,
             "The chance that, after a few messages, someone answers or chimes in again (lower each time).");
         Slider(v, "wcMaxLines", "Messages at a time, at most", 1.0f, 6.0f, "%.0f", true,
             "One LLM call writes this many messages at most: a new topic's spread over the conversation time, answers "
             "spaced as set above.");
+
+        Section("What happens");
+        Toggle(v, "wcReactToEvents", "Talk about what happens",
+            "What happens (below) gets talked about by those it concerns, and is known to everyone in the channel.");
+        {
+            Dep d(!On(v, "wcReactToEvents"));
+            Slider(v, "wcEventCooldown", "At most once every", 0.5f, 15.0f, "%.1f min", false,
+                "Events that happen sooner wait and are talked about together.", true);
+            Toggle(v, "wcEventQuests", "Your quests",
+                "Quests you finish (misc tasks left out), when Deeds earn renown is off; with it on they are told as deeds. Quests "
+                "you take up or move on are your own business: nobody in the channel hears of them.");
+            Toggle(v, "wcEventDragonSouls", "Dragon souls", "Dragon souls you absorb.");
+            Toggle(v, "wcEventDeaths", "Deaths (spoilers)",
+                "Off: when someone in the channel dies, World chat only says they left the channel, and nobody talks of it. "
+                "On: every notable death is announced the WoW Hardcore way (\"Nazeem the level 9 Redguard Merchant has been "
+                "slain by Uthgerd the Unbroken in Whiterun!\") and talked about. A spoiler for deaths you have not seen.");
+        }
+
+        Section("News and the gods");
+        Toggle(v, "wcNews", "Network news",
+            "Now and then the Network itself posts harmless gossip about people in the channel (Maven got watered-down "
+            "mead at the Bee and Barb and is furious!), and those it is about may answer. It changes nothing in the game.");
+        {
+            Dep d(!On(v, "wcNews"));
+            Slider(v, "wcNewsMinutes", "News about every", 0.0f, 30.0f, "%.1f min", false,
+                "About this often (0 = never). Waits while the game is paused.", true);
+        }
+        Toggle(v, "wcDivineComments", "Gods and Princes comment on mortals",
+            "Now and then a Daedric Prince or a Divine in the channel speaks of a mortal: you, for a deed of yours (a "
+            "quest, a dragon soul), or someone the news or the happenings named, true to their sphere. Needs the Daedric "
+            "Princes and Divines in the channel (People tab).");
+        {
+            Dep d(!On(v, "wcDivineComments"));
+            Slider(v, "wcDivineMinutes", "One about every", 0.0f, 60.0f, "%.1f min", false,
+                "About this often (0 = never). Waits while the game is paused.", true);
+        }
+
+        Section("Whispers");
+        Toggle(v, "wcNpcWhispers", "NPCs whisper to you",
+            "Now and then someone whispers to you, unasked: a tip, a warning, an offer, gossip, a favour. Mostly someone "
+            "with a reason (travels with you, whispered with you before, you wrote to them, they talked about you, you "
+            "met them). Answer with Shift+click on the name or /r.");
+        Toggle(v, "wcNpcWhispersBetween", "See NPCs whisper to each other",
+            "Now and then two NPCs whisper to each other, one of the last to write in World and someone they spoke of: "
+            "\"[A] whispers to [B]: ...\", shown a little faded.");
+        {
+            Dep d(!On(v, "wcNpcWhispers") && !On(v, "wcNpcWhispersBetween", false));
+            Slider(v, "wcNpcWhisperMinutes", "A whisper about every", 0.0f, 30.0f, "%.1f min", false,
+                "About this often (0 = never); with both on, half to you and half between NPCs. Waits while the game is paused.", true);
+        }
+        Toggle(v, "wcAsked", "They message the chat when asked",
+            "Ask someone in a talk to message someone through the world chat (\"tell your mother how you are\") or to post in "
+            "World, and they do: SkyrimNet's actions get Oculory_WorldChat, and the one whispered answers. Needs "
+            "SkyrimNet's actions on. A whisper you asked for always shows, even with See NPCs whisper to each other off.");
+
+        Section("Ads and requests");
         Toggle(v, "wcAds", "Ads and requests",
             "Skyrim's merchants, trainers, services and quest givers post in World. Anyone ignored or dead is left out; "
             "whisper one of them to talk to them.");
-        BeginDisabled(!v.value("wcAds", true));
-        Slider(v, "wcAdMinutes", "One about every", 0.0f, 30.0f, "%.1f min", false,
-            "About this often someone advertises or asks for help (0 = never). Waits while the game is paused.", true);
-        BeginDisabled(!v.value("wcFlare", true));
-        Slider(v, "wcAdFlare", "Blue broadcasts from flare", 0.0f, 10.0f, "%.0f", true,
-            "An ad rings out in the announcement blue only from someone whose flare is at least this (2 = Burnished); below "
-            "it the same post goes out as an ordinary one. Network news is not affected. Each ad adds to its writer's "
-            "renown, so a merchant who keeps advertising earns the blue in time. 0 = every ad is blue.");
-        EndDisabled();
-        Toggle(v, "wcAdsTrade", "Merchants and trainers",
-            "WTS ads for an item from a merchant's actual stock at its value; trainers offer their skill and level "
-            "(Faendal: Adept level Archery in Riverwood).");
-        Toggle(v, "wcAdsServices", "Services",
-            "Bards, innkeepers (rooms 10 gold), carriage drivers, horses (1000 gold), the boat to Solstheim, swords for "
-            "hire (500 gold), stewards' houses until you own them, weddings at the Temple of Mara, fences and mills "
-            "buying firewood.");
-        Toggle(v, "wcAdsQuests", "Quest givers",
-            "People of the hold you are in who have a quest you have not begun ask for help, from SkyrimNet's quest "
-            "leads (their dialogue as the game offers it now; main quests left out). Each quest at most twice a save. "
-            "Needs SkyrimNet's Dialogue Actions on.");
-        EndDisabled();
+        {
+            Dep d(!On(v, "wcAds"));
+            Slider(v, "wcAdMinutes", "One about every", 0.0f, 30.0f, "%.1f min", false,
+                "About this often someone advertises or asks for help (0 = never). Waits while the game is paused.", true);
+            Toggle(v, "wcAdsTrade", "Merchants and trainers",
+                "WTS ads for an item from a merchant's actual stock at its value; trainers offer their skill and level "
+                "(Faendal: Adept level Archery in Riverwood).");
+            Toggle(v, "wcAdsServices", "Services",
+                "Bards, innkeepers (rooms 10 gold), carriage drivers, horses (1000 gold), the boat to Solstheim, swords for "
+                "hire (500 gold), stewards' houses until you own them, weddings at the Temple of Mara, fences and mills "
+                "buying firewood.");
+            Toggle(v, "wcAdsQuests", "Quest givers",
+                "People of the hold you are in who have a quest you have not begun ask for help, from SkyrimNet's quest "
+                "leads (their dialogue as the game offers it now; main quests left out). Each quest at most twice a save. "
+                "Needs SkyrimNet's Dialogue Actions on.");
+            Dep f(!On(v, "wcFlare"), false);
+            Slider(v, "wcAdFlare", "Blue broadcasts from flare", 0.0f, 10.0f, "%.0f", true,
+                "An ad rings out in the announcement blue only from someone whose flare is at least this (2 = Burnished); below "
+                "it the same post goes out as an ordinary one. Network news is not affected. Each ad adds to its writer's "
+                "renown, so a merchant who keeps advertising earns the blue in time. 0 = every ad is blue. Needs Flare on "
+                "(Standing page).");
+        }
     }
-    void SecWrite(const json& v)
+    void TabWriting(const json& v)
     {
+        Section("Chat speak");
         Toggle(v, "wcWow", "WoW chat speak",
             "lol, lmao, gg, glhf, brb, afk, wts, lfg, noob... and gamer slang (poggers, sadge, copium, kekw, skill issue...), "
             "typos, caps and !!!1. Used for emphasis, not in every line.");
         Toggle(v, "wcBrainrot", "Brainrot", "skibidi, rizz, gigachad, sigma, no cap, fr fr, bussin, aura, cooked, rent free... Both can be on.");
         Toggle(v, "wcEmoji", "Emojis",
             "Ordinary emojis and 32 Skyrim ones (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
+        Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
-        Toggle(v, "wcRecall", "NPCs recall the world chat in a talk",
-            "When you talk to someone, SkyrimNet is told what they wrote in World themselves (their last posts, up to 50 kept "
-            "with the save), what was written to or about them, your whispers with them, and the channel's latest lines. So "
-            "someone who asked for help in World knows it when you come to them.");
-        BeginDisabled(!v.value("wcRecall", true));
-        Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 100.0f, "%.0f", true,
-            "How many of their own last posts they are reminded of in a talk (up to 100 are kept). Every one is part of each of their replies' prompt.");
-        Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 100.0f, "%.0f lines", true,
-            "How many of World's latest lines they know in a talk (up to 120 are kept). Every one is part of each of their replies' prompt.");
-        EndDisabled();
+
+        Section("Adult talk");
         Toggle(v, "wcNsfw", "NSFW (adult talk)",
             "Off by default. On, World chat is an adults' channel: swearing and crude words, dirty jokes, innuendo and adult "
             "subjects (sex, drink, skooma, gore), each person still in their own way. Children leave the channel while it is "
             "on. Off, they keep to Skyrim's mild curses and no sexual talk.");
-        Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
     }
-    void SecMemes(const json& v)
+    void TabNetwork(const json& v)
     {
-        TextWrapped("%s", Pictures::Status().c_str());
-        Toggle(v, "wcPictures", "Meme pictures",
-            "With Phantasm installed, people of the channel near you have meme pictures taken of themselves (a pose, a face, "
-            "a light), kept on disk with a description, and post one now and then in World, from anywhere. Without "
-            "Phantasm they keep and post the ones they have.");
-        BeginDisabled(!v.value("wcPictures", true));
-        Toggle(v, "wcPhantasmPoses", "Pose-pack poses in the pictures",
-            "Phantasm plays a pose's own animation file on the NPC, so the Poser Hotkeys pose packs you have go into the meme "
-            "pictures too: a few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses, picked each "
-            "session (the files are found through the packs' FNIS lists). Takes effect for pictures planned after it is set.");
-        Slider(v, "wcPictureCount", "Pictures each", 1.0f, 24.0f, "%.0f", true,
-            "How many pictures each NPC gets, picked at random from the catalog (SKSE/Plugins/Oculory/memes.json): "
-            "only poses they can play.");
-        Slider(v, "wcPictureChance", "Offered in", 0.0f, 100.0f, "%.0f%% of turns", true,
-            "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
-        if (Button("Take them all again")) Pictures::Forget();
-        EndDisabled();
-    }
-    void SecEyes(const json& v)
-    {
-        Toggle(v, "wcEyes", "NPCs take pictures of what they see",
-            "Now and then, while you roam, a notable NPC near you takes a picture of what is in front of their eyes: the "
-            "camera is put at their eyes for three frames, the third is kept, and SkyrimNet's vision row says what it shows "
-            "(who is there, where, when). Each NPC keeps their latest ones and posts them in World, from anywhere, as they do "
-            "their meme pictures. Needs the vision row (see LLM row for your pictures).");
-        BeginDisabled(!v.value("wcEyes", true));
-        Slider(v, "wcEyesMinutes", "At most one every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two eye pictures (while you roam).");
-        Slider(v, "wcEyesCount", "Kept per NPC", 1.0f, 40.0f, "%.0f", true, "Each NPC's newest eye pictures; the oldest go as new ones come.");
-        Toggle(v, "wcEyesHold", "Hold the screen while the camera is away",
-            "On, the screen keeps its last frame for the few frames drawn from the NPC's eyes (a short hitch, about 80 ms). Off, "
-            "you see those frames (a flash of their view). Turn it off if a frame generation mod stutters on it.");
-        BeginDisabled(!Poses::EnaPoser());
-        Toggle(v, "wcEyesPoses", "Hold up the slate first (EnaPoser)",
-            "With EnaPoser installed, a free NPC (standing, idle) first holds up the resonance slate in one of EnaPoser's photo "
-            "poses, and the picture is taken from it. Others take it from their eyes as before.");
-        EndDisabled();
-        if (Button("Delete the eye pictures")) Eyes::Forget(false);
-        SameLine();
-        TextDisabled("%zu kept", Eyes::Count(false));
-        EndDisabled();
-    }
-    void SecSelfies(const json& v)
-    {
-        Toggle(v, "wcSelfies", "NPCs take selfies",
-            "NPCs of the channel near you take selfies in sessions: when one has had some time to themselves (idle, not walking, "
-            "talking or fighting), they take a few selfies in a row, each with something worth it around them (a landmark, a "
-            "realm, a slain dragon, a famous place, someone they know, the aurora...), walking there between them. Interrupted, "
-            "the session pauses and they take the rest when they are free again with something new around them. When it ends, "
-            "they post the best of them in World. Needs the vision row.");
-        BeginDisabled(!v.value("wcSelfies", true));
-        Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 12.0f, "%.0f", true, "How many selfies one session takes.");
-        Slider(v, "wcSelfiesMinutes", "Between sessions", 1.0f, 60.0f, "%.0f min", true,
-            "Real minutes from the end of one session to the start of the next (a paused session resumes without waiting, and a "
-            "follower may start one at once after a notable kill).");
-        Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
-            "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
-            "a session starts or resumes; for a follower, you must have stood still that long too.");
-        Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies; the oldest go as new ones come.");
-        Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
-            "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
-            "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
-        Slider(v, "wcSelfieRoam", "They walk up to", 300.0f, 4000.0f, "%.0f units", true,
-            "How far from where the session began an NPC walks to stand by a subject (about 70 units to 1 m).");
-        Toggle(v, "wcSelfieTrophies", "Trophy selfies",
-            "Once a fight is over, with a notable foe just slain: a dragon (kneeling beside it, with EnaPoser), a dragon priest, a "
-            "giant, a dungeon's boss or a named enemy.");
-        Toggle(v, "wcSelfieSky", "The sky", "Outdoors: under the aurora, at sunrise and sunset, under the moons; their back to it, the lens lower.");
-        Toggle(v, "wcSelfieWithPlayer", "Fan selfies with you",
-            "Followers, and others once your flare is bright enough, walk up beside you for a selfie (third person only: in first "
-            "person your body is not drawn).");
-        Toggle(v, "wcSelfieFriends", "With followers and friends", "Side by side with a follower or someone of the channel standing near.");
-        Toggle(v, "wcSelfieCommon", "Common things as a last resort",
-            "A forge, an anvil, an alchemy lab and the like, only when nothing better is in reach (they never start a session).");
-        Toggle(v, "wcNoSignal", "No signal in Oblivion and Sovngarde",
-            "Selfies taken in the Soul Cairn, Apocrypha or Sovngarde, where the resonance does not reach, are posted when you are "
-            "back in Tamriel, marked where they were taken.");
-        Toggle(v, "wcSelfiePoses", "Poses",
-            "The poses of the Poser Hotkeys pose packs you have (EnaPoser's V-signs, hearts, standing, kneeling, sitting, dance "
-            "and ballet poses, and other packs' standing, kneeling and sitting ones): a different one each time (an NPC's last "
-            "40 are left out), with the device hovering in front of them by Dwemer levitation, both hands free. Now and then "
-            "(below) one of EnaPoser's phone selfies instead, held at arm's length. Off, or with no pose pack, the arm is snapped "
-            "toward the lens.");
-        {
-            const auto n = Poses::PosingCount();
-            TextDisabled("%s", n ? std::format("{} poses found in your pose packs", n).c_str() : "No pose pack found (SKSE/Plugins/PoserHotKeys/poserdata)");
-        }
-        BeginDisabled(!v.value("wcSelfiePoses", true));
-        Toggle(v, "wcHandsFreePoses", "Hands-free poses (the device hovering)",
-            "On: poses that need both hands (hearts, both-hand V-signs, dances) with the device hovering in front of them by Dwemer "
-            "levitation. Off: the device is always in a hand. A pose is struck, and once it has settled the mod looks at the hands: "
-            "one raised in front at about arm's length, apart from the other, takes the device; a pose with both hands busy gives "
-            "way to one of EnaPoser's held selfie poses. Each pose is measured once and remembered (pose_hands.json).");
-        {
-            const auto c = Poses::CountHands();
-            if (c.total) {
-                TextDisabled("%s", std::format("Measured so far: {} of {} poses: {} leave a hand free for the device, {} need both hands{}",
-                    c.measured, c.total, c.oneHand, c.busy, c.measured < c.total ? " (the rest are measured the first time they are struck)" : "").c_str());
-            }
-        }
-        EndDisabled();
-        BeginDisabled(!v.value("wcSelfiePoses", true) || !Poses::EnaPoser());
-        Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
-            "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
-        EndDisabled();
-        Toggle(v, "wcJudgePictures", "They judge their pictures",
-            "NPCs look at each selfie and photo on their screen. A poor one (washed out, too dark, blurred, crooked) the fussy "
-            "take again, with the light turned up or down when that was the trouble; others keep it as it is when they don't "
-            "mind or the moment matters more. Once a subject.");
-        Toggle(v, "wcPictureExposure", "Brighten dark eye pictures",
-            "What NPCs see in the dark is brightened, as eyes get used to it. Selfies and photos are kept as the device took "
-            "them: its light does that work.");
-        Toggle(v, "wcSelfieGestures", "Hand gestures",
-            "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
-        Toggle(v, "wcSelfieFaces", "Faces",
-            "A face goes on for the selfie: one from a Poser Hotkeys Plus face pack you have (Nuance and the like, read from "
-            "SKSE/Plugins/PoserHotKeys/FaceData), else Oculory's own six.");
-        {
-            const auto packs = Poses::FacePacks();
-            TextDisabled("%s", packs.empty() ? "No face pack found: Oculory's own faces" : ("Face packs: " + packs).c_str());
-        }
-        BeginDisabled(!v.value("wcNsfw", false));
-        Toggle(v, "wcNsfwSelfies", "Undressed selfies (NSFW)",
-            "Only with NSFW on, adults only. Now and then, in a selfie session, the NPC is asked through SkyrimNet (their own "
-            "profile, where they are, who can see, and what they wear piece by piece, with the body slots each covers) whether "
-            "they would take anything off for these selfies; mostly they keep it all on. If they choose to, they say why, the "
-            "pieces they chose come off by their slots (what was in each slot is remembered, enchantments and tempering too), "
-            "SkyrimNet is told what came off, what that leaves bare and why, and Phantasm draws them as they are so the vision "
-            "row can tell them how they look. The selfies come within a minute; then everything goes back on in its own slot. "
-            "A save made meanwhile is dressed again on load.");
-        BeginDisabled(!v.value("wcNsfwSelfies", true));
-        Slider(v, "wcUndressAskChance", "Asked in", 0.0f, 100.0f, "%.0f%% of sessions", true,
-            "How often a selfie session asks the NPC at all (what they answer is up to them).");
-        Slider(v, "wcUndressAskDays", "At most once every", 0.0f, 30.0f, "%.0f game days", true, "Per NPC.");
-        Slider(v, "wcUndressSeconds", "Time for each undressed selfie", 20.0f, 300.0f, "%.0f s", true,
-            "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
-        TextDisabled("%s", Undress::Status().c_str());
-        EndDisabled();
-        EndDisabled();
-        Toggle(v, "wcPhotos", "Photos too",
-            "In a session some pictures are photos of what caught the NPC's eye instead of selfies, for the reasons people take "
-            "them: a fox that held still, the sky, a landmark to remember, the Dragonborn caught off guard, a friend, a meal on "
-            "the table. They hold the slate up (EnaPoser's photo poses) or let it hover in front of them, and face what it is "
-            "of. Kept and posted with the selfies, each with why they took it.");
-        BeginDisabled(!v.value("wcPhotos", true));
-        Slider(v, "wcPhotoShare", "How often a photo", 0.0f, 300.0f, "%.0f%%", true,
-            "100% is each kind's own chance (an animal 65%, the sky 45%, a landmark 35%, a person 25%...); 0 none, 200 twice as often.");
-        EndDisabled();
-        Toggle(v, "wcSelfiesInDungeons", "Selfies in dungeons", "Selfies inside dungeons (crypts, Dwemer ruins, caves, lairs).");
-        Toggle(v, "wcPhotosInDungeons", "Photos in dungeons", "Photos inside dungeons. With selfies off there, every picture in one is a photo.");
-        Toggle(v, "wcShutterSound", "Shutter sound", "The device clicks when it takes a picture (heard at the NPC).");
-        Toggle(v, "wcKeepPhoto", "Last picture stays on the screen",
-            "Each NPC's last picture stays on their slate's screen whenever they take it out, until the next one (kept with the save).");
-        Toggle(v, "wcDeviceLight", "Light on the device in the dark",
-            "Where it is dark, a small light at the device comes on for the picture: toward their face for a selfie, out the "
-            "back for a photo. It lights what is close, the way a phone's light does.");
-        BeginDisabled(!v.value("wcDeviceLight", true));
-        Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
-            "The light level where they stand (the one sneaking uses) under which the light comes on.");
-        Slider(v, "wcDeviceLightStrength", "Device light strength", 10.0f, 200.0f, "%.0f%%", true,
-            "How strong the device's light is. 100% is a soft fill that lifts a close face evenly (1.17.0's light was about "
-            "300 to 400%). With Follow the darkness on, this is its strength in pitch dark.");
-        Toggle(v, "wcDeviceLightAuto", "Follow the darkness",
-            "The device meters the dark like a phone's auto flash: the darker it is where they stand, the stronger the light, "
-            "a faint glow just under Dark below, the full strength in pitch dark. Off: always the set strength, no mistakes.");
-        BeginDisabled(!v.value("wcDeviceLightAuto", true));
-        Slider(v, "wcLightMistakes", "Light misjudged", 0.0f, 50.0f, "%.0f%% of lit pictures", true,
-            "How often the metering gets it badly wrong, as real cameras do: far too strong (a washed-out, shiny face), too "
-            "weak (a dim one) or no light at all. The picture is kept as it came out, and people can point it out.");
-        EndDisabled();
-        EndDisabled();
-        if (Button("Delete the selfies")) Eyes::Forget(true);
-        SameLine();
-        TextDisabled("%zu kept", Eyes::Count(true));
-        EndDisabled();
-        Slider(v, "wcPostPicsMin", "Pictures per post: at least", 1.0f, 6.0f, "%.0f", true,
-            "When an NPC posts photos of their own (selfies, eye pictures), at least this many go in one post (padded with their "
-            "newest). Meme pictures always go one a post.");
-        Slider(v, "wcPostPicsMax", "Pictures per post: at most", 1.0f, 6.0f, "%.0f", true,
-            "And at most this many: after a selfie session the NPC picks the best of them for one post.");
-    }
-    void SecSlate(const json& v)
-    {
-        Toggle(v, "wcSlate", "NPCs hold the slate while they write and read",
-            "The Dwemer resonance slate the world chat runs on: an NPC near you who writes a post takes it out a few seconds "
-            "before it appears (the book-reading pose, the slate in place of the book), and NPCs named in a post read it on "
-            "theirs. Only standing, idle NPCs; two at a time.");
-        BeginDisabled(!v.value("wcSlate", true));
-        Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC.");
-        Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
-        BeginDisabled(!Poses::EnaPoser());
-        Toggle(v, "wcDevicePhone", "Use EnaPoser's smartphone instead of the slate",
-            "With EnaPoser installed: its smartphone is the device everyone uses. NPCs write and read in its phone poses, and "
-            "its selfie and photo poses keep their phone. Off: the Dwemer resonance slate, in place of the book or the phone.");
-        BeginDisabled(!v.value("wcDevicePhone", false));
-        Toggle(v, "wcPhoneScreen", "Solid phone screen",
-            "EnaPoser's smartphone has a see-through screen behind its camera overlay (you see the hand behind it). On, the panel "
-            "behind it is made black on the phones NPCs hold (in memory only; EnaPoser's files are not touched, and while loaded it "
-            "may apply to every copy of that phone, yours included).");
-        EndDisabled();
-        BeginDisabled(v.value("wcDevicePhone", false));
-        Toggle(v, "wcSlatePoses", "EnaPoser's phone poses for writing",
-            "With EnaPoser installed: its standing phone poses instead of the book-reading pose (the phone swapped for the slate).");
-        EndDisabled();
-        EndDisabled();
-        EndDisabled();
-    }
-    void SecPhotoMode(const json& v)
-    {
-        Toggle(v, "wcPhotoMode", "Your Photo Mode photos go to World chat",
-            "With powerofthree's Photo Mode: when you close it, your newest photo from it is put in World chat's picture slot and "
-            "described, ready to post with your words.");
-        TextDisabled("Photo Mode %s", PhotoMode::Status().c_str());
-    }
-    void SecFlare(const json& v)
-    {
-        Toggle(v, "wcFlare", "Flare",
-            "Ten tiers of renown in the hum, each with a title and its own glow on the name, like Discord's Nitro name "
-            "effects but earned, never bought. The Dwemer lattice under Skyrim tunes itself to the voices it carries: the "
-            "more a name is spoken in the hum and the greater the deeds told of it, the brighter it burns in every "
-            "resonator. Jarls start Crowned, the gods and Princes burn at the top. Kept with each save.");
-        BeginDisabled(!v.value("wcFlare", true));
-        Toggle(v, "wcFlareNotices", "Say when a flare rises", "A yellow Network line: \"Lydia's resonator now burns Burnished (flare 2).\" At most one every 90 seconds.");
-        Toggle(v, "wcReactions", "Likes, dislikes and hype",
-            "Renown comes from what others make of a post, as on Discord: a like (resonance) is +1 for its writer, a dislike "
-            "(dissonance) -1, a hype boost its hype / 10. Hover a World post (box open) and click the face to react; click a "
-            "reaction under a post to add yours. Every few minutes the model reads the posts written since its last look and a "
-            "dozen people of the channel, and says who likes, loves or dislikes which, each for a reason of their own: most "
-            "posts get nothing, and an ordinary one stays at zero. Their reactions come in one by one over the next "
-            "minutes. Posting alone earns nothing.");
-        BeginDisabled(!v.value("wcReactions", true));
-        Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
-            "How often the people of the channel react (one model turn each time; sooner after you post).");
-        Toggle(v, "wcReactAttention", "Reactions draw attention",
-            "As on any real feed: a post people react to (a like, a dislike, an emoji, a boost, yours most of all) gets noticed. "
-            "While it is warm (the heat halves every ten minutes) it is shown again in the next reaction turns to readers who "
-            "have not reacted yet, more likely the more it has, and a post that takes off brings the next turn sooner. "
-            "Readers still need a reason of their own to join in.");
-        Toggle(v, "wcNpcHype", "They hype posts they like",
-            "Each day (in game) everyone gets hype to boost posts, more for a brighter flare: 50 without a flare, 100 at "
-            "Kindled, up to 1200 at Et'Ada. Someone who loves a post (rarer than a like) usually boosts it, a like now and "
-            "then on a post many like; at most one boost a day each. Boosts, plainest to flashiest: Spark 10, Ember 20, Soul Gem 50, Tonal Bolt 100, Aetherium Star 200, "
-            "Thu'um 500 hype; 10 hype make 1 renown.");
-        EndDisabled();
-        Toggle(v, "wcPanel", "Your panel in the chat window",
-            "A narrow panel at one end of the chat window, beside the text (never over it): your avatar and name in your "
-            "flare, your tier and a bar to the next, renown, the likes and hype your posts got today and in all, and your "
-            "hype left today. Hover a name in World for the same card of anyone.");
-        BeginDisabled(!v.value("wcPanel", true));
-        Toggle(v, "wcPanelFloat", "Your avatar outside the chat window",
-            "Your avatar, flare, bar and badge float on their own, outside the chat window, so the chat has the window's whole "
-            "width. Drag them anywhere while the box is open (Enter); hover or click for your card. Off: a slim rail at one end of the window.");
-        BeginDisabled(v.value("wcPanelFloat", true));
-        Choice(v, "wcPanelSide", "Panel side", { { "right", "Right" }, { "left", "Left" } }, "Which end of the chat window the panel sits at (when it is not floating).");
-        EndDisabled();
-        if (v.value("wcPanelFloat", true) && Button("Put it back beside the window")) {
-            Config::Set("wcPanelPos", json{ { "x", -1.0 }, { "y", -1.0 } });
-            Util::Task("Panel position", []() { WorldChat::PushPage(); });
-        }
-        EndDisabled();
-        Toggle(v, "wcAvatars", "Avatars (Phantasm)",
-            "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
-            "a transparent ground) and kept in Data/Magelight/Oculory/avatars. Without one, a monogram in their colour.");
-        if (Button("Take the avatars again")) Pictures::ForgetAvatars();
-        SameLine();
-        TextDisabled("%zu taken", Pictures::AvatarCount());
-        Toggle(v, "wcDeeds", "Deeds earn renown",
-            "What you, your followers and the channel's people do near you is told as Network news with the renown it earned: "
-            "notable foes slain (trolls, giants, dragon priests, bandit chiefs, named enemies: not dragons), quests finished and "
-            "places cleared (shared with your party), and your dragon souls. Reactions to that news credit whom it is about.");
-        EndDisabled();
-    }
-    void SecBadges(const json& v)
-    {
-        Toggle(v, "wcBadges", "Badges",
-            "A guild's, court's or order's sigil and tag beside its members' names, as a Discord server tag: COMP for the "
-            "Companions, CoW for the College, WHRN for Whiterun's court, SONS for the Stormcloaks... Secret guilds (the "
-            "Thieves Guild, the Dark Brotherhood) show theirs only to a fellow member. Yours come from the factions you "
-            "join. Each NPC's badge and flare are also in the list under Who is in it.");
-    }
-    void SecNetwork(const json& v)
-    {
+        Section("In SkyrimNet's dialogue");
         Toggle(v, "wcRemember", "They remember the chat",
             "Each conversation becomes a SkyrimNet memory for those who wrote in it and for your followers, and each "
             "whisper for the one you whispered, so they can bring it up face to face.");
+        Toggle(v, "wcRecall", "NPCs recall the world chat in a talk",
+            "When you talk to someone, SkyrimNet is told what they wrote in World themselves (their last posts, kept "
+            "with the save), what was written to or about them, your whispers with them, and the channel's latest lines. So "
+            "someone who asked for help in World knows it when you come to them.");
+        {
+            Dep d(!On(v, "wcRecall"));
+            Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 100.0f, "%.0f", true,
+                "How many of their own last posts they are reminded of in a talk (up to 100 are kept). Every one is part of each of their replies' prompt.");
+            Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 100.0f, "%.0f lines", true,
+                "How many of World's latest lines they know in a talk (up to 120 are kept). Every one is part of each of their replies' prompt.");
+        }
         Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true,
             "The chance that a post by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: "
             "the one who posted mentions it to those around, or a follower or someone close by points out they saw it on "
             "their resonator (for your posts, they bring it up with you). At most one in 90 seconds. 0 = never. Needs "
             "SkyrimNet's plugin API 20.");
+
+        Section("What Skyrim knows of it");
         Toggle(v, "wcAware", "Everyone knows the network exists",
             "SkyrimNet world knowledge: NPCs know Skyrim's notable people share this chat (common folk are not in it).");
-        BeginDisabled(!v.value("wcAware", true));
-        Toggle(v, "wcLore", "With a lore reason for it",
-            "The Dwemer machinery beneath Skyrim never stopped: Blackreach and the old tonal works still hum, and Dwemer "
-            "resonators found in the ruins send words through that hum. Already there in a new game; nothing to unlock. "
-            "Also told to those in the chat.");
-        EndDisabled();
+        {
+            Dep d(!On(v, "wcAware"));
+            Toggle(v, "wcLore", "With a lore reason for it",
+                "The Dwemer machinery beneath Skyrim never stopped: Blackreach and the old tonal works still hum, and Dwemer "
+                "resonators found in the ruins send words through that hum. Already there in a new game; nothing to unlock. "
+                "Also told to those in the chat.");
+        }
     }
-    void SecWho(const json& v)
+    void TabPeople(const json& v)
     {
-        Toggle(v, "wcTitles", "Titles before names",
-            "Jarl Balgruuf the Greater, Arch-Mage Savos Aren, Harbinger Kodlak Whitemane, Steward Proventus Avenicci: "
-            "a title in front of the name in the box, as WoW shows one. Clicking a name still gives @ and the name alone.");
+        Section("Who is in the channel");
         Toggle(v, "wcCourts", "Jarls and their courts", "Jarls, stewards, housecarls, court wizards and the great families.");
         Toggle(v, "wcFactions", "Guild and faction leaders", "Companions, College, Thieves Guild, Dark Brotherhood, Bards College, Legion, Thalmor, Greybeards, Blades, Dawnguard, Silver Hand.");
         Toggle(v, "wcLegends", "Main quest, DLC and legends", "Alduin, Paarthurnax, Miraak, Harkon, Valerica, Serana, Neloth, the heroes of Sovngarde, M'aiq and more.");
@@ -1292,191 +1213,584 @@ namespace
         Toggle(v, "wcQuestGivers", "Quest givers of your hold",
             "Those in the hold you are in who have a quest you have not begun (SkyrimNet's quest leads), so they can "
             "ask for help themselves. They leave once their quest is begun.");
-        {
-            static const char* kLocals[] = { "None", "Of your hold", "All of Skyrim" };
-            const auto lv = v.value("wcLocals", 1);
-            int locals = lv >= 0 && lv <= 2 ? lv : 1;
-            SetNextItemWidth(160.0f);
-            if (BeginCombo("Merchants, trainers and services", kLocals[locals])) {
-                for (int i = 0; i < 3; ++i) {
-                    if (Selectable(kLocals[i], locals == i)) Save("wcLocals", i);
-                }
-                EndCombo();
-            }
-            Tip("Every unique merchant, trainer, innkeeper, bard, carriage driver, stablemaster, sword for hire and "
-                "fence: of the hold you are in (they change as you travel), or of all Skyrim (several hundred).");
-        }
+        Pick(v, "wcLocals", "Merchants, trainers and services", { "None", "Of your hold", "All of Skyrim" }, 1,
+            "Every unique merchant, trainer, innkeeper, bard, carriage driver, stablemaster, sword for hire and "
+            "fence: of the hold you are in (they change as you travel), or of all Skyrim (several hundred).");
 
-        if (Button("Add the NPC under your crosshair")) WorldChat::AddCrosshair();
-        static char addName[96] = {};
-        SetNextItemWidth(200.0f);
-        InputText("##wcAddName", addName, sizeof(addName));
-        SameLine();
-        if (Button("Add by name") && addName[0]) {
-            WorldChat::Add(addName);
-            addName[0] = 0;
+        Section("Names");
+        Toggle(v, "wcTitles", "Titles before names",
+            "Jarl Balgruuf the Greater, Arch-Mage Savos Aren, Harbinger Kodlak Whitemane, Steward Proventus Avenicci: "
+            "a title in front of the name in the box, as WoW shows one. Clicking a name still gives @ and the name alone.");
+
+        Section("Add someone");
+        if (Action("The NPC under your crosshair", "Add##wcAddCross", {}, "Look at someone and add them to the channel.")) WorldChat::AddCrosshair();
+        {
+            static char addName[96] = {};
+            const char* label = "By name";
+            const char* tip = "Anyone, even someone who is not in the game: they join under that name.";
+            const auto row = RowName(label);
+            SetNextItemWidth(std::max(80.0f, GetContentRegionAvail().x - 60.0f));
+            InputText("##wcAddName", addName, sizeof(addName));
+            SameLine();
+            if (Button("Add##wcAddName") && addName[0]) {
+                WorldChat::Add(addName);
+                addName[0] = 0;
+            }
+            RowEnd(row, label, tip);
         }
-        Tip("Anyone, even someone who is not in the game: they join under that name.");
-        if (const auto note = WorldChat::MenuNote(); !note.empty()) TextDisabled("%s", note.c_str());
+        if (const auto note = WorldChat::MenuNote(); !note.empty()) Note(note);
     }
-    void SecWorldAdvanced(const json& v)
+    void TabParties(const json& v)
     {
+        Section("Parties");
+        Toggle(v, "ptParty", "Parties and faction chat",
+            "You and your followers are a party; invite others (right-click a name, /invite) and they tag along with you "
+            "(SeverActions). /p party chat, /f faction chat. Off: no parties, no party or faction chat.");
+        Dep party(!On(v, "ptParty"));
+        Slider(v, "ptMaxPlayer", "Your party at most", 2.0f, 40.0f, "%.0f", true,
+            "Your followers are in it whatever the size; above this no one more can be invited.");
+        Slider(v, "ptMaxNpc", "An NPC party at most", 2.0f, 40.0f, "%.0f", true, "How many people a party of NPCs can have.");
+        Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: a dialog asks you (60 s to answer).");
+        Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
+        Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
+        Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
+        Toggle(v, "ptSeeInvites", "See invites between others", "Who invites whom, the answer and how many are in the party, as notices.");
+        Slider(v, "ptChatMinutes", "Party chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write in party chat.");
+        const auto st = Party::State();
+        Note(std::format("Your party: {} of {}{}", st.value("size", 1), st.value("max", 5), st.value("over", false) ? " (over the limit)" : ""));
+        Toggle(v, "ptFactionChat", "Faction chat", "The people of your factions (by badge) talk in the Faction tab now and then and answer you there.");
+        Dep faction(!On(v, "ptFactionChat"));
+        Slider(v, "ptFactionMinutes", "Faction chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write there.");
+    }
+    void TabWorldAdvanced(const json& v)
+    {
+        Section("Prompts");
         Slider(v, "wcPromptRoster", "People named in a prompt", 20.0f, 400.0f, "%.0f", true,
             "A bigger channel is listed to the model by a sample of this many, the same for a quarter of an hour so a "
             "server's prompt cache keeps it; whoever is part of the talk is always named too. More costs more tokens.");
-        static char variant[64] = {};
-        static bool variantLoaded = false;
-        if (!variantLoaded || !IsAnyItemActive()) {
-            const auto s = v.value("wcVariant", std::string{});
-            std::snprintf(variant, sizeof(variant), "%s", s.c_str());
-            variantLoaded = true;
-        }
-        SetNextItemWidth(200.0f);
-        InputText("Use another SkyrimNet LLM row", variant, sizeof(variant));
-        if (IsItemDeactivatedAfterEdit()) Save("wcVariant", std::string(variant));
-        Tip("World chat has its own row on SkyrimNet's AI > LLMs page, oculory_world_chat: set its model, provider, "
+        Section("SkyrimNet LLM rows");
+        TextField(v, "wcVariant", "World chat's row", "",
+            "World chat has its own row on SkyrimNet's AI > LLMs page, oculory_world_chat: set its model, provider, "
             "temperature and other settings there. Type another row's name here to use that one instead; empty uses "
             "World chat's own.");
-        static char visionRow[64] = {};
-        static bool visionLoaded = false;
-        if (!visionLoaded || !IsAnyItemActive()) {
-            const auto s = v.value("wcVisionRow", std::string("vision"));
-            std::snprintf(visionRow, sizeof(visionRow), "%s", s.c_str());
-            visionLoaded = true;
-        }
-        SetNextItemWidth(200.0f);
-        InputText("LLM row for your pictures", visionRow, sizeof(visionRow));
-        if (IsItemDeactivatedAfterEdit()) Save("wcVisionRow", std::string(visionRow));
-        Tip("The picture button by the chatbox's input sends what you cut out of the screen to this SkyrimNet LLM row, "
-            "which says what it shows; that description is what people in World chat read. It needs a model that sees "
-            "images: SkyrimNet's own vision row (the one OmniSight uses) is the default. Empty uses it too.");
+        TextField(v, "wcVisionRow", "Row for pictures", "vision",
+            "Pictures (your snips, NPCs' eye pictures, selfies and photos) are described by this SkyrimNet LLM row, and that "
+            "description is what people in World chat read. It needs a model that sees images: SkyrimNet's own vision row "
+            "(the one OmniSight uses) is the default. Empty uses it too.");
+    }
+    void TabRoster(const json& v)
+    {
+        Line(std::format("{} in the channel. Remove someone and they leave it; the dead leave by themselves.", WorldChat::Roster().size()));
+        Spacing();
+        RosterTable(v);
     }
 
-    // ---- the layout (2.0.0): two columns of cards on a wide window, one on a narrow one -----------------------------
-    // Cards fill a table's cells left to right, top to bottom; each starts with its title. A page's full-width panels
-    // (the roster, the checkers, the flare ladder) come after its cards.
-    bool g_twoCols = false;
-    void BeginCards(const char* a_id)
+    // Pictures ---------------------------------------------------------------------------------------------------------
+    void TabMemes(const json& v)
     {
-        g_twoCols = GetContentRegionAvail().x >= 760.0f;
-        if (g_twoCols) BeginTable(a_id, 2, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_PadOuterX | ImGuiTableFlags_BordersInnerV);
+        Line(Pictures::Status());
+        Section("Meme pictures (Phantasm)");
+        Toggle(v, "wcPictures", "Meme pictures",
+            "With Phantasm installed, people of the channel near you have meme pictures taken of themselves (a pose, a face, "
+            "a light), kept on disk with a description, and post one now and then in World, from anywhere. Without "
+            "Phantasm they keep and post the ones they have.");
+        Dep d(!On(v, "wcPictures"));
+        Toggle(v, "wcPhantasmPoses", "Pose-pack poses in the pictures",
+            "Phantasm plays a pose's own animation file on the NPC, so the Poser Hotkeys pose packs you have go into the meme "
+            "pictures too: a few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses, picked each "
+            "session (the files are found through the packs' FNIS lists). Takes effect for pictures planned after it is set.");
+        Slider(v, "wcPictureCount", "Pictures each", 1.0f, 24.0f, "%.0f", true,
+            "How many pictures each NPC gets, picked at random from the catalog (SKSE/Plugins/Oculory/memes.json): "
+            "only poses they can play.");
+        Slider(v, "wcPictureChance", "Offered in", 0.0f, 100.0f, "%.0f%% of turns", true,
+            "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
+        if (Action("Everyone's meme pictures", "Take them all again", {}, "Forgets every meme picture; they are taken again as people come near.")) Pictures::Forget();
     }
-    void Card(const char* a_title, const json& a_v, void (*a_body)(const json&))
+    void TabEyes(const json& v)
     {
-        if (g_twoCols) {
-            TableNextColumn();
-            Spacing();
+        Section("Eye pictures");
+        Toggle(v, "wcEyes", "NPCs take pictures of what they see",
+            "Now and then, while you roam, a notable NPC near you takes a picture of what is in front of their eyes: the "
+            "camera is put at their eyes for a few frames, the last is kept, and SkyrimNet's vision row says what it shows "
+            "(who is there, where, when). Each NPC keeps their latest ones and posts them in World, from anywhere, as they do "
+            "their meme pictures. Needs the vision row (World chat > Advanced).");
+        {
+            Dep d(!On(v, "wcEyes"));
+            Slider(v, "wcEyesMinutes", "At most one every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two eye pictures (while you roam).");
+            Slider(v, "wcEyesCount", "Kept per NPC", 1.0f, 40.0f, "%.0f", true, "Each NPC's newest eye pictures; the oldest go as new ones come.");
+            Toggle(v, "wcEyesHold", "Hold the screen while the camera is away",
+                "On, the screen keeps its last frame for the few frames drawn from the NPC's eyes (a short hitch, about 80 ms). Off, "
+                "you see those frames (a flash of their view). Turn it off if a frame generation mod stutters on it.");
+            Toggle(v, "wcPictureExposure", "Brighten dark eye pictures",
+                "What NPCs see in the dark is brightened, as eyes get used to it. Selfies and photos are kept as the device took "
+                "them: its light does that work.");
+            {
+                Dep e(!Poses::EnaPoser(), false);
+                Toggle(v, "wcEyesPoses", "Hold up the slate first (EnaPoser)",
+                    "With EnaPoser installed, a free NPC (standing, idle) first holds up the resonance slate in one of EnaPoser's photo "
+                    "poses, and the picture is taken from it. Others take it from their eyes as before.");
+            }
+            if (Action("Eye pictures", "Delete them", std::format("{} kept", Eyes::Count(false)), "Deletes every NPC's eye pictures.")) Eyes::Forget(false);
         }
-        SeparatorText(a_title);
-        PushID(a_title);
-        a_body(a_v);
-        PopID();
+
+        Section("Your pictures");
+        Toggle(v, "wcPhotoMode", "Your Photo Mode photos go to World chat",
+            "With powerofthree's Photo Mode: when you close it, your newest photo from it is put in World chat's picture slot and "
+            "described, ready to post with your words.");
+        Note("Photo Mode " + PhotoMode::Status());
+    }
+    // The avatar studio (2.0.0): portraits of the network's people who were never near you.
+    std::string g_reportPath;
+    void TabPortraits(const json& v)
+    {
+        Section("Avatars in the chat");
+        Toggle(v, "wcAvatars", "Avatars (Phantasm)",
+            "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
+            "a transparent ground) and kept in Data/Magelight/Oculory/avatars. Without one, a monogram in their colour. Gods "
+            "have drawn sigils, creatures an emblem.");
+        if (Action("Everyone's avatars", "Take them again", std::format("{} taken", Pictures::AvatarCount()), "Forgets every avatar; they are taken again.")) {
+            Pictures::ForgetAvatars();
+        }
+
+        Section("The studio: portraits of people never near you");
+        const auto st = Studio::Status();
+        if (!st.value("ready", false)) {
+            Warn("Needs Phantasm.");
+            return;
+        }
+        Toggle(v, "stAsk", "Ask after a load, a rest or a fast travel",
+            "When more portraits than the number below can be taken, a window asks whether to take them now. It asks at most once every 30 minutes, never in a fight.");
+        {
+            Dep d(!On(v, "stAsk"));
+            Slider(v, "stAskOver", "Ask when more than", 1.0f, 100.0f, "%.0f missing", true, "How many people without a portrait it takes before the window asks.");
+        }
+        Toggle(v, "stBackground", "Take one now and then",
+            "One portrait every 90 seconds at a quiet moment (no fight, no menu, no talk), so the rest fill in by themselves.");
+        Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
+        const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
+        const auto state = st.value("state", std::string("idle"));
+        {
+            const char* label = "The scanner";
+            const char* tip = "Takes every missing portrait now, a few at a time; its window shows each one as it is taken.";
+            const auto row = RowName(label);
+            if (state == "run") {
+                const int total = st.value("total", 0), done = st.value("done", 0);
+                ProgressBar(total ? static_cast<float>(done) / total : 0.0f, ImVec2(-90.0f, 0.0f), std::format("{} / {}", done, total).c_str());
+                SameLine();
+                if (Button("Stop##stStop")) Util::Task("Studio stop", []() { Studio::Stop(); });
+            } else if (Button(missing ? std::format("Take the {} missing portraits##stTake", missing).c_str() : "Nothing to take##stTake")) {
+                if (missing) Util::Task("Studio start", []() { Studio::Start(true); });
+            }
+            RowEnd(row, label, tip);
+        }
+        if (state == "run") {
+            Note(st.value("paused", false)
+                    ? "Waiting: the game is paused while this menu is open. Close the menu: the scanner window opens and carries on."
+                    : "Close this menu to watch it in the scanner window.",
+                ImVec4(0.55f, 0.85f, 1.0f, 1.0f));
+        }
+        Note(std::format("{} can be taken now; {} cannot (leveled, or not in this game).", missing, skipped));
+        if (Action("The avatar report", "Write it", g_reportPath.empty() ? std::string{} : "Written: " + std::filesystem::path(g_reportPath).filename().string(),
+                "Oculory_avatars.txt beside the SKSE logs: everyone of the network, where their portrait came from and why one could not be taken.")) {
+            g_reportPath = Studio::WriteReport();
+        }
+        const auto rows = st.value("rows", json::array());
+        if (rows.empty()) return;
+        Section("The latest");
+        const float size = 40.0f;
+        int shown = 0;
+        for (auto it = rows.rbegin(); it != rows.rend() && shown < 8; ++it, ++shown) {
+            const auto name = it->value("name", std::string{}), avatar = it->value("avatar", std::string{});
+            const auto why = it->value("why", std::string{});
+            const auto rowState = it->value("state", std::string{});
+            const bool ok = rowState == "ok";
+            ImTextureID tex{};
+            if (ok && !avatar.empty()) {
+                std::string path = "Data\\Magelight\\Oculory\\" + avatar;
+                std::replace(path.begin(), path.end(), '/', '\\');
+                tex = SKSEMenuFramework::LoadTexture(path, { size, size });
+            }
+            if (tex) Image(tex, ImVec2(size, size));
+            else Dummy(ImVec2(size, size));
+            SameLine();
+            // the menu's font has no emoji or check marks: the result in words, in colour
+            AlignTextToFramePadding();
+            Text("%s", name.c_str());
+            SameLine();
+            if (ok) TextColored(ImVec4(0.45f, 0.9f, 0.45f, 1.0f), "%s", "taken");
+            else if (rowState == "skip") TextDisabled("%s", ("skipped: " + why).c_str());
+            else TextColored(ImVec4(1.0f, 0.55f, 0.35f, 1.0f), "%s", ("not taken: " + why).c_str());
+        }
+    }
+    // How an NPC's picture is read from the screen (eye pictures, selfies and photos).
+    void TabCamera(const json& v)
+    {
+        Section("Reading the picture from the screen");
+        Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
+            "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
+            "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
+        Choice(v, "wcReshadeMode", "ReShade while a picture is taken",
+            { { "dof", "Depth of field off" }, { "all", "All effects off" }, { "off", "Leave it as it is" } },
+            "Oculory registers itself as a ReShade add-on and switches off, for the few frames a picture is read from, either the depth-of-field techniques "
+            "(their names have DOF, DepthOfField or Bokeh; the rest of your preset stays in the picture) or every effect, then puts them back as they were. "
+            "Needs ReShade 6.0 or later with add-on support.");
+        Note(Screen::ReshadeStatus());
+    }
+
+    // Selfies and photos -----------------------------------------------------------------------------------------------
+    void TabSessions(const json& v)
+    {
+        Section("Selfie sessions");
+        Toggle(v, "wcSelfies", "NPCs take selfies",
+            "NPCs of the channel near you take selfies in sessions: when one has had some time to themselves (idle, not walking, "
+            "talking or fighting), they take a few selfies in a row, each with something worth it around them (a landmark, a "
+            "realm, a slain dragon, a famous place, someone they know, the aurora...), walking there between them. Interrupted, "
+            "the session pauses and they take the rest when they are free again with something new around them. When it ends, "
+            "they post the best of them in World. Needs the vision row.");
+        {
+            Dep d(!On(v, "wcSelfies"));
+            Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 12.0f, "%.0f", true, "How many selfies one session takes.");
+            Slider(v, "wcSelfiesMinutes", "Between sessions", 1.0f, 60.0f, "%.0f min", true,
+                "Real minutes from the end of one session to the start of the next (a paused session resumes without waiting, and a "
+                "follower may start one at once after a notable kill).");
+            Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
+                "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
+                "a session starts or resumes; for a follower, you must have stood still that long too.");
+            Slider(v, "wcSelfieRoam", "They walk up to", 300.0f, 4000.0f, "%.0f units", true,
+                "How far from where the session began an NPC walks to stand by a subject (about 70 units to 1 m).");
+            Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
+                "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
+                "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
+            Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies; the oldest go as new ones come.");
+            if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(true)), "Deletes every NPC's selfies and photos.")) Eyes::Forget(true);
+        }
+
+        Section("Where");
+        {
+            Dep d(!On(v, "wcSelfies"), false);
+            Toggle(v, "wcSelfiesInDungeons", "Selfies in dungeons", "Selfies inside dungeons (crypts, Dwemer ruins, caves, lairs).");
+            Toggle(v, "wcPhotosInDungeons", "Photos in dungeons", "Photos inside dungeons. With selfies off there, every picture in one is a photo.");
+            Toggle(v, "wcNoSignal", "No signal in Oblivion and Sovngarde",
+                "Selfies taken in the Soul Cairn, Apocrypha or Sovngarde, where the resonance does not reach, are posted when you are "
+                "back in Tamriel, marked where they were taken.");
+        }
+
+        Section("Judging and posting");
+        {
+            Dep d(!On(v, "wcSelfies"), false);
+            Toggle(v, "wcJudgePictures", "They judge their pictures",
+                "NPCs look at each selfie and photo on their screen. A poor one (washed out, too dark, blurred, crooked) the fussy "
+                "take again, with the light turned up or down when that was the trouble; others keep it as it is when they don't "
+                "mind or the moment matters more. Once a subject.");
+        }
+        Slider(v, "wcPostPicsMin", "Pictures per post: at least", 1.0f, 6.0f, "%.0f", true,
+            "When an NPC posts photos of their own (selfies, eye pictures), at least this many go in one post (padded with their "
+            "newest). Meme pictures always go one a post.");
+        Slider(v, "wcPostPicsMax", "Pictures per post: at most", 1.0f, 6.0f, "%.0f", true,
+            "And at most this many: after a selfie session the NPC picks the best of them for one post.");
+    }
+    void TabSubjects(const json& v)
+    {
+        Dep all(!On(v, "wcSelfies"), false);
+        if (!On(v, "wcSelfies")) Warn("Selfies are off (Sessions tab).");
+        Section("What they take selfies with");
+        Toggle(v, "wcSelfieTrophies", "Trophy selfies",
+            "Once a fight is over, with a notable foe just slain: a dragon (kneeling beside it, with EnaPoser), a dragon priest, a "
+            "giant, a dungeon's boss or a named enemy.");
+        Toggle(v, "wcSelfieSky", "The sky", "Outdoors: under the aurora, at sunrise and sunset, under the moons; their back to it, the lens lower.");
+        Toggle(v, "wcSelfieWithPlayer", "Fan selfies with you",
+            "Followers, and others once your flare is bright enough, walk up beside you for a selfie (third person only: in first "
+            "person your body is not drawn).");
+        Toggle(v, "wcSelfieFriends", "With followers and friends", "Side by side with a follower or someone of the channel standing near.");
+        Toggle(v, "wcSelfieCommon", "Common things as a last resort",
+            "A forge, an anvil, an alchemy lab and the like, only when nothing better is in reach (they never start a session).");
+
+        Section("Photos");
+        Toggle(v, "wcPhotos", "Photos too",
+            "In a session some pictures are photos of what caught the NPC's eye instead of selfies, for the reasons people take "
+            "them: a fox that held still, the sky, a landmark to remember, the Dragonborn caught off guard, a friend, a meal on "
+            "the table. They hold the slate up (EnaPoser's photo poses) or let it hover in front of them, and face what it is "
+            "of. Kept and posted with the selfies, each with why they took it.");
+        Dep d(!On(v, "wcPhotos"));
+        Slider(v, "wcPhotoShare", "How often a photo", 0.0f, 300.0f, "%.0f%%", true,
+            "100% is each kind's own chance (an animal 65%, the sky 45%, a landmark 35%, a person 25%...); 0 none, 200 twice as often.");
+    }
+    void TabPoses(const json& v)
+    {
+        Dep all(!On(v, "wcSelfies"), false);
+        if (!On(v, "wcSelfies")) Warn("Selfies are off (Sessions tab).");
+        Section("Poses");
+        Toggle(v, "wcSelfiePoses", "Poses",
+            "The poses of the Poser Hotkeys pose packs you have (EnaPoser's V-signs, hearts, standing, kneeling, sitting, dance "
+            "and ballet poses, and other packs' standing, kneeling and sitting ones): a different one each time (an NPC's last "
+            "40 are left out). Now and then (below) one of EnaPoser's phone selfies instead, held at arm's length. Off, or with "
+            "no pose pack, the arm is snapped toward the lens.");
+        {
+            const auto n = Poses::PosingCount();
+            Note(n ? std::format("{} poses found in your pose packs.", n) : "No pose pack found (SKSE/Plugins/PoserHotKeys/poserdata).");
+        }
+        {
+            Dep d(!On(v, "wcSelfiePoses"));
+            Toggle(v, "wcHandsFreePoses", "Hands-free poses (the device hovering)",
+                "On: poses that need both hands (hearts, both-hand V-signs, dances) with the device hovering in front of them by Dwemer "
+                "levitation. Off: the device is always in a hand. A pose is struck, and once it has settled the mod looks at the hands: "
+                "one raised in front at about arm's length, apart from the other, takes the device; a pose with both hands busy gives "
+                "way to one of EnaPoser's held selfie poses. Each pose is measured once and remembered (pose_hands.json).");
+            const auto c = Poses::CountHands();
+            if (c.total) {
+                Note(std::format("Measured: {} of {} poses. {} leave a hand free for the device, {} need both hands{}.",
+                    c.measured, c.total, c.oneHand, c.busy, c.measured < c.total ? " (the rest are measured the first time they are struck)" : ""));
+            }
+            Dep e(!Poses::EnaPoser(), false);
+            Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
+                "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
+        }
+
+        Section("Hands and faces");
+        Toggle(v, "wcSelfieGestures", "Hand gestures",
+            "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
+        Toggle(v, "wcSelfieFaces", "Faces",
+            "A face goes on for the selfie: one from a Poser Hotkeys Plus face pack you have (Nuance and the like, read from "
+            "SKSE/Plugins/PoserHotKeys/FaceData), else Oculory's own six.");
+        {
+            const auto packs = Poses::FacePacks();
+            Note(packs.empty() ? "No face pack found: Oculory's own faces." : "Face packs: " + packs);
+        }
+
+        Section("Undressed selfies (NSFW)");
+        const bool nsfw = On(v, "wcNsfw", false);
+        Dep n(!nsfw, false);
+        Toggle(v, "wcNsfwSelfies", "Undressed selfies",
+            "Only with NSFW on, adults only. Now and then, in a selfie session, the NPC is asked through SkyrimNet (their own "
+            "profile, where they are, who can see, and what they wear piece by piece, with the body slots each covers) whether "
+            "they would take anything off for these selfies; mostly they keep it all on. If they choose to, they say why, the "
+            "pieces they chose come off by their slots (what was in each slot is remembered, enchantments and tempering too), "
+            "SkyrimNet is told what came off, what that leaves bare and why, and Phantasm draws them as they are so the vision "
+            "row can tell them how they look. The selfies come within a minute; then everything goes back on in its own slot. "
+            "A save made meanwhile is dressed again on load.");
+        if (!nsfw) Note("Needs NSFW on (World chat > Writing).");
+        Dep d(!On(v, "wcNsfwSelfies"));
+        Slider(v, "wcUndressAskChance", "Asked in", 0.0f, 100.0f, "%.0f%% of sessions", true,
+            "How often a selfie session asks the NPC at all (what they answer is up to them).");
+        Slider(v, "wcUndressAskDays", "At most once every", 0.0f, 30.0f, "%.0f game days", true, "Per NPC.");
+        Slider(v, "wcUndressSeconds", "Time for each undressed selfie", 20.0f, 300.0f, "%.0f s", true,
+            "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
+        Note(Undress::Status());
+    }
+    void TabDevice(const json& v)
+    {
+        Section("The slate");
+        Toggle(v, "wcSlate", "NPCs hold the slate while they write and read",
+            "The Dwemer resonance slate the world chat runs on: an NPC near you who writes a post takes it out a few seconds "
+            "before it appears (the book-reading pose, the slate in place of the book), and NPCs named in a post read it on "
+            "theirs. Only standing, idle NPCs; two at a time.");
+        {
+            Dep d(!On(v, "wcSlate"));
+            Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC.");
+            Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
+            Dep e(!Poses::EnaPoser(), false);
+            Toggle(v, "wcDevicePhone", "Use EnaPoser's smartphone instead of the slate",
+                "With EnaPoser installed: its smartphone is the device everyone uses. NPCs write and read in its phone poses, and "
+                "its selfie and photo poses keep their phone. Off: the Dwemer resonance slate, in place of the book or the phone.");
+            {
+                Dep f(!On(v, "wcDevicePhone", false));
+                Toggle(v, "wcPhoneScreen", "Solid phone screen",
+                    "EnaPoser's smartphone has a see-through screen behind its camera overlay (you see the hand behind it). On, the panel "
+                    "behind it is made black on the phones NPCs hold (in memory only; EnaPoser's files are not touched, and while loaded it "
+                    "may apply to every copy of that phone, yours included).");
+            }
+            Dep g(On(v, "wcDevicePhone", false), false);
+            Toggle(v, "wcSlatePoses", "EnaPoser's phone poses for writing",
+                "With EnaPoser installed: its standing phone poses instead of the book-reading pose (the phone swapped for the slate).");
+        }
+        if (!Poses::EnaPoser()) Note("EnaPoser is not installed: the phone settings wait for it.");
+
+        Section("Pictures on the device");
+        {
+            Dep d(!On(v, "wcSelfies"), false);
+            Toggle(v, "wcShutterSound", "Shutter sound", "The device clicks when it takes a picture (heard at the NPC).");
+            Toggle(v, "wcKeepPhoto", "Last picture stays on the screen",
+                "Each NPC's last picture stays on their slate's screen whenever they take it out, until the next one (kept with the save).");
+        }
+
+        Section("Its light");
+        Dep s(!On(v, "wcSelfies"), false);
+        Toggle(v, "wcDeviceLight", "Light on the device in the dark",
+            "Where it is dark, a small light at the device comes on for the picture: toward their face for a selfie, out the "
+            "back for a photo. It lights what is close, the way a phone's light does.");
+        Dep d(!On(v, "wcDeviceLight"));
+        Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
+            "The light level where they stand (the one sneaking uses) under which the light comes on.");
+        Slider(v, "wcDeviceLightStrength", "Strength", 10.0f, 200.0f, "%.0f%%", true,
+            "How strong the device's light is. 100% is a soft fill that lifts a close face evenly (1.17.0's light was about "
+            "300 to 400%). With Follow the darkness on, this is its strength in pitch dark.");
+        Toggle(v, "wcDeviceLightAuto", "Follow the darkness",
+            "The device meters the dark like a phone's auto flash: the darker it is where they stand, the stronger the light, "
+            "a faint glow just under Dark below, the full strength in pitch dark. Off: always the set strength, no mistakes.");
+        Dep a(!On(v, "wcDeviceLightAuto"));
+        Slider(v, "wcLightMistakes", "Light misjudged", 0.0f, 50.0f, "%.0f%% of lit pictures", true,
+            "How often the metering gets it badly wrong, as real cameras do: far too strong (a washed-out, shiny face), too "
+            "weak (a dim one) or no light at all. The picture is kept as it came out, and people can point it out.");
+    }
+
+    // Standing ---------------------------------------------------------------------------------------------------------
+    void TabFlare(const json& v)
+    {
+        Section("Flare");
+        Toggle(v, "wcFlare", "Flare",
+            "Ten tiers of renown in the hum, each with a title and its own glow on the name, like Discord's Nitro name "
+            "effects but earned, never bought. The Dwemer lattice under Skyrim tunes itself to the voices it carries: the "
+            "more a name is spoken in the hum and the greater the deeds told of it, the brighter it burns in every "
+            "resonator. Jarls start Crowned, the gods and Princes burn at the top. Kept with each save.");
+        {
+            Dep d(!On(v, "wcFlare"));
+            Toggle(v, "wcFlareNotices", "Say when a flare rises", "A yellow Network line: \"Lydia's resonator now burns Burnished (flare 2).\" At most one every 90 seconds.");
+            Toggle(v, "wcDeeds", "Deeds earn renown",
+                "What you, your followers and the channel's people do near you is told as Network news with the renown it earned: "
+                "notable foes slain (trolls, giants, dragon priests, bandit chiefs, named enemies: not dragons), quests finished and "
+                "places cleared (shared with your party), and your dragon souls. Reactions to that news credit whom it is about.");
+        }
+
+        Section("Likes, dislikes and hype");
+        Dep f(!On(v, "wcFlare"), false);
+        Toggle(v, "wcReactions", "Likes, dislikes and hype",
+            "Renown comes from what others make of a post, as on Discord: a like (resonance) is +1 for its writer, a dislike "
+            "(dissonance) -1, a hype boost its hype / 10. Hover a World post (box open) and click the face to react; click a "
+            "reaction under a post to add yours. Every few minutes the model reads the posts written since its last look and a "
+            "dozen people of the channel, and says who likes, loves or dislikes which, each for a reason of their own: most "
+            "posts get nothing, and an ordinary one stays at zero. Their reactions come in one by one over the next "
+            "minutes. Posting alone earns nothing.");
+        {
+            Dep d(!On(v, "wcReactions"));
+            Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
+                "How often the people of the channel react (one model turn each time; sooner after you post).");
+            Toggle(v, "wcReactAttention", "Reactions draw attention",
+                "As on any real feed: a post people react to (a like, a dislike, an emoji, a boost, yours most of all) gets noticed. "
+                "While it is warm (the heat halves every ten minutes) it is shown again in the next reaction turns to readers who "
+                "have not reacted yet, more likely the more it has, and a post that takes off brings the next turn sooner. "
+                "Readers still need a reason of their own to join in.");
+            Toggle(v, "wcNpcHype", "They hype posts they like",
+                "Each day (in game) everyone gets hype to boost posts, more for a brighter flare: 50 without a flare, 100 at "
+                "Kindled, up to 1200 at Et'Ada. Someone who loves a post (rarer than a like) usually boosts it, a like now and "
+                "then on a post many like; at most one boost a day each. Boosts, plainest to flashiest: Spark 10, Ember 20, Soul Gem 50, Tonal Bolt 100, Aetherium Star 200, "
+                "Thu'um 500 hype; 10 hype make 1 renown.");
+        }
+
+        Section("Badges");
+        Toggle(v, "wcBadges", "Badges",
+            "A guild's, court's or order's sigil and tag beside its members' names, as a Discord server tag: COMP for the "
+            "Companions, CoW for the College, WHRN for Whiterun's court, SONS for the Stormcloaks... Secret guilds (the "
+            "Thieves Guild, the Dark Brotherhood) show theirs only to a fellow member. Yours come from the factions you "
+            "join. Each NPC's badge and flare are also in the roster (World chat > Roster).");
+    }
+    void TabPanel(const json& v)
+    {
+        Section("Your panel");
+        Dep f(!On(v, "wcFlare"), false);
+        Toggle(v, "wcPanel", "Your panel in the chat window",
+            "Your avatar and name in your flare, your tier and a bar to the next, renown, the likes and hype your posts got "
+            "today and in all, and your hype left today. Hover a name in World for the same card of anyone.");
+        Dep d(!On(v, "wcPanel"));
+        Toggle(v, "wcPanelFloat", "Outside the chat window",
+            "Your avatar, flare, bar and badge float on their own, outside the chat window, so the chat has the window's whole "
+            "width. Drag them anywhere while the box is open (Enter); hover or click for your card. Off: a slim rail at one end of the window.");
+        const bool floating = On(v, "wcPanelFloat");
+        if (floating) {
+            if (Action("Where it floats", "Put it back beside the window", {}, "Moves your floating avatar back to its place beside the chat window.")) {
+                Config::Set("wcPanelPos", json{ { "x", -1.0 }, { "y", -1.0 } });
+                Util::Task("Panel position", []() { WorldChat::PushPage(); });
+            }
+        } else {
+            Choice(v, "wcPanelSide", "Panel side", { { "right", "Right" }, { "left", "Left" } }, "Which end of the chat window the panel sits at.");
+        }
+    }
+
+    // The full-width panels, each a tab of its own.
+    void TabPictureList(const json&) { PictureChecker(); }
+    void TabSelfieList(const json&)
+    {
+        SelfieTools();
         Spacing();
+        SelfieChecker();
     }
-    void EndCards()
-    {
-        if (g_twoCols) EndTable();
-        g_twoCols = false;
-    }
-    void Panel(const char* a_title)
-    {
-        Spacing();
-        SeparatorText(a_title);
-    }
-    // Pages that need World chat say so, and grey out, while it is off.
-    bool WorldOff(const json& a_v)
-    {
-        const bool off = !a_v.value("worldChat", true);
-        if (off) TextColored(ImVec4(1.0f, 0.72f, 0.3f, 1.0f), "%s", "World chat is off (World chat page): these settings wait for it.");
-        BeginDisabled(off);
-        return off;
-    }
+    void TabTiers(const json&) { FlarePanel(); }
 
     // ---- the pages ---------------------------------------------------------------------------------------------------
-    // The notes under settings (counts, what was found, hints) in a lighter grey than the menu's own "disabled" one, which
-    // is hard to read on the framework's dark see-through window (2.0.0).
-    struct PageStyle
+    // Pages that need World chat say so at the top and grey out their settings while it is off.
+    void NeedsWorld(const json& a_v)
     {
-        PageStyle() { PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.72f, 0.71f, 0.68f, 1.0f)); }
-        ~PageStyle() { PopStyleColor(); }
+        g_pageOff = !a_v.value("worldChat", true);
+        if (g_pageOff) {
+            TextColored(kWarn, "%s", "World chat is off (World chat page): these settings wait for it.");
+            Spacing();
+        }
+    }
+    struct TabDef
+    {
+        const char* name;
+        void (*fn)(const json&);
+        bool help = true;
     };
+    void TabRow(const char* a_id, std::initializer_list<TabDef> a_tabs, const json& a_v)
+    {
+        if (!Tabs(a_id)) return;
+        for (const auto& t : a_tabs) {
+            if (Tab(t.name, t.help)) {
+                t.fn(a_v);
+                EndTab();
+            }
+        }
+        EndTabBar();
+    }
+
     void __stdcall PageChatbox()
     {
-        PageStyle style;
+        Page page("##cbPage");
         const auto v = Config::Values();
-        BeginCards("##cbCards");
-        Card("Opening the box", v, SecOpening);
-        Card("Oculory, the browser", v, SecBrowser);
-        Card("What you send", v, SecSend);
-        Card("What the box shows", v, SecShows);
-        Card("Advanced", v, SecBoxAdvanced);
-        EndCards();
+        TabRow("##cbTabs", { { "Opening", TabOpening }, { "Lines", TabLines }, { "Advanced", TabBoxAdvanced } }, v);
     }
 
     void __stdcall PageWorld()
     {
-        PageStyle style;
+        Page page("##wcPage");
         const auto v = Config::Values();
         WorldSwitch(v);
-        BeginDisabled(!v.value("worldChat", true));
-        BeginCards("##wcCards");
-        Card("How much they talk", v, SecTalk);
-        Card("How they write", v, SecWrite);
-        Card("The network in the world", v, SecNetwork);
-        Card("Who is in it", v, SecWho);
-        Card("Parties and faction chat", v, SecParty);
-        Card("Advanced", v, SecWorldAdvanced);
-        EndCards();
-        const auto rosterSize = WorldChat::Roster().size();
         Spacing();
-        if (CollapsingHeader(std::format("The roster ({} in the channel)###wcRoster", rosterSize).c_str())) RosterTable(v);
-        EndDisabled();
+        g_pageOff = !v.value("worldChat", true);
+        TabRow("##wcTabs",
+            { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "People", TabPeople },
+                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Advanced", TabWorldAdvanced } },
+            v);
     }
 
     void __stdcall PagePictures()
     {
-        PageStyle style;
+        Page page("##picPage");
         const auto v = Config::Values();
-        WorldOff(v);
-        BeginCards("##picCards");
-        Card("Meme pictures (Phantasm)", v, SecMemes);
-        Card("Eye pictures", v, SecEyes);
-        Card("Photo Mode", v, SecPhotoMode);
-        Card("Portraits (avatars)", v, SecAvatars);
-        Card("The camera", v, SecCamera);
-        EndCards();
-        Panel("Each NPC's pictures");
-        PictureChecker();
-        EndDisabled();
+        NeedsWorld(v);
+        TabRow("##picTabs",
+            { { "Meme pictures", TabMemes }, { "Eye pictures", TabEyes }, { "Portraits", TabPortraits }, { "Camera", TabCamera },
+                { "Each NPC's pictures", TabPictureList, false } },
+            v);
     }
 
     void __stdcall PageSelfies()
     {
-        PageStyle style;
+        Page page("##sfPage");
         const auto v = Config::Values();
-        WorldOff(v);
-        BeginCards("##sfCards");
-        Card("Selfies and photos", v, SecSelfies);
-        Card("The device", v, SecSlate);
-        EndCards();
-        Panel("Each NPC's selfies");
-        SelfieTools();
-        SelfieChecker();
-        EndDisabled();
+        NeedsWorld(v);
+        TabRow("##sfTabs",
+            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice },
+                { "Each NPC's selfies", TabSelfieList, false } },
+            v);
     }
 
     void __stdcall PageStanding()
     {
-        PageStyle style;
+        Page page("##stPage");
         const auto v = Config::Values();
-        WorldOff(v);
-        BeginCards("##stCards");
-        Card("Flare", v, SecFlare);
-        Card("Badges", v, SecBadges);
-        EndCards();
-        Panel("Tiers and renown");
-        FlarePanel();
-        EndDisabled();
+        NeedsWorld(v);
+        TabRow("##stTabs", { { "Flare", TabFlare }, { "Your panel", TabPanel }, { "Tiers and renown", TabTiers, false } }, v);
     }
 
 

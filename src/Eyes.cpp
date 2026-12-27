@@ -424,7 +424,7 @@ namespace
         if (lists) {
             for (auto& handle : lists->highActorHandles) {
                 auto a = handle.get();
-                if (!a) continue;
+                if (Util::Gone(a.get())) continue;
                 const char* raw = a->GetDisplayFullName();
                 consider(a.get(), raw && *raw ? Util::GameText(raw) : std::string{});
             }
@@ -458,7 +458,7 @@ namespace
         std::uniform_real_distribution<float> jitter(0.0f, 600.0f);
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
-            if (!a || a->IsDead() || a->IsInCombat() || !a->Is3DLoaded() || a->IsChild()) continue;
+            if (Util::Gone(a.get()) || a->IsDead() || a->IsInCombat() || !a->Is3DLoaded() || a->IsChild()) continue;
             if (speaker && speaker.get() == a.get()) continue;
             const char* raw = a->GetDisplayFullName();
             if (!raw || !*raw) continue;

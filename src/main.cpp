@@ -63,6 +63,7 @@ namespace
             FMR::SetWorldReady(false);
             Immersion::SetWorldReady(false);
             UIState::OnPreLoad();
+            Studio::OnPreLoad();
             WorldChat::SetWorldReady(false);
             Pictures::SetWorldReady(false);
             Eyes::SetWorldReady(false);
@@ -160,6 +161,11 @@ namespace Util
                 a_out += static_cast<char>(0x80 | (a_cp & 0x3F));
             }
         }
+    }
+
+    bool Gone(const RE::Actor* a_actor)
+    {
+        return !a_actor || a_actor->IsDeleted() || a_actor->IsDisabled() || Studio::IsCopy(a_actor->GetFormID());
     }
 
     std::string GameText(std::string_view s)

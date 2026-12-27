@@ -362,7 +362,7 @@ namespace Undress
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             for (auto& h : lists->highActorHandles) {
                 auto b = h.get();
-                if (!b || b.get() == a_actor || b->IsDead() || b->GetPosition().GetDistance(a_actor->GetPosition()) > 1500.0f) continue;
+                if (Util::Gone(b.get()) || b.get() == a_actor || b->IsDead() || b->GetPosition().GetDistance(a_actor->GetPosition()) > 1500.0f) continue;
                 const char* n = b->GetDisplayFullName();
                 if (n && *n && nearby.size() < 8) nearby.push_back(Util::GameText(n));
             }

@@ -310,7 +310,7 @@ namespace
         if (!lists) return nullptr;
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
-            if (!a) continue;
+            if (Util::Gone(a.get())) continue;
             const char* raw = a->GetDisplayFullName();
             if (raw && *raw && Util::Lower(Util::GameText(raw)) == a_key) return a.get();
         }
@@ -605,7 +605,7 @@ namespace Slate
             std::vector<std::string> named, others;
             for (auto& handle : lists->highActorHandles) {
                 auto a = handle.get();
-                if (!a || !a->Is3DLoaded()) continue;
+                if (Util::Gone(a.get()) || !a->Is3DLoaded()) continue;
                 const char* raw = a->GetDisplayFullName();
                 if (!raw || !*raw) continue;
                 const auto key = Util::Lower(Util::GameText(raw));

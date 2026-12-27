@@ -64,6 +64,8 @@ namespace Util
     // Text from game data (names, items, places, subtitles) as UTF-8: kept when it already is, else read as
     // Windows-1252, the code page of English and most Western plugins ("Arcadia's Cauldron" with a curly apostrophe).
     std::string GameText(std::string_view s);
+    // 2.0.2: an actor no scan of nearby people should touch: deleted, disabled, or a studio copy.
+    bool Gone(const RE::Actor* a);
     std::string PlayerName();
     float DistanceToPlayer(RE::TESObjectREFR* ref);
     // The instance of a Papyrus script attached to a form (a quest), or null. Game thread.
@@ -116,8 +118,9 @@ namespace Studio
     void OnBoxClosed();                               // the box lost the input: the ask is No, a scan stops
     void OnBoxOpened();                               // the box got the input: a window waiting for it shows
     json Status();                                    // for the menu
-    bool IsCopy(RE::FormID id);
+    bool IsCopy(RE::FormID id);                       // a studio copy (until it is deleted); any thread
     bool Busy();
+    void OnPreLoad();                                 // a save is about to load: the session's copies are forgotten
     std::string WriteReport();                        // Oculory_avatars.txt beside the SKSE logs; its path or ""
 }
 
@@ -368,6 +371,7 @@ namespace Pictures
     void Init();                                     // kDataLoaded
     // 2.0.0: lower-case name -> "dragon", "hound" or "" (a person), from each one's race: who gets a drawn emblem
     void SetCreatures(std::unordered_map<std::string, std::string> kinds);
+    std::string CreatureKind(const std::string& name, const std::string& role);   // "dragon", "hound" or ""
     void SetWorldReady(bool ready);
     void Tick(const std::unordered_set<std::string>& wanted);   // game thread; wanted: lower-case names of the channel
     bool Available();                                // Phantasm found and taking pictures

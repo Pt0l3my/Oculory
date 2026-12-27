@@ -389,7 +389,7 @@ namespace
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             for (auto& h : lists->highActorHandles) {
                 auto a = h.get();
-                if (!a || a->IsDead() || !a->Is3DLoaded()) continue;
+                if (Util::Gone(a.get()) || a->IsDead() || !a->Is3DLoaded()) continue;
                 if ((a->IsInCombat() || a->IsHostileToActor(player)) && a->GetPosition().GetDistance(player->GetPosition()) < 2800.0f && a->IsHostileToActor(player)) return false;
             }
         }
@@ -573,7 +573,7 @@ namespace
         // People and wildlife: everyone loaded near.
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             const auto consider = [&](RE::Actor* b) {
-                if (!b || b == a_actor || b->IsDead() || !b->Is3DLoaded()) return;
+                if (Util::Gone(b) || b == a_actor || b->IsDead() || !b->Is3DLoaded()) return;
                 const float d = b->GetPosition().GetDistance(here);
                 const auto name = NameOf(b);
                 const auto low = Util::Lower(name);
@@ -1587,7 +1587,7 @@ namespace Selfies
             std::set<RE::FormID> seen;
             for (auto& h : lists->highActorHandles) {
                 auto a = h.get();
-                if (!a) continue;
+                if (Util::Gone(a.get())) continue;
                 const char* raw = a->GetDisplayFullName();
                 if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) continue;
                 seen.insert(a->GetFormID());
@@ -1796,7 +1796,7 @@ namespace Selfies
         float bestD = 3000.0f;
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
-            if (!a) continue;
+            if (Util::Gone(a.get())) continue;
             const char* raw = a->GetDisplayFullName();
             if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw))) || !FreeNow(a.get())) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());

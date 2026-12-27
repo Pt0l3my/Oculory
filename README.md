@@ -41,7 +41,7 @@ Settings are kept in `SKSE/Plugins/Oculory_Settings.json`. The zip does not cont
 
 ## Oculory, the browser (2.0.0)
 
-A window of its own with tabs, an address bar, back and forward. Open it with **Shift + Enter** (the box's open key with a modifier: Shift, Ctrl, Alt or off, in the SKSE menu under Chatbox > Oculory, the browser) or the eye button in the box's header. Escape, the same key, or its X close it. Shift + `~` was the first idea, but `~` opens the console whatever else is held.
+A window of its own with tabs, an address bar, back and forward. Open it with **Shift + Enter** (the box's open key with a modifier: Shift, Ctrl, Alt or off, in the SKSE menu under Chatbox > Opening) or the eye button in the box's header. Escape, the same key, or its X close it. Shift + `~` was the first idea, but `~` opens the console whatever else is held.
 
 - **The window:** drag the title bar, resize from any edge or corner, double-click the title bar (or ⛶) for full screen, and set its text size (70 to 160%) on its settings page. Each site is dark or light. Its place, size, text size, looks and open tabs are kept between games (in `Oculory_Settings.json`, `obPage`).
 - **Skyrim.net:** the network's news, the picture everyone is talking about, the posts with the most reactions, the most renowned people, and your own standing.
@@ -52,7 +52,7 @@ A window of its own with tabs, an address bar, back and forward. Open it with **
 
 ## Parties and faction chat (2.0.0)
 
-As in World of Warcraft. Settings: SKSE menu > World chat > **Parties and faction chat**.
+As in World of Warcraft. Settings: SKSE menu > World chat > **Parties**.
 
 - **Your party** is you and your followers, always: followers join it on their own, whatever the size limit. Others join by invitation: right-click a name and **Invite**, or `/invite Name`. The one you invite answers in character (the LLM decides as them). An NPC who joins becomes a **SeverActions tag-along** (its casual follow, not a companion) and turns up beside you at the next load screen or rest if they are not about. **Remove from Party** (or `/kick Name`) and `/leave` end that follow. Without SeverActions they join the party but do not follow.
 - **Invites to you** (**NPCs invite you**, on): a dialog in the middle of the screen with its own chime: "<name> invites you to join a group", or, when you already have a party, "<name> tried to invite you to a group. Do you want to invite them to your group?". Press Enter to answer with the mouse, or type `/accept` or `/decline`; it runs out after 60 seconds. The dialog and the chime are Oculory's own, drawn in that style (no Blizzard art or sound is used; put any sound of your own at `Sound/FX/Oculory/party_invite.wav` to replace the chime).
@@ -82,12 +82,12 @@ A site in Oculory (the flame button in its address bar, or `skyrim.net/flare`), 
 
 Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the people you had met had a face. Now:
 
-- **The avatar scanner.** After a save loads, after sleeping or waiting, or after fast travel, when more than 10 of the channel's people have no avatar (**Ask when more than**), a window asks whether to take them now. Yes holds the screen still with the controls off and takes them at full speed: a count, and each person as `Name → portrait ✅` as it's taken (❌ with the reason when it can't be). Esc stops; at the end, a summary and OK (Enter or Space). It asks at most every 30 minutes. **Take the N missing portraits now** on the menu's Pictures page does the same at any time, with a progress bar and the last portraits taken.
-- **How it works.** Oculory places a short-lived copy of each person far below the world, waits for their body to load, has Phantasm take the portrait, and removes the copy. The real NPC never moves.
+- **The avatar scanner.** After a save loads, after sleeping or waiting, or after fast travel, when more than 10 of the channel's people have no avatar (**Ask when more than**), a window asks whether to take them now. Yes holds the screen still with the controls off and takes them at full speed: a count, and each person as `Name → portrait ✅` as it's taken (❌ with the reason when it can't be). Esc stops; at the end, a summary and OK (Enter or Space). It asks at most every 30 minutes. **Take the N missing portraits** on the menu's Pictures > Portraits tab does the same at any time, with a progress bar and the last portraits taken.
+- **How it works.** Oculory places a short-lived copy of each person far below the world, waits for their body to load, has Phantasm take the portrait, and removes the copy (disabled at once, deleted a few seconds later). The real NPC never moves. Nothing is placed until the game has settled after a load or fast travel (15 seconds after the loading screen, no message box, no fight, no dialogue), whichever path asks: the scanner, the background or the menu.
 - **Take one now and then** (on): when you say no, the missing ones are taken one at a time, one every 90 seconds, so play stays smooth. **Scanner: at once** (3 copies) sets the scanner's pace.
-- **Never a copy that would run scripts (2.0.1).** An NPC whose base carries Papyrus scripts (dragons, Durnehviir and other scripted uniques) is not copied: a copy would run those scripts like the real NPC (a copy of Durnehviir moved his quest on and taught a word of Soul Tear). Whether the base has scripts is read from the real NPC first, or from the copy the moment it is placed (and it is deleted before its 3D loads). They keep their emblem or monogram until a real portrait is taken near them; the report lists their scripts.
+- **Never a copy that would run scripts (2.0.1, 2.0.2).** An NPC whose base carries Papyrus scripts (Durnehviir and other scripted uniques) is not copied: a copy would run those scripts like the real NPC (a copy of Durnehviir moved his quest on and taught a word of Soul Tear). Whether the base has scripts is read from a real NPC of that base, in the world, before anything is placed. A base with no real NPC to read is not copied at all, and neither is a dragon or any creature with an emblem (2.0.2: 2.0.1 placed a copy to read its scripts and deleted it at once, which could crash the game a second later). Bases found to have scripts are remembered in `SKSE/Plugins/Oculory/studio_refused.json`. These people keep their emblem or monogram until a real portrait is taken near them; the report says why.
 - **The window waits for the box (2.0.1).** The ask waits for a quiet moment after the load (message boxes are often up then), and a scan started from the SKSE menu opens its window when the menu closes.
-- **Gods and creatures.** The Divines and the Daedric Princes have no body to draw, so each has a drawn sigil of their own: 26 of them, painted from their lore (Akatosh's dragon, Kynareth's hawk, Mara's heart, Azura's moon and star, Hermaeus Mora's eye, and so on). A dragon or a dog or wolf (by race since 2.0.1) that has no portrait gets an emblem. Sigils are shipped files (`avatars/divine_*.png`, `emblem_*.png`) and are never retaken or deleted.
+- **Gods and creatures.** The Divines and the Daedric Princes have no body to draw, so each has a drawn sigil of their own: 26 of them, painted from their lore (Akatosh's dragon, Kynareth's hawk, Mara's heart, Azura's moon and star, Hermaeus Mora's eye, and so on). A dragon or a dog or wolf (by race since 2.0.1) that has no portrait gets an emblem, and is never copied. Sigils are shipped files (`avatars/divine_*.png`, `emblem_*.png`) and are never retaken or deleted.
 - **The avatar report.** **Write the avatar report** writes `Oculory_avatars.txt` next to the log: everyone in the channel with their group, base form, plugin, race, where their avatar comes from (sigil, portrait, scanner, emblem, none) and why the last attempt failed. Leveled templates, dynamic forms and actors with no base are listed, not taken.
 
 ## Pictures and the camera (2.0.0)
@@ -135,10 +135,14 @@ SkyrimNet has no public call for submitting a line through its own chat overlay.
 
 ## Settings
 
-With **SKSE Menu Framework** installed, open its menu (its own hotkey) and pick **Oculory > Settings**: every setting
-below is there, with the open key set by pressing it, and each change is saved at once and takes effect at once (the
-UI host after a restart). The box's look (fonts, colours, filters, tabs) stays on its own gear page. Without that mod
-the settings are edited in the file:
+With **SKSE Menu Framework** installed, open its menu (its own hotkey) and pick one of Oculory's pages: **Chatbox**,
+**World chat**, **Pictures**, **Selfies and photos** or **Standing**. Each page is split into tabs (World chat: Activity,
+Writing, Network, People, Roster, Parties, Advanced), and each tab into headed sections of rows: a setting's name on the
+left, its switch, slider or list on the right. Click a switch's name to flip it; rest the pointer on a row and the help
+pane beside the settings says what it does. A setting that needs another is indented under it and greyed out while that
+one is off. Every setting below is there, with the keys set by pressing them, and each change is saved at once and takes
+effect at once (the UI host after a restart). The box's look (fonts, colours, filters, tabs) stays on its own gear page.
+Without that mod the settings are edited in the file:
 
 | Key in Oculory_Settings.json | Default | Meaning |
 |---|---|---|
@@ -195,7 +199,7 @@ whispering someone you ignore is refused. Whispers never reach World chat, and w
 whisper becomes a memory for the one you whispered.
 
 **What happens in the world.** World chat hears of a few things through SkyrimNet's events, each with its own switch
-(SKSE Menu Framework > Oculory > World chat > How much they talk):
+(SKSE Menu Framework > Oculory > World chat > Activity):
 - **Your quests** (on): quests you take up, move on or end; misc tasks are left out.
 - **Dragon souls** (on): each soul you absorb.
 - **Deaths** (off, as a death is a spoiler): with it off, a member of the channel who dies only "left the channel"
@@ -589,7 +593,7 @@ a deed is told of it, it resonates a little more and the name burns brighter in 
 
 **Effect choices.** Each tier offers its own effects, as Discord lets you pick one: two plain styles up to Harmonic,
 three moving ones from Crowned on, fancier the higher. NPCs get one of their tier's at random, kept for good with their
-colour in `people.json`; you pick yours in the menu's **Flare** section (**Your effect**). Only the last 40 lines move.
+colour in `people.json`; you pick yours in the menu under Standing > **Tiers and renown** (**Your effect**). Only the last 40 lines move.
 
 | Tier | Choices |
 | --- | --- |
@@ -659,8 +663,8 @@ dragon souls (+4). Switch: **Deeds earn renown**. When a flare rises the Network
 2).", at most one in 90 seconds, switch **Say when a flare rises**). Renown is kept with each save. The prompt tells
 the model whose flare burns and who may send the ten Dwemer glyphs (the plugin takes them out of anyone else's message),
 and the lore entry explains it all. Your glyphs are in the emoji picker's **Flare** tab, locked until your flare is
-Resonant. In the menu, the **Flare** section shows your tier, a bar to the next, the ladder and the most renowned, and the
-list under **Who is in it** has each NPC's flare and badge (sortable, searchable). Switch: **Flare**.
+Resonant. In the menu, Standing > **Tiers and renown** shows your tier, a bar to the next, the ladder and the most renowned, and the
+roster (World chat > **Roster**) has each NPC's flare and badge (sortable, searchable). Switch: **Flare**.
 
 **Not the centre of the channel.** People bring you up only to answer a post of yours or over something you took part
 in that they heard of (news of your deeds, a finished quest). Only your followers and those close by know where you are;
@@ -839,6 +843,9 @@ switched off.
 | `obKey` | 0 | 2.0.1: Oculory's own key (a scan code; 0 none) |
 | `wcLightMistakes`, `wcJudgePictures`, `wcDeviceLightAuto` | 15, true, true | 2.0.0: the device's metered light and how often it misjudges; NPCs judge their pictures |
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
+| `stAsk`, `stAskOver` | true, 10 | The avatar scanner asks after a load, a rest or a fast travel when more than this many portraits can be taken |
+| `stBackground` | true | Take one missing portrait now and then (one every 90 seconds at a quiet moment) |
+| `stCopies` | 3 | The scanner's copies at once (1 to 4) |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
 | `wcCourts`, `wcFactions`, `wcNotables`, `wcLegends`, `wcDivines`, `wcFollowers`, `wcMet`, `wcQuestGivers` | true | Who is in it |

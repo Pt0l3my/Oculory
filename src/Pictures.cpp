@@ -1074,7 +1074,7 @@ namespace
             float best = 4000.0f;
             for (auto& handle : lists->highActorHandles) {
                 auto actor = handle.get();
-                if (!actor || actor->IsDead() || actor->IsInCombat() || !actor->Is3DLoaded()) continue;
+                if (Util::Gone(actor.get()) || actor->IsDead() || actor->IsInCombat() || !actor->Is3DLoaded()) continue;
                 const char* raw = actor->GetName();
                 if (!raw || !*raw) continue;
                 const auto n = Util::GameText(raw);
@@ -1114,7 +1114,7 @@ namespace
         float bestScore = 1e30f;
         for (auto& handle : lists->highActorHandles) {
             auto actor = handle.get();
-            if (!actor || actor->IsDead() || actor->IsInCombat() || !actor->Is3DLoaded()) continue;
+            if (Util::Gone(actor.get()) || actor->IsDead() || actor->IsInCombat() || !actor->Is3DLoaded()) continue;
             const char* raw = actor->GetName();
             if (!raw || !*raw) continue;
             const auto name = Util::GameText(raw);
@@ -1457,6 +1457,13 @@ namespace Pictures
         std::scoped_lock lock(g_mx);
         g_creature = std::move(a_kinds);
         logger::info("Pictures: {} of the channel's people are creatures (a drawn emblem until a portrait)", n);
+    }
+    // 2.0.2: "dragon", "hound" or "" (the studio copies no creature that has an emblem).
+    std::string CreatureKind(const std::string& a_name, const std::string& a_role)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto e = EmblemFor(a_name, a_role);
+        return e.size() > 7 ? e.substr(7) : std::string{};
     }
 
     std::string AvatarOf(const std::string& a_name, const std::string& a_role)

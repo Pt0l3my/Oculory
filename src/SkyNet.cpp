@@ -193,7 +193,7 @@ namespace
 
     bool Usable(RE::Actor* actor, float maxDist)
     {
-        return actor && !actor->IsPlayerRef() && actor->Is3DLoaded() && !actor->IsDisabled() && !actor->IsDead() &&
+        return !Util::Gone(actor) && !actor->IsPlayerRef() && actor->Is3DLoaded() && !actor->IsDead() &&
                Util::DistanceToPlayer(actor) <= maxDist;
     }
 

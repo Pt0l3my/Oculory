@@ -991,7 +991,7 @@ namespace
             const auto here = player->GetPosition();
             for (auto& handle : lists->highActorHandles) {
                 auto actor = handle.get();
-                if (!actor || actor.get() == player || actor->IsDead()) continue;
+                if (Util::Gone(actor.get()) || actor.get() == player || actor->IsDead()) continue;
                 const char* raw = actor->GetName();
                 if (!raw || !*raw) continue;
                 const auto name = Util::GameText(raw);
@@ -3099,9 +3099,11 @@ namespace
             auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
             if (variant.empty()) variant = kVariant;
             const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine", selfies = kind == "selfies";
-            const json adInfo = ctx["trigger"].value("ad", json::object());
-            const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && adInfo.value("between", false);
-            const bool answer = between && adInfo.value("answer", false);   // answering a whisper someone was asked to send
+            // 2.0.2: read without throwing whatever the trigger holds (a null "ad" made value() throw type_error.306)
+            json adInfo = ctx.contains("trigger") && ctx["trigger"].is_object() && ctx["trigger"].contains("ad") ? ctx["trigger"]["ad"] : json::object();
+            if (!adInfo.is_object()) adInfo = json::object();
+            const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && Util::JBool(adInfo, "between");
+            const bool answer = between && Util::JBool(adInfo, "answer");   // answering a whisper someone was asked to send
             const int maxLines = (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper || selfies) ? 1 : ctx.value("max_lines", 3);
             const auto to = ctx["trigger"].value("to", std::string{});
             const auto asked = ctx["trigger"].value("text", std::string{});
@@ -3153,7 +3155,7 @@ namespace
                         for (auto& l : lines) l.with = to;
                     }
                     if (between) {   // A to B, then B's answer: only those two, each to the other
-                        const auto target = adInfo.value("target", std::string{});
+                        const auto target = Util::JStr(adInfo, "target");
                         std::vector<Line> kept;
                         for (auto& l : lines) {
                             const auto w = Util::Lower(l.who);

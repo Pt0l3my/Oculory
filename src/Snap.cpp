@@ -624,7 +624,7 @@ namespace Snap
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             for (auto& handle : lists->highActorHandles) {
                 auto a = handle.get();
-                if (!a) continue;
+                if (Util::Gone(a.get())) continue;
                 const char* raw = a->GetDisplayFullName();
                 look(a.get(), raw && *raw ? Util::GameText(raw) : std::string{});
             }

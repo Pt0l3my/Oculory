@@ -130,7 +130,7 @@ namespace Party
                 for (auto* arr : { &lists->highActorHandles, &lists->middleHighActorHandles, &lists->lowActorHandles }) {
                     for (auto& h : *arr) {
                         auto a = h.get();
-                        if (a && a->GetName() && Key(Util::GameText(a->GetName())) == key) return a.get();
+                        if (!Util::Gone(a.get()) && a->GetName() && Key(Util::GameText(a->GetName())) == key) return a.get();
                     }
                 }
             }
