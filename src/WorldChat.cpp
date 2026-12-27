@@ -2974,6 +2974,14 @@ namespace
         const auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(ctx["max_lines"].get<int>()));
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
         ctx["speakers"] = speakers;
+        if (a_kind == "news" || a_kind == "divine") {   // 2.0.5: who they are, beside their names ("Court wizard Mikael of Whiterun": a bard)
+            json labels = json::array();
+            for (const auto& name : speakers) {
+                const auto it = std::find_if(g_roster.begin(), g_roster.end(), [&](const Member& m) { return Util::Lower(m.name) == Util::Lower(name); });
+                labels.push_back(it == g_roster.end() || it->role.empty() ? name : name + " (" + it->role + ")");
+            }
+            ctx["speaker_labels"] = labels;
+        }
         {   // in wcPictureChance of turns this turn's writers may post one of their meme pictures; a follower among them
             // doubles the chance (they travel with the player and love showing off), and is offered all of theirs
             json offer = json::array();

@@ -131,9 +131,11 @@ check("big channel", ctx(roster_total=230, roster_more=[{"name": "Nazeem", "role
 check("picked writers", ctx(speakers=["Galmar Stone-Fist", "Klimmek", "Odahviing"]),
       want=["\nThis time the messages come from Galmar Stone-Fist, Klimmek, Odahviing: at most one message each, in any order, and nobody else.\nWrite the next messages now."])
 check("news", ctx(speakers=["Maven Black-Briar", "Hulda"], trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
-      want=["The Network itself posts a news report", "about Maven Black-Briar or Hulda (one of them, or both together)",
+      want=["The Network itself posts a news report", "about Maven Black-Briar or Hulda (one of them, or both together). Each is who the brackets say: never give them another title or trade.",
             "Never trivial, silly or petty", "\n[News] <the report, one or two sentences", "Nobody writes a message: only the news.\n"],
       absent=["This time the messages come from", "Write exactly one message, as\n[Chat]", "Adult scandal too"])
+check("news with roles", ctx(speakers=["Mikael", "Maven Black-Briar"], speaker_labels=["Mikael (bard of the Bannered Mare)", "Maven Black-Briar (head of the Black-Briar family)"], trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
+      want=["about Mikael (bard of the Bannered Mare) or Maven Black-Briar (head of the Black-Briar family) (one of them, or both together). Each is who the brackets say"])
 check("news, nsfw", ctx(speakers=["Maven Black-Briar"], styles={"nsfw": True}, trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
       want=["a marriage breaking up or a divorce", "the gods (a shrine's miracle", "Adult scandal too", "Only between adults, never forced, never graphic."])
 check("divine with a deed", ctx(trigger={"kind": "divine", "text": "", "to": "Sheogorath",
