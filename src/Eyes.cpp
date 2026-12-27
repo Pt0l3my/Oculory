@@ -391,7 +391,8 @@ namespace
         }
         if (a_ok && g_prep.on) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
             g_prep.review = true;
-            g_prep.reviewUntil = Clock::now() + 2500ms;
+            // 2.0.3: as long as Device time says they look at it
+            g_prep.reviewUntil = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::ReviewSeconds()));
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
                 Slate::Show(actor, true);
                 Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
@@ -1215,9 +1216,14 @@ namespace
         prep.shot.device = (prep.ena || prep.posed) && !prep.handCheck;
         prep.shot.phone = Slate::Device().starts_with("phone");
         prep.shot.wearing = WearingOf(a_actor);
-        prep.shootAt = prep.started + (prep.photo ? 1600ms : prep.handCheck ? 2600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms);
         // 1.17.0: in the dark, the device's light comes on: toward their face for a selfie, out the back for a photo
         if (prep.shot.device && Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || prep.shot.lightFix > 0)) prep.shot.light = true;
+        // The shutter once the pose has settled (the least below), or later: 2.0.3, the framing Device time gives them
+        // (longer with someone else in the shot, and with the light to come on)
+        const auto settle = prep.photo ? 1600ms : prep.handCheck ? 2600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms;
+        const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(
+            (prep.shot.device || prep.ena) ? Slate::FrameSeconds(prep.with ? 2 : 1, prep.shot.light) : 0.0f));
+        prep.shootAt = prep.started + std::max<Clock::duration>(settle, frame);
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
         Slate::Still(a_actor, true);   // 2.0.0: no walking or turning while the pose is on (they slid and the picture failed)

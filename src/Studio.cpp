@@ -120,7 +120,9 @@ namespace Studio
             Clock::time_point placed{}, disabled{};
         };
         std::vector<Grave> g_graves;
-        std::mutex g_copyMx;                                   // g_copies, read from other threads (IsCopy)
+        std::mutex g_copyMx;                                   // g_copies and g_hidden, read from other threads (IsCopy, the shield)
+        std::unordered_map<RE::FormID, Clock::time_point> g_hidden;   // 2.0.3: deleted copies, still shielded until then
+        std::atomic<RE::FormID> g_placingBase{ 0 };            // 2.0.3: the base being placed, while PlaceObjectAtMe runs
         Clock::time_point g_settledAt{};                       // when the last loading screen closed; {} while loading
         bool g_swept = false;                                  // copies left in a save looked for since the load
         constexpr auto kSettle = 15s;                          // nothing is placed sooner after a load
@@ -209,6 +211,189 @@ namespace Studio
         {
             std::scoped_lock lock(g_copyMx);
             return g_copies.contains(a_id);
+        }
+
+        // ---- The copy shield (2.0.3) ----------------------------------------------------------------------------
+        // SkyrimNet made a database entry for 124 of 2.0.2's 130 copies, even switched off: its event handlers (an
+        // equip event as the copy is dressed, mostly; seen on the game's and Papyrus' threads) add an entity for any
+        // actor they meet, before any switch or actor filter is looked at. So events about a copy never reach them:
+        // this sink sits first in each of the game's script event sources SkyrimNet listens to (and a few more) and
+        // stops an event about a copy there (kStop: no later sink sees it, SkyrimNet's, other mods' or Papyrus').
+        // A copy is: one in g_copies; one deleted less than 10 s ago (g_hidden); the actor of the base being placed,
+        // while PlaceObjectAtMe runs (its first events come before it returns); and a nameless created actor (" ")
+        // left in a save, before SweepLeftovers removes it. Only created references (FF......) are looked at.
+        enum Kind { kActivate, kEffect, kAttach, kCombat, kContainer, kDeath, kBleedout, kEquip, kHit, kCast, kRace, kMagic,
+            kLoaded, kInit, kMove, kKinds };
+        constexpr const char* kKindNames[kKinds] = { "activate", "effect", "attach", "combat", "container", "death", "bleedout",
+            "equip", "hit", "cast", "race", "magic effect", "loaded", "init", "move" };
+        std::array<std::atomic<int>, kKinds> g_shielded{};
+
+        bool HiddenId(RE::FormID a_id, const RE::TESObjectREFR* a_ref)
+        {
+            if (a_id < 0xFF000000) return false;
+            {
+                std::scoped_lock lock(g_copyMx);
+                if (g_copies.contains(a_id)) return true;
+                if (const auto it = g_hidden.find(a_id); it != g_hidden.end() && Clock::now() < it->second) return true;
+            }
+            if (!a_ref) a_ref = RE::TESForm::LookupByID<RE::TESObjectREFR>(a_id);
+            if (!a_ref) return false;
+            const auto* base = a_ref->GetBaseObject();
+            if (const auto placing = g_placingBase.load(); placing && base && base->GetFormID() == placing) return true;
+            if (a_ref->GetFormType() == RE::FormType::ActorCharacter) {
+                const char* name = const_cast<RE::TESObjectREFR*>(a_ref)->GetDisplayFullName();
+                if (name && name[0] == ' ' && name[1] == '\0') return true;   // nameless: only the studio's copies are
+            }
+            return false;
+        }
+        bool Hidden(const RE::NiPointer<RE::TESObjectREFR>& a_ref) { return a_ref && HiddenId(a_ref->GetFormID(), a_ref.get()); }
+        bool HiddenRef(RE::FormID a_id) { return a_id >= 0xFF000000 && HiddenId(a_id, nullptr); }
+
+        class Shield final :
+            public RE::BSTEventSink<RE::TESActivateEvent>,
+            public RE::BSTEventSink<RE::TESActiveEffectApplyRemoveEvent>,
+            public RE::BSTEventSink<RE::TESCellAttachDetachEvent>,
+            public RE::BSTEventSink<RE::TESCombatEvent>,
+            public RE::BSTEventSink<RE::TESContainerChangedEvent>,
+            public RE::BSTEventSink<RE::TESDeathEvent>,
+            public RE::BSTEventSink<RE::TESEnterBleedoutEvent>,
+            public RE::BSTEventSink<RE::TESEquipEvent>,
+            public RE::BSTEventSink<RE::TESHitEvent>,
+            public RE::BSTEventSink<RE::TESSpellCastEvent>,
+            public RE::BSTEventSink<RE::TESSwitchRaceCompleteEvent>,
+            public RE::BSTEventSink<RE::TESMagicEffectApplyEvent>,
+            public RE::BSTEventSink<RE::TESObjectLoadedEvent>,
+            public RE::BSTEventSink<RE::TESInitScriptEvent>,
+            public RE::BSTEventSink<RE::TESMoveAttachDetachEvent>
+        {
+            using C = RE::BSEventNotifyControl;
+            static C Stop(bool a_hide, Kind a_kind)
+            {
+                if (!a_hide) return C::kContinue;
+                g_shielded[a_kind].fetch_add(1, std::memory_order_relaxed);
+                return C::kStop;
+            }
+            template <class E>
+            static void Front(RE::ScriptEventSourceHolder* a_holder, RE::BSTEventSink<E>* a_sink)
+            {
+                auto* src = a_holder->GetEventSource<E>();
+                if (!src) return;
+                RE::BSSpinLockGuard guard(src->lock);
+                if (src->notifying) return;   // this thread is sending one of its events: next time
+                auto& v = src->sinks;
+                if (!v.empty() && v.front() == a_sink) return;
+                if (const auto it = std::find(v.begin(), v.end(), a_sink); it != v.end()) v.erase(it);
+                v.push_front(a_sink);
+            }
+
+        public:
+            static Shield* Get()
+            {
+                static Shield s;
+                return &s;
+            }
+            // First in each source (again: a sink added to the front later would come before it). Game thread.
+            void Install()
+            {
+                auto* h = RE::ScriptEventSourceHolder::GetSingleton();
+                if (!h) return;
+                Front<RE::TESActivateEvent>(h, this);
+                Front<RE::TESActiveEffectApplyRemoveEvent>(h, this);
+                Front<RE::TESCellAttachDetachEvent>(h, this);
+                Front<RE::TESCombatEvent>(h, this);
+                Front<RE::TESContainerChangedEvent>(h, this);
+                Front<RE::TESDeathEvent>(h, this);
+                Front<RE::TESEnterBleedoutEvent>(h, this);
+                Front<RE::TESEquipEvent>(h, this);
+                Front<RE::TESHitEvent>(h, this);
+                Front<RE::TESSpellCastEvent>(h, this);
+                Front<RE::TESSwitchRaceCompleteEvent>(h, this);
+                Front<RE::TESMagicEffectApplyEvent>(h, this);
+                Front<RE::TESObjectLoadedEvent>(h, this);
+                Front<RE::TESInitScriptEvent>(h, this);
+                Front<RE::TESMoveAttachDetachEvent>(h, this);
+            }
+
+            C ProcessEvent(const RE::TESActivateEvent* e, RE::BSTEventSource<RE::TESActivateEvent>*) override
+            {
+                return Stop(e && (Hidden(e->objectActivated) || Hidden(e->actionRef)), kActivate);
+            }
+            C ProcessEvent(const RE::TESActiveEffectApplyRemoveEvent* e, RE::BSTEventSource<RE::TESActiveEffectApplyRemoveEvent>*) override
+            {
+                return Stop(e && (Hidden(e->target) || Hidden(e->caster)), kEffect);
+            }
+            C ProcessEvent(const RE::TESCellAttachDetachEvent* e, RE::BSTEventSource<RE::TESCellAttachDetachEvent>*) override
+            {
+                return Stop(e && Hidden(e->reference), kAttach);
+            }
+            C ProcessEvent(const RE::TESCombatEvent* e, RE::BSTEventSource<RE::TESCombatEvent>*) override
+            {
+                return Stop(e && (Hidden(e->actor) || Hidden(e->targetActor)), kCombat);
+            }
+            C ProcessEvent(const RE::TESContainerChangedEvent* e, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
+            {
+                return Stop(e && (HiddenRef(e->oldContainer) || HiddenRef(e->newContainer)), kContainer);
+            }
+            C ProcessEvent(const RE::TESDeathEvent* e, RE::BSTEventSource<RE::TESDeathEvent>*) override
+            {
+                return Stop(e && Hidden(e->actorDying), kDeath);
+            }
+            C ProcessEvent(const RE::TESEnterBleedoutEvent* e, RE::BSTEventSource<RE::TESEnterBleedoutEvent>*) override
+            {
+                return Stop(e && Hidden(e->actor), kBleedout);
+            }
+            C ProcessEvent(const RE::TESEquipEvent* e, RE::BSTEventSource<RE::TESEquipEvent>*) override
+            {
+                return Stop(e && Hidden(e->actor), kEquip);
+            }
+            C ProcessEvent(const RE::TESHitEvent* e, RE::BSTEventSource<RE::TESHitEvent>*) override
+            {
+                return Stop(e && (Hidden(e->target) || Hidden(e->cause)), kHit);
+            }
+            C ProcessEvent(const RE::TESSpellCastEvent* e, RE::BSTEventSource<RE::TESSpellCastEvent>*) override
+            {
+                return Stop(e && Hidden(e->object), kCast);
+            }
+            C ProcessEvent(const RE::TESSwitchRaceCompleteEvent* e, RE::BSTEventSource<RE::TESSwitchRaceCompleteEvent>*) override
+            {
+                return Stop(e && Hidden(e->subject), kRace);
+            }
+            C ProcessEvent(const RE::TESMagicEffectApplyEvent* e, RE::BSTEventSource<RE::TESMagicEffectApplyEvent>*) override
+            {
+                return Stop(e && (Hidden(e->target) || Hidden(e->caster)), kMagic);
+            }
+            C ProcessEvent(const RE::TESObjectLoadedEvent* e, RE::BSTEventSource<RE::TESObjectLoadedEvent>*) override
+            {
+                return Stop(e && HiddenRef(e->formID), kLoaded);
+            }
+            C ProcessEvent(const RE::TESInitScriptEvent* e, RE::BSTEventSource<RE::TESInitScriptEvent>*) override
+            {
+                return Stop(e && Hidden(e->objectInitialized), kInit);
+            }
+            C ProcessEvent(const RE::TESMoveAttachDetachEvent* e, RE::BSTEventSource<RE::TESMoveAttachDetachEvent>*) override
+            {
+                return Stop(e && Hidden(e->movedRef), kMove);
+            }
+        };
+
+        // What the shield kept back since the last report: in the log once the copies are gone.
+        void ShieldReport()
+        {
+            int total = 0;
+            std::string parts;
+            for (int k = 0; k < kKinds; ++k) {
+                const int n = g_shielded[k].exchange(0);
+                if (!n) continue;
+                total += n;
+                parts += (parts.empty() ? "" : ", ") + std::format("{} {}", n, kKindNames[k]);
+            }
+            if (total) logger::info("Studio: the shield kept {} event(s) about copies from SkyrimNet and every other listener ({})", total, parts);
+        }
+        // Copies forgotten (deleted, or never placed): shielded 10 s more, for the events their removal sends.
+        void Forget(RE::FormID a_id)   // g_copyMx held
+        {
+            g_copies.erase(a_id);
+            g_hidden[a_id] = Clock::now() + 10s;
         }
 
         // 2.0.3: reads the scripts of every network base from its winning plugin record, on a worker thread: what a copy
@@ -465,7 +650,7 @@ namespace Studio
                 g_graves.push_back({ a_s.copy, a_s.copyId, a_s.t.name, a_s.placed, Clock::now() });
             } else {
                 std::scoped_lock lock(g_copyMx);
-                g_copies.erase(a_s.copyId);
+                Forget(a_s.copyId);
             }
             a_s.copy = {};
             a_s.copyId = 0;
@@ -487,9 +672,19 @@ namespace Studio
                 }
                 {
                     std::scoped_lock lock(g_copyMx);
-                    g_copies.erase(it->id);
+                    Forget(it->id);
                 }
                 it = g_graves.erase(it);
+            }
+            if (g_graves.empty()) {
+                bool any = false;
+                {
+                    std::scoped_lock lock(g_copyMx);
+                    const auto now2 = Clock::now();
+                    std::erase_if(g_hidden, [&](const auto& h) { return now2 >= h.second; });
+                    any = !g_copies.empty();
+                }
+                if (!any) ShieldReport();
             }
         }
         // Copies a save kept (one made while a copy was out): nameless created actors of the network's bases. Disabled
@@ -672,8 +867,11 @@ namespace Studio
                     logger::info("Studio: placing a copy of {} (base {}, {}{}; for the {})", s.t.name, Hex(s.t.base), first ? first->GetFilename() : "?",
                         last && last != first ? std::format(", last changed by {}", last->GetFilename()) : std::string{},
                         g_mode == Mode::Scanner ? "scanner" : "background");
+                    Shield::Get()->Install();             // 2.0.3: still first, in case a sink was put in front since
+                    g_placingBase = npc->GetFormID();     // its first events come before PlaceObjectAtMe returns
                     auto ref = player->PlaceObjectAtMe(npc, false);
                     if (!ref) {
+                        g_placingBase = 0;
                         Note(s.t, "fail", "could not place a copy", 0);
                         done = true;
                     } else {
@@ -682,7 +880,9 @@ namespace Studio
                         {
                             std::scoped_lock lock(g_copyMx);
                             g_copies.insert(s.copyId);
+                            g_hidden.erase(s.copyId);
                         }
+                        g_placingBase = 0;
                         s.placed = now;
                         s.phase = 1;
                         auto pos = player->GetPosition();
@@ -790,6 +990,8 @@ namespace Studio
     {
         static MenuSink sink;
         if (auto* ui = RE::UI::GetSingleton()) ui->AddEventSink<RE::MenuOpenCloseEvent>(&sink);
+        Shield::Get()->Install();
+        logger::info("Studio: the copy shield is in place (events about studio copies stop before SkyrimNet sees them)");
     }
 
     bool IsCopy(RE::FormID a_id) { return a_id && IsCopyId(a_id); }
@@ -814,7 +1016,11 @@ namespace Studio
         {
             std::scoped_lock lock(g_copyMx);
             g_copies.clear();
+            g_hidden.clear();
         }
+        g_placingBase = 0;
+        ShieldReport();
+        Shield::Get()->Install();   // still first for the save about to load (its leftover copies, if any)
         // the base records stay read: the plugins do not change while the game runs
     }
     bool Busy() { return g_mode != Mode::Off; }

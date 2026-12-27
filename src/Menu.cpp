@@ -1623,6 +1623,33 @@ namespace
         }
         if (!Poses::EnaPoser()) Note("EnaPoser is not installed: the phone settings wait for it.");
 
+        Section("How long they use it");
+        {
+            Dep d(!On(v, "wcSlate"), false);
+            Toggle(v, "wcDeviceAuto", "Auto: from what they do",
+                "How long an NPC holds the slate follows what they do with it: the letters they type (each NPC at a pace of their own), "
+                "the emojis and tags they pick, the pictures they choose or look at, the words they read, the reactions they add. "
+                "A short post takes a few seconds, a long one with pictures half a minute at most. Also a photo's framing (longer "
+                "with someone else in it, or with the light to come on) and the look at it after. Off: the same time for every use.");
+            {
+                Dep a(!On(v, "wcDeviceAuto"));
+                Slider(v, "wcDeviceScale", "Time scale", 50.0f, 200.0f, "%.0f%%", true,
+                    "All of Auto's times slower (above 100%) or quicker (below).");
+            }
+            {
+                Dep f(On(v, "wcDeviceAuto"));
+                Slider(v, "wcDeviceSeconds", "Each use", 2.0f, 30.0f, "%.0f s", true,
+                    "How long every use of the device lasts without Auto (a picture's framing and its review take 40% of it each).");
+            }
+            Toggle(v, "wcPostsWait", "Posts wait for the writer",
+                "A post by an NPC you can see appears when they finish typing it (the slate comes out first), and the rest of that "
+                "exchange waits as long. Off: posts keep their time, and a writer who took the slate out late puts it away when the "
+                "post appears. NPCs out of sight post on time either way.");
+            Toggle(v, "wcPoseHold", "Keep the pose until done",
+                "When the reading or phone pose ends on its own before they are done (their AI moved on), it is played again, three "
+                "times at most; after that the slate stays in their hand until they finish. Off: they put it away when the pose ends.");
+        }
+
         Section("Pictures on the device");
         {
             Dep d(!On(v, "wcSelfies"), false);

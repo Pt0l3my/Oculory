@@ -647,7 +647,16 @@ namespace Slate
 {
     // The resonance slate in NPCs' hands while they write or read in World chat (Slate.cpp).
     void SetWorldReady(bool ready);
-    void Writes(const std::string& name, std::chrono::steady_clock::time_point at, float seconds);   // any thread: a post at `at`
+    void Writes(const std::string& name, std::chrono::steady_clock::time_point at, const std::string& text, int pictures);   // any thread: a post at `at`
+    // 2.0.3, Device time: the slate out now for a due post by a writer in view, and when the post may appear (nullopt:
+    // post it now); someone in view reacting to a post (when the reaction lands); buying a Flare item; a picture's
+    // framing and review (seconds). Game thread, except Browses.
+    bool Typing(const std::string& name);   // game thread: they hold the device to write a post that is not out yet
+    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& name, const std::string& text, int pictures, const std::string& answers);
+    std::optional<std::chrono::steady_clock::time_point> Reacts(const std::string& name, const std::string& text, int pictures, int seen, int kind);   // kind 0 like, 1 emoji, 2 boost
+    void Browses(const std::string& name, int tier);
+    float FrameSeconds(int people, bool dark);
+    float ReviewSeconds();
     void Posted(const std::string& writer, const std::string& text);   // any thread: a post appeared
     void Frame();                                               // game thread, every drawn frame
     bool Holds(RE::Actor* actor);                               // game thread

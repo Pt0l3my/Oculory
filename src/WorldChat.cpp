@@ -632,6 +632,7 @@ namespace
         bool initial = false;   // a new topic, not an answer
         bool last = false;      // the last line of its turn
         Clock::duration tail{}; // last line of answers: the rest of the answers' time, before more answers may come
+        bool waited = false;    // 2.0.3: held once for its writer to finish typing on the device (Slate::BeginPost)
     };
     std::deque<Pending> g_posting;   // in time order
     Clock::time_point g_lastTick{};
@@ -2528,8 +2529,8 @@ namespace
     // Caller holds g_lock.
     void Enqueue(Pending a_p)
     {
-        if (!a_p.line.who.empty() && a_p.line.type != "system") {   // the writer takes the slate out a few seconds before (1.14.0)
-            Slate::Writes(a_p.line.who, a_p.at, 1.5f + 0.05f * static_cast<float>(a_p.line.text.size()));
+        if (!a_p.line.who.empty() && a_p.line.type != "system") {   // the writer takes the slate out before (1.14.0; 2.0.3: as long as typing it takes them)
+            Slate::Writes(a_p.line.who, a_p.at, a_p.line.text, a_p.line.pic.empty() ? 0 : 1 + static_cast<int>(a_p.line.more.size()));
         }
         const auto at = std::upper_bound(g_posting.begin(), g_posting.end(), a_p.at, [](const Clock::time_point& t, const Pending& p) { return t < p.at; });
         g_posting.insert(at, std::move(a_p));
@@ -3916,6 +3917,7 @@ namespace
         std::uint32_t id = 0;
         int value = 0;   // +1 like, -1 dislike, 0 neither, +2 love (a ❤️ that may bring hype)
         std::string emoji;
+        bool device = false;   // 2.0.3: offered to the device once (someone in view reads it on theirs first)
     };
     std::vector<QueuedReaction> g_reactQueue;   // g_lock
 
@@ -4036,20 +4038,44 @@ namespace
     }
 
     // Game thread (the clock): the reactions that have come due.
-    void FlushReactions()
+    void FlushReactions()   // game thread
     {
         std::vector<json> states;
+        const auto now = Clock::now();
+        std::vector<QueuedReaction> due;
         {
             std::scoped_lock lock(g_lock);
             if (g_reactQueue.empty()) return;
-            const auto now = Clock::now();
-            std::vector<QueuedReaction> due;
             std::erase_if(g_reactQueue, [&](const QueuedReaction& r) {
                 if (r.due > now) return false;
                 due.push_back(r);
                 return true;
             });
-            for (const auto& r : due) ApplyReaction(r, states);
+        }
+        // 2.0.3 (Device time): a reactor the player can see takes the device out, reads the post and reacts as they tap
+        // it; the others react unseen, as before.
+        for (auto& r : due) {
+            if (r.device || r.who.empty()) continue;
+            r.device = true;
+            std::string text;
+            int pics = 0, seen = 0;
+            {
+                std::scoped_lock lock(g_lock);
+                const auto* l = LineById(r.id);
+                if (!l || OwnPost(*l, r.who) || ReactOf(*l, r.who)) continue;
+                text = l->text;
+                pics = l->pic.empty() ? 0 : 1 + static_cast<int>(l->more.size());
+                seen = static_cast<int>(l->reacts.size());
+            }
+            const int kind = (r.emoji == "👍" || r.emoji == "👎" || r.emoji.empty()) ? 0 : 1;
+            if (const auto at = Slate::Reacts(r.who, text, pics, seen, kind); at && *at > now) r.due = *at;
+        }
+        {
+            std::scoped_lock lock(g_lock);
+            for (auto& r : due) {
+                if (r.due > now) g_reactQueue.push_back(std::move(r));
+                else ApplyReaction(r, states);
+            }
         }
         PushReacts(states);
     }
@@ -5008,6 +5034,47 @@ namespace
                 due.push_back(std::move(g_posting.front()));
                 g_posting.pop_front();
             }
+        }
+        // 2.0.3 (Device time, wcPostsWait): a writer the player can see, not already typing it, takes the device out now
+        // and the post appears when they finish; the rest of that turn's lines wait as long, so the talk keeps its order.
+        for (auto it = due.begin(); it != due.end();) {
+            if (it->waited || it->line.who.empty() || it->line.type == "system" || !it->line.with.empty() || Slate::Typing(it->line.who)) {
+                ++it;
+                continue;
+            }
+            const auto at = Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {});
+            it->waited = true;
+            if (!at || *at <= now) {
+                ++it;
+                continue;
+            }
+            const auto shift = *at - it->at;
+            const auto from = it->at;
+            const std::size_t index = static_cast<std::size_t>(it - due.begin());
+            logger::debug("World chat: {}'s post waits {:.1f} s for them to type it", it->line.who, std::chrono::duration<float>(*at - now).count());
+            Pending p = std::move(*it);
+            due.erase(it);
+            p.at = *at;
+            std::scoped_lock lock(g_lock);
+            for (auto& q : g_posting) {
+                if (q.kind == p.kind) q.at += shift;
+            }
+            // later lines of the same turn due this second wait as long (and are not held again for their own writer)
+            std::vector<Pending> keep;
+            for (std::size_t i = 0; i < due.size(); ++i) {
+                auto& q = due[i];
+                if (i >= index && q.kind == p.kind && q.at >= from) {
+                    q.at += shift;
+                    q.waited = true;
+                    g_posting.push_back(std::move(q));
+                } else {
+                    keep.push_back(std::move(q));
+                }
+            }
+            due = std::move(keep);
+            g_posting.push_back(std::move(p));
+            std::stable_sort(g_posting.begin(), g_posting.end(), [](const Pending& a, const Pending& b) { return a.at < b.at; });
+            it = due.begin() + static_cast<std::ptrdiff_t>(std::min(index, due.size()));
         }
         for (const auto& p : due) {
             Post(p.line);

@@ -129,6 +129,11 @@ namespace
             { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
+            { "wcDeviceAuto", true },         // 2.0.3: how long NPCs use the device follows what they do with it (Slate.cpp)
+            { "wcDeviceScale", 100 },         // 2.0.3: with Auto, all of it slower or faster (50 to 200%)
+            { "wcDeviceSeconds", 8 },         // 2.0.3: without Auto, seconds for every use (2 to 30)
+            { "wcPostsWait", true },          // 2.0.3: a post by an NPC in view appears when they finish typing it
+            { "wcPoseHold", true },           // 2.0.3: a phone or reading pose that ends early is played again (3 times at most)
             { "wcPhotoMode", true },          // Photo Mode's photos go to World chat's picture slot when it closes
             { "wcWow", true },
             { "wcBrainrot", false },

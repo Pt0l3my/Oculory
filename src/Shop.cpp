@@ -268,6 +268,7 @@ namespace Shop
         std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
         const auto season = SeasonNow();
         int bought = 0;
+        std::vector<std::pair<std::string, int>> browsed;   // 2.0.3: who bought, and the tier: they browse on the device
         for (const auto& r : roster) {
             if (bought >= 1) break;
             const auto key = Key(r.name);
@@ -297,8 +298,10 @@ namespace Shop
             g_worn[key][i->kind] = i->id;
             if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
             logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
+            browsed.emplace_back(r.name, i->tier);
             ++bought;
         }
+        for (const auto& [name, tier] : browsed) Slate::Browses(name, tier);   // seen only when they are near
         if (bought) WorldChat::PushPage();
     }
 

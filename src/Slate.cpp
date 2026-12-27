@@ -22,6 +22,12 @@
 //  - wcDevicePhone: with EnaPoser, its smartphone (its poses' own prop) is the device instead: NPCs write and read in its
 //    phone poses, and its selfie and photo poses keep their phone.
 //  - Sound (wcSlateSound): soft taps while they type, a short chime when the post goes out, at the NPC.
+//  - How long (2.0.3, Device time): with wcDeviceAuto, from what they do with it (Device time below: the characters typed
+//    at their own pace, emojis, tags and pictures chosen, what they read and look at, the reactions they add), scaled by
+//    wcDeviceScale; otherwise wcDeviceSeconds for every use. With wcPostsWait the slate comes out first and the post
+//    appears when they finish typing (BeginPost). With wcPoseHold a pose that ends on its own before the time is up is
+//    played again (three times at most; then the slate stays in their hand). 2.0.2 put it away about half a second in:
+//    the reading pose ended on its own, and the typing window began before the slate could come out.
 //  - Meshes/Oculory/resonanceslate.nif and its textures are Oculory's own (tools/slate in the source).
 
 namespace
@@ -37,6 +43,7 @@ namespace
         std::string key;   // lower-case name
         Clock::time_point start, end;
         Why why = Why::Typing;
+        float after = 1.2f;   // 2.0.3: seconds kept out after the post appears (a glance at it)
     };
     struct User
     {
@@ -67,6 +74,9 @@ namespace
         std::string lightMiss;   // 2.0.0: how the metering went wrong: "" (right), "strong", "weak" or "off"
         RE::NiPointer<RE::NiPointLight> light;
         bool held = false;       // 2.0.0: held still while they hold it (HoldStill)
+        Clock::time_point poseAt{};   // 2.0.3: when the pose was (last) played
+        int replays = 0;              // 2.0.3: times the pose was played again after it ended on its own
+        float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
     };
 
     // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
@@ -391,7 +401,7 @@ namespace
             anchor = props.front();
             center = anchor->worldBound.radius > 0.5f ? anchor->worldBound.center : anchor->world.translate;
             scale = std::clamp(anchor->worldBound.radius / kSlateRadius, 0.45f, 1.4f);
-        } else if (Clock::now() - a_u.started > 1500ms) {
+        } else if (Clock::now() - (a_u.poseAt == Clock::time_point{} ? a_u.started : a_u.poseAt) > 1500ms) {
             anchor = root->GetObjectByName("NPC R Hand [RHnd]");
             if (!anchor) return false;
             a_u.how = How::Hand;
@@ -517,13 +527,42 @@ namespace
     }
 
     // Game thread: a plan whose time has come, if the NPC is near and free.
-    void Start(const Plan& a_plan)
+    // Plays the pose for a use: EnaPoser's phone poses (with its smartphone, or wcSlatePoses), else the game's reading
+    // idle, else none (the slate in the hand). 2.0.3: also to play it again when it ended on its own.
+    void PlayPose(User& a_u, RE::Actor* a_actor)
     {
-        if (g_users.size() >= 2) return;
-        if (std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.key == a_plan.key; })) return;
-        if (const auto it = g_lastUse.find(a_plan.key); it != g_lastUse.end() && Clock::now() - it->second < 60s) return;
+        static std::mt19937 rng{ std::random_device{}() };
+        bool posed = false;
+        const bool phone = PhoneMode();
+        a_u.phone = false;
+        if (phone || Flag("wcSlatePoses", false)) {   // EnaPoser's phone poses, when chosen and installed
+            const auto poses = Poses::EnaPoses(Poses::Use::Typing);
+            if (!poses.empty()) {
+                posed = Poses::Play(a_actor, poses[std::uniform_int_distribution<std::size_t>(0, poses.size() - 1)(rng)]);
+                if (posed) {
+                    a_u.how = How::Ena;
+                    a_u.phone = phone;   // its smartphone stays; no slate
+                }
+            }
+        }
+        if (!posed) {
+            auto* process = a_actor->GetActorRuntimeData().currentProcess;
+            if (auto* idle = ReadIdle(); idle && process) {
+                posed = process->PlayIdle(a_actor, idle, nullptr);
+                if (!posed && idle->animEventName.c_str() && *idle->animEventName.c_str()) posed = a_actor->NotifyAnimationGraph(idle->animEventName);
+            }
+            a_u.how = posed ? How::Book : How::Hand;
+        }
+        a_u.poseAt = Clock::now();
+    }
+
+    bool Start(const Plan& a_plan)
+    {
+        if (g_users.size() >= 2) return false;
+        if (std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.key == a_plan.key; })) return false;
+        if (const auto it = g_lastUse.find(a_plan.key); it != g_lastUse.end() && Clock::now() - it->second < 60s) return false;
         auto* actor = FindNear(a_plan.key);
-        if (!FreeNpc(actor, static_cast<float>(Num("wcSlateRange", 2000, 300, 6000))) || Eyes::Busy(actor) || Selfies::Has(actor)) return;
+        if (!FreeNpc(actor, static_cast<float>(Num("wcSlateRange", 2000, 300, 6000))) || Eyes::Busy(actor) || Selfies::Has(actor)) return false;
         User u;
         u.fid = actor->GetFormID();
         u.key = a_plan.key;
@@ -531,32 +570,115 @@ namespace
         u.why = a_plan.why;
         u.started = Clock::now();
         u.until = a_plan.end;
-        static std::mt19937 rng{ std::random_device{}() };
-        bool posed = false;
-        const bool phone = PhoneMode();
-        if (phone || Flag("wcSlatePoses", false)) {   // EnaPoser's phone poses, when chosen and installed
-            const auto poses = Poses::EnaPoses(Poses::Use::Typing);
-            if (!poses.empty()) {
-                posed = Poses::Play(actor, poses[std::uniform_int_distribution<std::size_t>(0, poses.size() - 1)(rng)]);
-                if (posed) {
-                    u.how = How::Ena;
-                    u.phone = phone;   // its smartphone stays; no slate
-                }
-            }
-        }
-        if (!posed) {
-            auto* process = actor->GetActorRuntimeData().currentProcess;
-            if (auto* idle = ReadIdle(); idle && process) {
-                posed = process->PlayIdle(actor, idle, nullptr);
-                if (!posed && idle->animEventName.c_str() && *idle->animEventName.c_str()) posed = actor->NotifyAnimationGraph(idle->animEventName);
-            }
-            u.how = posed ? How::Book : How::Hand;
-        }
-        logger::debug("Slate: {} takes the slate out to {} ({})", u.name, u.why == Why::Typing ? "write" : "read",
+        u.after = a_plan.after;
+        PlayPose(u, actor);
+        logger::debug("Slate: {} takes the slate out to {} for {:.1f} s ({})", u.name, u.why == Why::Typing ? "write" : "read",
+            std::chrono::duration<float>(u.until - u.started).count(),
             u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand");
         HoldStill(actor, true);
         u.held = true;
         g_users.push_back(std::move(u));
+        return true;
+    }
+
+    // ---- Device time (2.0.3) -------------------------------------------------------------------------------------
+    // Each NPC types and reads at a pace of their own, the same every game (from their name): 3.75 to 8.1 letters a
+    // second (2.0.3's base, a quarter faster than the first design), 170 to 275 words a minute.
+    struct Pace
+    {
+        float cps, wps;
+    };
+    Pace PaceOf(const std::string& a_key)
+    {
+        std::uint32_t h = 2166136261u;
+        for (const unsigned char c : Util::Lower(a_key)) {
+            h ^= c;
+            h *= 16777619u;
+        }
+        return { (3.0f + static_cast<float>(h % 1000) / 1000.0f * 3.5f) * 1.25f, 2.8f + static_cast<float>((h >> 10) % 1000) / 1000.0f * 1.8f };
+    }
+    bool AutoTime() { return Flag("wcDeviceAuto", true); }
+    float TimeScale() { return static_cast<float>(Num("wcDeviceScale", 100, 50, 200)) / 100.0f; }
+    float FixedTime() { return static_cast<float>(Num("wcDeviceSeconds", 8, 2, 30)); }
+    int Words(const std::string& a_s)
+    {
+        int n = 0;
+        bool in = false;
+        for (const unsigned char c : a_s) {
+            const bool sp = c == ' ' || c == '\n' || c == '\t';
+            if (!sp && !in) ++n;
+            in = !sp;
+        }
+        return n;
+    }
+    // Emojis (pictographs, and :name: codes the page draws), tags and @names, and the rest as letters typed.
+    struct TextParts
+    {
+        int letters = 0, emoji = 0, tags = 0;
+    };
+    TextParts Parts(const std::string& a_s)
+    {
+        TextParts t;
+        for (std::size_t i = 0; i < a_s.size();) {
+            const unsigned char c = a_s[i];
+            if (c == ':') {   // :name:
+                std::size_t j = i + 1;
+                while (j < a_s.size() && j - i < 24 && (std::isalnum(static_cast<unsigned char>(a_s[j])) || a_s[j] == '_')) ++j;
+                if (j < a_s.size() && a_s[j] == ':' && j > i + 1) {
+                    ++t.emoji;
+                    i = j + 1;
+                    continue;
+                }
+            }
+            if ((c == '#' || c == '@') && i + 1 < a_s.size() && std::isalnum(static_cast<unsigned char>(a_s[i + 1]))) {
+                ++t.tags;
+                ++i;
+                while (i < a_s.size() && (std::isalnum(static_cast<unsigned char>(a_s[i])) || a_s[i] == '_')) ++i;
+                continue;
+            }
+            if (c >= 0xF0 && i + 3 < a_s.size()) {   // four-byte UTF-8: the emoji planes
+                ++t.emoji;
+                i += 4;
+                continue;
+            }
+            if (c >= 0xE2 && c <= 0xEF && i + 2 < a_s.size()) {   // three-byte: symbols (☀ ❤ ✨ …) count as emoji, the rest as letters
+                const std::uint32_t cp = ((c & 0x0F) << 12) | ((a_s[i + 1] & 0x3F) << 6) | (a_s[i + 2] & 0x3F);
+                if ((cp >= 0x2600 && cp <= 0x27BF) || (cp >= 0x2B00 && cp <= 0x2BFF)) ++t.emoji;
+                else if (cp != 0xFE0F && cp != 0x200D) ++t.letters;
+                i += 3;
+                continue;
+            }
+            if ((c & 0xC0) != 0x80) ++t.letters;
+            ++i;
+        }
+        return t;
+    }
+    // Auto's raw seconds scaled and held within bounds; Fixed time otherwise.
+    float Settle(float a_raw, float a_lo, float a_hi) { return AutoTime() ? std::clamp(a_raw * TimeScale(), a_lo, a_hi) : FixedTime(); }
+
+    // Writing: until the post goes out (lead), and the glance after it.
+    void WriteTimes(const std::string& a_key, const std::string& a_text, int a_pics, const std::string& a_answers, float& a_lead, float& a_after)
+    {
+        const auto p = PaceOf(a_key);
+        const auto t = Parts(a_text);
+        float lead = 1.0f;                                                                          // take it out, wake it
+        if (!a_answers.empty()) lead += std::min(5.0f, static_cast<float>(Words(a_answers)) / p.wps);   // read what they answer
+        lead += static_cast<float>(t.letters) / p.cps;                                               // type
+        lead += 0.7f * static_cast<float>(t.emoji) + 0.4f * static_cast<float>(t.tags);             // pick emojis, tags
+        if (a_pics > 0) lead += 2.5f + static_cast<float>(a_pics - 1);                              // choose pictures
+        lead += 0.3f;                                                                               // send
+        const float after = 1.5f;                                                                   // glance at it
+        const float total = Settle(lead + after, 3.0f, 30.0f);
+        a_lead = total * lead / (lead + after);
+        a_after = total - a_lead;
+    }
+    // Reading a post: its words, its pictures, the reactions on it, and the one they add (seconds).
+    float ReadSeconds(const std::string& a_key, const std::string& a_text, int a_pics, int a_seen, float a_react)
+    {
+        const auto p = PaceOf(a_key);
+        const float raw = 1.0f + static_cast<float>(Words(a_text)) / p.wps + 2.0f * static_cast<float>(a_pics) +
+                          std::min(2.0f, 0.3f * static_cast<float>(a_seen)) + a_react + 0.6f;
+        return Settle(raw, 2.0f, 25.0f);
     }
 }
 
@@ -577,14 +699,74 @@ namespace Slate
         }
     }
 
-    void Writes(const std::string& a_name, std::chrono::steady_clock::time_point a_at, float a_seconds)
+    void Writes(const std::string& a_name, std::chrono::steady_clock::time_point a_at, const std::string& a_text, int a_pics)
     {
         if (!On() || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return;
-        const auto secs = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(std::clamp(a_seconds, 2.5f, 10.0f)));
+        float lead = 0.0f, after = 0.0f;
+        WriteTimes(a_name, a_text, a_pics, {}, lead, after);
+        const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        // too late to type it all before the post is due: with wcPostsWait the post waits for them instead (BeginPost)
+        if (a_at - secs(lead) < Clock::now() - 1s && Flag("wcPostsWait", true)) return;
         std::scoped_lock lock(g_mx);
-        g_plans.push_back({ Util::Lower(a_name), a_at - secs, a_at + 1200ms, Why::Typing });
+        g_plans.push_back({ Util::Lower(a_name), a_at - secs(lead), a_at + secs(after + 0.5f), Why::Typing, after });
         if (g_plans.size() > 40) g_plans.erase(g_plans.begin());
     }
+
+    // 2.0.3 (wcPostsWait): a post that is due, by a writer near the player and free to use the device: the slate comes
+    // out now and the post waits until they finish typing. nullopt: post it now (the setting is off, the writer is not
+    // in view or busy, two others hold theirs, or they used it less than a minute ago). Game thread.
+    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& a_name, const std::string& a_text, int a_pics, const std::string& a_answers)
+    {
+        if (!On() || !Flag("wcPostsWait", true) || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return std::nullopt;
+        float lead = 0.0f, after = 0.0f;
+        WriteTimes(a_name, a_text, a_pics, a_answers, lead, after);
+        const auto now = Clock::now();
+        const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        // the post goes out at now + lead; the slate stays out a little past it in case the post is late a tick
+        if (!Start({ Util::Lower(a_name), now, now + secs(lead + after + 2.0f), Why::Typing, after })) return std::nullopt;
+        return now + secs(lead);
+    }
+
+    bool Typing(const std::string& a_name)
+    {
+        const auto key = Util::Lower(a_name);
+        return std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.fid && u.key == key && u.why == Why::Typing && !u.sent; });
+    }
+
+    // 2.0.3: someone near reacts to a post (a reaction turn): the device out to read it and add the reaction. Returns
+    // when the reaction should land, or nullopt when they are not in view or not free. Game thread.
+    std::optional<std::chrono::steady_clock::time_point> Reacts(const std::string& a_name, const std::string& a_text, int a_pics, int a_seen, int a_kind)
+    {
+        if (!On() || a_name.empty()) return std::nullopt;
+        const float react = a_kind == 2 ? 2.5f : a_kind == 1 ? 1.3f : 0.8f;   // a boost, an emoji, a like or dislike
+        const float total = ReadSeconds(a_name, a_text, a_pics, a_seen, react);
+        const auto now = Clock::now();
+        const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        if (!Start({ Util::Lower(a_name), now, now + secs(total), Why::Reading, 0.6f })) return std::nullopt;
+        return now + secs(std::max(1.0f, total - 0.6f - react * 0.5f));   // the reaction lands as they tap it, near the end
+    }
+
+    // 2.0.3: someone near buys a Flare item: they browse the shop on the device first (longer for dearer things).
+    void Browses(const std::string& a_name, int a_tier)
+    {
+        if (!On() || a_name.empty()) return;
+        const float raw = 1.0f + 4.0f + static_cast<float>(std::clamp(a_tier, 0, 10)) + 1.0f + 1.0f;
+        const float total = Settle(raw, 3.0f, 25.0f);
+        const auto key = Util::Lower(a_name);
+        Util::RunOnGameThread([key, total]() {
+            const auto now = Clock::now();
+            Start({ key, now, now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(total)), Why::Reading, 0.6f });
+        });
+    }
+
+    // 2.0.3: a selfie's or photo's framing before the shutter (more people in the shot, the light coming on), and the
+    // look at it after. Seconds.
+    float FrameSeconds(int a_people, bool a_dark)
+    {
+        const float raw = 1.5f + 0.6f * static_cast<float>(std::max(0, a_people)) + (a_dark ? 0.8f : 0.0f);
+        return AutoTime() ? std::clamp(raw * TimeScale(), 0.8f, 12.0f) : FixedTime() * 0.4f;
+    }
+    float ReviewSeconds() { return AutoTime() ? std::clamp(2.0f * TimeScale(), 1.0f, 8.0f) : FixedTime() * 0.4f; }
 
     void Posted(const std::string& a_writer, const std::string& a_text)
     {
@@ -594,7 +776,7 @@ namespace Slate
             for (auto& u : g_users) {   // the writer's chime; they keep the slate out a moment longer
                 if (u.key != writer || u.why != Why::Typing || u.sent) continue;
                 u.sent = true;
-                u.until = std::min(u.until, Clock::now() + 1200ms);
+                u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
                 if (u.sound.IsValid()) u.sound.FadeOutAndRelease(100);
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) PlayAt(u.sound, "slate_sent.wav", actor, 0.7f);
             }
@@ -615,13 +797,15 @@ namespace Slate
                 else others.push_back(key);
             }
             const auto now = Clock::now();
+            const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
             std::scoped_lock lock(g_mx);
-            for (const auto& k : named) {
-                g_plans.push_back({ k, now + 800ms, now + std::chrono::milliseconds(std::uniform_int_distribution<int>(4000, 7000)(rng)), Why::Reading });
+            for (const auto& k : named) {   // 2.0.3: as long as reading it takes them (Device time)
+                g_plans.push_back({ k, now + 800ms, now + 800ms + secs(ReadSeconds(k, text, 0, 0, 0.0f)), Why::Reading, 0.6f });
             }
-            if (!others.empty() && std::uniform_int_distribution<int>(0, 99)(rng) < 12) {
+            if (!others.empty() && std::uniform_int_distribution<int>(0, 99)(rng) < 12) {   // a glance at the hum
                 const auto& k = others[std::uniform_int_distribution<std::size_t>(0, others.size() - 1)(rng)];
-                g_plans.push_back({ k, now + 1500ms, now + std::chrono::milliseconds(std::uniform_int_distribution<int>(4000, 6500)(rng)), Why::Reading });
+                const float glance = AutoTime() ? std::clamp(std::uniform_real_distribution<float>(2.5f, 6.0f)(rng) * TimeScale(), 1.5f, 15.0f) : FixedTime();
+                g_plans.push_back({ k, now + 1500ms, now + 1500ms + secs(glance), Why::Reading, 0.6f });
             }
         });
     }
@@ -712,11 +896,36 @@ namespace Slate
             if (u.phone) {
                 // EnaPoser's smartphone is the device: nothing to put in place, its screen made opaque once it is there
                 if (!u.solid) u.solid = !Flag("wcPhoneScreen", true) || Poses::SolidScreens(actor) > 0 || now - u.started > 4s;
+                // 2.0.3: its pose ended on its own (the phone is gone): played again while there is time, else put away
+                if (!u.external && now - u.poseAt > 1500ms && Poses::Props(actor).empty()) {
+                    if (Flag("wcPoseHold", true) && now + 1s < u.until && u.replays++ < 3) {
+                        PlayPose(u, actor);
+                        u.solid = false;
+                    } else {
+                        Finish(u, false);
+                        u.fid = 0;
+                        continue;
+                    }
+                }
             } else if (!u.slate) {
                 Attach(u, actor);
             } else {
                 const auto props = Poses::Props(actor);
                 if (u.onProp && props.empty() && !u.external) {   // the pose ended on its own (the NPC's AI moved on)
+                    // 2.0.3 (wcPoseHold): played again while there is time left, three times at most; after that the
+                    // slate goes in their hand (Attach, once no prop shows)
+                    if (Flag("wcPoseHold", true) && now + 1s < u.until) {
+                        Detach(u);
+                        u.onProp = false;
+                        if (u.replays++ < 3) {
+                            PlayPose(u, actor);
+                            logger::debug("Slate: {}'s pose ended early; played again ({})", u.name, u.replays);
+                        } else {
+                            u.how = How::Hand;
+                            u.poseAt = now - 2s;   // straight to the hand
+                        }
+                        continue;
+                    }
                     Finish(u, false);
                     u.fid = 0;
                     continue;
