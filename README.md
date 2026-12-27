@@ -633,12 +633,12 @@ between meme pictures and only out of combat), and keeps it in `Magelight/Oculor
 a monogram in the person's colour. **Take the avatars again** retakes them (after a new haircut, say). Switch:
 **Avatars (Phantasm)**.
 
-**Followers see your world chat.** Your followers see what you write in the world chat and what is written to you:
-your posts and whispers, the answers to a post of yours, posts that name you, whispers to you and news about you. A
-moment's exchange is gathered into one SkyrimNet event of World chat's own type (**World chat seen** on SkyrimNet's
-Events page) in their recent events and yours only, so they know about it when you talk to them, and they may comment on
-it on their own as with any event (turn that down on that Events row). Switch: **Followers see your world chat**. Needs
-SkyrimNet's plugin API 18 for its own event type; older ones get a plain event with the same audience.
+**One channel for everyone; whispers are private.** World chat is a global channel that everyone with a resonator
+reads, and you are one of them: it is not your feed. Anyone you talk to (a follower or anyone else) can bring up its
+latest lines and what was written to or about them. A whisper is read by the two who whisper and no one else: your
+whispers, and whispers to you, never reach anyone else. NPCs' whispers to each other show to you only with **See NPCs
+whisper to each other**. (Before 2.0.0, **Followers see your world chat** also put your whispers in your followers'
+recent events; it is gone.)
 
 **Emojis where they belong.** Models hang one or two emojis on the end of most messages however they are told. The
 plugin takes the model's emoji as a hint of which one and places it: about one message in three keeps one; an emoji of
@@ -785,7 +785,6 @@ switched off.
 | `wcPanel`, `wcPanelSide` | true, "right" | Your panel at one end of the chat window; which end (right or left) |
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
-| `wcFollowersSee` | true | Followers see your world chat (your posts and whispers, and what is written to you) as a SkyrimNet event |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
 | `wcCourts`, `wcFactions`, `wcNotables`, `wcLegends`, `wcDivines`, `wcFollowers`, `wcMet`, `wcQuestGivers` | true | Who is in it |
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |

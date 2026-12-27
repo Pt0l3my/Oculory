@@ -3538,92 +3538,11 @@ namespace
     // SkyrimNet's action system: the dialogue model picks the action and writes the message. Posted from the clock.
     std::string ResolveName(const std::string& a_typed);
 
-    // ---- What the followers see of the world chat ------------------------------------------------------------------
-    // The followers with the player see what the player writes on the resonator and what is written to them: the
-    // player's posts and whispers, the answers to a post of theirs, posts that name them, whispers to them, news about
-    // them. Gathered for a moment (an exchange is one event, not one per line), then registered as a SkyrimNet event
-    // of World chat's own type, in the recent events of those followers and the player only (audienceStrict), which
-    // the followers may react to on their own (allowReaction; SkyrimNet's Events page has a row for the type, where
-    // the player can turn reactions down). Without event types (API before v18), a persistent_generic event with the
-    // same audience. wcFollowersSee.
-    constexpr auto kSeenEvent = "oculory_world_seen";
-    std::atomic_bool g_seenType = false;
-    std::vector<std::string> g_seen;   // g_lock
-    Clock::time_point g_seenFirst{}, g_seenLast{};
-
-    void RegisterSeenEvent()
-    {
-        if (!PublicRegisterEventSchema || !PublicGetVersion || PublicGetVersion() < 18) return;
-        g_seenType = PublicRegisterEventSchema(kSeenEvent, "World chat seen (Oculory)",
-            "What the player wrote on the world chat, or read there written to them, with their followers beside them",
-            R"json([{"name":"data","type":0,"required":true,"description":"What was written in the world chat"}])json",
-            R"json({"recent_events":"{{data}} ({{time_desc}})","raw":"{{data}}","compact":"{{data}}","verbose":"{{data}}"})json",
-            R"json({"audienceStrict":true,"allowReaction":true})json");
-        logger::info("World chat: the '{}' event type {}", kSeenEvent, g_seenType.load() ? "is registered (followers see the player's world chat)" : "was not registered");
-    }
-
-    // A posted line the followers should see, in their words, or "" (one not for them). g_lock not held.
-    std::string SeenText(const Line& a_line, const std::string& a_kind)
-    {
-        if (a_line.type == "system" || a_line.type == "hardcore" || a_line.type == "npc") return {};
-        const auto player = Util::PlayerName();
-        const auto said = "\"" + Readable(a_line) + "\"";
-        if (a_line.player) {
-            if (!a_line.with.empty()) return player + " whispered to " + a_line.with + " through the world chat: " + said;
-            return player + " wrote in the world chat [" + TypeTag(a_line.type) + "]: " + said;
-        }
-        if (!a_line.with.empty()) return a_line.who + " whispered to " + player + " through the world chat: " + said;
-        const bool named = Names(Util::Lower(a_line.text), player);
-        if (a_line.who.empty()) return named ? "The world chat's Network announced: " + said : std::string{};
-        if (a_kind == "asked") {   // a follower who posted when asked did it in front of everyone already
-            std::scoped_lock lock(g_lock);
-            for (const auto& f : g_followers) {
-                if (Util::Lower(f.name) == Util::Lower(a_line.who)) return {};
-            }
-        }
-        if (a_kind == "player" || named) return "In the world chat, " + a_line.who + " wrote to " + player + ": " + said;
-        return {};
-    }
-
-    void NoteSeen(const Line& a_line, const std::string& a_kind)
-    {
-        if (!Flag("wcFollowersSee") || !PublicRegisterEvent) return;
-        auto text = SeenText(a_line, a_kind);
-        if (text.empty()) return;
-        std::scoped_lock lock(g_lock);
-        if (g_followers.empty()) return;
-        const auto now = Clock::now();
-        if (g_seen.empty()) g_seenFirst = now;
-        g_seenLast = now;
-        g_seen.push_back(std::move(text));
-    }
-
-    // Tick: the gathered lines out as one event, once the exchange has gone quiet (25 s), ran long (60 s) or grew (6).
-    void FlushSeen()
-    {
-        std::string data;
-        std::vector<std::uint32_t> audience;
-        {
-            std::scoped_lock lock(g_lock);
-            if (g_seen.empty()) return;
-            const auto now = Clock::now();
-            if (now - g_seenLast < 25s && now - g_seenFirst < 60s && g_seen.size() < 6) return;
-            for (const auto& s : g_seen) data += (data.empty() ? "" : "\n") + s;
-            g_seen.clear();
-            for (const auto& f : g_followers) {
-                if (f.ref) audience.push_back(f.ref);
-            }
-        }
-        if (audience.empty() || !PublicRegisterEvent) return;
-        Util::Spawn("WorldChat.cpp:3390 worker", [data = std::move(data), audience = std::move(audience)]() {
-            const bool own = g_seenType.load();
-            const auto content = Util::Dump(json{ { own ? "data" : "line", data } });
-            const int id = PublicRegisterEvent(own ? kSeenEvent : "persistent_generic", content.c_str(), 0x14, 0, audience.data(),
-                static_cast<std::uint32_t>(audience.size()));
-            logger::info("World chat: {} follower(s) saw the world chat ({} line(s)){}", audience.size(),
-                std::count(data.begin(), data.end(), '\n') + 1, id ? "" : "; SkyrimNet stored nothing");
-        });
-    }
+    // ---- Whispers are private (2.0.0) ---------------------------------------------------------------------------
+    // World chat is one channel that everyone with a resonator reads, the player one of them: any NPC brings up its
+    // latest lines in a talk (RecallText), followers as much as anyone. 1.10.0 to 1.17.0 also put what the player wrote
+    // and read there into their followers' recent events (wcFollowersSee, the 'oculory_world_seen' event type), whispers
+    // either way included: a whisper is read by the two who whisper and no one else, so that is gone.
 
     // ---- Saying it out loud ------------------------------------------------------------------------------------------
     // Now and then (wcTalkChance, % of the posts that qualify, at most one in 90 s) a post is brought up out loud in
@@ -3936,7 +3855,6 @@ namespace
     {
         RegisterAction();
         RegisterRecall();
-        RegisterSeenEvent();
         RegisterCueEvent();
         if (!PublicRegisterEventCallback) return;
         for (const char* type : { "dialogue", "dialogue_player_text", "dialogue_player_stt", "death", "quest_start_stop",
@@ -4991,7 +4909,6 @@ namespace
         PhotoMode::Tick();
         if (On() && g_worldReady.load()) {
             FlushKills();
-            FlushSeen();
             FlushReactions();
             bool react = false;
             {
@@ -5062,7 +4979,6 @@ namespace
         for (const auto& p : due) {
             Post(p.line);
             if (!p.line.who.empty() && p.line.type != "system") Slate::Posted(p.line.who, p.line.text);
-            NoteSeen(p.line, p.kind);
             MaybeTalkAbout(p.line);
             AfterPosted(p, now);
             if (p.kind == "asked" && !p.line.with.empty()) RememberNpcWhisper({ p.line });
@@ -5409,7 +5325,6 @@ namespace WorldChat
             FillComment(line);
         }
         Post(line);
-        NoteSeen(line, "player");
         MaybeTalkAbout(line);
         logger::debug("World chat: you wrote {} chars{}", text.size(), a_pic.empty() ? "" : " with a picture");
         if (!Available()) {
@@ -5674,7 +5589,6 @@ namespace WorldChat
         }
         const Line whisper{ Util::PlayerName(), text, true, GroupOf(to), to };
         Post(whisper);
-        NoteSeen(whisper, "player");
         logger::debug("World chat: you whispered {} ({} chars)", to, text.size());
         if (!Available()) {
             Chat::System("World chat needs SkyrimNet: nobody can answer.");

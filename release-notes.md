@@ -33,6 +33,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **The idle camera** no longer circles while you type (held off three ways, and its countdown starts over after).
 - **Selfies and photos:** the device light is a soft fill (Device light strength, 45%) and pictures taken with it are not brightened again; NPCs hold the slate in their hand unless Hands-free poses is on (off by default), and the slate sits on EnaPoser's phone at the phone's own angle; photos and eye pictures hide the taker's own body (no hands lit white in front of the lens); the screen hold keeps back every frame while the camera is away (frame generation showed one).
 - **Pictures are checked:** the vision prompts reject a picture whose subject is hidden, cut off, too dark or blurred, or mostly wall; the NPC retakes it once from another angle. Reactions judge pictures by what they show, and a bad one is not liked.
+- **Whispers are private.** World chat is one channel everyone reads, you included, and anyone can bring up its public lines; a whisper is known only to the two who whisper. **Followers see your world chat** is gone: it also told your followers your whispers.
 - **News:** the Network reports real news (crime, politics, trade, danger, discovery, drama, the famous, the gods' deeds, and adult scandal with the NSFW switch), about courts and factions first.
 - **The SKSE menu** has five pages of two-column cards (Chatbox, World chat, Pictures, Selfies and photos, Standing); its picture viewers are opaque with white text.
 

@@ -1127,11 +1127,6 @@ namespace
         Toggle(v, "wcRemember", "They remember the chat",
             "Each conversation becomes a SkyrimNet memory for those who wrote in it and for your followers, and each "
             "whisper for the one you whispered, so they can bring it up face to face.");
-        Toggle(v, "wcFollowersSee", "Followers see your world chat",
-            "Your followers see what you write in the world chat and what is written to you (answers to your posts, posts "
-            "that name you, whispers either way, news about you): it goes into their recent events in SkyrimNet, theirs and "
-            "yours only, so they know about it when you talk, and they may comment on it on their own (SkyrimNet's Events "
-            "page has a row for it, \"World chat seen\", to turn that down).");
         Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true,
             "The chance that a post by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: "
             "the one who posted mentions it to those around, or a follower or someone close by points out they saw it on "

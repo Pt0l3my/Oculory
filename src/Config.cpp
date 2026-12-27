@@ -130,7 +130,6 @@ namespace
             { "wcReactMinutes", 3.0 },        // how often people of the channel react (a model turn; sooner after your post)
             { "wcNpcHype", true },            // people of the channel boost posts they like from their day's hype
             { "wcNsfw", false },              // adult talk in World chat: swearing, crude jokes, adult subjects (children leave the channel)
-            { "wcFollowersSee", true },
             { "wcTalkChance", 20.0 },         // % of posts by you or someone beside you that come up out loud in talk (0 = never)       // followers see your world chat: your posts and whispers, and what is written to you
             { "wcPanel", true },              // your panel at one end of the chat window: avatar, flare, renown, likes and hype
             { "wcPanelSide", "right" },       // which end: right or left
