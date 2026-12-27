@@ -4,6 +4,8 @@ A chat window for SkyrimNet that stays on screen. It shows SkyrimNet's lines, th
 
 Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) and enable it. Disable the old **ChatBox** mod, since it also opens on Enter.
 
+**Coming from SNChatbox (1.x):** disable or remove the SNChatbox mod (both would load). On the first start Oculory copies SNChatbox's settings, pictures, avatars, selfies and shots over once, and saves keep their World chat. Then set World chat's LLM row again in SkyrimNet (**AI > LLMs**): it is now `oculory_world_chat`.
+
 ## Requirements
 
 - SKSE and Address Library
