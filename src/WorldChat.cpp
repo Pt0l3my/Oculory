@@ -2683,7 +2683,12 @@ namespace
             if (key == player || has(m.name) || std::find(recent.begin(), recent.end(), key) != recent.end()) continue;
             if (a_kind == "news" && m.group == "divine") continue;
             pool.push_back(&m);
-            weights.push_back(m.group == "divine" ? 0.15 : 1.0);
+            if (a_kind == "news") {   // 2.0.0: news is about people whose doings matter to others: courts and factions first
+                const auto& g = m.group;
+                weights.push_back(g == "court" ? 3.0 : g == "faction" || g == "legend" ? 2.5 : g == "notable" ? 2.0 : g == "questgiver" ? 1.5 : g == "follower" ? 1.0 : 0.6);
+            } else {
+                weights.push_back(m.group == "divine" ? 0.15 : 1.0);
+            }
         }
         thread_local std::mt19937 rng{ std::random_device{}() };
         while (out.size() < a_count && !pool.empty()) {

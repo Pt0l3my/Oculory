@@ -127,8 +127,8 @@ check("big channel", ctx(roster_total=230, roster_more=[{"name": "Nazeem", "role
 check("picked writers", ctx(speakers=["Galmar Stone-Fist", "Klimmek", "Odahviing"]),
       want=["\nThis time the messages come from Galmar Stone-Fist, Klimmek, Odahviing: at most one message each, in any order, and nobody else.\nWrite the next messages now."])
 check("news", ctx(speakers=["Maven Black-Briar", "Hulda"], trigger={"kind": "news", "text": "", "to": "", "ad": {}}),
-      want=["The Network itself posts a piece of news", "harmless gossip about Maven Black-Briar or Hulda (one of them, or both together)",
-            "\n[News] <the news in the Network's own lively voice", "Nobody writes a message: only the news.\n"],
+      want=["The Network itself posts a news report", "about Maven Black-Briar or Hulda (one of them, or both together)",
+            "Never trivial, silly or petty", "\n[News] <the report, one or two sentences", "Nobody writes a message: only the news.\n"],
       absent=["This time the messages come from", "Write exactly one message, as\n[Chat]"])
 check("divine with a deed", ctx(trigger={"kind": "divine", "text": "", "to": "Sheogorath",
       "ad": {"god": "Sheogorath", "target": "Dragonborn", "deed": "Dragonborn absorbed the soul of Mirmulnir."}}),

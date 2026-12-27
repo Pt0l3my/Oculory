@@ -182,8 +182,18 @@ namespace Browser
             std::uint32_t re = 0;
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
             WorldChat::PlayerSays(text, type, {}, re);
-        } else if (a_command == "chatbox") {   // the address bar's "open the box" button: input goes to the box
+        } else if (a_command == "chatbox") {   // a profile's Whisper button: input goes to the box
             UIState::TryOpen();
+        } else if (a_command == "set") {   // its own settings page: {key, value}, these two only
+            json j;
+            try { j = json::parse(a_arg); } catch (...) { return; }
+            const auto key = j.value("key", std::string{});
+            if (key == "obKeyMod" && j["value"].is_string()) {
+                static const std::unordered_set<std::string> kMods{ "off", "shift", "ctrl", "alt" };
+                if (kMods.contains(j["value"].get<std::string>())) Config::Set(key, j["value"]);
+            } else if (key == "obPause" && j["value"].is_boolean()) {
+                Config::Set(key, j["value"]);
+            }
         }
     }
 }
