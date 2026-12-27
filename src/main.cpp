@@ -44,6 +44,7 @@ namespace
             SkyNet::Init();
             WorldChat::Init();
             Party::Init();
+            Shop::Init();
             Pictures::Init();
             Flare::Init();
             FMR::Init();

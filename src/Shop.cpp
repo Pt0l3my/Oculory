@@ -1,0 +1,347 @@
+// Flare, the points shop (2.0.0): a site in Oculory where the network's people spend Flare points on embellishments:
+// name and chat effects, avatar frames, adornments and gestures, filters, badges, emoji packs and backgrounds.
+//
+// - Points: earned with renown (pointsPerRenown for each point of renown gained) and for each World post
+//   (pointsPerPost); the player starts with startPoints, an NPC with what their renown so far would have earned.
+//   Spending never touches renown or the flare tier.
+// - The catalogue is SKSE/Plugins/Oculory/flare_shop.json (tools/flare/make_catalog.py writes it): each item's kind,
+//   price, the flare tier it needs, a faction (its wares: members pay memberDiscount % less, and every sale raises the
+//   faction's fame) and a season (a Tamriel holiday: sold from 7 days before it to 3 days after, by the game's date).
+// - NPCs shop too, now and then (one every few minutes): their faction's wares and the season's first, what their
+//   tier allows and their points can pay; what they buy they wear.
+// - What each person wears goes to the pages with the roster (cos: kind -> item id); cosmetics.js draws it.
+
+#include "Oculory.h"
+
+namespace Shop
+{
+    namespace
+    {
+        using Clock = std::chrono::steady_clock;
+        using namespace std::chrono_literals;
+
+        struct Item
+        {
+            std::string id, kind, name, faction, season;
+            int price = 0, tier = 0;
+            bool members = false;   // a secret guild's wares: its members only
+        };
+        std::mutex g_mx;   // never held while calling into WorldChat or Flare
+        json g_catalog = json::object();
+        std::vector<Item> g_items;
+        std::map<std::string, json> g_look;   // item id -> how the pages draw it: [style, color 1, color 2, name]
+        int g_perRenown = 25, g_perPost = 5, g_start = 1000, g_discount = 20;
+        std::map<std::string, int> g_points;                                   // lower-case name ("" the player)
+        std::map<std::string, std::set<std::string>> g_owned;                  // name -> item ids
+        std::map<std::string, std::map<std::string, std::string>> g_worn;      // name -> kind -> item id
+        std::map<std::string, int> g_fame;                                     // faction badge -> fame
+        std::deque<json> g_history;                                            // the player's points, newest last
+        Clock::time_point g_nextNpc{};
+
+        std::string Key(const std::string& a_name)
+        {
+            const auto k = Util::Lower(Util::Trim(a_name));
+            return k == Util::Lower(Util::PlayerName()) ? std::string{} : k;
+        }
+        const Item* Find(const std::string& a_id)
+        {
+            for (const auto& i : g_items) {
+                if (i.id == a_id) return &i;
+            }
+            return nullptr;
+        }
+        int& Points(const std::string& a_key)   // g_mx held
+        {
+            auto it = g_points.find(a_key);
+            if (it == g_points.end()) {
+                const int start = a_key.empty() ? g_start : 0;   // an NPC's start is set by Seed (outside the lock)
+                it = g_points.emplace(a_key, start).first;
+            }
+            return it->second;
+        }
+        void Note(int a_amount, const std::string& a_why)   // g_mx held: the player's points history
+        {
+            g_history.push_back({ { "amount", a_amount }, { "why", a_why } });
+            while (g_history.size() > 60) g_history.pop_front();
+        }
+        // The season now, by the game's date: the holiday whose day is 7 days ahead to 3 days behind.
+        std::string SeasonNow()
+        {
+            auto* cal = RE::Calendar::GetSingleton();
+            if (!cal) return {};
+            static constexpr int kMonth[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+            const auto doy = [](int m, int d) {
+                int n = 0;
+                for (int i = 0; i < m && i < 12; ++i) n += kMonth[i];
+                return n + d;
+            };
+            const int today = doy(static_cast<int>(cal->GetMonth()), static_cast<int>(cal->GetDay()));
+            std::scoped_lock lock(g_mx);
+            for (const auto& [id, s] : g_catalog.value("seasons", json::object()).items()) {
+                const int day = doy(s.value("month", 0), s.value("day", 1));
+                int diff = day - today;
+                if (diff < -200) diff += 365;
+                if (diff > 200) diff -= 365;
+                if (diff <= 7 && diff >= -3) return id;
+            }
+            return {};
+        }
+        bool OnSale(const Item& a_i, const std::string& a_season) { return a_i.season.empty() || a_i.season == a_season; }
+        int PriceFor(const Item& a_i, const std::vector<std::string>& a_badges)
+        {
+            if (!a_i.faction.empty() && std::find(a_badges.begin(), a_badges.end(), a_i.faction) != a_badges.end())
+                return a_i.price * (100 - g_discount) / 100;
+            return a_i.price;
+        }
+        void PushPages()
+        {
+            if (auto* host = Hosts::Get()) host->CallBrowser("obFlareState", Util::Dump(State()));
+            WorldChat::PushPage();
+        }
+    }
+
+    void Init()
+    {
+        wchar_t buf[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        const auto path = std::filesystem::path(buf).parent_path() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"flare_shop.json";
+        json doc;
+        try {
+            std::ifstream in(path);
+            if (in) doc = json::parse(in);
+        } catch (const std::exception& e) {
+            logger::warn("Flare shop: the catalogue could not be read: {}", e.what());
+        }
+        std::scoped_lock lock(g_mx);
+        g_catalog = doc.is_object() ? doc : json::object();
+        g_items.clear();
+        g_look.clear();
+        for (const auto& j : g_catalog.value("items", json::array())) {
+            Item i{ j.value("id", std::string{}), j.value("kind", std::string{}), j.value("name", std::string{}), j.value("faction", std::string{}),
+                j.value("season", std::string{}), j.value("price", 0), j.value("tier", 0), j.value("members", false) };
+            if (i.id.empty() || i.kind.empty() || i.price <= 0) continue;
+            const auto colors = j.value("colors", json::array());
+            g_look[i.id] = json::array({ j.value("style", std::string{}), colors.size() > 0 ? colors[0] : json(""), colors.size() > 1 ? colors[1] : json(""), i.name });
+            g_items.push_back(std::move(i));
+        }
+        g_perRenown = g_catalog.value("pointsPerRenown", 25);
+        g_perPost = g_catalog.value("pointsPerPost", 5);
+        g_start = g_catalog.value("startPoints", 1000);
+        g_discount = std::clamp(g_catalog.value("memberDiscount", 20), 0, 90);
+        logger::info("Flare shop: {} item(s) in the catalogue", g_items.size());
+    }
+
+    json Catalog()
+    {
+        std::scoped_lock lock(g_mx);
+        return g_catalog;
+    }
+
+    void Earn(const std::string& a_name, int a_points, const std::string& a_why)
+    {
+        if (a_points <= 0) return;
+        std::scoped_lock lock(g_mx);
+        const auto key = Key(a_name);
+        Points(key) += a_points;
+        if (key.empty()) Note(a_points, a_why);
+    }
+    void OnRenown(const std::string& a_name, int a_delta)
+    {
+        if (a_delta > 0) Earn(a_name, a_delta * g_perRenown, std::format("+{} renown", a_delta));
+    }
+    void OnPost(const std::string& a_name) { Earn(a_name, g_perPost, "a post in World chat"); }
+
+    json Cos(const std::string& a_name)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto it = g_worn.find(Key(a_name));
+        if (it == g_worn.end() || it->second.empty()) return json(nullptr);
+        json out = json::object();
+        for (const auto& [kind, id] : it->second) {
+            if (const auto look = g_look.find(id); look != g_look.end()) out[kind] = look->second;
+        }
+        return out.empty() ? json(nullptr) : out;
+    }
+
+    int Fame(const std::string& a_badge)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto it = g_fame.find(a_badge);
+        return it != g_fame.end() ? it->second : 0;
+    }
+
+    std::string Season() { return SeasonNow(); }
+
+    json State()
+    {
+        const auto season = SeasonNow();
+        std::scoped_lock lock(g_mx);
+        json owned = json::array(), worn = json::object(), fame = json::object();
+        for (const auto& id : g_owned[""]) owned.push_back(id);
+        for (const auto& [k, id] : g_worn[""]) worn[k] = id;
+        for (const auto& [b, f] : g_fame) fame[b] = f;
+        json history = json::array();
+        for (const auto& h : g_history) history.push_back(h);
+        json seasonInfo = nullptr;
+        if (!season.empty()) {
+            const auto s = g_catalog.value("seasons", json::object()).value(season, json::object());
+            seasonInfo = { { "id", season }, { "name", s.value("name", season) } };
+        }
+        return { { "points", Points("") }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history }, { "season", seasonInfo },
+            { "perRenown", g_perRenown }, { "perPost", g_perPost }, { "discount", g_discount } };
+    }
+
+    // The player buys: the price (less for a member of the item's faction), the tier, the season.
+    bool Buy(const std::string& a_id, std::string& a_why)
+    {
+        const auto badges = Flare::PlayerBadges();
+        const auto season = SeasonNow();
+        const int tier = WorldChat::FlareStatus().value("tier", 0);
+        std::string faction;
+        int price = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto* i = Find(a_id);
+            if (!i) {
+                a_why = "That is not sold here.";
+                return false;
+            }
+            if (g_owned[""].contains(a_id)) {
+                a_why = "You already have it.";
+                return false;
+            }
+            if (!OnSale(*i, season)) {
+                a_why = "It is sold only around its holiday.";
+                return false;
+            }
+            if (tier < i->tier) {
+                a_why = std::format("It needs a {} flare.", Flare::TierName(i->tier));
+                return false;
+            }
+            if (i->members && std::find(badges.begin(), badges.end(), i->faction) == badges.end()) {
+                a_why = "Only its members can buy it.";
+                return false;
+            }
+            price = PriceFor(*i, badges);
+            auto& pts = Points("");
+            if (pts < price) {
+                a_why = std::format("Not enough Flare points ({} of {}).", pts, price);
+                return false;
+            }
+            pts -= price;
+            g_owned[""].insert(a_id);
+            g_worn[""][i->kind] = a_id;   // worn at once
+            Note(-price, "bought " + i->name);
+            faction = i->faction;
+            if (!faction.empty()) g_fame[faction] += std::max(1, price / 50);
+            a_why = i->name;
+        }
+        logger::info("Flare shop: you bought {} for {} points", a_why, price);
+        PushPages();
+        return true;
+    }
+
+    void Equip(const std::string& a_kind, const std::string& a_id)
+    {
+        {
+            std::scoped_lock lock(g_mx);
+            if (a_id.empty()) {
+                g_worn[""].erase(a_kind);
+            } else {
+                const auto* i = Find(a_id);
+                if (!i || !g_owned[""].contains(a_id)) return;
+                g_worn[""][i->kind] = a_id;
+            }
+        }
+        PushPages();
+    }
+
+    // Now and then an NPC with points buys something that suits them and wears it. Game thread.
+    void Tick()
+    {
+        const auto now = Clock::now();
+        if (now < g_nextNpc) return;
+        g_nextNpc = now + 4min;
+        auto roster = WorldChat::Roster();
+        std::erase_if(roster, [](const WorldChat::RosterRow& r) { return r.group == "divine"; });
+        if (roster.empty()) return;
+        std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
+        const auto season = SeasonNow();
+        int bought = 0;
+        for (const auto& r : roster) {
+            if (bought >= 1) break;
+            const auto key = Key(r.name);
+            const int renown = Flare::Renown(r.name);
+            std::scoped_lock lock(g_mx);
+            if (!g_points.contains(key)) g_points[key] = renown * g_perRenown;   // what their renown so far earned
+            int& pts = g_points[key];
+            std::vector<const Item*> fit;
+            std::vector<double> weight;
+            const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
+            for (const auto& i : g_items) {
+                if (i.kind == "emoji" || g_owned[key].contains(i.id) || !OnSale(i, season) || r.flare < i.tier || PriceFor(i, badges) > pts) continue;
+                if (i.members && i.faction != r.badgeId) continue;
+                double w = 1.0;
+                if (!i.faction.empty()) w = i.faction == r.badgeId ? 6.0 : 0.15;
+                if (!i.season.empty()) w *= 4.0;
+                fit.push_back(&i);
+                weight.push_back(w);
+            }
+            if (fit.empty()) continue;
+            std::discrete_distribution<std::size_t> pick(weight.begin(), weight.end());
+            static std::mt19937 rng{ std::random_device{}() };
+            const auto* i = fit[pick(rng)];
+            const int price = PriceFor(*i, badges);
+            pts -= price;
+            g_owned[key].insert(i->id);
+            g_worn[key][i->kind] = i->id;
+            if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
+            logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
+            ++bought;
+        }
+        if (bought) WorldChat::PushPage();
+    }
+
+    json Save()
+    {
+        std::scoped_lock lock(g_mx);
+        json points = json::object(), owned = json::object(), worn = json::object(), fame = json::object(), history = json::array();
+        for (const auto& [k, v] : g_points) points[k] = v;
+        for (const auto& [k, v] : g_owned) owned[k] = json(v);
+        for (const auto& [k, v] : g_worn) worn[k] = json(v);
+        for (const auto& [k, v] : g_fame) fame[k] = v;
+        for (const auto& h : g_history) history.push_back(h);
+        return { { "points", points }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history } };
+    }
+
+    void Load(const json& a_j)
+    {
+        std::scoped_lock lock(g_mx);
+        g_points.clear();
+        g_owned.clear();
+        g_worn.clear();
+        g_fame.clear();
+        g_history.clear();
+        g_nextNpc = Clock::now() + 2min;
+        if (!a_j.is_object()) return;
+        for (const auto& [k, v] : a_j.value("points", json::object()).items()) {
+            if (v.is_number_integer()) g_points[k] = v.get<int>();
+        }
+        for (const auto& [k, v] : a_j.value("owned", json::object()).items()) {
+            for (const auto& id : v) {
+                if (id.is_string() && Find(id.get<std::string>())) g_owned[k].insert(id.get<std::string>());
+            }
+        }
+        for (const auto& [k, v] : a_j.value("worn", json::object()).items()) {
+            for (const auto& [kind, id] : v.items()) {
+                if (id.is_string() && g_owned[k].contains(id.get<std::string>())) g_worn[k][kind] = id.get<std::string>();
+            }
+        }
+        for (const auto& [k, v] : a_j.value("fame", json::object()).items()) {
+            if (v.is_number_integer()) g_fame[k] = v.get<int>();
+        }
+        for (const auto& h : a_j.value("history", json::array())) g_history.push_back(h);
+    }
+
+    void Clear() { Load(json::object()); }
+}

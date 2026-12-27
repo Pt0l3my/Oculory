@@ -3,7 +3,8 @@
 Run from the repository: python3 tests/browser/test_browser.py [--shots DIR]
 Needs: pip install playwright pillow; playwright install chromium.
 It checks that browser.html is built from web/browser, that every site draws without a script error, and that the
-page sends the plugin the commands it should (ready, world, react, profile, shop, save).
+page sends the plugin the commands it should (ready, world, react, profile, shop, save, and Flare's flare, flareBuy,
+flareEquip). Flare's catalogue is the real one (dist/SKSE/Plugins/Oculory/flare_shop.json), and people wear its wares.
 """
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from PIL import Image, ImageDraw
@@ -43,6 +44,7 @@ backlog = [
     line(8, 'Dragonborn', 'Secret whisper', 'to', 50),
 ]
 backlog[7]['cat'] = 'whisper'
+backlog.append(line(10, 'Belethor', 'A :mudcrab: walked into my shop :skeever:', 'chat|id=10', 40))
 init = {'player': 'Dragonborn', 'version': '2.0.0', 'page': {}, 'backlog': backlog, 'world': True, 'sn': True,
         'people': [{'name': 'Lydia', 'role': 'Housecarl', 'group': 'follower', 'title': 'Housecarl of Whiterun', 'badge': 'whiterun', 'flare': 2, 'tierName': 'Burnished', 'renown': 74, 'avatar': 'avatars/lydia.png', 'posts': 3},
                    {'name': 'Belethor', 'role': 'Merchant', 'group': 'notable', 'flare': 1, 'renown': 31, 'avatar': 'avatars/belethor.png'},
@@ -50,11 +52,17 @@ init = {'player': 'Dragonborn', 'version': '2.0.0', 'page': {}, 'backlog': backl
                    {'name': 'Mjoll the Lioness', 'role': 'Adventurer', 'group': 'notable', 'badge': 'riften', 'flare': 3, 'renown': 120}],
         'pictures': {'Lydia': [{'f': 'demo0.jpg', 'k': 'selfie', 'd': 'Lydia in the barrow', 'at': 'Bleak Falls Barrow', 'id': 'selfie1'}, {'f': 'demo4.jpg', 'k': 'portrait', 'd': 'Lydia standing', 'id': 'pic1'}]},
         'key': {'mod': 1, 'code': 28}, 'pause': False}
+CATALOG = json.loads((ROOT / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'flare_shop.json').read_text(encoding='utf-8'))
+LOOK = {i['id']: [i['style'], (i['colors'] + ['', ''])[0], (i['colors'] + ['', ''])[1], i['name']] for i in CATALOG['items']}
+def cos(*ids): return {next(i['kind'] for i in CATALOG['items'] if i['id'] == x): LOOK[x] for x in ids}
+init['people'][0]['cos'] = cos('frame_gold', 'adorn_ears_fox', 'name_ember', 'chat_parchment', 'badge_sweetroll')
+init['people'][2]['cos'] = cos('frame_flames', 'adorn_horns', 'filter_soulgem', 'name_bloodmoon', 'chat_void', 'bg_apocrypha')
+init['people'][1]['cos'] = cos('frame_dwemer', 'adorn_crown', 'name_gold', 'emoji_critters')
 world = {'enabled': True, 'roster': [dict(p, color='#69ccf0') for p in init['people']], 'badges': {
     'whiterun': {'label': 'Court of Whiterun', 'tag': 'WHRN', 'color': '#e6c35c', 'secret': False},
     'volkihar': {'label': 'Volkihar Court', 'tag': 'VOLK', 'color': '#c2405a', 'secret': False},
     'riften': {'label': 'Court of Riften', 'tag': 'RIFT', 'color': '#c090d0', 'secret': False}},
-    'you': {'flare': 3, 'badges': ['whiterun'], 'score': 128, 'next': 180, 'from': 100, 'name': 'Dragonborn', 'received': {'likes': 4, 'dislikes': 1, 'hype': 10}},
+    'you': {'flare': 3, 'badges': ['whiterun'], 'score': 128, 'next': 180, 'from': 100, 'name': 'Dragonborn', 'received': {'likes': 4, 'dislikes': 1, 'hype': 10}, 'cos': cos('frame_stars', 'adorn_halo', 'name_aurora')},
     'boosts': [{'id': 'spark', 'name': 'Spark', 'cost': 5}], 'reactions': True, 'showBadges': True}
 react = {'id': 2, 'likes': ['Belethor', ''], 'dislikes': [], 'emojis': [{'e': '\U0001F44D', 'who': ['Belethor', '']}, {'e': '\U0001F602', 'who': ['Serana']}], 'myEmoji': '\U0001F44D', 'own': False}
 errors, sent = [], []
@@ -96,6 +104,28 @@ with sync_playwright() as p:
     pg.click('.view.on .ptabs button:has-text("Pictures")'); pg.wait_for_timeout(200); shot(pg, '7_pictures.png')
     pg.fill('#url', 'skyrim.net/skybook/groups'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '8_groups.png')
     pg.fill('#url', 'skyrim.net/skytube'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '9_tube.png')
+    state = {'points': 2400, 'owned': ['frame_stars', 'adorn_halo', 'name_aurora'], 'worn': {'frame': 'frame_stars', 'adorn': 'adorn_halo', 'name': 'name_aurora'},
+             'fame': {'companions': 12, 'whiterun': 0}, 'history': [{'amount': 1000, 'why': 'welcome'}, {'amount': 250, 'why': '+10 renown'}, {'amount': -3000, 'why': 'bought Aetherial'}],
+             'season': {'id': 'saturalia', 'name': 'Saturalia'}, 'perRenown': 25, 'perPost': 5, 'discount': 20}
+    pg.click('#flareBtn'); pg.wait_for_timeout(200)
+    pg.evaluate("a => window.obFlare(a)", json.dumps({'catalog': CATALOG, 'state': state, 'you': {'tier': 3, 'badges': ['companions']}})); pg.wait_for_timeout(400)
+    shot(pg, '12_flare.png')
+    pg.click('.view.on .flnav [data-go="fl:frame"]'); pg.wait_for_timeout(300); shot(pg, '13_flare_frames.png')
+    pg.click('.view.on .flnav [data-go="fl:adorn"]'); pg.wait_for_timeout(300); shot(pg, '14_flare_adorn.png')
+    pg.click('.view.on .flcard[data-id="adorn_ears_cat"]'); pg.wait_for_timeout(200); shot(pg, '15_flare_item.png')
+    pg.click('.view.on .flm [data-act="flbuy"]'); pg.wait_for_timeout(100)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    for v in ('name', 'chat', 'badge', 'bg', 'filter', 'emoji', 'faction', 'season', 'mine', 'history', 'how'):
+        pg.click('.view.on .flnav [data-go="fl:%s"]' % v); pg.wait_for_timeout(120)
+        shot(pg, '16_flare_%s.png' % v)
+    pg.click('.view.on .flnav [data-go="fl:mine"]'); pg.wait_for_timeout(120)
+    pg.click('.view.on .flcard[data-id="adorn_halo"]'); pg.wait_for_timeout(120)
+    pg.click('.view.on .flm [data-act="flequip"]'); pg.wait_for_timeout(100)
+    pg.fill('#url', 'skyrim.net/world'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300); shot(pg, '17_world_cosmetics.png')
+    if not pg.query_selector('.view.on .cemo'): errors.append('the emoji pack was not drawn')
+    if not pg.query_selector('.view.on .cosw .cos-fr svg'): errors.append('no Flare frame was drawn')
+    if not pg.query_selector('.view.on .cn-ember'): errors.append('no Flare name effect was drawn')
+    pg.fill('#url', 'skyrim.net/skybook/serana'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300); shot(pg, '18_profile_cosmetics.png')
     pg.mouse.move(800, 20); pg.mouse.down(); pg.mouse.move(700, 120); pg.mouse.up(); pg.wait_for_timeout(500)
     sent = pg.evaluate("() => window.__sent")
     shot(pg, '10_moved.png')
@@ -103,9 +133,11 @@ with sync_playwright() as p:
 shutil.rmtree(WORK, ignore_errors=True)
 cmds = [s.split('\x1f')[0] for s in sent]
 problems = list(errors)
-for want in ('ready', 'world', 'react', 'profile', 'shop', 'save'):
+for want in ('ready', 'world', 'react', 'profile', 'shop', 'save', 'flare', 'flareBuy', 'flareEquip'):
     if want not in cmds: problems.append('never sent ' + want)
 if '{"type":"chat","text":"Great shot","re":2}' not in [s.split('\x1f', 1)[1] for s in sent if s.startswith('world')]: problems.append('the comment was not sent as one')
-if cmds.count('shop') > 1: problems.append('the shop was asked for %d times' % cmds.count('shop'))
+if sent.count('shop\x1fLydia') > 1: problems.append('Lydia\'s shop was asked for %d times' % sent.count('shop\x1fLydia'))
+if 'flareBuy\x1fadorn_ears_cat' not in sent: problems.append('the purchase was not sent as flareBuy adorn_ears_cat')
+if 'flareEquip\x1f{"kind":"adorn","id":""}' not in sent: problems.append('taking off the halo was not sent')
 print('\n'.join(problems) if problems else 'browser page: every site drew, %d commands sent' % len(sent))
 sys.exit(1 if problems else 0)

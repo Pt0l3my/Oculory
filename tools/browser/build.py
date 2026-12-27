@@ -3,8 +3,10 @@
 
 The parts go in name order: the window's markup and styles (*.html) as they are, the scripts (*.js) together in one
 <script> block. The badges' sigils and the flare marks are copied from the chatbox's page, so both pages draw names
-the same way. Run from the repository: python3 tools/browser/build.py [--check]
---check: fails if the built page differs from the one in dist (the tests run it).
+the same way. web/cosmetics.js (how the Flare shop's wares are drawn) goes into both pages: a <script> of its own
+in the browser page, and between the chatbox's <!--@COSMETICS--> markers.
+Run from the repository: python3 tools/browser/build.py [--check]
+--check: fails if either page differs from what this would write (the tests run it).
 """
 import pathlib, re, sys
 
@@ -12,6 +14,19 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 PARTS = ROOT / 'web' / 'browser'
 CHATBOX = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html'
 OUT = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html'
+COSMETICS = ROOT / 'web' / 'cosmetics.js'
+MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)
+
+
+def cosmetics_block():
+    return '<!--@COSMETICS-->\n<script>\n' + COSMETICS.read_text(encoding='utf-8') + '</script>\n<!--/@COSMETICS-->'
+
+
+def chatbox_page():
+    text = CHATBOX.read_text(encoding='utf-8')
+    if not MARK.search(text):
+        sys.exit('build.py: the chatbox page has no <!--@COSMETICS--> markers')
+    return MARK.sub(lambda m: cosmetics_block(), text, count=1)
 
 
 def chatbox_object(text, name):
@@ -22,7 +37,7 @@ def chatbox_object(text, name):
 
 
 def build():
-    chatbox = CHATBOX.read_text(encoding='utf-8')
+    chatbox = chatbox_page()
     html, js = [], []
     for p in sorted(PARTS.iterdir()):
         if p.suffix == '.html':
@@ -34,15 +49,20 @@ def build():
         script = script.replace('/*@CHATBOX:' + name + '@*/{}', chatbox_object(chatbox, name))
     if '/*@CHATBOX:' in script:
         sys.exit('build.py: a chatbox marker was left in the page')
-    return ''.join(html) + '<script>\n"use strict";\n{\n' + script + '\n}\n</script>\n</body>\n</html>\n'
+    return ''.join(html) + '<script>\n' + COSMETICS.read_text(encoding='utf-8') + '</script>\n<script>\n"use strict";\n{\n' + script + '\n}\n</script>\n</body>\n</html>\n'
 
 
 if __name__ == '__main__':
-    page = build()
+    page, box = build(), chatbox_page()
     if '--check' in sys.argv:
         if not OUT.exists() or OUT.read_text(encoding='utf-8') != page:
             sys.exit('browser.html is not up to date: run python3 tools/browser/build.py')
-        print('browser.html is up to date')
+        if CHATBOX.read_text(encoding='utf-8') != box:
+            sys.exit('index.html\'s cosmetics are not up to date: run python3 tools/browser/build.py')
+        print('browser.html and the chatbox\'s cosmetics are up to date')
     else:
+        if CHATBOX.read_text(encoding='utf-8') != box:
+            CHATBOX.write_text(box, encoding='utf-8', newline='\n')
+            print('updated the cosmetics in', CHATBOX.relative_to(ROOT))
         OUT.write_text(page, encoding='utf-8', newline='\n')
         print('built', OUT.relative_to(ROOT), len(page), 'bytes')

@@ -1,0 +1,1548 @@
+{
+ "version": 1,
+ "note": "Flare, the points shop. Written by tools/flare/make_catalog.py; prices in Flare points.",
+ "pointsPerRenown": 25,
+ "pointsPerPost": 5,
+ "startPoints": 1000,
+ "memberDiscount": 20,
+ "factions": {
+  "companions": {
+   "label": "Companions",
+   "color": "#d9b26a",
+   "home": "Jorrvaskr"
+  },
+  "college": {
+   "label": "College of Winterhold",
+   "color": "#6aa6ff",
+   "home": "the Arcanaeum"
+  },
+  "thieves": {
+   "label": "Thieves Guild",
+   "color": "#9aa3ad",
+   "home": "the Ragged Flagon"
+  },
+  "brotherhood": {
+   "label": "Dark Brotherhood",
+   "color": "#c2405a",
+   "home": "the Sanctuary"
+  },
+  "bards": {
+   "label": "Bards College",
+   "color": "#e09ae0",
+   "home": "the College"
+  },
+  "legion": {
+   "label": "Imperial Legion",
+   "color": "#e05a4a",
+   "home": "Castle Dour"
+  },
+  "stormcloaks": {
+   "label": "Stormcloaks",
+   "color": "#5a8fe0",
+   "home": "the Palace of the Kings"
+  },
+  "dawnguard": {
+   "label": "Dawnguard",
+   "color": "#84a5b4",
+   "home": "Fort Dawnguard"
+  },
+  "volkihar": {
+   "label": "Volkihar Court",
+   "color": "#c2405a",
+   "home": "Castle Volkihar"
+  },
+  "greybeards": {
+   "label": "Greybeards",
+   "color": "#b2bcc5",
+   "home": "High Hrothgar"
+  },
+  "vigilants": {
+   "label": "Vigilants of Stendarr",
+   "color": "#dcd4b1",
+   "home": "the Hall of the Vigilant"
+  },
+  "blades": {
+   "label": "Blades",
+   "color": "#b48e4b",
+   "home": "Sky Haven Temple"
+  }
+ },
+ "seasons": {
+  "newlife": {
+   "name": "New Life Festival",
+   "month": 0,
+   "day": 1
+  },
+  "hearts": {
+   "name": "Heart's Day",
+   "month": 1,
+   "day": 16
+  },
+  "planting": {
+   "name": "First Planting",
+   "month": 2,
+   "day": 7
+  },
+  "midyear": {
+   "name": "Mid Year Celebration",
+   "month": 5,
+   "day": 16
+  },
+  "merchants": {
+   "name": "Merchants' Festival",
+   "month": 6,
+   "day": 10
+  },
+  "harvest": {
+   "name": "Harvest's End",
+   "month": 8,
+   "day": 27
+  },
+  "witches": {
+   "name": "Witches' Festival",
+   "month": 9,
+   "day": 13
+  },
+  "saturalia": {
+   "name": "Saturalia",
+   "month": 11,
+   "day": 25
+  }
+ },
+ "items": [
+  {
+   "id": "name_ember",
+   "kind": "name",
+   "name": "Emberglow",
+   "desc": "Your name smoulders like a hearth at dusk.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ember",
+   "colors": []
+  },
+  {
+   "id": "name_frost",
+   "kind": "name",
+   "name": "Frostbite",
+   "desc": "A breath of the Sea of Ghosts on every letter.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "frost",
+   "colors": []
+  },
+  {
+   "id": "name_verdant",
+   "kind": "name",
+   "name": "Verdant",
+   "desc": "Green as the Reach after rain.",
+   "price": 500,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "verdant",
+   "colors": []
+  },
+  {
+   "id": "name_gold",
+   "kind": "name",
+   "name": "Septim Shimmer",
+   "desc": "A coin-bright sheen that rolls across your name.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gold",
+   "colors": []
+  },
+  {
+   "id": "name_shadow",
+   "kind": "name",
+   "name": "Shadowmist",
+   "desc": "Your name drifts in and out of the dark.",
+   "price": 1200,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "shadow",
+   "colors": []
+  },
+  {
+   "id": "name_dwemer",
+   "kind": "name",
+   "name": "Tonal Pulse",
+   "desc": "The hum of the Dwemer lattice beats in your name.",
+   "price": 1400,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dwemer",
+   "colors": []
+  },
+  {
+   "id": "name_aurora",
+   "kind": "name",
+   "name": "Aurora",
+   "desc": "The northern lights ripple across your name.",
+   "price": 2000,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "aurora",
+   "colors": []
+  },
+  {
+   "id": "name_bloodmoon",
+   "kind": "name",
+   "name": "Blood Moon",
+   "desc": "Red light, as on the night of the hunt.",
+   "price": 1800,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "bloodmoon",
+   "colors": []
+  },
+  {
+   "id": "name_ghost",
+   "kind": "name",
+   "name": "Spectral",
+   "desc": "Pale and faintly see-through, like a shade in Soul Cairn.",
+   "price": 1500,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ghost",
+   "colors": []
+  },
+  {
+   "id": "name_madness",
+   "kind": "name",
+   "name": "Madgod's Whimsy",
+   "desc": "Every colour at once. Cheese is involved.",
+   "price": 2500,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "madness",
+   "colors": []
+  },
+  {
+   "id": "name_thuum",
+   "kind": "name",
+   "name": "Thu'um",
+   "desc": "Your name shakes like a shout on the Throat of the World.",
+   "price": 3500,
+   "tier": 6,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "thuum",
+   "colors": []
+  },
+  {
+   "id": "chat_parchment",
+   "kind": "chat",
+   "name": "Parchment",
+   "desc": "Your messages on old vellum.",
+   "price": 500,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "parchment",
+   "colors": []
+  },
+  {
+   "id": "chat_frost",
+   "kind": "chat",
+   "name": "Frosted Glass",
+   "desc": "Rime creeps along the edges of your messages.",
+   "price": 700,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "frost",
+   "colors": []
+  },
+  {
+   "id": "chat_ember",
+   "kind": "chat",
+   "name": "Ember Trail",
+   "desc": "A warm glow under every word.",
+   "price": 700,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ember",
+   "colors": []
+  },
+  {
+   "id": "chat_nordic",
+   "kind": "chat",
+   "name": "Nordic Knotwork",
+   "desc": "Carved borders in the old Nord style.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "nordic",
+   "colors": []
+  },
+  {
+   "id": "chat_dwemer",
+   "kind": "chat",
+   "name": "Dwemer Plate",
+   "desc": "Brass plating and rivets.",
+   "price": 1200,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dwemer",
+   "colors": []
+  },
+  {
+   "id": "chat_starfall",
+   "kind": "chat",
+   "name": "Starfall",
+   "desc": "Stars drift behind your words.",
+   "price": 1600,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "starfall",
+   "colors": []
+  },
+  {
+   "id": "chat_daedric",
+   "kind": "chat",
+   "name": "Daedric Script",
+   "desc": "Your messages framed in Oblivion's runes.",
+   "price": 2000,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "daedric",
+   "colors": []
+  },
+  {
+   "id": "chat_void",
+   "kind": "chat",
+   "name": "Void",
+   "desc": "The Evergloam behind your words.",
+   "price": 2400,
+   "tier": 5,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "void",
+   "colors": []
+  },
+  {
+   "id": "frame_iron",
+   "kind": "frame",
+   "name": "Iron Band",
+   "desc": "A plain smith's band.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#9aa0a8",
+    "#4a4f56"
+   ]
+  },
+  {
+   "id": "frame_steel",
+   "kind": "frame",
+   "name": "Steel Ring",
+   "desc": "Double ring, polished.",
+   "price": 500,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#d8dde4",
+    "#7d858f"
+   ]
+  },
+  {
+   "id": "frame_gold",
+   "kind": "frame",
+   "name": "Gilded",
+   "desc": "A noble's gold.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#f2cf6a",
+    "#9a7426"
+   ]
+  },
+  {
+   "id": "frame_dwemer",
+   "kind": "frame",
+   "name": "Dwemer Gear",
+   "desc": "Brass teeth, still turning.",
+   "price": 1300,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gear",
+   "colors": [
+    "#d9a441",
+    "#6e4c16"
+   ]
+  },
+  {
+   "id": "frame_dragonbone",
+   "kind": "frame",
+   "name": "Dragonbone",
+   "desc": "Ribs of a slain wyrm.",
+   "price": 1800,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "bones",
+   "colors": [
+    "#ece2c8",
+    "#8a7a5a"
+   ]
+  },
+  {
+   "id": "frame_daedric",
+   "kind": "frame",
+   "name": "Daedric Spikes",
+   "desc": "Black and red, sharp.",
+   "price": 2200,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "spikes",
+   "colors": [
+    "#2a0d0d",
+    "#c8231b"
+   ]
+  },
+  {
+   "id": "frame_runes",
+   "kind": "frame",
+   "name": "Word Wall",
+   "desc": "Dragon script carved in a circle.",
+   "price": 1600,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "runes",
+   "colors": [
+    "#c9c2b0",
+    "#5a5246"
+   ]
+  },
+  {
+   "id": "frame_flames",
+   "kind": "frame",
+   "name": "Flamecloak",
+   "desc": "A ring of fire.",
+   "price": 2000,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "flames",
+   "colors": [
+    "#ffb347",
+    "#d8352a"
+   ]
+  },
+  {
+   "id": "frame_stars",
+   "kind": "frame",
+   "name": "Aetherial",
+   "desc": "Stars of the Aetherium.",
+   "price": 3000,
+   "tier": 6,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "stars",
+   "colors": [
+    "#bfe8ff",
+    "#4a7bd0"
+   ]
+  },
+  {
+   "id": "adorn_ears_cat",
+   "kind": "adorn",
+   "name": "Khajiit Ears",
+   "desc": "Khajiit has ears, if you have coin.",
+   "price": 800,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ears_cat",
+   "colors": [
+    "#c9965a",
+    "#f2c9a0"
+   ]
+  },
+  {
+   "id": "adorn_ears_fox",
+   "kind": "adorn",
+   "name": "Fox Ears",
+   "desc": "Sly and russet.",
+   "price": 800,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ears_fox",
+   "colors": [
+    "#d0662a",
+    "#fff1e0"
+   ]
+  },
+  {
+   "id": "adorn_ears_wolf",
+   "kind": "adorn",
+   "name": "Wolf Ears",
+   "desc": "Grey, alert, a little hungry.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ears_wolf",
+   "colors": [
+    "#8a8f96",
+    "#d8dce2"
+   ]
+  },
+  {
+   "id": "adorn_horns",
+   "kind": "adorn",
+   "name": "Dremora Horns",
+   "desc": "Curved and black.",
+   "price": 1400,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "horns",
+   "colors": [
+    "#1a1414",
+    "#5a2a2a"
+   ]
+  },
+  {
+   "id": "adorn_antlers",
+   "kind": "adorn",
+   "name": "Hircine's Antlers",
+   "desc": "For the hunt.",
+   "price": 1600,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "antlers",
+   "colors": [
+    "#7a5a3a",
+    "#c9a77a"
+   ]
+  },
+  {
+   "id": "adorn_halo",
+   "kind": "adorn",
+   "name": "Halo",
+   "desc": "Blessed by the Nine.",
+   "price": 1800,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "halo",
+   "colors": [
+    "#fff2b0",
+    "#e0b84a"
+   ]
+  },
+  {
+   "id": "adorn_crown",
+   "kind": "adorn",
+   "name": "Jarl's Circlet",
+   "desc": "Fit for a throne.",
+   "price": 2500,
+   "tier": 5,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "crown",
+   "colors": [
+    "#f2cf6a",
+    "#9a7426"
+   ]
+  },
+  {
+   "id": "adorn_hood",
+   "kind": "adorn",
+   "name": "Cowl",
+   "desc": "A shadowed hood.",
+   "price": 1000,
+   "tier": 1,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "hood",
+   "colors": [
+    "#2a2a30",
+    "#14141a"
+   ]
+  },
+  {
+   "id": "adorn_flowers",
+   "kind": "adorn",
+   "name": "Flower Crown",
+   "desc": "Mountain flowers and lavender.",
+   "price": 700,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "flowers",
+   "colors": [
+    "#b98ae0",
+    "#f0e060"
+   ]
+  },
+  {
+   "id": "adorn_thumb",
+   "kind": "adorn",
+   "name": "Thumbs Up",
+   "desc": "A gesture beside your face.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gesture_thumb",
+   "colors": [
+    "#f0c9a0",
+    "#8a6a4a"
+   ]
+  },
+  {
+   "id": "adorn_wave",
+   "kind": "adorn",
+   "name": "Wave",
+   "desc": "Hello there, traveller.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gesture_wave",
+   "colors": [
+    "#f0c9a0",
+    "#8a6a4a"
+   ]
+  },
+  {
+   "id": "adorn_vsign",
+   "kind": "adorn",
+   "name": "V-Sign",
+   "desc": "Victory, or peace.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gesture_vsign",
+   "colors": [
+    "#f0c9a0",
+    "#8a6a4a"
+   ]
+  },
+  {
+   "id": "filter_sepia",
+   "kind": "filter",
+   "name": "Old Portrait",
+   "desc": "As if painted a century ago.",
+   "price": 400,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "sepia",
+   "colors": []
+  },
+  {
+   "id": "filter_mono",
+   "kind": "filter",
+   "name": "Charcoal",
+   "desc": "Black and white.",
+   "price": 400,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "mono",
+   "colors": []
+  },
+  {
+   "id": "filter_frost",
+   "kind": "filter",
+   "name": "Frozen",
+   "desc": "Blue and cold.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "frost",
+   "colors": []
+  },
+  {
+   "id": "filter_ember",
+   "kind": "filter",
+   "name": "Firelit",
+   "desc": "Warm, by the forge.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ember",
+   "colors": []
+  },
+  {
+   "id": "filter_nighteye",
+   "kind": "filter",
+   "name": "Night-Eye",
+   "desc": "Seen with the Khajiit's gift.",
+   "price": 900,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "nighteye",
+   "colors": []
+  },
+  {
+   "id": "filter_spectral",
+   "kind": "filter",
+   "name": "Spectral",
+   "desc": "A ghost of yourself.",
+   "price": 1200,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "spectral",
+   "colors": []
+  },
+  {
+   "id": "filter_soulgem",
+   "kind": "filter",
+   "name": "Soul Trapped",
+   "desc": "Glowing violet.",
+   "price": 1500,
+   "tier": 4,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "soulgem",
+   "colors": []
+  },
+  {
+   "id": "badge_sweetroll",
+   "kind": "badge",
+   "name": "Sweetroll Lover",
+   "desc": "Someone stole yours once.",
+   "price": 250,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "sweetroll",
+   "colors": [
+    "#e0a060"
+   ]
+  },
+  {
+   "id": "badge_arrow",
+   "kind": "badge",
+   "name": "Arrow in the Knee",
+   "desc": "You used to be an adventurer.",
+   "price": 350,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "arrow",
+   "colors": [
+    "#c9c2b0"
+   ]
+  },
+  {
+   "id": "badge_cheese",
+   "kind": "badge",
+   "name": "Cheese Hoarder",
+   "desc": "Wheels upon wheels.",
+   "price": 250,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "cheese",
+   "colors": [
+    "#f3c650"
+   ]
+  },
+  {
+   "id": "badge_mudcrab",
+   "kind": "badge",
+   "name": "Mudcrab Slayer",
+   "desc": "Fearless before the claws.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "mudcrab",
+   "colors": [
+    "#b8643a"
+   ]
+  },
+  {
+   "id": "badge_shout",
+   "kind": "badge",
+   "name": "Fus Ro Dah",
+   "desc": "Unrelenting force, unrelenting posts.",
+   "price": 900,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "shout",
+   "colors": [
+    "#9fd3ff"
+   ]
+  },
+  {
+   "id": "badge_lute",
+   "kind": "badge",
+   "name": "Bard at Heart",
+   "desc": "You know the words to Ragnar the Red.",
+   "price": 400,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "lute",
+   "colors": [
+    "#d9a441"
+   ]
+  },
+  {
+   "id": "emoji_critters",
+   "kind": "emoji",
+   "name": "Critters of Skyrim",
+   "desc": ":mudcrab: :skeever: :horker: :chicken: :goat: :slaughterfish: in your messages.",
+   "price": 800,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "critters",
+   "colors": []
+  },
+  {
+   "id": "bg_snowfall",
+   "kind": "bg",
+   "name": "Snowfall",
+   "desc": "Your card in falling snow.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "snowfall",
+   "colors": []
+  },
+  {
+   "id": "bg_aurora",
+   "kind": "bg",
+   "name": "Northern Lights",
+   "desc": "Under the aurora.",
+   "price": 1200,
+   "tier": 2,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "aurora",
+   "colors": []
+  },
+  {
+   "id": "bg_ember",
+   "kind": "bg",
+   "name": "Forge",
+   "desc": "Coals and sparks.",
+   "price": 700,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ember",
+   "colors": []
+  },
+  {
+   "id": "bg_dwemer",
+   "kind": "bg",
+   "name": "Blackreach",
+   "desc": "Glowing mushrooms in the deep.",
+   "price": 1500,
+   "tier": 3,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dwemer",
+   "colors": []
+  },
+  {
+   "id": "bg_sovngarde",
+   "kind": "bg",
+   "name": "Sovngarde",
+   "desc": "Golden halls beyond the mist.",
+   "price": 3000,
+   "tier": 6,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "sovngarde",
+   "colors": []
+  },
+  {
+   "id": "bg_apocrypha",
+   "kind": "bg",
+   "name": "Apocrypha",
+   "desc": "Endless pages, watching eyes.",
+   "price": 2500,
+   "tier": 5,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "apocrypha",
+   "colors": []
+  },
+  {
+   "id": "fac_companions_frame",
+   "kind": "frame",
+   "name": "Companions Frame",
+   "desc": "Sold at Jorrvaskr: a ring in the Companions's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "companions",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#d9b26a",
+    "#5a4428"
+   ]
+  },
+  {
+   "id": "fac_companions_name",
+   "kind": "name",
+   "name": "Companions Colours",
+   "desc": "Your name in the Companions's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "companions",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#d9b26a",
+    "#5a4428"
+   ]
+  },
+  {
+   "id": "fac_college_frame",
+   "kind": "frame",
+   "name": "College of Winterhold Frame",
+   "desc": "Sold at the Arcanaeum: a ring in the College of Winterhold's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "college",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#6aa6ff",
+    "#22406e"
+   ]
+  },
+  {
+   "id": "fac_college_name",
+   "kind": "name",
+   "name": "College of Winterhold Colours",
+   "desc": "Your name in the College of Winterhold's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "college",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#6aa6ff",
+    "#22406e"
+   ]
+  },
+  {
+   "id": "fac_thieves_frame",
+   "kind": "frame",
+   "name": "Thieves Guild Frame",
+   "desc": "Sold at the Ragged Flagon: a ring in the Thieves Guild's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "thieves",
+   "season": "",
+   "members": true,
+   "style": "ring",
+   "colors": [
+    "#9aa3ad",
+    "#2a2e33"
+   ]
+  },
+  {
+   "id": "fac_thieves_name",
+   "kind": "name",
+   "name": "Thieves Guild Colours",
+   "desc": "Your name in the Thieves Guild's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "thieves",
+   "season": "",
+   "members": true,
+   "style": "faction",
+   "colors": [
+    "#9aa3ad",
+    "#2a2e33"
+   ]
+  },
+  {
+   "id": "fac_brotherhood_frame",
+   "kind": "frame",
+   "name": "Dark Brotherhood Frame",
+   "desc": "Sold at the Sanctuary: a ring in the Dark Brotherhood's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "brotherhood",
+   "season": "",
+   "members": true,
+   "style": "ring",
+   "colors": [
+    "#c2405a",
+    "#2a0d12"
+   ]
+  },
+  {
+   "id": "fac_brotherhood_name",
+   "kind": "name",
+   "name": "Dark Brotherhood Colours",
+   "desc": "Your name in the Dark Brotherhood's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "brotherhood",
+   "season": "",
+   "members": true,
+   "style": "faction",
+   "colors": [
+    "#c2405a",
+    "#2a0d12"
+   ]
+  },
+  {
+   "id": "fac_bards_frame",
+   "kind": "frame",
+   "name": "Bards College Frame",
+   "desc": "Sold at the College: a ring in the Bards College's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "bards",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#e09ae0",
+    "#4a2a4a"
+   ]
+  },
+  {
+   "id": "fac_bards_name",
+   "kind": "name",
+   "name": "Bards College Colours",
+   "desc": "Your name in the Bards College's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "bards",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#e09ae0",
+    "#4a2a4a"
+   ]
+  },
+  {
+   "id": "fac_legion_frame",
+   "kind": "frame",
+   "name": "Imperial Legion Frame",
+   "desc": "Sold at Castle Dour: a ring in the Imperial Legion's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "legion",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#e05a4a",
+    "#4a1a14"
+   ]
+  },
+  {
+   "id": "fac_legion_name",
+   "kind": "name",
+   "name": "Imperial Legion Colours",
+   "desc": "Your name in the Imperial Legion's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "legion",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#e05a4a",
+    "#4a1a14"
+   ]
+  },
+  {
+   "id": "fac_stormcloaks_frame",
+   "kind": "frame",
+   "name": "Stormcloaks Frame",
+   "desc": "Sold at the Palace of the Kings: a ring in the Stormcloaks's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "stormcloaks",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#5a8fe0",
+    "#1a2e50"
+   ]
+  },
+  {
+   "id": "fac_stormcloaks_name",
+   "kind": "name",
+   "name": "Stormcloaks Colours",
+   "desc": "Your name in the Stormcloaks's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "stormcloaks",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#5a8fe0",
+    "#1a2e50"
+   ]
+  },
+  {
+   "id": "fac_dawnguard_frame",
+   "kind": "frame",
+   "name": "Dawnguard Frame",
+   "desc": "Sold at Fort Dawnguard: a ring in the Dawnguard's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "dawnguard",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#84a5b4",
+    "#2a3a44"
+   ]
+  },
+  {
+   "id": "fac_dawnguard_name",
+   "kind": "name",
+   "name": "Dawnguard Colours",
+   "desc": "Your name in the Dawnguard's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "dawnguard",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#84a5b4",
+    "#2a3a44"
+   ]
+  },
+  {
+   "id": "fac_volkihar_frame",
+   "kind": "frame",
+   "name": "Volkihar Court Frame",
+   "desc": "Sold at Castle Volkihar: a ring in the Volkihar Court's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "volkihar",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#c2405a",
+    "#2a0a14"
+   ]
+  },
+  {
+   "id": "fac_volkihar_name",
+   "kind": "name",
+   "name": "Volkihar Court Colours",
+   "desc": "Your name in the Volkihar Court's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "volkihar",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#c2405a",
+    "#2a0a14"
+   ]
+  },
+  {
+   "id": "fac_greybeards_frame",
+   "kind": "frame",
+   "name": "Greybeards Frame",
+   "desc": "Sold at High Hrothgar: a ring in the Greybeards's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "greybeards",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#b2bcc5",
+    "#3a4048"
+   ]
+  },
+  {
+   "id": "fac_greybeards_name",
+   "kind": "name",
+   "name": "Greybeards Colours",
+   "desc": "Your name in the Greybeards's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "greybeards",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#b2bcc5",
+    "#3a4048"
+   ]
+  },
+  {
+   "id": "fac_vigilants_frame",
+   "kind": "frame",
+   "name": "Vigilants of Stendarr Frame",
+   "desc": "Sold at the Hall of the Vigilant: a ring in the Vigilants of Stendarr's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "vigilants",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#dcd4b1",
+    "#5a5440"
+   ]
+  },
+  {
+   "id": "fac_vigilants_name",
+   "kind": "name",
+   "name": "Vigilants of Stendarr Colours",
+   "desc": "Your name in the Vigilants of Stendarr's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "vigilants",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#dcd4b1",
+    "#5a5440"
+   ]
+  },
+  {
+   "id": "fac_blades_frame",
+   "kind": "frame",
+   "name": "Blades Frame",
+   "desc": "Sold at Sky Haven Temple: a ring in the Blades's colours.",
+   "price": 900,
+   "tier": 0,
+   "faction": "blades",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#b48e4b",
+    "#3a2c14"
+   ]
+  },
+  {
+   "id": "fac_blades_name",
+   "kind": "name",
+   "name": "Blades Colours",
+   "desc": "Your name in the Blades's colours.",
+   "price": 1100,
+   "tier": 0,
+   "faction": "blades",
+   "season": "",
+   "members": false,
+   "style": "faction",
+   "colors": [
+    "#b48e4b",
+    "#3a2c14"
+   ]
+  },
+  {
+   "id": "s_newlife_badge",
+   "kind": "badge",
+   "name": "New Life",
+   "desc": "Morning Star 1: a new year.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "newlife",
+   "members": false,
+   "style": "snowflake",
+   "colors": [
+    "#dff4ff"
+   ]
+  },
+  {
+   "id": "s_newlife_bg",
+   "kind": "bg",
+   "name": "New Life Fireworks",
+   "desc": "A new year over Solitude.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "newlife",
+   "members": false,
+   "style": "fireworks",
+   "colors": []
+  },
+  {
+   "id": "s_hearts_frame",
+   "kind": "frame",
+   "name": "Heart's Day Ring",
+   "desc": "Sun's Dawn 16: for Polydor and Eloisa.",
+   "price": 800,
+   "tier": 0,
+   "faction": "",
+   "season": "hearts",
+   "members": false,
+   "style": "hearts",
+   "colors": [
+    "#ff7ab0",
+    "#a02a5a"
+   ]
+  },
+  {
+   "id": "s_hearts_heart",
+   "kind": "adorn",
+   "name": "Heart Hands",
+   "desc": "A heart beside your face.",
+   "price": 500,
+   "tier": 0,
+   "faction": "",
+   "season": "hearts",
+   "members": false,
+   "style": "gesture_heart",
+   "colors": [
+    "#ff4a7a",
+    "#a02a5a"
+   ]
+  },
+  {
+   "id": "s_planting_crown",
+   "kind": "adorn",
+   "name": "First Planting Garland",
+   "desc": "First Seed 7: new shoots.",
+   "price": 600,
+   "tier": 0,
+   "faction": "",
+   "season": "planting",
+   "members": false,
+   "style": "flowers",
+   "colors": [
+    "#8ae08a",
+    "#f0e060"
+   ]
+  },
+  {
+   "id": "s_midyear_badge",
+   "kind": "badge",
+   "name": "Mid Year",
+   "desc": "Mid Year 16: the sun at its height.",
+   "price": 400,
+   "tier": 0,
+   "faction": "",
+   "season": "midyear",
+   "members": false,
+   "style": "sun",
+   "colors": [
+    "#ffd34a"
+   ]
+  },
+  {
+   "id": "s_merchants_name",
+   "kind": "name",
+   "name": "Merchants' Gold",
+   "desc": "Sun's Height 10: everything is for sale, my friend.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "merchants",
+   "members": false,
+   "style": "gold",
+   "colors": []
+  },
+  {
+   "id": "s_merchants_badge",
+   "kind": "badge",
+   "name": "Haggler",
+   "desc": "Sun's Height 10: the Merchants' Festival.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "merchants",
+   "members": false,
+   "style": "coin",
+   "colors": [
+    "#f2cf6a"
+   ]
+  },
+  {
+   "id": "s_harvest_frame",
+   "kind": "frame",
+   "name": "Harvest Wreath",
+   "desc": "Hearthfire 27: wheat and apples.",
+   "price": 800,
+   "tier": 0,
+   "faction": "",
+   "season": "harvest",
+   "members": false,
+   "style": "wreath",
+   "colors": [
+    "#d9b04a",
+    "#8a5a1a"
+   ]
+  },
+  {
+   "id": "s_witches_hat",
+   "kind": "adorn",
+   "name": "Witch's Hat",
+   "desc": "Frostfall 13: the Witches' Festival.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "witches",
+   "members": false,
+   "style": "hat",
+   "colors": [
+    "#2a1a3a",
+    "#6a3a8a"
+   ]
+  },
+  {
+   "id": "s_witches_filter",
+   "kind": "filter",
+   "name": "Witchlight",
+   "desc": "Green and eerie.",
+   "price": 700,
+   "tier": 0,
+   "faction": "",
+   "season": "witches",
+   "members": false,
+   "style": "witchlight",
+   "colors": []
+  },
+  {
+   "id": "s_saturalia_frame",
+   "kind": "frame",
+   "name": "Saturalia Holly",
+   "desc": "Evening Star 25: gifts and candles.",
+   "price": 900,
+   "tier": 0,
+   "faction": "",
+   "season": "saturalia",
+   "members": false,
+   "style": "holly",
+   "colors": [
+    "#2a8a3a",
+    "#c8231b"
+   ]
+  },
+  {
+   "id": "s_saturalia_badge",
+   "kind": "badge",
+   "name": "Saturalia Candle",
+   "desc": "Evening Star 25.",
+   "price": 300,
+   "tier": 0,
+   "faction": "",
+   "season": "saturalia",
+   "members": false,
+   "style": "candle",
+   "colors": [
+    "#ffd34a"
+   ]
+  }
+ ]
+}

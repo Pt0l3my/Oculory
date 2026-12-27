@@ -347,9 +347,9 @@ namespace
         "A resonator also opens Oculory, a window onto the network's sites: Skyrim.net, where the Network's news and the "
         "posts everyone talks about are gathered; SkyBook, where everyone has a page with their posts, the pictures "
         "they and others took of them, their standing and, for merchants, a shop of their best wares; SkyTube, for the "
-        "short films people make with their resonators; and Flare, a market where renown buys embellishments (a "
-        "glow or effect on one's name and messages, sigils, frames and adornments for one's portrait, new glyphs), "
-        "never the flare itself, with wares of the season and wares sold by the guilds and orders, whose fame grows "
+        "short films people make with their resonators; and Flare, a market where Flare points, earned with renown "
+        "and with every post, buy embellishments (a glow or effect on one's name and messages, sigils, frames, "
+        "adornments and tints for one's portrait, backgrounds, new glyphs), never the flare itself, with wares of the season and wares sold by the guilds and orders, whose fame grows "
         "with each sale. People band into parties: a party has its own private chat, its members travel together when "
         "they band with a traveller, and a party may take a name and show it publicly beside its members' names. "
         "Invitations go out over the resonator and may be accepted or declined. Each guild, court and order also has "
@@ -363,7 +363,7 @@ namespace
         "everyone in it, wherever they are, and two can also whisper privately. It is widely used, from jarls and guild "
         "leaders to merchants, adventurers and townsfolk; even Daedric Princes and gods speak in it now and then. "
         "Through it people also use Oculory's sites: Skyrim.net for news, SkyBook for everyone's page, posts, pictures "
-        "and shops, SkyTube for short films, and Flare, a market of embellishments bought with renown. People form "
+        "and shops, SkyTube for short films, and Flare, a market of embellishments bought with Flare points. People form "
         "parties with a private party chat (some with a public name), and every guild, court and order has a "
         "members-only faction chat where ranks and the leader are known.";
     constexpr auto kAwareName = "Oculory: World chat";
@@ -1065,6 +1065,7 @@ namespace
 
     void Remember(const Line& a_line)
     {
+        if ((!a_line.who.empty() || a_line.player) && a_line.with.empty()) Shop::OnPost(a_line.player ? std::string{} : a_line.who);   // Flare points
         g_log.push_back(a_line);
         while (g_log.size() > 80) g_log.pop_front();
         g_burst.push_back(a_line);
@@ -2100,6 +2101,7 @@ namespace
         you["name"] = Util::PlayerName();
         if (const auto tag = Party::PublicTagOf(Util::PlayerName()); !tag.empty()) you["party"] = tag;   // 2.0.0
         you["ranks"] = Party::PlayerRanks();
+        if (auto cos = Shop::Cos(""); !cos.is_null()) you["cos"] = std::move(cos);
         return you;
     }
 
@@ -4926,7 +4928,10 @@ namespace
         if (On()) Selfies::Tick(s_pictureWanted);
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
-        if (On() && g_worldReady.load()) Party::Tick();   // 2.0.0
+        if (On() && g_worldReady.load()) {   // 2.0.0
+            Party::Tick();
+            Shop::Tick();
+        }
         if (On() && g_worldReady.load()) {
             FlushKills();
             FlushReactions();
@@ -5181,6 +5186,7 @@ namespace
                 if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) r["avatar"] = av;
                 if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
+                if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
                 roster.push_back(std::move(r));
                 seen.insert(Util::Lower(m.name));
             }
@@ -5491,6 +5497,7 @@ namespace WorldChat
             if (g_dead.contains(key)) p["dead"] = true;
             if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) p["party"] = tag;
             if (const auto rank = Party::RankOf(m.name); !rank.empty()) p["rank"] = rank;
+            if (auto cos = Shop::Cos(m.name); !cos.is_null()) p["cos"] = std::move(cos);
             out.push_back(std::move(p));
         }
         for (const auto& t : g_traders) {
@@ -5895,6 +5902,7 @@ namespace WorldChat
                 { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() }, { "lastPhotos", Slate::SavePhotos() },
                 { "undressed", Undress::Save() } };
             j["party"] = Party::Save();   // 2.0.0
+            j["shop"] = Shop::Save();
         }
         const auto text = Util::Dump(j);
         if (!a_intfc->OpenRecord(kRecord, kRecordVersion)) return;
@@ -6006,6 +6014,7 @@ namespace WorldChat
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));
                 Party::Load(j.value("party", json::object()));   // 2.0.0
+                Shop::Load(j.value("shop", json::object()));
                 g_questAds.clear();
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;
@@ -6023,6 +6032,7 @@ namespace WorldChat
         Selfies::Revert();
         Undress::Revert();
         Party::Clear();
+        Shop::Clear();
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

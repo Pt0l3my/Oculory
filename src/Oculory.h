@@ -104,6 +104,27 @@ namespace Party
     void Clear();
 }
 
+// Flare, the points shop (Shop.cpp, 2.0.0): Flare points, the catalogue, purchases, what each person wears, NPC
+// shoppers, faction fame and Tamriel's holiday wares.
+namespace Shop
+{
+    void Init();                                      // kDataLoaded: SKSE/Plugins/Oculory/flare_shop.json
+    json Catalog();
+    json State();                                     // the player's points, items, what they wear, fame, the season
+    json Cos(const std::string& name);                // what they wear: {kind: [style, color, color, name]} or null; "" the player
+    void Earn(const std::string& name, int points, const std::string& why);
+    void OnRenown(const std::string& name, int delta);
+    void OnPost(const std::string& name);
+    bool Buy(const std::string& id, std::string& why);   // the player; why: the item's name, or why not
+    void Equip(const std::string& kind, const std::string& id);   // "" takes it off
+    int Fame(const std::string& badge);
+    std::string Season();                             // the holiday now ("" none)
+    void Tick();                                      // game thread: NPC shoppers
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
 // Oculory, the browser (Browser.cpp): Skyrim.net's Home, World chat, SkyBook and SkyTube in a window of its own.
 namespace Browser
 {

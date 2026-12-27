@@ -66,6 +66,17 @@ As in World of Warcraft. Settings: SKSE menu > World chat > **Parties and factio
 
 NPCs know all of this: SkyrimNet's world knowledge says what Oculory's sites are (Skyrim.net, SkyBook, SkyTube, Flare), how parties and faction chat work, and that ranks and leaders are known.
 
+## Flare, the points market (2.0.0)
+
+A site in Oculory (the flame button in its address bar, or `skyrim.net/flare`), laid out like a points shop: a menu on the left, a banner, cards of wares with their price, your balance in the corner.
+
+- **Flare points:** 25 for each point of renown gained and 5 for each post in World chat, and a welcome purse of 1,000. NPCs earn theirs the same way (they start with what their renown so far would have earned). Spending never touches renown or the flare tier: no ware raises your flare.
+- **Wares:** name effects (Emberglow, Frostbite, Aurora, Thu'um...), chat effects (Parchment, Frosted Glass, Dwemer Plate, Daedric Script...), portrait frames (Iron Band to Aetherial), adornments and gestures over the portrait (Khajiit, fox and wolf ears, Dremora horns, Hircine's antlers, a halo, a circlet, a cowl, a flower crown, thumbs up, wave, V-sign), portrait tints (Old Portrait, Frozen, Night-Eye, Soul Trapped...), badges after the name, an emoji pack (`:mudcrab:` `:skeever:` `:horker:` `:chicken:` `:goat:` `:slaughterfish:` in your messages) and backgrounds for your card and SkyBook cover. Some need a flare tier. A ware is worn once bought; **My items** puts it on or takes it off.
+- **Faction wares:** each guild and order sells a frame and a name in its colours. Members pay 20% less, and every sale raises the faction's fame; the Thieves Guild and the Dark Brotherhood sell to their members only, as their badges show only to members.
+- **Holidays:** each of Tamriel's holidays (New Life, Heart's Day, First Planting, Mid Year, the Merchants' Festival, Harvest's End, the Witches' Festival, Saturalia) has wares sold from a week before it to three days after, by the game's calendar.
+- **Everyone shops:** now and then someone in the channel buys a ware that suits them (their faction's and the holiday's first) and wears it.
+- **Everywhere:** what people wear shows in the box (names, messages, portraits, the cards on names) and on every Oculory site. The catalogue is `SKSE/Plugins/Oculory/flare_shop.json` (written by `tools/flare/make_catalog.py`); points, wares and fame are kept with the save. All the art is Oculory's own drawing (`web/cosmetics.js`).
+
 ## Use
 
 | Key or action | What it does |

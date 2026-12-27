@@ -8,16 +8,18 @@ const SITES = {
   world: { title: 'World chat', fav: '<span class="fav" style="background:#2a2318;color:#c9a35a;font:700 12px var(--lore)">W</span>', start: { p: 'world' } },
   skybook: { title: 'SkyBook', fav: '<span class="fav" style="background:#2f5f93;color:#fff;font:800 13px var(--ui)">s</span>', start: { p: 'book', v: 'feed' } },
   skytube: { title: 'SkyTube', fav: `<span class="fav">${tubeLogo(16)}</span>`, start: { p: 'tube' } },
+  flare: { title: 'Flare', fav: `<span class="fav" style="background:#2a2036">${FL_SPARK}</span>`, start: { p: 'flare', v: 'featured' } },
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'skyrim.net/';
   if (r.p === 'world') return 'skyrim.net/world';
   if (r.p === 'tube') return 'skyrim.net/skytube';
+  if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
 }
@@ -59,6 +61,7 @@ function go(t, route, noFocus) {
 }
 let lastWant = { who: '', at: 0 };
 function want(r) {   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
+  if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -73,7 +76,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   const sc = t.el.firstChild;
   if (keep) sc.scrollTop = top;
@@ -87,7 +90,7 @@ function onData(d) {
   if (d.all || d.people) $('#me').innerHTML = av(S.player, 34);
   tabs.forEach(t => {
     const r = t.hist[t.hi];
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts);
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;
@@ -100,6 +103,7 @@ function routeFrom(text) {
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
     if (!m[1]) return ['skybook', { p: 'book', v: 'feed' }];
     if (m[1] === 'groups' || m[1] === 'people') return ['skybook', { p: 'book', v: m[1] }];
@@ -123,9 +127,10 @@ $('#fwd').onclick = () => { if (cur.hi < cur.hist.length - 1) { cur.hi++; paint(
 $('#reload').onclick = () => { send('people', ''); paint(cur); drawTabs(); };
 $('#homeBtn').onclick = () => focusTab(tabs[0]);
 $('#menuBtn').onclick = () => openSite('settings');
+$('#flareBtn').onclick = () => goTo('fl:featured');
 $('#addr').addEventListener('submit', e => {
   e.preventDefault(); const r = routeFrom(urlIn.value);
-  if (!r) { note('No page answers at res://' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube and world)'); return; }
+  if (!r) { note('No page answers at res://' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube, flare and world)'); return; }
   const [site, route] = r; const t = tabs.find(k => k.site === site);
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
@@ -137,6 +142,7 @@ function goTo(v) {
     return openSite('skybook', { p: 'book', v: 'profile', who: a, sec: b || 'posts' });   // "book:@you[:sec]"
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
+  if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
     openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id);
@@ -166,6 +172,10 @@ page.addEventListener('click', e => {
     case 'rxpick': { if (pk) { pk.remove(); if (pk.dataset.for === d.id) break; } a.parentNode.insertAdjacentHTML('beforeend', pickerHtml(d.id)); break; }
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
+    case 'flitem': flOpen = d.id; paint(cur, true); break;
+    case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
+    case 'flbuy': send('flareBuy', d.id); break;
+    case 'flequip': send('flareEquip', { kind: d.k, id: d.id }); break;
     case 'keymod': S.key.mod = +d.v; send('set', { key: 'obKeyMod', value: ['off', 'shift', 'ctrl', 'alt'][+d.v] }); paint(cur, true); drawHint(); break;
     case 'winreset': ['--x', '--y', '--w', '--h'].forEach(k => win.style.removeProperty(k)); uiSize = 1; setFull(false); setUi(1); paint(cur, true); break;
   }
@@ -203,6 +213,7 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     const lb = cur && cur.el.querySelector('.lb.on');
     if (lb) { lb.classList.remove('on'); e.preventDefault(); return; }
+    if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
     send('close', ''); return;
   }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];

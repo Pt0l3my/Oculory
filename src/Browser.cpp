@@ -207,6 +207,20 @@ namespace Browser
             } catch (...) {}
         } else if (a_command == "partycmd") {
             Party::Command(a_arg);
+        } else if (a_command == "flare") {   // the Flare site (2.0.0): the catalogue, the player's points and items
+            const auto you = WorldChat::FlareStatus();
+            host->CallBrowser("obFlare", Util::Dump(json{ { "catalog", Shop::Catalog() }, { "state", Shop::State() },
+                { "you", { { "tier", you.value("tier", 0) }, { "badges", Flare::PlayerBadges() } } } }));
+        } else if (a_command == "flareBuy") {
+            if (a_arg.empty() || a_arg.size() > 80) return;
+            std::string why;
+            const bool ok = Shop::Buy(a_arg, why);
+            host->CallBrowser("obNote", Util::Dump(json(ok ? "Bought: " + why + ". You are wearing it now." : why)));
+        } else if (a_command == "flareEquip") {   // {kind, id}; id "" takes it off
+            try {
+                const auto j = json::parse(a_arg);
+                Shop::Equip(j.value("kind", std::string{}), j.value("id", std::string{}));
+            } catch (...) {}
         } else if (a_command == "chatbox") {   // a profile's Whisper button: input goes to the box
             UIState::TryOpen();
         } else if (a_command == "set") {   // its own settings page: {key, value}, these two only
