@@ -98,6 +98,7 @@ namespace
             { "stCopies", 4 },                // copies the scanner works on at once
             { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
+            { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
             { "wcHoldExposure", true },       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off

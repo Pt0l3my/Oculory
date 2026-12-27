@@ -909,6 +909,7 @@ switched off.
 | `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.5) |
 | `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.5) |
 | `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.5) |
+| `wcHoldRefresh` | true | While a picture is taken, the screen is held by presenting its last frame again, not by skipping presents (a stall that makes G-Sync and FreeSync displays flicker; 2.0.5) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.5) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |
 | `ptPace`, `ptPaceMin`, `ptPaceMax`, `ptCombatQuick` | true, 4, 15, true | 2.0.4: party and faction lines one by one, this many seconds apart (someone near takes the slate out first); in your party during a fight, a second or two apart |

@@ -1552,6 +1552,10 @@ namespace
         Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
             "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
             "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
+        Toggle(v, "wcHoldRefresh", "Keep the screen refreshing",
+            "While a picture is taken the screen keeps your view still. On: by showing its last frame again at the normal rate. "
+            "Off: by not presenting new frames for a moment (0.1 to 0.4 s), as before 2.0.5; on a G-Sync or FreeSync display, "
+            "OLED and VA panels most of all, that stall makes the screen flicker white or dark.");
         Toggle(v, "wcHoldExposure", "Hold the exposure",
             "On: while the camera is at the NPC's lens, the game's eye adaptation stands still, so the frames from there (a close, "
             "lit face or a dark corner) do not change the exposure of your own view: without it the screen could come back too "

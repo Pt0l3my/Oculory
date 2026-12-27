@@ -416,6 +416,101 @@ namespace
     std::mutex g_hopMx;
     Screen::Pixels g_hopDone;
 
+    // 2.0.5: the screen is held by showing its last frame again, not by skipping presents. A skipped present is a
+    // stall of 0.1 to 0.4 s, and a variable-refresh display (G-Sync or FreeSync, OLED and VA panels most of all)
+    // flickers in brightness at a sudden stall like that: the white or dark flash at every picture, whatever the NPC's
+    // lens saw (one far away behind walls too). Now each present's back buffer is copied (on the GPU, a fraction of a
+    // millisecond) while nothing is held, and while the screen is held that copy goes back into the back buffer and is
+    // presented as usual, so the display's refresh never stops. Setting: wcHoldRefresh. A multisampled back buffer,
+    // or a copy that cannot be made, falls back to skipping.
+    W::ID3D11Texture2D* g_kept = nullptr;
+    W::D3D11_TEXTURE2D_DESC g_keptDesc{};
+    bool g_keptValid = false;
+    bool KeepRefresh()
+    {
+        static std::int64_t s_at = 0;
+        static bool s_on = true;
+        const auto now = Clock::now().time_since_epoch().count();
+        if (now - s_at > std::chrono::duration_cast<Clock::duration>(std::chrono::seconds(2)).count()) {   // read now and then
+            s_at = now;
+            const auto v = Config::Get("wcHoldRefresh");
+            s_on = !v.is_boolean() || v.get<bool>();
+        }
+        return s_on;
+    }
+    // The back buffer as it is now, kept (before it is presented). Render thread.
+    void KeepFrame(W::IDXGISwapChain* a_sc)
+    {
+        W::ID3D11Texture2D* back = nullptr;
+        if (a_sc->GetBuffer(0, W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&back)) < 0 || !back) return;
+        W::D3D11_TEXTURE2D_DESC d{};
+        back->GetDesc(&d);
+        W::ID3D11Device* dev = nullptr;
+        W::ID3D11DeviceContext* ctx = nullptr;
+        back->GetDevice(&dev);
+        if (dev) dev->GetImmediateContext(&ctx);
+        if (dev && ctx && d.sampleDesc.count == 1) {
+            if (g_kept && (g_keptDesc.width != d.width || g_keptDesc.height != d.height || g_keptDesc.format != d.format)) {
+                g_kept->Release();
+                g_kept = nullptr;
+                g_keptValid = false;
+            }
+            if (!g_kept) {
+                auto kd = d;
+                kd.mipLevels = 1;
+                kd.arraySize = 1;
+                kd.usage = W::D3D11_USAGE_DEFAULT;
+                kd.bindFlags = 0;
+                kd.cpuAccessFlags = 0;
+                kd.miscFlags = 0;
+                if (dev->CreateTexture2D(&kd, nullptr, &g_kept) < 0) g_kept = nullptr;
+                g_keptDesc = d;
+            }
+            if (g_kept) {
+                ctx->CopyResource(g_kept, back);
+                g_keptValid = true;
+            }
+        }
+        if (ctx) ctx->Release();
+        if (dev) dev->Release();
+        back->Release();
+    }
+    // The kept frame back into the back buffer, to be presented again; false when there is none that fits. Render thread.
+    bool ShowKept(W::IDXGISwapChain* a_sc)
+    {
+        if (!g_kept || !g_keptValid) return false;
+        W::ID3D11Texture2D* back = nullptr;
+        if (a_sc->GetBuffer(0, W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&back)) < 0 || !back) return false;
+        W::D3D11_TEXTURE2D_DESC d{};
+        back->GetDesc(&d);
+        bool ok = false;
+        if (d.width == g_keptDesc.width && d.height == g_keptDesc.height && d.format == g_keptDesc.format && d.sampleDesc.count == 1) {
+            W::ID3D11Device* dev = nullptr;
+            W::ID3D11DeviceContext* ctx = nullptr;
+            back->GetDevice(&dev);
+            if (dev) dev->GetImmediateContext(&ctx);
+            if (ctx) {
+                ctx->CopyResource(back, g_kept);
+                ok = true;
+                ctx->Release();
+            }
+            if (dev) dev->Release();
+        }
+        back->Release();
+        static bool s_logged = false;
+        if (!s_logged) {
+            s_logged = true;
+            logger::info("Pictures: the screen is held by showing its last frame again{}", ok ? "" : " (not possible here: presents are skipped instead)");
+        }
+        return ok;
+    }
+    // A present that is held: the last frame again (presented), or nothing (skipped).
+    W::HRESULT HeldPresent(W::IDXGISwapChain* a_this, std::uint32_t a_sync, std::uint32_t a_flags)
+    {
+        if (KeepRefresh() && ShowKept(a_this)) return g_present(a_this, a_sync, a_flags);
+        return 0;   // S_OK: not shown
+    }
+
     void HopFrame(W::IDXGISwapChain* a_sc)
     {
         const int n = ++g_hopSeen;
@@ -464,15 +559,16 @@ namespace
                 const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
                 const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
                 if (g_hopMarked.exchange(false)) HopFrame(a_this);
-                if (hold) return 0;   // S_OK: not shown
+                if (hold) return HeldPresent(a_this, a_sync, a_flags);
             } else if (g_waitRestore.load()) {   // 2.0.4: until the game thread has put everything back (250 ms at most)
-                if (now < g_holdUntil.load()) return 0;
+                if (now < g_holdUntil.load()) return HeldPresent(a_this, a_sync, a_flags);
                 g_waitRestore = false;
                 g_holdAfter = 0;
             } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load()) {
                 if (g_holdAfter.load() > 0) --g_holdAfter;
-                return 0;
+                return HeldPresent(a_this, a_sync, a_flags);
             }
+            if (!g_hopActive.load() && KeepRefresh()) KeepFrame(a_this);   // 2.0.5: the frame a hold would show again
             if (g_armed.load() && Clock::now().time_since_epoch().count() >= g_armAt.load()) {
                 g_armed = false;
                 try {
