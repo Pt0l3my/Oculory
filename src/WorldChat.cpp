@@ -343,13 +343,29 @@ namespace
         "mightiest of them, Akatosh, Hermaeus Mora, Molag Bal, Mehrunes Dagon and Sheogorath, Et'Ada, as the spirits that "
         "were before the world. A resonator must burn at least Burnished to ring an announcement in the hum's blue "
         "broadcast tone, and from Resonant on old Dwemer glyphs wake in it that only its owner can send. "
-        "Flare cannot be bought, though many have tried: only renown raises it.";
+        "Flare cannot be bought, though many have tried: only renown raises it. "
+        "A resonator also opens Oculory, a window onto the network's sites: Skyrim.net, where the Network's news and the "
+        "posts everyone talks about are gathered; SkyBook, where everyone has a page with their posts, the pictures "
+        "they and others took of them, their standing and, for merchants, a shop of their best wares; SkyTube, for the "
+        "short films people make with their resonators; and Flare, a market where renown buys embellishments (a "
+        "glow or effect on one's name and messages, sigils, frames and adornments for one's portrait, new glyphs), "
+        "never the flare itself, with wares of the season and wares sold by the guilds and orders, whose fame grows "
+        "with each sale. People band into parties: a party has its own private chat, its members travel together when "
+        "they band with a traveller, and a party may take a name and show it publicly beside its members' names. "
+        "Invitations go out over the resonator and may be accepted or declined. Each guild, court and order also has "
+        "a faction chat that only its members read, where everyone's rank is known and the leader is the one the "
+        "faction's own ranks or tradition name (the Arch-Mage of the College, the Harbinger of the Companions, a jarl "
+        "of their court) until they die or step down.";
     // wcAware: that the network exists, in every NPC's prompts (SkyrimNet world knowledge, always injected), so it is
     // kept short; the lore (wcLore) is a second entry that only comes up when a talk touches on it.
     constexpr auto kAware =
         "Skyrim has a world chat that everyone knows and anyone can join: what is written in it is read at once by "
         "everyone in it, wherever they are, and two can also whisper privately. It is widely used, from jarls and guild "
-        "leaders to merchants, adventurers and townsfolk; even Daedric Princes and gods speak in it now and then.";
+        "leaders to merchants, adventurers and townsfolk; even Daedric Princes and gods speak in it now and then. "
+        "Through it people also use Oculory's sites: Skyrim.net for news, SkyBook for everyone's page, posts, pictures "
+        "and shops, SkyTube for short films, and Flare, a market of embellishments bought with renown. People form "
+        "parties with a private party chat (some with a public name), and every guild, court and order has a "
+        "members-only faction chat where ranks and the leader are known.";
     constexpr auto kAwareName = "Oculory: World chat";
     constexpr auto kLoreName = "Oculory: World chat lore";
     constexpr auto kPrompt = "oculory_world_chat";
@@ -2082,6 +2098,8 @@ namespace
         you["received"] = Flare::ReceivedOf("", GameDay());
         you["avatar"] = Pictures::AvatarOf(Util::PlayerName());
         you["name"] = Util::PlayerName();
+        if (const auto tag = Party::PublicTagOf(Util::PlayerName()); !tag.empty()) you["party"] = tag;   // 2.0.0
+        you["ranks"] = Party::PlayerRanks();
         return you;
     }
 
@@ -3742,6 +3760,7 @@ namespace
                 out += "- " + std::string((*it)->player ? player : a_name) + ": " + (*it)->text + "\n";
             }
         }
+        out += Party::Recall(a_name);   // 2.0.0: their party and its private chat, their faction rank
         if (chanMax > 0 && !g_log.empty()) {
             std::vector<const Line*> latest;
             for (auto it = g_log.rbegin(); it != g_log.rend() && static_cast<int>(latest.size()) < chanMax; ++it) {
@@ -4907,6 +4926,7 @@ namespace
         if (On()) Selfies::Tick(s_pictureWanted);
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
+        if (On() && g_worldReady.load()) Party::Tick();   // 2.0.0
         if (On() && g_worldReady.load()) {
             FlushKills();
             FlushReactions();
@@ -5159,6 +5179,8 @@ namespace
                     }
                 }
                 if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) r["avatar"] = av;
+                if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
+                if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 roster.push_back(std::move(r));
                 seen.insert(Util::Lower(m.name));
             }
@@ -5467,6 +5489,8 @@ namespace WorldChat
             if (const auto av = Pictures::AvatarOf(m.name); !av.empty()) p["avatar"] = av;
             if (const auto own = g_own.find(key); own != g_own.end()) p["posts"] = own->second.size();
             if (g_dead.contains(key)) p["dead"] = true;
+            if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) p["party"] = tag;
+            if (const auto rank = Party::RankOf(m.name); !rank.empty()) p["rank"] = rank;
             out.push_back(std::move(p));
         }
         for (const auto& t : g_traders) {
@@ -5708,12 +5732,22 @@ namespace WorldChat
         for (const auto& m : g_roster) {
             RosterRow row{ m.name, m.role, m.group };
             row.flare = TierOfMember(m);
+            row.base = m.base;
             if (const auto b = BadgeFor(m); !b.empty() && catalog.contains(b)) {
                 row.badge = catalog[b].value("label", b);
                 row.badgeColor = catalog[b].value("color", std::string{});
+                row.badgeId = b;
             }
             out.push_back(std::move(row));
         }
+        return out;
+    }
+
+    std::vector<std::string> FollowerNames()
+    {
+        std::scoped_lock lock(g_lock);
+        std::vector<std::string> out;
+        for (const auto& f : g_followers) out.push_back(f.name);
         return out;
     }
 
@@ -5860,6 +5894,7 @@ namespace WorldChat
                 { "lastWhisperFrom", g_lastWhisperFrom }, { "questAds", questAds }, { "renown", Flare::Save() },
                 { "hype", Flare::SaveHype() }, { "received", Flare::SaveReceived() }, { "nextPost", g_nextPostId }, { "selfieSubjects", Selfies::Save() }, { "lastPhotos", Slate::SavePhotos() },
                 { "undressed", Undress::Save() } };
+            j["party"] = Party::Save();   // 2.0.0
         }
         const auto text = Util::Dump(j);
         if (!a_intfc->OpenRecord(kRecord, kRecordVersion)) return;
@@ -5970,6 +6005,7 @@ namespace WorldChat
                 Flare::Load(j.value("renown", json::object()));
                 Flare::LoadHype(j.value("hype", json::object()));
                 Flare::LoadReceived(j.value("received", json::object()));
+                Party::Load(j.value("party", json::object()));   // 2.0.0
                 g_questAds.clear();
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;
@@ -5986,6 +6022,7 @@ namespace WorldChat
     {
         Selfies::Revert();
         Undress::Revert();
+        Party::Clear();
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

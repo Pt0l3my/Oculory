@@ -42,6 +42,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Immersion.cpp
     src/Menu.cpp
     src/WorldChat.cpp
+    src/Party.cpp
     src/Pictures.cpp
     src/Flare.cpp
     src/Snap.cpp

@@ -90,6 +90,7 @@ body:not(.open) #ocBtn { display: none; }
 /* Panes: General (the log) and FMR (the report). The Split tab shows both with a divider between them. */
 #panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .pane { display: none; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0px; }
+body.tab-faction #paneGeneral, body.tab-party #paneGeneral,
 body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr { display: flex; }
 #splitter { display: none; flex: 0 0 calc(9px * var(--s)); position: relative; cursor: col-resize; order: 1; }
 #paneGeneral { order: 0; }
@@ -288,6 +289,72 @@ body.cs-oculory .msg.npcw .wname { font-weight: 600; }
 body.hide-npcw .msg.npcw:not(.shown) { display: none !important; }
 .cat-whisper { --c: var(--whisper); }
 .msg.cat-whisper .txt, .msg.cat-whisper .wsep { color: var(--whisper); }
+/* Party and faction chat (2.0.0): WoW's party blue and guild green, laid out as World chat's posts. */
+.cat-party { --c: #aaaaff; }
+.cat-faction { --c: #40ff40; }
+.msg.cat-party .txt, .msg.cat-party .wsep { color: #aaaaff; }
+.msg.cat-faction .txt, .msg.cat-faction .wsep { color: #40ff40; }
+.msg.cat-party .chan { color: #aaaaff; }
+.msg.cat-faction .chan { color: #40ff40; }
+.msg.ptsys .txt { color: #ffd100; }
+body.cs-oculory .msg.cat-party:not(.ptsys), body.cs-oculory .msg.cat-faction {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
+  position: relative; min-height: 2.35em; padding: 0.34em 0.45em 0.34em 2.8em; margin: 0.1em 0; border-radius: 6px; }
+body.open.cs-oculory .msg.cat-party:not(.ptsys):hover, body.open.cs-oculory .msg.cat-faction:hover { background: rgba(255, 235, 200, 0.05); }
+body.cs-oculory .msg.cat-party > .time, body.cs-oculory .msg.cat-faction > .time { display: none !important; }
+body.cs-oculory .msg.cat-party .chan { background: rgba(170, 170, 255, 0.14); }
+body.cs-oculory .msg.cat-faction .chan { background: rgba(64, 255, 64, 0.12); }
+body.cs-oculory .msg.cat-party .wname, body.cs-oculory .msg.cat-faction .wname { font-weight: 700; }
+body.cs-oculory .msg.cat-party .wsep, body.cs-oculory .msg.cat-faction .wsep { display: none; }
+body.cs-oculory .msg.cat-party:not(.ptsys) .txt, body.cs-oculory .msg.cat-faction .txt { order: 2; flex: 0 0 100%; min-width: 0; font-style: normal; }
+body.cs-oculory .msg.cat-party:not(.ptsys) .txt { color: #cfcfff; }
+body.cs-oculory .msg.cat-faction .txt { color: #c4f7c4; }
+body.cs-oculory .msg.ptsys { padding-left: 2.8em; font-size: 0.9em; }
+.msg.otherpt { opacity: 0.7; }
+.msg .ptag { color: var(--muted); font-size: 0.82em; margin-left: 0.25em; }
+.msg .rank { color: #e7c776; font-size: 0.78em; margin-left: 0.3em; font-style: italic; }
+/* The tab's bar: who is in the party (or which faction), above the log. */
+#ptBar { display: none; flex: none; align-items: center; gap: 0.5em; flex-wrap: wrap; padding: 0.3em 0.6em; margin: 0 0.2em 0.2em;
+  border-radius: 6px; background: rgba(170, 170, 255, 0.08); font: 600 calc(12px * var(--s))/1.3 var(--font-ui); color: #cfcfff; pointer-events: auto; }
+body.open.tab-party #ptBar, body.open.tab-faction #ptBar { display: flex; }
+body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
+#ptBar .pm { color: #e8e0cc; font-weight: 500; }
+#ptBar .over { color: #ff7a5a; }
+#ptBar button { font: 600 calc(11px * var(--s))/1 var(--font-ui); padding: 0.3em 0.6em; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18);
+  background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; }
+#ptBar button.on { background: rgba(64, 255, 64, 0.22); }
+/* An invite to a group: a dialog in the middle of the screen, in the style of WoW's popups (drawn here, not WoW's art). */
+#ptInvite { display: none; position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 60; min-width: 22em; max-width: 34em;
+  padding: 1.1em 1.4em 1em; text-align: center; font: 600 calc(15px * var(--s, 1))/1.45 'Friz Quadrata TT', 'Friz Quadrata', Georgia, serif;
+  color: #ffd100; text-shadow: 1px 1px 0 #000; border-radius: 6px;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(40, 40, 46, 0.97), rgba(10, 10, 14, 0.97));
+  border: 3px solid #8b8b8b; box-shadow: inset 0 0 0 1px #2b2b2b, inset 0 0 0 4px #4a4a4a, 0 0 0 1px #000, 0 10px 34px rgba(0,0,0,0.7); pointer-events: auto; }
+#ptInvite.on { display: block; }
+#ptInvite .q { margin-bottom: 0.9em; }
+#ptInvite .q b { color: #fff; }
+#ptInvite .btns { display: flex; justify-content: center; gap: 0.8em; }
+#ptInvite button { min-width: 7.5em; padding: 0.32em 1em; font: 700 calc(14px * var(--s, 1))/1.2 'Friz Quadrata TT', Georgia, serif; color: #ffd100;
+  text-shadow: 1px 1px 0 #000; border: 1px solid #000; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(#a8120f, #6e0a08 55%, #4a0605); box-shadow: inset 0 0 0 1px #d9a441, inset 0 1px 0 2px rgba(255, 210, 120, 0.25); }
+#ptInvite button:hover { background: linear-gradient(#c8231b, #8a0e0b 55%, #5c0807); color: #fff; }
+#ptInvite .hint { margin-top: 0.7em; font: 400 calc(12px * var(--s, 1))/1.3 var(--font-ui); color: #c9c2b0; text-shadow: none; }
+body.open #ptInvite .hint { display: none; }
+#youPanel .ptwarn { display: none; color: #ff7a5a; font: 800 1em/1 var(--font-ui); }
+#youPanel.over .ptwarn { display: block; }
+#youCard .ptwarn { margin-top: 0.5em; padding: 0.45em 0.55em; border-radius: 6px; background: rgba(255, 110, 80, 0.13); color: #ffb3a1; font-size: 0.9em; }
+#youCard .ptwarn button { margin-top: 0.35em; font: 600 0.9em/1 var(--font-ui); padding: 0.3em 0.6em; border-radius: 4px; border: 1px solid #ff9f8a;
+  background: rgba(255, 110, 80, 0.2); color: #fff; cursor: pointer; }
+/* Avatars (2.0.0): the ring drawn as a soft gradient over the edge, the picture faded out at its rim, instead of a hard
+   border or a 1.5 px box-shadow, which the game's web view draws with stair-stepped edges on small circles. */
+body.cs-oculory .msg .wav, #youPanel .av, #youCard .av, #nameCard .av { border: 0 !important; box-shadow: 0 0 6px var(--tg, rgba(0, 0, 0, 0)) !important; }
+body.cs-oculory .msg .wav::after, #youPanel .av::after, #youCard .av::after, #nameCard .av::after {
+  content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; pointer-events: none; z-index: 2;
+  background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 76%, var(--tc, rgba(201, 163, 90, 0.5)) 84%, var(--tc, rgba(201, 163, 90, 0.5)) 95%, rgba(0, 0, 0, 0) 100%); }
+#youCard .av::after, #nameCard .av::after {
+  background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 88%, var(--tc, rgba(201, 163, 90, 0.5)) 92%, var(--tc, rgba(201, 163, 90, 0.5)) 97%, rgba(0, 0, 0, 0) 100%); }
+body.cs-oculory .msg .wav img, #youPanel .av img, #youCard .av img, #nameCard .av img, body.cs-oculory .msg .wav .mono, .av .mono {
+  -webkit-mask-image: radial-gradient(circle closest-side, #000 90%, rgba(0, 0, 0, 0) 100%); mask-image: radial-gradient(circle closest-side, #000 90%, rgba(0, 0, 0, 0) 100%); }
+body.cs-oculory .msg .wav.net::after { display: none; }
 .msg .name { cursor: pointer; }
 body.open .msg .name:hover { text-decoration: underline; }
 /* The name menu: WoW's dropdown, a dark box with a light border, the name in its colour on top. */
@@ -810,7 +877,7 @@ body.snapaim #snapHint { display: block; }
 #youPanel { display: none; flex: 0 0 calc(40px * var(--s)); order: 9; flex-direction: column; align-items: center; min-height: 0; overflow: hidden;
   box-sizing: border-box; padding: calc(8px * var(--s)) 0; border-left: 1px solid rgba(201, 168, 76, 0.18); opacity: var(--o); }
 body.panel-left #youPanel { order: -1; border-left: 0; border-right: 1px solid rgba(201, 168, 76, 0.18); }
-body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex; }
+body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel { display: flex; }
 #youPanel .rail { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--s)); cursor: pointer; padding: calc(2px * var(--s)); border-radius: 6px; }
 body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 168, 76, 0.1); }
 #youPanel .rail .av { width: calc(28px * var(--s)); height: calc(28px * var(--s)); border-width: 1.5px; }
@@ -873,7 +940,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
   <div id="box">
     <div id="head">
       <span id="title">Chat</span>
-      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
+      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
       <span id="dragHint">drag to move</span>
       <span class="icon" id="ocBtn" title="Oculory: Skyrim.net, SkyBook, SkyTube (2.0.0)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="currentColor"/></svg></span>
       <span class="icon" id="gear" title="Settings">&#9881;</span>
@@ -910,7 +977,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       </div>
     </div>
     <div id="panes">
-      <div class="pane" id="paneGeneral"><div id="log" class="lines textpane"></div></div>
+      <div class="pane" id="paneGeneral"><div id="ptBar"></div><div id="log" class="lines textpane"></div></div>
       <div id="splitter" title="Drag to resize"><button id="swapBtn" title="Swap sides">&#8644;</button></div>
       <div class="pane" id="paneFmr"><div id="fmrScroll" class="textpane"><div id="fmrSum"></div><div id="fmrMsg"></div><div id="fmrList"></div></div></div>
       <div id="youPanel"></div>
@@ -1059,7 +1126,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
   // ---- tabs, scopes and styles ---------------------------------------------------------------------------------
   var SCOPES = ['general', 'fmr', 'splitGeneral', 'splitFmr'];
   var TABS = ['general', 'fmr', 'split'];               // tabs with their own backdrop
-  var VIEW_TABS = ['general', 'world', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
+  var VIEW_TABS = ['general', 'world', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
   function num() {
     for (var i = 0; i < arguments.length; i++) {
       var v = Number(arguments[i]);
@@ -1104,11 +1171,11 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
   function worldAvailable() { return state.worldEnabled === true; }
   function currentTab() {
     var t = state.settings.tab;
-    if (t === 'world') return worldAvailable() ? 'world' : 'general';
+    if (t === 'world' || t === 'faction' || t === 'party') return worldAvailable() ? t : 'general';
     if (t === 'fmr' || t === 'split') return fmrAvailable() ? t : 'general';
     return 'general';
   }
-  function backdropTab(tab) { return tab === 'world' ? 'general' : tab; }
+  function backdropTab(tab) { return tab === 'world' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
   function tabOfScope(scope) { return scope === 'general' ? 'general' : scope === 'fmr' ? 'fmr' : 'split'; }
   function paneScope(pane) {
     var split = currentTab() === 'split';
@@ -1402,7 +1469,14 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
 
   function filterOn(cat) { return state.settings.filters[cat] !== false; }
   // The World tab shows World chat and whispers only, whatever the filters say; the other tabs follow the filters.
-  function lineVisible(cat) { return currentTab() === 'world' ? (cat === 'world' || cat === 'whisper') : filterOn(cat); }
+  // World shows everything said on the network (World, whispers, party and faction chat); Faction and Party their own.
+  function lineVisible(cat) {
+    var tab = currentTab();
+    if (tab === 'world') return cat === 'world' || cat === 'whisper' || cat === 'party' || cat === 'faction';
+    if (tab === 'faction') return cat === 'faction';
+    if (tab === 'party') return cat === 'party';
+    return filterOn(cat);
+  }
 
   function renderChips() {
     var host = $('filterRows');
@@ -1605,6 +1679,7 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     el.appendChild(t);
     if (m.cat === 'world') return worldLine(el, m);
     if (m.cat === 'whisper') return whisperLine(el, m);
+    if (m.cat === 'party' || m.cat === 'faction') return partyLine(el, m);
     if (m.cat === 'notification') el.className += ' ' + noticeKind(String(m.text));
     var le = LINE_EMOJI[m.cat];
     if (le) el.appendChild(emoSpan('lem e-' + le[0], le[1], le[2]));
@@ -2130,6 +2205,34 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     if (!lineVisible(m.cat)) el.style.display = 'none';
     return el;
   }
+  // Party and faction lines (2.0.0): "p:<id>[:you]|n=<party name>[|mine]", "f:<badge>[:you]|n=<faction>", "sys" a notice.
+  function partyLine(el, m) {
+    var t = String(m.target || ''), who = m.speaker || '', mine = /\|mine(\||$)/.test(t) || m.cat === 'faction';
+    var you = /^[pf]:[^|:]*:you/.test(t), label = fieldOf(t, 'n');
+    el.dataset.who = 'world:';
+    if (t === 'sys') {
+      el.classList.add('ptsys');
+      el.appendChild(span('chan pt', 'Party'));
+      var st = span('txt', '');
+      appendWorldText(st, String(m.text));
+      el.appendChild(st);
+      if (!lineVisible(m.cat)) el.style.display = 'none';
+      return el;
+    }
+    if (m.cat === 'party' && !mine) el.classList.add('otherpt');   // another party's chat (shown with its setting)
+    el.appendChild(postAvatar(who, you));
+    el.appendChild(span('chan ' + (m.cat === 'party' ? 'pt' : 'fc'), m.cat === 'party' ? (mine ? (label || 'Party') : (label || 'Party') + ' (party)') : (label || 'Faction')));
+    appendName(el, nameSpan(you ? state.player : who, false), you ? state.player : who, false);
+    var e = rosterEntry(who);
+    if (m.cat === 'faction' && e && e.rank) el.appendChild(span('rank', e.rank));
+    el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
+    el.appendChild(span('wsep', ':'));
+    var txt = span('txt', '');
+    appendWorldText(txt, String(m.text));
+    el.appendChild(txt);
+    if (!lineVisible(m.cat)) el.style.display = 'none';
+    return el;
+  }
   // A clickable name in brackets: left-click puts "@Name " in the input (a public answer in World), Shift+click
   // whispers, right-click opens the name menu.
   function nameLabel(who) {
@@ -2292,6 +2395,10 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     if (pre) el.appendChild(pre);
     el.appendChild(nm);
     nameDecor(nm, who).forEach(function (d) { el.appendChild(d); });
+    // 2.0.0: a public party's name beside its members' names, WoW's <Guild> style.
+    var isYou = state.player && String(who).toLowerCase() === state.player.toLowerCase();
+    var e = isYou ? state.worldYou : rosterEntry(who), tag = e && e.party;
+    if (tag) el.appendChild(span('ptag', '<' + tag + '>'));
   }
   // A name already in the log, brought up to date: its kept colour, its flare now, its badge (lines that came before
   // the channel's list did, and tiers that rose since).
@@ -2382,6 +2489,11 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     var items = [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { whoIs(name); }],
                  ['Mention', function () { insertName(name); }]];
     if (e || ign) items.push([ign ? 'Unignore' : 'Ignore', function () { send(ign ? 'wcunignore' : 'wcignore', name); }]);
+    if (state.party && state.party.on !== false && !(e && e.group === 'divine')) {   // 2.0.0
+      var inParty = (state.party.members || []).some(function (p) { return p.name.toLowerCase() === name.toLowerCase(); });
+      if (inParty) items.push(['Remove from Party', function () { send('partycmd', '/kick ' + name); }]);
+      else items.push(['Invite', function () { send('partycmd', '/invite ' + name); }]);
+    }
     items.push(['Cancel', function () {}]);
     nameMenu = document.createElement('div');
     nameMenu.id = 'nameMenu';
@@ -2636,17 +2748,24 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     }
     m = /^\/r(\s+|$)/i.exec(v);
     if (m) return { ch: 'whisper', to: state.lastWhisperFrom, text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim(), reply: true };
-    m = /^\/([1-6]|world|chat|general|trade|lfm|lfg|defense|guild|s|say)(\s+|$)/i.exec(v);
+    m = /^\/(p|party|partychat)(\s+|$)/i.exec(v);   // 2.0.0: party and faction chat, and the party's commands
+    if (m) return { ch: 'party', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
+    m = /^\/(f|faction|factionchat)(\s+|$)/i.exec(v);
+    if (m) return { ch: 'faction', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
+    if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };
+    m = /^\/([1-6]|worldchat|world|chat|general|trade|lfm|lfg|defense|guild|s|say)(\s+|$)/i.exec(v);
     if (!m) return { ch: state.channel, to: state.whisperTo, type: state.worldType, text: v, bare: false };
     var rest = v.slice(m[0].length);
     if (/^(s|say)$/i.test(m[1])) return { ch: 'say', text: rest, bare: !rest.trim() };
     return { ch: 'world', type: TYPE_SLASH[m[1].toLowerCase()] || 'chat', text: rest, bare: !rest.trim() };
   }
+  TYPE_SLASH.worldchat = 'chat';
   function setChannel(ch, to, type) {
-    state.channel = worldAvailable() && (ch === 'world' || (ch === 'whisper' && to)) ? ch : 'say';
+    state.channel = worldAvailable() && (ch === 'world' || ch === 'party' || ch === 'faction' || (ch === 'whisper' && to)) ? ch : 'say';
     state.whisperTo = state.channel === 'whisper' ? to : '';
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
-    input.placeholder = state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
+    input.placeholder = state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
+      state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
       state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
     modeEl.title = worldAvailable() ? 'Click: Say / World. /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 Guild' : '';
     updateMode();
@@ -2658,6 +2777,9 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     var label = 'Say', cls = '';
     if (c.ch === 'world') { label = '[' + WORLD_TYPES[c.type || state.worldType] + ']'; cls = 'world'; }
     else if (c.ch === 'whisper') { label = 'Tell ' + (c.to || '?') + ':'; cls = 'whisper'; }
+    else if (c.ch === 'party') { label = '[Party]'; cls = 'party'; }
+    else if (c.ch === 'faction') { label = '[Faction]'; cls = 'faction'; }
+    else if (c.ch === 'partycmd') { label = 'Party'; cls = 'party'; }
     else if (v.charAt(0) === '!' || lower.indexOf('/narrate ') === 0) { label = 'Narrate'; cls = 'narrate'; }
     else if (lower.indexOf('/transform ') === 0) { label = 'Transform'; cls = 'transform'; }
     else if (v.charAt(0) === '@') { label = '→ ' + (matchName(v.slice(1)) || '?'); }
@@ -2769,6 +2891,9 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       } else {
         updateMode();
         if (c.ch === 'world') send('world', JSON.stringify({ type: c.type || state.worldType, text: c.text.trim() }));
+        else if (c.ch === 'party') send('party', JSON.stringify({ text: c.text.trim() }));
+        else if (c.ch === 'faction') send('faction', JSON.stringify({ text: c.text.trim(), faction: state.partyFaction || '' }));
+        else if (c.ch === 'partycmd') send('partycmd', c.text.trim());
         else send('send', c.text.trim());
       }
       return;
@@ -3081,7 +3206,9 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     state.settings.tab = tab;
     applyStyle();
     applyFilters();
-    setChannel(currentTab() === 'world' ? 'world' : 'say');
+    var ct = currentTab();
+    setChannel(ct === 'world' || ct === 'faction' || ct === 'party' ? ct : 'say');
+    renderPartyBar();
     renderFmr();
     scrollToEnd(true);
     saveSoon();
@@ -3439,6 +3566,10 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
       renderPanel();
       if (youPinned) showYouCard(); else hideYouCard();
     });
+    var pw = span('ptwarn', '!');   // 2.0.0: the party is over its limit (the card says so and offers to raise it)
+    pw.title = 'Your party is over its size limit';
+    rail.appendChild(pw);
+    p.classList.toggle('over', !!(state.party && state.party.over));
     p.appendChild(rail);
     fillYouCard();
   }
@@ -3469,6 +3600,18 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     youCard.appendChild(statsGrid(y.received, [[RENOWN_ICON, 'Renown', String(y.renown || 0)],
                                                [BOOST_ICON.ember, 'Hype left', hype.left + ' / ' + hype.daily]]));
     youCard.appendChild(badgeRow(y.badges));
+    (y.ranks || []).forEach(function (r) { if (r.title) youCard.appendChild(span('rank', r.title)); });   // 2.0.0: faction ranks
+    var pt = state.party;
+    if (pt && pt.over) {   // 2.0.0: more in the party than its limit
+      var w = span('ptwarn', 'Your party has ' + pt.size + ' members; the party limit is ' + pt.max + '. No one more can be invited.');
+      var raise = document.createElement('button');
+      raise.textContent = 'Raise the limit to ' + pt.size;
+      raise.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+      raise.addEventListener('click', function (e) { e.stopPropagation(); send('partyRaise', ''); });
+      w.appendChild(document.createElement('br'));
+      w.appendChild(raise);
+      youCard.appendChild(w);
+    }
     if (youPinned && document.body.classList.contains('panel')) showYouCard();
   }
   // Beside the rail, over the chat, its top level with the rail's (kept inside the box).
@@ -3495,6 +3638,85 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
     document.body.classList.toggle('panel-left', pv.side === 'left');
     renderPanel();
   }
+  // ---- parties (2.0.0) -------------------------------------------------------------------------------------------
+  // The plugin's party state: {on, name, public, leader, members [{name, invited}], size, max, over, faction, invite
+  // {id, from, back, party}, others}. The Party tab's bar, the faction picker, the invite dialog and the card's warning.
+  var ptInvite = null, ptShownId = 0;
+  function renderPartyBar() {
+    var bar = $('ptBar');
+    if (!bar) return;
+    bar.innerHTML = '';
+    var tab = currentTab(), pt = state.party || {};
+    if (tab === 'party') {
+      var members = pt.members || [];
+      bar.appendChild(span('', members.length ? (pt.name ? pt.name + (pt.public ? ' (public)' : '') : 'Your party') + ' \u00b7 ' : 'You are not in a party.'));
+      if (members.length) {
+        bar.appendChild(span('pm', [state.player].concat(members.map(function (m) { return m.name; })).join(', ')));
+        bar.appendChild(span(pt.over ? 'over' : '', ' ' + pt.size + ' / ' + pt.max));
+      }
+      var help = span('', ' ?');
+      help.title = '/p message, /invite Name, /kick Name, /leave, /pname Name, /ppublic on|off, /accept, /decline. Right-click a name: Invite or Remove from Party.';
+      bar.appendChild(help);
+    } else if (tab === 'faction') {
+      var ranks = (state.worldYou && state.worldYou.ranks) || [], badges = (state.worldYou && state.worldYou.badges) || [];
+      if (!badges.length) { bar.appendChild(span('', 'You are not in a faction.')); return; }
+      if (!state.partyFaction || badges.indexOf(state.partyFaction) < 0) state.partyFaction = pt.faction && badges.indexOf(pt.faction) >= 0 ? pt.faction : badges[0];
+      badges.forEach(function (b) {
+        var info = (state.worldBadges || {})[b] || {}, btn = document.createElement('button');
+        btn.textContent = info.label || b;
+        btn.className = b === state.partyFaction ? 'on' : '';
+        var rk = ranks.filter(function (r) { return r.badge === b; })[0];
+        if (rk && rk.title) btn.title = rk.title;
+        btn.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+        btn.addEventListener('click', function (e) { e.stopPropagation(); state.partyFaction = b; send('partyFaction', b); renderPartyBar(); input.focus(); });
+        bar.appendChild(btn);
+      });
+    }
+  }
+  function answerInvite(accept) {
+    var inv = state.party && state.party.invite;
+    if (!inv) return;
+    send('partyAnswer', JSON.stringify({ id: inv.id, accept: !!accept }));
+  }
+  function renderInvite() {
+    var inv = state.party && state.party.invite;
+    if (!ptInvite) {
+      ptInvite = document.createElement('div');
+      ptInvite.id = 'ptInvite';
+      ptInvite.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      document.body.appendChild(ptInvite);
+    }
+    if (!inv) { ptInvite.classList.remove('on'); ptShownId = 0; return; }
+    if (ptShownId === inv.id && ptInvite.classList.contains('on')) return;
+    ptShownId = inv.id;
+    ptInvite.innerHTML = '';
+    var q = span('q', '');
+    var b = document.createElement('b');
+    b.textContent = inv.from;
+    q.appendChild(b);
+    q.appendChild(document.createTextNode(inv.back ? ' tried to invite you to a group. Do you want to invite them to your group?'
+      : ' invites you to join a group' + (inv.party ? ' (' + inv.party + ')' : '') + '.'));
+    ptInvite.appendChild(q);
+    var btns = span('btns', '');
+    [[inv.back ? 'Invite' : 'Accept', true], ['Decline', false]].forEach(function (x) {
+      var bt = document.createElement('button');
+      bt.textContent = x[0];
+      bt.addEventListener('click', function (e) { e.stopPropagation(); answerInvite(x[1]); });
+      btns.appendChild(bt);
+    });
+    ptInvite.appendChild(btns);
+    ptInvite.appendChild(span('hint', 'Press Enter to answer (or type /accept or /decline)'));
+    ptInvite.classList.add('on');
+  }
+  window.cbParty = guarded('cbParty', function (arg) {
+    var d = typeof arg === 'string' ? JSON.parse(arg) : arg;
+    if (!d) return;
+    state.party = d;
+    renderPartyBar();
+    renderInvite();
+    renderPanel();
+  });
+
   window.cbYou = guarded('cbYou', function (arg) {
     var d = parse(arg);
     if (!d || typeof d !== 'object') return;

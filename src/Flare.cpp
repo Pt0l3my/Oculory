@@ -332,6 +332,68 @@ namespace Flare
         return out;
     }
 
+    // ---- faction ranks (2.0.0) -------------------------------------------------------------------------------------
+    FactionRank RankIn(RE::Actor* a_actor, const std::string& a_badge)
+    {
+        FactionRank out;
+        if (!a_actor || a_badge.empty()) return out;
+        std::scoped_lock lock(g_mx);
+        ScanFactions();
+        const bool isPlayer = a_actor->IsPlayerRef();
+        const auto* base = a_actor->GetActorBase();
+        const bool female = base && base->GetSex() == RE::SEX::kFemale;
+        for (const auto& [f, b] : g_badgeFactions) {
+            if (b != a_badge || !a_actor->IsInFaction(f)) continue;
+            const int rank = a_actor->GetFactionRank(f, isPlayer);
+            if (rank < out.rank) continue;
+            int i = 0, count = 0;
+            std::string title;
+            for (auto* r : f->rankData) {
+                if (r && i == rank) title = Util::GameText((female && !r->femaleRankTitle.empty() ? r->femaleRankTitle : r->maleRankTitle).c_str());
+                ++i;
+                ++count;
+            }
+            if (rank > out.rank || (out.title.empty() && !title.empty())) {
+                out.rank = rank;
+                out.title = title;
+                out.top = count > 1 && rank >= count - 1;
+            }
+        }
+        return out;
+    }
+
+    // Who leads each faction by lore, and what the head is called. The game's own ranks win when they single someone
+    // out (the player made Arch-Mage, a mod's successor given the top rank); this list breaks ties, first alive first.
+    const char* LeaderTitle(const std::string& a_badge)
+    {
+        static const std::unordered_map<std::string, const char*> kTitles = { { "college", "Arch-Mage" }, { "companions", "Harbinger" },
+            { "thieves", "Guild Master" }, { "brotherhood", "Listener" }, { "bards", "Headmaster" }, { "greybeards", "Master" },
+            { "blades", "Grandmaster" }, { "dawnguard", "Leader" }, { "volkihar", "Vampire Lord" }, { "legion", "General" },
+            { "stormcloaks", "Jarl" }, { "thalmor", "First Emissary" }, { "vigilants", "Keeper" }, { "silverhand", "Leader" },
+            { "eec", "Director" }, { "psijic", "Loremaster" }, { "skaal", "Shaman" }, { "telvanni", "Master" }, { "redoran", "Councilor" },
+            { "whiterun", "Jarl" }, { "windhelm", "Jarl" }, { "solitude", "Jarl" }, { "markarth", "Jarl" }, { "riften", "Jarl" },
+            { "falkreath", "Jarl" }, { "morthal", "Jarl" }, { "dawnstar", "Jarl" }, { "winterhold", "Jarl" } };
+        const auto it = kTitles.find(a_badge);
+        return it != kTitles.end() ? it->second : "";
+    }
+    std::vector<std::string> Successors(const std::string& a_badge)
+    {
+        static const std::unordered_map<std::string, std::vector<std::string>> kLine = {
+            { "college", { "Savos Aren", "Mirabelle Ervine", "Tolfdir" } }, { "companions", { "Kodlak Whitemane", "Vilkas", "Aela the Huntress" } },
+            { "thieves", { "Mercer Frey", "Brynjolf" } }, { "brotherhood", { "Astrid", "Nazir" } }, { "bards", { "Viarmo" } },
+            { "greybeards", { "Arngeir" } }, { "blades", { "Delphine", "Esbern" } }, { "dawnguard", { "Isran" } },
+            { "volkihar", { "Harkon", "Serana" } }, { "legion", { "General Tullius", "Legate Rikke" } },
+            { "stormcloaks", { "Ulfric Stormcloak", "Galmar Stone-Fist" } }, { "thalmor", { "Elenwen", "Ondolemar" } },
+            { "vigilants", { "Carcette", "Vigilant Tyranus" } }, { "silverhand", { "Krev the Skinner" } }, { "eec", { "Orthus Endario" } },
+            { "skaal", { "Storn Crag-Strider", "Frea" } }, { "telvanni", { "Neloth" } },
+            { "whiterun", { "Balgruuf the Greater" } }, { "windhelm", { "Ulfric Stormcloak", "Brunwulf Free-Winter" } },
+            { "solitude", { "Elisif the Fair" } }, { "markarth", { "Igmund", "Thongvor Silver-Blood" } }, { "riften", { "Laila Law-Giver", "Maven Black-Briar" } },
+            { "falkreath", { "Siddgeir", "Dengeir of Stuhn" } }, { "morthal", { "Idgrod Ravencrest", "Sorli the Builder" } },
+            { "dawnstar", { "Skald the Elder", "Brina Merilis" } }, { "winterhold", { "Korir", "Kraldar" } } };
+        const auto it = kLine.find(a_badge);
+        return it != kLine.end() ? it->second : std::vector<std::string>{};
+    }
+
     json BadgeCatalog()
     {
         json out = json::object();

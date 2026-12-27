@@ -76,6 +76,34 @@ namespace Migrate
     bool OldModLoaded();    // SNChatbox.dll is loaded too (the old mod still enabled)
 }
 
+// Parties and faction chat (Party.cpp, 2.0.0): the player's party (the player and their followers, others by invitation:
+// SeverActions tag-alongs), NPC parties, invites, party and faction chat, faction ranks and leaders.
+namespace Party
+{
+    void Init();                                      // kDataLoaded
+    bool On();
+    void Tick();                                      // game thread
+    json State();                                     // for the page (cbParty)
+    void PushPage();
+    std::string PublicTagOf(const std::string& name); // a public party's name for its member, else ""
+    std::string Recall(const std::string& name);      // their party (and its private chat) for a talk; any thread
+    std::string RankOf(const std::string& name);      // their faction rank's title ("Arch-Mage of the College"), "" none
+    json PlayerRanks();                               // [{badge, title, leader}]
+    void Say(const std::string& channel, const std::string& text, const std::string& faction);   // "party" or "faction"
+    void Invite(const std::string& name);
+    void Kick(const std::string& name);
+    void Leave();
+    void Rename(const std::string& name);
+    void SetPublic(bool isPublic);
+    void Answer(std::uint32_t inviteId, bool accept); // the invite dialog (0: the pending one)
+    void RaiseLimit();                                // the party limit raised to the party's size
+    void SetFaction(const std::string& badge);        // the faction /f writes to
+    bool Command(const std::string& line);            // "/p", "/f", "/invite"...: true when it was one
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
 // Oculory, the browser (Browser.cpp): Skyrim.net's Home, World chat, SkyBook and SkyTube in a window of its own.
 namespace Browser
 {
@@ -257,6 +285,8 @@ namespace WorldChat
         std::string name, role, group;
         int flare = 0;                       // flare tier (0 none, 1 to 10)
         std::string badge, badgeColor;       // badge label and colour ("" none)
+        std::string badgeId;                 // the badge's id (2.0.0: faction chat and ranks)
+        RE::FormID base = 0;                 // the NPC's base form (0: none known)
     };
     std::vector<RosterRow> Roster();                 // as of the last rebuild; any thread
     std::string RowNote();                           // a warning about World chat's LLM row ("" = none)
@@ -276,6 +306,7 @@ namespace WorldChat
     // reach (held until then): its name. Any thread.
     void SelfiePost(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& takenIn);
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
+    std::vector<std::string> FollowerNames();        // the followers seen with the player (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
     json People();                                   // the browser: everyone it can show, with their standing
     json Stock(const std::string& name);             // game thread: a merchant's best wares [{id, n, price, count}]
@@ -329,6 +360,17 @@ namespace Flare
     std::string BadgeOf(const std::string& name, const std::string& role, const std::string& group, RE::FormID base);   // game thread
     std::vector<std::string> PlayerBadges();              // game thread
     json BadgeCatalog();                                  // id -> {label, color}
+    // Faction ranks (2.0.0): the actor's rank in the badge's factions (-1 none), its title from the faction's ranks
+    // ("" none), and whether it is the faction's top rank. Game thread.
+    struct FactionRank
+    {
+        int rank = -1;
+        std::string title;
+        bool top = false;
+    };
+    FactionRank RankIn(RE::Actor* actor, const std::string& badge);
+    const char* LeaderTitle(const std::string& badge);   // "Arch-Mage", "Harbinger"..., "" for "Leader"
+    std::vector<std::string> Successors(const std::string& badge);   // who leads by lore, in order
     // Ten tiers: Kindled, Burnished, Resonant, Harmonic, Crowned, Aetherium, Heartsung, Mythic (the mortal limit),
     // Ascendant and Et'Ada (the gods').
     constexpr int kMortalCap = 8;

@@ -1093,7 +1093,7 @@ function field(target, key) {
   const raw = t.slice(at + key.length + 2).split('|')[0];
   try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
 }
-const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network' };
+const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
 function readLine(m) {
   const target = String(m.target || ''), head = target.split('|')[0].split(':');
   const type = head[0] || 'chat', mark = head[1] || '';
@@ -1116,10 +1116,16 @@ function readLine(m) {
   }
   return L;
 }
+// Party and faction lines (2.0.0): "p:<id>[:you]|n=<party>[|mine]", "f:<badge>[:you]|n=<faction>", "sys" a party notice.
+function readGroupLine(m) {
+  const t = String(m.target || ''), you = /^[pf]:[^|:]*:you/.test(t);
+  return { lid: m.id, who: you ? S.player : (m.speaker || ''), you, type: m.cat, text: String(m.text || ''), time: m.time || 0, id: 0, re: 0,
+    label: t === 'sys' ? 'Party' : field(t, 'n') || KINDS[m.cat], sys: t === 'sys', pics: [] };
+}
 function addLine(m, quiet) {
-  if (!m || m.cat !== 'world') return false;
+  if (!m || (m.cat !== 'world' && m.cat !== 'party' && m.cat !== 'faction')) return false;
   if (S.lines.some(x => x.lid === m.id && m.id)) return false;
-  const L = readLine(m);
+  const L = m.cat === 'world' ? readLine(m) : readGroupLine(m);
   S.lines.push(L);
   if (S.lines.length > 400) S.lines.splice(0, S.lines.length - 400);
   if (L.re) {
@@ -1322,12 +1328,13 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 
 // ---- World chat ---------------------------------------------------------------------------------------------------------
 let wcChan = 'all', wcType = 'chat';
-const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News']];
-const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80' };
+const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
+const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 function lineHtml(l) {
   const quote = l.re ? `<div class="quote" data-go="${S.posts.has(l.re) ? 'lb:' + l.re + ':0' : ''}">\u21AA ${l.rePic ? `<img src="${pic(l.rePic)}" alt="">` : ''}${esc(l.reWho || 'the Network')}${l.reText ? ': ' + esc(l.reText.slice(0, 90)) : ''}</div>` : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
-  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(KINDS[l.type] || 'Chat')}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
+  const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
+  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
     ${quote}${l.text ? `<div>${textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
@@ -1662,7 +1669,12 @@ page.addEventListener('submit', e => {
   const f = e.target; e.preventDefault();
   const val = f.elements.t ? f.elements.t.value.trim() : '';
   switch (f.dataset.form) {
-    case 'world': if (val) { send('world', { type: wcType, text: val }); f.elements.t.value = ''; } break;
+    case 'world':
+      if (!val) break;
+      if (wcType === 'party' || wcType === 'faction') send(wcType, { text: val });   // 2.0.0: party and faction chat
+      else send('world', { type: wcType, text: val });
+      f.elements.t.value = '';
+      break;
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;

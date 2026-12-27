@@ -79,6 +79,17 @@ namespace
             { "wcSelfiePoses", true },        // the installed pose packs' poses (the device hovering) and EnaPoser's phone selfies
             { "wcSelfieHeldChance", 25 },     // of those, the share held up in EnaPoser's phone selfie poses (1.16.0)
             { "wcHandsFreePoses", false },
+            { "ptParty", true },              // 2.0.0: parties (the player and their followers, invites) and faction chat
+            { "ptMaxPlayer", 5 },             // the player's party at most (followers join it whatever the size)
+            { "ptMaxNpc", 5 },                // an NPC party at most
+            { "ptNpcInvitePlayer", true },    // NPCs may invite the player
+            { "ptNpcInviteNpc", true },       // NPCs may invite each other (parties for company and talk)
+            { "ptSeeOtherParties", false },   // the player reads NPC parties' chat
+            { "ptSeeInvites", false },        // the player sees invites between others (who, whom, how many in the party)
+            { "ptFactionChat", true },        // the people of the player's factions talk in faction chat
+            { "ptChatMinutes", 6 },           // party chat now and then (0: only answers to the player)
+            { "ptFactionMinutes", 8 },        // faction chat now and then (0: only answers)
+            { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
             { "obKeyMod", "shift" },          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
             { "obPause", false },             // the game paused while Oculory is open
             { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand

@@ -240,6 +240,34 @@ namespace UIState
             Browser::OnPage(command, arg);
             return;
         }
+        // Parties and faction chat (2.0.0): the Party and Faction tabs, the invite dialog, the name menu, the limit warning.
+        if (command == "party" || command == "faction") {   // {text, faction}
+            if (!g_open.load()) return;
+            try {
+                const auto j = json::parse(arg);
+                Party::Say(command, j.value("text", std::string{}), j.value("faction", std::string{}));
+            } catch (...) {}
+            return;
+        }
+        if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"
+            if (!Party::Command(arg)) Chat::System("Unknown party command.");
+            return;
+        }
+        if (command == "partyAnswer") {   // {id, accept}
+            try {
+                const auto j = json::parse(arg);
+                Party::Answer(j.value("id", 0u), j.value("accept", false));
+            } catch (...) {}
+            return;
+        }
+        if (command == "partyRaise") {
+            Party::RaiseLimit();
+            return;
+        }
+        if (command == "partyFaction") {
+            Party::SetFaction(arg);
+            return;
+        }
         if (command == "browser") {   // the box's Oculory button
             if (!Browser::Open()) Chat::System(host->HasBrowser() ? "Oculory can't open right now." : "Oculory's page (browser.html) is missing: reinstall Oculory.");
             return;
@@ -256,6 +284,7 @@ namespace UIState
             host->CallRole(role, "cbInit", Util::Dump(InitPayload(host, role)));
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
             WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion
+            Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
             ApplyVisibility();
             return;
         }
@@ -288,7 +317,7 @@ namespace UIState
                 }
             }
             const auto lower = Util::Lower(text);
-            static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/world ", "chat" }, { "/1 ", "chat" },
+            static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/worldchat ", "chat" }, { "/world ", "chat" }, { "/1 ", "chat" },
                 { "/chat ", "chat" }, { "/2 ", "trade" }, { "/trade ", "trade" }, { "/3 ", "lfm" }, { "/lfm ", "lfm" },
                 { "/4 ", "lfg" }, { "/lfg ", "lfg" }, { "/5 ", "defense" }, { "/defense ", "defense" }, { "/6 ", "guild" },
                 { "/guild ", "guild" } };

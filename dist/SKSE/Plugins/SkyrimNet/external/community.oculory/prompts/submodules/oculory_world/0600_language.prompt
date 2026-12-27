@@ -24,7 +24,11 @@ They write as they speak, in plain words fitting Skyrim. No modern slang.
 {% endif %}{% if default(styles.nsfw, false) %}
 
 ## An adults' channel
-Everyone here is a grown-up and talks like one: swearing and crude words are fine (shit, fuck, bastard, piss off, arse), and so are dirty jokes, innuendo and adult subjects (sex, drink, skooma, gore), as people talk among themselves when nobody is minding their tongue. Each still talks in their own way: a prude stays prim, a noble swears with style, a priest blushes. Nothing sexual ever involves a child.
+Everyone here is a grown-up and talks like one, as people do among themselves when nobody is minding their tongue:
+- Swearing and crude words come naturally to the rough and the blunt (shit, fuck, bastard, arse, piss off, whoreson, Oblivion's tits), and slang with them.
+- Sex is talked about openly: who is bedding whom, a good night or a bad one, flirting, propositions, boasts, jealousy, dirty jokes and innuendo, bawdy-house gossip, what someone looked like in the bathhouse. Drink, skooma and gore too.
+- Each still talks in their own way: a sailor or a sellsword swears every other word, a noble swears with style, a prude stays prim and is scandalised, a priest blushes or scolds. Crude is a voice, not everyone's.
+Sex is between adults who want it. Nothing sexual ever involves a child.
 {% else %}
 
 ## Keep it decent

@@ -43,6 +43,7 @@ namespace
             GameCapture::InstallHooks();
             SkyNet::Init();
             WorldChat::Init();
+            Party::Init();
             Pictures::Init();
             Flare::Init();
             FMR::Init();

@@ -183,7 +183,12 @@ page.addEventListener('submit', e => {
   const f = e.target; e.preventDefault();
   const val = f.elements.t ? f.elements.t.value.trim() : '';
   switch (f.dataset.form) {
-    case 'world': if (val) { send('world', { type: wcType, text: val }); f.elements.t.value = ''; } break;
+    case 'world':
+      if (!val) break;
+      if (wcType === 'party' || wcType === 'faction') send(wcType, { text: val });   // 2.0.0: party and faction chat
+      else send('world', { type: wcType, text: val });
+      f.elements.t.value = '';
+      break;
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;

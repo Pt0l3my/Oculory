@@ -49,6 +49,23 @@ A window of its own with tabs, an address bar, back and forward. Open it with **
 - **SkyTube:** shorts, once people film them.
 - Everything in it comes from the game: the same chat lines, roster, flare, badges and reactions as the box. Pausing the game while it is open is a setting (off: posts keep coming in).
 
+## Parties and faction chat (2.0.0)
+
+As in World of Warcraft. Settings: SKSE menu > World chat > **Parties and faction chat**.
+
+- **Your party** is you and your followers, always: followers join it on their own, whatever the size limit. Others join by invitation: right-click a name and **Invite**, or `/invite Name`. The one you invite answers in character (the LLM decides as them). An NPC who joins becomes a **SeverActions tag-along** (its casual follow, not a companion) and turns up beside you at the next load screen or rest if they are not about. **Remove from Party** (or `/kick Name`) and `/leave` end that follow. Without SeverActions they join the party but do not follow.
+- **Invites to you** (**NPCs invite you**, on): a dialog in the middle of the screen with its own chime: "<name> invites you to join a group", or, when you already have a party, "<name> tried to invite you to a group. Do you want to invite them to your group?". Press Enter to answer with the mouse, or type `/accept` or `/decline`; it runs out after 60 seconds. The dialog and the chime are Oculory's own, drawn in that style (no Blizzard art or sound is used; put any sound of your own at `Sound/FX/Oculory/party_invite.wav` to replace the chime).
+- **NPC parties** (**NPCs invite each other**, on): NPCs form parties of their own for company and talk. Nobody moves in the world for them. **See other parties' chat** and **See invites between others** (both off) show their chat and their invites (who invites whom, the answer, how many are in the party) to you.
+- **Size:** **Your party at most** and **An NPC party at most** (5 each). If your party is already bigger (you had more followers when you installed Oculory), it stays whole: your card in the box shows a warning and offers to raise the limit to your party's size, and no one more can be invited until then. Recruiting followers through other mods is never blocked.
+- **Names:** `/pname Name` names your party (NPCs name theirs); `/ppublic on` shows a named party's name beside its members' names everywhere, like a WoW guild tag (`/ppublic off` hides it).
+- **Party chat:** the **Party** tab, or `/p`, `/party`, `/partychat`. Your party talks among itself now and then (**Party chat every**, 6 minutes) and answers you there.
+- **Faction chat:** the **Faction** tab, second after World, or `/f`, `/faction`, `/factionchat`. The people of each faction you belong to (by badge) talk there and answer you; with several factions the tab has a button for each. Empty when you are in none.
+- **Ranks:** every member's rank in their faction (the faction's own rank titles), and its leader: the one the game's ranks single out (you, once you reach the faction's top rank; a mod's successor given it), else the first alive of the lore's line (the College: Savos Aren, then Mirabelle Ervine; the Companions: Kodlak, then Vilkas...). The leader is called by the faction's head title (Arch-Mage, Harbinger, Guild Master, Listener, Jarl...). Ranks show beside names in faction chat and on your card, and NPCs know them.
+- **The World tab shows everything** said on the network: World chat, whispers, party and faction chat. Commands: `/1`, `/world`, `/worldchat` (World), `/w Name` (whisper), `/p` (party), `/f` (faction), `/invite`, `/kick`, `/leave`, `/pname`, `/ppublic`, `/accept`, `/decline`.
+- **Private:** party and faction chat are known to their members only (they recall it in a talk); whispers to the two who whisper.
+
+NPCs know all of this: SkyrimNet's world knowledge says what Oculory's sites are (Skyrim.net, SkyBook, SkyTube, Flare), how parties and faction chat work, and that ranks and leaders are known.
+
 ## Use
 
 | Key or action | What it does |

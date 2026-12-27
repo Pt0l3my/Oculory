@@ -54,7 +54,7 @@ namespace Browser
             json backlog = json::array();
             for (auto& l : Chat::Backlog()) {
                 const auto cat = l.value("cat", std::string{});
-                if (cat == Chat::kWorld) backlog.push_back(std::move(l));
+                if (cat == Chat::kWorld || cat == "party" || cat == "faction") backlog.push_back(std::move(l));
             }
             const auto openKey = Config::OpenKey();
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
@@ -200,6 +200,13 @@ namespace Browser
             std::uint32_t re = 0;
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
             WorldChat::PlayerSays(text, type, {}, re);
+        } else if (a_command == "party" || a_command == "faction") {   // {text}: party and faction chat (2.0.0)
+            try {
+                const auto j = json::parse(a_arg);
+                Party::Say(a_command, j.value("text", std::string{}), j.value("faction", std::string{}));
+            } catch (...) {}
+        } else if (a_command == "partycmd") {
+            Party::Command(a_arg);
         } else if (a_command == "chatbox") {   // a profile's Whisper button: input goes to the box
             UIState::TryOpen();
         } else if (a_command == "set") {   // its own settings page: {key, value}, these two only

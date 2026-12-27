@@ -712,6 +712,28 @@ namespace
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
     }
+    // Parties and faction chat (2.0.0).
+    void SecParty(const json& v)
+    {
+        Toggle(v, "ptParty", "Parties and faction chat",
+            "You and your followers are a party; invite others (right-click a name, /invite) and they tag along with you "
+            "(SeverActions). /p party chat, /f faction chat. Off: no parties, no party or faction chat.");
+        BeginDisabled(!v.value("ptParty", true));
+        Slider(v, "ptMaxPlayer", "Your party at most", 2.0f, 40.0f, "%.0f", true,
+            "Your followers are in it whatever the size; above this no one more can be invited.");
+        Slider(v, "ptMaxNpc", "An NPC party at most", 2.0f, 40.0f, "%.0f", true, "How many people a party of NPCs can have.");
+        Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: a dialog asks you (60 s to answer).");
+        Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
+        Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
+        Toggle(v, "ptSeeInvites", "See invites between others", "Who invites whom, the answer and how many are in the party, as notices.");
+        Toggle(v, "ptFactionChat", "Faction chat", "The people of your factions (by badge) talk in the Faction tab now and then and answer you there.");
+        Slider(v, "ptChatMinutes", "Party chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write in party chat.");
+        Slider(v, "ptFactionMinutes", "Faction chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write there.");
+        Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
+        const auto st = Party::State();
+        TextDisabled("%s", std::format("Your party: {} of {}{}", st.value("size", 1), st.value("max", 5), st.value("over", false) ? " (over the limit)" : "").c_str());
+        EndDisabled();
+    }
     // Oculory, the browser (2.0.0).
     void SecBrowser(const json& v)
     {
@@ -1290,6 +1312,7 @@ namespace
         Card("How they write", v, SecWrite);
         Card("The network in the world", v, SecNetwork);
         Card("Who is in it", v, SecWho);
+        Card("Parties and faction chat", v, SecParty);
         Card("Advanced", v, SecWorldAdvanced);
         EndCards();
         const auto rosterSize = WorldChat::Roster().size();

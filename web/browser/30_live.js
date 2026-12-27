@@ -41,7 +41,7 @@ function field(target, key) {
   const raw = t.slice(at + key.length + 2).split('|')[0];
   try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
 }
-const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network' };
+const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
 function readLine(m) {
   const target = String(m.target || ''), head = target.split('|')[0].split(':');
   const type = head[0] || 'chat', mark = head[1] || '';
@@ -64,10 +64,16 @@ function readLine(m) {
   }
   return L;
 }
+// Party and faction lines (2.0.0): "p:<id>[:you]|n=<party>[|mine]", "f:<badge>[:you]|n=<faction>", "sys" a party notice.
+function readGroupLine(m) {
+  const t = String(m.target || ''), you = /^[pf]:[^|:]*:you/.test(t);
+  return { lid: m.id, who: you ? S.player : (m.speaker || ''), you, type: m.cat, text: String(m.text || ''), time: m.time || 0, id: 0, re: 0,
+    label: t === 'sys' ? 'Party' : field(t, 'n') || KINDS[m.cat], sys: t === 'sys', pics: [] };
+}
 function addLine(m, quiet) {
-  if (!m || m.cat !== 'world') return false;
+  if (!m || (m.cat !== 'world' && m.cat !== 'party' && m.cat !== 'faction')) return false;
   if (S.lines.some(x => x.lid === m.id && m.id)) return false;
-  const L = readLine(m);
+  const L = m.cat === 'world' ? readLine(m) : readGroupLine(m);
   S.lines.push(L);
   if (S.lines.length > 400) S.lines.splice(0, S.lines.length - 400);
   if (L.re) {

@@ -1,0 +1,56 @@
+"""Renders oculory_party.prompt (parties and faction chat, 2.0.0) for each kind of turn and checks what it says.
+Usage: python3 -I tests/prompts/test_party.py PATH/TO/render   (build render.cpp as its header says)"""
+import json, os, subprocess, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+H = os.path.abspath(sys.argv[1])
+TPL = os.path.join(ROOT, "dist", "SKSE", "Plugins", "SkyrimNet", "external", "community.oculory", "prompts", "oculory_party.prompt")
+tmp = tempfile.mkdtemp()
+passed = failed = 0
+
+
+def check(name, c, want=(), absent=()):
+    global passed, failed
+    p = os.path.join(tmp, "v.json")
+    json.dump(c, open(p, "w"))
+    for trim in (False, True):
+        r = subprocess.run([H, TPL, p] + (["trim"] if trim else []), capture_output=True, text=True, timeout=10)
+        bad = [s for s in want if s not in r.stdout] + [s for s in absent if s in r.stdout]
+        if r.returncode == 0 and not bad:
+            passed += 1
+        else:
+            failed += 1
+            print(f"FAIL {name} (trim={trim}) rc={r.returncode} {r.stderr[:300]} missing/present: {bad}\n---\n{r.stdout[:2000]}\n---")
+
+
+base = {"player_name": "Dragonborn", "nsfw": False}
+members = [{"name": "Lydia", "role": "Housecarl", "faction": "Court of Whiterun"}, {"name": "Serana", "role": "", "faction": ""}]
+check("party, the player's", dict(base, kind="party", party={"name": "Moon Hunters", "mine": True, "members": members},
+                                  chat=[{"who": "Lydia", "text": "My Thane, the road is long."}], said="Who took my sweetroll?",
+                                  where="Riverwood", when="in the evening"),
+      want=["the party called Moon Hunters", "- Lydia: Housecarl (Court of Whiterun)\n", "Dragonborn leads this party; they travel together and are at Riverwood, in the evening.",
+            "Lydia: My Thane, the road is long.\n", "Dragonborn just wrote: Who took my sweetroll?", "Name: message", "No real swearing"],
+      absent=["swearing and slang come naturally"])
+check("party, NPCs'", dict(base, kind="party", party={"name": "", "mine": False, "members": members}, chat=[], said=""),
+      want=["It is a party of their own, for company and talk", "Someone starts something new"], absent=["leads this party", "the party called"])
+check("faction", dict(base, nsfw=True, kind="faction", faction={"label": "College of Winterhold", "leader": "Savos Aren",
+                                                                "members": [{"name": "Tolfdir", "role": "Alteration teacher", "rank": "Master Wizard of the College of Winterhold"}]},
+                      chat=[], said=""),
+      want=["faction chat of the College of Winterhold", "- Tolfdir (Master Wizard of the College of Winterhold): Alteration teacher\n",
+            "Savos Aren leads the faction", "Dragonborn is a member too.", "swearing and slang come naturally", "Nothing sexual ever involves a child."])
+check("answer", dict(base, kind="answer", invitee={"name": "Mjoll the Lioness", "role": "Adventurer", "faction": ""},
+                     party={"name": "", "members": members}, their_party=None),
+      want=["Dragonborn has invited Mjoll the Lioness (Adventurer) to join their party, with Lydia, Serana.", "ACCEPT: <what they say", "DECLINE: <what they say"],
+      absent=["in a party of their own already"])
+check("answer, in another party", dict(base, kind="answer", invitee={"name": "Aela", "role": "", "faction": ""},
+                                      party={"name": "Moon Hunters", "members": []}, their_party="Silver Blood"),
+      want=["to join their party, Moon Hunters.", "Aela is in a party of their own already (Silver Blood); joining means leaving it."])
+check("groups", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role": "Thief", "faction": "Thieves Guild", "party": ""},
+                                                     {"name": "Vex", "role": "", "faction": "", "party": "Ratway Crew"}],
+                     parties=[{"name": "Ratway Crew", "public": True, "members": ["Vex", "Delvin Mallory"]}], allow_player=True, allow_npcs=True, npc_max=5),
+      want=["- Brynjolf: Thief (Thieves Guild)\n", "- Vex [in party Ratway Crew]\n", "- Ratway Crew (public): Vex, Delvin Mallory\n",
+            "a party has at most 5 people", "may invite Dragonborn; then the answer is Dragonborn's to give", "INVITE From > To | party:", "or write NONE."])
+check("groups, nobody invites the player", dict(base, kind="groups", candidates=[], parties=[], allow_player=False, allow_npcs=True, npc_max=5),
+      want=["Nobody invites Dragonborn now."], absent=["Parties already formed"])
+print(f"{passed} passed, {failed} failed")
+sys.exit(1 if failed else 0)

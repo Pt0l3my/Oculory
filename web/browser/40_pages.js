@@ -84,12 +84,13 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 
 // ---- World chat ---------------------------------------------------------------------------------------------------------
 let wcChan = 'all', wcType = 'chat';
-const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News']];
-const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80' };
+const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
+const TYCOL = { chat: '#e8dcc4', trade: '#ffb84a', lfm: '#ff9f6a', lfg: '#7fd3ff', defense: '#ff6a5a', guild: '#6fe07a', news: '#c9a35a', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 function lineHtml(l) {
   const quote = l.re ? `<div class="quote" data-go="${S.posts.has(l.re) ? 'lb:' + l.re + ':0' : ''}">\u21AA ${l.rePic ? `<img src="${pic(l.rePic)}" alt="">` : ''}${esc(l.reWho || 'the Network')}${l.reText ? ': ' + esc(l.reText.slice(0, 90)) : ''}</div>` : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
-  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(KINDS[l.type] || 'Chat')}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
+  const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
+  return `<div class="msg" data-line="${l.lid}">${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
     ${quote}${l.text ? `<div>${textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
