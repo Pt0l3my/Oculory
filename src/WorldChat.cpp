@@ -1256,6 +1256,16 @@ namespace
                     if (mk.starts_with(key + " ") || key.starts_with(mk + " ")) { match = &m; break; }
                 }
             }
+            if (!match) {   // 2.0.0: "[Chat] Chat Torolf": the chat type written again in front of the name
+                for (const char* t : { "chat ", "trade ", "lfm ", "lfg ", "defense ", "guild " }) {
+                    if (!key.starts_with(t)) continue;
+                    const auto rest = key.substr(std::strlen(t));
+                    for (const auto& m : roster) {
+                        if (Util::Lower(m.name) == rest) { match = &m; who = m.name; break; }
+                    }
+                    if (match) break;
+                }
+            }
             if (!match) {
                 logger::debug("World chat: dropped a line from '{}', who is not in the channel", who);
                 continue;
@@ -2371,6 +2381,21 @@ namespace
                         caption = Util::Trim(inside.substr(bar + 1));
                         if (caption.size() >= 2 && (caption.front() == '"' || caption.front() == '\'') && caption.back() == caption.front())
                             caption = Util::Trim(caption.substr(1, caption.size() - 2));
+                        // 2.0.0: picture ids written into the caption ("shot1, Florentius moment") come out of it
+                        for (bool again = true; again;) {
+                            again = false;
+                            const auto lower = Util::Lower(caption);
+                            for (const char* p : { "shot", "selfie", "eye" }) {
+                                if (!lower.starts_with(p)) continue;
+                                std::size_t k = std::strlen(p);
+                                while (k < caption.size() && std::isdigit(static_cast<unsigned char>(caption[k]))) ++k;
+                                if (k == std::strlen(p) || (k < caption.size() && caption[k] != ',' && caption[k] != ' ' && caption[k] != ';')) continue;
+                                while (k < caption.size() && (caption[k] == ',' || caption[k] == ' ' || caption[k] == ';')) ++k;
+                                caption = caption.substr(k);
+                                again = true;
+                                break;
+                            }
+                        }
                     }
                     inside = Util::Trim(inside.substr(0, bar));
                 }

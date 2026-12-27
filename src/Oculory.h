@@ -407,6 +407,9 @@ namespace Selfies
     void ShotDone(std::uint32_t session, bool ok, const std::string& why);   // Eyes: a shot is taken, or not
     void Expect(std::uint32_t session);                         // any thread: a shot was drawn, its description will come
     void Kept(std::uint32_t session, const std::string& file, const std::string& description, const std::string& subject);   // any thread: described ("" none)
+    // any thread (2.0.0): the vision row found the picture unusable (its subject hidden, cut off, too dark, a wall...):
+    // it is not kept, and the subject goes back to the session once, to be taken again from another angle.
+    void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why);
     bool Busy();                                                // a session is under way
     bool Has(RE::Actor* actor);                                 // that NPC is in a session
     void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
@@ -481,7 +484,19 @@ namespace Poses
     // Up to `count` poses with their animation file whose group has `word` in it ("vsign", "heart", "kneel"...), at random.
     std::vector<Pose> PosingSample(const std::string& word, std::size_t count);
     std::size_t PosingCount();                                  // any thread
-    std::optional<Pose> PickPosing(RE::FormID npc);             // any thread: one they have not struck lately
+    // any thread: one they have not struck lately. needHand (2.0.0, hands-free poses off): none known to keep both
+    // hands busy, and those known to leave a hand free for the device picked first.
+    std::optional<Pose> PickPosing(RE::FormID npc, bool needHand = false);
+    // Which hand a struck pose leaves free for the device (2.0.0): 'r' or 'l', 0 when both are busy (a two-handed
+    // gesture, hands down or at the face). A free hand is raised in front of them at about arm's length, apart from
+    // the other one. Game thread, once the pose has settled.
+    char FreeHand(RE::Actor* actor);
+    void NoteHands(const std::string& animEvent, char hand);    // any thread: kept in pose_hands.json
+    struct HandCounts
+    {
+        std::size_t total = 0, measured = 0, oneHand = 0, busy = 0;
+    };
+    HandCounts CountHands();                                    // any thread: for the menu
     int ShowOnScreen(RE::NiAVObject* device, const std::string& texture);   // the picture on a device's screen
     RE::NiNode* PhoneModel();                                   // EnaPoser's phone mesh, for a hovering phone
     std::vector<RE::NiAVObject*> Props(RE::Actor* actor);       // what the pose holds (under the AnimObject nodes)
@@ -506,6 +521,8 @@ namespace Slate
     std::optional<RE::NiPoint3> Where(RE::Actor* actor);       // game thread: the slate's middle, if it is held
     bool Hover(RE::Actor* actor);                               // game thread: a device in the air in front of them (until Release)
     void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to
+    // The hovering device taken into a hand (2.0.0): 'r' or 'l'. It follows that hand each frame, its screen to their face.
+    void Grip(RE::Actor* actor, char hand);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
     void Light(RE::Actor* actor, bool on, bool outward);            // game thread: their device's light (screen side, or the back)

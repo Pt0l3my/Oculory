@@ -282,6 +282,7 @@ namespace
         int unposeTries = 0;
         float walkBest = 0.0f;
         Clock::time_point walkCheck{};
+        std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
     };
     std::optional<Session> g_active;
     std::atomic<std::uint32_t> g_walkDone{ 0 };   // the session whose walk the game has ended (PathToReference returned)
@@ -1045,7 +1046,7 @@ namespace
     }
     // Where to stand for a photo and which way to face: toward it, from a distance that fits it (no walk past the
     // usual reach; from where they stand when it is far or walking is off). Whether it is in sight.
-    bool PlanPhoto(RE::Actor* a_actor, const Subject& a_s, RE::NiPoint3& a_spot, float& a_yaw, RE::NiPoint3& a_target, bool a_noWalk)
+    bool PlanPhoto(RE::Actor* a_actor, const Subject& a_s, RE::NiPoint3& a_spot, float& a_yaw, RE::NiPoint3& a_target, bool a_noWalk, int a_attempt = 0)
     {
         const auto here = a_actor->GetPosition();
         a_target = a_s.at;
@@ -1065,11 +1066,26 @@ namespace
         if (d > 6000.0f) return false;
         const float want = a_s.kind == Kind::Food ? 70.0f : a_s.with ? 230.0f : std::clamp(a_s.radius * 2.4f, 160.0f, 1400.0f);
         a_spot = here;
+        if (a_attempt > 0) {   // 2.0.0: a retake after a rejected picture: from round the side and closer, if they can walk there
+            if (a_noWalk) return false;
+            const float turn = (a_attempt % 2 ? 1.0f : -1.0f) * 1.05f;   // about 60 degrees round the subject
+            const auto from = Flat(here - a_target);
+            const RE::NiPoint3 dir{ from.x * std::cos(turn) - from.y * std::sin(turn), from.x * std::sin(turn) + from.y * std::cos(turn), 0.0f };
+            const float closer = want * 0.75f;
+            a_spot = a_target + Flat(dir) * closer;
+            a_spot.z = here.z;
+            if (Dist2D(a_spot, here) > kMaxWalk) return false;
+            a_yaw = YawOf(Flat(a_target - a_spot));
+            return true;
+        }
         if (!a_noWalk && d > want * 1.6f && d - want < kMaxWalk) {
             a_spot = a_target + Flat(here - a_target) * want;
             a_spot.z = here.z;
         } else if (d < 40.0f) {
             return false;   // right on top of it
+        } else if (auto ref = a_s.ref.get(); ref && ref.get() != a_actor) {   // 2.0.0: from here, only what they can see
+            bool unused = false;
+            if (!a_actor->HasLineOfSight(ref.get(), unused)) return false;
         }
         a_yaw = YawOf(Flat(a_target - a_spot));
         return true;
@@ -1089,7 +1105,9 @@ namespace
             const bool photo = WantPhoto(a_actor, sub);
             if (!photo && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true)) continue;
             RE::NiPoint3 target;
-            if (photo ? !PlanPhoto(a_actor, sub, spot, yaw, target, a_s.noWalk) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
+            const auto retake = a_s.retakes.find(sub.key);
+            const int attempt = retake == a_s.retakes.end() ? 0 : retake->second;
+            if (photo ? !PlanPhoto(a_actor, sub, spot, yaw, target, a_s.noWalk, attempt) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
             }
@@ -1388,6 +1406,47 @@ namespace Selfies
     {
         std::scoped_lock lock(g_mx);
         if (auto it = g_shots.find(a_session); it != g_shots.end()) ++it->second.waiting;
+    }
+
+    void Rejected(std::uint32_t a_session, const std::string& a_subjectKey, const std::string& a_why)
+    {
+        {
+            std::scoped_lock lock(g_mx);
+            if (auto it = g_shots.find(a_session); it != g_shots.end()) it->second.waiting = std::max(0, it->second.waiting - 1);
+        }
+        // The session is the game thread's: the subject goes back there, once (not done this session, not remembered as
+        // had), to be taken again from another angle.
+        Util::RunOnGameThread([a_session, key = a_subjectKey, why = a_why]() {
+            const auto forget = [&](const std::string& a_npcKey) {
+                std::scoped_lock lock(g_mx);
+                if (auto m = g_memory.find(a_npcKey); m != g_memory.end()) m->second.erase(key);
+            };
+            if (g_active && g_active->id == a_session) {
+                auto& s = *g_active;
+                const int n = ++s.retakes[key];
+                if (s.taken > 0) --s.taken;
+                if (n <= 1 && !key.empty()) {
+                    s.used.erase(key);
+                    forget(s.key);
+                    logger::info("Selfies: {}'s picture was no good ({}); it is taken again from another angle", s.name, why);
+                } else {
+                    s.used.insert(key);
+                    logger::info("Selfies: {}'s picture was no good again ({}); that subject is left", s.name, why);
+                }
+                return;
+            }
+            for (auto& [fid, p] : g_parked) {
+                if (p.id != a_session) continue;
+                if (!key.empty()) {
+                    p.used.erase(key);
+                    forget(p.key);
+                    ++p.left;
+                }
+                logger::info("Selfies: {}'s picture was no good ({}); it is taken again when the session resumes", p.name, why);
+                return;
+            }
+            logger::info("Selfies: a picture was no good ({}); the session is over", why);
+        });
     }
 
     void Kept(std::uint32_t a_session, const std::string& a_file, const std::string& a_description, const std::string&)

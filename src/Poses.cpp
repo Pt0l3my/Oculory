@@ -44,6 +44,8 @@ namespace
     std::vector<Poses::Pose> g_posing;
     bool g_posingLoaded = false;
     std::map<RE::FormID, std::deque<std::string>> g_recentPoses;   // each NPC's last poses, not struck again soon
+    std::map<std::string, char> g_hands;   // lower-case pose event -> 'r' / 'l' (a hand free for the device), '-' (both busy)
+    bool g_handsLoaded = false;
 
     std::filesystem::path GameFolder()
     {
@@ -52,6 +54,7 @@ namespace
         return std::filesystem::path(buf).parent_path();
     }
     std::filesystem::path PoserFolder() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"PoserHotKeys"; }
+    std::filesystem::path HandsPath() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"pose_hands.json"; }
 
     // Oculory's own faces, as Poser Hotkeys keeps them (expression, strength, 14 modifiers, 16 phonemes).
     // Modifiers: blink L/R, brow down L/R, brow in L/R, brow up L/R, look down/left/right/up, squint L/R.
@@ -158,6 +161,35 @@ namespace
             }
         }
         return out;
+    }
+
+    std::filesystem::path HandsPath();
+    // pose_hands.json: what each pose was measured to leave free (2.0.0), so each is measured once.
+    void LoadHands()   // g_mx held
+    {
+        if (g_handsLoaded) return;
+        g_handsLoaded = true;
+        try {
+            std::ifstream in(HandsPath(), std::ios::binary);
+            const auto j = json::parse(in, nullptr, false);
+            if (!j.is_object()) return;
+            for (const auto& [k, v] : j.items()) {
+                if (v.is_string() && v.get<std::string>().size() == 1) g_hands[Util::Lower(k)] = v.get<std::string>()[0];
+            }
+        } catch (...) {}
+    }
+    void SaveHands()   // g_mx held
+    {
+        json j = json::object();
+        for (const auto& [k, v] : g_hands) j[k] = std::string(1, v);
+        std::error_code ec;
+        std::filesystem::create_directories(HandsPath().parent_path(), ec);
+        const auto tmp = std::filesystem::path(HandsPath().wstring() + L".tmp");
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            out << Util::Dump(j, 1);
+        }
+        std::filesystem::rename(tmp, HandsPath(), ec);
     }
 
     void LoadPosing()   // g_mx held
@@ -511,25 +543,95 @@ namespace Poses
     }
 
     // A pose for a posed selfie that this NPC has not struck lately (their last 40 are left out while others remain).
-    std::optional<Pose> PickPosing(RE::FormID a_fid)
+    std::optional<Pose> PickPosing(RE::FormID a_fid, bool a_needHand)
     {
         std::scoped_lock lock(g_mx);
         LoadPosing();
+        LoadHands();
         if (g_posing.empty()) return std::nullopt;
         auto& recent = g_recentPoses[a_fid];
+        const auto usable = [&](const Pose& p) {
+            if (!a_needHand) return true;
+            const auto it = g_hands.find(Util::Lower(p.event));
+            return it == g_hands.end() || it->second != '-';   // never one known to keep both hands busy
+        };
         std::vector<const Pose*> fresh;
         for (const auto& p : g_posing) {
-            if (std::find(recent.begin(), recent.end(), p.event) == recent.end()) fresh.push_back(&p);
+            if (usable(p) && std::find(recent.begin(), recent.end(), p.event) == recent.end()) fresh.push_back(&p);
         }
         if (fresh.empty()) {
             recent.clear();
-            for (const auto& p : g_posing) fresh.push_back(&p);
+            for (const auto& p : g_posing) {
+                if (usable(p)) fresh.push_back(&p);
+            }
         }
+        if (fresh.empty()) return std::nullopt;
         static std::mt19937 rng{ std::random_device{}() };
+        if (a_needHand) {   // known to hold the device most of the time; an untried one now and then, to learn it
+            std::vector<const Pose*> known;
+            for (const auto* p : fresh) {
+                if (g_hands.contains(Util::Lower(p->event))) known.push_back(p);
+            }
+            if (!known.empty() && (known.size() == fresh.size() || std::uniform_int_distribution<int>(0, 99)(rng) < 70)) fresh = known;
+            else std::erase_if(fresh, [&](const Pose* p) { return g_hands.contains(Util::Lower(p->event)) && known.size() < fresh.size(); });
+        }
         const auto* pick = fresh[std::uniform_int_distribution<std::size_t>(0, fresh.size() - 1)(rng)];
         recent.push_back(pick->event);
         while (recent.size() > 40) recent.pop_front();
         return *pick;
+    }
+
+    char FreeHand(RE::Actor* a_actor)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return 0;
+        const auto at = [&](const char* a_name) -> std::optional<RE::NiPoint3> {
+            auto* o = root->GetObjectByName(a_name);
+            return o ? std::optional<RE::NiPoint3>(o->world.translate) : std::nullopt;
+        };
+        const auto head = at("NPC Head [Head]"), chest = at("NPC Spine2 [Spn2]"), r = at("NPC R Hand [RHnd]"), l = at("NPC L Hand [LHnd]");
+        if (!head || !chest || !r || !l) return 0;
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
+        const float apart = r->GetDistance(*l);
+        float best = -1.0f;
+        char pick = 0;
+        for (const auto& [hand, which] : { std::pair{ *r, 'r' }, std::pair{ *l, 'l' } }) {
+            const float reach = hand.GetDistance(*head);           // about arm's length from the face
+            const float front = Dot(hand - *chest, ahead);         // in front of them
+            const bool raised = hand.z > chest->z - 4.0f;          // at chest height or above
+            if (reach < 28.0f || reach > 82.0f || front < 6.0f || !raised || apart < 22.0f) continue;
+            if (front > best) best = front, pick = which;
+        }
+        return pick;
+    }
+
+    void NoteHands(const std::string& a_event, char a_hand)
+    {
+        if (a_event.empty()) return;
+        std::scoped_lock lock(g_mx);
+        LoadHands();
+        const char v = a_hand == 'r' || a_hand == 'l' ? a_hand : '-';
+        auto& slot = g_hands[Util::Lower(a_event)];
+        if (slot == v) return;
+        slot = v;
+        SaveHands();
+    }
+
+    HandCounts CountHands()
+    {
+        std::scoped_lock lock(g_mx);
+        LoadPosing();
+        LoadHands();
+        HandCounts c;
+        c.total = g_posing.size();
+        for (const auto& p : g_posing) {
+            const auto it = g_hands.find(Util::Lower(p.event));
+            if (it == g_hands.end()) continue;
+            ++c.measured;
+            (it->second == '-' ? c.busy : c.oneHand)++;
+        }
+        return c;
     }
 
     std::vector<Pose> PosingSample(const std::string& a_word, std::size_t a_count)

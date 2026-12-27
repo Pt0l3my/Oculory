@@ -11,7 +11,9 @@
    from a pose pack, the resonator hovering in front of them by Dwemer levitation; "snapped": a quick one), wearing (what they
    really wear, every piece, "" when nothing), look (how they look with the pieces in undressed off, from a drawing of them;
    "" when nothing is off). The answer is
-   the description everyone reads as "[picture: <answer>]", so it is plain text, one or two sentences. #}
+   the description everyone reads as "[picture: <answer>]", so it is plain text, one or two sentences; or, since 2.0.0,
+   "REJECT: <why>" when their face is not clearly in it (hidden by a wall, a rock or a thing, cut off, too dark or
+   blurred, the frame mostly a wall): Oculory.dll then throws it away and they take another. #}
 [ system ]
 You describe pictures for people who cannot see them. Each picture is a selfie someone in Skyrim just took of themselves with their resonator, {% if default(device, "slate") == "phone" %}{{ "a sleek phone-like Dwemer device" }}{% else %}{{ "the glowing Dwemer slate the world chat runs on" }}{% endif %}, to post in a chat that Skyrim's people read. Say what it shows the way a friend would describe it, as a picture of a real person in a real place.
 [ end system ]
@@ -27,7 +29,13 @@ This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }
 {% else %}They are wearing nothing at all.
 {% endif %}{% if default(undressed, "") != "" %}They took off {{ undressed }} for these selfies.{% if default(look, "") != "" %}{{ " How they look like that: " }}{{ look }}{% endif %}
 {% endif %}
-Describe it in one or two sentences, under 70 words:
+First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it. If it does not clearly show {{ npc_name }}'s face, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it when:
+- their face is hidden behind a wall, a rock, a pillar, their own resonator, a thing or someone else, or only a sliver of it shows;
+- they are cut off or mostly out of the frame;
+- it is too dark or blurred to make them out;
+- most of the frame is a wall, a floor, a ceiling, a rock face or a blank surface.
+
+Otherwise describe what you really see, in one or two sentences, under 70 words, and never what should be there but is not (the face and pose they meant are only a hint; say what their face and pose really look like):
 - {{ npc_name }}: their face and expression, the pose and the gesture, how they look in it (proud, silly, smug, tired, alluring...);
 - where they are and what is behind them (by the name given above, if one is), and anyone listed above by name where you can tell which one is which; never give anyone else a name;
 - anything striking, odd or funny about it;

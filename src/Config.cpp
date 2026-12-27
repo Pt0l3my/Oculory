@@ -78,6 +78,7 @@ namespace
             { "wcPostPicsMax", 3 },           // and at most (meme pictures stay one a post)
             { "wcSelfiePoses", true },        // the installed pose packs' poses (the device hovering) and EnaPoser's phone selfies
             { "wcSelfieHeldChance", 25 },     // of those, the share held up in EnaPoser's phone selfie poses (1.16.0)
+            { "wcHandsFreePoses", false },    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
             { "wcPictureExposure", true },    // NPC pictures brightened when dark (auto exposure, 1.16.0)
             { "wcPhotos", true },             // in selfie sessions, photos of what caught their eye too (1.17.0)
             { "wcPhotoShare", 100 },          // how likely a subject is a photo rather than a selfie (% of each kind's own chance)

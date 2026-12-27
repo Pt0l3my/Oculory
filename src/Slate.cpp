@@ -50,6 +50,7 @@ namespace
         RE::NiPoint3 hoverAt, hoverLook;   // a hovering device: where, and the face its screen turns to
         RE::NiPoint3 hoverCur;             // where it is now (it glides to hoverAt)
         bool hoverSet = false;
+        char grip = 0;                     // 2.0.0: a hovering device held in this hand ('r' / 'l'), following it
         std::string photo;       // a picture waiting to go on its screen (once the device is there)
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
         RE::BSSoundHandle sound;
@@ -518,6 +519,28 @@ namespace Slate
                 u.fid = 0;
                 continue;
             }
+            if (u.how == How::Hover && u.grip) {   // in their hand (2.0.0): on the palm, its screen to their face
+                if (auto* root = actor->Get3D(false)) {
+                    auto* hand = root->GetObjectByName(u.grip == 'l' ? "NPC L Hand [LHnd]" : "NPC R Hand [RHnd]");
+                    auto* headNode = root->GetObjectByName("NPC Head [Head]");
+                    if (hand && headNode) {
+                        const auto h = hand->world.translate, face = headNode->world.translate;
+                        u.hoverAt = h + Unit(face - h) * 5.0f + RE::NiPoint3{ 0.0f, 0.0f, 1.5f };
+                        u.hoverLook = face;
+                        u.hoverCur = u.hoverAt;
+                        u.hoverSet = true;
+                    }
+                }
+                if (!u.slate) {
+                    AttachHover(u, actor);
+                } else if (u.parent && u.hoverSet) {
+                    u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, u.hoverAt, u.hoverLook, u.phone ? 1.0f : 0.62f);
+                    RE::NiUpdateData ud{};
+                    u.slate->Update(ud);
+                }
+                Tend(u);
+                continue;
+            }
             if (u.how == How::Hover) {   // in the air in front of them, bobbing a little (Dwemer levitation)
                 if (!u.slate) {
                     AttachHover(u, actor);
@@ -616,6 +639,14 @@ namespace Slate
             u.hoverAt = a_at;
             u.hoverLook = a_look;
             u.hoverSet = true;
+        }
+    }
+
+    void Grip(RE::Actor* a_actor, char a_hand)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid == a_actor->GetFormID() && u.how == How::Hover) u.grip = a_hand == 'l' ? 'l' : 'r';
         }
     }
 

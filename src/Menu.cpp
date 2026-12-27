@@ -909,9 +909,23 @@ namespace
             const auto n = Poses::PosingCount();
             TextDisabled("%s", n ? std::format("{} poses found in your pose packs", n).c_str() : "No pose pack found (SKSE/Plugins/PoserHotKeys/poserdata)");
         }
+        BeginDisabled(!v.value("wcSelfiePoses", true));
+        Toggle(v, "wcHandsFreePoses", "Hands-free poses (the device hovering)",
+            "On: poses that need both hands (hearts, both-hand V-signs, dances) with the device hovering in front of them by Dwemer "
+            "levitation. Off: the device is always in a hand. A pose is struck, and once it has settled the mod looks at the hands: "
+            "one raised in front at about arm's length, apart from the other, takes the device; a pose with both hands busy gives "
+            "way to one of EnaPoser's held selfie poses. Each pose is measured once and remembered (pose_hands.json).");
+        {
+            const auto c = Poses::CountHands();
+            if (c.total) {
+                TextDisabled("%s", std::format("Measured so far: {} of {} poses: {} leave a hand free for the device, {} need both hands{}",
+                    c.measured, c.total, c.oneHand, c.busy, c.measured < c.total ? " (the rest are measured the first time they are struck)" : "").c_str());
+            }
+        }
+        EndDisabled();
         BeginDisabled(!v.value("wcSelfiePoses", true) || !Poses::EnaPoser());
         Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
-            "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a hovering pose.");
+            "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
         EndDisabled();
         Toggle(v, "wcPictureExposure", "Brighten dark pictures",
             "Selfies and eye pictures taken in the dark are brightened (as a phone's camera would), the highlights kept.");
