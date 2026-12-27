@@ -814,6 +814,16 @@ in `prompts/submodules/snchatbox_world/`, LLM row `settings/SNChatbox.yaml`).
 Divines are names only, with no actor behind them. Every turn is an LLM call, so the interval and the follow-up chance
 set how much World chat costs.
 
+## Chat style
+
+**Chat style** on the gear page sets how World chat and whispers look (since 1.17.0):
+
+- **Oculory** (the default), the look of Oculory's World chat page: each post with its writer's face on the left (the
+  Phantasm portrait the plugin keeps under `avatars/`, else their initials on their colour, ringed in their flare's
+  colour), a tag for its chat type (Chat, Trade, LFM, LFG, Defense, Guild, Whisper, News, Hardcore), the name in its
+  colour and the time, then the words below in a light ink, pictures under the words and reactions last.
+- **WoW**, World of Warcraft's chat frame: `[Trade] [Name]: text` on one line, in the chat type's colour.
+
 ## Colours
 
 By default every line takes the colour of its World of Warcraft chat type, name and text alike, as WoW's chat frame

@@ -265,6 +265,10 @@ namespace Config
             const auto pal = page["palette"].get<std::string>();
             if (pal == "wow" || pal == "classic") allowed["palette"] = pal;
         }
+        if (page.contains("chatStyle") && page["chatStyle"].is_string()) {   // World chat's look: Oculory's or WoW's
+            const auto cs = page["chatStyle"].get<std::string>();
+            if (cs == "oculory" || cs == "wow") allowed["chatStyle"] = cs;
+        }
         if (page.contains("splitSwap") && page["splitSwap"].is_boolean()) allowed["splitSwap"] = page["splitSwap"];
         if (page.contains("split") && page["split"].is_number()) {
             allowed["split"] = std::clamp(page["split"].get<double>(), 0.15, 0.85);

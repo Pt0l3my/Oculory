@@ -237,6 +237,49 @@ body.pal-wow #mode { color: var(--player); }
 .msg .wname.divine { color: var(--legendary); }
 .msg .wsep { color: var(--world); margin-right: 0.25em; }
 .msg .wsep.pre { margin-right: 0.3em; }
+/* WoW style ("Chat style" on the gear page): the brackets around the chat type and the names. */
+body:not(.cs-oculory) .msg .chan::before, body:not(.cs-oculory) .msg:not(.pline) .wname::before { content: '['; }
+body:not(.cs-oculory) .msg .chan::after, body:not(.cs-oculory) .msg:not(.pline) .wname::after { content: ']'; }
+.msg .wav, .msg .wtime, .msg .warrow, .msg .chan.wh { display: none; }
+/* Oculory style (the default): World chat and whispers as Oculory's World chat page shows them. Each post has its
+   writer's face on the left, then a tag for its chat type, the name in its colour (no brackets) and the time, the words
+   on the line below in a light ink, the pictures under the words and the reactions last. */
+body.cs-oculory .msg.cat-world:not(.wt-system), body.cs-oculory .msg.cat-whisper {
+  display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
+  position: relative; min-height: 2.35em; padding: 0.34em 0.45em 0.34em 2.8em; margin: 0.1em 0; border-radius: 6px; }
+body.open.cs-oculory .msg.cat-world:not(.wt-system):hover, body.open.cs-oculory .msg.cat-whisper:hover { background: rgba(255, 235, 200, 0.05); }
+body.cs-oculory .msg.cat-world > .time, body.cs-oculory .msg.cat-whisper > .time { display: none !important; }
+body.cs-oculory .msg .wav { display: block; position: absolute; left: 0.32em; top: 0.4em; width: 2.1em; height: 2.1em; border-radius: 50%;
+  overflow: hidden; background: #2a2318; box-shadow: 0 0 0 1.5px var(--tc, rgba(201, 163, 90, 0.32)); }
+body.cs-oculory .msg .wav img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+body.cs-oculory .msg .wav .mono { font: 700 0.8em/1 var(--font-ui); color: #f4ead6; text-shadow: none; }
+body.cs-oculory .msg .wav.net { box-shadow: none; background: none; }
+body.cs-oculory .msg .wav svg { display: block; width: 100%; height: 100%; }
+body.cs-oculory .msg .chan { align-self: center; margin: 0; padding: 0.26em 0.46em; border-radius: 4px; font: 700 0.7em/1 var(--font-ui);
+  letter-spacing: 0.03em; font-style: normal; color: #e8dcc4; background: rgba(255, 240, 210, 0.09); text-shadow: none; }
+body.cs-oculory .msg.wt-trade .chan { color: #ffb84a; background: rgba(255, 184, 74, 0.13); }
+body.cs-oculory .msg.wt-lfm .chan, body.cs-oculory .msg.wt-lfg .chan { color: #7fd3ff; background: rgba(127, 211, 255, 0.12); }
+body.cs-oculory .msg.wt-defense .chan { color: #ff8a6a; background: rgba(255, 110, 80, 0.13); }
+body.cs-oculory .msg.wt-guild .chan { color: #7fe38a; background: rgba(110, 227, 120, 0.12); }
+body.cs-oculory .msg.cat-world.wt-ad .chan, body.cs-oculory .msg.cat-world.wt-news .chan { color: #8ccaff; background: rgba(79, 176, 255, 0.15); }
+body.cs-oculory .msg.cat-world.wt-hardcore .chan { color: #ff7a6a; background: rgba(255, 64, 64, 0.15); }
+body.cs-oculory .msg.cat-whisper .chan.wh { display: inline-block; color: #ff9fe0; background: rgba(255, 128, 223, 0.13); }
+body.cs-oculory .msg.cat-world .wname, body.cs-oculory .msg.cat-whisper .wname { font-weight: 700; }
+body.cs-oculory .msg .wtime { display: inline; font: 400 0.72em/1 var(--font-ui); font-style: normal; color: var(--muted); text-shadow: none; }
+body.cs-oculory .msg.cat-world .wsep, body.cs-oculory .msg.cat-whisper .wsep { display: none; }
+body.cs-oculory .msg.cat-whisper .warrow { display: inline; color: var(--muted); }
+body.cs-oculory .msg.cat-world .txt, body.cs-oculory .msg.cat-whisper .txt { order: 2; flex: 0 0 100%; min-width: 0; color: #ece3cf; font-style: normal; }
+body.cs-oculory .msg.cat-whisper .txt { color: #ffd2f1; }
+body.cs-oculory .msg.cat-world.wt-news .txt { color: #d4e8f8; }
+body.cs-oculory .msg.cat-world.wt-hardcore .txt { color: #ffb0a6; }
+body.cs-oculory .msg.cat-world .reply { order: 1; flex: 0 0 100%; }
+body.cs-oculory .msg.haspic .picwords { display: block; order: 2; flex: 0 0 100%; max-width: none; margin: 0; }
+body.cs-oculory .msg.cat-world .memepic, body.cs-oculory .msg.cat-world .picset { order: 3; margin-top: 0.22em; }
+body.cs-oculory .msg.cat-world .picset + .txt, body.cs-oculory .msg.cat-world .memepic + .txt { order: 2; }
+body.cs-oculory .msg .rxrow { order: 4; flex: 0 0 100%; margin: 0.26em 0 0.04em; }
+body.cs-oculory .msg.cat-world.wt-system { padding-left: 2.8em; font-size: 0.9em; }
+body.cs-oculory .msg.cat-world.wt-system .txt { color: var(--muted); font-style: italic; }
+body.cs-oculory .msg.npcw .wname { font-weight: 600; }
 /* NPCs whispering to each other: a little faded, and hidden unless "See NPCs whisper to each other" is on. */
 .msg.npcw { opacity: 0.6; }
 body.hide-npcw .msg.npcw:not(.shown) { display: none !important; }
@@ -821,6 +864,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
         <div id="filterRows"></div>
         <div class="row"><span>Timestamps</span><span class="toggle" id="timesToggle"></span></div>
         <div class="row"><span>Colours</span><span class="seg" id="palSeg"><button data-pal="wow">WoW</button><button data-pal="classic">SkyrimNet</button></span></div>
+        <div class="row" title="World chat and whispers: Oculory shows each post with its writer's face, a chat-type tag, the name and time, and the words below; WoW shows [Chat] [Name]: text"><span>Chat style</span><span class="seg" id="csSeg"><button data-cs="oculory">Oculory</button><button data-cs="wow">WoW</button></span></div>
         <div class="row"><span>Fade lines after</span><span class="seg" id="fadeSeg"></span></div>
         <div class="row"><span>Log</span><button class="btn" id="clearBtn">Clear</button></div>
         <div class="section">Emojis</div>
@@ -879,6 +923,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false },
       tab: 'general',            // 'general' | 'world' | 'fmr' | 'split'
       palette: 'wow',            // line colours: 'wow' (World of Warcraft's chat colours) or 'classic' (SkyrimNet's)
+      chatStyle: 'oculory',      // World chat and whispers: 'oculory' (posts with a face, as Oculory's World chat page) or 'wow' ([Chat] [Name]: text)
       split: 0.5,                // the chat half's share of the Split tab
       splitSwap: false,          // Split: FMR on the left, chat on the right
       styles: null,              // text per scope: general, fmr, splitGeneral, splitFmr
@@ -1020,6 +1065,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     st.splitSwap = st.splitSwap === true;
     if (VIEW_TABS.indexOf(st.tab) < 0) st.tab = 'general';
     if (st.palette !== 'classic') st.palette = 'wow';
+    if (st.chatStyle !== 'wow') st.chatStyle = 'oculory';
   }
   function fmrAvailable() { return state.fmrDetected && state.settings.fmr && state.settings.fmr.enabled !== false; }
   function worldAvailable() { return state.worldEnabled === true; }
@@ -1068,6 +1114,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     body.classList.toggle('hasfmr', fmrAvailable());
     body.classList.toggle('hasworld', worldAvailable());
     body.classList.toggle('pal-wow', st.palette !== 'classic');
+    body.classList.toggle('cs-oculory', st.chatStyle !== 'wow');
     body.classList.toggle('swap', st.splitSwap === true);
     EMOJI_TOGGLES.forEach(function (t) { body.classList.toggle('noemo-' + t[0], st.emoji[t[0]] === false); });
     VIEW_TABS.forEach(function (t) { body.classList.toggle('tab-' + t, t === tab); });
@@ -1114,6 +1161,8 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     $('uitToggle').classList.toggle('on', st.uit.hide !== false);
     var palBtns = $('palSeg').children;
     for (var pb = 0; pb < palBtns.length; pb++) palBtns[pb].classList.toggle('on', palBtns[pb].getAttribute('data-pal') === st.palette);
+    var csBtns = $('csSeg').children;
+    for (var cb = 0; cb < csBtns.length; cb++) csBtns[cb].classList.toggle('on', csBtns[cb].getAttribute('data-cs') === st.chatStyle);
     var labelBtns = $('fmrLabelSeg').children;
     for (var lb = 0; lb < labelBtns.length; lb++) labelBtns[lb].classList.toggle('on', labelBtns[lb].getAttribute('data-labels') === st.fmr.labels);
     var emoRows = $('emojiRows').querySelectorAll('.toggle');
@@ -1577,7 +1626,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     for (var i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) >>> 0;
     return CLASS_COLORS[h % CLASS_COLORS.length];
   }
-  var NETWORK_LINES = { news: '[News]', system: '', hardcore: '[Hardcore]' };
+  var NETWORK_LINES = { news: 'News', system: '', hardcore: 'Hardcore' };   // the brackets are WoW style's
   // ---- Reactions --------------------------------------------------------------------------------------------------
   // Likes (resonance), dislikes (dissonance) and hype boosts under World posts, as on Discord. The plugin keeps them
   // (cbReact) and turns them into renown; a click here asks it (wcreact).
@@ -1740,13 +1789,33 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     if (rxFor === String(d.id)) fillRxPick();
   });
 
+  // Oculory style: the writer's face beside a post (the Phantasm portrait the plugin keeps under avatars/, else their
+  // initials on their colour), ringed in their flare tier's colour. WoW style hides it.
+  function postAvatar(who, you) {
+    var e = you ? null : rosterEntry(who), src = you ? (state.worldYou && state.worldYou.avatar) : (e && e.avatar);
+    var av = avatarEl(you ? (state.player || who) : who, src || '', flareOf(you ? state.player : who));
+    av.className += ' wav';
+    return av;
+  }
+  // The Network's own posts: its brass ring for news, a red one for a Hardcore death. Fixed drawings.
+  function netAvatar(kind) {
+    var av = span('av wav net ' + kind, '');
+    av.innerHTML = kind === 'hardcore'
+      ? '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#2a1210"/><circle cx="16" cy="16" r="11.5" fill="none" stroke="#e0483c" stroke-width="2"/><path d="M16 9v14M11 14h10" stroke="#ff8a7a" stroke-width="2.4" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#1c1710"/><circle cx="16" cy="16" r="11.5" fill="none" stroke="#c9a35a" stroke-width="2"/><circle cx="16" cy="16" r="6.5" fill="#241e14" stroke="#8a6a32" stroke-width="1.2"/><circle cx="16" cy="16" r="2.6" fill="#5fd8f0"/></svg>';
+    return av;
+  }
   function worldLine(el, m) {
     var who = m.speaker || '?';
     el.dataset.who = 'world:';   // a World chat run reads as one block, set apart from the lines around it
     var kind = String(m.target || '').split('|')[0].split(':')[0];   // "news|id=12": a post number rides after the bar
     if (NETWORK_LINES.hasOwnProperty(kind)) {   // the Network's own line: news, "X left the channel.", a Hardcore death
       el.classList.add('wt-' + kind);
-      if (NETWORK_LINES[kind]) el.appendChild(span('chan', NETWORK_LINES[kind]));
+      if (NETWORK_LINES[kind]) {
+        el.appendChild(netAvatar(kind));
+        el.appendChild(span('chan', NETWORK_LINES[kind]));
+        el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
+      }
       var ntxt = span('txt', '');
       appendWorldText(ntxt, String(m.text));
       el.appendChild(ntxt);
@@ -1759,15 +1828,17 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     if (m.speaker) state.worldNames[m.speaker] = true;
     el.classList.add('wt-' + wt.type);
     if (wt.ad) el.classList.add('wt-ad');   // an ad or request: the announcement colour
-    el.appendChild(span('chan', '[' + WORLD_TYPES[wt.type] + ']'));
+    el.appendChild(postAvatar(who, wt.you));
+    el.appendChild(span('chan', WORLD_TYPES[wt.type]));
     if (wt.you) {
-      var mine = span('wname you', '[' + who + ']'), yf = flareOf(who);
+      var mine = span('wname you', who), yf = flareOf(who);
       if (yf) mine.className += ' flare' + yf;
       applyFx(mine, who);
       appendName(el, mine, who, false);
     } else {
       appendName(el, nameSpan(who, wt.divine), who, wt.divine);
     }
+    el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
     el.appendChild(span('wsep', ':'));
     var quote = commentQuote(m.target);
     if (quote) el.appendChild(quote);
@@ -1999,9 +2070,13 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     if (npcAt) {   // one NPC whispering to another: "[A] whispers to [B]: text", faded ("npcs:": asked for, always shown)
       el.classList.add('npcw');
       if (npcAt === 5) el.classList.add('shown');
+      el.appendChild(postAvatar(who, false));
+      el.appendChild(span('chan wh', 'Whisper'));
       el.appendChild(nameSpan(who, false));
       el.appendChild(span('wsep', ' whispers to'));
+      el.appendChild(span('warrow', '\u2192'));
       el.appendChild(nameSpan(t.slice(npcAt), false));
+      el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
       el.appendChild(span('wsep', ':'));
       var ntxt = span('txt', '');
       appendWorldText(ntxt, String(m.text));
@@ -2010,8 +2085,11 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
       return el;
     }
     if (!mine) state.lastWhisperFrom = who;
+    el.appendChild(postAvatar(who, false));   // yours show whom you whispered
+    el.appendChild(span('chan wh', mine ? 'Whisper to' : 'Whisper'));
     if (mine) el.appendChild(span('wsep pre', 'To'));
     appendName(el, nameSpan(who, divine), who, divine);
+    el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
     el.appendChild(span('wsep', mine ? ':' : ' whispers:'));
     var txt = span('txt', '');
     appendWorldText(txt, String(m.text));
@@ -2023,7 +2101,7 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
   // whispers, right-click opens the name menu.
   function nameLabel(who) {
     var e = rosterEntry(who);
-    return '[' + (e && e.title ? e.title + ' ' : '') + who + ']';
+    return (e && e.title ? e.title + ' ' : '') + who;   // the brackets are WoW style's, drawn by its CSS
   }
   // A name's colour: the one the plugin keeps for good (people.json), else the one it was given this session, else the
   // hash (the same one the plugin starts from).
@@ -2187,6 +2265,12 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
   function refreshName(nm) {
     var who = nm.dataset.name || (nm.classList.contains('you') ? state.player : '');
     if (!who) return;
+    var line = nm.parentNode;
+    if (line && line.querySelector('.wname') === nm) {   // the writer's face: up to date with their portrait and tier
+      for (var c = line.firstChild; c; c = c.nextSibling) {
+        if (c.classList && c.classList.contains('wav') && !c.classList.contains('net')) { line.replaceChild(postAvatar(who, nm.classList.contains('you')), c); break; }
+      }
+    }
     if (!nm.classList.contains('you') && !nm.classList.contains('divine')) {
       nm.textContent = nameLabel(who);
       nm.style.color = colorOf(who);
@@ -3078,6 +3162,14 @@ body.panel.tab-general #youPanel, body.panel.tab-world #youPanel { display: flex
     state.settings.palette = v;
     saveStyle();
     renderPreview();
+  });
+  $('csSeg').addEventListener('click', function (e) {
+    var v = e.target.getAttribute && e.target.getAttribute('data-cs');
+    if (v !== 'oculory' && v !== 'wow') return;
+    state.settings.chatStyle = v;
+    saveStyle();
+    renderPreview();
+    if (state.stick) scrollToEnd(true);
   });
   $('fmrLabelSeg').addEventListener('click', function (e) {
     var v = e.target.getAttribute && e.target.getAttribute('data-labels');
