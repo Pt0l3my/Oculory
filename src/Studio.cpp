@@ -10,12 +10,16 @@
 //
 // No copy of an NPC whose base carries Papyrus scripts is made (2.0.0, after a test): a copy runs its base's scripts
 // like the real NPC, and Durnehviir's taught the player a word of Soul Tear and moved his quest on when a copy of him
-// loaded in Tamriel. Whether the base has scripts is read from a real NPC of that base (the scripts bound to their
-// reference, which include their base's) before anything is placed. 2.0.2: a base with no real NPC to read is not
-// copied at all, and neither is a dragon or any creature with a drawn emblem. (2.0.1 placed such a copy to read its
+// loaded in Tamriel. 2.0.3: the base's scripts are read from its winning plugin record (Records, on a worker thread,
+// once a session), and from its template's when the base takes its scripts from one. 2.0.1 and 2.0.2 read the scripts
+// bound to a real NPC's reference instead, which also counted the reference's own scripts (WIDeadBodyCleanupScript,
+// quest scripts on one placed NPC) and bare "Actor" or "ObjectReference" bindings (some Papyrus code holds the
+// reference), none of which a copy runs: three people in four were refused for them. A base whose record cannot be
+// read is not copied, and neither is a dragon or any creature with a drawn emblem. (2.0.1 placed a copy to read its
 // scripts and deleted it in the same frame; the game still had work queued for the new actor and crashed on it a
-// second later.) Bases found to have scripts are remembered across sessions (Oculory/studio_refused.json). Those
-// people keep their emblem or monogram until they are near the player and have a real portrait taken.
+// second later.) A few vanilla scripts that only act after the actor's death or through a dialogue choice are let
+// through (HarmlessScript). Those not copied keep their emblem or monogram until they are near the player and have a
+// real portrait taken.
 //
 // SkyrimNet watches every actor that appears, copies too: each copy got an entity and a row in its database (named
 // " " once the copy is renamed; its events were dropped as too far away). Its actor filter does not stop that: it
@@ -43,6 +47,9 @@
 //   attempt's result with Phantasm's reason, written after each scan and from the menu.
 
 #include "Oculory.h"
+#include "Records.h"
+
+#include <set>
 
 namespace Studio
 {
@@ -94,11 +101,16 @@ namespace Studio
         std::string g_want;
         Clock::time_point g_wantSince{};
         std::atomic<bool> g_loop{ false };
-        std::map<RE::FormID, std::string> g_scripted;          // base -> its scripts ("" none), read once a session (g_mx)
-        std::unordered_map<RE::FormID, RE::FormID> g_realOf;   // base -> a real actor of it (built after each load; g_mx)
-        bool g_realBuilt = false;                              // (g_mx)
-        std::map<std::string, std::string> g_refused;          // "plugin|local id" -> scripts, kept across sessions (g_mx)
-        bool g_refusedRead = false;
+        // 2.0.3: each network base's scripts, read from its winning plugin record once a session (Records; g_mx)
+        struct BaseScripts
+        {
+            bool known = false;
+            std::string scripts;   // those a copy would run ("" none)
+            std::string why;       // why they are not known
+        };
+        std::unordered_map<RE::FormID, BaseScripts> g_baseScripts;
+        std::atomic<bool> g_basesRead{ false };   // read and stored
+        bool g_basesAsked = false;                // the read was started (game thread)
         // 2.0.2: copies being let go, disabled at once and deleted a few seconds later (game thread).
         struct Grave
         {
@@ -133,50 +145,27 @@ namespace Studio
         }
         std::string Hex(RE::FormID a_id) { return std::format("{:08X}", a_id); }
 
-        // A base as "plugin|local id", the same in every load order.
-        std::string BaseKey(const RE::TESForm* a_form)
+        // Vanilla scripts that only ever act on the actor they are on, after its death or through a dialogue choice:
+        // a copy that lives a few seconds runs none of what they do (2.0.3).
+        bool HarmlessScript(const std::string& a_name)
         {
-            const auto* file = a_form ? a_form->GetFile(0) : nullptr;
-            if (!file) return {};
-            const auto local = file->IsLight() ? a_form->GetFormID() & 0xFFF : a_form->GetFormID() & 0xFFFFFF;
-            return std::format("{}|{:06X}", file->GetFilename(), local);
+            static const std::set<std::string> kHarmless{ "widdeadbodycleanupscript", "rentroomscript", "trainergoldscript" };
+            return kHarmless.contains(Util::Lower(a_name));
         }
-        std::filesystem::path RefusedPath() { return std::filesystem::path("Data/SKSE/Plugins/Oculory/studio_refused.json"); }
-        void ReadRefused()   // g_mx held
+        // What a copy of this base would run, as read from its plugin record: "" none; nullopt not known (with why).
+        std::optional<std::string> CopyScripts(RE::FormID a_base, std::string* a_why = nullptr)   // any thread
         {
-            if (g_refusedRead) return;
-            g_refusedRead = true;
-            try {
-                std::ifstream in(RefusedPath());
-                if (!in) return;
-                const auto j = json::parse(in, nullptr, false);
-                if (!j.is_object()) return;
-                for (const auto& [k, v] : j.items()) {
-                    if (v.is_string()) g_refused[k] = v.get<std::string>();
-                }
-                logger::info("Studio: {} base(s) known to have scripts (studio_refused.json)", g_refused.size());
-            } catch (...) {
+            std::scoped_lock lock(g_mx);
+            const auto it = g_baseScripts.find(a_base);
+            if (it == g_baseScripts.end()) {
+                if (a_why) *a_why = g_basesRead ? "its plugin record was not read" : "its plugin record is not read yet";
+                return std::nullopt;
             }
-        }
-        void WriteRefused()   // g_mx held
-        {
-            try {
-                std::filesystem::create_directories(RefusedPath().parent_path());
-                json j = json::object();
-                for (const auto& [k, v] : g_refused) j[k] = v;
-                std::ofstream(RefusedPath(), std::ios::trunc) << j.dump(1);
-            } catch (...) {
+            if (!it->second.known) {
+                if (a_why) *a_why = it->second.why;
+                return std::nullopt;
             }
-        }
-        // A base found to have scripts: remembered for the session and across sessions.
-        void RememberScripts(const RE::TESNPC* a_npc, const std::string& a_scripts)   // g_mx held
-        {
-            g_scripted[a_npc->GetFormID()] = a_scripts;
-            if (a_scripts.empty()) return;
-            const auto key = BaseKey(a_npc);
-            if (key.empty() || g_refused.contains(key)) return;
-            g_refused[key] = a_scripts;
-            WriteRefused();
+            return it->second.scripts;
         }
         bool IsDragon(const RE::TESNPC* a_npc)
         {
@@ -206,41 +195,14 @@ namespace Studio
             }
             if (IsDragon(npc)) return "a dragon: drawn emblem";
             if (!Pictures::CreatureKind(a_p.name, a_p.role).empty()) return "a creature: drawn emblem";
-            {
-                std::scoped_lock lock(g_mx);
-                ReadRefused();
-                if (const auto it = g_scripted.find(npc->GetFormID()); it != g_scripted.end() && !it->second.empty())
-                    return "has scripts of its own (" + it->second + "): a copy would run them";
-                if (const auto it = g_refused.find(BaseKey(npc)); it != g_refused.end())
-                    return "has scripts of its own (" + it->second + "): a copy would run them";
-                if (g_realBuilt && !g_realOf.contains(npc->GetFormID()))
-                    return "no NPC of this base in the world to check for scripts first";
+            if (g_basesRead) {   // before the read, they count as missing; nothing is placed until it is done (Ready)
+                std::string why;
+                const auto scripts = CopyScripts(npc->GetFormID(), &why);
+                if (!scripts) return "its scripts could not be read (" + why + ")";
+                if (!scripts->empty()) return "has scripts of its own (" + *scripts + "): a copy would run them";
             }
             a_npc = npc;
             return {};
-        }
-
-        // The Papyrus scripts bound to a reference (its own and its base's), comma-separated; "" for none. Read from the
-        // VM's table of attached scripts under its lock, as Papyrus Extender's IsScriptAttachedToForm does.
-        std::string ScriptsOn(RE::TESObjectREFR* a_ref)
-        {
-            auto* vm = a_ref ? RE::BSScript::Internal::VirtualMachine::GetSingleton() : nullptr;
-            auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
-            if (!policy) return {};
-            const auto handle = policy->GetHandleForObject(a_ref->GetFormType(), a_ref);
-            if (handle == policy->EmptyHandle()) return {};
-            std::string out;
-            RE::BSSpinLockGuard lock(vm->attachedScriptsLock);
-            if (const auto it = vm->attachedScripts.find(handle); it != vm->attachedScripts.end()) {
-                for (const auto& s : it->second) {
-                    const auto* obj = s.get();
-                    const auto* type = obj ? obj->GetTypeInfo() : nullptr;
-                    if (!type || !type->GetName()) continue;
-                    if (!out.empty()) out += ", ";
-                    out += type->GetName();
-                }
-            }
-            return out;
         }
 
         bool IsCopyId(RE::FormID a_id)
@@ -249,57 +211,98 @@ namespace Studio
             return g_copies.contains(a_id);
         }
 
-        // Which bases have a real actor (not a copy): their bound scripts tell whether the base has any before a copy
-        // is made. Built once the game has settled after each load. Game thread.
-        void BuildReal()
+        // 2.0.3: reads the scripts of every network base from its winning plugin record, on a worker thread: what a copy
+        // would run is its base's scripts, or its template's when the base takes them from one ("Use Script"). The
+        // forms are looked at here on the game thread; the files are read on the worker. Once a session (the plugins
+        // do not change while the game runs).
+        void ReadBases()
         {
-            std::unordered_map<RE::FormID, RE::FormID> real;
+            if (g_basesAsked) return;
+            g_basesAsked = true;
+            // 2.0.1 and 2.0.2 kept refusals read from references here; they would go on refusing bases a copy can take
+            std::error_code ec;
+            if (std::filesystem::remove("Data/SKSE/Plugins/Oculory/studio_refused.json", ec))
+                logger::info("Studio: studio_refused.json removed (2.0.3 reads the scripts from the base records)");
+            struct Job
             {
-                auto [map, lock] = RE::TESForm::GetAllForms();
-                RE::BSReadLockGuard guard(lock);
-                if (map) {
-                    for (auto& [id, form] : *map) {
-                        if (!form || form->GetFormType() != RE::FormType::ActorCharacter || form->IsDeleted()) continue;
-                        auto* actor = static_cast<RE::Actor*>(form);
-                        auto* base = actor->GetActorBase();
-                        if (!base || IsCopyId(id)) continue;
-                        auto& slot = real[base->GetFormID()];
-                        if (!slot || (slot >= 0xFF000000 && id < 0xFF000000)) slot = id;   // a placed one over a spawned one
+                RE::FormID base;
+                std::string file;   // the winning plugin
+                Records::Want want;
+                std::string why;    // not read: why
+            };
+            std::vector<Job> jobs;
+            std::set<RE::FormID> seen;
+            for (const auto& p : WorldChat::Network()) {
+                if (!p.base || !seen.insert(p.base).second) continue;
+                auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(p.base);
+                if (!npc) continue;
+                Job j{ p.base };
+                const RE::TESNPC* src = npc;
+                for (int depth = 0; depth < 8 && src->actorData.templateUseFlags.any(RE::ACTOR_BASE_DATA::TEMPLATE_USE_FLAG::kScript); ++depth) {
+                    auto* t = src->baseTemplateForm;
+                    auto* tn = t ? t->As<RE::TESNPC>() : nullptr;
+                    if (!tn) {
+                        j.why = "its scripts come from a leveled template";
+                        break;
+                    }
+                    src = tn;
+                }
+                const auto* origin = src->GetFile(0);
+                const auto* winner = src->GetFile(-1);
+                if (j.why.empty() && (!origin || !winner)) j.why = "it is not from a plugin";
+                if (j.why.empty()) {
+                    j.file = std::string(winner->GetFilename());
+                    j.want = { std::string(origin->GetFilename()), origin->IsLight() ? src->GetFormID() & 0xFFF : src->GetFormID() & 0xFFFFFF };
+                }
+                jobs.push_back(std::move(j));
+            }
+            std::thread([jobs = std::move(jobs)]() mutable {
+                const auto started = Clock::now();
+                std::map<std::string, std::vector<std::size_t>> byFile;
+                for (std::size_t i = 0; i < jobs.size(); ++i) {
+                    if (jobs[i].why.empty()) byFile[jobs[i].file].push_back(i);
+                }
+                std::unordered_map<RE::FormID, BaseScripts> results;
+                for (const auto& j : jobs) {
+                    if (!j.why.empty()) results[j.base] = { false, {}, j.why };
+                }
+                for (const auto& [file, list] : byFile) {
+                    std::vector<Records::Want> wants;
+                    for (const auto i : list) wants.push_back(jobs[i].want);
+                    std::vector<Records::Scripts> read;
+                    try {
+                        read = Records::NpcScripts(std::filesystem::path("Data") / file, wants);
+                    } catch (...) {
+                        read.assign(wants.size(), Records::Scripts{ false, {}, "its plugin could not be read" });
+                    }
+                    for (std::size_t k = 0; k < list.size(); ++k) {
+                        auto& r = results[jobs[list[k]].base];
+                        r.known = read[k].known;
+                        r.why = read[k].why;
+                        for (const auto& name : read[k].names) {
+                            if (HarmlessScript(name)) continue;
+                            if (!r.scripts.empty()) r.scripts += ", ";
+                            r.scripts += name;
+                        }
                     }
                 }
-            }
-            logger::info("Studio: {} bases with a real actor", real.size());
-            std::scoped_lock lock(g_mx);
-            g_realOf = std::move(real);
-            g_realBuilt = true;
-        }
-        RE::Actor* RealOf(RE::FormID a_base)
-        {
-            RE::FormID id = 0;
-            {
-                std::scoped_lock lock(g_mx);
-                if (const auto it = g_realOf.find(a_base); it != g_realOf.end()) id = it->second;
-            }
-            auto* actor = id ? RE::TESForm::LookupByID<RE::Actor>(id) : nullptr;
-            return actor && !actor->IsDeleted() && actor->GetActorBase() && actor->GetActorBase()->GetFormID() == a_base ? actor : nullptr;
-        }
-
-        // The base's scripts as read from a real actor of it, remembered. nullopt: no real actor to read, so it is not
-        // known, and nothing is placed. Game thread.
-        std::optional<std::string> ScriptsOfBase(RE::TESNPC* a_npc)
-        {
-            {
-                std::scoped_lock lock(g_mx);
-                ReadRefused();
-                if (const auto it = g_scripted.find(a_npc->GetFormID()); it != g_scripted.end()) return it->second;
-                if (const auto it = g_refused.find(BaseKey(a_npc)); it != g_refused.end()) return it->second;
-            }
-            auto* real = RealOf(a_npc->GetFormID());
-            if (!real) return std::nullopt;
-            auto scripts = ScriptsOn(real);
-            std::scoped_lock lock(g_mx);
-            RememberScripts(a_npc, scripts);
-            return scripts;
+                int none = 0, scripted = 0, unknown = 0;
+                for (const auto& [base, r] : results) {
+                    if (!r.known) ++unknown;
+                    else if (r.scripts.empty()) ++none;
+                    else ++scripted;
+                }
+                logger::info("Studio: base records read from {} plugin(s) in {} ms: {} without scripts a copy would run, {} with, {} not readable",
+                    byFile.size(), std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - started).count(), none, scripted, unknown);
+                for (const auto& [base, r] : results) {
+                    if (!r.known) logger::debug("Studio: the scripts of {} are not known: {}", Hex(base), r.why);
+                }
+                {
+                    std::scoped_lock lock(g_mx);
+                    g_baseScripts = std::move(results);
+                }
+                g_basesRead = true;
+            }).detach();
         }
 
         std::vector<Target> Missing(int* a_skipped = nullptr)
@@ -331,7 +334,7 @@ namespace Studio
         // the loading screen gone for kSettle and the real actors looked up since (Tick), no message box or fade.
         bool Ready()
         {
-            if (!g_swept || !Quiet() || g_settledAt == Clock::time_point{} || Clock::now() - g_settledAt < kSettle) return false;
+            if (!g_swept || !g_basesRead || !Quiet() || g_settledAt == Clock::time_point{} || Clock::now() - g_settledAt < kSettle) return false;
             auto* ui = RE::UI::GetSingleton();
             return ui && !ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME) && !ui->IsMenuOpen(RE::FaderMenu::MENU_NAME);
         }
@@ -655,7 +658,7 @@ namespace Studio
                     if (!npc) refusal = "not in this game";
                     else if (IsDragon(npc)) refusal = "a dragon: drawn emblem";
                     else if (!Pictures::CreatureKind(s.t.name, s.t.role).empty()) refusal = "a creature: drawn emblem";
-                    else if (known = ScriptsOfBase(npc); !known) refusal = "no NPC of this base in the world to check for scripts first";
+                    else if (std::string why; (known = CopyScripts(npc->GetFormID(), &why)), !known) refusal = "its scripts could not be read (" + why + ")";
                     else if (!known->empty()) refusal = "has scripts of its own (" + *known + ")";
                     if (!refusal.empty()) {
                         logger::info("Studio: {} is not copied: {}", s.t.name, refusal);
@@ -805,9 +808,7 @@ namespace Studio
             std::scoped_lock lock(g_copyMx);
             g_copies.clear();
         }
-        std::scoped_lock lock(g_mx);
-        g_realOf.clear();
-        g_realBuilt = false;
+        // the base records stay read: the plugins do not change while the game runs
     }
     bool Busy() { return g_mode != Mode::Off; }
 
@@ -920,7 +921,7 @@ namespace Studio
         const auto now = Clock::now();
         if (g_settledAt != Clock::time_point{} && now - g_settledAt >= kSettle && !g_swept && Quiet()) {
             g_swept = true;
-            BuildReal();
+            ReadBases();
             SweepLeftovers();
             UnhushLeftover();
         }
@@ -933,7 +934,7 @@ namespace Studio
         if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
             g_askAt = {};
             const int over = std::clamp(Setting("stAskOver", 10), 1, 500);
-            if (Flag("stAsk", true) && Quiet() && g_swept && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
+            if (Flag("stAsk", true) && Quiet() && g_swept && g_basesRead && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
                 int skipped = 0;
                 const auto missing = Missing(&skipped);
                 if (static_cast<int>(missing.size()) > over) {

@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.0.2 LANGUAGES CXX)
+project(Oculory VERSION 2.0.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -20,6 +20,7 @@ find_package(fmt CONFIG REQUIRED)
 find_package(spdlog CONFIG REQUIRED)
 find_package(nlohmann_json CONFIG REQUIRED)
 find_package(CommonLibSSE CONFIG REQUIRED)
+find_package(ZLIB REQUIRED)   # 2.0.3: compressed plugin records (Records.cpp)
 
 set(PLUGIN_NAME "${PROJECT_NAME}")
 set(PLUGIN_AUTHOR "Oculory contributors")
@@ -55,6 +56,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Selfies.cpp
     src/Undress.cpp
     src/PhotoMode.cpp
+    src/Records.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
 
@@ -73,6 +75,7 @@ target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     CommonLibSSE::CommonLibSSE
     nlohmann_json::nlohmann_json
+    ZLIB::ZLIB
     delayimp
 )
 

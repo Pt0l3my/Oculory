@@ -261,13 +261,15 @@ body:not(.cs-oculory) .msg .chan::after, body:not(.cs-oculory) .msg:not(.pline) 
    on the line below in a light ink, the pictures under the words and the reactions last. */
 body.cs-oculory .msg.cat-world:not(.wt-system), body.cs-oculory .msg.cat-whisper {
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
-  position: relative; min-height: 2.35em; padding: 0.34em 0.45em 0.34em 2.8em; margin: 0.1em 0; border-radius: 6px; }
+  position: relative; min-height: calc(0.25em + 2.1em * var(--avs, 1)); padding: 0.34em 0.45em 0.34em calc(0.7em + 2.1em * var(--avs, 1));
+  margin: 0.1em 0; border-radius: 6px; }
 body.open.cs-oculory .msg.cat-world:not(.wt-system):hover, body.open.cs-oculory .msg.cat-whisper:hover { background: rgba(255, 235, 200, 0.05); }
 body.cs-oculory .msg.cat-world > .time, body.cs-oculory .msg.cat-whisper > .time { display: none !important; }
-body.cs-oculory .msg .wav { display: block; position: absolute; left: 0.32em; top: 0.4em; width: 2.1em; height: 2.1em; border-radius: 50%;
+/* 2.0.3: the faces' size is the gear page's Avatar size (--avs, 0.5 to 2); the line makes room for it. */
+body.cs-oculory .msg .wav { display: block; position: absolute; left: 0.32em; top: 0.4em; width: calc(2.1em * var(--avs, 1)); height: calc(2.1em * var(--avs, 1)); border-radius: 50%;
   overflow: hidden; background: #2a2318; box-shadow: 0 0 0 1.5px var(--tc, rgba(201, 163, 90, 0.32)); }
 body.cs-oculory .msg .wav img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
-body.cs-oculory .msg .wav .mono { font: 700 0.8em/1 var(--font-ui); color: #f4ead6; text-shadow: none; }
+body.cs-oculory .msg .wav .mono { font: 700 calc(0.8em * var(--avs, 1))/1 var(--font-ui); color: #f4ead6; text-shadow: none; }
 body.cs-oculory .msg .wav.net { box-shadow: none; background: none; }
 body.cs-oculory .msg .wav svg { display: block; width: 100%; height: 100%; }
 body.cs-oculory .msg .chan { align-self: center; margin: 0; padding: 0.26em 0.46em; border-radius: 4px; font: 700 0.7em/1 var(--font-ui);
@@ -321,7 +323,8 @@ body.hide-npcw .msg.npcw:not(.shown) { display: none !important; }
 .msg.ptsys .txt { color: #ffd100; }
 body.cs-oculory .msg.cat-party:not(.ptsys), body.cs-oculory .msg.cat-faction {
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
-  position: relative; min-height: 2.35em; padding: 0.34em 0.45em 0.34em 2.8em; margin: 0.1em 0; border-radius: 6px; }
+  position: relative; min-height: calc(0.25em + 2.1em * var(--avs, 1)); padding: 0.34em 0.45em 0.34em calc(0.7em + 2.1em * var(--avs, 1));
+  margin: 0.1em 0; border-radius: 6px; }
 body.open.cs-oculory .msg.cat-party:not(.ptsys):hover, body.open.cs-oculory .msg.cat-faction:hover { background: rgba(255, 235, 200, 0.05); }
 body.cs-oculory .msg.cat-party > .time, body.cs-oculory .msg.cat-faction > .time { display: none !important; }
 body.cs-oculory .msg.cat-party .chan { background: rgba(170, 170, 255, 0.14); }
@@ -929,20 +932,22 @@ body.snapaim #snapHint { display: block; }
    as Discord's user area: your avatar in your tier's ring, your flare mark, a thin bar to the next tier and your badge.
    The pointer on it (or a click, which pins it) opens your card over the chat: the big avatar, your name in your flare,
    tier and bar, renown, what your posts got, hype left and every badge. */
-#youPanel { display: none; flex: 0 0 calc(40px * var(--s)); order: 9; flex-direction: column; align-items: center; min-height: 0; overflow: hidden;
+#youPanel { display: none; flex: 0 0 calc(12px * var(--s) + 28px * var(--s) * var(--yas, 1)); order: 9; flex-direction: column; align-items: center; min-height: 0; overflow: hidden;
   box-sizing: border-box; padding: calc(8px * var(--s)) 0; border-left: 1px solid rgba(201, 168, 76, 0.18); opacity: var(--o); }
 body.panel-left #youPanel { order: -1; border-left: 0; border-right: 1px solid rgba(201, 168, 76, 0.18); }
 body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel { display: flex; }
 #youPanel .rail { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--s)); cursor: pointer; padding: calc(2px * var(--s)); border-radius: 6px; }
 body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 168, 76, 0.1); }
-#youPanel .rail .av { width: calc(28px * var(--s)); height: calc(28px * var(--s)); border-width: 1.5px; }
-#youPanel .rail .av .mono { font-size: calc(11px * var(--s)); }
-#youPanel .rail .rmark { width: calc(15px * var(--s)); height: calc(15px * var(--s)); }
+/* 2.0.3: your avatar's size is the gear page's Your avatar (--yas, 0.5 to 2.5): the whole rail grows with it. */
+#youPanel .rail { gap: calc(6px * var(--s) * var(--yas, 1)); }
+#youPanel .rail .av { width: calc(28px * var(--s) * var(--yas, 1)); height: calc(28px * var(--s) * var(--yas, 1)); border-width: 1.5px; }
+#youPanel .rail .av .mono { font-size: calc(11px * var(--s) * var(--yas, 1)); }
+#youPanel .rail .rmark { width: calc(15px * var(--s) * var(--yas, 1)); height: calc(15px * var(--s) * var(--yas, 1)); }
 #youPanel .rail .rmark svg, #youPanel .rail .rbadge svg { display: block; width: 100%; height: 100%; }
-#youPanel .rail .rbar { width: calc(4px * var(--s)); height: calc(34px * var(--s)); border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden;
+#youPanel .rail .rbar { width: calc(4px * var(--s) * var(--yas, 1)); height: calc(34px * var(--s) * var(--yas, 1)); border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden;
   display: flex; flex-direction: column-reverse; }
 #youPanel .rail .rbar i { display: block; width: 100%; background: var(--tc, #c9a84c); box-shadow: 0 0 5px var(--tc, #c9a84c); }
-#youPanel .rail .rbadge { width: calc(16px * var(--s)); height: calc(16px * var(--s)); }
+#youPanel .rail .rbadge { width: calc(16px * var(--s) * var(--yas, 1)); height: calc(16px * var(--s) * var(--yas, 1)); }
 /* 2.0.0: floating (wcPanelFloat, on): your rail on its own outside the chat window, dragged anywhere while the box is open;
    the chat keeps the window's whole width. Its card opens beside it. */
 body.panel-float #youPanel { position: fixed; z-index: 30; display: none; flex: none; order: 0; height: auto; overflow: visible;
@@ -1024,6 +1029,9 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       <div class="row"><span>Backdrop (typing)</span><span class="ctl"><input type="range" min="0" max="100" id="bgFocus"><span class="val" id="bgFocusVal"></span></span></div>
       <div class="row hide" id="uitRow"><span>Hide with Ultimate Immersion Toggle</span><span class="toggle" id="uitToggle"></span></div>
       <div id="genOpts">
+        <div class="section">Avatars</div>
+        <div class="row" title="The faces beside World chat, party and faction posts and whispers (Oculory chat style)"><span>Avatar size</span><span class="ctl"><input type="range" min="50" max="200" step="5" id="avSize"><span class="val" id="avSizeVal"></span></span></div>
+        <div class="row" title="Your avatar beside the chat window or floating outside it, with its bar and badge"><span>Your avatar</span><span class="ctl"><input type="range" min="50" max="250" step="5" id="youSize"><span class="val" id="youSizeVal"></span></span></div>
         <div class="section">Show</div>
         <div id="filterRows"></div>
         <div class="row"><span>Timestamps</span><span class="toggle" id="timesToggle"></span></div>
@@ -1432,7 +1440,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       layout: { x: 0.015, y: 0.55, w: 0.21, h: 0.23 },
       filters: {},
       // style: the log's own options (fade, timestamps). Its text and backdrop values only seed styles/backdrops once.
-      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false },
+      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100 },
       tab: 'general',            // 'general' | 'world' | 'fmr' | 'split'
       palette: 'wow',            // line colours: 'wow' (World of Warcraft's chat colours) or 'classic' (SkyrimNet's)
       chatStyle: 'oculory',      // World chat and whispers: 'oculory' (posts with a face, as Oculory's World chat page) or 'wow' ([Chat] [Name]: text)
@@ -1687,6 +1695,15 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     $('fmrNearbyVal').textContent = st.fmr.nearbyMeters + ' m';
     var times = log.querySelectorAll('.time');
     for (var i = 0; i < times.length; i++) times[i].style.display = st.style.showTimestamps ? '' : 'none';
+    // 2.0.3: avatar sizes, for the whole page (the chat's faces; your rail or floating avatar)
+    var avs = clamp(Math.round(num(st.style.avatarSize, 100)), 50, 200), yas = clamp(Math.round(num(st.style.yourAvatarSize, 100)), 50, 250);
+    document.documentElement.style.setProperty('--avs', (avs / 100).toFixed(2));
+    document.documentElement.style.setProperty('--yas', (yas / 100).toFixed(2));
+    $('avSize').value = avs;
+    $('avSizeVal').textContent = avs + '%';
+    $('youSize').value = yas;
+    $('youSizeVal').textContent = yas + '%';
+    if (document.body.classList.contains('panel-float')) placePanel();
     applyTextVars($('preview'), ts);
     renderPreview();
   }
@@ -3791,6 +3808,12 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
   $('timesToggle').addEventListener('click', function () {
     state.settings.style.showTimestamps = !state.settings.style.showTimestamps;
     saveStyle();
+  });
+  [['avSize', 'avatarSize', 200], ['youSize', 'yourAvatarSize', 250]].forEach(function (a) {
+    $(a[0]).addEventListener('input', function () {
+      state.settings.style[a[1]] = clamp(Math.round(Number($(a[0]).value) || 100), 50, a[2]);
+      saveStyle();
+    });
   });
   $('fontSize').addEventListener('input', function () {
     editText().fontSize = clamp(Number($('fontSize').value) || 11, 8, 32);

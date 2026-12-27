@@ -10,6 +10,7 @@
     "fmt",
     "nlohmann-json",
     "rapidcsv",
-    "spdlog"
+    "spdlog",
+    "zlib"
   ]
 }
