@@ -1,8 +1,8 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
-// Data/SKSE/Plugins/SNChatbox_Settings.json. No mod ships that file, so the first save creates it where the mod
-// manager keeps new files (MO2: Overwrite) and an update or reinstall of SNChatbox never resets it. Versions before
-// 1.2.3 shipped and wrote SNChatbox.json inside the mod's own folder; when there is no settings file yet, that file is
+// Data/SKSE/Plugins/Oculory_Settings.json. No mod ships that file, so the first save creates it where the mod
+// manager keeps new files (MO2: Overwrite) and an update or reinstall of Oculory never resets it. Versions before
+// 1.2.3 shipped and wrote Oculory.json inside the mod's own folder; when there is no settings file yet, that file is
 // taken over once. Missing keys take the defaults below, so an old or hand-trimmed file keeps working; the page's own
 // section ("page": layout, filters, style) is written back whenever the player moves, resizes or re-filters the box.
 
@@ -11,8 +11,7 @@ namespace
     std::mutex g_mutex;
     json g_cfg;
 
-    const std::filesystem::path kPath = "Data/SKSE/Plugins/SNChatbox_Settings.json";
-    const std::filesystem::path kOldPath = "Data/SKSE/Plugins/SNChatbox.json";   // before 1.2.3, inside the mod
+    const std::filesystem::path kPath = "Data/SKSE/Plugins/Oculory_Settings.json";   // SNChatbox's are copied here once (Migrate)
 
     json Defaults()
     {
@@ -52,7 +51,7 @@ namespace
             { "wcAdsTrade", true },           // merchants (an item from their stock) and trainers
             { "wcAdsServices", true },        // bards, innkeepers, carriages, horses, the ferry, hirelings, houses, weddings, fences, odd jobs
             { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)              // messages per turn, at most
-            { "wcVariant", "" },              // another SkyrimNet LLM row ("" = World chat's own, snchatbox_world_chat)
+            { "wcVariant", "" },              // another SkyrimNet LLM row ("" = World chat's own, oculory_world_chat)
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 50 kept)
@@ -89,7 +88,7 @@ namespace
             { "wcDeviceLight", true },        // the device's light comes on for a picture in the dark
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
-            { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or SNChatbox's own
+            { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or Oculory's own
             { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)
             { "wcUndressAskChance", 35 },     // how often a selfie session asks them at all (%)
             { "wcUndressAskDays", 1 },        // and at most once in this many game days per NPC
@@ -239,12 +238,7 @@ namespace Config
     {
         std::lock_guard lk(g_mutex);
         g_cfg = Defaults();
-        if (!ReadInto(kPath)) {
-            if (ReadInto(kOldPath)) {
-                logger::info("Config: settings taken over from SNChatbox.json (older versions); from now on they are kept in {}", kPath.string());
-            }
-            WriteLocked();   // creates the settings file outside the mod's folder
-        }
+        if (!ReadInto(kPath)) WriteLocked();   // creates the settings file outside the mod's folder
 
         ApplyLogLevelLocked();
         logger::info("Config loaded (openKey {}, logLevel '{}')", g_cfg.value("openKey", 28), g_cfg.value("logLevel", std::string("info")));

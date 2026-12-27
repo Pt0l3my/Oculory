@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 // SNC:MAGELIGHT-API: vendored Magelight UI API header.
 #include "MagelightUI_API.h"
@@ -36,8 +36,8 @@ namespace
         {
             ModDesc desc{};
             desc.size = sizeof(desc);
-            desc.modId = "SNChatbox";
-            desc.displayName = "SN Chatbox";
+            desc.modId = "Oculory";
+            desc.displayName = "Oculory";
             desc.modVersion = PackVersion(PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH);
             desc.minHostVersion = kMinHost;
             desc.callbackThread = CallbackThread::GameThread;

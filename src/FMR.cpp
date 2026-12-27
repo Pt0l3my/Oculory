@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #undef GetObject   // windows.h maps it to GetObjectW, which hides BSScript::Variable::GetObject
 

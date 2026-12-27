@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include "PublicAPI.h"
 
@@ -13,13 +13,13 @@
 // seemed to strip for no reason and did nothing with it. Now nothing comes off unless the NPC has a reason of their own:
 //
 //  - Once in a selfie session (at most once a game day per NPC, and only now and then), the NPC is asked through
-//    SkyrimNet (snchatbox_undress_decision, their character profile, where they are, who can see, what the selfie is of,
+//    SkyrimNet (oculory_undress_decision, their character profile, where they are, who can see, what the selfie is of,
 //    and what they wear, piece by piece, with the body slots each covers) whether they would take anything off for these
 //    selfies, and if so which pieces, why, and for how many selfies. Most of the time the answer is no.
 //  - Once they stand where the selfie is taken, before the pose, the pieces they chose come off by their slots, and what was in each slot is remembered (enchantment, tempering).
 //    SkyrimNet sees the unequip events as usual (they are not hidden any more), and gets an event saying what came off,
 //    what that leaves bare, and why. Phantasm then draws them as they are, and SkyrimNet's vision row describes that
-//    (snchatbox_describe_look); the description goes to SkyrimNet as another event, so they know how they look.
+//    (oculory_describe_look); the description goes to SkyrimNet as another event, so they know how they look.
 //  - The selfies come within a minute (wcUndressSeconds); after the number they wanted, the session's end or a pause,
 //    or that minute without one, everything goes back on in its own slot, and SkyrimNet is told.
 //  - Saved with the game while it lasts: a load puts it all back on.
@@ -283,7 +283,7 @@ namespace
             if (row.empty()) row = "vision";
             json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(jpg) }, { "npc_name", name }, { "off", off },
                 { "wearing", wearingNow }, { "nsfw", Flag("wcNsfw", false) } };
-            PublicSendCustomPromptToLLM("snchatbox_describe_look", row.c_str(), Util::Dump(ctx).c_str(), [a_fid, name](const char* a_response, int a_success) {
+            PublicSendCustomPromptToLLM("oculory_describe_look", row.c_str(), Util::Dump(ctx).c_str(), [a_fid, name](const char* a_response, int a_success) {
                 auto text = Util::Trim(a_response ? a_response : "");
                 std::replace(text.begin(), text.end(), '\n', ' ');
                 if (!a_success || text.empty()) return;
@@ -382,9 +382,9 @@ namespace Undress
         }
         const auto variantValue = Config::Get("wcVariant");
         auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
-        if (variant.empty()) variant = "snchatbox_world_chat";
+        if (variant.empty()) variant = "oculory_world_chat";
         logger::debug("Undress: asking whether {} would take anything off for these selfies", ctx.value("npc_name", std::string{}));
-        const bool queued = PublicSendCustomPromptToLLM("snchatbox_undress_decision", variant.c_str(), Util::Dump(ctx).c_str(),
+        const bool queued = PublicSendCustomPromptToLLM("oculory_undress_decision", variant.c_str(), Util::Dump(ctx).c_str(),
             [fid, a_session](const char* a_response, int a_success) {
                 json answer = json::object();
                 if (a_success && a_response) {

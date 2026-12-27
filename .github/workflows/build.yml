@@ -112,12 +112,12 @@ jobs:
       - name: Stage MO2 mod
         shell: pwsh
         run: |
-          $stage = "stage\SNChatbox"
+          $stage = "stage\Oculory"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
           Copy-Item -Recurse -Force "dist\*" $stage
           New-Item -ItemType Directory -Force -Path "$stage\SKSE\Plugins" | Out-Null
-          Copy-Item -Force "$env:BUILD_DIR\SNChatbox.dll" "$stage\SKSE\Plugins\"
-          Copy-Item -Force README.md "$stage\SNChatbox-README.md"
+          Copy-Item -Force "$env:BUILD_DIR\Oculory.dll" "$stage\SKSE\Plugins\"
+          Copy-Item -Force README.md "$stage\Oculory-README.md"
           Get-ChildItem -Recurse -File $stage | ForEach-Object { $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) }
 
       # Release: either "Run workflow" with a version (creates the tag on this commit) or a pushed v* tag.
@@ -131,8 +131,8 @@ jobs:
         run: |
           $tag = if ($env:RELEASE_INPUT) { $env:RELEASE_INPUT.Trim() } else { $env:GITHUB_REF_NAME }
           if ($tag -notmatch '^v\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$') { throw "Version must look like v1.0.0 (got '$tag')" }
-          $zip = "SNChatbox-$tag.zip"
-          Compress-Archive -Path "stage\SNChatbox\*" -DestinationPath $zip -Force
+          $zip = "Oculory-$tag.zip"
+          Compress-Archive -Path "stage\Oculory\*" -DestinationPath $zip -Force
           $repo = $env:GITHUB_REPOSITORY
           gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
@@ -146,7 +146,7 @@ jobs:
             }
           } else {
             gh release create $tag $zip --repo $repo --target $env:GITHUB_SHA `
-              --title "SN Chatbox $tag" --notes-file release-notes.md
+              --title "Oculory $tag" --notes-file release-notes.md
             if ($LASTEXITCODE -ne 0) { throw "release failed" }
           }
 
@@ -158,14 +158,14 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(SNChatbox VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Oculory VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           $out = Join-Path $env:RUNNER_TEMP "build-output"
           git init -q --object-format=sha256 $out
-          Compress-Archive -Path "stage\SNChatbox\*" -DestinationPath (Join-Path $out "SNChatbox-v$version.zip") -Force
+          Compress-Archive -Path "stage\Oculory\*" -DestinationPath (Join-Path $out "Oculory-v$version.zip") -Force
           Set-Location $out
           git checkout -q -b build-output
           git add -A
-          git -c user.name="SNChatbox CI" -c user.email="noreply@example.com" commit -q -m "MO2 build of $env:GITHUB_SHA"
+          git -c user.name="Oculory CI" -c user.email="noreply@example.com" commit -q -m "MO2 build of $env:GITHUB_SHA"
           $auth = [Convert]::ToBase64String([Text.Encoding]::ASCII.GetBytes("x-access-token:$env:TOKEN"))
           git -c http.extraheader="AUTHORIZATION: basic $auth" push -q --force "https://github.com/$env:GITHUB_REPOSITORY" build-output
           if ($LASTEXITCODE -ne 0) { throw "push failed" }
@@ -173,5 +173,5 @@ jobs:
       # Upload the mod folder's contents so SKSE/ and Magelight/ sit at the zip's root, where MO2 expects them.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02   # v4.6.2
         with:
-          name: SNChatbox-mod
-          path: stage/SNChatbox/
+          name: Oculory-mod
+          path: stage/Oculory/

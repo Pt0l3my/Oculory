@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include "PublicAPI.h"
 
@@ -18,7 +18,7 @@
 //  3. Pick: the box opens over the frozen frame (written as player_snap_frame_<n>.jpg beside the meme pictures). A drag
 //     cuts out a part, a click takes it all, Esc gives up.
 //  4. Describe: the cut is saved as player_snap_<time>.jpg (at most 1280 px on its long side) and sent through
-//     SkyrimNet with the prompt snchatbox_describe_picture on its vision LLM row (the [image] block of SkyrimNet's
+//     SkyrimNet with the prompt oculory_describe_picture on its vision LLM row (the [image] block of SkyrimNet's
 //     prompt templates, as its OmniSight prompts use). The description is kept in snaps.json, and that is what NPCs
 //     read when the picture is posted.
 //
@@ -71,7 +71,7 @@ namespace
             if (name.starts_with("player_snap_frame")) std::filesystem::remove(e.path(), ec);
         }
     }
-    constexpr auto kPrompt = "snchatbox_describe_picture";
+    constexpr auto kPrompt = "oculory_describe_picture";
 
     std::filesystem::path StoreFile() { return Pictures::FolderFs() / L"snaps.json"; }
 
@@ -275,7 +275,7 @@ namespace
         Util::Spawn("Snap.cpp:275 worker", [raw = std::move(a_raw), a_w, a_h, a_fmt, a_serial]() {
             std::vector<std::uint8_t> rgba;
             if (!ToRgba(raw, a_w, a_h, a_fmt, rgba)) {
-                Fail(std::format("the screen is in a format SNChatbox can't read ({})", static_cast<int>(a_fmt)));
+                Fail(std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(a_fmt)));
                 return;
             }
             int pw = 0, ph = 0;
@@ -430,7 +430,7 @@ namespace
             }
             std::vector<std::uint8_t> rgba;
             if (!ToRgba(raw, static_cast<int>(d.width), static_cast<int>(d.height), d.format, rgba)) {
-                done({}, 0, 0, std::format("the screen is in a format SNChatbox can't read ({})", static_cast<int>(d.format)));
+                done({}, 0, 0, std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(d.format)));
                 return;
             }
             done(std::move(rgba), static_cast<int>(d.width), static_cast<int>(d.height), {});
@@ -552,7 +552,7 @@ namespace Snap
     void Begin()
     {
         if (!WorldChat::Enabled()) {
-            Chat::System("Pictures go to World chat, which is off (SKSE Menu Framework: SNChatbox > World chat).");
+            Chat::System("Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).");
             return;
         }
         std::uint32_t serial;

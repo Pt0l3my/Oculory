@@ -1,4 +1,4 @@
-"""Textures of the resonance slate (SNChatbox 1.14.0), drawn from scratch: Dwemer bronze for the body, a dark glass
+"""Textures of the resonance slate (Oculory 1.14.0), drawn from scratch: Dwemer bronze for the body, a dark glass
 screen with glowing message rows. Writes uncompressed 32-bit DDS files with a full mip chain, plus PNG previews.
 
 Usage: python3 make_textures.py OUT_TEXTURE_FOLDER [PREVIEW_FOLDER]"""

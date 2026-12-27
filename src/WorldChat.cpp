@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include "PublicAPI.h"
 
@@ -11,7 +11,7 @@
 
 // SNC:SN-WORLD-API: the World channel. The notable people of Skyrim (and whoever the player adds) talk in it like a
 // World of Warcraft world chat; the player joins with /w (or the World tab). One LLM call per turn, through
-// SkyrimNet's custom prompts (PublicSendCustomPromptToLLM, the template prompts/snchatbox_world_chat.prompt in this
+// SkyrimNet's custom prompts (PublicSendCustomPromptToLLM, the template prompts/oculory_world_chat.prompt in this
 // mod's SkyrimNet plugin folder), writes the next few messages as "Name: message" lines; they are posted one by one,
 // a few seconds apart, as people type. A turn starts when the player writes, when something happens in the world
 // that SkyrimNet reports (a quest starts, moves on or ends, a notable person dies, a dragon soul), now and then on
@@ -350,13 +350,13 @@ namespace
         "Skyrim has a world chat that everyone knows and anyone can join: what is written in it is read at once by "
         "everyone in it, wherever they are, and two can also whisper privately. It is widely used, from jarls and guild "
         "leaders to merchants, adventurers and townsfolk; even Daedric Princes and gods speak in it now and then.";
-    constexpr auto kAwareName = "SNChatbox: World chat";
-    constexpr auto kLoreName = "SNChatbox: World chat lore";
-    constexpr auto kPrompt = "snchatbox_world_chat";
+    constexpr auto kAwareName = "Oculory: World chat";
+    constexpr auto kLoreName = "Oculory: World chat lore";
+    constexpr auto kPrompt = "oculory_world_chat";
     // SNC:SN-WORLD-VARIANT: World chat's own LLM row on SkyrimNet's AI > LLMs page, declared in the bundle's
-    // settings/SNChatbox.yaml, so its model, provider and samplers can be set apart from everything else. A SkyrimNet
+    // settings/Oculory.yaml, so its model, provider and samplers can be set apart from everything else. A SkyrimNet
     // that does not know the row ("Specified variant ... not found") uses its default config.
-    constexpr auto kVariant = "snchatbox_world_chat";
+    constexpr auto kVariant = "oculory_world_chat";
 
     struct Member
     {
@@ -695,7 +695,7 @@ namespace
     Clock::time_point g_nextNews{ Clock::time_point::max() };     // the Network's own gossip (wcNews)
     Clock::time_point g_nextDivine{ Clock::time_point::max() };   // a Prince or a Divine on a mortal (wcDivineComments)
     Clock::time_point g_nextNpcWhisper{ Clock::time_point::max() };   // an NPC whispers to the player or to another NPC
-    // Someone asked in a talk to whisper another NPC (the SNChatbox_WorldChat action) gets an answer: who answers whom, when.
+    // Someone asked in a talk to whisper another NPC (the Oculory_WorldChat action) gets an answer: who answers whom, when.
     struct AskedAnswer
     {
         std::string from, to;
@@ -2581,7 +2581,7 @@ namespace
     // Game thread: what the template needs, from the game and the chat as they are now.
     // Whether a text names someone: the whole name, or a first name of four letters or more as a word of its own.
     // Who writes this turn. Left to itself the model keeps the same few people talking (the busiest of the last lines,
-    // or the famous names with their catchphrases), so SNChatbox picks: whoever the player's line or the event names,
+    // or the famous names with their catchphrases), so Oculory picks: whoever the player's line or the event names,
     // or whoever the last line addresses (else one of the last writers to answer it), then people who have not
     // written in the last 12 lines, from the whole channel, the Princes and the Divines seldom. Caller holds g_lock.
     std::vector<std::string> PickSpeakers(const std::string& a_kind, const std::string& a_text, std::size_t a_count)
@@ -3506,7 +3506,7 @@ namespace
     // the followers may react to on their own (allowReaction; SkyrimNet's Events page has a row for the type, where
     // the player can turn reactions down). Without event types (API before v18), a persistent_generic event with the
     // same audience. wcFollowersSee.
-    constexpr auto kSeenEvent = "snchatbox_world_seen";
+    constexpr auto kSeenEvent = "oculory_world_seen";
     std::atomic_bool g_seenType = false;
     std::vector<std::string> g_seen;   // g_lock
     Clock::time_point g_seenFirst{}, g_seenLast{};
@@ -3514,7 +3514,7 @@ namespace
     void RegisterSeenEvent()
     {
         if (!PublicRegisterEventSchema || !PublicGetVersion || PublicGetVersion() < 18) return;
-        g_seenType = PublicRegisterEventSchema(kSeenEvent, "World chat seen (SNChatbox)",
+        g_seenType = PublicRegisterEventSchema(kSeenEvent, "World chat seen (Oculory)",
             "What the player wrote on the world chat, or read there written to them, with their followers beside them",
             R"json([{"name":"data","type":0,"required":true,"description":"What was written in the world chat"}])json",
             R"json({"recent_events":"{{data}} ({{time_desc}})","raw":"{{data}}","compact":"{{data}}","verbose":"{{data}}"})json",
@@ -3591,8 +3591,8 @@ namespace
     // those around, or another person beside them (a follower, a named NPC close by) points out that they saw it; for
     // the player's own post, one of those beside the player brings it up with them. Through a SkyrimNet event type of
     // World chat's own that makes its originator speak at once (directed "speak", API v20+), never stored; the
-    // submodule user_final_instructions/0170_snchatbox_world_cue.prompt prints it in that turn's prompt.
-    constexpr auto kCueEvent = "snchatbox_world_cue";
+    // submodule user_final_instructions/0170_oculory_world_cue.prompt prints it in that turn's prompt.
+    constexpr auto kCueEvent = "oculory_world_cue";
     std::atomic_bool g_cueType = false;
     Clock::time_point g_lastCue{};
 
@@ -3601,7 +3601,7 @@ namespace
         if (!PublicRegisterEventSchema || !PublicGetVersion || PublicGetVersion() < 20) return;
         const auto flags = PublicGetVersion() >= 21 ? R"json({"ephemeral":true,"shortLived":false,"directed":"speak","staleOnPlayerSpeech":true})json"
                                                     : R"json({"ephemeral":true,"shortLived":false,"directed":"speak"})json";
-        g_cueType = PublicRegisterEventSchema(kCueEvent, "World chat cue (SNChatbox)",
+        g_cueType = PublicRegisterEventSchema(kCueEvent, "World chat cue (Oculory)",
             "A private cue: the speaker brings up a world chat post out loud now (their own, or one they saw)",
             R"json([{"name":"data","type":0,"required":true,"description":"The post and who brings it up"}])json",
             R"json({"recent_events":"{{data}}","raw":"{{data}}","compact":"{{data}}","verbose":"{{data}}"})json", flags);
@@ -3723,8 +3723,8 @@ namespace
     }
 
     // ---- What an NPC recalls of the world chat in a talk (1.13.0) ------------------------------------------------
-    // SkyrimNet's character bio of the speaker gets a part, prompts/submodules/character_bio/7150_snchatbox_world_recall,
-    // that calls snchatbox_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 50 kept), what was
+    // SkyrimNet's character bio of the speaker gets a part, prompts/submodules/character_bio/7150_oculory_world_recall,
+    // that calls oculory_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 50 kept), what was
     // written to or about them, whispers with the player, and the channel's latest lines (wcRecallChannel). In 1.12.0 an
     // NPC who had posted "women are being snatched, come to Bee and Barb" did not know it when asked there: only a
     // memory of mixed lines was stored, and SkyrimNet did not pick it.
@@ -3803,8 +3803,8 @@ namespace
     void RegisterRecall()
     {
         if (!PublicRegisterDecoratorArgs || !PublicUUIDToFormID) return;
-        const bool ok = PublicRegisterDecoratorArgs("snchatbox_world_recall",
-            "SNChatbox: what this character wrote in the world chat, what was written to or about them, and the channel's latest lines",
+        const bool ok = PublicRegisterDecoratorArgs("oculory_world_recall",
+            "Oculory: what this character wrote in the world chat, what was written to or about them, and the channel's latest lines",
             [](const char* a_args) -> std::string {
                 try {
                     const auto args = json::parse(a_args ? a_args : "[]");
@@ -3825,7 +3825,7 @@ namespace
                     return {};
                 }
             });
-        logger::info("World chat: {} (NPCs recall the world chat in a talk)", ok ? "the 'snchatbox_world_recall' decorator is registered" : "the recall decorator could not be registered");
+        logger::info("World chat: {} (NPCs recall the world chat in a talk)", ok ? "the 'oculory_world_recall' decorator is registered" : "the recall decorator could not be registered");
     }
 
     void RegisterAction()
@@ -3834,7 +3834,7 @@ namespace
         // native handler; registering it as a CPP action too would replace the file's action of the same name. A v1 CPP
         // action is checked at medium risk, which "I'll do it" or "patience" never passed, and it could not post a picture.
         if (PublicRegisterNativeActionHandler && PublicUUIDToFormID && PublicGetVersion && PublicGetVersion() >= 22) {
-            const bool ok = PublicRegisterNativeActionHandler("SNChatbox.MessageWorldChat",
+            const bool ok = PublicRegisterNativeActionHandler("Oculory.MessageWorldChat",
                 [](std::uint64_t a_uuid) { return PublicUUIDToFormID(a_uuid) != 0x14 && On() && Available() && Flag("wcAsked"); },
                 [](std::uint64_t a_uuid, const char* a_params) {
                     const auto fid = PublicUUIDToFormID(a_uuid);
@@ -3846,9 +3846,9 @@ namespace
                     Util::Safely("The MessageWorldChat action", [&] { ok = AskedPost(actor, p); });
                     return ok;
                 });
-            // The speaker's own pictures as the action's picture choices: {{ snchatbox_pictures(npc.UUID) }}.
-            const bool pics = PublicRegisterDecoratorArgs && PublicRegisterDecoratorArgs("snchatbox_pictures",
-                "SNChatbox: the speaker's own meme pictures, as the world chat action's picture choices",
+            // The speaker's own pictures as the action's picture choices: {{ oculory_pictures(npc.UUID) }}.
+            const bool pics = PublicRegisterDecoratorArgs && PublicRegisterDecoratorArgs("oculory_pictures",
+                "Oculory: the speaker's own meme pictures, as the world chat action's picture choices",
                 [](const char* a_args) -> std::string {
                     json out = json::array();
                     try {
@@ -3920,7 +3920,7 @@ namespace
     // so ordinary posts drew likes and dislikes, and older posts were shown again each pass and kept collecting them).
     // The reactions then come in one by one over the next minutes, not all at once. Hype: a reader who loves a post
     // usually boosts it from their day's hype (one boost a day each); a plain like now and then, on a post many like.
-    constexpr auto kReactPrompt = "snchatbox_world_reactions";
+    constexpr auto kReactPrompt = "oculory_world_reactions";
     std::atomic<bool> g_reacting{ false };
     Clock::time_point g_nextReactions = Clock::time_point::max();
     std::uint32_t g_reactedUpTo = 0;   // the newest post the last pass saw
@@ -5356,7 +5356,7 @@ namespace WorldChat
         const auto text = Util::Trim(a_text);
         if (text.empty() && a_pic.empty()) return;
         if (!On()) {
-            Chat::System("World chat is off (SKSE Menu Framework: SNChatbox > World chat).");
+            Chat::System("World chat is off (SKSE Menu Framework: Oculory > World chat).");
             return;
         }
         auto type = TypeOf(a_type);
@@ -5401,7 +5401,7 @@ namespace WorldChat
             auto* l = LineById(id);
             if (!l) note = "That post is too old to react to.";
             else if (OwnPost(*l, "")) note = "You can't react to your own post or news about you.";
-            else if (!Flag("wcFlare") || !Flag("wcReactions")) note = "Reactions are off (SNChatbox > World chat > Flare).";
+            else if (!Flag("wcFlare") || !Flag("wcReactions")) note = "Reactions are off (Oculory > World chat > Flare).";
             else if (r == "emoji" || r == "like" || r == "dislike") {
                 auto emoji = r == "like" ? std::string(kLikeEmoji) : r == "dislike" ? std::string(kDislikeEmoji) : CanonEmoji(a.value("e", std::string{}));
                 if (!EmojiValue(emoji)) emoji.clear();
@@ -5487,7 +5487,7 @@ namespace WorldChat
         const auto text = Util::Trim(a_text);
         if (to.empty() || text.empty()) return;
         if (!On()) {
-            Chat::System("World chat is off (SKSE Menu Framework: SNChatbox > World chat).");
+            Chat::System("World chat is off (SKSE Menu Framework: Oculory > World chat).");
             return;
         }
         to = ResolveName(to);

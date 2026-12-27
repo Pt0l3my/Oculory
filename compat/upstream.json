@@ -181,7 +181,7 @@
       "label": "SN-WORLD-PROMPT",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "the World chat template and its plugin folder: its parts in prompts/submodules/snchatbox_world rendered with render_subcomponent(folder, mode) (system and user), render_character_profile(\"speech_style\", uuid), manifest.json fields",
+      "summary": "the World chat template and its plugin folder: its parts in prompts/submodules/oculory_world rendered with render_subcomponent(folder, mode) (system and user), render_character_profile(\"speech_style\", uuid), manifest.json fields",
       "checks": [
         {
           "type": "binary-symbols",
@@ -200,7 +200,7 @@
       "label": "SN-WORLD-VARIANT",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "World chat's own LLM row: the bundle's settings/SNChatbox.yaml (plugin settings with a variants list and an llm.temperature field that seeds a row with no saved settings), sent by name; an unknown row falls back to the default config",
+      "summary": "World chat's own LLM row: the bundle's settings/Oculory.yaml (plugin settings with a variants list and an llm.temperature field that seeds a row with no saved settings), sent by name; an unknown row falls back to the default config",
       "checks": [
         {
           "type": "binary-symbols",
@@ -220,7 +220,7 @@
       "label": "SN-WORLD-CUE",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "the followers' event and the talk cue: event types registered with PublicRegisterEventSchema flags (audienceStrict and allowReaction for snchatbox_world_seen; ephemeral, directed \"speak\" and, on API 21, staleOnPlayerSpeech for snchatbox_world_cue), and the cue printed by prompts/submodules/user_final_instructions/0170_snchatbox_world_cue.prompt from triggeringEvent with format_event",
+      "summary": "the followers' event and the talk cue: event types registered with PublicRegisterEventSchema flags (audienceStrict and allowReaction for oculory_world_seen; ephemeral, directed \"speak\" and, on API 21, staleOnPlayerSpeech for oculory_world_cue), and the cue printed by prompts/submodules/user_final_instructions/0170_oculory_world_cue.prompt from triggeringEvent with format_event",
       "checks": [
         {
           "type": "binary-symbols",
@@ -241,7 +241,7 @@
       "label": "SN-WORLD-RECALL",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "what an NPC recalls of the world chat in a talk: prompts/submodules/character_bio/7150_snchatbox_world_recall.prompt beside SkyrimNet's own character bio parts (render_mode full and thoughts, actorUUID, stable_split, decnpc), calling the decorator snchatbox_world_recall registered with PublicRegisterDecoratorArgs",
+      "summary": "what an NPC recalls of the world chat in a talk: prompts/submodules/character_bio/7150_oculory_world_recall.prompt beside SkyrimNet's own character bio parts (render_mode full and thoughts, actorUUID, stable_split, decnpc), calling the decorator oculory_world_recall registered with PublicRegisterDecoratorArgs",
       "checks": [
         {
           "type": "exists",
@@ -307,7 +307,7 @@
       "label": "SMF-API",
       "upstream": "smf",
       "kind": "vendored",
-      "summary": "include/smf/SKSEMenuFramework.h is a copy of SKSE Menu Framework's API header; src/Menu.cpp adds the SNChatbox section with SetSection/AddSectionItem/AddInputEvent and draws it with its ImGuiMCP wrappers",
+      "summary": "include/smf/SKSEMenuFramework.h is a copy of SKSE Menu Framework's API header; src/Menu.cpp adds the Oculory section with SetSection/AddSectionItem/AddInputEvent and draws it with its ImGuiMCP wrappers",
       "checks": [
         {
           "type": "sha256",

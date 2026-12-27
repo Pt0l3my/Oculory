@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include <array>
 #include <cmath>
@@ -10,7 +10,7 @@
 // SNC:ENAPOSER-POSES SNC:PHP-FACEDATA Poses and faces for NPCs' selfies and the resonance slate (1.14.0).
 //
 //  - Faces: the face packs of Poser Hotkeys Plus found in Data/SKSE/Plugins/PoserHotKeys/FaceData (Nuance and the
-//    like; read at runtime from the player's install, nothing of them is shipped), else SNChatbox's own few. A pack
+//    like; read at runtime from the player's install, nothing of them is shipped), else Oculory's own few. A pack
 //    keeps each face as 32 numbers: the expression (MFG's 0-16) and its strength, 14 modifiers, 16 phonemes, 0-100.
 //    They are set on the NPC's face the way MFG and Photo Mode set them, and cleared after.
 //  - EnaPoser (Nexus 123007): when EnaPoser.esp is loaded and its Poser Hotkeys list is there, its poses are played on
@@ -53,7 +53,7 @@ namespace
     }
     std::filesystem::path PoserFolder() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"PoserHotKeys"; }
 
-    // SNChatbox's own faces, as Poser Hotkeys keeps them (expression, strength, 14 modifiers, 16 phonemes).
+    // Oculory's own faces, as Poser Hotkeys keeps them (expression, strength, 14 modifiers, 16 phonemes).
     // Modifiers: blink L/R, brow down L/R, brow in L/R, brow up L/R, look down/left/right/up, squint L/R.
     // Phonemes: Aah, BigAah, BMP, ChJSh, DST, Eee, Eh, FV, I, K, N, Oh, OohQ, R, Th, W.
     const std::vector<Face>& BuiltInFaces()
@@ -102,7 +102,7 @@ namespace
         for (const auto& p : packs) g_facePacks += (g_facePacks.empty() ? "" : ", ") + p;
         if (g_faces.empty()) {
             g_faces = BuiltInFaces();
-            logger::info("Poses: no Poser Hotkeys face pack found; SNChatbox's own {} faces are used", g_faces.size());
+            logger::info("Poses: no Poser Hotkeys face pack found; Oculory's own {} faces are used", g_faces.size());
         } else {
             logger::info("Poses: {} faces from Poser Hotkeys face packs: {}", g_faces.size(), g_facePacks);
         }
@@ -572,7 +572,7 @@ namespace Poses
             fresh->materialAlpha = 1.0f;
             if (auto* set = RE::BSShaderTextureSet::Create()) {
                 set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, a_texture.c_str());
-                set->SetTexturePath(RE::BSTextureSet::Texture::kNormal, "textures\\SNChatbox\\slate\\slate_screen_n.dds");
+                set->SetTexturePath(RE::BSTextureSet::Texture::kNormal, "textures\\Oculory\\slate\\slate_screen_n.dds");
                 if (material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap)
                     set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_texture.c_str());
                 fresh->OnLoadTextureSet(0, set);
@@ -614,7 +614,7 @@ namespace Poses
             auto* ni = node ? node->AsNode() : nullptr;
             if (!ni) continue;
             for (auto& c : ni->GetChildren()) {
-                if (c && std::string_view(c->name.c_str()) != "SNChatboxSlate") out.push_back(c.get());
+                if (c && std::string_view(c->name.c_str()) != "OculorySlate") out.push_back(c.get());
             }
         }
         return out;

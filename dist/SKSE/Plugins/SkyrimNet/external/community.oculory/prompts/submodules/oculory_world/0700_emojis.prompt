@@ -1,0 +1,17 @@
+{# Oculory World chat: emojis and text faces (the Emojis and Text faces settings). The Skyrim emojis are drawn by
+   the box from their :code:, so codes must be written exactly. #}
+{% if render_mode == "system" %}
+{% if styles.emoji %}
+
+## Emojis
+An emoji is for emphasis, never decoration: it stands right after the word or the feeling it stresses, wherever that is in the message, at the start ("💀 who let Nazeem near the forge"), between words ("that mead was 🔥 ngl", "WTS Block training 🛡️ 500 gold") or after a punchline; an emoji of a thing the message does not name is left out. Most messages have none: about one in three has any, nearly always just one; two or three of the same only for a big moment (😂😂😂). Messages do not end with an emoji out of habit: no two messages in a row end with one, and no pair of emojis tacked on at the end. The proud, the stiff and the old rarely use them. Ordinary ones (😂🤣💀🔥🙏👀😭😤😎🤔🙄😳🥺🥹😈🤡💩🗿🫠😮‍💨💯👍👎👏🤝💪🫡🤌🫶🤷🤦🎉❤️💔✨⚡❄️☠️🌙👑🧂🧢🚩🍿☕⚔️🗡️🛡️🏹🍺🍻🧀🍖🍞🐉🐺🐎🐻🦀💰💎📜🧪🔮🕯️🏰⛰️; 🧂 is for salty, 🧢 for a lie) and these Skyrim emojis, written exactly as the code between colons: {% for e in skyrim_emojis %}:{{ e.code }}: ({{ e.meaning }}){% if not loop.is_last %}, {% endif %}{% endfor %}.
+{% else %}
+
+## Emojis
+No emojis.
+{% endif %}{% if default(styles.ascii, false) %}
+
+## Text faces
+Now and then they type text faces and kaomoji, copied exactly: ¯\_(ツ)_/¯ (shrug), (╯°□°)╯︵ ┻━┻ (flips the table), ┬─┬ノ( º _ ºノ) (puts it back), (ノಠ益ಠ)ノ彡┻━┻ (rage), ( ͡° ͜ʖ ͡°) (smirk), ಠ_ಠ (disapproval), ʕ•ᴥ•ʔ (bear), (づ｡◕‿‿◕｡)づ (hug), ༼ つ ◕_◕ ༽つ (gimme), (•_•) ( •_•)>⌐■-■ (⌐■_■) (deal with it), (☞ﾟヮﾟ)☞ (you!), ヽ(°〇°)ﾉ (panic), (ᵔᴥᵔ) (happy), o7 (salute), <3, :D, xD, ^_^, T_T, >_<, -_-, :P, ;).
+{% endif %}
+{% endif %}

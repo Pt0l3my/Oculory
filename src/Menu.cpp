@@ -1,9 +1,9 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 // SNC:SMF-API: SKSE Menu Framework (Nexus 120352) draws Dear ImGui menus for SKSE plugins through its own DLL; the
 // vendored header (include/smf/SKSEMenuFramework.h) finds SKSEMenuFramework.dll's exports at run time, so without that
-// mod nothing here runs and SNChatbox works as before. The section is "SNChatbox" in its menu (its own hotkey opens it).
-// Every change is saved at once to SNChatbox_Settings.json (see Config); the box's own look stays on its gear page.
+// mod nothing here runs and Oculory works as before. The section is "Oculory" in its menu (its own hotkey opens it).
+// Every change is saved at once to Oculory_Settings.json (see Config); the box's own look stays on its gear page.
 
 #define _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING
 #include "SKSEMenuFramework.h"
@@ -82,7 +82,7 @@ namespace
         if (!TreeNode("Pictures of each NPC###wcPicChecker")) return;
         std::size_t count = 0;
         for (const auto& [name, pics] : all) count += pics.size();
-        TextDisabled("%zu pictures of %zu people, in Data/Magelight/SNChatbox/pictures (under MO2: overwrite).", count, all.size());
+        TextDisabled("%zu pictures of %zu people, in Data/Magelight/Oculory/pictures (under MO2: overwrite).", count, all.size());
         const auto* chosen = &all.front();
         for (const auto& row : all) {
             if (row.first == who) chosen = &row;
@@ -184,7 +184,7 @@ namespace
         for (const auto& [name, list] : all) {
             for (const auto& e : list) (e.selfie ? selfies : eyes) += 1;
         }
-        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/Magelight/SNChatbox/pictures (under MO2: overwrite).", selfies, eyes, all.size());
+        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/Magelight/Oculory/pictures (under MO2: overwrite).", selfies, eyes, all.size());
         const auto* chosen = &all.front();
         for (const auto& row : all) {
             if (row.first == who) chosen = &row;
@@ -519,12 +519,12 @@ namespace
 
         SeparatorText("Advanced");
         Choice(v, "logLevel", "Log", { { "info", "Normal" }, { "debug", "Detailed (debug)" } },
-            "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in SNChatbox.log (never the "
+            "Detailed also traces keys, sends, SkyrimNet's answers and captured lines in Oculory.log (never the "
             "text itself). Takes effect at once.");
 
         Spacing();
         TextDisabled("The box's look (font, colours, filters, tabs) is on its own gear page.");
-        TextDisabled("Saved at once to SKSE/Plugins/SNChatbox_Settings.json.");
+        TextDisabled("Saved at once to SKSE/Plugins/Oculory_Settings.json.");
     }
 
     // Roster groups in menu order: key, name in the table.
@@ -763,7 +763,7 @@ namespace
             "met them). Answer with Shift+click on the name or /r.");
         Toggle(v, "wcAsked", "They message the chat when asked",
             "Ask someone in a talk to message someone through the world chat (\"tell your mother how you are\") or to post in "
-            "World, and they do: SkyrimNet's actions get SNChatbox_WorldChat, and the one whispered answers. Needs "
+            "World, and they do: SkyrimNet's actions get Oculory_WorldChat, and the one whispered answers. Needs "
             "SkyrimNet's actions on. A whisper you asked for always shows, even with the switch below off.");
         Toggle(v, "wcNpcWhispersBetween", "See NPCs whisper to each other",
             "Now and then two NPCs whisper to each other, one of the last to write in World and someone they spoke of: "
@@ -836,7 +836,7 @@ namespace
             "pictures too: a few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses, picked each "
             "session (the files are found through the packs' FNIS lists). Takes effect for pictures planned after it is set.");
         Slider(v, "wcPictureCount", "Pictures each", 1.0f, 24.0f, "%.0f", true,
-            "How many pictures each NPC gets, picked at random from the catalog (SKSE/Plugins/SNChatbox/memes.json): "
+            "How many pictures each NPC gets, picked at random from the catalog (SKSE/Plugins/Oculory/memes.json): "
             "only poses they can play.");
         Slider(v, "wcPictureChance", "Offered in", 0.0f, 100.0f, "%.0f%% of turns", true,
             "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
@@ -919,10 +919,10 @@ namespace
             "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
         Toggle(v, "wcSelfieFaces", "Faces",
             "A face goes on for the selfie: one from a Poser Hotkeys Plus face pack you have (Nuance and the like, read from "
-            "SKSE/Plugins/PoserHotKeys/FaceData), else SNChatbox's own six.");
+            "SKSE/Plugins/PoserHotKeys/FaceData), else Oculory's own six.");
         {
             const auto packs = Poses::FacePacks();
-            TextDisabled("%s", packs.empty() ? "No face pack found: SNChatbox's own faces" : ("Face packs: " + packs).c_str());
+            TextDisabled("%s", packs.empty() ? "No face pack found: Oculory's own faces" : ("Face packs: " + packs).c_str());
         }
         BeginDisabled(!v.value("wcNsfw", false));
         Toggle(v, "wcNsfwSelfies", "Undressed selfies (NSFW)",
@@ -1045,7 +1045,7 @@ namespace
         EndDisabled();
         Toggle(v, "wcAvatars", "Avatars (Phantasm)",
             "A portrait of you and of each of the channel's people near you, taken once with Phantasm (head and shoulders on "
-            "a transparent ground) and kept in Data/Magelight/SNChatbox/avatars. Without one, a monogram in their colour.");
+            "a transparent ground) and kept in Data/Magelight/Oculory/avatars. Without one, a monogram in their colour.");
         if (Button("Take the avatars again")) Pictures::ForgetAvatars();
         SameLine();
         TextDisabled("%zu taken", Pictures::AvatarCount());
@@ -1146,7 +1146,7 @@ namespace
         SetNextItemWidth(200.0f);
         InputText("Use another SkyrimNet LLM row", variant, sizeof(variant));
         if (IsItemDeactivatedAfterEdit()) Save("wcVariant", std::string(variant));
-        Tip("World chat has its own row on SkyrimNet's AI > LLMs page, snchatbox_world_chat: set its model, provider, "
+        Tip("World chat has its own row on SkyrimNet's AI > LLMs page, oculory_world_chat: set its model, provider, "
             "temperature and other settings there. Type another row's name here to use that one instead; empty uses "
             "World chat's own.");
         static char visionRow[64] = {};
@@ -1197,14 +1197,14 @@ namespace Menu
     void Register()
     {
         if (!SKSEMenuFramework::IsInstalled()) {
-            logger::info("SKSE Menu Framework is not installed: no in-game settings menu (settings stay in SNChatbox_Settings.json)");
+            logger::info("SKSE Menu Framework is not installed: no in-game settings menu (settings stay in Oculory_Settings.json)");
             return;
         }
         g_installed = true;
-        SKSEMenuFramework::SetSection("SNChatbox");
+        SKSEMenuFramework::SetSection("Oculory");
         SKSEMenuFramework::AddSectionItem("Settings", RenderSettings);
         SKSEMenuFramework::AddSectionItem("World chat", RenderWorld);
         SKSEMenuFramework::AddInputEvent(OnInput);
-        logger::info("Settings added to SKSE Menu Framework's menu (SNChatbox > Settings)");
+        logger::info("Settings added to SKSE Menu Framework's menu (Oculory > Settings)");
     }
 }

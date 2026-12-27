@@ -1,6 +1,6 @@
 # Upstream compatibility tracking
 
-SN Chatbox reads parts of other mods and vendors their API headers. Each such point is a **touchpoint** with a **label**.
+Oculory reads parts of other mods and vendors their API headers. Each such point is a **touchpoint** with a **label**.
 
 - `compat/upstream.json` records, per upstream mod, the version the code was built against and, per touchpoint, what
   the code relies on:

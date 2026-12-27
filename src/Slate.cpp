@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include <cmath>
 #include <format>
@@ -18,7 +18,7 @@
 //  - wcDevicePhone: with EnaPoser, its smartphone (its poses' own prop) is the device instead: NPCs write and read in its
 //    phone poses, and its selfie and photo poses keep their phone.
 //  - Sound (wcSlateSound): soft taps while they type, a short chime when the post goes out, at the NPC.
-//  - Meshes/SNChatbox/resonanceslate.nif and its textures are SNChatbox's own (tools/slate in the source).
+//  - Meshes/Oculory/resonanceslate.nif and its textures are Oculory's own (tools/slate in the source).
 
 namespace
 {
@@ -136,8 +136,8 @@ namespace
         if (g_model || g_modelTried) return g_model.get();
         g_modelTried = true;
         RE::BSModelDB::DBTraits::ArgsType args{};
-        auto err = RE::BSModelDB::Demand("SNChatbox\\resonanceslate.nif", g_model, args);
-        if (!g_model) err = RE::BSModelDB::Demand("Meshes\\SNChatbox\\resonanceslate.nif", g_model, args);
+        auto err = RE::BSModelDB::Demand("Oculory\\resonanceslate.nif", g_model, args);
+        if (!g_model) err = RE::BSModelDB::Demand("Meshes\\Oculory\\resonanceslate.nif", g_model, args);
         logger::info("Slate: the mesh {}", g_model ? "is loaded" : std::format("could not be loaded (error {})", static_cast<int>(err)));
         return g_model.get();
     }
@@ -170,7 +170,7 @@ namespace
         if (!audio || !a_actor) return false;
         const auto tryPath = [&](const std::string& a_prefix) {
             RE::BSResource::ID id;
-            const auto path = a_prefix + "Sound\\FX\\SNChatbox\\" + a_file;
+            const auto path = a_prefix + "Sound\\FX\\Oculory\\" + a_file;
             id.GenerateFromPath(path.c_str());
             a_handle = RE::BSSoundHandle{};
             audio->GetSoundHandleByFile(a_handle, id, 0x1A, 0);
@@ -277,7 +277,7 @@ namespace
         auto* cloned = model->Clone();
         RE::NiPointer<RE::NiAVObject> slate(cloned ? cloned->AsNode() : nullptr);
         if (!slate) return false;
-        slate->name = "SNChatboxSlate";
+        slate->name = "OculorySlate";
         // The screen (+Z) toward the face, upright (+Y) as the world's up allows.
         const auto head = Eyes::Head(a_actor);
         const auto z = Unit(head - center);
@@ -350,7 +350,7 @@ namespace
         auto* cloned = model->Clone();
         RE::NiPointer<RE::NiAVObject> device(cloned ? cloned->AsNode() : nullptr);
         if (!device) return false;
-        device->name = "SNChatboxSlate";
+        device->name = "OculorySlate";
         a_u.hoverCur = a_u.hoverAt;
         device->local = parent->world.Invert() * HoverWorld(phone, a_u.hoverAt, a_u.hoverLook, phone ? 1.0f : 0.75f);
         parent->AttachChild(device.get(), true);
@@ -688,8 +688,9 @@ namespace Slate
                 continue;
             }
             if (!v.is_string() || !a_intfc->ResolveFormID(fid, resolved) || !resolved) continue;
-            const auto tex = v.get<std::string>();   // "textures\\SNChatbox\\shots\\x.dds": only while the file is still there
-            constexpr std::string_view kShots = "textures\\SNChatbox\\shots\\";
+            auto tex = v.get<std::string>();   // "textures\\Oculory\\shots\\x.dds": only while the file is still there
+            constexpr std::string_view kShots = "textures\\Oculory\\shots\\", kOldShots = "textures\\SNChatbox\\shots\\";
+            if (tex.starts_with(kOldShots)) tex = std::string(kShots) + tex.substr(kOldShots.size());   // a save from before the rename
             if (!tex.starts_with(kShots) || !Util::IsLeafName(std::string_view(tex).substr(kShots.size()))) continue;   // only the plugin's own shots
             if (std::filesystem::exists(Pictures::FolderFs().parent_path().parent_path().parent_path() / std::filesystem::path(tex), ec)) g_lastPhoto[resolved] = tex;
         }

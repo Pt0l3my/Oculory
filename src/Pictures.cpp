@@ -1,14 +1,14 @@
-// SNChatbox - meme pictures of NPCs, taken with Phantasm (the shared actor renderer, MIT, by Severause) while they
+// Oculory - meme pictures of NPCs, taken with Phantasm (the shared actor renderer, MIT, by Severause) while they
 // are near the player, kept on disk with a description each, and posted in World chat from anywhere afterwards.
 //
 // Each NPC of the channel gets up to wcPictureCount pictures picked at random from the catalog
-// (SKSE/Plugins/SNChatbox/memes.json): a pose (one of the NPC's own idles, found by words in their names), an
+// (SKSE/Plugins/Oculory/memes.json): a pose (one of the NPC's own idles, found by words in their names), an
 // expression, a light and a framing. One view of the NPC is opened in Phantasm, its idles are asked for, then for each
 // picture the hints are set and a Figure still of what the view shows is taken, saved as a JPEG under the page's
-// folder (Magelight/SNChatbox/pictures) and listed in pictures/index.json. One NPC at a time, one picture at a
+// folder (Magelight/Oculory/pictures) and listed in pictures/index.json. One NPC at a time, one picture at a
 // time; the view is closed after the last one. Without Phantasm nothing happens.
 
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include "Phantasm_API.h"
 
@@ -108,19 +108,7 @@ namespace
         ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
         return std::filesystem::path(buf).parent_path();
     }
-    std::filesystem::path Folder() { return GameFolder() / L"Data" / L"Magelight" / L"SNChatbox" / L"pictures"; }
-    // Before 1.10.0 the page and its pictures were under Data/PrismaUI/views/SNChatbox: pictures found there are
-    // copied over once (the old ones stay where they are).
-    void MoveOldPictures()
-    {
-        std::error_code ec;
-        const auto old = GameFolder() / L"Data" / L"PrismaUI" / L"views" / L"SNChatbox" / L"pictures";
-        if (!std::filesystem::exists(old / L"index.json", ec) || std::filesystem::exists(Folder() / L"index.json", ec)) return;
-        std::filesystem::create_directories(Folder(), ec);
-        std::filesystem::copy(old, Folder(), std::filesystem::copy_options::recursive | std::filesystem::copy_options::skip_existing, ec);
-        if (ec) logger::warn("Pictures: the pictures in the old folder could not be copied over: {}", ec.message());
-        else logger::info("Pictures: pictures from the old folder (Data/PrismaUI/views/SNChatbox/pictures) copied to Data/Magelight/SNChatbox/pictures");
-    }
+    std::filesystem::path Folder() { return GameFolder() / L"Data" / L"Magelight" / L"Oculory" / L"pictures"; }
     // The menu's previews: a small PNG of each picture (the menu's texture loader is sure of PNG).
     std::filesystem::path ThumbOf(const std::string& a_file)
     {
@@ -157,11 +145,11 @@ namespace
     void LoadCatalog()
     {
         g_catalog.clear();
-        const auto path = GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"SNChatbox" / L"memes.json";
+        const auto path = GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"memes.json";
         try {
             std::ifstream in(path);
             if (!in) {
-                logger::info("Pictures: no meme catalog at Data/SKSE/Plugins/SNChatbox/memes.json");
+                logger::info("Pictures: no meme catalog at Data/SKSE/Plugins/Oculory/memes.json");
                 return;
             }
             const auto j = json::parse(in);
@@ -314,7 +302,7 @@ namespace
     // is out of the player's sight (in sight again, they go back on at once and the picture is dropped), for a few
     // seconds, and put back with the same enchantment and tempering. The equip events of that NPC in that window are
     // stopped by a sink placed first, so SkyrimNet writes no "unequipped" event into anyone's history and outfit mods do
-    // not react; a journal (Data/SKSE/Plugins/SNChatbox/redress.json) puts them back after a crash or a load.
+    // not react; a journal (Data/SKSE/Plugins/Oculory/redress.json) puts them back after a crash or a load.
     struct Worn
     {
         RE::TESObjectARMO* armor = nullptr;
@@ -352,7 +340,7 @@ namespace
         g_swallowActor = a_actor;
         g_swallowUntil = (Clock::now() + a_for).time_since_epoch().count();
     }
-    std::filesystem::path JournalPath() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"SNChatbox" / L"redress.json"; }
+    std::filesystem::path JournalPath() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"redress.json"; }
 
     constexpr int kNsfwPictures = 3;   // undressed pictures per NPC, beyond wcPictureCount
     bool NsfwPictures()
@@ -865,7 +853,7 @@ namespace
     // One portrait of each person, the player and the channel's people near them: Phantasm draws their head and
     // shoulders on their own on a transparent ground (Portrait); it is saved as avatars/<slug>.png beside the page,
     // for the box's avatars (the player's panel, the cards on names).
-    std::filesystem::path AvatarFolder() { return GameFolder() / L"Data" / L"Magelight" / L"SNChatbox" / L"avatars"; }
+    std::filesystem::path AvatarFolder() { return GameFolder() / L"Data" / L"Magelight" / L"Oculory" / L"avatars"; }
     std::set<std::string> g_avatars;   // slugs with a file
     std::map<std::string, Clock::time_point> g_avatarRetry;
     std::uint32_t g_avatarRequest = 0;
@@ -1065,7 +1053,6 @@ namespace Pictures
     void Init()
     {
         LoadCatalog();
-        MoveOldPictures();
         LoadIndex();
         LoadAvatars();
         auto* module = ::GetModuleHandleW(L"Phantasm.dll");
@@ -1079,8 +1066,8 @@ namespace Pictures
             logger::info("Pictures: Phantasm {} is too old (1.0.0 or later is needed)", api->pluginVersion);
             return;
         }
-        if (api->RegisterClient("snchatbox", &OnEvent, nullptr, &g_client) != PHANTASM_API::Result::Ok) {
-            logger::warn("Pictures: Phantasm refused SNChatbox as a client");
+        if (api->RegisterClient("oculory", &OnEvent, nullptr, &g_client) != PHANTASM_API::Result::Ok) {
+            logger::warn("Pictures: Phantasm refused Oculory as a client");
             return;
         }
         g_api = api;

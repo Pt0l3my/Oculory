@@ -1,8 +1,8 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 SKSEPluginInfo(
     .Version = { PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH, 0 },
-    .Name = "SNChatbox",
+    .Name = "Oculory",
     .Author = PLUGIN_AUTHOR,
     .SupportEmail = "",
     .StructCompatibility = SKSE::StructCompatibility::Independent,
@@ -18,7 +18,7 @@ namespace
     {
         Host* host = Hosts::CreateMagelight();
         if (!host) {
-            logger::error("No UI host: SNChatbox needs Magelight UI (0.30.1 or later)");
+            logger::error("No UI host: Oculory needs Magelight UI (0.30.1 or later)");
             return;
         }
         if (!host->Create()) {
@@ -227,14 +227,15 @@ namespace
 
 SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 {
-    SKSE::Init(a_skse);   // logs to My Games\Skyrim Special Edition\SKSE\SNChatbox.log
+    SKSE::Init(a_skse);   // logs to My Games\Skyrim Special Edition\SKSE\Oculory.log
     g_mainThread = std::this_thread::get_id();
-    logger::info("SNChatbox {} loading", PLUGIN_VERSION);
+    logger::info("Oculory {} loading", PLUGIN_VERSION);
+    Migrate::Run();   // before anything reads its files: SNChatbox's settings and data, copied once
     SKSE::AllocTrampoline(64);   // the camera's per-frame hook (a call site in PlayerCamera::Update, 1.15.0)
 
     // World chat's lines, recent events, NPCs met and the dead are saved with the game.
     if (auto* serial = SKSE::GetSerializationInterface()) {
-        serial->SetUniqueID(0x534E4342);   // 'SNCB'
+        serial->SetUniqueID(0x534E4342);   // 'SNCB', SNChatbox's: kept, so saves made before the rename keep their data
         serial->SetSaveCallback(WorldChat::OnSave);
         serial->SetLoadCallback(WorldChat::OnLoad);
         serial->SetRevertCallback(WorldChat::OnRevert);

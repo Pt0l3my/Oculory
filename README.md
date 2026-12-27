@@ -1,4 +1,4 @@
-# SN Chatbox
+# Oculory
 
 A chat window for SkyrimNet that stays on screen. It shows SkyrimNet's lines, the game's own subtitles and corner notifications, and you can type to SkyrimNet from it. It also carries **World chat**: Skyrim's notable people talking in a World of Warcraft style world channel that you can join. Press Enter to type, drag the title bar to move it, and drag the bottom-right corner to resize it. It draws through Magelight UI.
 
@@ -19,12 +19,12 @@ Disable the old **ChatBox** mod. It also opens on Enter, and both would try to t
 Install the zip with MO2 like any other mod. It contains:
 
 ```
-SKSE/Plugins/SNChatbox.dll
-Magelight/SNChatbox/index.html         the window, in Magelight UI's own folder
-SKSE/Plugins/SkyrimNet/external/community.snchatbox/    World chat's SkyrimNet prompt and LLM row (a SkyrimNet plugin bundle)
+SKSE/Plugins/Oculory.dll
+Magelight/Oculory/index.html         the window, in Magelight UI's own folder
+SKSE/Plugins/SkyrimNet/external/community.oculory/    World chat's SkyrimNet prompt and LLM row (a SkyrimNet plugin bundle)
 ```
 
-Settings are kept in `SKSE/Plugins/SNChatbox_Settings.json`. The zip does not contain that file: the plugin creates it on the first start, so under MO2 it lands in **Overwrite** (or in whichever mod you move it to) and survives updating, reinstalling or removing SNChatbox. Versions before 1.2.3 kept the settings in `SNChatbox.json` inside the mod's own folder, so every update replaced them; if `SNChatbox_Settings.json` does not exist yet, those settings are taken over once.
+Settings are kept in `SKSE/Plugins/Oculory_Settings.json`. The zip does not contain that file: the plugin creates it on the first start, so under MO2 it lands in **Overwrite** (or in whichever mod you move it to) and survives updating, reinstalling or removing Oculory. Versions before 1.2.3 kept the settings in `Oculory.json` inside the mod's own folder, so every update replaced them; if `Oculory_Settings.json` does not exist yet, those settings are taken over once.
 
 ## Use
 
@@ -62,12 +62,12 @@ SkyrimNet has no public call for submitting a line through its own chat overlay.
 
 ## Settings
 
-With **SKSE Menu Framework** installed, open its menu (its own hotkey) and pick **SNChatbox > Settings**: every setting
+With **SKSE Menu Framework** installed, open its menu (its own hotkey) and pick **Oculory > Settings**: every setting
 below is there, with the open key set by pressing it, and each change is saved at once and takes effect at once (the
 UI host after a restart). The box's look (fonts, colours, filters, tabs) stays on its own gear page. Without that mod
 the settings are edited in the file:
 
-| Key in SNChatbox_Settings.json | Default | Meaning |
+| Key in Oculory_Settings.json | Default | Meaning |
 |---|---|---|
 | `openKey` | 28 | DirectInput scancode of the open key (28 = Enter) |
 | `pauseGame` | false | Pause the game while typing |
@@ -122,7 +122,7 @@ whispering someone you ignore is refused. Whispers never reach World chat, and w
 whisper becomes a memory for the one you whispered.
 
 **What happens in the world.** World chat hears of a few things through SkyrimNet's events, each with its own switch
-(SKSE Menu Framework > SNChatbox > World chat > How much they talk):
+(SKSE Menu Framework > Oculory > World chat > How much they talk):
 - **Your quests** (on): quests you take up, move on or end; misc tasks are left out.
 - **Dragon souls** (on): each soul you absorb.
 - **Deaths** (off, as a death is a spoiler): with it off, a member of the channel who dies only "left the channel"
@@ -176,7 +176,7 @@ special characters (é, ’, umlauts) and lose the sorting tags some mods add (`
 **Quest givers** of the hold you are in ask for help: "some lowlife broke into the Riverwood Trader and took our golden
 claw...". They come from SkyrimNet's quest leads, which read each NPC's dialogue as the game would offer it now. So a
 lead is only someone with a line that opens a quest you have not begun (no objective in your journal, not
-completed), and whose dialogue conditions hold in your game; main quests are left out. SNChatbox checks the quest
+completed), and whose dialogue conditions hold in your game; main quests are left out. Oculory checks the quest
 itself too before it is announced. Each quest is announced at most twice a save and not twice within half an hour, and the count
 is kept in your save. This needs SkyrimNet's Dialogue Actions on.
 
@@ -215,7 +215,7 @@ at it, and gets a green tick when it is described; type a few words to go beside
 picture alone (Enter before the tick posts it as soon as it is ready). An amber "!" means no description came: it can
 still be posted, but people only read that you posted a picture. Hover the waiting picture for its description, click it
 to see it large, and click its × to take it off. The description is written by SkyrimNet itself, through the prompt
-`snchatbox_describe_picture` with the picture in an `[ image ]` block (as SkyrimNet's OmniSight prompts carry theirs),
+`oculory_describe_picture` with the picture in an `[ image ]` block (as SkyrimNet's OmniSight prompts carry theirs),
 on the LLM row named in **LLM row for your pictures** (`vision` by default, SkyrimNet's own vision row; it needs a model
 that sees images). Since 1.13.0 the description is told where and when you took it and who is in your cut (the people on
 screen when you pressed the key, by name, left to right), and it is written about a real place: no "screenshot",
@@ -247,9 +247,9 @@ action list gets **message world chat** (`MessageWorldChat`, offered on dialogue
 ask someone in a talk to message someone ("tell your mother how you are"), to post in World, or to post one of their
 meme pictures ("post a picture of you on the chat"), and they do it, in their own words, through SkyrimNet's action
 system (needs SkyrimNet's actions on). Since 1.12.0 it is a SkyrimNet Actions v2 action, `actions/messageworldchat.yaml`
-in SNChatbox's bundle (category world, normal risk, no confidence threshold), carried out by SNChatbox's native handler
-`SNChatbox.MessageWorldChat`, with three slots the model fills: `message`, `to` and `picture` (picked from that
-person's own pictures, listed by the decorator `snchatbox_pictures`, their eye pictures included since 1.13.0: "post a
+in Oculory's bundle (category world, normal risk, no confidence threshold), carried out by Oculory's native handler
+`Oculory.MessageWorldChat`, with three slots the model fills: `message`, `to` and `picture` (picked from that
+person's own pictures, listed by the decorator `oculory_pictures`, their eye pictures included since 1.13.0: "post a
 picture of what you see"). In 1.11.0 it was an old-style action that
 SkyrimNet checked at medium risk: its action judge chose "none" over it nearly every time (0.22 to 0.28 against 0.76),
 even when the NPC answered "I'll do it", and pictures could not be asked for at all. With SkyrimNet before plugin API 22
@@ -259,7 +259,7 @@ NPCs whisper to each other** off.
 
 **Meme pictures (needs [Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470)).** People of the
 channel who come near you get meme pictures taken of themselves: up to 12 each (**Pictures each**), picked at random
-from a catalog of 138 (`SKSE/Plugins/SNChatbox/memes.json`: a pose from their own idles, an expression, a light,
+from a catalog of 138 (`SKSE/Plugins/Oculory/memes.json`: a pose from their own idles, an expression, a light,
 a close-up or the whole figure, a camera swing and how close, and what it shows; since 1.11.0 also intense ones: rage,
 horror, disbelief and ugly-crying filling the frame, side-eye and judging in profile, a maniac grin in firelight, a
 thousand-yard stare, and gestures such as come at me, a fist pump, hands up, a contemptuous slow clap, waving for
@@ -268,8 +268,8 @@ join them (**Pose-pack poses in the pictures**): Phantasm plays a pose's own ani
 few V-signs, hearts, standing, kneeling and sitting poses, dances and ballet poses (picked each session) are pictures too.
 Each pose's file is found through its pack's FNIS list (`meshes/actors/character/animations/<pack>/FNIS_<pack>_List.txt`,
 which Nemesis and newer behavior engines read as well); poses with an animated object are left out. Phantasm draws them in its own studio, one at a time, with no
-effect on the NPC in the world; SNChatbox saves each as a JPEG under the page's folder (`Magelight/SNChatbox/pictures`,
-with `index.json`; pictures from before 1.10.0 are copied over from the old `PrismaUI/views/SNChatbox/pictures` once) and writes down what it shows. From then on, in about 45% of turns (**Offered
+effect on the NPC in the world; Oculory saves each as a JPEG under the page's folder (`Magelight/Oculory/pictures`,
+with `index.json`; pictures from before 1.10.0 are copied over from the old `PrismaUI/views/Oculory/pictures` once) and writes down what it shows. From then on, in about 45% of turns (**Offered
 in**; twice as often when a follower writes, and followers are offered all their pictures), a turn's writers are told
 which of their pictures they could post, and one of them posts the one whose face and pose match the feeling of the
 message, with a caption in the same tone (no cheerful picture under grim news), or none if nothing matches: `[Chat] [Nazeem]:` and the picture, caption in meme letters; click it to see it large. Since 1.12.0 a picture can come with a few words, shown to the right of it, as people post an image with a line (`[pic:id|caption] words` in the model's answer). They do
@@ -301,7 +301,7 @@ where they look (whom their head tracks, else their heading), with the HUD, the 
 and the third frame is kept (16:9 from the middle, at most 1280 px wide). No camera mode changes (no `tfc`). With **Hold
 the screen while the camera is away** on (the default) none of those frames is shown, nor the two after, so the screen
 just holds its last frame for about 80 ms; off, you see a flash of their view. SkyrimNet's vision row (**LLM row for
-your pictures**) then describes it through `snchatbox_describe_eye`, told who took it, where and when, and who was in
+your pictures**) then describes it through `oculory_describe_eye`, told who took it, where and when, and who was in
 front of them (people in their view and in their line of sight, left to right). Writers of a turn are offered up to three
 of their newest eye pictures besides their meme pictures (`[pic:eye1]` is the latest), and the **message world chat**
 action offers them too, so someone who was with you can post what they saw, from anywhere, later. They are kept as
@@ -386,15 +386,15 @@ Every selfie is posed and taken one at a time:
   thumbs-up or a wave (finger bones bent toward the palm), or stays as it is. No animation file is used.
 
 With **Faces** on, a face goes on: one from a Poser Hotkeys Plus face pack you have (`SKSE/Plugins/PoserHotKeys/FaceData`,
-such as **Nuance**, Nexus 101948: its smile, grin, wink, smug, pouty, puckered and the like are picked), else SNChatbox's
+such as **Nuance**, Nexus 101948: its smile, grin, wink, smug, pouty, puckered and the like are picked), else Oculory's
 own six. Faces are set the way MFG and Photo Mode set them and cleared after; the pack's own eye directions are replaced
 by a look toward the lens. The head turns to the lens; then the camera goes to the lens (at the slate held up, or at arm's
 length in front of the face, a little above and to the right; further out with someone beside them), looking back at them,
 the same way as an eye picture, and the picture is kept upright (4:5). SkyrimNet's vision row describes it through
-`snchatbox_describe_selfie`, told who took it, where, when, the face and gesture, who else is in view, and since 1.15.0
+`oculory_describe_selfie`, told who took it, where, when, the face and gesture, who else is in view, and since 1.15.0
 what it is of (its subject, by name, which the picture alone would not tell). A pose that is not taken within 4 seconds
 of its time is given up, and none lasts longer than 12 seconds whatever happens. After the shot (1.16.0) they look at it
-for a moment on their device, and the picture is on its screen (written as a texture to `Data/Textures/SNChatbox/shots`).
+for a moment on their device, and the picture is on its screen (written as a texture to `Data/Textures/Oculory/shots`).
 Since 1.17.0 the device clicks like a camera when it takes a picture (**Shutter sound**), and each NPC's last picture
 stays on their slate's screen whenever they take it out, until the next one (**Last picture stays on the screen**; each
 NPC's newest two textures are kept, 80 at most in all, and which is whose is kept with the save). Where it is dark (the
@@ -408,7 +408,7 @@ remember (35%), a trophy (30%), the Dragonborn caught off guard (40%) or a frien
 metres (food is only ever a photo; one common thing a session, as before). **How often a photo** scales those chances.
 They walk to a distance that fits what it is (8 m at most, as for selfies), face it, and hold the slate up in one of
 EnaPoser's photo poses, or let it hover in front of their chest; the picture is taken from the back of the device toward it,
-upright like a selfie. The vision row describes it through `snchatbox_describe_photo`: what it is of (by name), why they
+upright like a selfie. The vision row describes it through `oculory_describe_photo`: what it is of (by name), why they
 took it, who else is in view, and that they are behind the device. Photos are kept and counted with the selfies (files
 `photo_<name>_<time>.jpg`, marked "(photo)" in the menu) and posted with them: the post's prompt says which pictures are
 photos. Inside dungeons (crypts, Dwemer ruins, Falmer hives, lairs, dens) **Selfies in dungeons** and **Photos in
@@ -418,7 +418,7 @@ piece by piece, and that a dark patch is not bare skin.
 
 **Undressed selfies (NSFW, 1.16.0).** With NSFW and **Undressed selfies (NSFW)** on, now and then (**Asked in** 35% of
 sessions, **At most once every** game day per NPC, adults only) a session asks the NPC through SkyrimNet
-(`snchatbox_undress_decision`, on the World chat's LLM row) whether they would take anything off for these selfies. It
+(`oculory_undress_decision`, on the World chat's LLM row) whether they would take anything off for these selfies. It
 gives their full character profile, where they are, the time, what the selfies are of, who is within earshot, whether you
 are near or can see them, and what they wear piece by piece with the body slots each covers (30 head, 32 body, 33 hands,
 37 feet, 49 pelvis outer, 52 underwear, 54 legs, 56 chest underwear and so on). Most of the time the answer is no; a yes
@@ -427,7 +427,7 @@ to four). The answer is asked for as the session starts; once they stand where t
 for it there), before the pose, those pieces come off by their slots, and what was in each is remembered with its enchantment and tempering.
 SkyrimNet sees the unequip events and gets an event: what came off, which slots that bares, what is still on, and why.
 Phantasm draws them as they are (the whole figure, on its own) and the vision row describes how they look
-(`snchatbox_describe_look`); that goes to SkyrimNet as another event, and into the selfies' descriptions. The selfies come
+(`oculory_describe_look`); that goes to SkyrimNet as another event, and into the selfies' descriptions. The selfies come
 within **Time for each undressed selfie** (60 s each); after the number they chose, or a pause, a fight, the time running
 out or a load, everything goes back on in its own slot and SkyrimNet is told. Kept with the save while it lasts. Kept as `pictures/selfie_<name>_<time>.jpg` in `pictures/eyes.json`; **Delete
 the selfies** clears them.
@@ -450,7 +450,7 @@ time, each at most once a minute. The pose is the game's standing book-reading i
 (where the book's middle is, its screen to the face, its size); with EnaPoser and **EnaPoser's phone poses for writing**
 on, its standing phone poses instead. If no prop shows within a second and a half, the slate goes in the right hand. With
 **Typing sounds**, soft taps play at the NPC while they write and a short chime when the post goes out. SkyrimNet sees
-no equip events: the slate is only drawn. The mesh, textures and sounds are SNChatbox's own (made by the scripts in
+no equip events: the slate is only drawn. The mesh, textures and sounds are Oculory's own (made by the scripts in
 `tools/slate`). With EnaPoser and **Use EnaPoser's smartphone instead of the slate**, its smartphone is the device
 instead: NPCs write and read in its phone poses, and its selfie and photo poses keep their phone. Its screen is
 see-through behind the camera overlay by design (its black panel has its material alpha at 0); with **Solid phone
@@ -464,12 +464,12 @@ Edition`, or the game's screenshot folder) is put in World chat's picture slot a
 and post it as with the picture button. Nothing of Photo Mode is called; only its photos are read.
 
 **NPCs recall the world chat in a talk (1.13.0).** With **NPCs recall the world chat in a talk** on (the default), the
-character bio of whoever is speaking in a SkyrimNet talk gets a part, `character_bio/7150_snchatbox_world_recall`, from
-SNChatbox's decorator `snchatbox_world_recall`: what they wrote in World themselves (their last 50 posts are kept with the
+character bio of whoever is speaking in a SkyrimNet talk gets a part, `character_bio/7150_oculory_world_recall`, from
+Oculory's decorator `oculory_world_recall`: what they wrote in World themselves (their last 50 posts are kept with the
 save; **Their own posts**, 20 by default, go in, each with when it was and its chat type), what was written to or about
 them lately, your whispers with them, and the channel's latest lines (**The channel's latest**, 15), which everyone with
 a resonator reads. So whoever asked for help in World knows it when you come to them: in 1.12.0 an NPC who had posted
-"women are being snatched, come to Bee and Barb" did not know it when asked there, as SNChatbox only stored a memory of
+"women are being snatched, come to Bee and Barb" did not know it when asked there, as Oculory only stored a memory of
 mixed lines that SkyrimNet did not pick. Their own thoughts get a shorter version. Saves from before 1.13.0 start from
 what the log still holds.
 
@@ -479,7 +479,7 @@ to those around, or a follower or someone close by points out they saw it on the
 them brings it up with you. Needs SkyrimNet's plugin API 20 (SkyrimNet 1.5.0); 0% turns it off.
 
 **Name colours.** Each name keeps one colour for good: the first time a name is seen its colour is chosen and saved in
-`SKSE/Plugins/SNChatbox/people.json`, and the box uses it everywhere (the name, @mentions, the name menu), in every
+`SKSE/Plugins/Oculory/people.json`, and the box uses it everywhere (the name, @mentions, the name menu), in every
 save and every version. Edit a `color` there to give someone another.
 
 **Badges.** Like a Discord server tag beside a name, members of a guild, a court or an order carry its badge: an emblem
@@ -545,7 +545,7 @@ faster than the NPCs. Mortals stop at Mythic; the gods keep theirs.
 dislikes (**dissonance**, -1), and 😮 😢 🤔 as neither (no renown either way). Each person gives one reaction to a post.
 Hover a post with the box open and click the face at its right to react, or click a reaction under a post to give the
 same (a second click on yours takes it back); hover a reaction to see who gave it. Yours are outlined in gold. The people of the channel react too: every few minutes
-(**People react every**, sooner after you post) a short model turn (`snchatbox_world_reactions` on SkyrimNet's Prompts
+(**People react every**, sooner after you post) a short model turn (`oculory_world_reactions` on SkyrimNet's Prompts
 page) reads the posts written since its last look (with a few before them, for context only) and a dozen people of the
 channel (those the posts name first, then the writers, your party, others at random, now and then a god) and says who
 likes, loves or dislikes which, each with a short reason from who they are, and with which emoji (😂 for funny, 🔥
@@ -604,9 +604,9 @@ default) and **Panel side** (right or left).
 their avatar, their name in their flare, title and role, badge, tier, renown, and the likes, dislikes and hype their
 posts got today and in all.
 
-**Avatars.** With [Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470), SNChatbox takes a portrait of
+**Avatars.** With [Phantasm](https://www.nexusmods.com/skyrimspecialedition/mods/197470), Oculory takes a portrait of
 you and of each of the channel's people who comes near you, once (head and shoulders on a transparent ground, taken
-between meme pictures and only out of combat), and keeps it in `Magelight/SNChatbox/avatars`. Without one, the avatar is
+between meme pictures and only out of combat), and keeps it in `Magelight/Oculory/avatars`. Without one, the avatar is
 a monogram in the person's colour. **Take the avatars again** retakes them (after a new haircut, say). Switch:
 **Avatars (Phantasm)**.
 
@@ -690,7 +690,7 @@ named people close by. Followers write as companions on the road with you and wi
 apart.
 
 **Who writes each turn.** Left to itself the model keeps the same few people talking (the busiest of the last lines, or
-the famous names with their catchphrases), so SNChatbox picks the writers of each turn (as many as the line limit):
+the famous names with their catchphrases), so Oculory picks the writers of each turn (as many as the line limit):
 whoever your line or the event names, or whoever the last line addresses (else one of the last writers, to answer it),
 then people who have not written in the last 12 lines, from the whole channel, the Princes and the Divines seldom. The
 prompt names them and nobody else writes; their SkyrimNet speech styles go with it. Whispers and ads are unchanged.
@@ -720,12 +720,12 @@ own 8-bit encoding (Windows-1252), so apostrophes, accents and umlauts show as t
   for other NPCs it is a world knowledge entry that comes up when a talk touches on it (not in every prompt).
   (Resonators and the hum are this mod's invention, built from Skyrim's Dwemer lore.)
 
-The world knowledge entries are named "SNChatbox: World chat" and "SNChatbox: World chat lore" and are removed when
+The world knowledge entries are named "Oculory: World chat" and "Oculory: World chat lore" and are removed when
 switched off.
 
-**Settings** are in SKSE Menu Framework's menu under **SNChatbox > World chat**, or in the file:
+**Settings** are in SKSE Menu Framework's menu under **Oculory > World chat**, or in the file:
 
-| Key in SNChatbox_Settings.json | Default | Meaning |
+| Key in Oculory_Settings.json | Default | Meaning |
 |---|---|---|
 | `worldChat` | true | World chat on or off |
 | `wcAmbientMinutes` | 5 | About how often new topics start on their own (0 = never); their messages come at random moments over that time |
@@ -768,7 +768,7 @@ switched off.
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |
 | `wcPromptRoster` | 80 | Most people named in one prompt (20 to 400) |
 | `wcAdded`, `wcRemoved` | [] | Names you added or took out |
-| `wcVariant` | "" | Another SkyrimNet LLM row for World chat (empty = its own, `snchatbox_world_chat`) |
+| `wcVariant` | "" | Another SkyrimNet LLM row for World chat (empty = its own, `oculory_world_chat`) |
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
 | `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 50 kept) and of the channel's latest lines |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
@@ -790,25 +790,25 @@ switched off.
 
 The chat, recent events, the NPCs you have met and who has died are kept in your save (SKSE co-save).
 
-**Its own LLM row.** World chat has its own row on SkyrimNet's **AI > LLMs** page, `snchatbox_world_chat`, so it can
+**Its own LLM row.** World chat has its own row on SkyrimNet's **AI > LLMs** page, `oculory_world_chat`, so it can
 run on its own model and provider with its own temperature, token limit, timeout and other settings, apart from NPC
 dialogue. Until you change the row it uses SkyrimNet's base model; set it there. A short, warm setup suits it:
 temperature around 0.9 to 1.1 (at 0 the chat repeats itself), no reasoning. Each request is a
 system message that changes only with the settings and who is in the channel (so a local server's prompt cache keeps
 it) and a user message with what changes every turn. To send World chat on another row instead, type that row's name
-in SKSE Menu Framework > SNChatbox > World chat > Advanced. A SkyrimNet that does not know the row uses its default
+in SKSE Menu Framework > Oculory > World chat > Advanced. A SkyrimNet that does not know the row uses its default
 config.
 
 **Editing the prompt.** The prompt is in parts, each its own file, so each can be edited and restored on its own: on
-SkyrimNet's **Prompts** page, open **submodules > snchatbox_world** and click a part to read or edit it. Deleting your
+SkyrimNet's **Prompts** page, open **submodules > oculory_world** and click a part to read or edit it. Deleting your
 edit restores the default. The parts are 0100 intro, 0200 network (the lore), 0300 people, 0400 rules, 0500 chat
 types, 0600 language (WoW, brainrot, using slang), 0700 emojis and text faces, 0800 output (the system message), and
 1100 speech styles, 1200 scene, 1300 channel (the history), 1400 task (the user message). SkyrimNet's
-**Settings > Plugins > SNChatbox** page only holds single-line values, so it has no fields; it points here.
+**Settings > Plugins > Oculory** page only holds single-line values, so it has no fields; it points here.
 
 **Needs** SkyrimNet with plugin API 8 or later (1.4.2 has it). The prompt is a SkyrimNet plugin bundle in this mod,
-`SKSE/Plugins/SkyrimNet/external/community.snchatbox/` (template `prompts/snchatbox_world_chat.prompt` with its parts
-in `prompts/submodules/snchatbox_world/`, LLM row `settings/SNChatbox.yaml`).
+`SKSE/Plugins/SkyrimNet/external/community.oculory/` (template `prompts/oculory_world_chat.prompt` with its parts
+in `prompts/submodules/oculory_world/`, LLM row `settings/Oculory.yaml`).
 
 **Limits.** Roles are fixed: a jarl replaced in the civil war keeps the title until you take them out. The Princes and
 Divines are names only, with no actor behind them. Every turn is an LLM call, so the interval and the follow-up chance
@@ -913,14 +913,14 @@ With Magelight UI as the host, the box can blink once a second or two after anot
 
 ## Logs
 
-`Documents\My Games\Skyrim Special Edition\SKSE\SNChatbox.log`.
+`Documents\My Games\Skyrim Special Edition\SKSE\Oculory.log`.
 
 - **Always:** which UI host was picked, the SkyrimNet API version, page loads, a one-time line when SkyrimNet events, game subtitles and notifications first arrive, and every warning and error (including page errors, and SkyrimNet refusing a line). World chat logs each turn (why it started, how many messages came back), memories and world knowledge it writes, and who left the channel.
 - **With `"logLevel": "debug"`** (Log: Detailed in the in-game menu): every open-key press and why it did not open, each line sent and to whom (crosshair, last speaker or `@name`), SkyrimNet's answer to each call, every captured line, page console output, and World chat lines dropped from a reply (and why).
 
 ## Building
 
-Push the repository to GitHub. The `Build` workflow compiles the DLL on Windows and uploads a ready-to-install MO2 folder as the `SNChatbox-mod` artifact. Locally you need Visual Studio 2022 or later with C++, CMake, Ninja and vcpkg:
+Push the repository to GitHub. The `Build` workflow compiles the DLL on Windows and uploads a ready-to-install MO2 folder as the `Oculory-mod` artifact. Locally you need Visual Studio 2022 or later with C++, CMake, Ninja and vcpkg:
 
 ```
 cmake -G Ninja -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%/scripts/buildsystems/vcpkg.cmake
@@ -935,6 +935,6 @@ MIT for this mod. Vendored headers: Magelight UI API (MIT, `include/magelight`),
 
 ## Maintenance
 
-`compat/` tracks every point where SN Chatbox depends on another mod (SkyrimNet, Magelight UI, Fertility
+`compat/` tracks every point where Oculory depends on another mod (SkyrimNet, Magelight UI, Fertility
 Mode Reloaded, Ultimate Immersion Toggle, SKSE Menu Framework), with labels (`SNC:...`) in the code. When one of them updates,
 `compat/check.py` reports what changed and which files to revisit; see `compat/README.md`.

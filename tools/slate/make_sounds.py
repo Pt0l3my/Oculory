@@ -1,4 +1,4 @@
-"""Sounds of the resonance slate (SNChatbox 1.14.0), synthesized from scratch: soft taps on glass over metal while an
+"""Sounds of the resonance slate (Oculory 1.14.0), synthesized from scratch: soft taps on glass over metal while an
 NPC types, and a short resonant chime when the message goes out. 16-bit mono WAV, 44.1 kHz.
 
 Usage: python3 make_sounds.py OUT_SOUND_FOLDER"""

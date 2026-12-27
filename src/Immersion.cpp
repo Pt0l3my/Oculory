@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 // Ultimate Immersion Toggle support: hides the box while that mod's hotkey has the UI hidden.
 //

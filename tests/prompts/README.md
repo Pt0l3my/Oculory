@@ -1,6 +1,6 @@
 # Prompt render tests
 
-`test_world_chat.py` renders World chat's SkyrimNet template (`snchatbox_world_chat.prompt`) for each kind of turn
+`test_world_chat.py` renders World chat's SkyrimNet template (`oculory_world_chat.prompt`) for each kind of turn
 (you wrote, an event, a follow-up, a quiet channel) and each language and emoji setting, and checks what comes out.
 It also checks that the Skyrim emojis offered to the model (`src/WorldChat.cpp`) are the ones the page draws.
 

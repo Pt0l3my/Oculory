@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 // Open/close bookkeeping. Everything here runs on the game thread (input sink, SKSE tasks, Magelight GameThread
 // events), so plain flags would do; atomics keep a stray read from another thread harmless.
@@ -165,6 +165,12 @@ namespace UIState
         if (command == "ready") {
             logger::info("Page loaded ({}, {} view), {} line(s) in the log", host->Name(), role, Chat::Backlog().size());
             if (role != "feed") g_pageReady = true;   // the view that takes input decides whether Enter can open
+            static bool warned = false;
+            if (!warned && Migrate::OldModLoaded()) {   // both would open on Enter and both would run World chat
+                warned = true;
+                logger::error("SNChatbox.dll is loaded beside Oculory: disable the old SNChatbox mod");
+                Chat::System("The old SNChatbox mod is still enabled. Oculory replaces it: disable SNChatbox in your mod manager.");
+            }
             host->CallRole(role, "cbInit", Util::Dump(InitPayload(host, role)));
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
             WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion

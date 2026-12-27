@@ -1,12 +1,12 @@
-// The resonance slate's mesh (SNChatbox 1.14.0), made from scratch: a rounded bronze slab with chamfered edges and a
+// The resonance slate's mesh (Oculory 1.14.0), made from scratch: a rounded bronze slab with chamfered edges and a
 // glowing glass screen inset in its face. Built with nifly (github.com/ousnius/nifly, GPL-3.0), which is a build tool
 // here: nothing of it is shipped, only the .nif this writes.
 //
-// Axes: width along X, height along Y, the screen faces +Z, the centre at the origin. SNChatbox scales and turns the
+// Axes: width along X, height along Y, the screen faces +Z, the centre at the origin. Oculory scales and turns the
 // slate when it puts it in a hand, so only the proportions matter.
 //
 // Build: g++ -std=c++20 -I nifly/include -I nifly/external make_slate.cpp nifly/build/src/libnifly.a -o make_slate
-// Run:   ./make_slate dist/meshes/SNChatbox/resonanceslate.nif
+// Run:   ./make_slate dist/meshes/Oculory/resonanceslate.nif
 
 #include "NifFile.hpp"
 
@@ -121,7 +121,7 @@ int main(int argc, char** argv)
     NifFile nif;
     nif.Create(NiVersion::getSSE());
     auto* root = nif.GetRootNode();
-    root->name.get() = "SNChatboxSlate";
+    root->name.get() = "OculorySlate";
 
     // ---- the bronze body
     const Ring outer = Outline(kW / 2, kH / 2, kR);
@@ -133,7 +133,7 @@ int main(int argc, char** argv)
     Band(body, inner, -kT / 2, outer, -kT / 2 + kChamfer, -1.0f);    // back chamfer
     Cap(body, inner, -kT / 2, false);
     auto* bodyShape = nif.CreateShapeFromData("SlateBody", &body.v, &body.t, &body.uv, &body.n);
-    std::string d = "textures\\SNChatbox\\slate\\slate_d.dds", n = "textures\\SNChatbox\\slate\\slate_n.dds";
+    std::string d = "textures\\Oculory\\slate\\slate_d.dds", n = "textures\\Oculory\\slate\\slate_n.dds";
     nif.SetTextureSlot(bodyShape, d, 0);
     nif.SetTextureSlot(bodyShape, n, 1);
     if (auto* sh = Lighting(nif, bodyShape)) {
@@ -156,8 +156,8 @@ int main(int argc, char** argv)
     const auto cnt = static_cast<uint16_t>(glassRing.p.size());
     for (uint16_t i = 0; i < cnt; ++i) glass.t.push_back(Triangle(c, first + i, first + static_cast<uint16_t>((i + 1) % cnt)));
     auto* glassShape = nif.CreateShapeFromData("SlateScreen", &glass.v, &glass.t, &glass.uv, &glass.n);
-    std::string sd = "textures\\SNChatbox\\slate\\slate_screen_d.dds", sn = "textures\\SNChatbox\\slate\\slate_screen_n.dds",
-                sg = "textures\\SNChatbox\\slate\\slate_screen_g.dds";
+    std::string sd = "textures\\Oculory\\slate\\slate_screen_d.dds", sn = "textures\\Oculory\\slate\\slate_screen_n.dds",
+                sg = "textures\\Oculory\\slate\\slate_screen_g.dds";
     nif.SetTextureSlot(glassShape, sd, 0);
     nif.SetTextureSlot(glassShape, sn, 1);
     nif.SetTextureSlot(glassShape, sg, 2);

@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 // Vanilla text:
 //  - Subtitles: SubtitleManager holds every subtitle currently active (all speakers, not just the one the HUD

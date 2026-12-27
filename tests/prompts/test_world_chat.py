@@ -1,14 +1,14 @@
-"""Render tests for SNChatbox's World chat prompt (and the Skyrim emoji list shared by the DLL and the page).
+"""Render tests for Oculory's World chat prompt (and the Skyrim emoji list shared by the DLL and the page).
 Usage: python3 -I tests/prompts/test_world_chat.py PATH/TO/render   (build render.cpp as its header says)"""
 import copy, json, os, re, subprocess, sys, tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 H = os.path.abspath(sys.argv[1])
-PROMPTS = os.path.join(ROOT, "dist", "SKSE", "Plugins", "SkyrimNet", "external", "community.snchatbox", "prompts")
-TPL = os.path.join(PROMPTS, "snchatbox_world_chat.prompt")
-SUBDIR = os.path.join(PROMPTS, "submodules", "snchatbox_world")
+PROMPTS = os.path.join(ROOT, "dist", "SKSE", "Plugins", "SkyrimNet", "external", "community.oculory", "prompts")
+TPL = os.path.join(PROMPTS, "oculory_world_chat.prompt")
+SUBDIR = os.path.join(PROMPTS, "submodules", "oculory_world")
 SRC = open(os.path.join(ROOT, "src", "WorldChat.cpp"), encoding="utf-8").read()
-PAGE = open(os.path.join(ROOT, "dist", "Magelight", "SNChatbox", "index.html"), encoding="utf-8").read()
+PAGE = open(os.path.join(ROOT, "dist", "Magelight", "Oculory", "index.html"), encoding="utf-8").read()
 tmp = tempfile.mkdtemp()
 
 emojis = re.findall(r'\{ "([a-z]+)", "([^"]+)" \}', SRC[SRC.index("kSkyrimEmojis"):SRC.index("// wcLore")])
@@ -229,14 +229,14 @@ for what, a, b in (("flare glyphs", dll_flare, page_flare), ("badge sigils", dll
         failed += 1
         print("FAIL", what, "differ: DLL only", sorted(a - b), "page only", sorted(b - a))
 
-SETTINGS = open(os.path.join(ROOT, "dist", "SKSE", "Plugins", "SkyrimNet", "external", "community.snchatbox", "settings",
-                             "SNChatbox.yaml"), encoding="utf-8").read()
+SETTINGS = open(os.path.join(ROOT, "dist", "SKSE", "Plugins", "SkyrimNet", "external", "community.oculory", "settings",
+                             "Oculory.yaml"), encoding="utf-8").read()
 declared = re.findall(r"^  - name: ([a-z0-9_]+)$", SETTINGS, re.M)
 sent = re.search(r'constexpr auto kVariant = "([^"]+)"', SRC).group(1)
 if declared == [sent]: passed += 1
 else:
     failed += 1
-    print("FAIL the LLM row the DLL uses", sent, "is not the one settings/SNChatbox.yaml declares", declared)
+    print("FAIL the LLM row the DLL uses", sent, "is not the one settings/Oculory.yaml declares", declared)
 
 # A starting temperature for a new row (1.11.0), and nothing else of the row (max tokens, endpoint, key, model stay
 # SkyrimNet's base config).
@@ -245,7 +245,7 @@ temp = re.search(r'path: "llm.temperature"\n(?:      .*\n)*?      defaultValue: 
 if paths == ["llm.temperature"] and temp and float(temp.group(1)) == 1.0: passed += 1
 else:
     failed += 1
-    print("FAIL settings/SNChatbox.yaml should seed only llm.temperature 1.0:", paths, temp and temp.group(1))
+    print("FAIL settings/Oculory.yaml should seed only llm.temperature 1.0:", paths, temp and temp.group(1))
 
 # Each part prints in one block only: every file checks render_mode.
 for f in sorted(os.listdir(SUBDIR)):
@@ -256,8 +256,8 @@ for f in sorted(os.listdir(SUBDIR)):
         failed += 1
         print("FAIL", f, "does not check render_mode ==", mode)
 
-# The reactions prompt (snchatbox_world_reactions.prompt): posts and readers in, "Name: like N" lines out.
-TPL_R = os.path.join(PROMPTS, "snchatbox_world_reactions.prompt")
+# The reactions prompt (oculory_world_reactions.prompt): posts and readers in, "Name: like N" lines out.
+TPL_R = os.path.join(PROMPTS, "oculory_world_reactions.prompt")
 RCTX = {"player_name": "Dragonborn",
         "posts": [{"n": 1, "who": "Ulfric Stormcloak", "about": [], "badge": "Stormcloaks", "flare": "Aetherium", "type": "Chat",
                    "text": "Skyrim belongs to the Nords", "likes": 2, "dislikes": 1},
@@ -293,8 +293,8 @@ check_r("reactions with earlier posts", dict(RCTX, earlier=[{"n": 0, "who": "Lyd
         want=["Earlier in World (context only, do not react to these):\nLydia: anyone seen my sword\n[Trade] Belethor: selling a sword\n\nNew posts in World:\n#1 "],
         absent=["{{", "{%", "#0"])
 
-# The picture description prompt (snchatbox_describe_picture.prompt): the player's snip in an [ image ] block.
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_picture.prompt")
+# The picture description prompt (oculory_describe_picture.prompt): the player's snip in an [ image ] block.
+TPL_D = os.path.join(PROMPTS, "oculory_describe_picture.prompt")
 def check_d(name, c, want=(), absent=()):
     global passed, failed
     p = os.path.join(tmp, "d.json"); json.dump(c, open(p, "w"))
@@ -319,9 +319,9 @@ check_d("describe picture with place and people", dict(DCTX, place="Bee and Barb
               "People in it, from left to right: Keerava, Talen-Jei.", 'never "screenshot", "image", "game", "character"'],
         absent=["{{", "{%"])
 
-# The character bio part (submodules/character_bio/7150_snchatbox_world_recall.prompt): what the speaker recalls of World.
+# The character bio part (submodules/character_bio/7150_oculory_world_recall.prompt): what the speaker recalls of World.
 TPL_D_SAVE = TPL_D
-TPL_D = os.path.join(PROMPTS, "submodules", "character_bio", "7150_snchatbox_world_recall.prompt")
+TPL_D = os.path.join(PROMPTS, "submodules", "character_bio", "7150_oculory_world_recall.prompt")
 RECALL = "What Keerava wrote in the world chat themselves, oldest first:\n- [today, LFM] Women are being snatched. Come to Bee and Barb.\n"
 check_d("recall full", {"render_mode": "full", "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL},
         want=["### Keerava in the World Chat\n", "- [today, LFM] Women are being snatched. Come to Bee and Barb."], absent=["{{", "{%"])
@@ -333,9 +333,9 @@ check_d("recall other modes", {"render_mode": "dialogue_target", "actorUUID": 7,
 check_d("recall empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Keerava", "recall": ""}, absent=["World Chat"])
 TPL_D = TPL_D_SAVE
 
-# The eye picture prompt (snchatbox_describe_eye.prompt): what an NPC saw.
+# The eye picture prompt (oculory_describe_eye.prompt): what an NPC saw.
 TPL_D_SAVE = TPL_D
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_eye.prompt")
+TPL_D = os.path.join(PROMPTS, "oculory_describe_eye.prompt")
 ECTX = {"imageDataUrl": "data:image/jpeg;base64,QUJD", "npc_name": "Lydia", "place": "Breezehome, Whiterun", "time": "in the morning",
         "people": ["Dragonborn (close)", "Belethor (far off)"], "player_name": "Dragonborn", "nsfw": False}
 check_d("describe eye", ECTX,
@@ -346,8 +346,8 @@ check_d("describe eye, nobody, no place", dict(ECTX, people=[], place="", time="
         want=["This is what Lydia saw.", "Nobody they know is in front of them."], absent=["{{", "{%", " at ."])
 check_d("describe eye nsfw", dict(ECTX, nsfw=True), want=["say plainly if it shows nudity"])
 
-# 1.14.0: the selfie prompt (snchatbox_describe_selfie.prompt)
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_selfie.prompt")
+# 1.14.0: the selfie prompt (oculory_describe_selfie.prompt)
+TPL_D = os.path.join(PROMPTS, "oculory_describe_selfie.prompt")
 SCTX = {"imageDataUrl": "data:image/jpeg;base64,QUJD", "npc_name": "Lydia", "place": "Breezehome, Whiterun", "time": "in the morning",
         "people": ["Dragonborn (close)"], "face": "wink", "gesture": "vsign", "posed": False, "undressed": "", "player_name": "Dragonborn", "nsfw": False}
 check_d("describe selfie", SCTX,
@@ -406,9 +406,9 @@ check_r("reactions with a post drawing attention", dict(RCTX, posts=RCTX["posts"
               "a post marked as drawing attention is one people have been reacting to"],
         absent=["{{", "{%", "4 likes, 1 dislikes so far"])
 
-# 1.16.0: whether an NPC would take anything off for their selfies (snchatbox_undress_decision.prompt)
+# 1.16.0: whether an NPC would take anything off for their selfies (oculory_undress_decision.prompt)
 TPL_D_SAVE2 = TPL_D
-TPL_D = os.path.join(PROMPTS, "snchatbox_undress_decision.prompt")
+TPL_D = os.path.join(PROMPTS, "oculory_undress_decision.prompt")
 UCTX = {"npc_name": "Serana", "npc_uuid": 42, "player_name": "Dragonborn", "place": "Castle Volkihar", "time": "at night", "subject": "at Castle Volkihar",
         "pieces": [{"id": 1, "name": "Vampire Royal Armor", "slots": "32 body (the main outfit: torso and hips)"},
                    {"id": 2, "name": "Vampire Boots", "slots": "37 feet"}],
@@ -421,8 +421,8 @@ check_d("undress decision", UCTX,
         absent=["{{", "{%", "Nobody else is around"])
 check_d("undress decision, alone", dict(UCTX, near=[], player_near=False, player_sees=False, follower=False, place="", time="", subject=""),
         want=["Serana is out in Skyrim, taking selfies.", "Nobody else is around."], absent=["travels with", "can see them", "is nearby", "{{"])
-# and how they look after (snchatbox_describe_look.prompt)
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_look.prompt")
+# and how they look after (oculory_describe_look.prompt)
+TPL_D = os.path.join(PROMPTS, "oculory_describe_look.prompt")
 LCTX = {"imageDataUrl": "data:image/jpeg;base64,QUJD", "npc_name": "Serana", "off": "Vampire Royal Armor", "wearing": "Vampire Boots", "nsfw": True}
 check_d("describe look", LCTX,
         want=["This is Serana, who just took off Vampire Royal Armor. They still wear: Vampire Boots.", "Say plainly what is bare, nudity included.",
@@ -430,9 +430,9 @@ check_d("describe look", LCTX,
 check_d("describe look sfw", dict(LCTX, nsfw=False), want=["say so in a few neutral words without detail"], absent=["Say plainly"])
 TPL_D = TPL_D_SAVE2
 
-# 1.17.0: a photo an NPC took (snchatbox_describe_photo.prompt), the device's light in a selfie
+# 1.17.0: a photo an NPC took (oculory_describe_photo.prompt), the device's light in a selfie
 TPL_D_SAVE3 = TPL_D
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_photo.prompt")
+TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")
 PCTX = {"imageDataUrl": "data:image/jpeg;base64,QUJD", "npc_name": "Lydia", "place": "Whiterun", "time": "in the evening", "people": ["Nazeem (close)"],
         "subject": "of a sweetroll", "subject_kind": "food", "why": "it looked too good not to", "light": True, "device": "slate", "player_name": "Dragonborn", "nsfw": False}
 check_d("describe photo", PCTX,
@@ -442,7 +442,7 @@ check_d("describe photo", PCTX,
         absent=["{{", "{%", "selfie"])
 check_d("describe photo, bare", dict(PCTX, people=[], why="", light=False, subject="", place="", time="", nsfw=True),
         want=["This is a photo Lydia took. Lydia is not in it", "nudity included"], absent=["because", "In view", "small light", "named above"])
-TPL_D = os.path.join(PROMPTS, "snchatbox_describe_selfie.prompt")
+TPL_D = os.path.join(PROMPTS, "oculory_describe_selfie.prompt")
 check_d("describe selfie, light", dict(SCTX, light=True), want=["It was dark: their resonator's small light lit their face."])
 TPL_D = TPL_D_SAVE3
 print(f"{passed} passed, {failed} failed")

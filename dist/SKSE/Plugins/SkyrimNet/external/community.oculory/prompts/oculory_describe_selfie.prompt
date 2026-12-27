@@ -1,0 +1,42 @@
+{# SNC:SN-WORLD-PROMPT SNC:SN-SNAP Oculory (1.14.0, subjects 1.15.0): a selfie an NPC took, kept for World chat. Oculory.dll sends it
+   through PublicSendCustomPromptToLLM on the LLM row set in its menu (SkyrimNet's vision row by default) after drawing a
+   frame from the lens of their resonator (the slate). Variables: imageDataUrl (the picture, a JPEG data URL), npc_name, place,
+   time (as "in the evening, in the rain"), people (who else was in view, left to right, "(close)" or "(far off)" after a
+   name), face (the face they pulled, a word such as "wink" or "pouty", or ""), gesture ("vsign", "thumbsup", "wave" or
+   ""), posed (a pose from a pose pack), undressed (the clothing they had off, or ""), device ("slate", or "phone" with
+   EnaPoser's smartphone), player_name, nsfw. Since 1.15.0: subject (what the selfie is of, as a phrase: "with the
+   Gildergreen behind them", "kneeling beside the dragon Mirmulnir, just slain", "under the aurora", "in the Soul Cairn",
+   "with Balgruuf the Greater"; "" none), subject_kind (moment, trophy, realm, place, landmark, person, wildlife, sky,
+   point, common) and with (who is in it with them). Since 1.16.0: style ("held": at arm's length; "posed": a two-handed pose
+   from a pose pack, the resonator hovering in front of them by Dwemer levitation; "snapped": a quick one), wearing (what they
+   really wear, every piece, "" when nothing), look (how they look with the pieces in undressed off, from a drawing of them;
+   "" when nothing is off). The answer is
+   the description everyone reads as "[picture: <answer>]", so it is plain text, one or two sentences. #}
+[ system ]
+You describe pictures for people who cannot see them. Each picture is a selfie someone in Skyrim just took of themselves with their resonator, {% if default(device, "slate") == "phone" %}{{ "a sleek phone-like Dwemer device" }}{% else %}{{ "the glowing Dwemer slate the world chat runs on" }}{% endif %}, to post in a chat that Skyrim's people read. Say what it shows the way a friend would describe it, as a picture of a real person in a real place.
+[ end system ]
+[ user ]
+This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{{ "." }}
+{% if default(face, "") != "" %}They were pulling a face they would call "{{ face }}"{% if default(gesture, "") == "vsign" %}{{ " and making a V sign with their other hand" }}{% else if default(gesture, "") == "thumbsup" %}{{ " and giving a thumbs-up" }}{% else if default(gesture, "") == "wave" %}{{ " and waving" }}{% endif %}{{ "." }}
+{% else if default(gesture, "") != "" %}{% if gesture == "vsign" %}They were making a V sign.{% else if gesture == "thumbsup" %}They were giving a thumbs-up.{% else %}They were waving.{% endif %}
+{% endif %}{% if default(subject, "") != "" %}They took it {{ subject }}: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.
+{% endif %}{% if length(default(people, [])) > 0 %}Behind or beside them, from left to right: {{ join(people, ", ") }}.
+{% endif %}{% if default(light, false) %}It was dark: their resonator's small light lit their face.
+{% endif %}{% if default(style, "") == "posed" %}Their resonator hovered in front of them on its own, by Dwemer levitation, so both hands were free for the pose.
+{% endif %}{% if default(wearing, "-") == "-" %}{% else if wearing != "" %}They are wearing: {{ wearing }}.
+{% else %}They are wearing nothing at all.
+{% endif %}{% if default(undressed, "") != "" %}They took off {{ undressed }} for these selfies.{% if default(look, "") != "" %}{{ " How they look like that: " }}{{ look }}{% endif %}
+{% endif %}
+Describe it in one or two sentences, under 70 words:
+- {{ npc_name }}: their face and expression, the pose and the gesture, how they look in it (proud, silly, smug, tired, alluring...);
+- where they are and what is behind them (by the name given above, if one is), and anyone listed above by name where you can tell which one is which; never give anyone else a name;
+- anything striking, odd or funny about it;
+- plain words about a real person: never "screenshot", "image", "game", "character", "NPC", "player", "render" or "mod";
+{% if default(wearing, "-") != "-" %}- what they wear is the list above: say what you see of it; a dark, blurry or skin-toned patch is not bare skin, and nobody is undressed unless the list leaves them bare;
+{% endif %}{% if default(nsfw, false) %}- where the list leaves them bare, say so plainly, nudity included;
+{% else %}- if it shows nudity or anything sexual, say so in a few neutral words without detail;
+{% endif %}- write only the description: no preamble, no quotes, no lists.
+[ image ]
+{{ imageDataUrl }}
+[ end image ]
+[ end user ]

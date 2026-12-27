@@ -1,4 +1,4 @@
-// SNChatbox - standing in the world chat: name colours kept for good, faction badges, and Flare (renown tiers).
+// Oculory - standing in the world chat: name colours kept for good, faction badges, and Flare (renown tiers).
 //
 // Lore (also in the World chat lore entry): guilds, orders, great houses and courts tune their members' resonators
 // to carry their sigil, a badge beside the name that everyone in the hum sees. And a resonator can be kindled: the
@@ -6,11 +6,11 @@
 // then Resonant, and for the few an Aetherium flare. Flared voices also send the old Dwemer glyphs others cannot.
 //
 // Colours: each name's colour is chosen once (the same pick the page made before) and kept in
-// SKSE/Plugins/SNChatbox/people.json, so a name keeps its colour across sessions. Badges: a curated list for the
+// SKSE/Plugins/Oculory/people.json, so a name keeps its colour across sessions. Badges: a curated list for the
 // notable people, the factions of an NPC's base record (by name or editor ID) for the rest, the player's own
 // factions for the player. Renown: kept with the save; a tier rises with standing + renown.
 
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include <random>
 
@@ -36,7 +36,7 @@ namespace
     {
         wchar_t buf[MAX_PATH]{};
         ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
-        return std::filesystem::path(buf).parent_path() / L"Data" / L"SKSE" / L"Plugins" / L"SNChatbox" / L"people.json";
+        return std::filesystem::path(buf).parent_path() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"people.json";
     }
 
     // The page's old pick (a hash of the name as UTF-16 code units), so nobody's colour changes now.

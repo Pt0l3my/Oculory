@@ -1,4 +1,4 @@
-#include "SNChatbox.h"
+#include "Oculory.h"
 
 #include "PublicAPI.h"
 
@@ -18,12 +18,12 @@
 //    (1.15.0; 1.14.0 hooked PlayerCamera's vfunc 2, which the game never calls, so no hop ever drew). For an eye picture, after the
 //    game has placed the camera, the camera root is moved to the NPC's eyes (a hand's width in front of the head, looking
 //    where they look: their head-tracking target if they have one, else their heading) and updated, so the frame is
-//    drawn from there. No camera state changes (no tfc). The HUD, SNChatbox's views and the player's first-person arms
+//    drawn from there. No camera state changes (no tfc). The HUD, Oculory's views and the player's first-person arms
 //    are hidden for those frames. The swap chain's Present (Screen, in Snap.cpp) counts the frames drawn that way and
 //    reads the third (temporal anti-aliasing has settled); with wcEyesHold none of them is shown, nor the two after, so
 //    the screen keeps its last frame for about 80 ms instead of jumping. Then the camera follows the game again.
 //  - The picture (16:9 from the middle, at most 1280 px wide) goes to SkyrimNet's vision row with the prompt
-//    snchatbox_describe_eye: who took it, where, when, and who was in front of them (people in their view with a line
+//    oculory_describe_eye: who took it, where, when, and who was in front of them (people in their view with a line
 //    of sight, left to right). The description is what everyone reads when it is posted.
 //  - Kept as pictures/eye_<name>_<time>.jpg, listed in pictures/eyes.json.
 //
@@ -31,12 +31,12 @@
 // the same bank as a picture of its own kind (wcSelfiesCount per NPC, ids selfie1, selfie2...). The NPC first strikes
 // the pose: one of EnaPoser's phone selfies when it is installed (wcSelfiePoses), its phone swapped for the slate; else
 // the plugin snaps the arm toward the lens and the other hand into a V-sign, a thumbs-up or a wave for the frames that
-// are drawn (Poses.cpp). A face from a Poser Hotkeys face pack (Nuance and the like) or SNChatbox's own goes on, the head
+// are drawn (Poses.cpp). A face from a Poser Hotkeys face pack (Nuance and the like) or Oculory's own goes on, the head
 // turns to the lens; then the camera hops to the lens (at the phone, or at arm's length in front of the face, a little
 // above and to the side), looking back at them, the same way as an eye picture. With the NSFW switch and
 // wcNsfwSelfies, an adult NPC out of the player's sight may take one with a piece or two of clothing off (Pictures.cpp's
 // undressing: put back right after, the equip events stopped, a journal for a crash). The vision row describes it with
-// snchatbox_describe_selfie.
+// oculory_describe_selfie.
 // With EnaPoser, an eye picture is taken the same way when the NPC is free: they hold up the slate in one of its photo
 // poses, and the picture is taken from it.
 // Since 1.15.0 selfies come in sessions run by Selfies.cpp (who, what of, where they stand); this file strikes the pose
@@ -517,8 +517,8 @@ namespace
     }
 
     // The picture for the device's screen (1.16.0): its middle cut to the screen's shape (EnaPoser's phone 1:2, the
-    // slate's glass about 5:7), an uncompressed DDS (B8G8R8A8, one level) in Data/Textures/SNChatbox/shots, the newest
-    // twelve kept. Returns the game's path to it ("textures\SNChatbox\shots\..."), "" if it was not written.
+    // slate's glass about 5:7), an uncompressed DDS (B8G8R8A8, one level) in Data/Textures/Oculory/shots, the newest
+    // twelve kept. Returns the game's path to it ("textures\Oculory\shots\..."), "" if it was not written.
     std::string ScreenTexture(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_phone, std::uint32_t a_serial, RE::FormID a_fid)
     {
         const int tw = 512, th = a_phone ? 1024 : 712;
@@ -554,7 +554,7 @@ namespace
         header[25] = 0xFF000000;
         header[26] = 0x1000;                                // a texture
         const auto data = Pictures::FolderFs().parent_path().parent_path().parent_path();   // Data
-        const auto folder = data / L"Textures" / L"SNChatbox" / L"shots";
+        const auto folder = data / L"Textures" / L"Oculory" / L"shots";
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const auto name = std::format("shot_{:08X}_{}_{}.dds", a_fid, stamp, a_serial);
         try {
@@ -599,7 +599,7 @@ namespace
         } catch (...) {
             return {};
         }
-        return "textures\\SNChatbox\\shots\\" + name;
+        return "textures\\Oculory\\shots\\" + name;
     }
 
     // What an actor wears, piece by piece ("Vampire Royal Armor, Boots"), for the describe prompts. Game thread.
@@ -684,7 +684,7 @@ namespace
             a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "picture", a_shot.place.empty() ? std::string("?") : a_shot.place, ow, oh, jpg.size() / 1024,
             a_shot.people.size(), a_shot.off.empty() ? std::string{} : ", " + a_shot.off + " off", row);
         const auto day = static_cast<int>(RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0f);
-        const bool queued = PublicSendCustomPromptToLLM(a_shot.photo ? "snchatbox_describe_photo" : a_shot.selfie ? "snchatbox_describe_selfie" : "snchatbox_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
+        const bool queued = PublicSendCustomPromptToLLM(a_shot.photo ? "oculory_describe_photo" : a_shot.selfie ? "oculory_describe_selfie" : "oculory_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
             [file, a_shot, day, what](const char* a_response, int a_success) {
                 --g_describing;
                 auto text = Util::Trim(a_response ? a_response : "");
