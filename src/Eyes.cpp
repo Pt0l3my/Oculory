@@ -89,6 +89,7 @@ namespace
         bool photo = false;                     // 1.17.0: a photo of the subject from their device (they are not in it)
         std::string why;                        // a photo: why they took it ("the fox finally held still")
         bool light = false;                     // their device's light was on for it (it was dark)
+        std::string lightMiss;                  // 2.0.0: how the device's metering misjudged it ("", "strong", "weak", "off")
     };
     Shot g_shot;
 
@@ -500,7 +501,7 @@ namespace
     // brightness (at most 2.6 times), the highlights rolled off instead of clipped. 1.15.0's selfies indoors were near black.
     // a_lit (2.0.0): their device's light lit it, so its middle is lifted far less (at most 1.25 times) and the
     // highlights roll off from lower down, so a lit face is never burnt white.
-    void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_lit = false)
+    void Expose(std::vector<std::uint8_t>& a_px, int a_w, int a_h)
     {
         double sum = 0.0;
         std::size_t n = 0;
@@ -513,9 +514,9 @@ namespace
         }
         if (!n) return;
         const double mean = sum / static_cast<double>(n) / 255.0;
-        const double gain = std::clamp((a_lit ? 0.36 : 0.40) / std::max(mean, 0.02), 1.0, a_lit ? 1.25 : 2.6);
-        if (gain < 1.05 && !a_lit) return;
-        const double knee = a_lit ? 0.62 : 0.75;
+        const double gain = std::clamp(0.40 / std::max(mean, 0.02), 1.0, 2.6);
+        if (gain < 1.05) return;
+        const double knee = 0.75;
         std::array<std::uint8_t, 256> lut{};
         for (int v = 0; v < 256; ++v) {
             const double x = v / 255.0 * gain;
@@ -646,7 +647,9 @@ namespace
         }
         int ow = 0, oh = 0;
         auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
-        if (Flag("wcPictureExposure", true)) Expose(pic, ow, oh, a_shot.light);
+        // 2.0.0: selfies and photos are kept as the camera took them, its light metered by the device (Slate::Meter),
+        // mistakes and all; only eye pictures (what an NPC saw, eyes used to the dark) are brightened.
+        if (!a_shot.selfie && !a_shot.photo && Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
         if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
             if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial, a_shot.fid); !tex.empty()) {
                 Util::RunOnGameThread([fid = a_shot.fid, tex]() {
@@ -690,7 +693,8 @@ namespace
             ctx["photo"] = a_shot.photo;             // 1.17.0: a photo of the subject, not a selfie
             ctx["why"] = a_shot.why;
         }
-        ctx["light"] = a_shot.light;                 // 1.17.0: their device's light lit it
+        ctx["light"] = a_shot.light && a_shot.lightMiss != "off";   // 1.17.0: their device's light lit it
+        ctx["light_miss"] = a_shot.light ? a_shot.lightMiss : "";     // 2.0.0: "strong", "weak", "off" (asked for, did not fire)
         ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
         logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
@@ -904,6 +908,7 @@ namespace
             if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) {
                 g_prep.shot.light = true;
                 Slate::Light(a_actor, true, false);
+                g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
             }
             g_prep.shootAt = std::max(g_prep.shootAt, a_now + 900ms);
             logger::debug("Selfies: {} holds the device in the {} hand ({})", g_prep.shot.name, hand == 'l' ? "left" : "right", g_prep.shot.pose);
@@ -925,6 +930,7 @@ namespace
                 if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) {
                     g_prep.shot.light = true;
                     Slate::Light(a_actor, true, false);
+                    g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
                 }
                 g_prep.shootAt = a_now + 1700ms;
                 return;
@@ -1148,7 +1154,10 @@ namespace
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
         Slate::Still(a_actor, true);   // 2.0.0: no walking or turning while the pose is on (they slid and the picture failed)
-        if (g_prep.shot.light) Slate::Light(a_actor, true, g_prep.photo);
+        if (g_prep.shot.light) {
+            Slate::Light(a_actor, true, g_prep.photo);
+            g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
+        }
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
             g_prep.posed ? std::string(1, g_prep.posed) + " " + g_prep.shot.pose + (g_prep.handCheck ? ", the device to a free hand" : ", the device hovering") : g_prep.ena ? "EnaPoser " + g_prep.shot.pose :
             g_prep.shot.gesture.empty() ? std::string("arm out") : "arm out, " + g_prep.shot.gesture,

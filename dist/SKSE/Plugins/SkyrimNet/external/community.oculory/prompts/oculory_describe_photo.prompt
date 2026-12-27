@@ -9,7 +9,9 @@
    smartphone), player_name, nsfw. The answer is the description everyone reads as "[picture: <answer>]", so it is plain
    text, one or two sentences; or, since 2.0.0, "REJECT: <why>" when the picture does not show what it is of (its
    subject hidden behind a wall or a thing, cut off, too dark or blurred to make out, the frame mostly a wall, floor or
-   ceiling): Oculory.dll then throws it away and the NPC takes it again from another angle. #}
+   ceiling): Oculory.dll then throws it away and the NPC takes it again from another angle. Since 2.0.0, light_miss: how
+   the device's light misjudged it ("strong", "weak", "off" = it did not fire; "" right). The picture is kept as the device
+   took it, flaws and all, so a badly lit one is described, not rejected, as long as its subject can be made out. #}
 [ system ]
 You describe pictures for people who cannot see them. Each picture is a photo someone in Skyrim just took with their resonator, {% if default(device, "slate") == "phone" %}{{ "a sleek phone-like Dwemer device" }}{% else %}{{ "the glowing Dwemer slate the world chat runs on" }}{% endif %}, to post in a chat that Skyrim's people read. Say what it shows the way a friend would describe it, as a picture of a real place.
 [ end system ]
@@ -18,17 +20,22 @@ This is a photo {{ npc_name }} took{% if default(subject, "") != "" %}{{ " " }}{
 {% if default(why, "") != "" %}They took it because {{ why }}.
 {% endif %}{% if default(subject, "") != "" %}What it is of is named above: that name, which the picture alone would not tell you, goes in the description.
 {% endif %}{% if length(default(people, [])) > 0 %}In view, from left to right: {{ join(people, ", ") }}.
-{% endif %}{% if default(light, false) %}It was dark: the resonator's small light lit what is close.
+{% endif %}{% if default(light_miss, "") == "strong" %}It was dark, and the resonator's light misjudged it and flared far too bright: what is close may be washed out and glaring.
+{% else if default(light_miss, "") == "weak" %}It was dark, and the resonator's light came on too faint: the photo may be dim.
+{% else if default(light_miss, "") == "off" %}It was dark, and the resonator's light failed to come on: the photo may be very dark.
+{% else if default(light, false) %}It was dark: the resonator's small light lit what is close.
 {% endif %}
 First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it. If it does not clearly show it, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it when:
 - what it is of is hidden behind a wall, a rock, a pillar, a door, furniture or someone else, or only a sliver of it shows;
 - it is cut off or mostly out of the frame, or too far off to make out;
-- it is too dark, blurred or close to tell what it is;
+- it is so dark, blurred or close that you cannot tell what it is at all;
 - most of the frame is a wall, a floor, a ceiling, a rock face or a blank surface.
+A photo that is only badly taken is kept: too bright or washed out, too dark but its subject can still be made out, harsh or uneven light, grainy, a bit blurred or crooked.
 
 Otherwise describe what you really see, in one or two sentences, under 60 words, and never what should be there but is not:
 - what it is of (by the name given above), and what makes it worth a photo;
 - the light, the weather, anything around it, and anyone listed above by name where you can tell which one is which; never give anyone else a name;
+- what is wrong with it as a photo, plainly, the way a friend would (washed out by the light, too dark to see much, crooked);
 - plain words about a real place: never "screenshot", "image", "game", "character", "NPC", "player", "render" or "mod";
 {% if default(nsfw, false) %}- say plainly what you see, nudity included;
 {% else %}- if it shows nudity or anything sexual, say so in a few neutral words without detail;

@@ -99,7 +99,7 @@ namespace
             { "obKeyMod", "shift" },          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
             { "obPause", false },             // the game paused while Oculory is open
             { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
-            { "wcPictureExposure", true },    // NPC pictures brightened when dark (auto exposure, 1.16.0)
+            { "wcPictureExposure", true },    // eye pictures brightened when dark (1.16.0; since 2.0.0 not the device's pictures)
             { "wcPhotos", true },             // in selfie sessions, photos of what caught their eye too (1.17.0)
             { "wcPhotoShare", 100 },          // how likely a subject is a photo rather than a selfie (% of each kind's own chance)
             { "wcSelfiesInDungeons", true },  // selfies inside dungeons
@@ -108,7 +108,9 @@ namespace
             { "wcKeepPhoto", true },          // each NPC's last picture stays on their device's screen until the next one
             { "wcDeviceLight", true },        // the device's light comes on for a picture in the dark
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
-            { "wcDeviceLightStrength", 45 },  // 2.0.0: how strong the device's soft light is (5 to 100%)
+            { "wcDeviceLightStrength", 100 }, // 2.0.0: how strong the device's soft light is (10 to 200%; 1.17.0's was about 300-400%)
+            { "wcDeviceLightAuto", true },    // 2.0.0: the device meters the dark: the darker, the stronger (a faint glow just under Dark below)
+            { "wcLightMistakes", 15 },        // 2.0.0: % of lit pictures where the metering misjudges (too strong, too weak, no light)
             { "wcSelfieGestures", true },     // the free hand makes a V-sign, a thumbs-up or a wave (snapped selfies)
             { "wcSelfieFaces", true },        // a face from a Poser Hotkeys face pack (Nuance and the like) or Oculory's own
             { "wcNsfwSelfies", true },        // with NSFW on: an NPC may choose to take something off for selfies, for a reason (1.16.0)

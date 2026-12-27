@@ -446,6 +446,15 @@ check_d("describe photo, bare", dict(PCTX, people=[], why="", light=False, subje
         want=["This is a photo Lydia took. Lydia is not in it", "nudity included"], absent=["because", "In view", "small light", "named above"])
 TPL_D = os.path.join(PROMPTS, "oculory_describe_selfie.prompt")
 check_d("describe selfie, light", dict(SCTX, light=True), want=["It was dark: their resonator's small light lit their face."])
+# 2.0.0: the device meters its light and misjudges it now and then; flawed pictures are described, not rejected
+check_d("describe selfie, light too strong", dict(SCTX, light=True, light_miss="strong"),
+        want=["flared far too bright", "A picture that is only badly taken is kept", "what is wrong with it as a picture"], absent=["small light lit their face"])
+check_d("describe selfie, light too weak", dict(SCTX, light=True, light_miss="weak"), want=["came on too faint"], absent=["flared", "failed to come on"])
+check_d("describe selfie, light misfired", dict(SCTX, light=False, light_miss="off"), want=["failed to come on: the picture may be very dark"], absent=["small light lit"])
+check_d("describe selfie, no light", dict(SCTX, light=False), absent=["It was dark", "flared", "too faint"])
+TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")
+check_d("describe photo, light too strong", dict(PCTX, light_miss="strong"), want=["washed out and glaring", "A photo that is only badly taken is kept"], absent=["small light lit"])
+check_d("describe photo, light misfired", dict(PCTX, light=False, light_miss="off"), want=["the photo may be very dark"])
 TPL_D = TPL_D_SAVE3
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

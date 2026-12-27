@@ -654,6 +654,7 @@ namespace Slate
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
     void Light(RE::Actor* actor, bool on, bool outward);            // game thread: their device's light (screen side, or the back)
     bool Dark(RE::Actor* actor);                                    // game thread: too dark where they are for a picture without light
+    std::string LightMiss(RE::Actor* actor);                        // game thread: how their device's metering misjudged the light ("", "strong", "weak", "off")
     json SavePhotos();                                              // game thread: each NPC's last picture (co-save)
     void LoadPhotos(const json& j, SKSE::SerializationInterface* intfc);
     std::string Device();                                       // any thread: "slate", or "phone" (EnaPoser's smartphone)

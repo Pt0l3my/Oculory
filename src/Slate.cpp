@@ -62,6 +62,9 @@ namespace
         // 1.17.0: a small light at the device for pictures in the dark: wanted (Eyes.cpp), and on which side (the
         // screen's, toward their face for a selfie, or the back, toward what a photo is of)
         bool lightWanted = false, lightOut = false;
+        float lightDark = 1.0f;  // 2.0.0: how dark it was where they stood when the light was asked for (0 at Dark below, 1 pitch dark)
+        float lightK = 1.0f;     // 2.0.0: the strength the device's metering chose (1 = the soft fill at 100%; 0 = it did not fire)
+        std::string lightMiss;   // 2.0.0: how the metering went wrong: "" (right), "strong", "weak" or "off"
         RE::NiPointer<RE::NiPointLight> light;
         bool held = false;       // 2.0.0: held still while they hold it (HoldStill)
     };
@@ -160,22 +163,23 @@ namespace
     // The device's light (1.17.0): a point light under the device, so it goes where the device goes, added to the
     // scene the way light mods add theirs (no shadows, never faded out). Game thread.
     int Num(const char* a_key, int a_default, int a_lo, int a_hi);
+    bool Flag(const char* a_key, bool a_default);
     void LightOn(User& a_u)
     {
-        if (a_u.light || !a_u.slate) return;
+        if (a_u.light || !a_u.slate || a_u.lightK <= 0.0f) return;   // lightK 0: the light misfired
         auto* ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0];
         auto* node = a_u.slate->AsNode();
         auto* light = ssn && node ? RE::NiPointLight::Create() : nullptr;
         if (!light) return;
         // A soft fill, not a spot (2.0.0): dim and spread wide, so a face a forearm away is lifted evenly instead of
-        // burnt white (1.17.0's was bright and short, and the picture's brightening came on top). Device light strength
-        // (wcDeviceLightStrength, 45% by default) scales it.
-        const float k = static_cast<float>(Num("wcDeviceLightStrength", 45, 5, 100)) / 100.0f;
+        // burnt white (1.17.0's was bright and short, and the picture's brightening came on top: about 300 to 400% on
+        // this scale). Its strength is what the device's metering chose when the light was asked for (Meter).
+        constexpr float kFill = 0.675f;   // 100%
         auto& d = light->GetLightRuntimeData();
         d.ambient = { 0.0f, 0.0f, 0.0f };
         d.diffuse = { 0.80f, 0.76f, 0.69f };   // a warm white
         d.radius = { 520.0f, 520.0f, 520.0f };
-        d.fade = 1.5f * k;
+        d.fade = kFill * a_u.lightK;
         light->SetLightAttenuation(520.0f);
         // the slate's screen faces its +Z, EnaPoser's phone's its measured normal
         const RE::NiPoint3 n = a_u.phone ? RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f } : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
@@ -185,7 +189,9 @@ namespace
         light->Update(ud);
         ssn->AddLight(light);
         a_u.light.reset(light);
-        logger::debug("Slate: {}'s device light is on ({})", a_u.name, a_u.lightOut ? "the back" : "the screen side");
+        logger::debug("Slate: {}'s device light is on ({}, darkness {:.2f}, strength {:.0f}%{})", a_u.name,
+            a_u.lightOut ? "the back" : "the screen side", a_u.lightDark, a_u.lightK * 100.0f,
+            a_u.lightMiss.empty() ? "" : ", metered " + std::string(a_u.lightMiss == "strong" ? "too strong" : "too weak"));
     }
     void LightOff(User& a_u)
     {
@@ -854,12 +860,43 @@ namespace Slate
         if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 0.8f);
     }
 
+    float Darkness(RE::Actor* a_actor);
+
+    // The device meters the dark the way a phone's auto flash does (2.0.0), once, when the light is first asked for:
+    // with Follow the darkness (wcDeviceLightAuto, on) the darker it is where they stand, the stronger (a faint glow, 20%,
+    // just under Dark below; full strength in pitch dark), times Device light strength (wcDeviceLightStrength, 10 to 200%).
+    // Like a real camera it gets it a little wrong every time and badly wrong now and then (Light misjudged,
+    // wcLightMistakes, 15% of lit pictures): far too strong (a washed-out, shiny face), too weak (a dim one), or it does
+    // not fire at all. The picture is kept as it came out; its description says what went wrong, so people can point it
+    // out. Without Follow the darkness the light is always the set strength, with no metering and no mistakes.
+    void Meter(User& a_u, RE::Actor* a_actor)
+    {
+        static std::mt19937 rng{ std::random_device{}() };
+        std::uniform_real_distribution<float> u01(0.0f, 1.0f);
+        a_u.lightDark = Darkness(a_actor);
+        a_u.lightMiss.clear();
+        const float pct = static_cast<float>(Num("wcDeviceLightStrength", 100, 10, 200)) / 100.0f;
+        if (!Flag("wcDeviceLightAuto", true)) { a_u.lightK = pct; return; }
+        float k = pct * (0.2f + 0.8f * a_u.lightDark);
+        const float miss = static_cast<float>(Num("wcLightMistakes", 15, 0, 50)) / 100.0f;
+        const float r = u01(rng);
+        if (r < miss * 0.4f) { a_u.lightMiss = "strong"; k *= 2.2f + u01(rng); }
+        else if (r < miss * 0.8f) { a_u.lightMiss = "weak"; k *= 0.25f + 0.2f * u01(rng); }
+        else if (r < miss) { a_u.lightMiss = "off"; k = 0.0f; }
+        else k *= std::exp(std::normal_distribution<float>(0.0f, 0.12f)(rng));   // a little off every time
+        a_u.lightK = k;
+        if (a_u.lightMiss == "off") logger::debug("Slate: {}'s device light did not fire (metering)", a_u.name);
+    }
+
     void Light(RE::Actor* a_actor, bool a_on, bool a_outward)
     {
         if (!a_actor) return;
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID()) continue;
             if (u.light && u.lightOut != a_outward) LightOff(u);   // the other side: put on again there
+            // how dark it is, measured once when the light is first asked for: once it is on, the level where they
+            // stand includes the device's own light
+            if (a_on && !u.lightWanted && !u.light) Meter(u, a_actor);
             u.lightWanted = a_on;
             u.lightOut = a_outward;
             Tend(u);
@@ -873,6 +910,23 @@ namespace Slate
         const auto v = Config::Get("wcDeviceLightLevel");
         const float level = v.is_number() ? v.get<float>() : 30.0f;
         return process->high->lightLevel < level;
+    }
+
+    std::string LightMiss(RE::Actor* a_actor)
+    {
+        for (const auto& u : g_users)
+            if (a_actor && u.fid == a_actor->GetFormID() && u.lightWanted) return u.lightMiss;
+        return {};
+    }
+
+    // 2.0.0: 0 at the Dark below level, 1 in pitch dark (light level 0), for Follow the darkness.
+    float Darkness(RE::Actor* a_actor)
+    {
+        auto* process = a_actor ? a_actor->GetActorRuntimeData().currentProcess : nullptr;
+        if (!process || !process->high) return 1.0f;
+        const auto v = Config::Get("wcDeviceLightLevel");
+        const float level = std::max(1.0f, v.is_number() ? v.get<float>() : 30.0f);
+        return std::clamp((level - process->high->lightLevel) / level, 0.0f, 1.0f);
     }
 
     json SavePhotos()

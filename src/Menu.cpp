@@ -1058,8 +1058,9 @@ namespace
         Slider(v, "wcSelfieHeldChance", "Held up instead", 0.0f, 100.0f, "%.0f%% of selfies", true,
             "With EnaPoser: how many selfies are one of its phone selfie poses (the device at arm's length) instead of a pack pose.");
         EndDisabled();
-        Toggle(v, "wcPictureExposure", "Brighten dark pictures",
-            "Selfies and eye pictures taken in the dark are brightened (as a phone's camera would), the highlights kept.");
+        Toggle(v, "wcPictureExposure", "Brighten dark eye pictures",
+            "What NPCs see in the dark is brightened, as eyes get used to it. Selfies and photos are kept as the device took "
+            "them: its light does that work.");
         Toggle(v, "wcSelfieGestures", "Hand gestures",
             "In a snapped selfie, the free hand makes a V-sign, a thumbs-up or a wave, or stays as it is.");
         Toggle(v, "wcSelfieFaces", "Faces",
@@ -1107,8 +1108,17 @@ namespace
         BeginDisabled(!v.value("wcDeviceLight", true));
         Slider(v, "wcDeviceLightLevel", "Dark below", 5.0f, 100.0f, "light level %.0f", true,
             "The light level where they stand (the one sneaking uses) under which the light comes on.");
-        Slider(v, "wcDeviceLightStrength", "Device light strength", 5.0f, 100.0f, "%.0f%%", true,
-            "How strong the device's light is. It is a soft fill that lifts a close face evenly; lower it if faces still come out too bright.");
+        Slider(v, "wcDeviceLightStrength", "Device light strength", 10.0f, 200.0f, "%.0f%%", true,
+            "How strong the device's light is. 100% is a soft fill that lifts a close face evenly (1.17.0's light was about "
+            "300 to 400%). With Follow the darkness on, this is its strength in pitch dark.");
+        Toggle(v, "wcDeviceLightAuto", "Follow the darkness",
+            "The device meters the dark like a phone's auto flash: the darker it is where they stand, the stronger the light, "
+            "a faint glow just under Dark below, the full strength in pitch dark. Off: always the set strength, no mistakes.");
+        BeginDisabled(!v.value("wcDeviceLightAuto", true));
+        Slider(v, "wcLightMistakes", "Light misjudged", 0.0f, 50.0f, "%.0f%% of lit pictures", true,
+            "How often the metering gets it badly wrong, as real cameras do: far too strong (a washed-out, shiny face), too "
+            "weak (a dim one) or no light at all. The picture is kept as it came out, and people can point it out.");
+        EndDisabled();
         EndDisabled();
         if (Button("Delete the selfies")) Eyes::Forget(true);
         SameLine();

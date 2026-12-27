@@ -92,6 +92,7 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 
 - **No more sliding.** Every posed use of the slate (selfies, photos, reading and typing in a pose) holds the NPC still and keeps their heading, so they no longer slide across the floor in a pose. Turning to face the picture is eased over half a second before the pose, not snapped.
 - **Followers put it away.** A follower using the slate stops when you walk off (more than 600 units) or when you're in combat.
+- **The device's light works like a real camera's.** A soft fill whose strength the device meters from how dark it is where they stand (**Follow the darkness**, on): a faint glow just under **Dark below**, full strength in pitch dark, times **Device light strength** (10 to 200%; 100% is the soft fill, 1.17.0's light was about 300 to 400%). Like a real camera it is a little off every time and badly wrong now and then (**Light misjudged**, 15% of lit pictures): far too strong (a washed-out, shiny face), too weak (a dim one), or it doesn't fire. Nothing brightens a selfie or photo afterwards: it is kept as it came out, its description says what went wrong, people point it out in the comments, and a poster may share a bad one anyway when the moment is worth it. With Follow the darkness off, the light is always the set strength, with no mistakes.
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
@@ -469,7 +470,8 @@ stays on their slate's screen whenever they take it out, until the next one (**L
 NPC's newest two textures are kept, 80 at most in all, and which is whose is kept with the save). Where it is dark (the
 light level where they stand, the one sneaking uses, under **Dark below**, 30), a small light at the device comes on for
 the picture (**Light on the device in the dark**): toward their face for a selfie, out the back for a photo; the vision row
-is told it was lit by it. Dark pictures are brightened as well (**Brighten dark pictures**).
+is told it was lit by it. Since 2.0.0 the device meters it like a phone's auto flash (see [Pictures and the camera](#pictures-and-the-camera-200)),
+and selfies and photos are kept as the device took them; only eye pictures are brightened in the dark (**Brighten dark eye pictures**).
 
 **Photos (1.17.0).** In a session some pictures are photos of what caught the NPC's eye instead of selfies (**Photos too**),
 for the reasons people take them: an animal that held still (65% of the time it is an animal), the sky (45%), a landmark to
