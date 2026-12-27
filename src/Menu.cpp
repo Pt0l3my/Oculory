@@ -1367,11 +1367,12 @@ namespace
         Toggle(v, "stBackground", "Take one now and then",
             "One portrait every 90 seconds at a quiet moment (no fight, no menu, no talk), so the rest fill in by themselves.");
         Slider(v, "stCopies", "Scanner: at once", 1.0f, 4.0f, "%.0f", true, "How many people the scanner works on at the same time. More is faster; each is a short hitch.");
-        Toggle(v, "stPauseSkyrimNet", "Switch SkyrimNet off while copies are out",
-            "SkyrimNet notices every actor that appears, copies too, and keeps an entry for each. On, SkyrimNet is switched off "
-            "from just before the first copy until the last one is gone: its master switch (the one its toggle hotkey flips) "
-            "and its event processing, quietly, without the hotkey's notices. Only what was on is turned off, and it is put back "
-            "as it was. If the game crashes or a save loads in between, it is put back after the next load.");
+        Toggle(v, "stPauseSkyrimNet", "Switch SkyrimNet off during a scan",
+            "SkyrimNet notices every actor that appears, copies too, and keeps an entry for each. On, a scan (the scanner window "
+            "or the button below) switches SkyrimNet off from just before its first copy until its last one is gone: its master "
+            "switch (the one its toggle hotkey flips) and its event processing, quietly, without the hotkey's notices. Only what "
+            "was on is turned off, and it is put back as it was; a crash or a load in between is put right after the next load. "
+            "The occasional portrait taken now and then never switches SkyrimNet off.");
         const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
         const auto state = st.value("state", std::string("idle"));
         {

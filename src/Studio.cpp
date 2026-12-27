@@ -17,14 +17,17 @@
 // second later.) Bases found to have scripts are remembered across sessions (Oculory/studio_refused.json). Those
 // people keep their emblem or monogram until they are near the player and have a real portrait taken.
 //
-// SkyrimNet watches every actor that appears, copies too (a copy of Alduin got an entry in its database). 2.0.2:
-// while copies are out, SkyrimNet is switched off: its master switch (Game general.globalAIEnabled, the setting its
+// SkyrimNet watches every actor that appears, copies too: each copy got an entity and a row in its database (named
+// " " once the copy is renamed; its events were dropped as too far away). Its actor filter does not stop that: it
+// decides who may speak or get a diary, after the entity exists. 2.0.2: during a scan (the scanner, from the ask
+// window or the menu), SkyrimNet is switched off: its master switch (Game general.globalAIEnabled, the setting its
 // toggle hotkey flips: "all AI systems are disabled regardless of their individual settings") and its event
 // processing (Events global.enabled, the "SkyrimNet Enabled" switch of its own config menu). Both are read first with
 // SkyrimNetApi.GetConfigBool and set with PatchConfig, so only what was on is turned off, quietly (the hotkey's own
 // function posts "SkyrimNet Disabled" each time), and put back once the last copy is deleted. What was turned off is
 // written to Oculory's settings first (stSkyrimNetPaused), so a crash or a load in the middle puts it back after the
-// next load. Setting: stPauseSkyrimNet.
+// next load. The occasional background portrait never touches SkyrimNet (switching it off every 90 seconds would cut
+// into its conversations). Setting: stPauseSkyrimNet.
 //
 // A copy is never deleted in the frame it was placed or let go: it is disabled at once and deleted a few seconds
 // later (Bury). Nothing is placed until the game has settled after a load (Ready: the loading screen gone for a while,
@@ -631,7 +634,8 @@ namespace Studio
             }
             const auto now = Clock::now();
             const std::size_t width = g_mode == Mode::Scanner ? static_cast<std::size_t>(std::clamp(Setting("stCopies", 3), 1, 4)) : 1;
-            const bool ready = Ready() && Hushed() && HushSettled();
+            // SkyrimNet is switched off for a scan only, never for the background's one copy now and then
+            const bool ready = Ready() && (g_mode != Mode::Scanner || (Hushed() && HushSettled()));
             while (ready && g_slots.size() < width && !g_queue.empty()) {
                 auto s = std::make_shared<Slot>();
                 s->t = g_queue.front();
@@ -948,7 +952,7 @@ namespace Studio
                 }
             }
         }
-        if (Flag("stBackground", true) && now >= g_nextBackground && Ready() && !UIState::IsOpen()) {
+        if (Flag("stBackground", true) && now >= g_nextBackground && Ready() && g_hush == Hush::Off && !UIState::IsOpen()) {
             g_nextBackground = now + 90s;
             auto missing = Missing();
             if (!missing.empty()) {
