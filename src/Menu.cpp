@@ -69,6 +69,28 @@ namespace
         return HexColor(kColors[std::clamp(a_tier, 0, 10)]);
     }
 
+    // The picture viewers (2.0.0): an opaque frame on a dimmed menu, the words in full white. 1.17.0 drew them with the
+    // menu's see-through popup colour and the description in the faded "disabled" grey, hard to read over the list.
+    struct Viewer
+    {
+        Viewer()
+        {
+            PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.06f, 0.06f, 0.07f, 1.0f));
+            PushStyleColor(ImGuiCol_ModalWindowDimBg, ImVec4(0.0f, 0.0f, 0.0f, 0.72f));
+            PushStyleColor(ImGuiCol_Border, ImVec4(0.55f, 0.48f, 0.34f, 1.0f));
+            SetNextWindowBgAlpha(1.0f);
+        }
+        ~Viewer() { PopStyleColor(3); }
+        static void Words(const std::string& a_text, float a_width)
+        {
+            PushStyleColor(ImGuiCol_Text, ImVec4(0.95f, 0.94f, 0.91f, 1.0f));
+            PushTextWrapPos(GetCursorPosX() + a_width);
+            TextUnformatted(a_text.c_str());
+            PopTextWrapPos();
+            PopStyleColor();
+        }
+    };
+
     // Each NPC's meme pictures: pick someone, see the pictures with their descriptions, delete one or have them all
     // taken again.
     void PictureChecker()
@@ -146,6 +168,7 @@ namespace
         }
         if (openView) OpenPopup("Picture###wcPicView");
         bool viewing = true;
+        Viewer frame;
         if (BeginPopupModal("Picture###wcPicView", &viewing, ImGuiWindowFlags_AlwaysAutoResize)) {
             const float side = std::min(640.0f, std::max(256.0f, GetMainViewport()->Size.y * 0.75f));
             const auto full = viewFile.empty() ? std::string{} : Pictures::FullOf(viewFile);
@@ -160,9 +183,7 @@ namespace
             } else {
                 TextDisabled("The picture is gone from the folder.");
             }
-            PushTextWrapPos(side);
-            TextDisabled("%s", viewDescription.c_str());
-            PopTextWrapPos();
+            Viewer::Words(viewDescription, side);
             if (Button("Close###wcPicViewClose")) CloseCurrentPopup();
             EndPopup();
         }
@@ -246,24 +267,28 @@ namespace
         if (!shown) TextDisabled("None of that kind.");
         if (!removeFile.empty()) {
             SKSEMenuFramework::DisposeTexture(Pictures::PathOf(removeFile));
+            if (const auto full = Pictures::FullOf(removeFile); !full.empty()) SKSEMenuFramework::DisposeTexture(full);
             if (removeFile == viewFile) viewFile.clear();
             Eyes::Remove(who, removeFile);
         }
         if (openView) OpenPopup("Selfie###wcSelfieView");
         bool viewing = true;
+        Viewer frame;
         if (BeginPopupModal("Selfie###wcSelfieView", &viewing, ImGuiWindowFlags_AlwaysAutoResize)) {
             const float side = std::min(720.0f, std::max(256.0f, GetMainViewport()->Size.y * 0.75f));
-            const auto path = viewFile.empty() ? std::string{} : Pictures::PathOf(viewFile);
-            const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { side, side });
+            // The picture itself (sharp at this size), its preview if the JPEG does not load.
+            const auto full = viewFile.empty() ? std::string{} : Pictures::FullOf(viewFile);
+            auto tex = full.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(full, { side, side });
+            if (!tex && !viewFile.empty()) {
+                if (const auto path = Pictures::PathOf(viewFile); !path.empty()) tex = SKSEMenuFramework::LoadTexture(path, { side, side });
+            }
             if (tex) {
                 Image(tex, ImVec2(side, side));
                 if (IsItemClicked()) CloseCurrentPopup();
             } else {
                 TextDisabled("The picture is gone from the folder.");
             }
-            PushTextWrapPos(side);
-            TextDisabled("%s", viewText.c_str());
-            PopTextWrapPos();
+            Viewer::Words(viewText, side);
             if (Button("Close###wcSelfieViewClose")) CloseCurrentPopup();
             EndPopup();
         }
@@ -433,12 +458,15 @@ namespace
     // A slider is saved when it is let go (or its typed value entered), not on every frame of the drag.
     std::unordered_map<std::string, float> g_dragging;
 
+    // A slider's or list's width: up to 260, less in a narrow card so its label still fits beside it.
+    float FieldWidth() { return std::clamp(GetContentRegionAvail().x * 0.5f, 120.0f, 260.0f); }
+
     void Slider(const json& a_v, const char* a_key, const char* a_label, float a_min, float a_max, const char* a_format,
         bool a_int, const char* a_tip, bool a_halves = false)
     {
         const auto it = g_dragging.find(a_key);
         float value = it != g_dragging.end() ? it->second : a_v.value(a_key, a_min);
-        SetNextItemWidth(260.0f);
+        SetNextItemWidth(FieldWidth());
         SliderFloat(Id(a_label, a_key).c_str(), &value, a_min, a_max, a_format, ImGuiSliderFlags_AlwaysClamp);
         Tip(a_tip);
         if (IsItemDeactivatedAfterEdit()) {
@@ -465,7 +493,7 @@ namespace
         for (const auto& [value, label] : a_options) {
             if (current == value) preview = label;
         }
-        SetNextItemWidth(260.0f);
+        SetNextItemWidth(FieldWidth());
         if (BeginCombo(Id(a_label, a_key).c_str(), preview)) {
             for (const auto& [value, label] : a_options) {
                 if (Selectable(label, current == value)) {
@@ -1226,8 +1254,16 @@ namespace
     }
 
     // ---- the pages ---------------------------------------------------------------------------------------------------
+    // The notes under settings (counts, what was found, hints) in a lighter grey than the menu's own "disabled" one, which
+    // is hard to read on the framework's dark see-through window (2.0.0).
+    struct PageStyle
+    {
+        PageStyle() { PushStyleColor(ImGuiCol_TextDisabled, ImVec4(0.72f, 0.71f, 0.68f, 1.0f)); }
+        ~PageStyle() { PopStyleColor(); }
+    };
     void __stdcall PageChatbox()
     {
+        PageStyle style;
         const auto v = Config::Values();
         BeginCards("##cbCards");
         Card("Opening the box", v, SecOpening);
@@ -1239,6 +1275,7 @@ namespace
 
     void __stdcall PageWorld()
     {
+        PageStyle style;
         const auto v = Config::Values();
         WorldSwitch(v);
         BeginDisabled(!v.value("worldChat", true));
@@ -1257,6 +1294,7 @@ namespace
 
     void __stdcall PagePictures()
     {
+        PageStyle style;
         const auto v = Config::Values();
         WorldOff(v);
         BeginCards("##picCards");
@@ -1271,6 +1309,7 @@ namespace
 
     void __stdcall PageSelfies()
     {
+        PageStyle style;
         const auto v = Config::Values();
         WorldOff(v);
         BeginCards("##sfCards");
@@ -1285,6 +1324,7 @@ namespace
 
     void __stdcall PageStanding()
     {
+        PageStyle style;
         const auto v = Config::Values();
         WorldOff(v);
         BeginCards("##stCards");
