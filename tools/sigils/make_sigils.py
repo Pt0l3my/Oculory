@@ -855,68 +855,155 @@ def emblem_hound(cv):
 
 @god('emblem_news')
 def emblem_news(cv):
-    """The Network's news (2.1.1): a Dwemer herald's horn sounding over a broadsheet, the resonance it sends out as
-    rings of blue light, the sheet sealed in red wax. Read small, it is a pale sheet, a brass horn and blue rings."""
-    # the broadsheet, tilted, its top rolled
-    def sheet_path(c):
-        c.save(); c.translate(43, 60); c.rotate(-0.16); c.translate(-43, -60)
-        c.move_to(21, 40); c.line_to(64, 40); c.line_to(64, 79)
-        c.curve_to(56, 81, 48, 78, 40, 80); c.curve_to(32, 82, 26, 79, 21, 80); c.close_path()
+    """The Network's news (2.1.3): a mudcrab with the news, shouting it through a brass megaphone, rings of blue light
+    rolling out of the bell. A mudcrab's build: a broad, flat, rough grey shell, short pointed legs, and two great
+    claws on thick jointed arms, each claw as long as the shell is wide, toothed inside. One is raised with its jaws
+    wide; the other holds the megaphone. Read small: a grey crab, a big raised claw, a gold cone, blue rings."""
+    def claw_curves(gap):
+        """A claw's outline in its own frame (the wrist at 0, 0, pointing along +x, about 20 units long): the palm, and
+        each finger as its outer and inner edge; the inner edges face the jaw."""
+        upper_out = bez((10.5, -5.8), (14.5, -7.2 - gap), (19.0, -6.6 - gap), (21.5, -3.4 - gap), 24)
+        upper_in = bez((21.5, -3.4 - gap), (19.5, -3.0 - gap * 0.8), (15.5, -2.2 - gap * 0.4), (11.0, -0.4), 24)
+        lower_in = bez((10.5, 1.2), (14.5, 2.4 + gap * 0.9), (18.0, 3.2 + gap), (20.0, 3.4 + gap), 24)
+        lower_out = bez((20.0, 3.4 + gap), (18.0, 6.6 + gap), (13.5, 6.4 + gap * 0.6), (10.5, 5.6), 24)
+        return upper_out, upper_in, lower_in, lower_out
+
+    def tooth_points(edge, into, t0=0.2, t1=0.8, n=5, size=1.0):
+        """Small teeth standing on an inner edge (points along it), pointing into the jaw (into: +1 toward +y)."""
+        out = []
+        for i in range(n):
+            t = t0 + (t1 - t0) * i / (n - 1)
+            j = int(t * (len(edge) - 1))
+            (x0, y0), (x1, y1) = edge[max(j - 1, 0)], edge[min(j + 1, len(edge) - 1)]
+            tx, ty = x1 - x0, y1 - y0
+            l = math.hypot(tx, ty) or 1.0
+            tx, ty = tx / l, ty / l
+            nxx, nyy = -ty, tx
+            if nyy * into < 0: nxx, nyy = -nxx, -nyy
+            px, py = edge[j]
+            s_ = size * (0.75 + 0.25 * math.sin(i * 2.1))
+            out.append([(px - tx * 0.55 * s_, py - ty * 0.55 * s_), (px + nxx * 1.05 * s_ + tx * 0.15 * s_, py + nyy * 1.05 * s_ + ty * 0.15 * s_),
+                        (px + tx * 0.55 * s_, py + ty * 0.55 * s_)])
+        return out
+
+    def claw(c, x, y, ang, k, gap, part):
+        """part 'front': the palm and the upper (fixed) finger; 'back': the lower (moving) finger; 'all': both. The
+        teeth are part of the fingers, so they are lit as the claw is."""
+        upper_out, upper_in, lower_in, lower_out = claw_curves(gap)
+        c.save(); c.translate(x, y); c.rotate(ang); c.scale(k, k)
+        if part in ('front', 'all'):
+            c.move_to(0, -4.2)                                                 # the palm
+            c.curve_to(4, -6.4, 9, -6.8, 11.5, -5.6)
+            c.line_to(11.5, 5.4)
+            c.curve_to(9, 6.6, 4, 6.2, 0, 4.0)
+            c.curve_to(-1.2, 2, -1.2, -2, 0, -4.2); c.close_path(); c.fill()
+            poly(c, upper_out + upper_in[1:]); c.fill()
+            for tri in tooth_points(upper_in[::-1], +1): poly(c, tri); c.fill()
+        if part in ('back', 'all'):
+            poly(c, lower_in + lower_out[1:]); c.fill()
+            for tri in tooth_points(lower_in, -1): poly(c, tri); c.fill()
         c.restore()
-    sheet = draw(lambda c: (sheet_path(c), c.fill()))
-    roll = draw(lambda c: (c.save(), c.translate(43, 60), c.rotate(-0.16), c.translate(-43, -60),
-                           c.rectangle(19.5, 36.2, 46, 4.6), c.fill(), circle(c, 19.5, 38.5, 2.3), c.fill(), circle(c, 65.5, 38.5, 2.3), c.fill(), c.restore()))
-    def text_lines(c):
-        c.save(); c.translate(43, 60); c.rotate(-0.16); c.translate(-43, -60)
-        c.rectangle(25, 44.0, 35, 4.6); c.fill()                     # the headline
-        c.rectangle(25, 51.0, 16, 9.0); c.fill()                     # a woodcut beside the first column
-        for y in (51.4, 54.6, 57.8):
-            c.rectangle(43.5, y, 16.5, 1.4); c.fill()
-        for y in (63.4, 66.6, 69.8, 73.0):
-            c.rectangle(25, y, 16, 1.4); c.fill()
-            c.rectangle(43.5, y, 16.5 if y < 72 else 9, 1.4); c.fill()
-        c.restore()
-    ink = draw(text_lines) * sheet
-    cv.glow(sheet, (120, 210, 255), 5, 0.35)
-    cv.put(shade(sheet, 'vellum', bevel=1.0, dome=0.15, hammer=0.06, seed=181), sh_strength=0.7)
-    cv.put(shade(ink, 'iron', bevel=0.25, tint=(0.55, 0.5, 0.48)), shadow=False)
-    cv.put(shade(roll, 'vellum', bevel=1.8, dome=0.6, tint=(0.9, 0.86, 0.8)), sh_strength=0.5)
-    seal = draw(lambda c: (circle(c, 58.5, 75.5, 4.6), c.fill()))
-    seal_mark = draw(lambda c: (star(c, 58.5, 75.5, 2.6, 1.0, 6, -math.pi / 2), c.fill()))
-    cv.put(shade(seal, 'crimson', bevel=1.2, dome=0.7, hammer=0.5, seed=182), sh_strength=0.55)
-    cv.put(shade(seal_mark * seal, 'crimson', bevel=0.4, tint=(0.55, 0.45, 0.45)), shadow=False)
-    # the horn: a long tube from a mouthpiece low on the left, flaring into a wide bell up on the right
-    ux, uy = 0.688, -0.726            # along the horn
-    nx, ny = 0.726, 0.688             # across it
-    mx, my = 64.5, 34.0               # the bell's mouth
-    tx, ty = mx - ux * 11.0, my - uy * 11.0   # where the tube meets the flare
-    P = lambda d, w: (tx + ux * d + nx * w, ty + uy * d + ny * w)
-    tube = [(28.6 + (tx - 28.6) * t, 71.2 + (ty - 71.2) * t) for t in (i / 30 for i in range(31))]
-    # the resonance: three rings of light opening from the bell
-    for r, w, st in ((12.0, 2.5, 1.25), (16.4, 2.2, 1.0), (20.6, 1.9, 0.75)):
-        arc = draw(lambda c, r=r, w=w: (c.arc(mx, my, r, -0.81 - 0.95, -0.81 + 0.95), stroke(c, w)))
+
+    # ---- the megaphone: from the crab's mouth up to the right, the bell wide open
+    ux, uy = 0.70, -0.714
+    nx, ny = 0.714, 0.70
+    sx, sy = 52.5, 57.5                   # the mouthpiece, at the crab's mouth
+    L = 22.0
+    P = lambda d, w: (sx + ux * d + nx * w, sy + uy * d + ny * w)
+    bx, by = P(L, 0)
+    for r, w, st in ((9.5, 2.2, 1.25), (13.6, 1.9, 1.0), (17.6, 1.7, 0.75)):
+        arc = draw(lambda c, r=r, w=w: (c.arc(bx, by, r, -0.8 - 0.95, -0.8 + 0.95), stroke(c, w)))
         cv.light(arc, (110, 220, 255), st)
-    def flare_path(c):
-        c.move_to(*P(0, -2.4))
-        c.curve_to(*P(6, -2.9), *P(9.5, -6.2), *P(11.2, -11.0))
-        c.line_to(*P(11.2, 11.0))
-        c.curve_to(*P(9.5, 6.2), *P(6, 2.9), *P(0, 2.4))
+    def cone_path(c):
+        c.move_to(*P(0, -1.5))
+        c.curve_to(*P(L * 0.45, -2.3), *P(L * 0.8, -4.6), *P(L, -8.6))
+        c.line_to(*P(L, 8.6))
+        c.curve_to(*P(L * 0.8, 4.6), *P(L * 0.45, 2.3), *P(0, 1.5))
         c.close_path()
-    horn = draw(lambda c: (tapered(c, tube, 3.2, 4.8), c.fill()))
-    flare = draw(lambda c: (flare_path(c), c.fill()))
-    rim = draw(lambda c: (ellipse(c, mx, my, 2.8, 11.4, -0.81), c.fill()))
-    mouth = draw(lambda c: (ellipse(c, mx + ux * 0.4, my + uy * 0.4, 1.9, 9.6, -0.81), c.fill()))
-    piece = draw(lambda c: (circle(c, 28.2, 71.6, 2.7), c.fill()))
-    bands = draw(lambda c: [(c.save(), c.translate(tube[i][0], tube[i][1]), c.rotate(math.atan2(uy, ux)),
-                             c.rectangle(-1.0, -3.2, 2.0, 6.4), c.fill(), c.restore()) for i in (7, 17, 27)])
-    body = add(horn, flare)
+    cone = draw(lambda c: (cone_path(c), c.fill()))
+    rim = draw(lambda c: (ellipse(c, bx, by, 2.3, 9.0, math.atan2(uy, ux)), c.fill()))
+    mouth = draw(lambda c: (ellipse(c, bx + ux * 0.4, by + uy * 0.4, 1.6, 7.6, math.atan2(uy, ux)), c.fill()))
+    piece = draw(lambda c: (ellipse(c, sx, sy, 1.3, 2.0, math.atan2(uy, ux)), c.fill()))
+    bands = draw(lambda c: [(c.save(), c.translate(*P(d, 0)), c.rotate(math.atan2(uy, ux)), c.rectangle(-0.6, -w, 1.2, 2 * w), c.fill(), c.restore())
+                            for d, w in ((6.0, 2.0), (13.5, 3.1))])
+
+    # ---- the mudcrab
+    cxs, cys = 47.0, 70.0
+    def shell_path(c):   # broad and flat, its front edge spiked
+        c.move_to(cxs - 19, cys + 2)
+        c.curve_to(cxs - 20, cys - 5, cxs - 13, cys - 10.5, cxs - 6, cys - 11.2)
+        c.line_to(cxs - 4.5, cys - 13.0); c.line_to(cxs - 2.5, cys - 11.4)      # the spikes between the eyes
+        c.line_to(cxs + 2.5, cys - 11.4); c.line_to(cxs + 4.5, cys - 13.0)
+        c.line_to(cxs + 6, cys - 11.2)
+        c.curve_to(cxs + 13, cys - 10.5, cxs + 20, cys - 5, cxs + 19, cys + 2)
+        for i in range(3):                                                       # the side spikes
+            yy = cys + 2 + i * 2.2
+            c.line_to(cxs + 21.5 - i * 1.2, yy + 0.6); c.line_to(cxs + 18.5 - i * 1.5, yy + 1.6)
+        c.curve_to(cxs + 14, cys + 9.5, cxs + 7, cys + 10.5, cxs, cys + 10.5)
+        c.curve_to(cxs - 7, cys + 10.5, cxs - 14, cys + 9.5, cxs - 16.5, cys + 7.2)
+        for i in reversed(range(3)):
+            yy = cys + 2 + i * 2.2
+            c.line_to(cxs - 18.5 + i * 1.5, yy + 1.6); c.line_to(cxs - 21.5 + i * 1.2, yy + 0.6)
+        c.close_path()
+    shell = draw(lambda c: (shell_path(c), c.fill()))
+    ridges = draw(lambda c: (c.move_to(cxs - 14, cys - 2.5), c.curve_to(cxs - 7, cys - 8.5, cxs + 7, cys - 8.5, cxs + 14, cys - 2.5), stroke(c, 0.55),
+                             c.move_to(cxs - 17, cys + 3.5), c.curve_to(cxs - 8, cys + 7.5, cxs + 8, cys + 7.5, cxs + 17, cys + 3.5), stroke(c, 0.7))) * shell
+    bumps = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in (
+        (cxs - 10, cys - 4.5, 1.3), (cxs - 4, cys - 7.5, 1.1), (cxs + 4, cys - 7.5, 1.1), (cxs + 10, cys - 4.5, 1.3), (cxs - 13, cys + 0.5, 1.0),
+        (cxs + 13, cys + 0.5, 1.0), (cxs, cys - 4.6, 1.2), (cxs - 7, cys + 1.5, 0.9), (cxs + 7, cys + 1.5, 0.9))]) * shell
+    legs = draw(lambda c: [(tapered(c, [(cxs + side * 13, cys + 4 + kk * 1.8), (cxs + side * (19 + kk), cys + 3 + kk * 2.4),
+                                        (cxs + side * (22 + kk * 0.8), cys + 9 + kk * 2.0), (cxs + side * (21.5 + kk * 0.4), cys + 14 + kk * 1.6)], 2.4, 0.4), c.fill())
+                           for side in (-1, 1) for kk in range(3)])
+    E1, E2 = (cxs - 6.0, cys - 16.0), (cxs - 0.6, cys - 16.6)   # left of the megaphone, looking at you
+    stalks = draw(lambda c: (tapered(c, [(cxs - 5.0, cys - 11.5), (cxs - 5.6, cys - 14.0), E1], 1.3, 1.0), c.fill(),
+                             tapered(c, [(cxs - 0.4, cys - 11.6), (cxs - 0.5, cys - 14.4), E2], 1.3, 1.0), c.fill()))
+    eyes = draw(lambda c: (circle(c, *E1, 1.35), c.fill(), circle(c, *E2, 1.35), c.fill()))
+    feelers = draw(lambda c: (c.move_to(cxs - 1.0, cys - 12), c.curve_to(cxs - 3, cys - 19, cxs - 6, cys - 23, cxs - 9, cys - 25), stroke(c, 0.35),
+                              c.move_to(cxs + 1.0, cys - 12), c.curve_to(cxs + 2, cys - 18, cxs + 1, cys - 22, cxs - 1, cys - 25), stroke(c, 0.35)))
+    # the raised claw (left): a thick arm in two segments, the claw high, its jaws wide open
+    arm_l = draw(lambda c: (tapered(c, [(cxs - 14, cys - 4), (cxs - 19.5, cys - 8), (cxs - 23, cys - 12)], 5.6, 4.8), c.fill(),
+                            tapered(c, [(cxs - 23, cys - 12), (cxs - 22.5, cys - 19), (cxs - 20, cys - 26)], 5.0, 4.4), c.fill()))
+    wl = (cxs - 20.0, cys - 26.0, -1.3, 1.22, 3.0)        # wrist x, y, angle, size (about 26 units: the shell's width), gap
+    claw_l = draw(lambda c: claw(c, *wl, 'all'))
+    # the claw on the megaphone (right): the arm out to the side and up, the claw closed round the cone below its middle
+    # the claw holding the megaphone by its grip: the grip (a short wooden handle under the cone) lies in the claw's jaw,
+    # the fingers closed on it from either side, the palm round its end
+    k_r = 0.95
+    ax, ay = -nx, -ny                                     # along the grip, toward the cone
+    bxx, byy = -ay, ax
+    gx0, gy0 = P(10.0, 2.0)                               # the grip, from the cone's underside down and out
+    gx1, gy1 = P(10.0, 9.5)
+    grip = draw(lambda c: (tapered(c, [(gx0, gy0), ((gx0 + gx1) / 2, (gy0 + gy1) / 2), (gx1, gy1)], 2.5, 2.2), c.fill()))
+    hx, hy = P(10.0, 2.6)                                 # the jaw's line meets the grip near the cone (local x 19)
+    wr_x, wr_y = hx - k_r * (19.0 * ax + 0.3 * bxx), hy - k_r * (19.0 * ay + 0.3 * byy)
+    wr = (wr_x, wr_y, math.atan2(ay, ax), k_r, -1.0)
+    arm_r = draw(lambda c: (tapered(c, [(cxs + 14, cys - 4), (cxs + 22, cys - 2), (wr_x - 1.0, wr_y + 0.6)], 5.4, 4.6), c.fill()))
+    claw_r = draw(lambda c: claw(c, *wr, 'all'))
+    joints = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in ((cxs - 23, cys - 12, 2.8), (cxs - 20, cys - 26, 2.4), (wr_x, wr_y, 2.5))])
+    # ---- paint, back to front
+    stone = dict(bevel=1.5, dome=0.5, hammer=0.9, tint=(0.80, 0.84, 0.88))
+    cv.put(shade(legs, 'steel', seed=191, **stone), sh_strength=0.55)
+    cv.put(shade(feelers, 'steel', bevel=0.2, tint=(0.6, 0.62, 0.66)), shadow=False)
+    cv.put(shade(arm_l, 'steel', seed=192, **stone), sh_strength=0.6)
+    cv.put(shade(claw_l, 'steel', seed=193, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)
+    cv.put(shade(stalks, 'steel', bevel=0.6, dome=0.5, tint=(0.7, 0.72, 0.76)))
+    cv.put(shade(eyes, 'ebony', bevel=0.6, dome=0.9))
+    cv.light(draw(lambda c: (circle(c, E1[0] - 0.4, E1[1] - 0.5, 0.45), c.fill(), circle(c, E2[0] - 0.4, E2[1] - 0.5, 0.45), c.fill())), (255, 255, 255), 1.0)
+    cv.put(shade(shell, 'steel', seed=194, bevel=2.6, dome=0.8, hammer=1.0, tint=(0.80, 0.84, 0.88)), sh_strength=0.75)
+    cv.put(shade(bumps, 'steel', bevel=0.7, dome=0.9, tint=(0.92, 0.94, 0.96)), shadow=False)
+    cv.put(shade(ridges, 'steel', bevel=0.3, tint=(0.36, 0.38, 0.42)), shadow=False)
+    body = cone
     cv.glow(body, (255, 200, 110), 4, 0.45)
     cv.put(shade(body, 'gold', bevel=1.6, dome=0.5, hammer=0.2, seed=183), sh_strength=0.7)
     cv.put(shade(rim, 'gold', bevel=1.1, dome=0.4, tint=(1.08, 1.05, 1.0)), sh_strength=0.5)
     cv.put(shade(mouth, 'bronze', bevel=1.4, dome=0.1, tint=(0.38, 0.34, 0.32)), shadow=False)
-    cv.light(draw(lambda c: (ellipse(c, mx + ux * 0.6, my + uy * 0.6, 1.1, 6.4, -0.81), c.fill())), (150, 235, 255), 1.3)   # the resonator in its throat
+    cv.light(draw(lambda c: (ellipse(c, bx + ux * 0.6, by + uy * 0.6, 0.9, 5.0, math.atan2(uy, ux)), c.fill())), (150, 235, 255), 1.2)
     cv.put(shade(bands, 'bronze', bevel=0.5, dome=0.4), sh_strength=0.4)
-    cv.put(shade(piece, 'bronze', bevel=0.9, dome=0.6))
+    cv.put(shade(piece, 'bronze', bevel=0.8, dome=0.6))
+    cv.put(shade(grip, 'wood', bevel=1.0, dome=0.6, hammer=0.3, seed=198, tint=(0.9, 0.75, 0.6)), sh_strength=0.5)
+    cv.put(shade(arm_r, 'steel', seed=195, **stone), sh_strength=0.6)
+    cv.put(shade(joints, 'steel', bevel=1.0, dome=0.8, hammer=0.6, tint=(0.7, 0.73, 0.78)), sh_strength=0.4)
+    cv.put(shade(claw_r, 'steel', seed=196, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)
     return 'gold', orn_ticks(60, 5), None
 
 

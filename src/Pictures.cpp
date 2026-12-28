@@ -1448,6 +1448,140 @@ namespace Pictures
         auto rel = std::filesystem::relative(full, GameFolder(), ec);
         return (ec ? full : rel).make_preferred().string();
     }
+    // ---- 2.1.3: posted memes, a library of their own -----------------------------------------------------------------
+    // Each meme picture an NPC posts in World chat is copied to pictures/posted/ ("<post>_<file>"), its preview beside the
+    // others in pictures/thumbs/, and listed in pictures/posted/posted.json with who posted it, the post and its words.
+    // The copy stays when the NPC's own picture is deleted or taken again. The player checks them in the menu.
+    std::mutex g_postedMx;
+    std::vector<Posted> g_posted;   // newest first
+    bool g_postedLoaded = false;
+    std::filesystem::path PostedIndex() { return Folder() / L"posted" / L"posted.json"; }
+
+    void LoadPosted()   // g_postedMx held
+    {
+        if (g_postedLoaded) return;
+        g_postedLoaded = true;
+        try {
+            std::ifstream in(PostedIndex());
+            if (!in) return;
+            const auto j = json::parse(in);
+            for (const auto& e : j.value("posted", json::array())) {
+                Posted p;
+                p.file = e.value("file", std::string{});
+                if (!p.file.starts_with("posted/") || !Util::IsLeafName(p.file.substr(7))) continue;
+                p.who = e.value("who", std::string{});
+                p.id = e.value("id", std::string{});
+                p.source = e.value("source", std::string{});
+                p.text = e.value("text", std::string{});
+                p.cap = e.value("cap", std::string{});
+                p.post = e.value("post", 0u);
+                p.day = e.value("day", 0);
+                p.ms = e.value("ms", std::int64_t{ 0 });
+                p.checked = e.value("checked", false);
+                std::error_code ec;
+                if (std::filesystem::exists(Folder() / std::filesystem::path(p.file), ec)) g_posted.push_back(std::move(p));
+            }
+        } catch (const std::exception& e) {
+            logger::warn("Pictures: pictures/posted/posted.json could not be read: {}", e.what());
+        }
+    }
+
+    void SavePosted()   // g_postedMx held
+    {
+        json list = json::array();
+        for (const auto& p : g_posted) {
+            list.push_back({ { "file", p.file }, { "who", p.who }, { "id", p.id }, { "source", p.source }, { "text", p.text }, { "cap", p.cap },
+                { "post", p.post }, { "day", p.day }, { "ms", p.ms }, { "checked", p.checked } });
+        }
+        try {
+            std::filesystem::create_directories(PostedIndex().parent_path());
+            std::ofstream out(PostedIndex(), std::ios::binary | std::ios::trunc);
+            out << json{ { "version", 1 }, { "posted", list } }.dump(1);
+        } catch (const std::exception& e) {
+            logger::warn("Pictures: pictures/posted/posted.json could not be written: {}", e.what());
+        }
+    }
+
+    void NotePosted(const std::string& a_who, const std::string& a_file, std::uint32_t a_post, int a_day, const std::string& a_text, const std::string& a_cap)
+    {
+        if (a_who.empty() || a_file.empty() || !a_post || !Util::IsLeafName(a_file)) return;
+        std::string id;
+        {
+            std::scoped_lock lock(g_mx);
+            if (const auto it = g_index.find(Util::Lower(a_who)); it != g_index.end()) {
+                for (const auto& e : it->second.pictures) {
+                    if (e.file == a_file) id = e.id;
+                }
+            }
+        }
+        if (id.empty()) return;   // not one of their meme pictures (a selfie, an eye picture, a short's still)
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        std::thread([a_who, a_file, a_post, a_day, a_text, a_cap, id, ms]() {
+            const auto name = std::format("{}_{}", a_post, a_file);
+            std::error_code ec;
+            std::filesystem::create_directories(Folder() / L"posted", ec);
+            std::filesystem::copy_file(Folder() / std::filesystem::path(a_file), Folder() / L"posted" / std::filesystem::path(name),
+                std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) {
+                logger::warn("Pictures: {}'s posted '{}' could not be copied to pictures/posted ({})", a_who, id, ec.message());
+                return;
+            }
+            std::error_code ec2;   // its preview too, under the copy's own name
+            std::filesystem::copy_file(ThumbOf(a_file), ThumbOf(name), std::filesystem::copy_options::overwrite_existing, ec2);
+            std::scoped_lock lock(g_postedMx);
+            LoadPosted();
+            Posted p;
+            p.file = "posted/" + name;
+            p.who = a_who, p.id = id, p.source = a_file, p.text = a_text, p.cap = a_cap, p.post = a_post, p.day = a_day, p.ms = ms;
+            std::erase_if(g_posted, [&](const Posted& q) { return q.file == p.file; });
+            g_posted.insert(g_posted.begin(), std::move(p));
+            SavePosted();
+            logger::info("Pictures: {}'s '{}' (post {}) kept in pictures/posted", a_who, id, a_post);
+        }).detach();
+    }
+
+    std::vector<Posted> PostedList()
+    {
+        std::scoped_lock lock(g_postedMx);
+        LoadPosted();
+        auto out = g_posted;
+        std::scoped_lock lock2(g_mx);
+        for (auto& p : out) {   // whether the NPC still has the picture it came from
+            p.sourceKept = false;
+            if (const auto it = g_index.find(Util::Lower(p.who)); it != g_index.end()) {
+                for (const auto& e : it->second.pictures) {
+                    if (e.file == p.source) p.sourceKept = true;
+                }
+            }
+        }
+        return out;
+    }
+
+    void PostedCheck(const std::string& a_file, bool a_checked)
+    {
+        std::scoped_lock lock(g_postedMx);
+        LoadPosted();
+        bool changed = false;
+        for (auto& p : g_posted) {
+            if ((a_file.empty() || p.file == a_file) && p.checked != a_checked) p.checked = a_checked, changed = true;
+        }
+        if (changed) SavePosted();
+    }
+
+    void PostedRemove(const std::string& a_file)
+    {
+        std::scoped_lock lock(g_postedMx);
+        LoadPosted();
+        const auto it = std::find_if(g_posted.begin(), g_posted.end(), [&](const Posted& p) { return p.file == a_file; });
+        if (it == g_posted.end()) return;
+        std::error_code ec;
+        std::filesystem::remove(Folder() / std::filesystem::path(it->file), ec);
+        std::filesystem::remove(ThumbOf(it->file), ec);
+        logger::info("Pictures: posted '{}' of {} (post {}) taken out of the library", it->id, it->who, it->post);
+        g_posted.erase(it);
+        SavePosted();
+    }
+
     std::string FolderPath() { return Folder().string(); }
     std::filesystem::path FolderFs() { return Folder(); }
 

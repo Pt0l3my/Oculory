@@ -502,6 +502,21 @@ namespace Pictures
     {
         std::string id, file, description;   // file: under the page's pictures/ folder
     };
+    // 2.1.3: a meme picture as it was posted, kept in pictures/posted/ (file "posted/<post>_<their file>")
+    struct Posted
+    {
+        std::string file, who, id, source, text, cap;   // source: the NPC's own picture it was copied from
+        std::uint32_t post = 0;
+        int day = 0;
+        std::int64_t ms = 0;
+        bool checked = false;      // the player has looked at it (the menu's library)
+        bool sourceKept = false;   // PostedList: the NPC still has the picture it came from
+    };
+    // any thread: a post with one of a_who's meme pictures (others are not kept); the copy is made off the caller's thread
+    void NotePosted(const std::string& who, const std::string& file, std::uint32_t post, int day, const std::string& text, const std::string& cap);
+    std::vector<Posted> PostedList();                        // newest first
+    void PostedCheck(const std::string& file, bool checked);   // file "" = every one
+    void PostedRemove(const std::string& file);              // the copy out of the library (the NPC's own picture stays)
     void Init();                                     // kDataLoaded
     // 2.0.0: lower-case name -> "dragon", "hound" or "" (a person), from each one's race: who gets a drawn emblem
     void SetCreatures(std::unordered_map<std::string, std::string> kinds);

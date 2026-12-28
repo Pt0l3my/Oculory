@@ -1235,6 +1235,11 @@ namespace
                 pics += "]";
             }
             Activity::Note(line.who, std::format("posted #{}{}: \"{}\"{}", line.id, line.type.empty() || line.type == "chat" ? std::string{} : " [" + line.type + "]", line.text, pics));
+            // 2.1.3: their meme pictures in it are kept in pictures/posted, for the menu's library
+            if (!line.who.empty() && line.id) {
+                if (!line.pic.empty()) Pictures::NotePosted(line.who, line.pic, line.id, GameDay(), line.text, line.cap);
+                for (const auto& m : line.more) Pictures::NotePosted(line.who, m, line.id, GameDay(), line.text, std::string{});
+            }
         }
         // A picture without words: the page reads kNoCaption as none (an empty line would be dropped as nothing).
         Chat::Add(Chat::kWorld, line.who, line.text.empty() && !line.pic.empty() ? std::string(kNoCaption) : line.text, WorldTarget(line));

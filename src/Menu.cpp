@@ -244,6 +244,99 @@ namespace
         TreePop();
     }
 
+    // 2.1.3: the memes NPCs posted, as they posted them (pictures/posted): newest first, the ones not checked yet first
+    // shown. Check them, take one out of the library, or have the NPC's own picture deleted so it is not posted again.
+    void PostedLibrary()
+    {
+        static int show = 0;   // 0 not checked yet, 1 all
+        const auto list = Pictures::PostedList();
+        std::size_t unchecked = 0;
+        for (const auto& p : list) unchecked += p.checked ? 0 : 1;
+        const auto title = std::format("Posted memes ({}, {} not checked)###wcPostedLib", list.size(), unchecked);
+        if (!TreeNode(title.c_str())) return;
+        if (list.empty()) {
+            TextDisabled("None yet. Each meme picture an NPC posts in World chat is kept here, in pictures/posted.");
+            TreePop();
+            return;
+        }
+        TextDisabled("Each meme picture an NPC posted in World chat, kept in Data/%s/Oculory/pictures/posted (under MO2: overwrite); it stays when their own picture is deleted or taken again.",
+            Hosts::UsePrisma() ? "PrismaUI/views" : "Magelight");
+        RadioButton("Not checked yet###wcPostedShow0", &show, 0);
+        SameLine();
+        RadioButton("All###wcPostedShow1", &show, 1);
+        SameLine();
+        BeginDisabled(unchecked == 0);
+        if (Button("Mark all as checked###wcPostedAll")) Pictures::PostedCheck({}, true);
+        EndDisabled();
+        static std::string viewFile, viewText;
+        bool openView = false;
+        const float size = PreviewSize();
+        Grid grid(size);
+        std::string removeFile, dropWho, dropId;
+        int shown = 0;
+        for (const auto& p : list) {
+            if (show == 0 && p.checked) continue;
+            ++shown;
+            PushID(p.file.c_str());
+            grid.Next();
+            BeginGroup();
+            const auto path = Pictures::PathOf(p.file);
+            const auto tex = path.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(path, { size, size });
+            if (tex) Image(tex, ImVec2(size, size));
+            else Button(path.empty() ? "missing" : "no preview", ImVec2(size, size));
+            const auto text = std::format("{} posted it in #{} on day {} ({})", p.who, p.post, p.day, p.id) + (p.cap.empty() ? std::string{} : "\nOn it: " + p.cap) +
+                              (p.text.empty() ? std::string{} : "\n\n" + p.text) + (p.sourceKept ? std::string{} : "\n\nTheir own picture has been deleted or taken again since.");
+            if (tex && IsItemClicked()) {
+                viewFile = p.file;
+                viewText = text;
+                openView = true;
+            }
+            if (IsItemHovered()) WrapTip(text + "\n\n(click for full size)");
+            bool checked = p.checked;
+            if (Checkbox("Checked", &checked)) Pictures::PostedCheck(p.file, checked);
+            SameLine();
+            if (SmallButton("Remove")) removeFile = p.file;
+            if (IsItemHovered()) WrapTip("Takes this copy out of the library. Their own picture stays.");
+            if (p.sourceKept) {
+                SameLine();
+                if (SmallButton("Not again")) dropWho = p.who, dropId = p.id;
+                if (IsItemHovered()) WrapTip(std::format("Deletes {}'s own picture '{}', so it is not posted again; another is taken in its place later. This copy stays.", p.who, p.id));
+            }
+            TextDisabled("%s", FitText(std::format("#{} {}", p.post, p.who), size).c_str());
+            EndGroup();
+            PopID();
+        }
+        if (!shown) TextDisabled("All checked.");
+        if (!removeFile.empty()) {
+            SKSEMenuFramework::DisposeTexture(Pictures::PathOf(removeFile));
+            if (const auto full = Pictures::FullOf(removeFile); !full.empty()) SKSEMenuFramework::DisposeTexture(full);
+            if (removeFile == viewFile) viewFile.clear();
+            Pictures::PostedRemove(removeFile);
+        }
+        if (!dropWho.empty()) Pictures::Remove(dropWho, dropId);
+        if (openView) OpenPopup("Posted meme###wcPostedView");
+        bool viewing = true;
+        Viewer frame;
+        if (BeginPopupModal("Posted meme###wcPostedView", &viewing, ImGuiWindowFlags_AlwaysAutoResize)) {
+            const float side = std::min(640.0f, std::max(256.0f, GetMainViewport()->Size.y * 0.75f));
+            const auto full = viewFile.empty() ? std::string{} : Pictures::FullOf(viewFile);
+            auto tex = full.empty() ? ImTextureID{} : SKSEMenuFramework::LoadTexture(full, { side, side });
+            if (!tex && !viewFile.empty()) {
+                if (const auto thumb = Pictures::PathOf(viewFile); !thumb.empty()) tex = SKSEMenuFramework::LoadTexture(thumb, { side, side });
+            }
+            if (tex) {
+                Image(tex, ImVec2(side, side));
+                if (IsItemClicked()) CloseCurrentPopup();
+            } else {
+                TextDisabled("The picture is gone from the folder.");
+            }
+            Viewer::Words(viewText, side);
+            if (Button("Close###wcPostedViewClose")) CloseCurrentPopup();
+            EndPopup();
+        }
+        TreePop();
+    }
+
     // Each NPC's selfies and eye pictures (1.15.0): pick someone, see them with what they are of, delete any.
     void SelfieChecker()
     {
@@ -2305,7 +2398,11 @@ namespace
     }
 
     // The full-width panels, each a tab of its own.
-    void TabPictureList(const json&) { PictureChecker(); }
+    void TabPictureList(const json&)
+    {
+        PictureChecker();
+        PostedLibrary();   // 2.1.3
+    }
     void TabSelfieList(const json&)
     {
         SelfieTools();

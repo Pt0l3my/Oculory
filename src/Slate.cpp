@@ -185,7 +185,13 @@ namespace
     RE::TESIdleForm* g_readIdle = nullptr;
     bool g_idleTried = false;
     bool g_soundTried = false;
-    constexpr float kSlateRadius = 10.4f;   // the mesh's own size (12 x 17 units)
+    // the mesh's own size: 2.1.3 a phone's shape, 8 x 16.6 units (12 x 17 before: matched to a phone by size it came out
+    // wider than the phone and went through the fingers round it)
+    constexpr float kSlateRadius = 9.21f;
+    // 2.1.3: its cameras' lights (tools/slate/make_slate.cpp): the front one beside the front camera in the island at the
+    // top of the screen, the rear one on the camera island on the back, beside the lenses
+    constexpr RE::NiPoint3 kFlashFront{ 0.45f, 7.32f, 0.48f };
+    constexpr RE::NiPoint3 kFlashRear{ 3.0f, 6.95f, -0.66f };
     std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
     RE::BSSoundHandle g_shutterSound;                // game thread
 
@@ -235,12 +241,12 @@ namespace
             }
             t.translate = z * 0.8f;
             t.scale = 0.55f;
-        } else if (a_u.lightOut) {   // the slate's back, near the top, facing away
+        } else if (a_u.lightOut) {   // the rear camera's light, facing away
             t.rotate.entry[0][0] = -1.0f;
             t.rotate.entry[2][2] = -1.0f;
-            t.translate = { 0.0f, 6.6f, -0.6f };
-        } else {                     // the top edge of its face (the screen's glass ends at 7.6, the slate at 8.5)
-            t.translate = { 0.0f, 8.15f, 0.6f };
+            t.translate = kFlashRear + RE::NiPoint3{ 0.0f, 0.0f, -0.08f };
+        } else {                     // the front camera's light, above the screen
+            t.translate = kFlashFront + RE::NiPoint3{ 0.0f, 0.0f, 0.08f };
         }
         lamp->local = t;
         a_node->AttachChild(lamp.get(), true);
@@ -254,6 +260,14 @@ namespace
         if (auto* parent = a_u.lamp->parent) parent->DetachChild(a_u.lamp.get());
         a_u.lamp.reset();
     }
+    // 2.1.3: the slate's camera lights glow while lit: 1 the front one, 2 the rear one, 0 neither.
+    void FlashGlow(RE::NiNode* a_slate, int a_which)
+    {
+        if (!a_slate) return;
+        if (auto* f = a_slate->GetObjectByName("SlateFlashFrontLit")) f->SetAppCulled(a_which != 1);
+        if (auto* r = a_slate->GetObjectByName("SlateFlashRearLit")) r->SetAppCulled(a_which != 2);
+    }
+
     void LightOn(User& a_u)
     {
         if (a_u.light || !a_u.slate || a_u.lightK <= 0.0f) return;   // lightK 0: the light misfired
@@ -274,6 +288,8 @@ namespace
         // the slate's screen faces its +Z, EnaPoser's phone's its measured normal
         const RE::NiPoint3 n = a_u.phone ? RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f } : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
         light->local.translate = n * (a_u.lightOut ? -18.0f : 18.0f);
+        if (!a_u.phone) light->local.translate += a_u.lightOut ? kFlashRear : kFlashFront;   // 2.1.3: from that camera's light
+        FlashGlow(node, a_u.phone ? 0 : a_u.lightOut ? 2 : 1);
         node->AttachChild(light, true);
         RE::NiUpdateData ud{};
         light->Update(ud);
@@ -287,6 +303,7 @@ namespace
     void LightOff(User& a_u)
     {
         LampOff(a_u);
+        if (a_u.slate) FlashGlow(a_u.slate->AsNode(), 0);
         if (!a_u.light) return;
         if (auto* ssn = RE::BSShaderManager::State::GetSingleton().shadowSceneNode[0]) ssn->RemoveLight(a_u.light.get());
         if (auto* parent = a_u.light->parent) parent->DetachChild(a_u.light.get());
@@ -483,6 +500,14 @@ namespace
         a_u.parent.reset();
     }
 
+    // 2.1.3: the pose's own prop (EnaPoser's phone) stays hidden after the slate goes until the pose has let go of it: the
+    // game drops a pose's AnimObject only when its animation ends, a moment after Poses::Stop, and showing it again at
+    // once put the pose's phone in their hand where the slate had been (seen in a selfie: slate, then phone).
+    std::vector<std::pair<RE::FormID, Clock::time_point>> g_unhide;   // game thread
+    constexpr auto kUnhideAfter = 4s;   // a pose still holding its prop after this is not ours: it is shown again
+
+    void TendUnhide(Clock::time_point a_now);
+
     void Finish(User& a_u, bool a_stopPose, const char* a_why = nullptr)
     {
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_u.fid);
@@ -497,8 +522,12 @@ namespace
         if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(200);
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
-            Poses::HideProps(actor, false);
             if (a_stopPose) Poses::Stop(actor);
+            if (!Poses::Props(actor).empty()) {
+                Poses::HideProps(actor, true);
+                std::erase_if(g_unhide, [&](const auto& e) { return e.first == a_u.fid; });
+                g_unhide.emplace_back(a_u.fid, Clock::now());
+            }
         } else {
             LightOff(a_u);
             a_u.slate.reset();
@@ -1107,11 +1136,28 @@ namespace Slate
         }
     }
 
+    void TendUnhide(Clock::time_point a_now)
+    {
+        std::erase_if(g_unhide, [&](const auto& e) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(e.first);
+            if (!actor || !actor->Is3DLoaded()) return true;
+            if (Poses::Props(actor).empty()) return true;   // the pose let go of it
+            const bool ours = std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.fid == e.first; });
+            if (!ours && a_now - e.second > kUnhideAfter) {   // a pose of someone else's (a pose mod's own use): theirs to see
+                Poses::HideProps(actor, false);
+                return true;
+            }
+            Poses::HideProps(actor, true);   // the game may show the prop's shapes again: hidden every frame
+            return false;
+        });
+    }
+
     void Frame()
     {
         if (!g_worldReady.load()) return;
         TendStill();
         const auto now = Clock::now();
+        TendUnhide(now);
         std::vector<Plan> due;
         {
             std::scoped_lock lock(g_mx);
