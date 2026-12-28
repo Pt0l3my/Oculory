@@ -119,6 +119,15 @@ jobs:
           Copy-Item -Force "$env:BUILD_DIR\Oculory.dll" "$stage\SKSE\Plugins\"
           Copy-Item -Force README.md "$stage\Oculory-README.md"
           Get-ChildItem -Recurse -File $stage | ForEach-Object { $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) }
+          # 2.0.5: the PrismaUI download: the same mod with the page in Data/PrismaUI/views/Oculory instead of
+          # Data/Magelight/Oculory (the plugin draws through whichever framework's page is installed).
+          $prisma = "stage\OculoryPrisma"
+          New-Item -ItemType Directory -Force -Path $prisma | Out-Null
+          Copy-Item -Recurse -Force "$stage\*" $prisma
+          New-Item -ItemType Directory -Force -Path "$prisma\PrismaUI\views" | Out-Null
+          Move-Item -Force "$prisma\Magelight\Oculory" "$prisma\PrismaUI\views\Oculory"
+          Remove-Item -Recurse -Force "$prisma\Magelight"
+          if (-not (Test-Path "$prisma\PrismaUI\views\Oculory\index.html")) { throw "PrismaUI staging failed" }
 
       # Release: either "Run workflow" with a version (creates the tag on this commit) or a pushed v* tag.
       # Zips the mod folder's contents (SKSE/ and Magelight/ at the root) and publishes it as the release asset.
@@ -132,12 +141,14 @@ jobs:
           $tag = if ($env:RELEASE_INPUT) { $env:RELEASE_INPUT.Trim() } else { $env:GITHUB_REF_NAME }
           if ($tag -notmatch '^v\d+\.\d+\.\d+([-.][0-9A-Za-z.]+)?$') { throw "Version must look like v1.0.0 (got '$tag')" }
           $zip = "Oculory-$tag.zip"
+          $zipPrisma = "Oculory-PrismaUI-$tag.zip"
           Compress-Archive -Path "stage\Oculory\*" -DestinationPath $zip -Force
+          Compress-Archive -Path "stage\OculoryPrisma\*" -DestinationPath $zipPrisma -Force
           $repo = $env:GITHUB_REPOSITORY
           gh release view $tag --repo $repo *> $null
           if ($LASTEXITCODE -eq 0) {
-            # The release already exists (e.g. made on github.com): attach the zip, fill in empty notes.
-            gh release upload $tag $zip --repo $repo --clobber
+            # The release already exists (e.g. made on github.com): attach the zips, fill in empty notes.
+            gh release upload $tag $zip $zipPrisma --repo $repo --clobber
             if ($LASTEXITCODE -ne 0) { throw "upload failed" }
             $body = gh release view $tag --repo $repo --json body --jq .body
             if (-not "$body".Trim()) {
@@ -145,7 +156,7 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "notes failed" }
             }
           } else {
-            gh release create $tag $zip --repo $repo --target $env:GITHUB_SHA `
+            gh release create $tag $zip $zipPrisma --repo $repo --target $env:GITHUB_SHA `
               --title "Oculory $tag" --notes-file release-notes.md
             if ($LASTEXITCODE -ne 0) { throw "release failed" }
           }
@@ -162,6 +173,7 @@ jobs:
           $out = Join-Path $env:RUNNER_TEMP "build-output"
           git init -q --object-format=sha256 $out
           Compress-Archive -Path "stage\Oculory\*" -DestinationPath (Join-Path $out "Oculory-v$version.zip") -Force
+          Compress-Archive -Path "stage\OculoryPrisma\*" -DestinationPath (Join-Path $out "Oculory-PrismaUI-v$version.zip") -Force
           Set-Location $out
           git checkout -q -b build-output
           git add -A

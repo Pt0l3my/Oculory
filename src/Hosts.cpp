@@ -1,4 +1,4 @@
-// Oculory: the UI host in use (Magelight UI) and where the page is.
+// Oculory: the UI host in use (Magelight UI or, since 2.0.5, PrismaUI) and where the page is.
 
 #include "Oculory.h"
 
@@ -7,18 +7,48 @@ namespace Hosts
     namespace
     {
         Host* g_host = nullptr;
+
+        std::filesystem::path Data()
+        {
+            wchar_t buf[MAX_PATH]{};
+            GetModuleFileNameW(nullptr, buf, MAX_PATH);
+            return std::filesystem::path(buf).parent_path() / L"Data";
+        }
+        std::filesystem::path MagelightRoot() { return Data() / L"Magelight" / L"Oculory"; }
+        std::filesystem::path PrismaRoot() { return Data() / L"PrismaUI" / L"views" / L"Oculory"; }
     }
 
     Host* Get() { return g_host; }
     void Set(Host* host) { g_host = host; }
 
-    // The page, in Magelight's own tree (Data/Magelight/Oculory), where Magelight serves it and its pictures.
+    // 2.0.5: uiHost "prismaui" or "magelight" chooses; "auto" (the default) takes the one whose page is installed (the
+    // Magelight download puts it in Data/Magelight/Oculory, the PrismaUI download in Data/PrismaUI/views/Oculory), and
+    // Magelight when both are. Decided once, before the first picture is saved, so the pictures and the page that
+    // shows them stay in one folder.
+    bool UsePrisma()
+    {
+        static const bool use = [] {
+            const auto v = Config::Get("uiHost");
+            const auto pref = Util::Lower(v.is_string() ? v.get<std::string>() : std::string("auto"));
+            std::error_code ec;
+            const bool prismaPage = std::filesystem::exists(PrismaRoot() / L"index.html", ec);
+            const bool magelightPage = std::filesystem::exists(MagelightRoot() / L"index.html", ec);
+            bool prisma = false;
+            if (pref == "prismaui") prisma = true;
+            else if (pref == "magelight") prisma = false;
+            else prisma = prismaPage && !magelightPage;
+            logger::info("UI host: {} (setting '{}'; page installed for {})", prisma ? "PrismaUI" : "Magelight UI", pref,
+                prismaPage && magelightPage ? "both" : prismaPage ? "PrismaUI" : magelightPage ? "Magelight UI" : "neither");
+            return prisma;
+        }();
+        return use;
+    }
+
+    std::filesystem::path Root() { return UsePrisma() ? PrismaRoot() : MagelightRoot(); }
+
     std::string PagePathAbsolute()
     {
-        wchar_t buf[MAX_PATH]{};
-        GetModuleFileNameW(nullptr, buf, MAX_PATH);
-        const auto p = std::filesystem::path(buf).parent_path() / L"Data" / L"Magelight" / L"Oculory" / L"index.html";
-        const auto u8 = p.u8string();
+        const auto u8 = (Root() / L"index.html").u8string();
         return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
     }
 }

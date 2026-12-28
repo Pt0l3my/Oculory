@@ -192,6 +192,7 @@ namespace
             { "ptPaceMin", 4 },              // 2.0.4: seconds between them, at least...
             { "ptPaceMax", 15 },             // ...and at most
             { "ptCombatQuick", true },       // 2.0.4: in your party during a fight, a second or two apart
+            { "uiHost", "auto" },             // 2.0.5: "auto" (the page installed), "magelight" or "prismaui"; read at start
             { "logLevel", "info" },          // "debug" also traces keys, sends, SN answers and captured lines
             { "page",
                 { { "layout", { { "x", 0.015 }, { "y", 0.55 }, { "w", 0.21 }, { "h", 0.23 } } },

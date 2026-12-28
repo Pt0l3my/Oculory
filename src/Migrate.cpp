@@ -75,6 +75,28 @@ namespace Migrate
                                             std::string("nothing from SNChatbox to carry over"));
     }
 
+    // 2.0.5: Oculory drawn through PrismaUI (its page in Data/PrismaUI/views/Oculory): the pictures and avatars taken
+    // while it was drawn through Magelight (Data/Magelight/Oculory, under MO2 in overwrite) are copied beside the
+    // PrismaUI page, the one place its pages can show them from. Once (a marker in SKSE/Plugins/Oculory); a file
+    // already there is kept, and Magelight's folder is left as it was, so going back to the Magelight download finds
+    // everything taken before the switch.
+    void ToPrisma()
+    {
+        if (!Hosts::UsePrisma()) return;
+        const auto data = Game() / L"Data";
+        const auto marker = data / L"SKSE" / L"Plugins" / L"Oculory" / L"prismaui_copied.json";
+        std::error_code ec;
+        if (std::filesystem::exists(marker, ec)) return;
+        const auto from = data / L"Magelight" / L"Oculory", to = Hosts::Root();
+        int total = 0;
+        for (const wchar_t* sub : { L"pictures", L"avatars" }) total += CopyKeeping(from / sub, to / sub);
+        std::filesystem::create_directories(marker.parent_path(), ec);
+        std::ofstream out(marker, std::ios::binary | std::ios::trunc);
+        out << Util::Dump(json{ { "from", "Magelight" }, { "files", total }, { "version", PLUGIN_VERSION } }, 2);
+        logger::info("Migrate: {}", total ? std::format("{} picture and avatar file(s) copied from Magelight's folder beside the PrismaUI page", total) :
+                                            std::string("no pictures or avatars in Magelight's folder to copy beside the PrismaUI page"));
+    }
+
     // The old mod still enabled beside Oculory: both would open on Enter and both would run World chat.
     bool OldModLoaded()
     {

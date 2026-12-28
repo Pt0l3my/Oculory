@@ -144,7 +144,7 @@ namespace
         if (!TreeNode("Pictures of each NPC###wcPicChecker")) return;
         std::size_t count = 0;
         for (const auto& [name, pics] : all) count += pics.size();
-        TextDisabled("%zu pictures of %zu people, in Data/Magelight/Oculory/pictures (under MO2: overwrite).", count, all.size());
+        TextDisabled("%zu pictures of %zu people, in Data/%s/Oculory/pictures (under MO2: overwrite).", count, all.size(), Hosts::UsePrisma() ? "PrismaUI/views" : "Magelight");
         const auto* chosen = &all.front();
         for (const auto& row : all) {
             if (row.first == who) chosen = &row;
@@ -243,7 +243,7 @@ namespace
         for (const auto& [name, list] : all) {
             for (const auto& e : list) (e.selfie ? selfies : eyes) += 1;
         }
-        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/Magelight/Oculory/pictures (under MO2: overwrite).", selfies, eyes, all.size());
+        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/%s/Oculory/pictures (under MO2: overwrite).", selfies, eyes, all.size(), Hosts::UsePrisma() ? "PrismaUI/views" : "Magelight");
         const auto* chosen = &all.front();
         for (const auto& row : all) {
             if (row.first == who) chosen = &row;
@@ -1095,6 +1095,13 @@ namespace
             "where the device was at the shot, kept or not and why, the picture's file), eye pictures, World posts and whispers "
             "(the post's number and words), reactions (to which post), the slate taken out to read or write and for how long, "
             "party and faction lines, Flare purchases. Search it for a name to follow someone. New each session.");
+        Section("UI framework");
+        Choice(v, "uiHost", "Drawn by", { { "auto", "The one installed" }, { "magelight", "Magelight UI" }, { "prismaui", "PrismaUI" } },
+            "Which UI framework draws the box, the feed and the browser. The one installed: Oculory's Magelight download puts its page "
+            "in Data/Magelight/Oculory, the PrismaUI download in Data/PrismaUI/views/Oculory, and the one whose page is there draws "
+            "it (Magelight when both are). The pictures and avatars live beside the page; the first start with PrismaUI copies "
+            "those taken under Magelight across. Takes effect the next time the game starts.");
+        Note(std::string("Now drawn by ") + (Hosts::UsePrisma() ? "PrismaUI." : "Magelight UI."));
         Section("The box's look");
         Line("The box's font, colours, filters and tabs are set on its own gear page, in the box itself.");
     }
@@ -1434,7 +1441,7 @@ namespace
         Section("Portraits");
         Toggle(v, "wcAvatars", "Avatars (Phantasm)",
             "One portrait for each person, used everywhere their face shows: the chat, World chat, Oculory's pages and SkyBook "
-            "profiles. Head and shoulders on a transparent ground, taken with Phantasm and kept in Data/Magelight/Oculory/avatars. "
+            "profiles. Head and shoulders on a transparent ground, taken with Phantasm and kept in the avatars folder beside Oculory's page (Data/Magelight/Oculory, or Data/PrismaUI/views/Oculory with the PrismaUI download). "
             "It is taken one of two ways. In person: when they are near you, from the real NPC, in what they wear then (you too). "
             "In the studio: the scanner below draws everyone else from a copy of them in their default outfit. A studio portrait "
             "is taken again in person the next time they come near. Without one, a monogram in their colour; gods have drawn "
@@ -1529,7 +1536,7 @@ namespace
             const bool ok = rowState == "ok";
             ImTextureID tex{};
             if (ok && !avatar.empty()) {
-                std::string path = "Data\\Magelight\\Oculory\\" + avatar;
+                std::string path = std::string(Hosts::UsePrisma() ? "Data\\PrismaUI\\views\\Oculory\\" : "Data\\Magelight\\Oculory\\") + avatar;   // 2.0.5: beside the page in use
                 std::replace(path.begin(), path.end(), '/', '\\');
                 tex = SKSEMenuFramework::LoadTexture(path, { size, size });
             }

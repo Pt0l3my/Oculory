@@ -108,7 +108,7 @@ namespace
         ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
         return std::filesystem::path(buf).parent_path();
     }
-    std::filesystem::path Folder() { return GameFolder() / L"Data" / L"Magelight" / L"Oculory" / L"pictures"; }
+    std::filesystem::path Folder() { return Hosts::Root() / L"pictures"; }   // 2.0.5: beside the page, Magelight's or PrismaUI's
     // The menu's previews: a small PNG of each picture (the menu's texture loader is sure of PNG).
     std::filesystem::path ThumbOf(const std::string& a_file)
     {
@@ -853,7 +853,7 @@ namespace
     // One portrait of each person, the player and the channel's people near them: Phantasm draws their head and
     // shoulders on their own on a transparent ground (Portrait); it is saved as avatars/<slug>.png beside the page,
     // for the box's avatars (the player's panel, the cards on names).
-    std::filesystem::path AvatarFolder() { return GameFolder() / L"Data" / L"Magelight" / L"Oculory" / L"avatars"; }
+    std::filesystem::path AvatarFolder() { return Hosts::Root() / L"avatars"; }
     std::set<std::string> g_avatars;   // slugs with a file
     std::set<std::string> g_sigils;    // the shipped drawings: divine_<god>, emblem_<kind> (2.0.0); never deleted
     std::set<std::string> g_studio;    // slugs taken in the studio (a copy of the NPC in their default outfit): retaken

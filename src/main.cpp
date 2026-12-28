@@ -16,9 +16,11 @@ namespace
 
     void PickHost()
     {
-        Host* host = Hosts::CreateMagelight();
+        // 2.0.5: PrismaUI or Magelight UI, as Hosts::UsePrisma decided (the setting, else the page installed)
+        Host* host = Hosts::UsePrisma() ? Hosts::CreatePrisma() : Hosts::CreateMagelight();
         if (!host) {
-            logger::error("No UI host: Oculory needs Magelight UI (0.30.1 or later)");
+            logger::error("No UI host: this Oculory download needs {} (its page is installed for it)",
+                Hosts::UsePrisma() ? "PrismaUI" : "Magelight UI (0.30.1 or later)");
             return;
         }
         if (!host->Create()) {
@@ -39,6 +41,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kDataLoaded:
             Config::Load();
+            Migrate::ToPrisma();   // 2.0.5: with the PrismaUI page, the pictures and avatars taken under Magelight copied beside it
             Input::Register();
             GameCapture::InstallHooks();
             SkyNet::Init();

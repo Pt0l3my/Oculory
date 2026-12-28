@@ -79,6 +79,7 @@ namespace Migrate
 {
     void Run();             // first start: SNChatbox's settings, data, pictures and shots copied into Oculory's folders
     bool OldModLoaded();    // SNChatbox.dll is loaded too (the old mod still enabled)
+    void ToPrisma();        // 2.0.5: drawing through PrismaUI: Magelight's pictures and avatars copied beside its page, once
 }
 
 // Parties and faction chat (Party.cpp, 2.0.0): the player's party (the player and their followers, others by invitation:
@@ -246,9 +247,16 @@ public:
 namespace Hosts
 {
     Host* CreateMagelight();   // nullptr when Magelight UI is absent or too old
+    Host* CreatePrisma();      // 2.0.5: nullptr when PrismaUI is absent
     Host* Get();
     void Set(Host* host);
-    std::string PagePathAbsolute();             // UTF-8: Data/Magelight/Oculory/index.html
+    // 2.0.5: which UI framework draws Oculory: PrismaUI (its page in Data/PrismaUI/views/Oculory) or Magelight UI (in
+    // Data/Magelight/Oculory). Decided once: the uiHost setting, else the one whose page is installed.
+    bool UsePrisma();
+    std::filesystem::path Root();               // the page's folder, where its pictures and avatars live too
+    std::string PagePathAbsolute();             // UTF-8: <Root>/index.html
+    inline constexpr auto kPrismaPage = "Oculory/index.html";      // relative to Data/PrismaUI/views
+    inline constexpr auto kPrismaBrowser = "Oculory/browser.html";
 }
 
 namespace UIState

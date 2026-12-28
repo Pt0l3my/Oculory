@@ -101,7 +101,9 @@ namespace
                         break;
                     }
                 }
-                if (!name.empty() && !kSkip.contains(name)) return "menu '" + name + "'";
+                // 2.0.5: PrismaUI's own focus menu too (its name starts with PrismaUI); another mod's PrismaUI page with
+                // the input is OtherUIActive below
+                if (!name.empty() && !kSkip.contains(name) && !name.starts_with("PrismaUI")) return "menu '" + name + "'";
             }
         }
         if (Menu::WindowOpen()) return "a SKSE Menu Framework window";
@@ -126,7 +128,7 @@ namespace
                         break;
                     }
                 }
-                if (kSkip.contains(name)) continue;
+                if (kSkip.contains(name) || name.starts_with("PrismaUI")) continue;
                 if (name == RE::DialogueMenu::MENU_NAME || menu->PausesGame() || menu->UsesCursor() || menu->Modal() || menu->UsesMenuContext())
                     return "menu '" + (name.empty() ? std::string("?") : name) + "'";
             }
