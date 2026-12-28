@@ -402,21 +402,30 @@ namespace
     }
 
     // 2.0.9: free for the arm alone: as FreeNpc, but walking, running and sitting are fine (only the arm moves).
-    bool FreeForArm(RE::Actor* a_actor, float a_range)
+    // What keeps the arm from holding the device now (2.1.1: named, so the activity log says which); nullptr when free.
+    const char* ArmBlock(RE::Actor* a_actor, float a_range)
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded() || a_actor->IsChild() || a_actor->IsInCombat()) return false;
-        if (a_actor->IsOnMount()) return false;
+        if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded()) return "they were gone";
+        if (a_actor->IsChild()) return "a child";
+        if (a_actor->IsInCombat()) return "they are in a fight";
+        if (a_actor->IsOnMount()) return "they got on a horse";
         const auto* state = a_actor->AsActorState();
-        if (!state || state->IsWeaponDrawn() || state->IsSwimming() || state->IsBleedingOut() || state->IsSprinting()) return false;
+        if (!state) return "no actor state";
+        if (state->IsWeaponDrawn()) return "they drew a weapon";
+        if (state->IsSwimming()) return "they are swimming";
+        if (state->IsBleedingOut()) return "they are bleeding out";
+        if (state->IsSprinting()) return "they sprinted";
         const auto sit = state->GetSitSleepState();
-        if (sit != RE::SIT_SLEEP_STATE::kNormal && sit != RE::SIT_SLEEP_STATE::kIsSitting) return false;   // sitting is fine; sleeping, getting up are not
+        if (sit != RE::SIT_SLEEP_STATE::kNormal && sit != RE::SIT_SLEEP_STATE::kIsSitting) return "they are sitting down, getting up or sleeping";   // sitting is fine
         bool driven = false;
-        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return false;   // a scene's animation
-        if (Scenes::In(a_actor)) return false;   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
-        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return false;
-        return a_actor->GetPosition().GetDistance(player->GetPosition()) <= a_range;
+        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return "an animation took them over";   // a scene's animation
+        if (Scenes::In(a_actor)) return "they are in a scene";   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
+        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return "you are talking to them";
+        if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return "too far from you";
+        return nullptr;
     }
+    bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
     // wcArmHold: 0 off (a pose or nothing), 1 the arm alone when they cannot pose (walking, running, sitting), 2 always
     int ArmMode()
     {
@@ -1094,11 +1103,20 @@ namespace Slate
             auto* pc = RE::PlayerCharacter::GetSingleton();
             const bool left = !gone && pc && actor->IsPlayerTeammate() && pc->GetPosition().GetDistance(actor->GetPosition()) > 600.0f;   // 2.0.0: put away, then follow
             // 2.0.9: with the arm alone, moving is fine; swimming, a mount or a weapon drawn are not
-            const bool broken = !gone && !u.external && (left || actor->IsInCombat() || (pc && pc->IsInCombat()) || (!u.arm && actor->IsMoving()) ||
-                                                           (u.arm && !FreeForArm(actor, 1.0e9f)) ||
-                                                           (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()));
+            // 2.1.1: which check broke it goes in the activity log (it said only "they moved, fought or left you")
+            const char* breaker = nullptr;
+            if (!gone && !u.external) {
+                if (left) breaker = "you walked away from them";
+                else if (actor->IsInCombat()) breaker = "they are in a fight";
+                else if (pc && pc->IsInCombat()) breaker = "you are in a fight";
+                else if (!u.arm && actor->IsMoving()) breaker = "they moved out of the pose";
+                else if (u.arm) breaker = ArmBlock(actor, 1.0e9f);
+                if (!breaker && actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) breaker = "they drew a weapon";
+            }
+            const bool broken = breaker != nullptr;
             if (gone || broken || now >= u.until || (!On() && !u.external)) {
-                Finish(u, !gone && !u.external, gone ? "they were gone" : broken ? "interrupted: they moved, fought or left you" : now >= u.until ? "done" : "the slate was switched off");
+                const std::string why = gone ? std::string("they were gone") : broken ? std::string("interrupted: ") + breaker : now >= u.until ? std::string("done") : std::string("the slate was switched off");
+                Finish(u, !gone && !u.external, why.c_str());
                 u.fid = 0;
                 continue;
             }

@@ -379,14 +379,18 @@ body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
 #scanBox .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #a77a2c, #ffd479); transition: width 300ms ease; }
 #scanBox .count { display: flex; justify-content: space-between; font-size: 0.92em; color: #b9ab8c; margin-bottom: 0.6em; }
 #scanBox .count b { color: #ffe2a0; font-size: 1.15em; }
-#scanBox .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; max-height: calc(320px * var(--s, 1)); }
-#scanBox .row { display: flex; align-items: center; gap: 0.6em; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.04); }
+#scanBox .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; padding-right: 4px; max-height: calc(380px * var(--s, 1)); }
+/* 2.1.1: a row never shrinks below its circle (a scrolling flex column squeezed them), and every row has the same
+   columns (name, arrow, circle, tick, reason), so the circles line up whether a row has a reason or not */
+#scanBox .row { flex: none; box-sizing: border-box; height: calc(44px * var(--s, 1)); display: flex; align-items: center; gap: 0.6em; padding: 0 8px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04); overflow: hidden; }
 #scanBox .row .nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#scanBox .row .ar { color: #8a7a5a; }
-#scanBox .row img, #scanBox .row .ph { width: calc(38px * var(--s, 1)); height: calc(38px * var(--s, 1)); border-radius: 50%; object-fit: cover; object-position: 50% 20%; flex: none;
-  background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(201, 163, 90, 0.5); }
+#scanBox .row .ar { flex: none; color: #8a7a5a; }
+#scanBox .row img, #scanBox .row .ph { display: block; box-sizing: border-box; width: calc(34px * var(--s, 1)); height: calc(34px * var(--s, 1)); border-radius: 50%; object-fit: cover;
+  object-position: 50% 20%; flex: none; background: rgba(255, 255, 255, 0.06); box-shadow: 0 0 0 1px rgba(201, 163, 90, 0.5); }
 #scanBox .row .st { width: 1.4em; text-align: center; flex: none; }
-#scanBox .row.fail .why, #scanBox .row.skip .why { color: #e7b38a; font-size: 0.86em; }
+#scanBox .row .why { flex: none; width: 9.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.86em; color: #b9ab8c; }
+#scanBox .row.fail .why, #scanBox .row.skip .why { color: #e7b38a; }
 #scanBox .row.working { opacity: 0.6; }
 #scanBox .btns { display: flex; justify-content: flex-end; gap: 0.6em; margin-top: 0.9em; }
 #scanBox button { min-width: 6.5em; padding: 0.38em 1.1em; border-radius: 6px; cursor: pointer; font: 600 calc(14px * var(--s, 1))/1.2 var(--font-ui);
@@ -4403,7 +4407,9 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       row.appendChild(span('ph', ''));
     }
     row.appendChild(span('st', r.state === 'ok' ? '\u2705' : r.state === 'working' ? '\u23F3' : '\u26A0\uFE0F'));
-    if (r.why) row.appendChild(span('why', r.why));
+    var why = span('why', r.why || '');   // always there, so every row's circle sits in the same place
+    if (r.why) why.title = r.why;
+    row.appendChild(why);
     return row;
   }
   window.cbScan = guarded('cbScan', function (arg) {

@@ -130,6 +130,16 @@ with sync_playwright() as p:
         'rows': [{'name': 'Lydia', 'state': 'ok', 'avatar': 'avatars/lydia.png'}, {'name': 'Tolfdir', 'state': 'ok', 'avatar': 'avatars/tolfdir.png'},
                  {'name': 'Whiterun Guard', 'state': 'fail', 'why': 'its 3D never loaded'}]}))
     pg.wait_for_timeout(300); shot(pg, '6_scan_run.png')
+    # 2.1.1: a long list (it scrolls) keeps every circle inside its row, and the circles line up in one column
+    many = [{'name': 'Person %d' % i, 'state': 'ok', 'avatar': 'avatars/lydia.png'} for i in range(30)]
+    pg.evaluate("a => window.cbScan(a)", json.dumps({'state': 'run', 'total': 474, 'done': 30, 'ok': 30, 'fail': 0,
+        'working': ['Ysolda', 'Adrianne Avenicci', 'Belethor'], 'rows': many + [{'name': 'Whiterun Guard', 'state': 'fail', 'why': 'its 3D never loaded'}]}))
+    pg.wait_for_timeout(300); shot(pg, '6b_scan_long.png')
+    geo = pg.evaluate("""() => [...document.querySelectorAll('#scanBox .row')].map(r => {
+        const c = r.querySelector('img, .ph').getBoundingClientRect(), b = r.getBoundingClientRect();
+        return [b.top, b.bottom, c.top, c.bottom, Math.round(c.left)]; })""")
+    if any(c_top < r_top - 0.5 or c_bot > r_bot + 0.5 for r_top, r_bot, c_top, c_bot, _ in geo): errors.append('a scanner circle spills out of its row')
+    if len({g[4] for g in geo}) != 1: errors.append('the scanner circles are not in one column (%s)' % sorted({g[4] for g in geo}))
     pg.evaluate("a => window.cbScan(a)", json.dumps({'state': 'done', 'total': 47, 'done': 47, 'ok': 44, 'fail': 3, 'rows': [{'name': 'Lydia', 'state': 'ok', 'avatar': 'avatars/lydia.png'}]}))
     pg.wait_for_timeout(150); shot(pg, '7_scan_done.png')
     pg.keyboard.press('Enter')
