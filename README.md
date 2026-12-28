@@ -107,6 +107,19 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.1
+
+- **The Oculory Sandbox** (Selfies > Sandbox). A short interruption (sitting down, getting up, a sprint to catch up, furniture or an idle marker taking them over) puts the device down for a moment; it comes back when they settle, and seated they keep it. Only an interruption over 12 s, or a fight, a drawn weapon, water, a horse, an OStim scene, you talking to them or sleep puts it away. Followers keep it out until you are 2000 units away and are picked from that far. The activity log names what ended a session.
+- **Sounds** are asked for by their data-relative path (`Sound\FX\Oculory\...`) at priority 128, as the engine expects; 2.1.0 and before asked for `Data\Sound\...` at priority 0, which the game took but never played. The first plays of each are checked a moment later in the log.
+- **DLSS NR in a quiet moment** (Pictures > Neural rendering, **When**). An NPC's picture is saved as taken, and NR goes over its file the next time the game is paused (a menu, the map, the inventory) or loading; it took the GPU for about a second per picture in play. **At once** is the old way. Your own pictures go through at once.
+- **Frames before the picture: 10** (3 before). Temporal upscalers (DLSS, FSR, TAA) build each frame from earlier ones; right after the camera's jump to an NPC's lens the third frame was soft and low-res. A setting still at 3 is raised once.
+- **Pose pictures** are aimed at the face (Phantasm's face aim, zoomed out), and every NPC picture (Pictures > Each NPC's pictures) is cut down to the figure: a square around it, found from its edges against the smooth backdrop and floor. The pose pictures taken before are deleted once and taken again.
+- **Retake all** (Selfies > Each NPC's selfies): asks first, deletes that NPC's selfies and photos (not eye pictures), and they take as many new ones, at once if free near you, else first in line, with any subject.
+- **The News avatar** is a painted emblem (`avatars/emblem_news.png`, from `tools/sigils`): a Dwemer herald's horn over a broadsheet sealed in wax, rings of resonance from the horn.
+- **Avatars** (the gear page): **Avatar border** 0 to 300% (0: no ring) and **Flare on the border**: tiers 3 and up light the ring as their name (Resonant breathes, Harmonic to Ascendant have light running round it, Heartsung beats, Et'Ada turns through a prism; the last 40 lines move). **Text size** from 5.
+- **Settings**: **Between sessions** 10 s to 1 h (seconds now, carried over from minutes), **Selfies per session** up to 25, the sandbox's **At once, at most** 0 to 50 or Unlimited, **Smack animations** a pick list of the idles named like a punch, kick, slap or shove.
+- The portrait scanner's rows hold their circles in one column; the menu's picture tooltips wrap at a quarter of the screen.
+
 ## SkyTube shorts (2.1.0)
 
 People of World chat near you film shorts on their device and post them to SkyTube, in Oculory's browser. (Selfies > Shorts, on; needs Phantasm 1.0.0+ and SkyrimNet.)

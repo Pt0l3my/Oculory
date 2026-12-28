@@ -28,6 +28,19 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.1: the sandbox you can see, sounds, no stutter at pictures, sharper pictures, a News emblem
+
+- **The Oculory Sandbox works.** Sessions started but were put away within seconds: a follower picked too far away was dropped at once, and sitting down, getting up, a sprint to catch up or a moment of furniture ended it. Now a short interruption puts the device down for a moment and it comes back when they settle (seated, they keep it); it ends only when it lasts over 12 s or for a real reason (a fight, a weapon, water, a horse, a scene, you talking to them, sleep). Followers keep it out until you are 2000 units away, and are picked that far too. The activity log says what ended each one.
+- **Device sounds.** Typing, the shutter, the posted chime, the party invite chime and SkyTube's sound asked the game for their files in a form it accepted but never played. They are asked for as the game expects now, and the log says a moment later whether one is really sounding.
+- **No stutter when someone takes a picture.** DLSS NR took the GPU for a second or so per picture, in play. By default it now goes over an NPC's picture in a quiet moment, while the game is paused (a menu, the map, the inventory) or loading (Pictures > Neural rendering, **When**; **At once** as before).
+- **Sharper selfies and photos.** The picture is read 10 frames after the camera jumps to the NPC's lens (3 before): DLSS and other temporal upscalers build each frame from the ones before, so the third came out soft and low-res. A setting still at 3 is raised once.
+- **Pose pictures face you.** Pose-pack pictures were framed from where the NPC faces, so a pose that turns the body showed many from behind, small and low in the picture. They are aimed at the face now, and every NPC picture is cut down to the figure. The old pose pictures are taken again once.
+- **Retake all** in each NPC's selfies (Selfies > Each NPC's selfies): their selfies and photos are deleted and they take as many again, first in line.
+- **The News bot has an emblem**: a Dwemer herald's horn sounding over a broadsheet, in the chatbox and on Skyrim.net.
+- **Avatars**: **Avatar border** (0 to 300%) and **Flare on the border** (the writer's flare on their ring as on their name) on the gear page; text size down to 5.
+- **Settings**: between selfie sessions from 10 seconds, up to 25 selfies a session, the sandbox's **At once** from 0 to 50 or unlimited, and **Smack animations** picked from the punch, kick, slap and shove idles of your load order.
+- **Smaller fixes**: the portrait scanner's rows hold their circles in one column, and the menu's picture tooltips are half as wide.
+
 ### New in 2.1.0: SkyTube shorts
 
 - **NPCs film shorts** and post them to SkyTube (Selfies > Shorts; needs Phantasm 1.0.0+ and SkyrimNet). Someone of World chat near you plans one from who they are (a title, what they say, words on screen, a filter, effects, hashtags), raises their device by the arm alone and says their piece out loud in their SkyrimNet voice while it films. They are filmed moving with a Phantasm live view, cut out and laid over a frame from their lens, softened like a phone's portrait mode.
