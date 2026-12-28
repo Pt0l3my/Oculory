@@ -288,6 +288,37 @@
       ]
     },
     {
+      "label": "SN-TIES",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "whom an NPC knows and how, in a talk (2.1.4, Who knows whom): prompts/submodules/character_bio/7160_oculory_ties.prompt beside SkyrimNet's own character bio parts (render_mode full and thoughts, actorUUID, stable_split, decnpc), calling the decorator oculory_ties registered with PublicRegisterDecoratorArgs; Oculory also reads SkyrimNet's dialogue events and PublicGetEventPairCounts to keep the ties",
+      "checks": [
+        {
+          "type": "exists",
+          "glob": "**/prompts/submodules/character_bio/7100_memories.prompt"
+        },
+        {
+          "type": "text-symbols",
+          "glob": "**/prompts/submodules/character_bio/7100_memories.prompt",
+          "symbols": [
+            "render_mode == \"full\"",
+            "actorUUID",
+            "stable_split",
+            "decnpc(actorUUID).name"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SkyrimNet.dll",
+          "symbols": [
+            "PublicRegisterDecoratorArgs",
+            "PublicGetEventPairCounts",
+            "render_character_profile"
+          ]
+        }
+      ]
+    },
+    {
       "label": "SN-PUBLICAPI-HEADER",
       "upstream": "skyrimnet-devkit",
       "kind": "vendored",

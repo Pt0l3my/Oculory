@@ -56,5 +56,17 @@ check("groups", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role
             "INVITE | from: <name> | to: <name> | party: <a name, or none> |", "(and Dragonborn), or write NONE."], absent=["From > To", "or ->"])
 check("groups, nobody invites the player", dict(base, kind="groups", candidates=[], parties=[], allow_player=False, allow_npcs=True, npc_max=5),
       want=["Nobody invites Dragonborn now.", "using only the names above, or write NONE."], absent=["Parties already formed", "(and Dragonborn)"])
+# 2.1.4 (Who knows whom): how the members know each other
+TIES = [{"a": "Lydia", "b": "Serana", "how": "know each other in person (travelled together)"}]
+check("party, ties", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="", ties=TIES),
+      want=["How they know each other:\n- Lydia and Serana: know each other in person (travelled together)\n",
+            "Members not paired above know each other only from this party's chat"])
+check("party, no ties", dict(base, kind="party", party={"name": "", "mine": False, "members": members}, chat=[], said=""), absent=["How they know each other", "not paired above"])
+check("faction, ties", dict(base, kind="faction", faction={"label": "Companions", "leader": "Kodlak Whitemane", "members": [{"name": "Vilkas", "role": "", "rank": ""}, {"name": "Farkas", "role": "", "rank": ""}]},
+                            chat=[], said="", ties=[{"a": "Vilkas", "b": "Farkas", "how": "close: Farkas is Vilkas's brother"}]),
+      want=["Kodlak Whitemane leads the faction; members treat their leader as their station demands. \nHow they know each other:\n- Vilkas and Farkas: close: Farkas is Vilkas's brother\n"])
+check("groups, ties", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role": "", "faction": "", "party": ""}, {"name": "Vex", "role": "", "faction": "", "party": ""}],
+                           parties=[], allow_player=False, allow_npcs=True, npc_max=5, ties=[{"a": "Brynjolf", "b": "Vex", "how": "know each other only from the network, never met"}]),
+      want=["Who of them already know each other:\n- Brynjolf and Vex: know each other only from the network, never met\n", "People invite those they know more readily than strangers"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

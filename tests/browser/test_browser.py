@@ -106,8 +106,15 @@ with sync_playwright() as p:
     pg.click('.view.on .lb [data-act="lbclose"]')
     pg.fill('#url', 'skyrim.net/skybook/lydia'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200)
     prof = {'name': 'Lydia', 'role': 'Housecarl', 'title': 'Housecarl of Whiterun', 'group': 'follower', 'badge': 'whiterun', 'flare': 2, 'renown': 74, 'standing': 20, 'received': {'likes': 3, 'dislikes': 0, 'hype': 5}, 'member': True, 'today': 22,
-            'posts': [{'type': 'chat', 'text': 'Bleak Falls Barrow, done.', 'day': 22}, {'type': 'lfg', 'text': 'Anyone for Ustengrav?', 'day': 20}], 'pictures': init['pictures']['Lydia']}
+            'posts': [{'type': 'chat', 'text': 'Bleak Falls Barrow, done.', 'day': 22}, {'type': 'lfg', 'text': 'Anyone for Ustengrav?', 'day': 20}], 'pictures': init['pictures']['Lydia'],
+            'knows': [{'name': 'Belethor', 'level': 3, 'how': 'both of Whiterun', 'since': 3, 'last': 21, 'notes': []},
+                      {'name': 'Serana', 'level': 3, 'how': 'travelled together', 'since': 18, 'last': 22, 'notes': ['day 18: travelled together with Dragonborn']},
+                      {'name': 'Mjoll the Lioness', 'level': 2, 'how': 'World chat only', 'since': 20, 'last': 20, 'notes': ['day 20: first in touch in World chat (a reply)']}]}
     pg.evaluate("a => window.obProfile(a)", json.dumps(prof)); pg.wait_for_timeout(300)
+    assert pg.locator('.view.on .knows .kp').count() == 3, 'the Knows card lists whom Lydia knows'
+    pg.click('.view.on .ptabs button:has-text("Knows")'); pg.wait_for_timeout(200); shot(pg, '6b_knows.png')
+    assert pg.locator('.view.on .kh').count() == 2 and 'first in touch' in pg.inner_text('.view.on .pbody'), 'the Knows tab groups them and shows what changed'
+    pg.click('.view.on .ptabs button:has-text("Posts")'); pg.wait_for_timeout(200)
     pg.evaluate("a => window.obShop(a)", json.dumps({'name': 'Lydia', 'items': [{'id': 1, 'n': 'Glass Sword', 'price': 820, 'count': 1, 'f': 'demo1.jpg'}, {'id': 2, 'n': 'Soul Gem', 'price': 120, 'count': 3, 'f': ''}]})); pg.wait_for_timeout(200)
     shot(pg, '6_profile.png')
     pg.click('.view.on .ptabs button:has-text("Shop")'); pg.wait_for_timeout(200); pg.click('.view.on [data-act="surface"][data-s="velvet"]'); pg.wait_for_timeout(200); shot(pg, '11_shop.png')

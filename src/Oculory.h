@@ -511,6 +511,48 @@ namespace WorldChat
         std::vector<std::pair<std::string, int>> emoji;   // the other reactions: emoji, how many
     };
     std::vector<FeedPost> Recent(std::size_t max);
+    // 2.1.4 (Who knows whom): what World chat knows of someone, for the game's tie between two people. Any thread.
+    struct WhoInfo
+    {
+        RE::FormID base = 0, ref = 0;    // the NPC's base and reference (0 none known)
+        std::string badge, badgeLabel;   // their guild or order badge ("" none)
+    };
+    WhoInfo Who(const std::string& name);
+}
+
+namespace Familiarity
+{
+    // 2.1.4 (Who knows whom): how the people of Skyrim know each other, kept with the save and updated as it happens
+    // (Familiarity.cpp). Any thread unless said; it calls nothing of World chat while its own lock is held.
+    enum Level : int { kStranger = 0, kReputation = 1, kOnline = 2, kInPerson = 3, kClose = 4 };
+    struct Tie
+    {
+        std::string other;               // the other person's name
+        int level = kStranger;
+        std::string how;                 // what the other is to them: "brother", "fellow Companions", "met in person"...
+        bool game = false;               // how is the game's own word for them ("brother", "friend", "rival")
+        int since = -1, last = -1;       // game days they first and last had to do with each other
+        std::vector<std::string> notes;  // "day 212: first met in person (they talked)", oldest first
+    };
+    void NoteOnline(const std::string& a, const std::string& b, const char* what, bool history = false);   // a reply, a mention, a reaction, a whisper
+    void NoteTalk(const std::string& a, const std::string& b, bool history = false);    // SkyrimNet: a talk between them
+    void NoteShared(const std::string& a, const std::string& b, int sharedEvents);      // SkyrimNet's memory: events together
+    void NoteTogether(const std::vector<std::string>& names);                           // travelling together in the player's party
+    void NoteParty(const std::vector<std::string>& names, const std::string& party);    // a party of their own on the network
+    // the game's tie, as looked at: how says what b is to a ("brother"), back what a is to b ("sister")
+    void SetGame(const std::string& a, const std::string& b, int level, const std::string& how, const std::string& back);
+    Tie Get(const std::string& a, const std::string& b);
+    std::vector<Tie> Of(const std::string& name, std::size_t max = 24);   // whom they know, closest first
+    json Json(const std::string& name, std::size_t max = 24);             // for SkyBook's profile page
+    std::string Text(const std::string& name, std::size_t max = 16);      // for SkyrimNet's character bio ("" none)
+    // Game thread: the game's tie (relationship and association, guild badge, town) of pairs due a look.
+    void Tick();
+    RE::BGSLocation* TownOf(RE::BGSLocation* loc);
+    std::pair<int, std::string> GameTie(RE::TESNPC* a, RE::TESNPC* b);
+    json Save();
+    void Load(const json& j);
+    void Revert();
+    std::size_t Count();
 }
 
 namespace Pictures

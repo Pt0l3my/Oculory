@@ -376,8 +376,8 @@ namespace
     // Free this moment: standing, idle, near the player (not yet "has had time": that is FreeFor).
     bool FreeNow(RE::Actor* a_actor, float a_range = 3200.0f)
     {
-        // 2.0.5: not while their slate is out to write or read a post (Aranea's session began while she was writing: the
-        // writing slate stayed in her hand in front of her face for the selfie)
+        // 2.0.5: not while their slate is out to write or read a post (a session that began while the NPC was writing left
+        // the writing slate in their hand in front of their face for the selfie)
         if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Slate::Holds(a_actor) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
         if (auto* race = a_actor->GetRace(); race && race->IsChildRace()) return false;
         return true;

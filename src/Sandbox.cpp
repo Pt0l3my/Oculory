@@ -308,13 +308,18 @@ namespace
             break;
         case Kind::Book:
             {
-                const auto people = WorldChat::Roster();
-                if (!people.empty()) {
-                    const auto& p = people[std::uniform_int_distribution<std::size_t>(0, people.size() - 1)(g_rng)];
-                    note = Util::Lower(p.name) == Util::Lower(a_s.name) ? "looks over their own SkyBook page" : "looks through " + p.name + "'s SkyBook page";
-                } else {
-                    note = "looks through SkyBook";
+                // 2.1.4 (Who knows whom): mostly the page of someone they know, now and then anyone's
+                std::string whose;
+                if (const auto on = Config::Get("wcFamiliarity"); on.is_boolean() && on.get<bool>() && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.7f) {
+                    if (const auto known = Familiarity::Of(a_s.name, 12); !known.empty()) {
+                        whose = known[std::uniform_int_distribution<std::size_t>(0, known.size() - 1)(g_rng)].other;
+                    }
                 }
+                if (whose.empty()) {
+                    if (const auto people = WorldChat::Roster(); !people.empty()) whose = people[std::uniform_int_distribution<std::size_t>(0, people.size() - 1)(g_rng)].name;
+                }
+                if (whose.empty()) note = "looks through SkyBook";
+                else note = Util::Lower(whose) == Util::Lower(a_s.name) ? "looks over their own SkyBook page" : "looks through " + whose + "'s SkyBook page";
             }
             break;
         case Kind::Flare: note = "browses the Flare shop"; break;

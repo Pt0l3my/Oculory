@@ -159,12 +159,12 @@ check("emojis: emphasis only", ctx(), want=["\n## Emojis\nAn emoji is for emphas
 # 2.1.4: who knows whom
 FAM = [{"name": "Vilkas", "where": "Jorrvaskr, Whiterun", "with_player": False, "close": ["Farkas (brother)"],
         "in_person": ["Aela the Huntress (fellow Companions)"], "online": ["Ysolda"], "know_of": ["Balgruuf the Greater"],
-        "strangers": ["Lydia (near them right now)", "Serana"]},
+        "strangers": ["Lydia (near them right now)", "Brynjolf"]},
        {"name": "Lydia", "where": "Dragonsreach, Whiterun", "with_player": True, "close": [], "in_person": [], "online": [], "know_of": [], "strangers": ["Vilkas"]}]
 check("familiarity", ctx(writers_info=FAM, speakers=["Vilkas", "Lydia"]),
       want=["Who knows whom. Each writer below knows the others exactly this well", "- Vilkas is at Jorrvaskr, Whiterun, far from Dragonborn and the party. Close to: Farkas (brother). "
-            "Knows in person: Aela the Huntress (fellow Companions). Knows only from World chat: Ysolda. Knows only by reputation: Balgruuf the Greater. "
-            "Has never met: Lydia (near them right now), Serana.\n", "- Lydia is at Dragonsreach, Whiterun, close to Dragonborn. Has never met: Vilkas.\n",
+            "Knows in person: Aela the Huntress (fellow Companions). Knows only from the network (World, party or faction chat): Ysolda. Knows only by reputation: Balgruuf the Greater. "
+            "Has never met: Lydia (near them right now), Brynjolf.\n", "- Lydia is at Dragonsreach, Whiterun, close to Dragonborn. Has never met: Vilkas.\n",
             "Someone a writer has never met is a stranger to them", "everyone else writes from where they are"])
 check("no familiarity", ctx(), absent=["Who knows whom"])
 check("familiarity is in the user block", ctx(writers_info=FAM), want=["[ user ]"], absent=[])
@@ -357,6 +357,16 @@ check_d("recall thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name
 check_d("recall other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL},
         absent=["World Chat", "snatched"])
 check_d("recall empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Keerava", "recall": ""}, absent=["World Chat"])
+# 2.1.4 (Who knows whom): character_bio/7160_oculory_ties: whom the speaker knows and how, as Oculory keeps it
+TPL_D = os.path.join(PROMPTS, "submodules", "character_bio", "7160_oculory_ties.prompt")
+TIES = "- Close to: Farkas (brother)\n- Knows in person: Aela the Huntress (fellow Companions)\n- Knows only from the resonance network (World, party or faction chat), never met in person: Ysolda\n"
+check_d("ties full", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES},
+        want=["### Whom Vilkas knows\n- Close to: Farkas (brother)\n", "never met in person: Ysolda\nSomeone Vilkas knows only from the network is a name and some messages, not a face."],
+        absent=["{{", "{%"])
+check_d("ties stable split", {"render_mode": "full", "stable_split": True, "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, want=["## Whom Vilkas knows\n"], absent=["### "])
+check_d("ties thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, want=["### Whom Vilkas knows"])
+check_d("ties other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, absent=["Whom Vilkas", "Farkas"])
+check_d("ties empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": ""}, absent=["Whom Vilkas"])
 TPL_D = TPL_D_SAVE
 
 # The eye picture prompt (oculory_describe_eye.prompt): what an NPC saw.

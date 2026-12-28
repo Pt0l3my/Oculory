@@ -1442,11 +1442,16 @@ namespace
 
         Section("Who knows whom");
         Toggle(v, "wcFamiliarity", "People know each other only as well as they really do",
-            "Each writer is told whom they know and how: family and lovers, friends, rivals and enemies (from the game's own "
-            "relationships), fellow guild or order members, people of their own town, those travelling together with you, "
-            "people they met in person (SkyrimNet's memory of shared moments), people they know only from World chat, and the "
-            "famous they know by reputation. Everyone else is a stranger to them, and each writes from where they are, not from "
-            "where you are.");
+            "Oculory keeps, with your save, how each pair of people knows each other, and adds to it as things happen: family and "
+            "lovers, friends, rivals and enemies (from the game's own relationships), fellow guild or order members, people of "
+            "their own town, travelling together with you, talking to each other (SkyrimNet's talks and memory of shared "
+            "moments), and replies, names, reactions, whispers and party chat on the network. World chat's writers know each "
+            "other only that well (the famous by reputation, everyone else as strangers) and write from where they are; "
+            "SkyBook's profiles show it (Knows); whispers and the Sandbox's profile browsing lean on it.");
+        Toggle(v, "wcTiesInTalks", "Tell it in SkyrimNet's talks",
+            "The one speaking in a SkyrimNet talk also knows whom they know and how (their character bio: "
+            "character_bio/7160_oculory_ties), so a talk agrees with what they write on Oculory.");
+        Note(std::format("{} pair(s) kept in this save.", Familiarity::Count()));
 
         Section("Replies");
         Toggle(v, "wcReplies", "Reply to posts, not @Name",

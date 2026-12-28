@@ -176,7 +176,8 @@ function profileHtml(name, sec) {
   const portrait = pics.find(o => o.k === 'portrait');
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
+  const knows = you ? [] : (prof.knows || []);   // 2.1.4 (Who knows whom): whom they know, closest first
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -184,9 +185,15 @@ function profileHtml(name, sec) {
   const got = prof.received || (you ? S.you.received : null);
   const today = got ? `<section class="card"><h5>Today</h5><div class="stat"><div><b>${got.likes || 0}</b><span>Likes</span></div><div><b>${got.dislikes || 0}</b><span>Dislikes</span></div><div><b>${got.hype || 0}</b><span>Hype</span></div></div></section>` : '';
   const grid = (list, big) => list.length ? `<div class="pgrid${big ? ' big' : ''}">${list.map(o => `<figure><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lbp:${encodeURIComponent(name)}:${pics.indexOf(o)}" loading="lazy">${big ? `<figcaption><b>${esc(kindLabel(o.k))}</b>${o.at ? ' \u00b7 ' + esc(o.at) : ''}${o.of ? ' \u00b7 of ' + esc(o.of) : ''}<br>${esc((o.d || '').slice(0, 160))}</figcaption>` : ''}</figure>`).join('')}</div>` : '';
+  const knowsCard = knows.length ? `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">${knows.length} ${knows.length > 1 ? 'people' : 'person'}</small></h5><div class="knows">${knows.slice(0, 6).map(k => knowsRow(k, prof.today, false)).join('')}</div>${knows.length > 6 ? `<button class="btn kall" data-go="p:${encodeURIComponent(name)}:knows">See all</button>` : ''}</section>` : '';
   let body = '', full = false;
-  if (sec === 'posts') {
-    body = `<div>${stand}${today}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+  if (sec === 'knows') {
+    full = true;
+    const by = l => knows.filter(k => (k.level >= 4 ? 4 : k.level) === l);
+    body = `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">how ${esc(name)} knows people, as Oculory keeps it: it changes as they meet</small></h5>
+      ${[[4, 'Close'], [3, 'In person'], [2, 'Only from the network']].map(([l, h]) => by(l).length ? `<h6 class="kh">${h}</h6><div class="knows">${by(l).map(k => knowsRow(k, prof.today, true)).join('')}</div>` : '').join('')}</section>`;
+  } else if (sec === 'posts') {
+    body = `<div>${stand}${today}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
       <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
@@ -210,6 +217,16 @@ function profileHtml(name, sec) {
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+// 2.1.4 (Who knows whom): one person they know: how, since when and, in full, what changed
+const KNOW_LEVEL = { 2: 'Network', 3: 'In person', 4: 'Close' };
+function knowsRow(k, today, full) {
+  const ago = d => d == null || d < 0 || today == null ? '' : today - d <= 0 ? 'today' : today - d === 1 ? 'yesterday' : (today - d) + ' days ago';
+  const how = k.how && k.how !== 'World chat only' ? k.how : k.level <= 2 ? 'World chat only' : '';
+  const since = full && k.since != null && k.since >= 0 ? ' \u00b7 since ' + ago(k.since) : '';
+  const notes = full && k.notes && k.notes.length ? `<ul>${k.notes.slice(-4).map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
+  return `<div class="kp" ${goP(k.name)}>${av(k.name, full ? 40 : 32)}<div><b>${nt(k.name, { badge: false })}</b><span class="kl l${Math.min(4, k.level)}">${KNOW_LEVEL[Math.min(4, k.level)] || ''}</span><small>${esc(how)}${since}</small>${notes}</div></div>`;
 }
 
 let surface = 'wood';

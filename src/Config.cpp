@@ -246,7 +246,8 @@ namespace
             { "maxMessages", 300 },
             { "captureGameSubtitles", true },
             { "captureNotifications", true },
-            { "wcFamiliarity", true },       // 2.1.4: writers know each other only as well as the game says (family, guild, town, met)
+            { "wcFamiliarity", true },       // 2.1.4: who knows whom, kept with the save and told to World chat, profiles, whispers, the sandbox
+            { "wcTiesInTalks", true },       // 2.1.4: and to SkyrimNet's talks (character bio: oculory_ties)
             { "wcReplies", true },           // 2.0.4: NPCs reply to a post (its quote above) instead of starting with @Name
             { "logActivity", true },         // 2.0.4: Oculory_activity.log beside the SKSE logs: what each NPC did
             { "ptPace", true },              // 2.0.4: party and faction lines come one by one, as World's do

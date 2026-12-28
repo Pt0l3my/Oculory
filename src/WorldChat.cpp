@@ -1128,8 +1128,28 @@ namespace
         while (own.size() > kOwnKept) own.pop_front();
     }
 
+    const Member* MemberOf(const std::string& a_name);   // g_lock held
+
+    // 2.1.4 (Who knows whom): a reply to someone, or their name in a post, puts the two in touch in World chat (the gods
+    // and the Network's own lines aside). g_lock held.
+    void NoteTouch(const Line& a_line)
+    {
+        if (a_line.player || a_line.who.empty() || a_line.type == "news" || a_line.type == "system" || a_line.type == "hardcore") return;
+        if (const auto* w = MemberOf(a_line.who); w && w->group == "divine") return;
+        const auto writer = Util::Lower(a_line.who);
+        if (!a_line.reWho.empty() && Util::Lower(a_line.reWho) != writer) Familiarity::NoteOnline(a_line.who, a_line.reWho, "a reply");
+        const auto low = Util::Lower(a_line.text + " " + a_line.cap);
+        int named = 0;
+        for (const auto& m : g_roster) {
+            if (named >= 4) break;
+            if (m.group == "divine" || Util::Lower(m.name) == writer || Util::Lower(m.name) == Util::Lower(a_line.reWho)) continue;
+            if (Names(low, m.name)) Familiarity::NoteOnline(a_line.who, m.name, "named in a post"), ++named;
+        }
+    }
+
     void Remember(const Line& a_line)
     {
+        if (Flag("wcFamiliarity")) NoteTouch(a_line);
         if ((!a_line.who.empty() || a_line.player) && a_line.with.empty()) Shop::OnPost(a_line.player ? std::string{} : a_line.who);   // Flare points
         g_log.push_back(a_line);
         while (g_log.size() > kLogKept) g_log.pop_front();
@@ -1215,6 +1235,7 @@ namespace
             // "Serana: whispered to Serana"
             if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.type != "npc" ? Util::PlayerName() + " (you)" : a_line.with, a_line.text));
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
+            if (a_line.type == "npc" && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_line.who, a_line.with, "a whisper");   // 2.1.4
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
             if (!g_whispers.back().ms) g_whispers.back().ms = WallMs();
@@ -3040,45 +3061,19 @@ namespace
     //  - close: family (the game's association: brother, wife...) or a lover
     enum Tie : int { kStranger = 0, kReputation = 1, kOnline = 2, kInPerson = 3, kClose = 4 };
 
-    RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)
-    {
-        for (int i = 0; a_loc && i < 8; ++i, a_loc = a_loc->parentLoc) {
-            if (a_loc->HasKeywordString("LocTypeCity") || a_loc->HasKeywordString("LocTypeTown") || a_loc->HasKeywordString("LocTypeSettlement")) return a_loc;
-        }
-        return nullptr;
-    }
+    RE::BGSLocation* TownOf(RE::BGSLocation* a_loc) { return Familiarity::TownOf(a_loc); }
     std::string PlaceName(RE::BGSLocation* a_loc)
     {
         const char* n = a_loc ? a_loc->GetName() : nullptr;
         return n && *n ? Util::GameText(n) : std::string{};
     }
 
-    // How a knows b by the game's own records: its relationship (and association) between their NPCs. Game thread.
+    // How a knows b by the game's own records: its relationship (and association) between their NPCs, the word for what
+    // b is to a ("brother"). Game thread.
     std::pair<Tie, std::string> GameTie(RE::TESNPC* a_npc, RE::TESNPC* b_npc)
     {
-        if (!a_npc || !b_npc || a_npc == b_npc) return { kStranger, {} };
-        auto* rel = RE::BGSRelationship::GetRelationship(a_npc, b_npc);
-        if (!rel) rel = RE::BGSRelationship::GetRelationship(b_npc, a_npc);
-        if (!rel) return { kStranger, {} };
-        using L = RE::BGSRelationship::RELATIONSHIP_LEVEL;
-        const auto level = rel->level.get();
-        std::string label;
-        bool family = false;
-        if (auto* at = rel->assocType) {
-            const int member = rel->npc1 == b_npc ? RE::BGSAssociationType::Members::kParent : RE::BGSAssociationType::Members::kChild;
-            const int sex = b_npc->GetSex() == RE::SEX::kFemale ? RE::BGSAssociationType::Sexes::kFemale : RE::BGSAssociationType::Sexes::kMale;
-            if (const char* l = at->associationLabels[member][sex].c_str(); l && *l) label = Util::Lower(Util::GameText(l));
-            family = at->flags.all(RE::BGSAssociationType::FLAGS::kFamily);
-        }
-        if (family || level == L::kLover) return { kClose, label.empty() ? std::string(level == L::kLover ? "lover" : "family") : label };
-        switch (level) {
-        case L::kAlly:
-        case L::kConfidant: return { kClose, label.empty() ? std::string("close friend") : label };
-        case L::kFriend: return { kInPerson, label.empty() ? std::string("friend") : label };
-        case L::kAcquaintance: return { kInPerson, label.empty() ? std::string("acquaintance") : label };
-        case L::kRival: return { kInPerson, "rival" };
-        default: return { kInPerson, "enemy" };
-        }
+        const auto [level, how] = Familiarity::GameTie(a_npc, b_npc);
+        return { static_cast<Tie>(level), how };
     }
 
     // Game thread, g_lock held: the familiarity of a_writers with the others around this talk, for Familiarize to finish
@@ -3181,16 +3176,19 @@ namespace
             for (const auto& o : people) {
                 if (&o == &w) continue;
                 auto [tie, how] = GameTie(w.npc, o.npc);
+                auto back = GameTie(o.npc, w.npc).second;
                 const auto upgrade = [&](Tie a_tie, const std::string& a_how) {
-                    if (a_tie > tie) tie = a_tie, how = a_how;
+                    if (a_tie > tie) tie = a_tie, how = a_how, back = a_how;
                 };
-                if (w.withPlayer && o.withPlayer && w.group == "follower" && o.group == "follower") upgrade(kInPerson, "travelling together with " + Util::PlayerName());
                 if (!w.badge.empty() && w.badge == o.badge) {
                     const auto label = catalog.contains(w.badge) ? catalog[w.badge].value("label", w.badge) : w.badge;
                     upgrade(kInPerson, "fellow " + label);
                 }
                 if (w.town && w.town == o.town) upgrade(kInPerson, "both of " + PlaceName(w.town));
+                if (tie > kStranger) Familiarity::SetGame(w.name, o.name, tie, how, back);   // 2.1.4: kept (Who knows whom)
+                if (w.withPlayer && o.withPlayer && w.group == "follower" && o.group == "follower") upgrade(kInPerson, "travelling together with " + Util::PlayerName());
                 if (online.contains(pairKey(w.name, o.name))) upgrade(kOnline, "World chat only");
+                if (const auto kept = Familiarity::Get(w.name, o.name); kept.level > tie) tie = static_cast<Tie>(kept.level), how = kept.how;   // what has happened between them
                 if (o.group == "court" || o.group == "legend") upgrade(kReputation, "by reputation");
                 if (tie == kStranger && w.withPlayer && o.withPlayer) how = "near them right now";
                 ties[o.name] = json::array({ static_cast<int>(tie), how });
@@ -3223,6 +3221,7 @@ namespace
                     const auto a = byFid.find(r.value("formId1", 0u)), b = byFid.find(r.value("formId2", 0u));
                     if (a == byFid.end() || b == byFid.end()) continue;
                     const int n = r.value("sharedEvents", 0);
+                    Familiarity::NoteShared(a->second, b->second, n);   // 2.1.4: kept
                     met[{ Util::Lower(a->second), Util::Lower(b->second) }] = n;
                     met[{ Util::Lower(b->second), Util::Lower(a->second) }] = n;
                 }
@@ -4406,6 +4405,29 @@ namespace
                 }
             });
         logger::info("World chat: {} (NPCs recall the world chat in a talk)", ok ? "the 'oculory_world_recall' decorator is registered" : "the recall decorator could not be registered");
+        // 2.1.4 (Who knows whom): whom the speaker knows and how, as Oculory keeps it, for prompts/submodules/
+        // character_bio/7160_oculory_ties (wcFamiliarity and wcTiesInTalks)
+        const bool ties = PublicRegisterDecoratorArgs("oculory_ties",
+            "Oculory: whom this character knows and how well (close, in person, only from the world chat), as Oculory keeps it",
+            [](const char* a_args) -> std::string {
+                try {
+                    const auto args = json::parse(a_args ? a_args : "[]");
+                    if (args.empty() || !args[0].is_number() || !On() || !Flag("wcFamiliarity") || !Flag("wcTiesInTalks")) return {};
+                    const auto uuid = args[0].get<std::uint64_t>();
+                    const auto fid = PublicUUIDToFormID(uuid);
+                    if (!fid || fid == 0x14) return {};
+                    std::string name;
+                    {
+                        std::scoped_lock lock(g_refNamesMx);
+                        if (const auto it = g_refNames.find(fid); it != g_refNames.end()) name = it->second;
+                    }
+                    if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(uuid);
+                    return name.empty() ? std::string{} : Familiarity::Text(name, 16);
+                } catch (...) {
+                    return {};
+                }
+            });
+        logger::info("World chat: {}", ties ? "the 'oculory_ties' decorator is registered (whom NPCs know, in a talk)" : "the ties decorator could not be registered");
     }
 
     void RegisterAction()
@@ -4607,6 +4629,7 @@ namespace
         if (!l || OwnPost(*l, a_r.who) || ReactOf(*l, a_r.who)) return;
         if (!SetReaction(*l, a_r.who, a_r.emoji)) return;
         logger::debug("World chat: {} reacts {} to post {}", a_r.who, a_r.emoji, a_r.id);
+        if (!l->player && !l->who.empty() && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_r.who, l->who, "a reaction");   // 2.1.4
         Activity::Note(a_r.who, std::format("reacted {} to #{} by {}: \"{}\"", a_r.emoji, a_r.id, l->who.empty() ? std::string("the Network") : l->who,
             l->text.size() > 120 ? l->text.substr(0, 120) + "..." : l->text));
         if (a_r.value > 0 && Flag("wcFlare") && Flag("wcNpcHype")) {
@@ -5407,6 +5430,14 @@ namespace
                 if (const auto it = byName.find(Util::Lower(l.who)); it != byName.end() && it->second != a) partners.push_back(it->second);
             }
         }
+        if (Flag("wcFamiliarity")) {   // 2.1.4 (Who knows whom): whispers go to people they know, those met in person more often
+            for (const auto& t : Familiarity::Of(a->name, 12)) {
+                if (const auto it = byName.find(Util::Lower(t.other)); it != byName.end() && it->second != a) {
+                    partners.push_back(it->second);
+                    if (t.level >= Familiarity::kInPerson) partners.push_back(it->second);
+                }
+            }
+        }
         if (partners.empty()) {
             for (const auto* w : writers) {
                 if (w != a) partners.push_back(w);
@@ -5524,6 +5555,40 @@ namespace
     }
 
     // Game thread, once a second.
+    // 2.1.4 (Who knows whom), game thread, every few seconds: the followers travel together; the game's tie of pairs due a
+    // look; every five minutes, SkyrimNet's memory of who of the followers and those near the player have been in the
+    // same events (on a worker: SkyrimNet's call may take a while).
+    void KeepFamiliarity(Clock::time_point a_now)
+    {
+        static Clock::time_point s_nextShared{};
+        std::vector<std::string> together;
+        std::map<std::uint32_t, std::string> byFid;
+        {
+            std::scoped_lock lock(g_lock);
+            for (const auto& f : g_followers) {
+                if (f.group == "follower") together.push_back(f.name);
+                if (f.ref) byFid[f.ref] = f.name;
+            }
+            for (const auto& [n, ref] : g_nearbyRefs) {
+                if (ref) byFid[ref] = n;
+            }
+        }
+        if (together.size() >= 2) Familiarity::NoteTogether(together);
+        Familiarity::Tick();
+        if (a_now < s_nextShared || byFid.size() < 2 || !PublicGetEventPairCounts) return;
+        s_nextShared = a_now + 300s;
+        std::string csv;
+        for (const auto& [fid, n] : byFid) csv += (csv.empty() ? "" : ",") + std::to_string(fid);
+        Util::Spawn("Who knows whom: SkyrimNet's shared events", [csv, byFid]() {
+            const auto res = json::parse(PublicGetEventPairCounts(csv.c_str(), 1));
+            if (!res.is_array()) return;
+            for (const auto& r : res) {
+                const auto a = byFid.find(r.value("formId1", 0u)), b = byFid.find(r.value("formId2", 0u));
+                if (a != byFid.end() && b != byFid.end()) Familiarity::NoteShared(a->second, b->second, r.value("sharedEvents", 0));
+            }
+        });
+    }
+
     void Tick()
     {
         Neural::Tick();   // 2.1.1: NR's quiet moments (the game paused or loading), before anything returns early
@@ -5573,6 +5638,7 @@ namespace
             if (!g_vendorRefsBuilt) FindVendorRefs();
             RefreshFollowers();
             RebuildRoster();
+            if (Flag("wcFamiliarity")) KeepFamiliarity(now);   // 2.1.4
             std::scoped_lock lock(g_lock);
             s_pictureWanted.clear();
             for (const auto& m : g_roster) {
@@ -6372,6 +6438,8 @@ namespace WorldChat
             for (auto it = own->second.rbegin(); it != own->second.rend(); ++it)
                 p["posts"].push_back({ { "type", it->type }, { "text", it->text }, { "day", it->day } });
         }
+        // 2.1.4 (Who knows whom): whom they know and how, closest first [{name, level, how, since, last, notes}]
+        if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         return p;
     }
 
@@ -6623,6 +6691,29 @@ namespace WorldChat
                                             std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(a_seconds)) };
     }
 
+    WhoInfo Who(const std::string& a_name)
+    {
+        WhoInfo out;
+        const auto key = Util::Lower(a_name);
+        const auto catalog = Flare::BadgeCatalog();
+        std::scoped_lock lock(g_lock);
+        for (const auto& f : g_followers) {
+            if (Util::Lower(f.name) == key) out.base = f.base, out.ref = f.ref;
+        }
+        for (const auto& [n, ref] : g_nearbyRefs) {
+            if (!out.ref && ref && Util::Lower(n) == key) out.ref = ref;
+        }
+        if (const auto* m = MemberOf(a_name)) {
+            if (!out.base) out.base = m->base;
+            out.badge = BadgeFor(*m);
+            if (!out.badge.empty()) out.badgeLabel = catalog.contains(out.badge) ? catalog[out.badge].value("label", out.badge) : out.badge;
+        }
+        if (!out.base) {
+            if (const auto it = g_uniqueByName.find(key); it != g_uniqueByName.end()) out.base = it->second;
+        }
+        return out;
+    }
+
     std::vector<std::string> FollowerNames()
     {
         std::scoped_lock lock(g_lock);
@@ -6777,6 +6868,7 @@ namespace WorldChat
                 { "undressed", Undress::Save() } };
             j["party"] = Party::Save();   // 2.0.0
             j["shop"] = Shop::Save();
+            j["familiarity"] = Familiarity::Save();   // 2.1.4
         }
         const auto text = Util::Dump(j);
         if (!a_intfc->OpenRecord(kRecord, kRecordVersion)) return;
@@ -6893,6 +6985,7 @@ namespace WorldChat
                 Flare::LoadReceived(j.value("received", json::object()));
                 Party::Load(j.value("party", json::object()));   // 2.0.0
                 Shop::Load(j.value("shop", json::object()));
+                Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 g_questAds.clear();
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;
@@ -6911,6 +7004,7 @@ namespace WorldChat
         Undress::Revert();
         Party::Clear();
         Shop::Clear();
+        Familiarity::Revert();
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

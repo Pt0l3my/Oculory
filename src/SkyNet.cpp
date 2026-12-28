@@ -129,6 +129,13 @@ namespace
             g_lastNpcSpeaker = origin;
             g_lastNpcAt = SteadyMs();
         }
+        // 2.1.4 (Who knows whom): two NPCs talking have met in person (a talk read back on load counts once); only people
+        // Oculory knows by name (unique NPCs), not "Whiterun Guard"
+        if (std::string_view(cat) == Chat::kSnNpc && !speaker.empty() && !target.empty()) {
+            if (const auto on = Config::Get("wcFamiliarity"); on.is_boolean() && on.get<bool>() && WorldChat::Who(speaker).base && WorldChat::Who(target).base) {
+                Familiarity::NoteTalk(speaker, target, old);
+            }
+        }
         Chat::Add(cat, speaker, text, target, old);
     }
 

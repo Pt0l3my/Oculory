@@ -518,6 +518,26 @@ namespace Party
             }
         }
 
+        // 2.1.4 (Who knows whom): how the people of a chat know each other, as Oculory keeps it: the pairs that do (at most
+        // 20), [{a, b, how}]. A faction's own "fellow" tie goes without saying in its chat.
+        json Ties(const std::vector<std::string>& a_names, bool a_skipFellow = false)
+        {
+            json out = json::array();
+            if (!Flag("wcFamiliarity", true)) return out;
+            for (std::size_t i = 0; i < a_names.size(); ++i) {
+                for (std::size_t j = i + 1; j < a_names.size(); ++j) {
+                    const auto t = Familiarity::Get(a_names[i], a_names[j]);
+                    if (t.level < Familiarity::kOnline || (a_skipFellow && t.how.starts_with("fellow "))) continue;
+                    std::string how;
+                    if (t.level == Familiarity::kOnline) how = "know each other only from the network, never met";
+                    else if (t.game) how = std::string(t.level >= Familiarity::kClose ? "close: " : "") + a_names[j] + " is " + a_names[i] + "'s " + t.how;
+                    else how = std::string(t.level >= Familiarity::kClose ? "close" : "know each other in person") + (t.how.empty() ? "" : " (" + t.how + ")");
+                    out.push_back({ { "a", a_names[i] }, { "b", a_names[j] }, { "how", how } });
+                    if (out.size() >= 20) return out;
+                }
+            }
+            return out;
+        }
         // The player's party chats, or answers the player's line in it. Game thread.
         void PartyTurn(const std::string& a_said)
         {
@@ -545,7 +565,7 @@ namespace Party
             for (const auto& m : members) who.push_back(Who(roster, m));
             auto* player = RE::PlayerCharacter::GetSingleton();
             json ctx = { { "kind", "party" }, { "party", { { "name", name }, { "members", who }, { "mine", true } } }, { "chat", chat }, { "said", a_said },
-                { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() }, { "away", away } };
+                { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() }, { "away", away }, { "ties", Ties(members) } };
             const bool answer = !a_said.empty();
             Ask(std::move(ctx), [members, answer](std::string a_text) {
                 std::vector<std::string> who;
@@ -578,7 +598,7 @@ namespace Party
             const auto roster = WorldChat::Roster();
             json who = json::array();
             for (const auto& m : all) who.push_back(Who(roster, m));
-            json ctx = { { "kind", "party" }, { "party", { { "name", g.name }, { "members", who }, { "mine", false } } }, { "chat", chat }, { "said", "" } };
+            json ctx = { { "kind", "party" }, { "party", { { "name", g.name }, { "members", who }, { "mine", false } } }, { "chat", chat }, { "said", "" }, { "ties", Ties(all) } };
             Ask(std::move(ctx), [g, all](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, all, 3, who);
@@ -624,7 +644,8 @@ namespace Party
                 }
                 if (const auto l = g_leaders.find(a_faction); l != g_leaders.end()) leader = l->second.empty() ? Util::PlayerName() : l->second;
             }
-            json ctx = { { "kind", "faction" }, { "faction", { { "label", label }, { "members", who }, { "leader", leader } } }, { "chat", chat }, { "said", a_said } };
+            json ctx = { { "kind", "faction" }, { "faction", { { "label", label }, { "members", who }, { "leader", leader } } }, { "chat", chat }, { "said", a_said },
+                { "ties", Ties(members, true) } };
             const bool answer = !a_said.empty();
             Ask(std::move(ctx), [members, a_faction, answer](std::string a_text) {
                 std::vector<std::string> who;
@@ -743,8 +764,10 @@ namespace Party
                     parties.push_back({ { "name", g.name }, { "public", g.pub }, { "members", m } });
                 }
             }
+            std::vector<std::string> names;
+            for (const auto& c : candidates) names.push_back(c.value("name", std::string{}));
             json ctx = { { "kind", "groups" }, { "candidates", candidates }, { "parties", parties }, { "allow_player", toPlayer && !full },
-                { "allow_npcs", toNpcs }, { "npc_max", MaxNpc() } };
+                { "allow_npcs", toNpcs }, { "npc_max", MaxNpc() }, { "ties", Ties(names) } };
             Ask(std::move(ctx), [roster](std::string a_text) {
                 std::istringstream in(a_text);
                 std::string line;
@@ -1010,6 +1033,21 @@ namespace Party
             RefreshRanks();
         }
         if (!On()) return;
+        // 2.1.4 (Who knows whom): the members of a party know each other from its chat (once a minute, outside g_mx)
+        if (static Clock::time_point s_nextTies{}; now >= s_nextTies && Flag("wcFamiliarity", true)) {
+            s_nextTies = now + 1min;
+            std::vector<std::pair<std::vector<std::string>, std::string>> groups;
+            {
+                std::scoped_lock lock(g_mx);
+                if (g_mine.members.size() >= 2) groups.push_back({ g_mine.members, g_mine.name });
+                for (const auto& g : g_npc) {
+                    auto all = g.members;
+                    if (!g.leader.empty()) all.push_back(g.leader);
+                    if (all.size() >= 2) groups.push_back({ std::move(all), g.name });
+                }
+            }
+            for (const auto& [names, name] : groups) Familiarity::NoteParty(names, name);
+        }
         // Followers are in the player's party; dismissed followers who joined on their own leave it.
         {
             const auto followers = WorldChat::FollowerNames();

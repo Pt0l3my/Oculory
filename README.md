@@ -677,6 +677,20 @@ a resonator reads. So whoever asked for help in World knows it when you come to 
 mixed lines that SkyrimNet did not pick. Their own thoughts get a shorter version. Saves from before 1.13.0 start from
 what the log still holds.
 
+**Who knows whom (2.1.4).** With **People know each other only as well as they really do** on (the default), Oculory
+keeps, with the save, how each pair of people knows each other, and adds to it as things happen: the game's own
+relationships and associations (family, lovers, friends, rivals, enemies), the same guild or order, the same town;
+two NPCs talking in a SkyrimNet talk, and the events SkyrimNet remembers them in together (looked at every five
+minutes for your followers and those near you); travelling together in your party; and, on the network, replies,
+names in a post, reactions, whispers between NPCs and party chat. Each pair is a stranger, known only from the network,
+known in person or close, with the day they first had to do with each other and a short note of each step up ("day
+212: first met in person (they talked)"). It is told to everything that needs it: World chat's writers know each other
+exactly that well; SkyBook's profile pages show it (**Knows**: a card on Posts and a tab of its own, grouped by how
+well, with what changed); party, faction and invitation turns are told which members know each other; NPCs whisper to
+people they know more often; the Oculory Sandbox mostly looks through the pages of people they know; and, with **Tell
+it in SkyrimNet's talks** on, the one speaking in a SkyrimNet talk gets a part, `character_bio/7160_oculory_ties`, from
+Oculory's decorator `oculory_ties`. The menu shows how many pairs this save keeps.
+
 **Posts come up in talk.** Now and then (**Posts come up in talk**, 20% by default, at most one in 90 seconds) a post
 by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: the one who posted mentions it
 to those around, or a follower or someone close by points out they saw it on their resonator; for your posts, one of
@@ -978,7 +992,8 @@ switched off.
 | `stPauseSkyrimNet` | true | 2.0.2: SkyrimNet's master switch and event processing are turned off while studio copies are out (a scan, or Take one now and then), and put back after (only what was on) |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
-| `wcFamiliarity` | true | 2.1.4: each writer knows the others only as well as they really do: family and lovers, friends, rivals and enemies (the game's relationships), fellow guild members, their own town, travelling together with you, met in person (SkyrimNet's shared events), World chat only, by reputation; everyone else is a stranger, and each writes from where they are |
+| `wcFamiliarity` | true | 2.1.4: Who knows whom: how each pair knows each other, kept with the save and added to as things happen (the game's relationships, guild, town, SkyrimNet talks and shared events, travelling together, replies, names, reactions, whispers, party chat); World chat's writers know each other only that well (by reputation, or as strangers, otherwise) and write from where they are; SkyBook profiles show it (Knows); party, faction and invitation turns, NPC whispers and the Sandbox's page browsing use it |
+| `wcTiesInTalks` | true | 2.1.4: and the one speaking in a SkyrimNet talk knows it too (`character_bio/7160_oculory_ties`, decorator `oculory_ties`) |
 | `wcCourts`, `wcFactions`, `wcNotables`, `wcLegends`, `wcDivines`, `wcFollowers`, `wcMet`, `wcQuestGivers` | true | Who is in it |
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |
 | `wcPromptRoster` | 80 | Most people named in one prompt (20 to 400) |
