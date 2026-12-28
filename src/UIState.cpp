@@ -190,7 +190,7 @@ namespace UIState
 
     bool TryOpen()
     {
-        Probe::Start("Enter: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
+        Probe::Start("the open key: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
         auto* host = Hosts::Get();
         const auto refuse = [](const char* why) { logger::debug("Open key: not opening ({})", why); return false; };
         if (!host) return refuse("no UI host");

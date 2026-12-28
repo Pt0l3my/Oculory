@@ -1154,7 +1154,9 @@ namespace
     void Post(const Line& a_line)
     {
         if (!a_line.with.empty()) {
-            if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.with, a_line.text));   // 2.0.4
+            // 2.0.4; 2.0.7: a whisper to you keeps the NPC's name in 'with' (the conversation it belongs to), so it read
+            // "Serana: whispered to Serana"
+            if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.type != "npc" ? Util::PlayerName() + " (you)" : a_line.with, a_line.text));
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
