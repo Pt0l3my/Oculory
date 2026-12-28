@@ -190,6 +190,7 @@ namespace UIState
 
     bool TryOpen()
     {
+        Probe::Start("Enter: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
         auto* host = Hosts::Get();
         const auto refuse = [](const char* why) { logger::debug("Open key: not opening ({})", why); return false; };
         if (!host) return refuse("no UI host");
@@ -228,6 +229,7 @@ namespace UIState
     void OnFocused()
     {
         logger::debug("Box has input");
+        Probe::Start("the box has the keyboard");
         g_pending = false;
         g_open = true;
         HoldIdle(true, "box");
@@ -242,7 +244,10 @@ namespace UIState
 
     void OnUnfocused()
     {
-        if (g_open.load() || g_pending.load()) logger::debug("Box closed");
+        if (g_open.load() || g_pending.load()) {
+            logger::debug("Box closed");
+            Probe::Start("the box let go of the keyboard");
+        }
         g_pending = false;
         g_open = false;
         HoldIdle(false, "box");

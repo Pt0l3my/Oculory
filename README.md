@@ -916,6 +916,8 @@ switched off.
 | `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.6) |
 | `wcHoldRefresh` | true | While a picture is taken, the screen is held by presenting its last frame again, not by skipping presents (a stall that makes G-Sync and FreeSync displays flicker; 2.0.6) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.6) |
+| `probe` | true | `Oculory_probe.log`: the camera, the player, the menus and the input frame by frame around the moments a page takes the keyboard or an NPC takes a picture (2.0.7) |
+| `uiHost` | auto | The UI framework: `auto` (the one whose page is installed), `magelight` or `prismaui`; read at start (2.0.6) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |
 | `ptPace`, `ptPaceMin`, `ptPaceMax`, `ptCombatQuick` | true, 4, 15, true | 2.0.4: party and faction lines one by one, this many seconds apart (someone near takes the slate out first); in your party during a fight, a second or two apart |
 | `wcDeviceAuto`, `wcDeviceScale`, `wcDeviceSeconds` | true, 100, 8 | 2.0.3, Device time: how long NPCs use the device follows what they do with it (letters typed at each NPC's own pace, emojis, tags, pictures, words read, reactions; 3 to 30 s for a post, 2 to 25 s for reading), all scaled by `wcDeviceScale` (50 to 200%); without Auto, `wcDeviceSeconds` (2 to 30) for every use |
@@ -1056,6 +1058,14 @@ With Magelight UI as the host, the box can blink once a second or two after anot
 ## Logs
 
 `Documents\My Games\Skyrim Special Edition\SKSE\Oculory.log`.
+
+**The probe (2.0.7).** `Oculory_probe.log` in the same folder (**The probe**, Chatbox > Advanced, on): a frame-by-frame
+record around the moments a page takes or lets go of the keyboard (Enter, the box, the browser) and an NPC's picture moves
+the camera, from 1.5 seconds before to 6 seconds after. One line per frame where something changed: the camera's state,
+place, direction, field of view, third-person zoom and free rotation; the player's place, heading and first-person body;
+the idle timer, the enabled controls, the input context and the menus. Between them go every menu opened or closed and every
+animation event of the player, and a line when another plugin moved the camera after the game's camera update. Each record
+ends with a summary; the log starts with the SKSE plugins loaded (names only).
 
 **The activity log (2.0.4).** `Oculory_activity.log` in the same folder (**Activity log**, Chatbox > Advanced, on): one line for
 each thing an NPC did with Oculory, with the time, new each session. Selfies, photos and eye pictures: the pose struck (EnaPoser's

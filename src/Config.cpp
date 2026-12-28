@@ -192,6 +192,7 @@ namespace
             { "ptPaceMin", 4 },              // 2.0.4: seconds between them, at least...
             { "ptPaceMax", 15 },             // ...and at most
             { "ptCombatQuick", true },       // 2.0.4: in your party during a fight, a second or two apart
+            { "probe", true },                // 2.0.7: Oculory_probe.log at the moments a page takes the keyboard or an NPC takes a picture
             { "uiHost", "auto" },             // 2.0.5: "auto" (the page installed), "magelight" or "prismaui"; read at start
             { "logLevel", "info" },          // "debug" also traces keys, sends, SN answers and captured lines
             { "page",

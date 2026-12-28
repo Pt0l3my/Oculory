@@ -50,6 +50,7 @@ namespace
             Shop::Init();
             Studio::Init();
             Pictures::Init();
+            Probe::Init();
             Flare::Init();
             FMR::Init();
             FMR::ApplySettings();
@@ -77,6 +78,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
+            Probe::OnLoad();
             GameCapture::SetWorldReady(true);
             FMR::SetWorldReady(true);
             Immersion::SetWorldReady(true);

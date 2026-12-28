@@ -1095,6 +1095,13 @@ namespace
             "where the device was at the shot, kept or not and why, the picture's file), eye pictures, World posts and whispers "
             "(the post's number and words), reactions (to which post), the slate taken out to read or write and for how long, "
             "party and faction lines, Flare purchases. Search it for a name to follow someone. New each session.");
+        Toggle(v, "probe", "The probe",
+            "Oculory_probe.log beside Oculory.log: a frame-by-frame record of the camera, the player, the menus and the input, "
+            "from a second before to six seconds after you press Enter, open or close the browser or the box, and when an NPC "
+            "takes a picture. Each frame where something changed gets a line (the camera's state, place, direction and field of "
+            "view, the zoom, the player, the first-person body, the controls, the input context, the menus), with every menu "
+            "opened or closed and every animation event of the player, and a line when another plugin moved the camera after "
+            "the game's own camera update. Ends with a summary and the SKSE plugins loaded (names only). New each session.");
         Section("UI framework");
         Choice(v, "uiHost", "Drawn by", { { "auto", "The one installed" }, { "magelight", "Magelight UI" }, { "prismaui", "PrismaUI" } },
             "Which UI framework draws the box, the feed and the browser. The one installed: Oculory's Magelight download puts its page "

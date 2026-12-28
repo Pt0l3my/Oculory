@@ -28,6 +28,15 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.0.7: the probe
+
+- **The probe** (Chatbox > Advanced > **The probe**, on): `Oculory_probe.log` beside `Oculory.log`, to find out what moves the camera when a page takes the keyboard (it zooms in and drifts with the box and the browser, under Magelight and PrismaUI alike) and what makes the flash at NPC pictures. Each record covers 1.5 seconds before to 6 seconds after one of these moments: you press Enter, the box gets or lets go of the keyboard, the browser opens or closes, and an NPC's picture moves the camera to their lens or eyes. It writes one line for each frame where something changed:
+  - the camera: its state (first person, third person, auto-vanity, free, furniture...), where its root and the drawing camera are and which way they look, the field of view, and the third-person zoom and free rotation;
+  - the player: place and heading, and whether the first-person body is drawn;
+  - the game: the idle timer, the enabled controls, the input context on top, the menus open, and whether menus are shown or the game is paused.
+
+  Between those lines go every menu opened or closed and every animation event of the player, with the time. A mod playing an idle on the player moves a camera that follows the head. A line also says when another plugin moved the camera after the game's own camera update, which is what a camera mod does. Each record ends with a summary, and the log starts with the SKSE plugins loaded (names only). It is new each session.
+
 ### New in 2.0.6: a PrismaUI download, the device's lamp and sounds, no flash at pictures, portraits
 
 - **A PrismaUI download** (`Oculory-PrismaUI-v2.0.6.zip`): the same Oculory drawn through PrismaUI instead of Magelight UI. It puts the page in `Data/PrismaUI/views/Oculory` instead of `Data/Magelight/Oculory`, and the plugin draws through whichever framework's page is installed. Use one download, not both: disable the Magelight one before you enable the PrismaUI one. On its first start the pictures and avatars taken under Magelight (in MO2's overwrite) are copied beside the PrismaUI page; Magelight's folder is left as it was, so going back keeps everything. The box, the feed, the browser, the scanner window and the menus work the same: the feed is a view that is never focused, so clicks pass through it, the box's view is shown and focused while you type, and the browser has a view of its own. PrismaUI has no event for a lost focus, so Oculory checks four times a second whether its view still has the input. Chatbox > Advanced > **Drawn by** can choose the framework (from the next start). PrismaUI 1.x (its API V1; V2 also passes the page's console messages to Oculory.log).

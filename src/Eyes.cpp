@@ -318,8 +318,9 @@ namespace
     {
         static void thunk(RE::TESCamera* a_this)
         {
-            Util::Safely("The camera's root back", [] { PutRootBack(); });
+            Util::Safely("The camera's root back", [] { PutRootBack(); Probe::BeforeUpdate(); });
             func(a_this);
+            Util::Safely("The probe's frame", [] { Probe::Frame(); });
             Util::Safely("The camera's frame", [&] {
                 if (!g_cameraSeen.exchange(true)) logger::info("Eye pictures: the camera's frames are arriving");
                 // 2.0.4: the hop's frame was read: everything back now, before this frame is drawn (the picture is
@@ -956,6 +957,8 @@ namespace
         g_hopStarted = Clock::now();
         g_visualsBack = false;
         g_hopOn = true;
+        Probe::Start(std::format("{} {}: the camera moves to their {} for the picture", a_shot.name, a_shot.photo ? "takes a photo" : a_shot.selfie ? "takes a selfie" : "takes an eye picture",
+            a_shot.selfie || a_shot.photo ? "lens" : "eyes"));
         return true;
     }
 

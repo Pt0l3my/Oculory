@@ -102,6 +102,7 @@ namespace Browser
 
     bool Open()
     {
+        Probe::Start("the browser asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
         auto* host = Hosts::Get();
         if (!host || !host->HasBrowser()) return Refused("no browser page");
         if (!g_ready.load()) return Refused("the page has not loaded yet");
@@ -139,6 +140,7 @@ namespace Browser
         g_pending = false;
         if (g_open.exchange(true)) return;
         logger::info("Oculory open");
+        Probe::Start("the browser has the keyboard");
         UIState::HoldIdle(true, "browser");
         if (auto* host = Hosts::Get()) {
             host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() } }));
@@ -150,6 +152,7 @@ namespace Browser
         g_pending = false;
         if (!g_open.exchange(false)) return;
         logger::info("Oculory closed");
+        Probe::Start("the browser let go of the keyboard");
         g_lastClose = std::chrono::steady_clock::now();
         UIState::HoldIdle(false, "browser");
         if (auto* host = Hosts::Get()) host->CallBrowser("obHide", "");

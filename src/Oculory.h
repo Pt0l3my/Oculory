@@ -75,6 +75,17 @@ namespace Util
     RE::BSTSmartPointer<RE::BSScript::Object> BoundScript(RE::TESForm* form, const char* script);
 }
 
+// 2.0.7: Oculory_probe.log, what happens to the camera, the player, the menus and the input when a page takes the
+// keyboard or an NPC takes a picture (setting: probe).
+namespace Probe
+{
+    void Init();                           // kDataLoaded
+    void OnLoad();                         // kPostLoadGame / kNewGame
+    void BeforeUpdate();                   // game thread: the camera's update, before the game's
+    void Frame();                          // game thread: after the game's camera update
+    void Start(const std::string& why);    // game thread: a moment to record (or to mark in the record running)
+}
+
 namespace Migrate
 {
     void Run();             // first start: SNChatbox's settings, data, pictures and shots copied into Oculory's folders
