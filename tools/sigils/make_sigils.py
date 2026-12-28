@@ -949,9 +949,22 @@ def emblem_news(cv):
     bumps = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in (
         (cxs - 10, cys - 4.5, 1.3), (cxs - 4, cys - 7.5, 1.1), (cxs + 4, cys - 7.5, 1.1), (cxs + 10, cys - 4.5, 1.3), (cxs - 13, cys + 0.5, 1.0),
         (cxs + 13, cys + 0.5, 1.0), (cxs, cys - 4.6, 1.2), (cxs - 7, cys + 1.5, 0.9), (cxs + 7, cys + 1.5, 0.9))]) * shell
-    legs = draw(lambda c: [(tapered(c, [(cxs + side * 13, cys + 4 + kk * 1.8), (cxs + side * (19 + kk), cys + 3 + kk * 2.4),
-                                        (cxs + side * (22 + kk * 0.8), cys + 9 + kk * 2.0), (cxs + side * (21.5 + kk * 0.4), cys + 14 + kk * 1.6)], 2.4, 0.4), c.fill())
-                           for side in (-1, 1) for kk in range(3)])
+    # the legs: three a side, thick and jointed, knees up and out, pointed feet (a mudcrab's walking legs)
+    def leg_pts(side, k):
+        hip = (cxs + side * (12.0 + k * 2.0), cys + 1.0 + k * 3.0)
+        knee = (cxs + side * (25.0 + k * 1.2), cys - 4.0 + k * 4.0)
+        tip = (cxs + side * (28.0 - k * 1.6), cys + 6.0 + k * 2.6)
+        return hip, knee, tip
+    def legs_draw(c):
+        for side in (-1, 1):
+            for k in range(3):
+                hip, knee, tip = leg_pts(side, k)
+                mid = ((hip[0] + knee[0]) / 2, (hip[1] + knee[1]) / 2 - 1.0)
+                tapered(c, [hip, mid, knee], 4.6, 3.6); c.fill()
+                shin_mid = (knee[0] + side * 1.6, (knee[1] + tip[1]) / 2)
+                tapered(c, [knee, shin_mid, tip], 3.6, 0.5); c.fill()
+    legs = draw(legs_draw)
+    knees = draw(lambda c: [(circle(c, *leg_pts(side, k)[1], 2.3), c.fill()) for side in (-1, 1) for k in range(3)])
     E1, E2 = (cxs - 6.0, cys - 16.0), (cxs - 0.6, cys - 16.6)   # left of the megaphone, looking at you
     stalks = draw(lambda c: (tapered(c, [(cxs - 5.0, cys - 11.5), (cxs - 5.6, cys - 14.0), E1], 1.3, 1.0), c.fill(),
                              tapered(c, [(cxs - 0.4, cys - 11.6), (cxs - 0.5, cys - 14.4), E2], 1.3, 1.0), c.fill()))
@@ -978,7 +991,8 @@ def emblem_news(cv):
     joints = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in ((cxs - 23, cys - 12, 2.8), (cxs - 20, cys - 26, 2.4), (wr_x, wr_y, 2.5))])
     # ---- paint, back to front
     stone = dict(bevel=1.5, dome=0.5, hammer=0.9, tint=(0.80, 0.84, 0.88))
-    cv.put(shade(legs, 'steel', seed=191, **stone), sh_strength=0.55)
+    cv.put(shade(legs, 'steel', seed=191, bevel=1.8, dome=0.6, hammer=0.9, tint=(0.78, 0.82, 0.86)), sh_strength=0.6)
+    cv.put(shade(knees, 'steel', bevel=1.0, dome=0.8, hammer=0.6, tint=(0.70, 0.73, 0.78)), sh_strength=0.4)
     cv.put(shade(feelers, 'steel', bevel=0.2, tint=(0.6, 0.62, 0.66)), shadow=False)
     cv.put(shade(arm_l, 'steel', seed=192, **stone), sh_strength=0.6)
     cv.put(shade(claw_l, 'steel', seed=193, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)
