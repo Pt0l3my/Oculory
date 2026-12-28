@@ -971,26 +971,30 @@ def emblem_news(cv):
     bumps = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in (
         (cxs - 10, cys - 5.5, 1.1), (cxs + 10, cys - 5.5, 1.1), (cxs - 14, cys - 1.0, 0.9), (cxs + 14, cys - 1.0, 0.9),
         (cxs - 6.5, cys - 1.5, 0.8), (cxs + 6.5, cys - 1.5, 0.8), (cxs - 12, cys + 3.6, 0.8), (cxs + 12, cys + 3.6, 0.8))]) * shell
-    # the plated field under the front margin, between the claws (the mouthparts' outer plates): a rounded shield in
-    # warm brown, split down the middle, each half in tiles divided by dark seams
-    def field_path(c):
-        c.move_to(cxs - 7.0, cys - 7.8)
-        c.curve_to(cxs - 2.5, cys - 8.6, cxs + 2.5, cys - 8.6, cxs + 7.0, cys - 7.8)
-        c.curve_to(cxs + 7.4, cys - 3.0, cxs + 6.2, cys + 2.6, cxs + 3.0, cys + 6.2)
-        c.curve_to(cxs + 1.0, cys + 7.0, cxs - 1.0, cys + 7.0, cxs - 3.0, cys + 6.2)
-        c.curve_to(cxs - 6.2, cys + 2.6, cxs - 7.4, cys - 3.0, cxs - 7.0, cys - 7.8)
+    # under the front margin, between the claws: the mouth's cover, as a crab's third maxillipeds are built: two plates
+    # meeting down the middle and parting a little at the bottom, each in two segments (an upper one with a rounded lobe
+    # at its outer corner, a long lower one with a groove down it), the seam between them slanting, a few tubercles, and
+    # the small folded palp segments at the top by the midline. The body's own rough grey; only the recess round the
+    # plates is dark.
+    def plate_paths(c, sd):
+        c.move_to(cxs + sd * 0.4, cys - 8.3)                                    # the upper segment
+        c.curve_to(cxs + sd * 2.2, cys - 8.7, cxs + sd * 4.2, cys - 8.9, cxs + sd * 5.4, cys - 8.5)
+        c.curve_to(cxs + sd * 6.9, cys - 8.0, cxs + sd * 7.1, cys - 6.0, cxs + sd * 6.2, cys - 4.8)   # its outer lobe
+        c.curve_to(cxs + sd * 4.6, cys - 4.0, cxs + sd * 2.4, cys - 3.6, cxs + sd * 0.4, cys - 3.4)   # the slanting seam
         c.close_path()
-    field = draw(lambda c: (field_path(c), c.fill()))
-    def seams_path(c, w):
-        c.move_to(cxs, cys - 8.4); c.curve_to(cxs + 0.4, cys - 3.0, cxs - 0.4, cys + 2.0, cxs, cys + 7.2); stroke(c, w)   # down the middle
-        for sd in (-1, 1):
-            for y0, y1, bow in ((-4.8, -4.2, 0.8), (-1.4, -0.4, 1.0), (2.2, 3.2, 0.9)):   # across each half, bowed down to the side
-                c.move_to(cxs + sd * 0.2, cys + y0); c.curve_to(cxs + sd * 2.6, cys + y0 + bow, cxs + sd * 4.8, cys + y1 + bow * 0.6, cxs + sd * 7.4, cys + y1); stroke(c, w)
-            c.move_to(cxs + sd * 3.6, cys - 8.2); c.line_to(cxs + sd * 3.3, cys - 4.0); stroke(c, w)     # the tiles of each row split
-            c.move_to(cxs + sd * 3.0, cys - 3.6); c.line_to(cxs + sd * 3.4, cys + 0.1); stroke(c, w)
-            c.move_to(cxs + sd * 2.6, cys + 0.0); c.line_to(cxs + sd * 2.3, cys + 3.0); stroke(c, w)
-    seams = draw(lambda c: seams_path(c, 0.45)) * field
-    tiles = sub(field, draw(lambda c: seams_path(c, 0.75)))
+        c.move_to(cxs + sd * 0.4, cys - 2.8)                                    # the lower segment
+        c.curve_to(cxs + sd * 2.4, cys - 3.0, cxs + sd * 4.4, cys - 3.4, cxs + sd * 6.0, cys - 4.1)
+        c.curve_to(cxs + sd * 6.8, cys - 1.6, cxs + sd * 6.0, cys + 2.2, cxs + sd * 4.4, cys + 4.2)
+        c.curve_to(cxs + sd * 3.4, cys + 5.6, cxs + sd * 2.4, cys + 6.4, cxs + sd * 1.4, cys + 6.2)
+        c.curve_to(cxs + sd * 0.9, cys + 4.0, cxs + sd * 0.4, cys + 0.6, cxs + sd * 0.4, cys - 2.8)   # parting from the other at the bottom
+        c.close_path()
+    plates = draw(lambda c: [(plate_paths(c, sd), c.fill()) for sd in (-1, 1)])
+    recess = draw(lambda c: [(plate_paths(c, sd), c.fill(), plate_paths(c, sd), stroke(c, 0.7)) for sd in (-1, 1)])
+    palps = draw(lambda c: [(ellipse(c, cxs + sd * x, cys + y, 0.62, 1.0, sd * r), c.fill()) for sd in (-1, 1) for x, y, r in ((0.95, -8.6, 0.2), (1.25, -7.4, 0.3), (1.45, -6.2, 0.35))])
+    tubercles = draw(lambda c: [(circle(c, cxs + sd * x, cys + y, r_), c.fill()) for sd in (-1, 1)
+                                for x, y, r_ in ((3.3, -6.6, 0.45), (4.9, -6.4, 0.4), (3.9, -1.4, 0.45), (4.4, 1.2, 0.4), (3.1, 3.4, 0.36))]) * plates
+    grooves_f = draw(lambda c: [(c.move_to(cxs + sd * 2.1, cys - 2.3), c.curve_to(cxs + sd * 2.4, cys + 0.4, cxs + sd * 2.2, cys + 2.8, cxs + sd * 1.9, cys + 5.0), stroke(c, 0.4))
+                               for sd in (-1, 1)]) * plates
     # the legs: four a side, all the same length (a long upper segment to the knee, a shorter one to the ankle, a pointed
     # foot), fanned at different angles as a crab's walking legs are: the front pair out and a little down, each pair
     # behind it raised further, the lower segments always reaching down to the ground. Each leg is its own layer,
@@ -1102,9 +1106,11 @@ def emblem_news(cv):
     cv.put(shade(shell, 'steel', seed=194, bevel=2.6, dome=0.8, hammer=1.0, tint=(0.80, 0.84, 0.88)), sh_strength=0.75)
     cv.put(shade(bumps, 'steel', bevel=0.7, dome=0.9, tint=(0.92, 0.94, 0.96)), shadow=False)
     cv.put(shade(ridges, 'steel', bevel=0.3, tint=(0.36, 0.38, 0.42)), shadow=False)
-    cv.put(shade(field, 'bone', bevel=0.4, tint=(0.26, 0.23, 0.20)), sh_strength=0.35)                       # the seams' dark ground
-    cv.put(shade(tiles, 'bone', seed=199, bevel=0.6, hammer=1.0, flat=True, tint=(0.62, 0.55, 0.48)), shadow=False)   # the tiles: muted, nearly flat
-    cv.put(shade(seams, 'bone', bevel=0.2, tint=(0.20, 0.18, 0.16)), shadow=False)
+    cv.put(shade(recess, 'steel', bevel=0.5, tint=(0.46, 0.48, 0.52)), shadow=False)                          # the recess round the plates
+    cv.put(shade(plates, 'steel', seed=199, bevel=1.2, dome=0.45, hammer=1.0, tint=(0.82, 0.86, 0.90)), sh_strength=0.5)   # the body's grey
+    cv.put(shade(grooves_f, 'steel', bevel=0.2, tint=(0.40, 0.42, 0.46)), shadow=False)
+    cv.put(shade(tubercles, 'steel', bevel=0.4, dome=0.9, tint=(0.92, 0.94, 0.96)), shadow=False)
+    cv.put(shade(palps, 'steel', seed=198, bevel=0.5, dome=0.6, hammer=0.6, tint=(0.78, 0.81, 0.85)), sh_strength=0.4)
     cv.put(shade(stalks, 'steel', bevel=0.6, dome=0.5, tint=(0.7, 0.72, 0.76)), sh_strength=0.4)
     cv.put(shade(eyes, 'ebony', bevel=0.6, dome=0.9))
     cv.light(draw(lambda c: (circle(c, E1[0] - 0.45, E1[1] - 0.5, 0.45), c.fill(), circle(c, E2[0] - 0.45, E2[1] - 0.5, 0.45), c.fill())), (255, 255, 255), 1.0)
