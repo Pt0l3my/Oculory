@@ -674,6 +674,9 @@ img{display:block;max-width:100%}
 .sp .side .line{font-size:14px;line-height:1.45;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.14)}
 .sp .side .nav{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .tube.light .sp .side .meta{color:#555}
+.sp .side .votes{display:flex;gap:8px;align-items:center;margin:8px 0}
+.sp .side .votes button{padding:6px 12px;border-radius:16px;background:rgba(127,127,127,.18);color:inherit;font-size:14px}
+.sp .side .votes button.on{background:#3ea6ff;color:#fff}
 /* Oculory's own pages */
 .segs{display:flex;gap:4px}.segs button{padding:6px 12px;border-radius:8px;background:#2a241a;color:var(--dim)}.segs button.on{background:var(--brass2);color:#fff}
 .btn{padding:6px 14px;border-radius:8px;background:#2a241a;color:var(--ink)}
@@ -1932,6 +1935,7 @@ function pageTube(r) {
         <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
       <div class="side"><h2>${esc(s.title)}</h2>
         <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
+        <div class="votes"><button class="${s.vote > 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="1" title="Like">\uD83D\uDC4D ${s.likes || 0}</button><button class="${s.vote < 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="-1" title="Dislike">\uD83D\uDC4E ${s.dislikes || 0}</button>${s.walk ? '<span class="meta">\uD83D\uDEB6 filmed walking</span>' : ''}</div>
         ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
         ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
         <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>
@@ -2326,6 +2330,12 @@ page.addEventListener('click', e => {
       break;
     }
     case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
+    case 'shortVote': {   // 2.1.0: your vote (again: taken back); the plugin sends the shorts back with it
+      const s = S.shorts.find(x => x.id === d.id); if (!s) break;
+      const v = +d.v === s.vote ? 0 : +d.v;
+      send('tubeVote', { id: s.id, v });
+      break;
+    }
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);

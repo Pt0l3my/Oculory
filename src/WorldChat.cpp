@@ -6186,6 +6186,22 @@ namespace WorldChat
         return out;
     }
 
+    // 2.1.0: how the World post with this picture went (a short's still): likes, dislikes and boosts, while the post is
+    // still in the log. nullopt: no such post (yet, or any more).
+    std::optional<PostScore> PictureScore(const std::string& a_file)
+    {
+        if (a_file.empty()) return std::nullopt;
+        std::scoped_lock lock(g_lock);
+        for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
+            if (it->pic != a_file && std::find(it->more.begin(), it->more.end(), a_file) == it->more.end()) continue;
+            PostScore s;
+            s.likes = it->likes, s.dislikes = it->dislikes;
+            for (const int b : it->boosts) s.boosts += b;
+            return s;
+        }
+        return std::nullopt;
+    }
+
     void OnDevice(const std::string& a_name, const std::string& a_doing, float a_seconds)
     {
         if (a_name.empty()) return;

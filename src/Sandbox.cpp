@@ -261,12 +261,12 @@ namespace
     }
 
     // ---- Sessions ---------------------------------------------------------------------------------------------------
-    std::vector<Step> Plan(bool a_member)
+    std::vector<Step> Plan(bool a_member, bool a_shorts)
     {
         std::vector<Step> steps;
         const bool shop = a_member && Flag("wcFlare", true);
         const bool upload = a_member && Flag("wcSandboxUploads", true) && Flag("wcSelfies", true) && Flag("wcPictures", true);
-        const bool shorts = a_member && Flag("wcSandboxShorts", true) && Shorts::Ready();
+        const bool shorts = a_member && a_shorts && Flag("wcSandboxShorts", true) && Shorts::Ready();
         const int count = a_member ? std::uniform_int_distribution<int>(2, 4)(g_rng) : std::uniform_int_distribution<int>(1, 2)(g_rng);
         for (int n = 0; n < count; ++n) {
             std::vector<std::pair<Kind, double>> pool = { { Kind::World, 3.0 }, { Kind::Book, 2.0 } };
@@ -379,7 +379,7 @@ namespace
         s.fid = a_actor->GetFormID();
         s.name = NameOf(a_actor);
         s.member = a_member;
-        s.steps = Plan(a_member);
+        s.steps = Plan(a_member, a_member && Shorts::MayFilm(a_actor));
         s.started = Clock::now();
         if (!Slate::Sandbox(a_actor, Total(s.steps) + 30.0f, Chance(15) ? 'l' : 'r')) return;   // the session ends it; the slate's own end is a backstop
         // court: someone on their device in a jarl's hall may be told off

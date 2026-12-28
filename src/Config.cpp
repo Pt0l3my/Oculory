@@ -132,7 +132,13 @@ namespace
             { "wcShortsCaptions", true },     // word-by-word captions of what they say
             { "wcShortsMp4", true },          // short.mp4 beside the frames
             { "wcShortsPost", true },         // a word about it in World chat
-            { "wcShortsKept", 30 },
+            { "wcShortsKept", 60 },           // on SkyTube at most
+            { "wcShortsPerNpc", 5 },          // a person's at most (the lowest rated makes room, else the oldest)
+            { "wcShortsWalking", true },      // walking shorts, near the player
+            { "wcShortsWalkRange", 1500 },    // how near the player they must be to film walking
+            { "wcShortsBgEvery", 2.5 },       // seconds between background frames while they walk
+            { "wcShortsGroups", json::object() },     // group -> ticked (Shorts.cpp's defaults where missing)
+            { "wcShortsFactions", json::object() },   // faction badge -> ticked (missing: ticked)
             { "wcShortsVolume", 100 },        // SkyTube playing a short's sound
             // 2.0.8: Oculory's own DLSS NR over the pictures it takes (Neural.cpp; OculoryNR.dll)
             { "nrEnabled", false },           // off by default: several hundred MB for the session, NVIDIA's code in the game

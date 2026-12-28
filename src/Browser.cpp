@@ -204,6 +204,13 @@ namespace Browser
             Util::RunOnGameThread([id = a_arg]() { Shorts::Play(id); });
         } else if (a_command == "tubeStop") {
             Util::RunOnGameThread([]() { Shorts::Stop(); });
+        } else if (a_command == "tubeVote") {   // {id, v}: your vote on a short (its rating keeps it on SkyTube)
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = j.value("id", std::string{});
+                const int v = j.value("v", 0);
+                if (!id.empty() && id.size() <= 120) Util::RunOnGameThread([id, v]() { Shorts::Vote(id, v); });
+            } catch (...) {}
         } else if (a_command == "world") {   // {type, text, re}: a post or a comment in World
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

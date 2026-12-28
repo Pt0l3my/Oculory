@@ -111,20 +111,22 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 
 People of World chat near you film shorts on their device and post them to SkyTube, in Oculory's browser. (Selfies > Shorts, on; needs Phantasm 1.0.0+ and SkyrimNet.)
 
-- **Who and when.** The Oculory Sandbox's last step may be a short where they stand (Selfies > Sandbox), at most one every 10 minutes (**One short every**). **Film one** in the menu has the nearest free person of World chat film one now.
+- **Who and when.** The Oculory Sandbox's last step may be a short (Selfies > Sandbox), at most one every 10 minutes (**One short every**). **Film one** in the menu has the nearest free person of World chat film one now.
+- **Who films (Selfies > Shorts, Who films shorts and Factions).** Only the people of World chat in the ticked groups: by default jarls and their courts, guilds and factions, legends, notable townsfolk, followers, people you added, quest givers and the merchants and trainers who advertise. Unticked by default: everyday locals, people you have merely met, and guards (never, whatever their group, unless ticked). Each faction can be unticked too (its members then film none).
 - **The plan.** The model plans it from who they are, where they are and what they posted lately (`oculory_short.prompt`, on Oculory's LLM row): a title, what they will say, up to three lines of words on screen with their times and styles (POV line, big words, caption box, neon, small), a filter (Plain, Old Scroll, Frostfall, Dwemer, Moonlit, Sanguine, Skooma, Ethereal, Noir, Sovngarde, Daedric, Apocrypha), up to three effects (handheld, slow push in, punch zoom on the punchline, beat flashes, letterbox, resonance glitch, sparkles, snow, embers), the face they pull and hashtags. Or nothing, if they would not film one now.
 - **Filming.** The device comes out and they tap at it while the plan comes, then it comes up by the arm alone toward a lens before their face.
-  - **The background** is one frame from that lens with them hidden (the camera hop selfies use), softened like a phone's portrait mode.
+  - **The background** is a frame from that lens with them hidden (the camera hop selfies use), softened like a phone's portrait mode: the real place behind them, from where they hold the device, out of focus the way a phone's selfie camera blurs it. Standing, it is one frame that drifts in very slowly (people and flames behind them hold still, but blurred, as in portrait mode). Walking, a new frame is taken every 2.5 s (**A new background every**), each falling back as they walk away from it and crossfading into the next. Each new frame is one camera hop: your view holds still for three frames.
   - **They are filmed moving** by a Phantasm live view of them: their live bones (the arm holding the device, the face they pull), the place's own light, aimed at the face. About 15 pictures a second are cut out of the view's plain backdrop (only from its edges inward, so dark parts of the figure stay) and laid over the background.
   - **They say their piece out loud**, in their SkyrimNet voice, which you hear in the world. That comes from a SkyrimNet event of Oculory's own, `oculory_short_cue`, which makes them speak at once and is never stored, printed by `0171_oculory_short_cue.prompt`. The words SkyrimNet says they said become the captions.
   - **The sound:** while they film, Skyrim's own sound is recorded (Windows' per-process capture: only Skyrim, never Discord or music). So the short has their voice, the place around them and the timing of the moment, as a real phone would. It needs Windows 11 and them within earshot. On Windows 10, or with **Record Skyrim's sound** off, a short has captions and words on screen only.
+  - **Walking shorts** (**Walking shorts**, on): the plan may have them film it walking, a walk-and-talk, when they are within 1500 units of you (**Walking only within**). The game draws and animates people in full only near you. They walk 10 to 14 m on (Actor.PathToReference, as selfie sessions walk) with the device held up by the arm alone, the lens kept before their face, in the walking animation. Too far from you mid-way, they stop and finish standing.
   - Afterwards they tap away at it for 8 to 12 seconds (posting it), then put it away.
 - **The short.** Cut to what they said with a moment either side (5 to 25 s, **At most**), 15 frames a second, the filter and effects drawn in. Each short has a folder beside the page's pictures, `shorts/<id>/`:
   - the page's frames (`f0000.jpg`...) and `thumb.jpg`;
   - `short.json`: the plan, the captions with their times, who, where, when;
   - `short.mp4`: H.264 with AAC sound, the words on screen and the captions drawn in, for watching or sharing outside the game (through Windows' Media Foundation; an N edition of Windows needs the Media Feature Pack).
   - Its sound for the game is `Data/Sound/FX/Oculory/shorts/<id>.wav` (in MO2's Overwrite).
-  - The newest 30 are kept (**Shorts kept**, 15 to 25 MB each); **Delete them** clears them all.
+  - **Kept:** at most 5 a person (**Each person at most**, 1 to 20) and 60 on SkyTube (**SkyTube holds at most**, 10 to 1000; 15 to 25 MB each). A new one past a limit takes the place of the lowest rated, else the oldest: first among that person's, then among all. The rating is their World post's likes, minus its dislikes, plus twice its boosts, plus three times your own vote on SkyTube (👍 or 👎 in the player). **Delete them** clears them all.
 - **SkyTube** lists them with views and length, and plays one in a TikTok-style player: the frames at their rate, the words on screen and the captions over them, Newer / Older, sound on or off, from the start. The page has no sound of its own, so the plugin plays the short's sound at you while it shows (**Sound when played**). A person's SkyBook page gets a **Shorts** tab, Skyrim.net's home shows the newest, and with **Tell World chat** on they post about their new short in World chat with a still from it.
 
 ## The device on the move, slower selfies, the Oculory Sandbox, and selfies in scenes (2.0.9)
@@ -970,7 +972,10 @@ switched off.
 | `wcShorts`, `wcSandboxShorts` | true, true | SkyTube shorts; the sandbox's short step (2.1.0) |
 | `wcShortsMinutes`, `wcShortsMaxSeconds` | 10, 25 | One short every so many minutes at the least; the longest a short is |
 | `wcShortsSound`, `wcShortsCaptions`, `wcShortsMp4`, `wcShortsPost` | true, true, true, true | Skyrim's sound recorded (Windows 11); captions; short.mp4; a word in World chat |
-| `wcShortsKept`, `wcShortsVolume` | 30, 100 | Shorts kept; how loud SkyTube plays their sound |
+| `wcShortsKept`, `wcShortsPerNpc` | 60, 5 | On SkyTube at most (10 to 1000); a person's at most (1 to 20); the lowest rated makes room, else the oldest |
+| `wcShortsWalking`, `wcShortsWalkRange`, `wcShortsBgEvery` | true, 1500, 2.5 | Walking shorts near you; how near; seconds between background frames while walking |
+| `wcShortsGroups`, `wcShortsFactions` | {} | Who films: groups ticked (defaults in the text above; guards off), factions unticked |
+| `wcShortsVolume` | 100 | How loud SkyTube plays a short's sound |
 | `wcShotLead`, `wcShotAfter` | 4, 10 | Seconds of tapping before a selfie or photo, and after it (2.0.9) |
 | `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, true, true | Oculory Sandbox; anyone near, not only World chat's people; uploads |
 | `wcSandboxMax`, `wcSandboxEvery`, `wcSandboxMinutes` | 3, 15, 4 | At once; seconds between looks; minutes before the same person again |

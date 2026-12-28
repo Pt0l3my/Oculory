@@ -27,7 +27,8 @@ shutil.copy(d / 'f0010.jpg', d / 'thumb.jpg')
 SHORT = {'id': SID, 'who': 'Lydia', 'title': 'Sworn to carry snacks', 'base': f'shorts/{SID}/', 'thumb': f'shorts/{SID}/thumb.jpg', 'frames': 45, 'fps': 15,
          'secs': 3.0, 'text': [{'text': 'POV: your thane forgot the sweetrolls', 'style': 'pov', 'from': 0, 'to': 1.5}, {'text': 'again.', 'style': 'bold', 'from': 1.5, 'to': 3}],
          'caps': [{'w': 'I am sworn', 'from': 0.2, 'to': 1.0}, {'w': 'to carry your burdens', 'from': 1.0, 'to': 2.4}], 'tags': ['#Whiterun', '#HousecarlLife'],
-         'audio': True, 'views': 1234, 'place': 'Breezehome, Whiterun', 'when': 'in the evening', 'made': 1767000000, 'line': 'I am sworn to carry your burdens.'}
+         'audio': True, 'views': 1234, 'place': 'Breezehome, Whiterun', 'when': 'in the evening', 'made': 1767000000, 'line': 'I am sworn to carry your burdens.',
+         'likes': 7, 'dislikes': 1, 'vote': 0, 'rating': 6, 'walk': True}
 OLDER = dict(SHORT, id='lydia_1766990000', title='Older one', base=f'shorts/{SID}/', thumb=f'shorts/{SID}/thumb.jpg', audio=False, views=12, caps=[], text=[])
 errors, problems = [], []
 with sync_playwright() as p:
@@ -74,6 +75,12 @@ with sync_playwright() as p:
     pg.wait_for_timeout(100)
     if 'tubeStop\x1f' not in pg.evaluate("() => window.__sent")[before:]: problems.append('switching the sound off did not stop it')
     pg.evaluate("() => document.querySelector('.view.on [data-act=\"shortSound\"]').click()")   # back on
+    votes = pg.evaluate("() => document.querySelector('.view.on .votes').textContent")
+    if '7' not in votes or 'filmed walking' not in votes: problems.append('the likes or the walking note are not shown: ' + repr(votes))
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.evaluate("() => document.querySelector('.view.on [data-act=\"shortVote\"][data-v=\"1\"]').click()")
+    pg.wait_for_timeout(100)
+    if 'tubeVote\x1f{"id":"%s","v":1}' % SID not in pg.evaluate("() => window.__sent")[before:]: problems.append('a like did not reach the plugin')
     before = len(pg.evaluate("() => window.__sent"))
     pg.evaluate("() => window.obHide('')")
     pg.wait_for_timeout(150)

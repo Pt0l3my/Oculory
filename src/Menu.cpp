@@ -1833,6 +1833,22 @@ namespace
         }
     }
 
+    // A checkbox for one key of an object setting (2.1.0: who films shorts).
+    void ToggleIn(const json& a_v, const char* a_obj, const std::string& a_key, const char* a_label, bool a_default, const char* a_tip)
+    {
+        json obj = a_v.contains(a_obj) && a_v[a_obj].is_object() ? a_v[a_obj] : json::object();
+        bool on = obj.contains(a_key) && obj[a_key].is_boolean() ? obj[a_key].get<bool>() : a_default;
+        const auto row = RowName(a_label);
+        const bool changed = Checkbox(("##" + std::string(a_obj) + "_" + a_key).c_str(), &on);
+        if (RowEnd(row, a_label, a_tip) && !changed) {
+            obj[a_key] = !on;
+            Save(a_obj, obj);
+        } else if (changed) {
+            obj[a_key] = on;
+            Save(a_obj, obj);
+        }
+    }
+
     // 2.1.0: SkyTube shorts
     void TabShorts(const json& v)
     {
@@ -1845,6 +1861,16 @@ namespace
         {
             Dep d(!On(v, "wcShorts", true));
             Toggle(v, "wcSandboxShorts", "In the sandbox", "A sandbox session (The device > Sandbox) may end in filming a short where they stand.");
+            Toggle(v, "wcShortsWalking", "Walking shorts",
+                "The plan may have them film it walking, talking into it as they go, when they are near you (the game draws and animates "
+                "people in full only near you): they walk 10 to 14 m on with the device held up, and the background is a new frame from "
+                "their lens every few seconds, crossfaded, falling back as they walk away from it.");
+            {
+                Dep w(!On(v, "wcShortsWalking", true));
+                Slider(v, "wcShortsWalkRange", "Walking only within", 500.0f, 3000.0f, "%.0f units", true, "How near you they must be to film walking (about 70 units to 1 m).");
+                Slider(v, "wcShortsBgEvery", "A new background every", 1.0f, 10.0f, "%.1f s", false,
+                    "While they walk: each new background frame is a camera hop to their lens, your view held still for three frames.", true);
+            }
             Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
             Slider(v, "wcShortsMaxSeconds", "At most", 5.0f, 30.0f, "%.0f s", true, "The longest a short is: what they say, and a moment either side.");
             Toggle(v, "wcShortsSound", "Record Skyrim's sound",
@@ -1857,7 +1883,11 @@ namespace
                 "game. Through Windows' Media Foundation (an N edition needs the Media Feature Pack).");
             Toggle(v, "wcShortsPost", "Tell World chat", "They post about their new short in World chat, with a still from it.");
             Slider(v, "wcShortsVolume", "Sound when played", 0.0f, 100.0f, "%.0f%%", true, "How loud a short's sound plays while SkyTube shows it.");
-            Slider(v, "wcShortsKept", "Shorts kept", 1.0f, 200.0f, "%.0f", true, "The newest are kept; the oldest go as new ones come (each is about 15 to 25 MB).");
+            Slider(v, "wcShortsKept", "SkyTube holds at most", 10.0f, 1000.0f, "%.0f", true,
+                "Shorts kept in all (each about 15 to 25 MB). A new one past it takes the place of the lowest rated (its World post's "
+                "likes, dislikes and boosts, and your own vote on SkyTube), else the oldest.");
+            Slider(v, "wcShortsPerNpc", "Each person at most", 1.0f, 20.0f, "%.0f", true,
+                "A person's own shorts kept. Their new one past it takes the place of their lowest rated, else their oldest.");
             static std::mutex s_mx;
             static std::string s_said;
             std::string said;
@@ -1874,6 +1904,38 @@ namespace
             }
             if (Action("Shorts", "Delete them", std::format("{} kept", Shorts::Count()), "Deletes every short: frames, sounds and MP4s.")) Shorts::Forget();
             Note(Shorts::Status());
+        }
+
+        Section("Who films shorts");
+        {
+            Dep d(!On(v, "wcShorts", true));
+            Note("The people of World chat in the groups ticked here, unless their faction is unticked below.");
+            static const std::tuple<const char*, const char*, bool, const char*> kGroups[] = {
+                { "court", "Jarls and their courts", true, "Jarls, stewards, housecarls, court wizards." },
+                { "faction", "Guilds and factions", true, "Guild and faction leaders and members (the Companions, the College, the Legion...)." },
+                { "legend", "Legends", true, "The main quest's and the DLCs' people, living legends." },
+                { "notable", "Notable townsfolk", true, "Housecarls, the great families, smiths, innkeepers, bards." },
+                { "follower", "Followers", true, "Those who travel with you." },
+                { "added", "People you added", true, "Added to World chat from the menu or the crosshair." },
+                { "questgiver", "Quest givers", true, "Those who have work for you." },
+                { "trader", "Merchants and trainers who advertise", true, "Those whose ads run in World chat." },
+                { "local", "Locals: merchants, trainers, services", false, "The hold's (or all Skyrim's) everyday merchants, trainers and services." },
+                { "met", "People you have met", false, "Anyone you have talked to: often nobody in particular." },
+                { "guards", "Guards", false, "Guards of any hold (never otherwise, whatever their group)." },
+            };
+            for (const auto& [key, label, on, tip] : kGroups) ToggleIn(v, "wcShortsGroups", key, label, on, tip);
+        }
+        Section("Factions");
+        {
+            Dep d(!On(v, "wcShorts", true));
+            Note("Unticked, the faction's members film none (whatever their group).");
+            std::vector<std::pair<std::string, std::string>> badges;
+            for (const auto& [id, b] : Flare::BadgeCatalog().items()) {
+                if (id == "daedra" || id == "aedra") continue;
+                badges.emplace_back(b.value("label", id), id);
+            }
+            std::sort(badges.begin(), badges.end());
+            for (const auto& [label, id] : badges) ToggleIn(v, "wcShortsFactions", id, label.c_str(), true, nullptr);
         }
     }
 

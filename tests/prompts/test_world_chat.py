@@ -469,6 +469,9 @@ check_d("short plan", KCTX,
               '{"title": "", "say": "", "text": [{"text": "", "style": "", "from": 0, "to": 3}], "filter": "plain", "effects": [], "mood": "happy", "tags": []}',
               '{"skip": "why"}', "Plan Lydia's short."],
         absent=["{{", "{%", "Adult content is allowed"])
+check_d("short plan, may walk", dict(KCTX, can_walk=True),
+        want=["- walk: true to film it walking along, talking into it as they go", '"tags": [], "walk": false}'], absent=["{{", "{%"])
+check_d("short plan, no walking", KCTX, absent=["- walk:", '"walk": false'])
 check_d("short plan, alone, nsfw", dict(KCTX, people=[], recent=[], place="", time="", nsfw=True),
         want=["Lydia is out in Skyrim, resonator in hand", "Nobody else is around.", "Adult content is allowed when it truly fits the person."],
         absent=["posted in the world chat lately", "Keep it free"])

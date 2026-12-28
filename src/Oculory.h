@@ -130,6 +130,8 @@ namespace Shorts
     bool Available();                                // Phantasm there and shorts on
     bool Ready();                                    // available, none under way, and the wait since the last one is over
     bool Film(RE::Actor* actor);                     // game thread: this NPC films one (the sandbox)
+    bool MayFilm(RE::Actor* actor);                  // game thread: one of World chat in the groups and factions ticked (no guards)
+    void Vote(const std::string& id, int vote);      // your vote on SkyTube: 1, -1, 0
     std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
     void Heard(RE::FormID speaker, const std::string& text);   // any thread: SkyrimNet dialogue
     void Frame();                                    // game thread, every frame
@@ -465,6 +467,12 @@ namespace WorldChat
     // 2.0.9 (Oculory Sandbox): who of the channel is on their device near the player and doing what ("scrolling World
     // chat"), for the next turns; "" or 0 seconds takes them off. Any thread.
     void OnDevice(const std::string& name, const std::string& doing, float seconds);
+    // 2.1.0: the World post with this picture (a short's still): its likes, dislikes and boosts, while it is in the log
+    struct PostScore
+    {
+        int likes = 0, dislikes = 0, boosts = 0;
+    };
+    std::optional<PostScore> PictureScore(const std::string& file);
 }
 
 namespace Pictures

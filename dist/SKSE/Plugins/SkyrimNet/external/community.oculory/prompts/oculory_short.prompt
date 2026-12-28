@@ -3,10 +3,11 @@
    film one on their resonator (the device the world chat runs on, which SkyTube's shorts are filmed with). Variables:
    npc_name, npc_uuid (for the character profile), player_name, place, time (as "in the evening, in the rain"), people
    (who is around, names), recent (a few of their own recent World chat posts, newest last), filters [{id, look}],
-   effects [{id, look}], styles [{id, look}], nsfw. The short is filmed selfie style: the person at arm's length, the
-   place behind them; while it films they say something into it (SkyrimNet voices it), and the plan's words on screen,
-   filter and effects are added. The answer is read as one JSON object: {"title", "say", "text": [{"text", "style",
-   "from", "to"}], "filter", "effects": [ids], "mood", "tags": [..]}, or {"skip": "why"}. #}
+   effects [{id, look}], styles [{id, look}], nsfw, can_walk (since 2.1.0: they may film it walking, being near the
+   player). The short is filmed selfie style: the person at arm's length, the place behind them; while it films they say
+   something into it (SkyrimNet voices it), and the plan's words on screen, filter and effects are added. The answer is
+   read as one JSON object: {"title", "say", "text": [{"text", "style", "from", "to"}], "filter", "effects": [ids],
+   "mood", "tags": [..], "walk": bool}, or {"skip": "why"}. #}
 [ system ]
 You plan one short video for one person in Skyrim, from who they are. On SkyTube, the network of shorts Skyrim's people watch on their resonators, people post short vertical videos, five to thirty seconds, filmed selfie style at arm's length: a thought, a joke, a rant, a brag, a complaint, a tip, a trend, a confession, something that just happened, something silly. Most shorts are small and everyday, many are nonsense, and they sound like the person who made them.
 
@@ -20,7 +21,8 @@ What it has:
 - effects: none, or one to three of the effects, by id, when they fit.
 - mood: the face they pull: happy, sad, angry, surprised, puzzled, afraid, disgusted or neutral.
 - tags: none, or up to four hashtags.
-{% if default(nsfw, false) %}Adult content is allowed when it truly fits the person.{% else %}Keep it free of adult content.{% endif %}
+{% if default(can_walk, false) %}- walk: true to film it walking along, talking into it as they go (a walk-and-talk, a vlog, showing where they are going), false to film it standing still. Most are filmed standing.
+{% endif %}{% if default(nsfw, false) %}Adult content is allowed when it truly fits the person.{% else %}Keep it free of adult content.{% endif %}
 If this person would not film anything now, say why instead.
 
 Filters:
@@ -33,7 +35,7 @@ Text styles:
 {% for s in styles %}- {{ s.id }}: {{ s.look }}
 {% endfor %}
 Answer with one JSON object and nothing else:
-{{ "{" }}"title": "", "say": "", "text": [{{ "{" }}"text": "", "style": "", "from": 0, "to": 3{{ "}" }}], "filter": "plain", "effects": [], "mood": "happy", "tags": []{{ "}" }}
+{{ "{" }}"title": "", "say": "", "text": [{{ "{" }}"text": "", "style": "", "from": 0, "to": 3{{ "}" }}], "filter": "plain", "effects": [], "mood": "happy", "tags": []{% if default(can_walk, false) %}, "walk": false{% endif %}{{ "}" }}
 or {{ "{" }}"skip": "why"{{ "}" }}
 [ end system ]
 [ user ]

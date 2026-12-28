@@ -233,6 +233,7 @@ function pageTube(r) {
         <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
       <div class="side"><h2>${esc(s.title)}</h2>
         <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
+        <div class="votes"><button class="${s.vote > 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="1" title="Like">\uD83D\uDC4D ${s.likes || 0}</button><button class="${s.vote < 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="-1" title="Dislike">\uD83D\uDC4E ${s.dislikes || 0}</button>${s.walk ? '<span class="meta">\uD83D\uDEB6 filmed walking</span>' : ''}</div>
         ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
         ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
         <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>

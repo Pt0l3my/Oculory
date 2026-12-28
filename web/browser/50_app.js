@@ -175,6 +175,12 @@ page.addEventListener('click', e => {
       break;
     }
     case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
+    case 'shortVote': {   // 2.1.0: your vote (again: taken back); the plugin sends the shorts back with it
+      const s = S.shorts.find(x => x.id === d.id); if (!s) break;
+      const v = +d.v === s.vote ? 0 : +d.v;
+      send('tubeVote', { id: s.id, v });
+      break;
+    }
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);

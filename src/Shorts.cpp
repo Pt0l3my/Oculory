@@ -1,5 +1,9 @@
 #include "Oculory.h"
 
+#ifdef GetObject
+#    undef GetObject   // <windows.h>'s, over BSScript::Variable::GetObject
+#endif
+
 #include "PublicAPI.h"
 #include "Phantasm_API.h"
 #include "stb_image.h"   // its implementation is PhotoMode.cpp's
@@ -21,8 +25,16 @@
 //    Each short has a folder beside the page's pictures (shorts/<id>/: the page's frames, thumb.jpg, short.json and
 //    short.mp4, H.264 and AAC with the words drawn in, for watching outside the game) and its sound for the game to
 //    play while SkyTube shows it (Data/Sound/FX/Oculory/shorts/<id>.wav).
-//  - Who and when: the Oculory Sandbox's "film a short" step (Sandbox.cpp), and the menu's button. Needs Phantasm and
-//    SkyrimNet. One at a time.
+//  - Walking (wcShortsWalking): the plan may have them film it walking (a walk-and-talk), when they are near the player
+//    (wcShortsWalkRange): they walk 10 to 14 m on (Actor.PathToReference to a marker, as selfie sessions walk), the
+//    device held up by the arm alone, the lens kept before their face. The background is then a new frame from the lens
+//    every wcShortsBgEvery seconds (each a camera hop, the view held still for three frames), crossfaded, each drifting
+//    back as they walk away from it. Standing, one frame that drifts a little.
+//  - Who: the people of World chat in the groups and factions ticked in the menu (wcShortsGroups, wcShortsFactions);
+//    guards never unless ticked. When: the Oculory Sandbox's "film a short" step (Sandbox.cpp), and the menu's button.
+//    Needs Phantasm and SkyrimNet. One at a time.
+//  - Kept: at most wcShortsPerNpc (5) a person and wcShortsKept (60) on SkyTube; a new one at a limit takes the place of
+//    the lowest rated (its World post's likes, dislikes and boosts, and your own vote on SkyTube), else the oldest.
 
 namespace
 {
@@ -144,7 +156,11 @@ namespace
         bool audio = false, mp4 = false;
         std::int64_t made = 0;   // unix seconds
         int baseViews = 0, views = 0;
+        bool walk = false;
+        int vote = 0;                            // your own on SkyTube: 1, -1 or 0
+        int likes = 0, dislikes = 0, boosts = 0; // its World post's, as last seen
     };
+    int Rating(const ShortRec& r) { return r.likes - r.dislikes + 2 * r.boosts + 3 * r.vote; }
     std::mutex g_idxMx;
     std::vector<ShortRec> g_shorts;   // newest last
     bool g_idxLoaded = false;
@@ -153,7 +169,8 @@ namespace
     {
         return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "say", r.say }, { "place", r.place }, { "when", r.when }, { "filter", r.filter },
             { "line", r.line }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "effects", r.effects }, { "frames", r.frames }, { "fps", r.fps },
-            { "secs", r.secs }, { "audio", r.audio }, { "mp4", r.mp4 }, { "made", r.made }, { "baseViews", r.baseViews }, { "views", r.views } };
+            { "secs", r.secs }, { "audio", r.audio }, { "mp4", r.mp4 }, { "made", r.made }, { "baseViews", r.baseViews }, { "views", r.views },
+            { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts } };
     }
     ShortRec FromJson(const json& j)
     {
@@ -171,6 +188,8 @@ namespace
         r.frames = j.value("frames", 0), r.fps = j.value("fps", kFps), r.secs = j.value("secs", 0.0f);
         r.audio = j.value("audio", false), r.mp4 = j.value("mp4", false), r.made = j.value("made", std::int64_t{ 0 });
         r.baseViews = j.value("baseViews", 0), r.views = j.value("views", 0);
+        r.walk = j.value("walk", false), r.vote = std::clamp(j.value("vote", 0), -1, 1);
+        r.likes = j.value("likes", 0), r.dislikes = j.value("dislikes", 0), r.boosts = j.value("boosts", 0);
         return r;
     }
     void LoadIndex()   // g_idxMx held
@@ -201,6 +220,13 @@ namespace
             out << Util::Dump(j);
         }
         std::filesystem::rename(tmp, path, ec);
+    }
+    // Each short's World post, as it stands now (kept with the short: the post leaves the log in time). g_idxMx held.
+    void Rescore()
+    {
+        for (auto& r : g_shorts) {
+            if (const auto sc = WorldChat::PictureScore("short_" + r.id + ".jpg")) r.likes = sc->likes, r.dislikes = sc->dislikes, r.boosts = sc->boosts;
+        }
     }
     void RemoveFiles(const std::string& a_id)
     {
@@ -302,8 +328,16 @@ namespace
         std::string title, say, filter = "plain", mood = "happy";
         json text = json::array();
         std::vector<std::string> effects, tags;
+        bool walk = false;   // filmed walking (a walk-and-talk)
         bool ok = false;
         std::string skip;
+    };
+    // The background: frames from the lens, when each was taken (seconds of the recording; -1 before it)
+    struct PlateShot
+    {
+        float t = -1.0f;
+        std::vector<std::uint8_t> rgba;
+        int w = 0, h = 0;
     };
     struct Session
     {
@@ -324,6 +358,12 @@ namespace
         RE::NiPoint3 lens, fwd;
         Clock::time_point postUntil{};
         bool platePending = false;
+        bool held = false;               // held where they stand (Slate::Still)
+        bool walking = false;            // filming on the move
+        bool walked = false;             // they did, for some of it (the background moves)
+        RE::ObjectRefHandle marker;      // where they walk to
+        Clock::time_point nextPlate{};   // the next background frame while walking
+        bool platesBusy = false;         // one being taken
     };
     Session g_s;
     std::uint32_t g_serial = 0;
@@ -338,10 +378,10 @@ namespace
     std::mutex g_mx;
     std::optional<Plan> g_planAnswer;
     std::uint32_t g_planSerial = 0;
-    std::vector<std::uint8_t> g_plate;
-    int g_plateW = 0, g_plateH = 0;
+    std::vector<PlateShot> g_plates;            // the background frames of the one filming
     std::uint32_t g_plateSerial = 0;
-    bool g_plateIn = false;
+    bool g_plateIn = false;                     // the first one came (or failed)
+    std::atomic<bool> g_plateBusy{ false };     // one hop on its way
     std::string g_heard;
     float g_heardAt = -1.0f;                    // seconds from the recording's start
     Clock::time_point g_recStart{};             // the recording's start, for Heard
@@ -375,6 +415,31 @@ namespace
         g_lastStatus = std::move(a_s);
     }
 
+    // Who of World chat may film shorts: their group ticked (wcShortsGroups), their faction badge not unticked
+    // (wcShortsFactions), and no guard unless guards are ticked.
+    bool Ticked(const char* a_obj, const std::string& a_key, bool a_default)
+    {
+        const auto v = Config::Get(a_obj);
+        return v.is_object() && v.contains(a_key) && v[a_key].is_boolean() ? v[a_key].get<bool>() : a_default;
+    }
+    bool GroupDefault(const std::string& a_group)
+    {
+        return a_group == "court" || a_group == "faction" || a_group == "legend" || a_group == "notable" || a_group == "follower" ||
+               a_group == "added" || a_group == "questgiver" || a_group == "trader";
+    }
+    bool MayFilmIn(RE::Actor* a_actor)
+    {
+        const auto name = Util::Lower(a_actor ? std::string(a_actor->GetDisplayFullName() ? Util::GameText(a_actor->GetDisplayFullName()) : "") : "");
+        if (name.empty()) return false;
+        if ((a_actor->IsGuard() || name.find("guard") != std::string::npos) && !Ticked("wcShortsGroups", "guards", false)) return false;
+        for (const auto& r : WorldChat::Roster()) {
+            if (Util::Lower(r.name) != name) continue;
+            if (r.group == "divine" || !Ticked("wcShortsGroups", r.group, GroupDefault(r.group))) return false;
+            return r.badgeId.empty() || Ticked("wcShortsFactions", r.badgeId, true);
+        }
+        return false;
+    }
+
     // The words people around would hear (who is near, for the plan).
     std::vector<std::string> PeopleNear(RE::Actor* a_actor)
     {
@@ -400,11 +465,23 @@ namespace
         g_s.view = 0;
         g_s.shown = false;
     }
+    void DropMarker()
+    {
+        if (auto m = g_s.marker.get()) {
+            m->Disable();
+            m->SetDelete(true);
+        }
+        g_s.marker.reset();
+    }
     void LetGo(RE::Actor* a_actor)
     {
+        if (g_s.walking && a_actor) a_actor->StopMoving(0.0f);
+        g_s.walking = false;
+        DropMarker();
         if (!a_actor) return;
         Slate::Release(a_actor);   // the arm eases out
-        Slate::Still(a_actor, false);
+        if (g_s.held) Slate::Still(a_actor, false);
+        g_s.held = false;
     }
     void Abort(const char* a_why)
     {
@@ -515,6 +592,57 @@ namespace
         BoxBlur(quarter, kW / 4, kH / 4, 2);
         BoxBlur(quarter, kW / 4, kH / 4, 2);
         return Resize(quarter.data(), kW / 4, kH / 4, 0, 0, kW / 4, kH / 4, kW, kH);
+    }
+
+    // The background at a_t (seconds of the short's own recording): the lens frame taken last, drifting back (a_walk: as
+    // they walk away from it; standing, a little), the next one crossfading in over half a second before its time.
+    struct Backdrop
+    {
+        float t = -1.0f;   // when it was taken
+        Image img;         // kW x kH, softened
+    };
+    void Scaled(const Image& a_src, float a_zoom, float a_dx, Image& a_out)
+    {
+        a_out.resize(a_src.size());
+        const float cx = kW * 0.5f, cy = kH * 0.5f;
+        for (int y = 0; y < kH; ++y) {
+            const float sy = std::clamp((y - cy) / a_zoom + cy, 0.0f, kH - 1.0f);
+            const int y0 = static_cast<int>(sy), y1 = std::min(y0 + 1, kH - 1);
+            const float ay = sy - y0;
+            for (int x = 0; x < kW; ++x) {
+                const float sx = std::clamp((x - cx) / a_zoom + cx + a_dx, 0.0f, kW - 1.0f);
+                const int x0 = static_cast<int>(sx), x1 = std::min(x0 + 1, kW - 1);
+                const float ax = sx - x0;
+                auto* d = &a_out[(static_cast<std::size_t>(y) * kW + x) * 4];
+                for (int c = 0; c < 4; ++c) {
+                    const float p00 = a_src[(static_cast<std::size_t>(y0) * kW + x0) * 4 + c], p10 = a_src[(static_cast<std::size_t>(y0) * kW + x1) * 4 + c];
+                    const float p01 = a_src[(static_cast<std::size_t>(y1) * kW + x0) * 4 + c], p11 = a_src[(static_cast<std::size_t>(y1) * kW + x1) * 4 + c];
+                    d[c] = static_cast<std::uint8_t>((p00 * (1 - ax) + p10 * ax) * (1 - ay) + (p01 * (1 - ax) + p11 * ax) * ay);
+                }
+            }
+        }
+    }
+    void BackdropAt(const std::vector<Backdrop>& a_bds, float a_t, bool a_walk, Image& a_out, Image& a_tmp)
+    {
+        if (a_bds.empty()) return;
+        std::size_t i = 0;
+        for (std::size_t k = 0; k < a_bds.size(); ++k) {
+            if (a_bds[k].t <= a_t) i = k;
+        }
+        const float start = std::max(0.0f, a_bds[i].t);
+        const float age = std::max(0.0f, a_t - start);
+        // walking away from where it was taken, the place behind them falls back (a zoom out); standing, a slow drift
+        const float zoomOf = a_walk ? 1.12f : 1.04f, rate = a_walk ? 0.045f : 0.004f;
+        const auto zoom = [&](float a) { return std::max(1.0f, zoomOf - rate * a); };
+        Scaled(a_bds[i].img, zoom(age), a_walk ? std::sin(a_t * 1.9f) * 2.5f : 0.0f, a_out);
+        if (i + 1 < a_bds.size()) {
+            const float until = a_bds[i + 1].t - a_t;
+            if (until < 0.5f) {   // the next comes in
+                Scaled(a_bds[i + 1].img, zoomOf, a_walk ? std::sin(a_t * 1.9f) * 2.5f : 0.0f, a_tmp);
+                const float k = std::clamp(1.0f - until / 0.5f, 0.0f, 1.0f);
+                for (std::size_t p = 0; p < a_out.size(); ++p) a_out[p] = static_cast<std::uint8_t>(a_out[p] * (1.0f - k) + a_tmp[p] * k);
+            }
+        }
     }
 
     // Cuts the figure out of the view's plain backdrop (the colour at its corners, reached from the edges only, so dark
@@ -871,8 +999,8 @@ namespace
         Plan plan;
         std::uint32_t serial = 0;
         std::vector<Captured> frames;
-        Image plate;
-        int plateW = 0, plateH = 0;
+        std::vector<PlateShot> plates;
+        bool walk = false;
         std::string heard;
         float heardAt = -1.0f;
         std::int64_t recQpc = 0;
@@ -949,8 +1077,15 @@ namespace
             }
             hasSound = Media::WriteWav(SoundOf(a_w.id), cut);
         }
-        // the frames
-        const auto bg = PrepareBackground(a_w.plate, a_w.plateW, a_w.plateH);
+        // the background: each lens frame softened once (a gradient when none came)
+        std::vector<Backdrop> backdrops;
+        for (const auto& p : a_w.plates) {
+            if (p.rgba.empty()) continue;
+            backdrops.push_back({ p.t, PrepareBackground(p.rgba, p.w, p.h) });
+        }
+        if (backdrops.empty()) backdrops.push_back({ -1.0f, PrepareBackground({}, 0, 0) });
+        std::sort(backdrops.begin(), backdrops.end(), [](const Backdrop& a, const Backdrop& b) { return a.t < b.t; });
+        Image bg, bgTmp;
         Fx fx;
         fx.effects = a_w.plan.effects;
         fx.filter = &FilterOf(a_w.plan.filter);
@@ -959,28 +1094,28 @@ namespace
         const float capStart = voice >= 0.0f ? voice - t0 : -1.0f;
         const json caps = Flag("wcShortsCaptions", true) && capStart >= 0.0f ? Captions(a_w.heard, capStart, spoken) : json::array();
         int lastSrc = -1;
-        Image src, comp, out;
+        Image src, comp, out, fgFrame;
         const auto frameAt = [&](int k, Image& a_out) {
             const float t = t0 + static_cast<float>(k) / kFps;
+            BackdropAt(backdrops, t, a_w.walk, bg, bgTmp);
             // the newest frame drawn by then
             int pick = 0;
             for (int i = 0; i < static_cast<int>(a_w.frames.size()); ++i) {
                 if (a_w.frames[i].t <= t) pick = i;
                 else break;
             }
-            if (pick != lastSrc) {
+            if (pick != lastSrc) {   // decoded once; laid over this moment's background each frame (it moves)
                 const auto& f = a_w.frames[pick];
                 int w = 0, h = 0, n = 0;
                 if (auto* px = stbi_load_from_memory(f.jpg.data(), static_cast<int>(f.jpg.size()), &w, &h, &n, 4)) {
                     src.assign(px, px + static_cast<std::size_t>(w) * h * 4);
                     stbi_image_free(px);
                     if (w != kW || h != kH) src = Cover(src.data(), w, h, kW, kH);
-                    Composite(src, bg, comp);
-                } else if (comp.empty()) {
-                    comp = bg;
                 }
                 lastSrc = pick;
             }
+            if (src.empty()) comp = bg;
+            else Composite(src, bg, comp);
             Finish(comp, static_cast<float>(k) / kFps, fx, a_out);
         };
         int thumbAt = std::clamp(static_cast<int>(count * 0.4f), 0, count - 1);
@@ -1037,7 +1172,7 @@ namespace
         ShortRec rec;
         rec.id = a_w.id, rec.who = a_w.who, rec.title = a_w.plan.title, rec.say = a_w.plan.say, rec.place = a_w.place, rec.when = a_w.when;
         rec.filter = a_w.plan.filter, rec.line = a_w.heard, rec.text = a_w.plan.text, rec.caps = caps, rec.tags = a_w.plan.tags, rec.effects = a_w.plan.effects;
-        rec.frames = count, rec.fps = kFps, rec.secs = static_cast<float>(count) / kFps, rec.audio = hasSound, rec.mp4 = mp4;
+        rec.frames = count, rec.fps = kFps, rec.secs = static_cast<float>(count) / kFps, rec.audio = hasSound, rec.mp4 = mp4, rec.walk = a_w.walk;
         rec.made = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         {
             static std::mt19937 rng{ std::random_device{}() };
@@ -1062,12 +1197,28 @@ namespace
         {
             std::scoped_lock lock(g_idxMx);
             LoadIndex();
+            Rescore();
             g_shorts.push_back(std::move(a_rec));
-            const auto kept = static_cast<std::size_t>(Num("wcShortsKept", 30, 1, 200));
-            while (g_shorts.size() > kept) {
-                RemoveFiles(g_shorts.front().id);
-                g_shorts.erase(g_shorts.begin());
-            }
+            // at a limit, the new one takes the place of the lowest rated (the oldest of those): theirs, then SkyTube's
+            const auto drop = [&](const std::function<bool(const ShortRec&)>& a_of, std::size_t a_most, const char* a_where) {
+                for (;;) {
+                    std::size_t n = 0;
+                    for (const auto& r : g_shorts) n += a_of(r) ? 1 : 0;
+                    if (n <= a_most) return;
+                    auto worst = g_shorts.end();
+                    for (auto it = g_shorts.begin(); it != g_shorts.end(); ++it) {
+                        if (!a_of(*it) || it->id == id) continue;
+                        if (worst == g_shorts.end() || Rating(*it) < Rating(*worst) || (Rating(*it) == Rating(*worst) && it->made < worst->made)) worst = it;
+                    }
+                    if (worst == g_shorts.end()) return;
+                    logger::info("Shorts: \"{}\" by {} makes room ({} at most {}; rated {})", worst->title, worst->who, a_most, a_where, Rating(*worst));
+                    RemoveFiles(worst->id);
+                    g_shorts.erase(worst);
+                }
+            };
+            const auto whoKey = Util::Lower(who);
+            drop([&](const ShortRec& r) { return Util::Lower(r.who) == whoKey; }, static_cast<std::size_t>(Num("wcShortsPerNpc", 5, 1, 20)), "a person");
+            drop([](const ShortRec&) { return true; }, static_cast<std::size_t>(Num("wcShortsKept", 60, 10, 1000)), "on SkyTube");
             SaveIndex();
         }
         SetStatus(std::format("{} posted \"{}\" on SkyTube.", who, title));
@@ -1119,6 +1270,16 @@ namespace
         return head ? head->world.translate : a_actor->GetPosition() + RE::NiPoint3{ 0, 0, 120.0f };
     }
 
+    // Walking shorts only near the player (the NPC is drawn and animated in full there) and on foot.
+    bool CanWalk(RE::Actor* a_actor)
+    {
+        auto* pc = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !pc || !Flag("wcShortsWalking", true)) return false;
+        const auto* st = a_actor->AsActorState();
+        if (!st || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || a_actor->IsOnMount() || st->IsSwimming()) return false;
+        return a_actor->GetPosition().GetDistance(pc->GetPosition()) <= static_cast<float>(Num("wcShortsWalkRange", 1500, 500, 3000));
+    }
+
     void AskPlan(RE::Actor* a_actor)
     {
         json filters = json::array(), effects = json::array(), styles = json::array();
@@ -1138,7 +1299,7 @@ namespace
         std::uint64_t uuid = PublicFormIDToUUID ? PublicFormIDToUUID(a_actor->GetFormID()) : 0;
         json ctx = { { "npc_name", g_s.name }, { "npc_uuid", uuid }, { "player_name", Util::PlayerName() }, { "place", g_s.place }, { "time", g_s.when },
             { "people", PeopleNear(a_actor) }, { "recent", recent }, { "filters", filters }, { "effects", effects }, { "styles", styles },
-            { "nsfw", Config::Get("wcNsfw").is_boolean() && Config::Get("wcNsfw").get<bool>() } };
+            { "nsfw", Config::Get("wcNsfw").is_boolean() && Config::Get("wcNsfw").get<bool>() }, { "can_walk", CanWalk(a_actor) } };
         const auto variantValue = Config::Get("wcVariant");
         auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
         if (variant.empty()) variant = "oculory_network";
@@ -1192,12 +1353,82 @@ namespace
                         }
                     }
                 }
+                p.walk = j.contains("walk") && j["walk"].is_boolean() && j["walk"].get<bool>();
                 p.ok = p.skip.empty() && !p.title.empty() && !p.say.empty();
                 std::scoped_lock lock(g_mx);
                 g_planAnswer = std::move(p);
                 g_planSerial = serial;
             });
         if (!queued) Abort("SkyrimNet would not take the plan");
+    }
+
+    void AimLens(RE::Actor* a_actor)
+    {
+        const auto head = HeadOf(a_actor);
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f }, up{ 0, 0, 1 };
+        const auto right = Unit(Cross(ahead, up));
+        g_s.lens = head + ahead * 44.0f + right * 10.0f + up * 8.0f;
+        g_s.fwd = Unit(head - g_s.lens);
+    }
+    // A frame for the background from the lens now (Eyes::Plate: one camera hop), kept with when it was taken.
+    bool AskPlate(RE::Actor* a_actor, float a_t)
+    {
+        if (g_plateBusy.load()) return false;
+        const auto serial = g_s.serial;
+        {
+            std::scoped_lock lock(g_mx);
+            g_plateSerial = serial;
+        }
+        g_plateBusy = true;
+        if (!Eyes::Plate(a_actor, g_s.lens, g_s.fwd, [serial, a_t](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
+                std::scoped_lock lock(g_mx);
+                g_plateBusy = false;
+                if (serial != g_plateSerial) return;
+                g_plateIn = true;
+                if (!a_rgba.empty() && g_plates.size() < 24) g_plates.push_back({ a_t, std::move(a_rgba), a_w, a_h });
+            })) {
+            g_plateBusy = false;
+            return false;
+        }
+        return true;
+    }
+    // They set off with it: 10 to 14 m on, the way they face (turned a little), near the player.
+    void Walk(RE::Actor* a_actor)
+    {
+        auto* pc = RE::PlayerCharacter::GetSingleton();
+        if (!pc) return;
+        static std::mt19937 rng{ std::random_device{}() };
+        const float range = static_cast<float>(Num("wcShortsWalkRange", 1500, 500, 3000));
+        for (int tries = 0; tries < 6; ++tries) {
+            const float yaw = a_actor->GetAngleZ() + std::uniform_real_distribution<float>(-0.7f, 0.7f)(rng) + (tries >= 3 ? 3.14159f : 0.0f);
+            const float dist = std::uniform_real_distribution<float>(700.0f, 1000.0f)(rng);
+            const auto to = a_actor->GetPosition() + RE::NiPoint3{ std::sin(yaw) * dist, std::cos(yaw) * dist, 0.0f };
+            if (to.GetDistance(pc->GetPosition()) > range + 300.0f) continue;
+            auto* xmarker = RE::TESForm::LookupByID<RE::TESBoundObject>(0x0000003B);   // XMarker (Skyrim.esm)
+            auto ref = xmarker ? a_actor->PlaceObjectAtMe(xmarker, false) : RE::NiPointer<RE::TESObjectREFR>{};
+            if (!ref) return;
+            ref->SetPosition(to);
+            g_s.marker = ref->GetHandle();
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            RE::BSScript::Variable self;
+            RE::BSScript::PackValue(&self, a_actor);
+            if (!vm || !self.IsObject()) return;
+            auto object = self.GetObject();
+            if (!object) return;
+            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+            auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(ref.get()), 0.0f);
+            if (vm->DispatchMethodCall(object, "PathToReference", args, none)) {
+                if (g_s.held) Slate::Still(a_actor, false);   // free to walk
+                g_s.held = false;
+                g_s.walking = true;
+                g_s.walked = true;
+                logger::info("Shorts: {} films walking ({:.0f} m)", g_s.name, dist / 70.0f);
+                Note(g_s.name, "films it walking");
+            }
+            return;
+        }
+        logger::info("Shorts: {} films standing (no way on near the player)", g_s.name);
     }
 
     void Cue(RE::Actor* a_actor)
@@ -1219,6 +1450,12 @@ namespace
         });
     }
 
+    float BgEvery()
+    {
+        const auto v = Config::Get("wcShortsBgEvery");
+        return std::clamp(v.is_number() ? v.get<float>() : 2.5f, 1.0f, 10.0f);
+    }
+
     void StartRecording(RE::Actor* a_actor)
     {
         g_s.step = Step::Recording;
@@ -1234,6 +1471,8 @@ namespace
         }
         g_filming = true;
         g_listenFid = a_actor->GetFormID();
+        if (g_s.plan.walk && CanWalk(a_actor)) Walk(a_actor);
+        g_s.nextPlate = g_s.recStart + std::chrono::milliseconds(static_cast<int>(1000.0f * BgEvery()));
         {
             std::scoped_lock lock(g_mx);
             g_heard.clear();
@@ -1266,10 +1505,11 @@ namespace
             w.heard = g_heard;
             w.heardAt = g_heardAt;
             w.sound = g_audioState == 1;
-            w.plate = std::move(g_plate);
-            w.plateW = g_plateW, w.plateH = g_plateH;
-            g_plate = {};
+            w.plates = std::move(g_plates);
+            g_plates = {};
+            g_plateSerial = 0;
         }
+        w.walk = g_s.walked;
         w.id = std::format("{}_{}", Slug(g_s.name), std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
         w.who = g_s.name, w.place = g_s.place, w.when = g_s.when, w.plan = g_s.plan;
         w.serial = g_s.serial;
@@ -1279,6 +1519,9 @@ namespace
             w.heardAt >= 0.0f ? std::format("said \"{}\"", w.heard.substr(0, 120)) : std::string("nothing was heard"));
         if (!w.sound) DropSound();   // still starting, or refused
         Util::Spawn("Shorts: making the short", [w = std::move(w)]() mutable { Process(std::move(w)); });
+        if (g_s.walking && a_actor) a_actor->StopMoving(0.0f);   // they stop where they are, to post it
+        DropMarker();
+        g_s.walking = false;
         // they tap away at it a while (posting it), then put it away
         g_s.step = Step::Posting;
         static std::mt19937 rng{ std::random_device{}() };
@@ -1292,7 +1535,7 @@ namespace
 
     bool Start(RE::Actor* a_actor)
     {
-        if (!g_api || !a_actor || g_s.step != Step::Idle || g_processing.load() > 0 || !Eyes::CanShoot()) return false;
+        if (!g_api || !a_actor || g_s.step != Step::Idle || g_processing.load() > 0 || !Eyes::CanShoot() || !MayFilmIn(a_actor)) return false;
         if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) return false;
         if (!Slate::InHand(a_actor, 'r')) return false;
         g_s = Session{};
@@ -1307,10 +1550,11 @@ namespace
         Poses::HoldArm(a_actor, Poses::ArmUse::Read, 'r');
         Slate::Tap(a_actor, 1);
         Slate::Still(a_actor, true);
+        g_s.held = true;
         {
             std::scoped_lock lock(g_mx);
             g_planAnswer.reset();
-            g_plate = {};
+            g_plates.clear();
             g_plateIn = false;
         }
         Note(g_s.name, "gets a short ready on the " + Slate::Device());
@@ -1331,7 +1575,7 @@ namespace
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
             if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
-            if (!wanted.contains(Util::Lower(NameOf(a.get())))) continue;
+            if (!wanted.contains(Util::Lower(NameOf(a.get()))) || !MayFilmIn(a.get())) continue;
             if (!Slate::Free(a.get(), 3000.0f) || Slate::Holds(a.get()) || Eyes::Busy(a.get()) || Selfies::Has(a.get())) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());
             if (d < bestD) bestD = d, best = a.get();
@@ -1448,12 +1692,7 @@ namespace Shorts
                 g_s.plan = std::move(*plan);
                 logger::info("Shorts: {} plans \"{}\": {} (filter {}, effects {})", g_s.name, g_s.plan.title, g_s.plan.say, g_s.plan.filter, g_s.plan.effects.size());
                 // up it comes, toward a lens before the face
-                const auto head = HeadOf(actor);
-                const float yaw = actor->GetAngleZ();
-                const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f }, up{ 0, 0, 1 };
-                const auto right = Unit(Cross(ahead, up));
-                g_s.lens = head + ahead * 44.0f + right * 10.0f + up * 8.0f;
-                g_s.fwd = Unit(head - g_s.lens);
+                AimLens(actor);
                 Slate::Tap(actor, 0);
                 Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_s.hand);
                 Poses::SetArmLens(actor, g_s.lens);
@@ -1469,18 +1708,7 @@ namespace Shorts
         case Step::Plate:
             {
                 if (!g_s.platePending) {
-                    const auto serial = g_s.serial;
-                    {
-                        std::scoped_lock lock(g_mx);
-                        g_plateSerial = serial;
-                    }
-                    if (Eyes::Plate(actor, g_s.lens, g_s.fwd, [serial](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
-                            std::scoped_lock lock(g_mx);
-                            if (serial != g_plateSerial) return;
-                            g_plate = std::move(a_rgba);
-                            g_plateW = a_w, g_plateH = a_h;
-                            g_plateIn = true;
-                        })) {
+                    if (AskPlate(actor, -1.0f)) {
                         g_s.platePending = true;
                     } else if (inStep < 2.0f) {
                         break;   // a picture on its way: a moment later
@@ -1519,8 +1747,20 @@ namespace Shorts
             break;
         case Step::Recording:
             {
+                if (g_s.walking) AimLens(actor);   // before the face as they go
                 Poses::SetArmLens(actor, g_s.lens);
                 const float t = std::chrono::duration<float>(now - g_s.recStart).count();
+                if (g_s.walking && now >= g_s.nextPlate) {   // the place behind them, anew
+                    if (AskPlate(actor, t)) g_s.nextPlate = now + std::chrono::milliseconds(static_cast<int>(1000.0f * BgEvery()));
+                }
+                if (g_s.walking) {
+                    auto* pc = RE::PlayerCharacter::GetSingleton();
+                    if (pc && actor->GetPosition().GetDistance(pc->GetPosition()) > static_cast<float>(Num("wcShortsWalkRange", 1500, 500, 3000)) + 800.0f) {
+                        actor->StopMoving(0.0f);
+                        DropMarker();
+                        g_s.walking = false;   // too far from the player: the rest standing
+                    }
+                }
                 if (now >= g_s.nextStill && g_s.outstanding < 4 && g_s.view) {
                     std::uint32_t req = 0;
                     if (g_api->RequestStill(g_client, g_s.fid, kW, kH, PHANTASM_API::Framing::Figure, &OnStill,
@@ -1559,11 +1799,27 @@ namespace Shorts
         }
     }
 
+    bool MayFilm(RE::Actor* a_actor) { return a_actor && MayFilmIn(a_actor); }
+
+    void Vote(const std::string& a_id, int a_vote)
+    {
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (auto& r : g_shorts) {
+                if (r.id == a_id) r.vote = std::clamp(a_vote, -1, 1);
+            }
+            SaveIndex();
+        }
+        if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
+    }
+
     json PageList()
     {
         json out = json::array();
         std::scoped_lock lock(g_idxMx);
         LoadIndex();
+        Rescore();
         const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         for (auto it = g_shorts.rbegin(); it != g_shorts.rend(); ++it) {
             const auto& r = *it;
@@ -1571,7 +1827,8 @@ namespace Shorts
             const int views = r.baseViews + r.views + static_cast<int>(std::sqrt(minutes) * (2.0 + r.baseViews * 0.15));
             out.push_back({ { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", "shorts/" + r.id + "/" }, { "thumb", "shorts/" + r.id + "/thumb.jpg" },
                 { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
-                { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line } });
+                { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
+                { "likes", r.likes + (r.vote > 0 ? 1 : 0) }, { "dislikes", r.dislikes + (r.vote < 0 ? 1 : 0) }, { "vote", r.vote }, { "rating", Rating(r) } });
         }
         return out;
     }

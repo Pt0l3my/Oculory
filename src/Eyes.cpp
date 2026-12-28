@@ -1703,10 +1703,12 @@ namespace Eyes
         g_next = Clock::now() + 2min;
     }
 
-    // Game thread: nothing stands in the way of a picture now (no other one on its way, no menu, the camera free).
-    bool CanShoot()
+    // Game thread: nothing stands in the way of a picture now (no other one on its way, no menu, the camera free). A
+    // short's own background frames (a_short) may come while it films; nothing else may.
+    bool CanShootCore(bool a_short)
     {
-        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || Shorts::Filming() || Snap::Aiming() || UIState::IsOpen() || g_cameraDrift >= 3) return false;
+        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || (!a_short && Shorts::Filming()) || Snap::Aiming() || UIState::IsOpen() ||
+            g_cameraDrift >= 3) return false;
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
         if (!ui || !camera || ui->GameIsPaused() || camera->IsInFreeCameraMode()) return false;
@@ -1718,6 +1720,7 @@ namespace Eyes
         // 1.16.0: nothing on screen the frame would catch (1.15.0 took selfies of the SKSE Menu Framework window).
         return Input::Overlay().empty();
     }
+    bool CanShoot() { return CanShootCore(false); }
 
     bool Selfie(RE::Actor* a_actor, const SelfieOrder& a_order)
     {
@@ -1743,7 +1746,7 @@ namespace Eyes
     // (what is behind them from their device), the frame handed to a_done on a worker (empty when it failed).
     bool Plate(RE::Actor* a_actor, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
     {
-        if (!a_actor || !a_actor->Is3DLoaded() || !a_done || !CanShoot()) return false;
+        if (!a_actor || !a_actor->Is3DLoaded() || !a_done || !CanShootCore(true)) return false;
         Shot s;
         s.name = Util::GameText(a_actor->GetDisplayFullName());
         s.key = Util::Lower(s.name);
