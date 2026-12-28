@@ -908,7 +908,7 @@ namespace Screen
         g_hopHold = a_hold;
         {
             const auto frames = Config::Get("wcHopFrames");
-            g_hopFrames = std::clamp(frames.is_number() ? frames.get<int>() : 3, 3, 30);
+            g_hopFrames = std::clamp(frames.is_number() ? frames.get<int>() : 10, 3, 30);   // 2.1.1: 10 by default
             const auto mode = Config::Get("wcReshadeMode");
             const auto m = mode.is_string() ? mode.get<std::string>() : std::string("dof");
             g_hopDof = m != "off" && Reshade::DofOff(m == "all") > 0;

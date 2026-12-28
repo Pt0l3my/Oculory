@@ -805,8 +805,12 @@ namespace
                 });
             }
         }
-        // 2.0.8: through DLSS NR when it is on (after the device's screen got it, so that is not held up)
-        Neural::Process(pic, ow, oh, a_shot.photo ? "a photo" : a_shot.selfie ? "a selfie" : "an eye picture");
+        // 2.0.8: through DLSS NR when it is on (after the device's screen got it, so that is not held up); 2.1.1: by
+        // default in a quiet moment instead (Neural::Later, once the file is written): a second of the GPU at once was a
+        // stutter in play
+        const char* nrWhat = a_shot.photo ? "a photo" : a_shot.selfie ? "a selfie" : "an eye picture";
+        const bool nrLater = Neural::Deferred();
+        if (!nrLater) Neural::Process(pic, ow, oh, nrWhat);
         const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 92);   // 2.0.8: 92 (86 before): full colour, finer detail
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const auto file = std::format("{}_{}_{}.jpg", a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
@@ -816,6 +820,7 @@ namespace
             if (a_shot.session) Selfies::Kept(a_shot.session, {}, {}, {});
             return;
         }
+        if (nrLater) Neural::Later(Pictures::FolderFs() / std::filesystem::path(file), 92, nrWhat);
         const bool canAsk = SkyNet::Available() && PublicSendCustomPromptToLLM && PublicGetVersion && PublicGetVersion() >= 8;
         if (!canAsk) {
             std::error_code ec;

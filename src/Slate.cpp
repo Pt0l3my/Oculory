@@ -184,7 +184,6 @@ namespace
     bool g_modelTried = false;
     RE::TESIdleForm* g_readIdle = nullptr;
     bool g_idleTried = false;
-    std::string g_soundPrefix;           // what the audio manager takes before "Sound\\FX\\..." ("" or "Data\\")
     bool g_soundTried = false;
     constexpr float kSlateRadius = 10.4f;   // the mesh's own size (12 x 17 units)
     std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
@@ -352,26 +351,13 @@ namespace
     bool PlayAt(RE::BSSoundHandle& a_handle, const char* a_file, RE::Actor* a_actor, float a_volume)
     {
         if (!Flag("wcSlateSound", true)) return false;
-        auto* audio = RE::BSAudioManager::GetSingleton();
-        if (!audio || !a_actor) return false;
-        const auto tryPath = [&](const std::string& a_prefix) {
-            RE::BSResource::ID id;
-            const auto path = a_prefix + "Sound\\FX\\Oculory\\" + a_file;
-            id.GenerateFromPath(path.c_str());
-            a_handle = RE::BSSoundHandle{};
-            audio->GetSoundHandleByFile(a_handle, id, 0x1A, 0);
-            return a_handle.IsValid();
-        };
-        bool ok = false;
+        if (!a_actor) return false;
+        // 2.1.1: Util::SoundFromFile (data-relative, priority 128): 2.1.0's "Data\\Sound\\..." at priority 0 gave a
+        // valid handle that never sounded
+        const bool ok = Util::SoundFromFile(a_handle, std::string("Sound\\FX\\Oculory\\") + a_file);
         if (!g_soundTried) {
             g_soundTried = true;
-            for (const char* p : { "Data\\", "" }) {
-                if (tryPath(p)) { g_soundPrefix = p; ok = true; break; }
-            }
-            logger::info("Slate: sounds {}", ok ? std::format("play (path '{}Sound\\FX\\...')", g_soundPrefix) : "could not be played");
-            if (!ok) g_soundPrefix = "-";
-        } else if (g_soundPrefix != "-") {
-            ok = tryPath(g_soundPrefix);
+            logger::info("Slate: sounds {}", ok ? "play from Sound\\FX\\Oculory" : "could not be played");
         }
         if (!ok) return false;
         if (auto* root = a_actor->Get3D(false)) {
@@ -387,6 +373,14 @@ namespace
         if (s_logged[a_file]++ < 2) {
             logger::info("Slate: {} at {} ({:.0f}% volume): {}", a_file, Util::GameText(a_actor->GetDisplayFullName()), volume * 100.0f,
                 played ? "playing" : "the audio manager would not play it");
+            if (played) {   // 2.1.1: and whether it is still sounding a moment later (a file that never loaded is not)
+                Util::Spawn("Slate sound check", [handle = a_handle, file = std::string(a_file)]() {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                    Util::RunOnGameThread([handle, file]() {
+                        logger::info("Slate: {} {} 150 ms later", file, handle.IsPlaying() ? "is sounding" : "is not sounding (its file did not load)");
+                    });
+                });
+            }
         }
         return played;
     }
@@ -408,7 +402,7 @@ namespace
     }
 
     // 2.0.9: free for the arm alone: as FreeNpc, but walking, running and sitting are fine (only the arm moves).
-    constexpr float kArmLeft = 2000.0f;                  // 2.1.1: a follower holding it by the arm puts it away past this
+    constexpr float kFollowerLeft = 2000.0f;             // 2.1.1: a follower puts it away past this far from you (600 before)
     constexpr auto kPauseLimit = std::chrono::seconds(12);   // 2.1.1: an interruption longer than this puts it away
 
     // What keeps the arm from holding the device now (2.1.1: named, so the activity log says which); nullptr when free.
@@ -1119,15 +1113,15 @@ namespace Slate
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid);
             const bool gone = !actor || !actor->Is3DLoaded() || actor->IsDead();
             auto* pc = RE::PlayerCharacter::GetSingleton();
-            // 2.0.0: a follower puts it away when you walk off; 2.1.1: with the arm alone they walk after you with it, and
-            // only past kArmLeft is it put away
+            // 2.0.0: a follower puts it away when you walk off; 2.1.1: only past kFollowerLeft (2000; 600 before), with the
+            // arm alone or in a pose
             const float apart = !gone && pc && actor->IsPlayerTeammate() ? pc->GetPosition().GetDistance(actor->GetPosition()) : 0.0f;
             // 2.0.9: with the arm alone, moving is fine; swimming, a mount or a weapon drawn are not
             // 2.1.1: which check broke it goes in the activity log (it said only "they moved, fought or left you")
             const char* breaker = nullptr;
             const char* pause = nullptr;
             if (!gone && !u.external) {
-                if (apart > (u.arm ? kArmLeft : 600.0f)) breaker = "you walked away from them";
+                if (apart > kFollowerLeft) breaker = "you walked away from them";
                 else if (actor->IsInCombat()) breaker = "they are in a fight";
                 else if (pc && pc->IsInCombat()) breaker = "you are in a fight";
                 else if (!u.arm && actor->IsMoving()) breaker = "they moved out of the pose";
@@ -1137,7 +1131,6 @@ namespace Slate
                     (soft ? pause : breaker) = why;
                 }
                 if (!breaker && actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) breaker = "they drew a weapon";
-                if (!breaker && !pause && u.arm && apart > 600.0f && !actor->IsMoving()) pause = "they fell behind you";
             }
             // 2.1.1: a short interruption puts the device away for a moment; it comes back when it is over
             if (!breaker && u.arm && !gone) {

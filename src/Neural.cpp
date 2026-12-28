@@ -20,7 +20,9 @@
 #include "../vendor/phantasm-nr/src/NeuralInProc.h"
 #include "../vendor/phantasm-nr/src/NeuralSource.h"
 
+#include "stb_image.h"   // 2.1.1: a saved picture read back for NR in a quiet moment (its implementation is PhotoMode.cpp's)
 #include <condition_variable>
+#include <fstream>
 #include <deque>
 #include <dxgi.h>
 #include <future>
@@ -58,6 +60,18 @@ namespace
     std::mutex g_mx;
     std::condition_variable g_cv;
     std::deque<std::shared_ptr<Job>> g_jobs;
+    // 2.1.1: saved pictures waiting for a quiet moment (nrWhen 1): their files, NR'd and written over while the game is
+    // paused or loading (g_quiet, set by Tick on the game thread). A picture taken in play took a second or so of the
+    // GPU at once (two passes over 2560 x 1440), a stutter each time someone took one.
+    struct LaterJob
+    {
+        std::filesystem::path file;
+        int quality = 92;
+        std::string what;
+    };
+    std::deque<LaterJob> g_later;   // under g_mx
+    std::atomic<bool> g_quiet{ false };
+    constexpr std::size_t kLaterMax = 400;
     bool g_startWanted = false;
     bool g_threadUp = false;
     std::atomic<State> g_state{ State::Off };
@@ -199,23 +213,77 @@ namespace
         return fail(std::format("no copy of {} could be started (Oculory.log says why)", Src::kLibrary));
     }
 
+    // Worker thread: a saved picture through NR, written over (a temporary file, then renamed onto it).
+    void RunLater(const LaterJob& a_job)
+    {
+        std::vector<std::uint8_t> bytes;
+        {
+            std::ifstream in(a_job.file, std::ios::binary);
+            if (!in) return;   // deleted meanwhile
+            bytes.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+        }
+        int w = 0, h = 0, n = 0;
+        auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4);
+        if (!px) return;
+        std::vector<std::uint8_t> in(px, px + static_cast<std::size_t>(w) * h * 4), out(in.size());
+        stbi_image_free(px);
+        const auto settings = Settings();
+        char why[512]{};
+        const auto t0 = Clock::now();
+        if (!NIP::Process(in.data(), nullptr, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), &settings, out.data(), why, sizeof(why))) {
+            logger::warn("Neural rendering: {} ({}x{}, later) not processed: {}", a_job.what, w, h, why);
+            return;
+        }
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
+        const auto jpg = Pictures::Jpeg(out.data(), w, h, a_job.quality);
+        if (jpg.empty()) return;
+        std::error_code ec;
+        if (!std::filesystem::exists(a_job.file, ec)) return;   // deleted while it was worked on
+        auto tmp = a_job.file;
+        tmp += L".nr";
+        {
+            std::ofstream o(tmp, std::ios::binary | std::ios::trunc);
+            o.write(reinterpret_cast<const char*>(jpg.data()), static_cast<std::streamsize>(jpg.size()));
+            if (!o) return;
+        }
+        std::filesystem::rename(tmp, a_job.file, ec);
+        if (ec) {
+            std::filesystem::remove(tmp, ec);
+            return;
+        }
+        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes, in a quiet moment ({})", a_job.what, w, h, ms, settings.passes,
+            a_job.file.filename().string());
+    }
+
     void Worker()
     {
         auto lastJob = Clock::now();
         bool holding = false;   // NR keeps buffers for the last size
+        LaterJob later;
+        bool hasLater = false;
         while (true) {
             std::shared_ptr<Job> job;
             bool start = false;
             {
                 std::unique_lock lock(g_mx);
-                g_cv.wait_for(lock, 5s, [] { return g_startWanted || !g_jobs.empty(); });
+                g_cv.wait_for(lock, 1s, [] { return g_startWanted || !g_jobs.empty() || (g_quiet.load() && !g_later.empty()); });
                 if (g_startWanted) {
                     g_startWanted = false;
                     start = true;
                 } else if (!g_jobs.empty()) {
                     job = std::move(g_jobs.front());
                     g_jobs.pop_front();
+                } else if (g_quiet.load() && !g_later.empty() && g_state.load() == State::Running) {
+                    later = std::move(g_later.front());
+                    g_later.pop_front();
+                    hasLater = true;
                 }
+            }
+            if (hasLater) {   // 2.1.1: a saved picture, read, through NR and written over in this quiet moment
+                hasLater = false;
+                if (Enabled()) RunLater(later);
+                holding = true;
+                lastJob = Clock::now();
             }
             if (start && g_state.load() == State::Off) Start();
             if (job) {
@@ -319,6 +387,29 @@ namespace Neural
     {
         if (!Enabled() && g_state.load() != State::Running) return "Off.";
         std::scoped_lock lock(g_mx);
+        if (!g_later.empty()) return g_status + std::format(" {} picture(s) wait for a quiet moment.", g_later.size());
         return g_status;
+    }
+
+    bool Deferred() { return Enabled() && Int("nrWhen", 1, 0, 1) == 1; }
+
+    void Later(const std::filesystem::path& a_jpg, int a_quality, const char* a_what)
+    {
+        if (!Enabled()) return;
+        WantStart();
+        {
+            std::scoped_lock lock(g_mx);
+            EnsureThread();
+            if (g_later.size() >= kLaterMax) g_later.pop_front();   // the oldest stays as taken
+            g_later.push_back({ a_jpg, a_quality, a_what ? a_what : "a picture" });
+        }
+        g_cv.notify_one();
+    }
+
+    void Tick()
+    {
+        auto* ui = RE::UI::GetSingleton();
+        const bool quiet = ui && (ui->GameIsPaused() || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || Menu::WindowOpen());
+        if (quiet != g_quiet.exchange(quiet) && quiet) g_cv.notify_one();
     }
 }

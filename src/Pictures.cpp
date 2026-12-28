@@ -611,7 +611,8 @@ namespace
                 logger::debug("Pictures: {} '{}' cut to the figure: {} px of {}", name, id, cut.side, a_w);
                 a_w = a_h = cut.side;
             }
-            Neural::Process(px, a_w, a_h, "a meme picture");
+            const bool nrLater = Neural::Deferred();   // 2.1.1: NR in a quiet moment (after the file is written)
+            if (!nrLater) Neural::Process(px, a_w, a_h, "a meme picture");
             const bool encoded = stbi_write_jpg_to_func(put, &jpg, a_w, a_h, 4, px.data(), 92) != 0;
             const auto file = Slug(name) + "_" + id + ".jpg";
             bool written = false;
@@ -623,6 +624,7 @@ namespace
                     written = static_cast<bool>(out);
                 } catch (...) {}
             }
+            if (written && nrLater) Neural::Later(Folder() / std::filesystem::path(file), 92, "a meme picture");
             if (written) {   // and its preview for the menu: about 320 px, each pixel the mean of a block (160 before 1.11.0)
                 const int f = std::max(1, std::min(a_w, a_h) / 320), tw = a_w / f, th = a_h / f;
                 std::vector<std::uint8_t> thumbPx(static_cast<std::size_t>(tw) * th * 4);

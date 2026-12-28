@@ -146,12 +146,13 @@ namespace
             { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file
             { "nrUnsigned", true },           // an unsigned copy (a community or pre-release build) may be loaded directly
             { "nrModel", 1 },                 // NVIDIA's model 0, 1, 2 (A, B, C)
+            { "nrWhen", 1 },                  // 2.1.1: 0 at once, 1 in a quiet moment (NPCs' pictures NR'd while the game is paused or loading)
             { "nrIntensity", 100 },           // % (0 to 100)
             { "nrTone", 100 },
             { "nrStructure", 100 },
             { "nrSkin", 100 },
             { "nrPasses", 4 },                // NR's runs over one picture (1 to 8)       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
-            { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
+            { "wcHopFrames", 10 },            // frames before an NPC's picture is read (2.1.1: 10, was 3: a temporal upscaler's history settles)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },
             { "obKey", 0 },                   // 2.0.0: a key of Oculory's own (a scan code; 0 none)          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
@@ -356,6 +357,14 @@ namespace Config
             WriteLocked();
         }
 
+        // 2.1.1: 10 frames before an NPC's picture is read (3 before): DLSS or another temporal upscaler starts from little
+        // after the camera's jump to their lens, and the third frame came out soft and low-res. A file still at the old
+        // default is raised once; any other value is the player's.
+        if (!g_cfg.value("wcHopFramesSet", false)) {
+            g_cfg["wcHopFramesSet"] = true;
+            if (g_cfg.value("wcHopFrames", 10) == 3) g_cfg["wcHopFrames"] = 10;
+            WriteLocked();
+        }
         // 2.1.1: the time between selfie sessions is kept in seconds (down to 10 s); a settings file from before keeps its
         // minutes, carried over once
         if (!g_cfg.value("wcSelfiesSecondsSet", false)) {

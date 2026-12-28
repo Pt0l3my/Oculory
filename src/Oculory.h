@@ -69,6 +69,10 @@ namespace Util
     // 2.0.3: the game is paused (the pause menu, the inventory, the map...), at the main menu or loading: nothing
     // that sends a model request on its own starts then. Game thread.
     bool GameHalted();
+    // 2.1.1: a loose sound file to play (a_path under Data, "Sound\\FX\\Oculory\\x.wav"): data-relative as the
+    // engine's resource IDs are, at priority 128 (2.1.0 and before asked for "Data\\Sound\\..." at priority 0, a handle
+    // that came back valid but never sounded). Game thread.
+    bool SoundFromFile(RE::BSSoundHandle& handle, const std::string& path);
     std::string PlayerName();
     float DistanceToPlayer(RE::TESObjectREFR* ref);
     // The instance of a Papyrus script attached to a form (a quest), or null. Game thread.
@@ -162,6 +166,11 @@ namespace Neural
     // is off, not running, busy past its wait or fails. Blocks while NR works on it (its passes; a second or so).
     bool Process(std::vector<std::uint8_t>& rgba, int w, int h, const char* what);
     std::string Status();  // a line for the menu
+    // 2.1.1: NR in a quiet moment (nrWhen 1, the default): an NPC's picture is saved as taken and NR runs over its file
+    // later, while the game is paused or loading, so its second or so of GPU work is not a stutter in play.
+    bool Deferred();       // NR is on and waits for a quiet moment
+    void Later(const std::filesystem::path& jpg, int quality, const char* what);   // any thread: the saved file, done later
+    void Tick();           // game thread, about once a second: whether the game is paused (menus, loading) now
 }
 
 namespace Migrate
@@ -685,6 +694,7 @@ namespace Selfies
     std::string Status();                                       // any thread
     std::string TakeNow(const std::unordered_set<std::string>& wanted);   // the nearest free NPC of the channel starts a session
     bool TakeFor(RE::Actor* actor, int count, const std::unordered_set<std::string>& wanted);   // 2.0.9: this NPC, where they are (the sandbox's upload)
+    std::string Retake(const std::string& name, int count, const std::unordered_set<std::string>& wanted);   // 2.1.1: the menu's Retake all (their selfies deleted first)
 }
 
 namespace Undress

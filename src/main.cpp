@@ -185,6 +185,20 @@ namespace Util
         return ui->GameIsPaused() && !UIState::IsOpen() && !Browser::IsOpen();
     }
 
+    bool SoundFromFile(RE::BSSoundHandle& a_handle, const std::string& a_path)
+    {
+        auto* audio = RE::BSAudioManager::GetSingleton();
+        if (!audio) return false;
+        for (const char* prefix : { "", "Data\\" }) {   // data-relative first; the old form only if the engine refuses it
+            RE::BSResource::ID id;
+            id.GenerateFromPath((std::string(prefix) + a_path).c_str());
+            a_handle = RE::BSSoundHandle{};
+            audio->GetSoundHandleByFile(a_handle, id, 0x1A, 128);
+            if (a_handle.IsValid()) return true;
+        }
+        return false;
+    }
+
     bool Gone(const RE::Actor* a_actor)
     {
         return !a_actor || a_actor->IsDeleted() || a_actor->IsDisabled() || Studio::IsCopy(a_actor->GetFormID());

@@ -360,7 +360,7 @@ namespace
             if (const auto it = g_rest.find(a->GetFormID()); it != g_rest.end() && now < it->second) continue;
             const float apart = a->GetPosition().GetDistance(player->GetPosition());
             if (apart > range || BusyPackage(a.get()) || !Humanoid(a.get())) continue;
-            if (a->IsPlayerTeammate() && apart > 600.0f) continue;   // 2.1.1: a follower further off is on their way to you (it broke at once)
+            if (a->IsPlayerTeammate() && apart > 2000.0f) continue;   // 2.1.1: as far as a follower keeps it out (Slate's kFollowerLeft)
             if (!Slate::FreeForSandbox(a.get(), range)) continue;
             double weight = member ? 2.0 : 1.0;
             const auto* st = a->AsActorState();

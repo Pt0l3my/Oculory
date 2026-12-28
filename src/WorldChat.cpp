@@ -5180,6 +5180,7 @@ namespace
     // Game thread, once a second.
     void Tick()
     {
+        Neural::Tick();   // 2.1.1: NR's quiet moments (the game paused or loading), before anything returns early
         if (!g_worldReady.load()) return;
         const auto now = Clock::now();
         // 2.0.3: the main menu and loading screens count too. 2.0.4: a SKSE Menu Framework window, the journal (MCM)

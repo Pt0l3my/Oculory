@@ -217,17 +217,10 @@ namespace Party
             auto* player = RE::PlayerCharacter::GetSingleton();
             if (!audio || !player) return;
             static RE::BSSoundHandle s_handle;
-            for (const char* prefix : { "Data\\", "" }) {
-                RE::BSResource::ID id;
-                id.GenerateFromPath((std::string(prefix) + "Sound\\FX\\Oculory\\party_invite.wav").c_str());
-                s_handle = RE::BSSoundHandle{};
-                audio->GetSoundHandleByFile(s_handle, id, 0x1A, 0);
-                if (s_handle.IsValid()) {
-                    if (auto* root = player->Get3D(false)) s_handle.SetObjectToFollow(root);
-                    s_handle.SetVolume(0.8f);
-                    s_handle.Play();
-                    return;
-                }
+            if (Util::SoundFromFile(s_handle, "Sound\\FX\\Oculory\\party_invite.wav")) {   // 2.1.1: data-relative, priority 128
+                if (auto* root = player->Get3D(false)) s_handle.SetObjectToFollow(root);
+                s_handle.SetVolume(0.8f);
+                s_handle.Play();
             }
         }
 

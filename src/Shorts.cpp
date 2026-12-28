@@ -1851,15 +1851,7 @@ namespace Shorts
         auto* manager = RE::BSAudioManager::GetSingleton();
         auto* pc = RE::PlayerCharacter::GetSingleton();
         if (!manager || !pc) return;
-        for (const char* prefix : { "Data\\", "" }) {
-            RE::BSResource::ID id;
-            const auto path = std::string(prefix) + SoundGamePath(a_id);
-            id.GenerateFromPath(path.c_str());
-            g_play = RE::BSSoundHandle{};
-            manager->GetSoundHandleByFile(g_play, id, 0x1A, 0);
-            if (g_play.IsValid()) break;
-        }
-        if (!g_play.IsValid()) {
+        if (!Util::SoundFromFile(g_play, SoundGamePath(a_id))) {   // 2.1.1: data-relative, priority 128
             logger::info("Shorts: the sound of {} would not play", a_id);
             return;
         }

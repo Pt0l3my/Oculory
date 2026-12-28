@@ -65,6 +65,21 @@ namespace
         }
     }
 
+    // What NPCs could take a selfie with around you, and the selfie tools' notes (SelfieTools, Retake all)
+    std::mutex g_aroundMx;
+    std::vector<Selfies::Found> g_around;
+    std::string g_aroundNote, g_takeNote;
+
+    // 2.1.1: a picture's tooltip, wrapped to about a quarter of the screen (one long line before, half the screen wide)
+    void WrapTip(const std::string& a_text)
+    {
+        if (!BeginTooltip()) return;
+        PushTextWrapPos(std::max(GetFontSize() * 18.0f, GetMainViewport()->Size.x * 0.23f));
+        TextUnformatted(a_text.c_str());
+        PopTextWrapPos();
+        EndTooltip();
+    }
+
     ImVec4 HexColor(const std::string& a_hex)
     {
         unsigned v = 0xC9A84C;
@@ -188,7 +203,7 @@ namespace
                 viewDescription = p.description;
                 openView = true;
             }
-            if (IsItemHovered()) SetTooltip("%s\n%s\n(click for full size)", p.description.c_str(), p.file.c_str());
+            if (IsItemHovered()) WrapTip(p.description + "\n" + p.file + "\n(click for full size)");
             if (SmallButton("Delete")) removeId = p.id;
             SameLine();
             TextDisabled("%s", FitText(p.id, size * 0.6f).c_str());
@@ -271,6 +286,47 @@ namespace
         RadioButton("Eye pictures###wcSelfieShow1", &show, 1);
         SameLine();
         RadioButton("Both###wcSelfieShow2", &show, 2);
+        // 2.1.1: Retake all: this NPC's selfies and photos deleted, and as many taken again (Selfies::Retake)
+        static std::string retakeWho, retakeNote;
+        std::size_t theirs = 0;
+        for (const auto& e : chosen->second) theirs += e.selfie ? 1 : 0;
+        SameLine();
+        BeginDisabled(theirs == 0);
+        if (Button("Retake all###wcSelfieRetake")) {
+            retakeWho = who;
+            OpenPopup("Retake all###wcSelfieRetakeAsk");
+        }
+        EndDisabled();
+        if (IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) WrapTip("Deletes this NPC's selfies and photos, and they take as many new ones: at once if they are free near you, else the next time they are, before anyone else (any subject, even ones they had).");
+        if (BeginPopupModal("Retake all###wcSelfieRetakeAsk", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+            Text("Delete %s's %zu selfie(s) and photo(s) and take them again?", retakeWho.c_str(), theirs);
+            TextDisabled("The files are deleted; this cannot be undone.");
+            if (Button("Retake all###wcSelfieRetakeYes")) {
+                const auto row = std::find_if(all.begin(), all.end(), [&](const auto& r) { return r.first == retakeWho; });
+                int count = 0;
+                if (row != all.end()) {
+                    for (const auto& e : row->second) {
+                        if (!e.selfie) continue;
+                        SKSEMenuFramework::DisposeTexture(Pictures::PathOf(e.file));
+                        if (const auto full = Pictures::FullOf(e.file); !full.empty()) SKSEMenuFramework::DisposeTexture(full);
+                        Eyes::Remove(retakeWho, e.file);
+                        ++count;
+                    }
+                }
+                const auto name = retakeWho;
+                retakeNote = std::format("{}'s {} selfie(s) deleted.", name, count);
+                Util::RunOnGameThread([name, count]() {
+                    const auto note = Selfies::Retake(name, count, WorldChat::Wanted());
+                    std::scoped_lock lock(g_aroundMx);
+                    g_takeNote = note;
+                });
+                CloseCurrentPopup();
+            }
+            SameLine();
+            if (Button("Cancel###wcSelfieRetakeNo")) CloseCurrentPopup();
+            EndPopup();
+        }
+        if (!retakeNote.empty()) TextDisabled("%s", retakeNote.c_str());
         static std::string viewFile, viewText;
         bool openView = false;
         const float size = PreviewSize();
@@ -295,7 +351,7 @@ namespace
                 viewText = text;
                 openView = true;
             }
-            if (IsItemHovered()) SetTooltip("%s\n\n%s (click for full size)", text.c_str(), e.file.c_str());
+            if (IsItemHovered()) WrapTip(text + "\n\n" + e.file + " (click for full size)");
             if (SmallButton("Delete")) removeFile = e.file;
             {   // the id and what it is of, cut to the picture's width so the rows keep their place
                 const float room = size - GetItemRectSize().x - GetStyle()->ItemSpacing.x;
@@ -338,9 +394,6 @@ namespace
     }
 
     // What NPCs could take a selfie with around you, and who has had what lately (1.15.0).
-    std::mutex g_aroundMx;
-    std::vector<Selfies::Found> g_around;
-    std::string g_aroundNote, g_takeNote;
     void SelfieTools()
     {
         if (Button("Take a selfie session now###wcSelfieNow")) {
@@ -1620,8 +1673,9 @@ namespace
     {
         Section("Reading the picture from the screen");
         Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
-            "The camera moves to the NPC's lens and the picture is read this many frames later. 3 is enough without depth of field; "
-            "a depth-of-field effect focuses over several frames, so raise it (10 to 20) if pictures come out of focus. The screen keeps its last frame meanwhile.");
+            "The camera moves to the NPC's lens and the picture is read this many frames later (10 by default, 3 before 2.1.1). DLSS and "
+            "other temporal upscalers build each frame from the ones before, so the first frames after the jump come out soft and low-res; "
+            "a depth-of-field effect also focuses over several frames. Raise it if pictures are still soft. The screen keeps its last frame meanwhile.");
         Toggle(v, "wcHoldRefresh", "Keep the screen refreshing",
             "While a picture is taken the screen keeps your view still. On: by showing its last frame again at the normal rate. "
             "Off: by not presenting new frames for a moment (0.1 to 0.4 s), as before 2.0.5; on a G-Sync or FreeSync display, "
@@ -1659,6 +1713,10 @@ namespace
         Slider(v, "nrStructure", "Structure", 0.0f, 100.0f, "%.0f%%", true, "NR's structure strength.");
         Slider(v, "nrSkin", "Skin", 0.0f, 100.0f, "%.0f%%", true, "NR's strength on skin (through its own skin mask).");
         Slider(v, "nrPasses", "Passes", 1.0f, 8.0f, "%.0f", true, "How many times NR runs over a picture: more is stronger and slower.");
+        Pick(v, "nrWhen", "When", { "At once (a stutter as each picture is taken)", "In a quiet moment (the game paused or loading)" }, 1,
+            "NR takes the GPU for a second or so per picture. In a quiet moment (2.1.1, the default), an NPC's picture is saved as taken and "
+            "NR goes over it the next time the game is paused (a menu, the map, the inventory) or loading, so taking one is no stutter in play; "
+            "the picture you see right after is the one before NR. At once is how it was before. Your own pictures go through at once either way.");
         TextField(v, "nrLibrary", "Library", "auto",
             "Where nvngx_dlssnr.dll comes from: auto (the copy a neural rendering mod installed: the one loaded in the game, else "
             "the first under Data/SKSE/Plugins, Data/Shaders or the game's folder), a folder that holds one, or the library file "

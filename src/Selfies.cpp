@@ -246,6 +246,9 @@ namespace
         std::string name;
     };
     std::map<std::string, std::map<std::string, Had>> g_memory;
+    // 2.1.1: NPCs whose selfies were deleted to be taken again (the menu's Retake all), by key: how many; game thread.
+    // Their session comes first when they are free near you, without the wait, and their subjects are forgotten.
+    std::map<std::string, int> g_retake;
 
     // A session's pictures (session id): those kept with their descriptions, how many descriptions are still coming,
     // and when it closed (the post waits for the descriptions, at most two minutes).
@@ -1706,8 +1709,9 @@ namespace Selfies
             if (d > 3000.0f) continue;
             if (a->IsPlayerTeammate() && PlayerStillFor() < idle) continue;
             const bool resume = g_parked.contains(fid);
-            if (!resume && !cooled && !(trophy && a->IsPlayerTeammate())) continue;
-            options.push_back({ (resume ? 500.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
+            const bool retake = g_retake.contains(Util::Lower(Util::GameText(a->GetDisplayFullName())));   // 2.1.1
+            if (!resume && !retake && !cooled && !(trophy && a->IsPlayerTeammate())) continue;
+            options.push_back({ (resume ? 500.0f : 0.0f) + (retake ? 800.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
         }
         std::sort(options.begin(), options.end(), [](const Option& x, const Option& y) { return x.score > y.score; });
         for (const auto& o : options) {
@@ -1729,11 +1733,17 @@ namespace Selfies
                 }
             }
             if (!reachable) continue;
-            if (!o.resume && !cooled && !special) continue;   // before the wait is over, only for a trophy or a moment
+            const auto again = g_retake.find(key);   // 2.1.1: their selfies are taken again (Retake all)
+            if (!o.resume && !cooled && !special && again == g_retake.end()) continue;   // before the wait is over, only for a trophy or a moment
             if (o.resume) {
                 auto p = std::move(g_parked[o.actor->GetFormID()]);
                 g_parked.erase(o.actor->GetFormID());
                 Begin(o.actor, p.taken + p.left, p.id, p.taken, std::move(p.used), true);
+            } else if (again != g_retake.end()) {
+                const int count = again->second;
+                g_retake.erase(again);
+                logger::info("Selfies: {} takes their {} selfie(s) again", name, count);
+                Begin(o.actor, count, g_nextId++, 0, {}, false);
             } else {
                 Begin(o.actor, Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
             }
@@ -1776,6 +1786,7 @@ namespace Selfies
     {
         std::scoped_lock lock(g_mx);
         g_memory.clear();
+        g_retake.clear();
     }
 
     std::vector<Found> Around(RE::Actor* a_actor, const std::unordered_set<std::string>& a_wanted)
@@ -1823,6 +1834,36 @@ namespace Selfies
 
     // 2.0.9 (Oculory Sandbox): a short session for this NPC where they are (an upload): false when they are not free,
     // another session is under way, or there is nothing around worth a selfie.
+    // 2.1.1: the menu's Retake all: their selfies are gone (the menu deleted them); they take as many again, first in line
+    // when they are free near you (at once if they are now), with any subject (what they had is forgotten).
+    std::string Retake(const std::string& a_name, int a_count, const std::unordered_set<std::string>& a_wanted)
+    {
+        const auto key = Util::Lower(a_name);
+        const int count = std::clamp(a_count, 1, 25);
+        {
+            std::scoped_lock lock(g_mx);
+            g_memory.erase(key);
+        }
+        g_retake[key] = count;
+        RE::Actor* here = nullptr;   // not "near": windows.h defines it
+        if (auto* lists = RE::ProcessLists::GetSingleton()) {
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (Util::Gone(a.get()) || !a->Is3DLoaded()) continue;
+                const char* raw = a->GetDisplayFullName();
+                if (raw && *raw && Util::Lower(Util::GameText(raw)) == key) {
+                    here = a.get();
+                    break;
+                }
+            }
+        }
+        if (here && TakeFor(here, count, a_wanted)) {
+            g_retake.erase(key);
+            return std::format("{} takes {} new selfie(s) now.", a_name, count);
+        }
+        return std::format("{} takes {} new selfie(s) the next time they are free near you (before anyone else).", a_name, count);
+    }
+
     bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted)
     {
         if (!a_actor || g_active || !Flag("wcSelfies", true) || !Eyes::CanShoot() || !FreeNow(a_actor)) return false;
