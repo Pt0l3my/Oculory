@@ -200,6 +200,7 @@ People of World chat near you film shorts on their device and post them to SkyTu
 | Enter again | Sends the line. On an empty line it closes the box |
 | Esc, or a click outside the box | Closes it |
 | Drag the title bar | Moves the box |
+| Drag the type box by its dots (⠿) or its background | Moves the line you type in, which is a box of its own by default (2.1.4); its right edge sets its width; the lock at its end keeps it where it is. The gear page's **Type box** puts it back in the window |
 | Drag the bottom-right corner | Resizes the box |
 | Gear icon | Opens the settings page inside the box: filters (NPC, You, Narration, Thoughts, Game, Ambient, Notices, System), text size, font, backdrop strength, timestamps, fading, clearing the log, and the Fertility Mode Reloaded options. With FMR, "Settings for" picks which tab or Split half the text and backdrop settings apply to. Click the gear again (X) to go back |
 | Header tabs | **General** (the chat), **World** (World chat only, with World chat on) and, with FMR, **FMR** (the tracking report) and **Split** (both side by side) |
@@ -243,6 +244,8 @@ Without that mod the settings are edited in the file:
 | `pauseGame` | false | Pause the game while typing |
 | `openInDialogue` | false | Allow opening in the dialogue menu (Enter also picks topics there) |
 | `closeAfterSend` | true | Close the box after sending a line |
+| `typeInGame` | true | 2.1.4: the box is typed into without a menu (Oculory takes the keys and the mouse; the HUD stays) |
+| `typeMouse` | 100 | 2.1.4: the box's own cursor's speed while typing in the game, in percent (20 to 400) |
 | `playerTTS` | true | Speak your line with SkyrimNet's player voice |
 | `targetMaxDistance` | 2000 | How close the crosshair target, the last speaker or an `@Name` must be |
 | `floatingMaxDistance` | 2500 | Ambient subtitles from farther away are not logged |
@@ -1173,6 +1176,23 @@ cannot be drawn over the box. With this on:
   `hideInMenus`; the dialogue menu and HUD menus (QuickLoot, TrueHUD) never move it. Enter does not open it then.
 
 Off, the box stays where it is over everything, as before 1.2.5.
+
+## Typing in the game (2.1.4)
+
+With **Type without leaving the game** on (the default, Chatbox page), Enter opens the box without a menu: Oculory
+takes the keyboard and the mouse out of the game's input itself while you type and gives them to the box, which is
+drawn on the same HUD view as the log. So your health bar and other HUD stay up, nothing is swapped or redrawn, and the
+game goes on. The mouse moves a cursor the box draws (its speed is **Its cursor's speed**): drag the box or the type box,
+click the buttons, the emoji panel, names and pictures, scroll with the wheel. Ctrl+A, Ctrl+C, Ctrl+X and Ctrl+V work
+with Windows' clipboard. A key already down when you open the box (running, an attack held) still lets go in the game;
+the Enter that sends and the Escape that closes don't reach it. A menu that wants the cursor (a dialogue that starts, a
+message box) closes the box; holding Escape for two seconds always does.
+
+Where a menu already has the cursor (the dialogue menu with **Open it in the dialogue menu too**), or with the setting
+off, the box takes the keyboard through Magelight's own UI mode as before. That way is also the one for typing with an
+input method (Chinese, Japanese, Korean), which Oculory's own typing doesn't do, and the only one that can pause the
+game. Keys another mod reads straight from Windows (not through the game) still reach it while you type. With PrismaUI
+as the host the box always takes the keyboard through PrismaUI.
 
 ## The game's idle camera while typing
 

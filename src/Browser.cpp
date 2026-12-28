@@ -109,6 +109,7 @@ namespace Browser
         const auto now = std::chrono::steady_clock::now();
         if (g_open.load()) return Refused("already open");
         if (g_pending.load() && now - g_pendingSince < std::chrono::seconds(3)) return Refused("already opening");
+        if (UIState::TypingInGame()) UIState::Close();   // 2.1.4: the box typed into in the game gives the keys back first
         if (now - g_lastClose < std::chrono::milliseconds(250)) return Refused("just closed");
         if (auto* ui = RE::UI::GetSingleton(); ui && (ui->GameIsPaused() && !UIState::IsOpen())) return Refused("a menu has the game paused");
         if (host->OtherUIActive()) return Refused("another page has input");

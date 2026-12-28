@@ -19,6 +19,8 @@ namespace
     std::atomic<bool> g_snsextrasHidden{ false };   // the SNSextras page is open
     std::atomic<bool> g_othersHidden{ false };      // another mod's menu or window is up (othersOnTop)
     std::atomic<bool> g_snapHidden{ false };        // out of the player's screenshot for a moment (Snap)
+    std::atomic<bool> g_own{ false };               // 2.1.4: open and typed into in the game (Typing), not through UI mode
+    std::atomic<bool> g_feedReady{ false };         // 2.1.4: the HUD view's page has loaded (typing in the game needs only it)
     clock::time_point g_lastClose{};
     clock::time_point g_pendingSince{};
 
@@ -31,8 +33,10 @@ namespace
         auto* host = Hosts::Get();
         if (!host) return;
         const bool typing = g_open.load() || g_pending.load();
-        host->SetVisible(!g_snapHidden.load() && !g_menuHidden.load() && !g_snsextrasHidden.load() &&
-                         !(g_immersionHidden.load() && !typing) && !(g_othersHidden.load() && !typing));
+        const bool visible = !g_snapHidden.load() && !g_menuHidden.load() && !g_snsextrasHidden.load() &&
+                             !(g_immersionHidden.load() && !typing) && !(g_othersHidden.load() && !typing);
+        if (!visible && g_own.load()) UIState::Close();   // 2.1.4: never typing into a box nobody can see
+        host->SetVisible(visible);
     }
     constexpr auto kPendingTimeout = 2s;
 
@@ -49,6 +53,45 @@ namespace
         if (!Config::OpenInDialogue() && ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) return "dialogue menu (openInDialogue is off)";
         if (auto* cm = RE::ControlMap::GetSingleton(); cm && cm->GetRuntimeData().textEntryCount > 0) return "another text field has input";
         return nullptr;
+    }
+
+    // 2.1.4: a menu with the cursor up (the dialogue menu, a message box): the box takes the keyboard through the UI
+    // framework there, as the cursor belongs to that menu.
+    bool CursorMenuUp()
+    {
+        auto* ui = RE::UI::GetSingleton();
+        if (!ui) return false;
+        for (const auto& menu : ui->menuStack) {
+            if (!menu || menu->AlwaysOpen() || !menu->UsesCursor()) continue;
+            std::string name;
+            for (const auto& [menuName, entry] : ui->menuMap) {
+                if (entry.menu.get() == menu.get()) {
+                    name = menuName.c_str();
+                    break;
+                }
+            }
+            if (name == "Cursor Menu" || name.starts_with("Magelight") || name.starts_with("Phantasm") || name.starts_with("PrismaUI")) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // 2.1.4: typing in the game is wanted and can be had now
+    bool OwnWanted(Host* a_host)
+    {
+        const auto v = Config::Get("typeInGame");
+        if (v.is_boolean() && !v.get<bool>()) return false;
+        return a_host->CanTypeInGame() && Typing::Available() && g_feedReady.load() && !Browser::IsOpen() && !CursorMenuUp();
+    }
+
+    json FocusPayload()
+    {
+        json names = json::array();
+        for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
+        const auto ob = Config::Get("obKey");
+        const auto speed = Config::Get("typeMouse");
+        return { { "names", names }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
+            { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 } };
     }
 
     json InitPayload(Host* host, const std::string& role)
@@ -188,13 +231,16 @@ namespace UIState
         if (now != before) HoldIdleCamera(now);
     }
 
+    void StopOwn();
+
     bool TryOpen()
     {
         Probe::Start("the open key: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
         auto* host = Hosts::Get();
         const auto refuse = [](const char* why) { logger::debug("Open key: not opening ({})", why); return false; };
         if (!host) return refuse("no UI host");
-        if (!g_pageReady.load()) return refuse("page not loaded yet");
+        const bool own = OwnWanted(host);   // 2.1.4: typing in the game, on the HUD view
+        if (!own && !g_pageReady.load()) return refuse("page not loaded yet");
         const auto now = clock::now();
         if (g_pending.load()) {
             if (now - g_pendingSince < kPendingTimeout) return refuse("already opening");
@@ -209,7 +255,19 @@ namespace UIState
         if (const char* why = EngineBlocksOpen()) return refuse(why);
         if (host->OtherUIActive()) return refuse("another page has input (SN chat, a dashboard, another mod)");
 
-        logger::debug("Open key: opening");
+        logger::debug("Open key: opening{}", own ? " (typing in the game)" : "");
+        if (own) {
+            // 2.1.4: no UI mode, no menu: Oculory takes the keys and the HUD view shows the open box
+            Typing::Start();
+            g_own = true;
+            g_open = true;
+            if (g_immersionHidden.load()) ApplyVisibility();
+            Probe::Start("the box has the keyboard (typing in the game)");
+            HoldIdle(true, "box");
+            host->TypeStart(Util::Dump(FocusPayload()));
+            Studio::OnBoxOpened();
+            return true;
+        }
         g_pending = true;
         g_pendingSince = now;
         if (g_immersionHidden.load()) ApplyVisibility();   // show it to type into
@@ -220,11 +278,16 @@ namespace UIState
     void Close()
     {
         auto* host = Hosts::Get();
+        if (g_own.load()) {
+            StopOwn();
+            return;
+        }
         if (!host || (!g_open.load() && !g_pending.load())) return;
         host->Unfocus();
     }
 
     bool IsOpen() { return g_open.load(); }
+    bool TypingInGame() { return g_own.load(); }
 
     void OnFocused()
     {
@@ -233,12 +296,7 @@ namespace UIState
         g_pending = false;
         g_open = true;
         HoldIdle(true, "box");
-        if (auto* host = Hosts::Get()) {
-            json names = json::array();
-            for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
-            const auto ob = Config::Get("obKey");
-            host->Call("cbFocus", Util::Dump({ { "names", names }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 } }));
-        }
+        if (auto* host = Hosts::Get()) host->Call("cbFocus", Util::Dump(FocusPayload()));
         Studio::OnBoxOpened();   // 2.0.0: the avatar scanner's window, if one was waiting for the box
     }
 
@@ -255,6 +313,15 @@ namespace UIState
         if (auto* host = Hosts::Get()) host->Call("cbBlur", "");
         if (g_immersionHidden.load()) ApplyVisibility();   // hidden again after typing
         Studio::OnBoxClosed();   // 2.0.0: the avatar scanner's window goes with the input
+    }
+
+    // 2.1.4: typing in the game ends: the keys go back to the game, the HUD view back to showing the log.
+    void StopOwn()
+    {
+        if (!g_own.exchange(false)) return;
+        Typing::Stop();
+        if (auto* host = Hosts::Get()) host->TypeStop();
+        OnUnfocused();
     }
 
     void OnPage(const std::string& command, const std::string& arg, const std::string& role)
@@ -317,6 +384,7 @@ namespace UIState
         if (command == "ready") {
             logger::info("Page loaded ({}, {} view), {} line(s) in the log", host->Name(), role, Chat::Backlog().size());
             if (role != "feed") g_pageReady = true;   // the view that takes input decides whether Enter can open
+            else g_feedReady = true;                  // 2.1.4: typing in the game needs only the HUD view
             static bool warned = false;
             if (!warned && Migrate::OldModLoaded()) {   // both would open on Enter and both would run World chat
                 warned = true;
@@ -340,9 +408,13 @@ namespace UIState
             ApplyVisibility();
             return;
         }
-        if (role == "feed") {
+        if (role == "feed" && !g_own.load()) {   // 2.1.4: typing in the game, the HUD view is the one typed into
             if (command == "log") logger::warn("page (feed): {}", arg);
             return;   // the feed takes no input; nothing else from it is expected
+        }
+        if (command == "clip") {   // 2.1.4: copied or cut in the box: Windows' clipboard
+            Typing::Copy(arg);
+            return;
         }
         if (command == "send" || command == "world") {
             if (!g_open.load()) {

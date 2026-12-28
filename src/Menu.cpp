@@ -1245,7 +1245,18 @@ namespace
             "The key that opens the box for typing (Enter by default). Press Change, then the key you want; Escape cancels.");
         Toggle(v, "openInDialogue", "Open it in the dialogue menu too",
             "In the dialogue menu Enter picks topics, so the box does not open there unless this is on.");
-        Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens.");
+        Toggle(v, "typeInGame", "Type without leaving the game",
+            "The box takes the keys itself: no menu opens, so your health bar and other HUD stay up, the box doesn't redraw, "
+            "and the game goes on while you type. Oculory draws its own cursor for the mouse while you type (drag the box "
+            "and the type box, its buttons, the emoji panel, names). Off: the box takes the keyboard through the UI "
+            "framework's own mode, as before (needed for typing with an input method for Chinese, Japanese or Korean). "
+            "Where a menu has the cursor (a dialogue) the box always does that.");
+        if (On(v, "typeInGame")) {
+            Slider(v, "typeMouse", "Its cursor's speed", 20.0f, 400.0f, "%.0f%%", true,
+                "How far the box's own cursor goes for a move of the mouse.");
+            if (!Typing::Available()) Warn("This game version's input isn't one Oculory knows: the box takes the keyboard through the UI framework.");
+        }
+        Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens. Only when typing through the UI framework.");
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
 
         Section("Oculory, the browser");

@@ -49,6 +49,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Studio.cpp
     src/Activity.cpp
     src/Familiarity.cpp
+    src/Typing.cpp
     src/Probe.cpp
     src/Reshade.cpp
     src/Pictures.cpp

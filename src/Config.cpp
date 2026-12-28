@@ -20,6 +20,8 @@ namespace
             { "pauseGame", false },
             { "openInDialogue", false },     // Enter picks topics in the dialogue menu
             { "closeAfterSend", true },
+            { "typeInGame", true },          // 2.1.4: the box is typed into without a menu (Oculory takes the keys; the HUD stays)
+            { "typeMouse", 100 },            // 2.1.4: the box's own cursor while typing in the game: speed in percent
             { "playerTTS", true },           // speak your line with SkyrimNet's player voice
             { "targetMaxDistance", 2000.0 }, // crosshair / last speaker / @name must be this close
             { "floatingMaxDistance", 2500.0 },
@@ -393,7 +395,7 @@ namespace Config
     {
         std::lock_guard lk(g_mutex);
         json allowed = json::object();
-        for (const char* key : { "layout", "filters", "style", "styles", "backdrops", "fmr", "emoji", "uit" }) {
+        for (const char* key : { "layout", "filters", "style", "styles", "backdrops", "fmr", "emoji", "uit", "typeBox" }) {   // 2.1.4: typeBox
             if (page.contains(key) && page[key].is_object()) allowed[key] = page[key];
         }
         if (page.contains("tab") && page["tab"].is_string()) {

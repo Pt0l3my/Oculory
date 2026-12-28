@@ -3,7 +3,8 @@
 // SNC:MAGELIGHT-API: vendored Magelight UI API header.
 #include "MagelightUI_API.h"
 
-// Two views on the same page:
+// Two views on the same page (2.1.4: with typing in the game, the feed alone: it shows the open box and Oculory sends it
+// the keys, see Typing.cpp; the input view is then only for typing where a menu has the cursor, or with it switched off):
 //   feed  - Layer::Hud, click-through, always shown. Displays the log and never takes input. While the box is typed into
 //           its page hides everything ("covered", 2.0.8) instead of the view being hidden: Magelight draws a view shown
 //           again only once it has been painted afresh, so hiding and showing the feed blinked the box out.
@@ -218,6 +219,22 @@ namespace
                 Note("the feed has drawn again after being hidden");
                 Screen::Painted();
             }
+        }
+
+        // 2.1.4: typing in the game: the HUD view shows the open box and takes the keys Oculory sends (Typing). No UI
+        // mode, so no menu opens and nothing is swapped. Over other mods' HUD views while it is typed into.
+        bool CanTypeInGame() const override { return true; }
+        void TypeStart(const std::string& payload) override
+        {
+            Note("typing in the game: the HUD view takes the box");
+            if (_canOrder && _below) _api->SetViewOrder(_feed, _feedOrder);
+            _api->InteropCall(_feed, "cbType", payload.c_str());
+        }
+        void TypeStop() override
+        {
+            Note("typing in the game ends");
+            _api->InteropCall(_feed, "cbType", "0");
+            if (_canOrder && _below) _api->SetViewOrder(_feed, 0);
         }
 
         bool OtherUIActive() override

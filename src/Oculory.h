@@ -357,6 +357,11 @@ public:
     // 2.0.8: a view of the chatbox page has drawn its new look: the input view the open box ("open"), the feed its
     // uncovered self ("idle"). The views are swapped only then, so the box never blinks out. Game thread.
     virtual void OnPainted(const std::string& role, const std::string& what) {}
+    // 2.1.4: typing in the game: the HUD view itself shows the open box and takes the keys Oculory sends it
+    // (window.cbType with cbFocus's payload, "0" to end). Only where the host's HUD view can (Magelight). Game thread.
+    virtual bool CanTypeInGame() const { return false; }
+    virtual void TypeStart(const std::string& payload) {}
+    virtual void TypeStop() {}
 };
 
 namespace Hosts
@@ -389,6 +394,7 @@ namespace UIState
     void SetOthersHidden(const std::string& why);    // game thread: another mod's menu or window is up ("" = none)
     void HideForSnap(bool hidden);                   // game thread: out of the player's screenshot for a moment
     void HoldIdle(bool hold, const char* who);       // game thread: the idle camera held off while "box" or "browser" has input
+    bool TypingInGame();                             // 2.1.4: the box is open and typed into without a menu (Typing)
     void OnPreLoad();
     // The page's one listener channel. Both hosts install window.sncb for it; the page calls
     // window.sncb("<command>\x1f<payload>") with command = ready | send | close | settings | clear.
@@ -1011,6 +1017,19 @@ namespace Screen
     std::vector<std::uint8_t> VisionJpeg(const std::vector<std::uint8_t>& rgba, int w, int h, int max);
     std::string Base64Of(const std::vector<std::uint8_t>& bytes);
     bool Write(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes);
+}
+
+namespace Typing
+{
+    // 2.1.4: typing in the game (Typing.cpp): while the box is typed into, Oculory takes the keyboard and the mouse
+    // out of the game's input and sends them to the chatbox's HUD view (window.cbKeys), so no menu opens and the HUD
+    // stays. Install at plugin load; Start/Stop on the game thread.
+    void Install();
+    bool Available();                                // the input hook is in (a known game version)
+    bool Active();
+    void Start();
+    void Stop();
+    void Copy(const std::string& text);              // the page copied: Windows' clipboard
 }
 
 namespace Input

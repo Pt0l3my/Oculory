@@ -1079,6 +1079,36 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
 #nameCard .prole { color: #8f8672; font-size: 0.92em; margin-top: 0.15em; }
 #nameCard .pbadge { display: flex; align-items: center; gap: 0.35em; margin-top: 0.35em; font-weight: 600; }
 #nameCard .pbadge svg { width: 1.4em; height: 1.4em; display: block; }
+/* 2.1.4: the type box on its own (out of the chat window, where you drag it; the lock keeps it there) */
+#tbGrip, #tbLock, #tbRz { display: none; }
+body.tbapart #inputRow {
+  position: fixed; z-index: 40; box-sizing: border-box; border-top: none;
+  border: 1px solid rgba(201, 168, 76, 0.28); border-radius: calc(6px * var(--s));
+  background: linear-gradient(to bottom, rgba(10, 8, 5, calc(var(--bg-focus, 0.8) * 0.75)), rgba(10, 8, 5, var(--bg-focus, 0.8)));
+}
+body.tbapart #suggest, body.tbapart #emoPick { position: fixed; z-index: 41; }
+body.tbapart #hint { display: none; }   /* the field gets the room; Enter sends and Esc closes all the same */
+body.tbapart #tbGrip { display: inline-flex; align-items: center; cursor: move; color: var(--muted); }
+body.tbapart #tbGrip svg { width: calc(8px * var(--s)); height: calc(14px * var(--s)); fill: currentColor; opacity: 0.8; }
+body.tbapart.tblocked #tbGrip { opacity: 0.25; cursor: default; }
+body.tbapart #tbLock { display: inline-flex; align-items: center; cursor: pointer; color: var(--muted); }
+body.tbapart #tbLock svg { width: calc(12px * var(--s)); height: calc(12px * var(--s)); fill: currentColor; }
+body.tbapart.tblocked #tbLock { color: var(--accent); }
+body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0; top: 0; bottom: 0; width: calc(6px * var(--s)); cursor: ew-resize; }
+/* 2.1.4: typing in the game: the field's caret and selection drawn over it, and the box's own cursor */
+#ownMirror { display: none; position: fixed; z-index: 45; pointer-events: none; overflow: hidden; white-space: pre; }
+#ownMirror > span { display: inline-block; white-space: pre; }
+#ownMirror i.oc {
+  display: inline-block; width: calc(1.5px * var(--s)); height: 1.15em; margin-right: calc(-1.5px * var(--s)); vertical-align: middle;
+  background: var(--accent); animation: ocBlink 1.06s step-end infinite;
+}
+#ownMirror b.os { font-weight: inherit; background: rgba(201, 168, 76, 0.38); }
+@keyframes ocBlink { 50% { opacity: 0; } }
+.ownfield { -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }
+.ownfield::placeholder { -webkit-text-fill-color: initial; }
+#vcur { display: none; position: fixed; z-index: 2147483000; pointer-events: none; width: calc(16px * var(--s)); height: calc(24px * var(--s)); margin: -1px 0 0 -1px; }
+#vcur.on { display: block; }
+#vcur svg { width: 100%; height: 100%; fill: #f4ecd8; stroke: #1a140c; stroke-width: 1.3; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 </style>
 </head>
 <body class="hidden">
@@ -1105,6 +1135,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       <div class="section" id="bdSection">Window</div>
       <div class="row"><span>Backdrop (idle)</span><span class="ctl"><input type="range" min="0" max="100" id="bgIdle"><span class="val" id="bgIdleVal"></span></span></div>
       <div class="row"><span>Backdrop (typing)</span><span class="ctl"><input type="range" min="0" max="100" id="bgFocus"><span class="val" id="bgFocusVal"></span></span></div>
+      <div class="row" title="The line you type in: inside the chat window, or a box of its own you drag where you like (its lock keeps it there)"><span>Type box</span><span class="seg" id="tbSeg"><button data-tb="in">In the window</button><button data-tb="apart">On its own</button></span></div>
       <div class="row hide" id="uitRow"><span>Hide with Ultimate Immersion Toggle</span><span class="toggle" id="uitToggle"></span></div>
       <div id="genOpts">
         <div class="section">Avatars</div>
@@ -1140,12 +1171,15 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       <div id="youPanel"></div>
     </div>
     <div id="inputRow">
+      <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
       <span id="mode">Say</span>
       <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
       <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
       <span id="emoBtn" title="Emojis">&#x263A;&#xFE0E;</span>
       <span id="snapBtn" title="Post a picture to World: aim the camera, take the screen, cut a part out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg></span>
       <span id="hint">Enter send &middot; Esc close</span>
+      <span id="tbLock" title="Lock the type box where it is"></span>
+      <div id="tbRz" title="Drag to set its width"></div>
     </div>
     <div id="suggest"></div>
     <div id="emoPick"><div id="emoTabs"></div><div id="emoGrid"></div></div>
@@ -1618,6 +1652,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     box.style.left = x + 'px'; box.style.top = y + 'px';
     box.style.width = w + 'px'; box.style.height = h + 'px';
     if (state.panel) placePanel();   // 2.0.0: a floating avatar not yet dragged stays beside the box
+    placeTypeBox();                  // 2.1.4: the type box on its own
   }
 
   function readLayout() {
@@ -3452,6 +3487,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       suggest.appendChild(d);
     });
     suggest.style.display = 'block';
+    placeTbPopups();
   }
 
   function pickSuggest(i) {
@@ -3612,10 +3648,11 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     closeNameMenu();
     suggest.style.display = 'none';
     fillEmoji();
-    var room = box.clientHeight - $('inputRow').offsetHeight - 70 * uiScale();
+    var room = tbRoom();   // 2.1.4: above (or below) the type box on its own too
     emoGrid.style.maxHeight = Math.max(60, Math.min(170 * uiScale(), room)) + 'px';
     emoPick.classList.add('on');
     emoBtn.classList.add('on');
+    placeTbPopups();
     input.focus();
   });
   emoPick.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });   // the panel redraws under the click
@@ -4709,6 +4746,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     state.open = true;
     state.openedAt = Date.now();
     document.body.classList.add('open');
+    placeTypeBox();   // 2.1.4: the type box on its own, where it was left (or under the window)
     fadeTick();
     input.value = '';
     setChannel(currentTab() === 'world' ? 'world' : 'say');
@@ -4735,6 +4773,380 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     input.blur();
     scrollToEnd(true);
     fadeTick();
+  });
+
+  // ---- 2.1.4: the type box on its own -------------------------------------------------------------------------
+  // Out of the chat window (opening it doesn't change the window at all), where you drag it by its grip or its edge;
+  // its right edge sets its width; the lock keeps it where it is. settings.typeBox = {apart, x, y, w, locked}.
+  var LOCK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.4"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  var UNLOCK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7.5" rx="1.4"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.5-.8" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
+  function tbSettings() {
+    var t = state.settings.typeBox;
+    if (!t || typeof t !== 'object') t = state.settings.typeBox = {};
+    if (typeof t.apart !== 'boolean') t.apart = true;
+    if (typeof t.locked !== 'boolean') t.locked = false;
+    return t;
+  }
+  function placeTypeBox() {
+    var row = $('inputRow'), lock = $('tbLock'), seg = $('tbSeg');
+    if (!row || !lock) return;
+    var t = tbSettings(), W = window.innerWidth, H = window.innerHeight;
+    document.body.classList.toggle('tbapart', t.apart);
+    document.body.classList.toggle('tblocked', t.apart && t.locked);
+    lock.innerHTML = t.locked ? LOCK_SVG : UNLOCK_SVG;
+    lock.title = t.locked ? 'Locked where it is: click to move it again' : 'Lock the type box where it is';
+    if (seg) for (var i = 0; i < seg.children.length; i++) seg.children[i].classList.toggle('on', seg.children[i].getAttribute('data-tb') === (t.apart ? 'apart' : 'in'));
+    if (!t.apart) { row.style.left = row.style.top = row.style.width = ''; placeTbPopups(); return; }
+    if (!box.offsetWidth && typeof t.x !== 'number') return;   // the window isn't laid out yet (hidden): placed when it opens
+    var w = clamp(typeof t.w === 'number' ? t.w * W : box.offsetWidth, 160 * uiScale(), W);
+    var h = row.offsetHeight || 32 * uiScale();
+    var x = clamp(typeof t.x === 'number' ? t.x * W : box.offsetLeft, 0, Math.max(0, W - w));
+    var y = clamp(typeof t.y === 'number' ? t.y * H : box.offsetTop + box.offsetHeight + 4 * uiScale(), 0, Math.max(0, H - h));
+    row.style.left = x + 'px'; row.style.top = y + 'px'; row.style.width = w + 'px';
+    placeTbPopups();
+  }
+  // The name suggestions and the emoji panel open above the type box on its own (below it near the top of the screen).
+  function placeTbPopups() {
+    var row = $('inputRow'), list = [$('suggest'), $('emoPick')];
+    if (!tbSettings().apart) { list.forEach(function (el) { el.style.left = el.style.right = el.style.top = el.style.bottom = ''; }); return; }
+    var r = row.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, gap = 4 * uiScale(), up = r.top > H - r.bottom;
+    list.forEach(function (el) {
+      if (el === emoPick) { el.style.right = Math.max(0, W - r.right) + 'px'; el.style.left = ''; }
+      else { el.style.left = (r.left + 10 * uiScale()) + 'px'; el.style.right = ''; }
+      if (up) { el.style.bottom = (H - r.top + gap) + 'px'; el.style.top = ''; }
+      else { el.style.top = (r.bottom + gap) + 'px'; el.style.bottom = ''; }
+    });
+  }
+  function tbRoom() {   // the emoji panel's height to fit
+    if (!tbSettings().apart) return box.clientHeight - $('inputRow').offsetHeight - 70 * uiScale();
+    var r = $('inputRow').getBoundingClientRect();
+    return Math.max(r.top, window.innerHeight - r.bottom) - 40 * uiScale();
+  }
+  function tbDrag(e, resize) {
+    var t = tbSettings(), row = $('inputRow');
+    if (e.button !== 0 || !state.open || !t.apart || t.locked) return;
+    e.preventDefault(); e.stopPropagation();
+    var r = row.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, W = window.innerWidth, H = window.innerHeight;
+    function move(ev) {
+      if (resize) row.style.width = clamp(r.width + ev.clientX - sx, 160 * uiScale(), W - r.left) + 'px';
+      else {
+        row.style.left = clamp(r.left + ev.clientX - sx, 0, Math.max(0, W - r.width)) + 'px';
+        row.style.top = clamp(r.top + ev.clientY - sy, 0, Math.max(0, H - r.height)) + 'px';
+      }
+      placeTbPopups();
+      drawCaret();
+    }
+    function up() {
+      document.removeEventListener('mousemove', move, true);
+      document.removeEventListener('mouseup', up, true);
+      var n = row.getBoundingClientRect();
+      t.x = n.left / W; t.y = n.top / H; t.w = n.width / W;
+      saveSoon();
+    }
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseup', up, true);
+  }
+  $('tbGrip').addEventListener('mousedown', function (e) { tbDrag(e, false); });
+  $('tbRz').addEventListener('mousedown', function (e) { tbDrag(e, true); });
+  $('inputRow').addEventListener('mousedown', function (e) {   // the row's own background drags it too, not its controls
+    if (e.target === this || e.target === $('hint')) tbDrag(e, false);
+  });
+  $('tbLock').addEventListener('mousedown', function (e) {
+    e.preventDefault(); e.stopPropagation();
+    var t = tbSettings();
+    t.locked = !t.locked;
+    placeTypeBox();
+    saveSoon();
+  });
+  $('tbSeg').addEventListener('click', function (e) {
+    var v = e.target.getAttribute && e.target.getAttribute('data-tb');
+    if (v !== 'in' && v !== 'apart') return;
+    tbSettings().apart = v === 'apart';
+    placeTypeBox();
+    saveSoon();
+  });
+
+  // ---- 2.1.4: typing in the game ------------------------------------------------------------------------------
+  // The plugin keeps the keys and the mouse from the game while the box is typed into and sends them here, to the
+  // HUD view (cbType opens it there, cbKeys brings what was pressed): no menu opens, the HUD stays and nothing is
+  // swapped or redrawn. Keys go to the field being typed into (the box's, or one clicked, such as a picture's
+  // comment) through its own keydown handlers first (Enter, Escape, Tab, the history), then edit it as a text field
+  // would; its caret and selection are drawn here (the view has no keyboard focus to draw them). The mouse moves a
+  // cursor drawn here; its buttons and wheel reach what is under it.
+  var own = { on: false, field: null, x: -1, y: -1, speed: 1, anchor: 0, caret: 0, scroll: 0, scrollField: null, synced: null,
+              ctrl: false, shift: false, alt: false, down: null, downBtn: -1, over: null, range: null, curTimer: 0, sig: '' };
+  var vcur = document.createElement('div');
+  vcur.id = 'vcur';
+  vcur.innerHTML = '<svg viewBox="0 0 16 24" aria-hidden="true"><path d="M1.5 1.5 L1.5 19 L5.8 15 L8.9 22 L11.9 20.7 L8.9 13.8 L14.6 13.8 Z"/></svg>';
+  document.body.appendChild(vcur);
+  var ownMirror = document.createElement('div');
+  ownMirror.id = 'ownMirror';
+  ownMirror.innerHTML = '<span></span>';
+  document.body.appendChild(ownMirror);
+  var measureCtx = document.createElement('canvas').getContext('2d');
+  function ownEsc(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  function fire(el, type) {
+    var ev;
+    try { ev = new Event(type, { bubbles: true }); } catch (x) { ev = document.createEvent('Event'); ev.initEvent(type, true, false); }
+    el.dispatchEvent(ev);
+  }
+  function isText(el) {
+    if (!el || el.disabled || el.readOnly) return false;
+    if (el.tagName === 'TEXTAREA') return true;
+    return el.tagName === 'INPUT' && /^(text|search|)$/i.test(el.getAttribute('type') || '');
+  }
+  function liveField() {
+    var a = document.activeElement;
+    if (isText(a) && a.isConnected && a.offsetParent !== null) own.field = a;
+    var f = own.field;
+    if (!f || !f.isConnected || f.offsetParent === null) f = own.field = state.open ? input : null;
+    return f;
+  }
+  function kev(type, key, target) {
+    var code = key.length === 1 ? (/^[a-z]$/i.test(key) ? 'Key' + key.toUpperCase() : /^[0-9]$/.test(key) ? 'Digit' + key : '') : key;
+    var ev;
+    try {
+      ev = new KeyboardEvent(type, { key: key, code: code, bubbles: true, cancelable: true, ctrlKey: own.ctrl, shiftKey: own.shift, altKey: own.alt });
+    } catch (x) {
+      ev = document.createEvent('Event');
+      ev.initEvent(type, true, true);
+      try { Object.defineProperty(ev, 'key', { value: key }); Object.defineProperty(ev, 'code', { value: code }); } catch (y) {}
+    }
+    return (target || document.body).dispatchEvent(ev);   // false: a handler took it
+  }
+  function cpPrev(v, i) { if (i <= 0) return 0; var c = v.charCodeAt(i - 1); return c >= 0xDC00 && c <= 0xDFFF && i >= 2 ? i - 2 : i - 1; }
+  function cpNext(v, i) { if (i >= v.length) return v.length; var c = v.charCodeAt(i); return c >= 0xD800 && c <= 0xDBFF && i + 1 < v.length ? i + 2 : i + 1; }
+  function wordPrev(v, i) { while (i > 0 && /\s/.test(v.charAt(i - 1))) i--; while (i > 0 && !/\s/.test(v.charAt(i - 1))) i--; return i; }
+  function wordNext(v, i) { while (i < v.length && !/\s/.test(v.charAt(i))) i++; while (i < v.length && /\s/.test(v.charAt(i))) i++; return i; }
+  function setSel(f, anchor, caret) {
+    var n = f.value.length;
+    own.anchor = clamp(anchor, 0, n); own.caret = clamp(caret, 0, n); own.synced = f;
+    try { f.setSelectionRange(Math.min(own.anchor, own.caret), Math.max(own.anchor, own.caret)); } catch (x) {}
+  }
+  function syncSel(f) {   // the page set the text or the caret itself
+    var n = f.value.length, lo = Math.min(own.anchor, own.caret), hi = Math.max(own.anchor, own.caret);
+    var s0 = f.selectionStart == null ? n : f.selectionStart, s1 = f.selectionEnd == null ? n : f.selectionEnd;
+    if (own.synced !== f || lo !== s0 || hi !== s1 || hi > n) { own.anchor = s0; own.caret = s1; own.synced = f; }
+  }
+  function edit(f, lo, hi, text) {
+    var v = f.value;
+    if (f.maxLength > 0 && v.length - (hi - lo) + text.length > f.maxLength) text = text.slice(0, Math.max(0, f.maxLength - (v.length - (hi - lo))));
+    f.value = v.slice(0, lo) + text + v.slice(hi);
+    setSel(f, lo + text.length, lo + text.length);
+    fire(f, 'input');
+  }
+  function ownInsert(text) {
+    var f = liveField();
+    if (!f || !text) return;
+    syncSel(f);
+    edit(f, Math.min(own.anchor, own.caret), Math.max(own.anchor, own.caret), text);
+  }
+  function scrollLog(dir) {
+    var el = state.settings.tab === 'fmr' ? $('fmrScroll') : log;
+    if (el) el.scrollTop += dir * Math.max(40, el.clientHeight * 0.8);
+  }
+  function ownKey(key) {
+    var f = liveField();
+    if (f) syncSel(f);
+    if (!kev('keydown', key, f || document.body)) return;   // the page's own handlers first
+    if (key === 'PageUp' || key === 'PageDown') { scrollLog(key === 'PageUp' ? -1 : 1); return; }
+    f = liveField();
+    if (!f || key === 'Control') return;
+    syncSel(f);
+    var v = f.value, lo = Math.min(own.anchor, own.caret), hi = Math.max(own.anchor, own.caret), sh = own.shift, ct = own.ctrl, p;
+    switch (key) {
+      case 'Backspace': if (lo !== hi) edit(f, lo, hi, ''); else if (lo > 0) edit(f, ct ? wordPrev(v, lo) : cpPrev(v, lo), lo, ''); break;
+      case 'Delete': if (lo !== hi) edit(f, lo, hi, ''); else if (lo < v.length) edit(f, lo, ct ? wordNext(v, lo) : cpNext(v, lo), ''); break;
+      case 'ArrowLeft': p = !sh && lo !== hi ? lo : ct ? wordPrev(v, own.caret) : cpPrev(v, own.caret); setSel(f, sh ? own.anchor : p, p); break;
+      case 'ArrowRight': p = !sh && lo !== hi ? hi : ct ? wordNext(v, own.caret) : cpNext(v, own.caret); setSel(f, sh ? own.anchor : p, p); break;
+      case 'Home': setSel(f, sh ? own.anchor : 0, 0); break;
+      case 'End': setSel(f, sh ? own.anchor : v.length, v.length); break;
+      case 'a': if (ct) setSel(f, 0, v.length); break;
+      case 'c': case 'x': if (ct && lo !== hi) { send('clip', v.slice(lo, hi)); if (key === 'x') edit(f, lo, hi, ''); } break;
+    }
+  }
+  function ownChar(c) {
+    var f = liveField();
+    if (!kev('keydown', c, f || document.body)) return;   // a handler took it
+    ownInsert(c);
+  }
+  function ownPaste(text) {
+    var f = liveField();
+    if (!kev('keydown', 'v', f || document.body)) return;   // as Ctrl+V: Ctrl let go after it is no picture
+    ownInsert(text);
+  }
+
+  // The cursor and the mouse's buttons, on what is under the cursor.
+  function showCur() {
+    vcur.style.left = own.x + 'px';
+    vcur.style.top = own.y + 'px';
+    vcur.className = 'on';
+    clearTimeout(own.curTimer);
+    own.curTimer = setTimeout(function () { if (!own.down && !own.range) vcur.className = ''; }, 3000);
+  }
+  function under() { return document.elementFromPoint(own.x, own.y) || document.body; }
+  function mev(type, target, btn, related) {
+    var bubbles = type !== 'mouseenter' && type !== 'mouseleave', b = btn < 0 ? 0 : btn;
+    var o = { bubbles: bubbles, cancelable: true, view: window, clientX: own.x, clientY: own.y, screenX: own.x, screenY: own.y, button: b,
+              buttons: own.down ? (own.downBtn === 2 ? 4 : own.downBtn === 1 ? 2 : 1) : 0, ctrlKey: own.ctrl, shiftKey: own.shift, altKey: own.alt,
+              relatedTarget: related || null };
+    var ev;
+    try { ev = new MouseEvent(type, o); } catch (x) {
+      ev = document.createEvent('MouseEvents');
+      ev.initMouseEvent(type, bubbles, true, window, 0, own.x, own.y, own.x, own.y, own.ctrl, own.alt, own.shift, false, b, related || null);
+    }
+    return target.dispatchEvent(ev);
+  }
+  function chainOf(el) { var a = []; for (; el && el.nodeType === 1; el = el.parentNode) a.push(el); return a; }
+  function hoverTo(t) {
+    var old = own.over;
+    if (old === t) return;
+    var oc = chainOf(old), nc = chainOf(t);
+    if (old && old.isConnected) mev('mouseout', old, 0, t);
+    oc.forEach(function (el) { if (nc.indexOf(el) < 0 && el.isConnected) mev('mouseleave', el, 0, t); });
+    own.over = t;
+    if (t) mev('mouseover', t, 0, old);
+    nc.slice().reverse().forEach(function (el) { if (oc.indexOf(el) < 0) mev('mouseenter', el, 0, old); });
+  }
+  function rangeAt(r) {
+    var rc = r.getBoundingClientRect(), min = Number(r.min || 0), max = Number(r.max || 100), step = Number(r.step) || 1;
+    var f = clamp((own.x - rc.left) / Math.max(1, rc.width), 0, 1), v = min + Math.round(f * (max - min) / step) * step;
+    if (String(v) !== r.value) { r.value = v; fire(r, 'input'); }
+  }
+  function fontOf(f) { var cs = getComputedStyle(f); return cs.font || (cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); }
+  function textW(f, t) { measureCtx.font = fontOf(f); return measureCtx.measureText(t).width; }
+  function caretAtPoint(f) {
+    var cs = getComputedStyle(f), rc = f.getBoundingClientRect();
+    var x = own.x - rc.left - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.borderLeftWidth) || 0) + (f === own.scrollField ? own.scroll : 0);
+    var v = f.value, best = 0, bd = 1e9;
+    for (var i = 0; ; i = cpNext(v, i)) {
+      var d = Math.abs(textW(f, v.slice(0, i)) - x);
+      if (d < bd) { bd = d; best = i; }
+      if (i >= v.length) break;
+    }
+    setSel(f, own.shift ? own.anchor : best, best);
+  }
+  function ownMove(dx, dy) {
+    var k = own.speed * Math.max(0.5, window.innerHeight / 1080);
+    own.x = clamp(own.x + dx * k, 0, window.innerWidth - 1);
+    own.y = clamp(own.y + dy * k, 0, window.innerHeight - 1);
+    showCur();
+    if (own.range) { rangeAt(own.range); return; }
+    var t = under();
+    hoverTo(t);
+    mev('mousemove', t, 0);
+  }
+  function ownButton(b, down) {
+    var t = under();
+    showCur();
+    if (down) {
+      own.down = t; own.downBtn = b;
+      if (b === 0 && t.tagName === 'INPUT' && t.getAttribute('type') === 'range') { own.range = t; rangeAt(t); }
+      mev('mousedown', t, b);
+      if (b === 0 && isText(t)) { try { t.focus(); } catch (x) {} own.field = t; caretAtPoint(t); }
+      if (b === 2) mev('contextmenu', t, 2);
+      return;
+    }
+    if (own.range) { var r = own.range; own.range = null; fire(r, 'change'); }
+    mev('mouseup', t, b);
+    if (b === 0 && own.downBtn === 0 && own.down) {   // a click: on what the button went down and up over
+      var c = own.down;
+      while (c && c.nodeType === 1 && !c.contains(t)) c = c.parentNode;
+      if (c && c.nodeType === 1) mev('click', c, 0);
+    }
+    own.down = null; own.downBtn = -1;
+  }
+  function ownWheel(d) {
+    var t = under();
+    try { t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: d * 100, clientX: own.x, clientY: own.y })); } catch (x) {}
+    for (var el = t; el && el !== document.body && el.nodeType === 1; el = el.parentNode) {
+      var cs = getComputedStyle(el);
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) { el.scrollTop += d * 48 * uiScale(); break; }
+    }
+  }
+
+  // The caret and the selection of the field typed into, drawn over it (its own text hidden while it is).
+  function drawCaret() {
+    var f = own.on && state.open ? liveField() : null;
+    var olds = document.querySelectorAll('.ownfield');
+    for (var i = 0; i < olds.length; i++) if (olds[i] !== f) olds[i].classList.remove('ownfield');
+    var rc = f ? f.getBoundingClientRect() : null;
+    if (!f || !rc.width || getComputedStyle(f).visibility === 'hidden' || document.body.classList.contains('settings') && f === input) {
+      ownMirror.style.display = 'none';
+      own.sig = '';
+      return;
+    }
+    syncSel(f);
+    var sig = [f.id, f.value, own.anchor, own.caret, rc.left, rc.top, rc.width, rc.height].join('\u0001');
+    if (sig === own.sig && ownMirror.style.display === 'block') return;
+    own.sig = sig;
+    f.classList.add('ownfield');
+    var cs = getComputedStyle(f);
+    var pl = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0), pr = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    var inner = Math.max(4, rc.width - pl - pr), v = f.value, lo = Math.min(own.anchor, own.caret), hi = Math.max(own.anchor, own.caret);
+    if (own.scrollField !== f) { own.scrollField = f; own.scroll = 0; }
+    var cx = textW(f, v.slice(0, own.caret)), full = textW(f, v);
+    if (cx - own.scroll > inner - 2) own.scroll = cx - inner + 2;
+    if (cx - own.scroll < 0) own.scroll = cx;
+    if (full - own.scroll < inner - 2) own.scroll = Math.max(0, full - inner + 2);
+    var st = ownMirror.style;
+    st.display = 'block';
+    st.left = (rc.left + pl) + 'px'; st.top = rc.top + 'px'; st.width = inner + 'px'; st.height = rc.height + 'px';
+    st.lineHeight = rc.height + 'px'; st.font = fontOf(f); st.color = cs.color; st.letterSpacing = cs.letterSpacing;
+    var cr = '<i class="oc"></i>';
+    ownMirror.firstChild.innerHTML = ownEsc(v.slice(0, lo)) + (lo === hi ? cr : (own.caret === lo ? cr : '') + '<b class="os">' + ownEsc(v.slice(lo, hi)) + '</b>' +
+      (own.caret === hi ? cr : '')) + ownEsc(v.slice(hi));
+    ownMirror.firstChild.style.transform = 'translateX(' + (-own.scroll) + 'px)';
+  }
+  setInterval(function () { if (own.on) drawCaret(); }, 200);   // the page changes the text itself now and then (a send, a draft)
+
+  window.cbType = guarded('cbType', function (arg) {
+    if (String(arg) === '0') {
+      if (!own.on) return;
+      if (own.down) ownButton(own.downBtn, false);   // a drag under way ends where it is
+      if (state.open) window.cbBlur('');
+      hoverTo(null);
+      own.on = false; own.field = null; own.range = null;
+      state.role = 'feed';
+      document.body.classList.add('feed');
+      document.body.classList.remove('own');
+      vcur.className = '';
+      drawCaret();
+      return;
+    }
+    var d = parse(arg);
+    own.on = true;
+    own.speed = typeof d.mouse === 'number' ? d.mouse : 1;
+    own.ctrl = own.shift = own.alt = false;
+    own.down = null; own.downBtn = -1; own.range = null; own.synced = null; own.scroll = 0; own.sig = '';
+    state.role = 'input';   // the HUD view is the one typed into now
+    document.body.classList.remove('feed');
+    document.body.classList.add('own');
+    own.field = input;
+    if (own.x < 0) { own.x = window.innerWidth / 2; own.y = window.innerHeight / 2; }
+    window.cbFocus(arg);
+    setSel(input, input.value.length, input.value.length);
+    drawCaret();
+  });
+
+  window.cbKeys = guarded('cbKeys', function (arg) {
+    if (!own.on) return;
+    var list = parse(arg);
+    if (!list || !list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i];
+      if (typeof k.c === 'boolean') { own.ctrl = k.c; own.shift = !!k.s; own.alt = !!k.a; }
+      if (k.t === 'key') ownKey(String(k.k));
+      else if (k.t === 'up') kev('keyup', String(k.k), liveField() || document.body);
+      else if (k.t === 'ch') ownChar(String(k.c));
+      else if (k.t === 'paste') ownPaste(String(k.c));
+      else if (k.t === 'move') ownMove(Number(k.dx) || 0, Number(k.dy) || 0);
+      else if (k.t === 'md') ownButton(Number(k.b) || 0, true);
+      else if (k.t === 'mu') ownButton(Number(k.b) || 0, false);
+      else if (k.t === 'wh') ownWheel(Number(k.d) || 0);
+    }
+    drawCaret();
   });
 
   window.addEventListener('resize', function () { applyScale(); applyLayout(); scrollToEnd(true); });

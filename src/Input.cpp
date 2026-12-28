@@ -162,12 +162,29 @@ namespace
             // a picture of an NPC is taken; the HUD; faders) open and close all the time, and in 1.12.0 they gave up
             // nearly every aim 50 ms after it started.
             if (a_event && a_event->opening && Snap::Aiming() && CancelsAim(a_event->menuName)) Snap::Cancel(a_event->menuName.c_str());
+            // 2.1.4: typing in the game takes the keys and the mouse: a menu that wants them (a dialogue, a message box,
+            // a mod's menu) ends it
+            if (a_event && a_event->opening && UIState::TypingInGame() && WantsInput(a_event->menuName)) {
+                logger::info("Typing: menu '{}' opened; the box lets go of the keyboard", a_event->menuName.c_str());
+                UIState::Close();
+            }
             UIState::SetMenuHidden(Config::HideInMenus() && AnyHidingMenuOpen());
             UpdateOthers();
             return RE::BSEventNotifyControl::kContinue;
         }
 
     private:
+        static bool WantsInput(const RE::BSFixedString& a_name)
+        {
+            const std::string_view name(a_name.c_str());
+            if (name == "Cursor Menu" || name == "HUD Menu" || name == "Fader Menu" || name.starts_with("Magelight") || name.starts_with("Phantasm") ||
+                name.starts_with("PrismaUI"))
+                return false;
+            auto* ui = RE::UI::GetSingleton();
+            const auto menu = ui ? ui->GetMenu(name) : nullptr;
+            return menu && (menu->PausesGame() || menu->UsesCursor() || menu->Modal() || menu->UsesMenuContext());
+        }
+
         static bool CancelsAim(const RE::BSFixedString& a_name)
         {
             const std::string_view name(a_name.c_str());
