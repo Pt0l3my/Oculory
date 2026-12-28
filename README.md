@@ -10,7 +10,7 @@ With Magelight, the box you see while playing is a click-through HUD view that h
 
 - SKSE and Address Library
 - SkyrimNet (built against 1.5.0-rc1's plugin API, v22, and works with 1.4.2; its lines need API v5 or later, World chat API v8 or later, quest givers v19)
-- Magelight UI 0.30.1 or later (`Oculory-v*.zip`), or PrismaUI (`Oculory-PrismaUI-v*.zip`, 2.0.6): one of the two downloads, not both
+- Magelight UI 0.30.1 or later (2.0.6 to 2.1.1 also had a PrismaUI download; it is not made for now)
 - Optional: SKSE Menu Framework (Nexus 120352), for the settings in its in-game menu
 - Optional: ReShade with add-on support (6.0 or later), to keep a preset's depth of field out of NPCs' pictures
 - Optional: EnaPoser (Nexus 123007) or other Poser Hotkeys pose packs for selfie poses (EnaPoser also for its photo and phone poses and its phone); a Poser Hotkeys Plus face pack such as Nuance (Nexus 101948) for selfie faces; powerofthree's Photo Mode (Nexus 91701) to post its photos
@@ -19,16 +19,14 @@ Disable the old **ChatBox** mod. It also opens on Enter, and both would try to t
 
 ## Install
 
-Install the zip with MO2 like any other mod. There are two downloads with the same plugin: `Oculory-v*.zip` for
-Magelight UI and `Oculory-PrismaUI-v*.zip` for PrismaUI (2.0.6). They differ only in where the page goes, and the plugin
-draws through whichever framework's page is installed (Chatbox > Advanced > **Drawn by** can choose instead, from the
-next start). Enable one of them. The pictures and avatars live beside the page; the first start with the PrismaUI
-download copies those taken under Magelight across, and leaves Magelight's folder as it was. The Magelight download
-contains:
+Install `Oculory-v*.zip` with MO2 like any other mod. 2.0.6 to 2.1.1 also had a PrismaUI download
+(`Oculory-PrismaUI-v*.zip`, the page in `PrismaUI/views/Oculory/`); it is not made for now. The plugin still draws
+through whichever framework's page is installed (Chatbox > Advanced > **Drawn by** can choose instead, from the next
+start). The pictures and avatars live beside the page. The download contains:
 
 ```
 SKSE/Plugins/Oculory.dll
-Magelight/Oculory/index.html         the chat window, in Magelight UI's own folder (PrismaUI download: PrismaUI/views/Oculory/)
+Magelight/Oculory/index.html         the chat window, in Magelight UI's own folder
 Magelight/Oculory/browser.html       Oculory, the browser (2.0.0)
 SKSE/Plugins/Oculory/OculoryNR.dll   Oculory's own DLSS neural rendering for its pictures (2.0.8, off by default), with its licences
 SKSE/Plugins/SkyrimNet/external/community.oculory/    World chat's SkyrimNet prompt and LLM row (a SkyrimNet plugin bundle)
