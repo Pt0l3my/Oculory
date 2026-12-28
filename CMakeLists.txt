@@ -62,6 +62,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Records.cpp
     src/Neural.cpp
     src/Scenes.cpp
+    src/Sandbox.cpp
     # 2.0.8: Phantasm's NR loader and library finder (MIT, vendor/phantasm-nr), for Neural.cpp
     vendor/phantasm-nr/src/NeuralInProc.cpp
     vendor/phantasm-nr/src/NeuralSource.cpp

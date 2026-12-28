@@ -119,7 +119,7 @@
       "label": "SN-WORLD-API",
       "upstream": "skyrimnet",
       "kind": "api",
-      "summary": "World chat's SkyrimNet calls: custom prompt, actor search, memories, world knowledge (API v8+), quest leads (v19+), the followers' event (event types v18+), the MessageWorldChat action's native handler and its picture decorator (v22+)",
+      "summary": "World chat's SkyrimNet calls: custom prompt, actor search, memories, world knowledge (API v8+), quest leads (v19+), the followers' event (event types v18+), the MessageWorldChat action's native handler and its picture decorator (v22+); Oculory Sandbox's telling-offs at court (2.0.9, src/Sandbox.cpp): PublicRegisterEvent with the built-in direct_narration and persistent_generic types",
       "checks": [
         {
           "type": "binary-symbols",

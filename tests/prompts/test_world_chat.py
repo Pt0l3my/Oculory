@@ -160,7 +160,12 @@ check("party and nearby", ctx(party=["Lydia", "Mjoll the Lioness"], nearby=["Hul
       want=["Travelling with Dragonborn right now, together in the same place (Whiterun): Lydia, Mjoll the Lioness. They are side by side on the road",
             "no asking where the other is.\nAlso close to Dragonborn: Hulda, Ysolda.\nNobody else in the channel knows where Dragonborn is"])
 check("nearby only", ctx(nearby=["Hulda"]), want=["Also close to Dragonborn at Whiterun: Hulda.\nNobody else in the channel knows where Dragonborn is"])
-check("no party, nobody near", ctx(), absent=["Travelling with", "Also close to", "Whiterun."])
+check("no party, nobody near", ctx(), absent=["Travelling with", "Also close to", "Whiterun.", "On their resonators"])
+# 2.0.9: who is on their device (Oculory Sandbox)
+check("on device", ctx(nearby=["Hulda"], on_device=["Hulda (scrolling World chat)", "Ysolda (in the Flare shop)"]),
+      want=["Also close to Dragonborn at Whiterun: Hulda.\nOn their resonators right now: Hulda (scrolling World chat), Ysolda (in the Flare shop). "
+            "They have the channel open in front of them, so they are the likeliest to write, answer or react next.\nNobody else"])
+check("on device empty", ctx(on_device=[]), absent=["On their resonators"])
 check("npc whisper to you", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Dragonborn", "between": False, "why": "has met Dragonborn"}},
       speakers=["Klimmek"], whispers=[{"who": "Ysolda", "text": "psst"}]),
       want=["This is a whisper, not World: Ysolda whispers privately to Dragonborn, unasked, and nobody else sees it.\nTheir whispers so far (newest last):\n[Ysolda]: psst\n",

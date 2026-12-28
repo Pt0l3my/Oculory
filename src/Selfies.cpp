@@ -1821,6 +1821,19 @@ namespace Selfies
         return status.empty() ? std::string("idle") : status;
     }
 
+    // 2.0.9 (Oculory Sandbox): a short session for this NPC where they are (an upload): false when they are not free,
+    // another session is under way, or there is nothing around worth a selfie.
+    bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted)
+    {
+        if (!a_actor || g_active || !Flag("wcSelfies", true) || !Eyes::CanShoot() || !FreeNow(a_actor)) return false;
+        const char* raw = a_actor->GetDisplayFullName();
+        if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) return false;
+        g_parked.erase(a_actor->GetFormID());
+        Begin(a_actor, std::clamp(a_count, 1, 12), g_nextId++, 0, {}, false);
+        Choose(a_actor, *g_active, a_wanted);
+        return g_active.has_value();
+    }
+
     std::string TakeNow(const std::unordered_set<std::string>& a_wanted)
     {
         auto* player = RE::PlayerCharacter::GetSingleton();

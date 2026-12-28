@@ -256,21 +256,10 @@ namespace Shop
         PushPages();
     }
 
-    // Now and then an NPC with points buys something that suits them and wears it. Game thread.
-    void Tick()
+    // An NPC with points buys something that suits them and wears it (nullptr: nothing they can have). Game thread.
+    const Item* BuyFor(const WorldChat::RosterRow& r, const std::string& season)
     {
-        const auto now = Clock::now();
-        if (now < g_nextNpc) return;
-        g_nextNpc = now + 4min;
-        auto roster = WorldChat::Roster();
-        std::erase_if(roster, [](const WorldChat::RosterRow& r) { return r.group == "divine"; });
-        if (roster.empty()) return;
-        std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
-        const auto season = SeasonNow();
-        int bought = 0;
-        std::vector<std::pair<std::string, int>> browsed;   // 2.0.3: who bought, and the tier: they browse on the device
-        for (const auto& r : roster) {
-            if (bought >= 1) break;
+        {
             const auto key = Key(r.name);
             const int renown = Flare::Renown(r.name);
             std::scoped_lock lock(g_mx);
@@ -288,7 +277,7 @@ namespace Shop
                 fit.push_back(&i);
                 weight.push_back(w);
             }
-            if (fit.empty()) continue;
+            if (fit.empty()) return nullptr;
             std::discrete_distribution<std::size_t> pick(weight.begin(), weight.end());
             static std::mt19937 rng{ std::random_device{}() };
             const auto* i = fit[pick(rng)];
@@ -299,11 +288,44 @@ namespace Shop
             if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
             logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
             Activity::Note(r.name, std::format("bought {} in the Flare shop for {} points", i->name, price));
-            browsed.emplace_back(r.name, i->tier);
-            ++bought;
+            return i;
         }
-        for (const auto& [name, tier] : browsed) Slate::Browses(name, tier);   // seen only when they are near
-        if (bought) WorldChat::PushPage();
+    }
+
+    // Now and then an NPC with points buys something that suits them and wears it. Game thread.
+    void Tick()
+    {
+        const auto now = Clock::now();
+        if (now < g_nextNpc) return;
+        g_nextNpc = now + 4min;
+        auto roster = WorldChat::Roster();
+        std::erase_if(roster, [](const WorldChat::RosterRow& r) { return r.group == "divine"; });
+        if (roster.empty()) return;
+        std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
+        const auto season = SeasonNow();
+        for (const auto& r : roster) {
+            if (const auto* i = BuyFor(r, season)) {
+                Slate::Browses(r.name, i->tier);   // 2.0.3: they browse on the device (seen only when they are near)
+                WorldChat::PushPage();
+                break;
+            }
+        }
+    }
+
+    // 2.0.9 (Oculory Sandbox): someone browsing the shop on their device buys something now and then: the item's name,
+    // or "" when nothing suits them or they lack the points. Game thread.
+    std::string Visit(const std::string& a_name)
+    {
+        static std::mt19937 rng{ std::random_device{}() };
+        if (std::uniform_int_distribution<int>(0, 99)(rng) >= 40) return {};   // mostly they only look
+        for (const auto& r : WorldChat::Roster()) {
+            if (Util::Lower(r.name) != Util::Lower(a_name) || r.group == "divine") continue;
+            const auto* i = BuyFor(r, SeasonNow());
+            if (!i) return {};
+            WorldChat::PushPage();
+            return i->name;
+        }
+        return {};
     }
 
     json Save()

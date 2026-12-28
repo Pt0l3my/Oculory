@@ -28,8 +28,12 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
-### New in 2.0.9: the device on the move, and selfies in scenes
+### New in 2.0.9: the device on the move, slower selfies, the Oculory Sandbox, and selfies in scenes
 
+- **Selfies and photos take their time.** The device comes out first and they tap and slide through it a few seconds, then line up and take the picture, then the pose ends and they tap away at it a good ten seconds (the post) before putting it away (Selfies > Sessions > Taking one).
+- **The other hand taps.** With the device at the chest, the other hand's index finger is on the screen: quick taps while they write, slides and the odd tap while they scroll.
+- **Oculory Sandbox** (Selfies > Sandbox, on by default). People near you with nothing to do spend a while on their device, standing or seated (inns, benches, thrones). They scroll World chat, look through SkyBook, browse the Flare shop and sometimes buy, chat (World chat knows they are on it, so they write more) and upload a quick selfie. Guards and patrons scroll too.
+- **Told off at court.** In a jarl's hall, someone on their device may be told off by the jarl or the housecarl in a voiced SkyrimNet line, and put it away; a jarl on their device gets a word from the housecarl. Now and then a guard gets a smack and lands on the floor. Add a punch or kick animation's event in Smack animations; by default the scolder jabs a finger.
 - **The arm alone.** NPCs who are walking, running or sitting now write and read in World chat without stopping: only their arm comes up with the device, and the rest of them goes on as it was (Selfies > The device on the move; **Always** does it for standing NPCs too, in place of the full pose). The device is held steady: the hand goes to a point fixed to where they are and which way they head, at chest height smoothed over half a second, so a walk's or a run's bob is taken up by the arm, not the device. The grip comes from EnaPoser's phone poses, recorded the first time each one is used standing (`pose_arms.json`).
 - **Selfies in OStim scenes** (Selfies > Selfies in scenes, off, NSFW only). Now and then, one of the NPCs in an OStim scene near you raises the device in the hand that touches nobody (measured against every body in the scene and their own) and takes a selfie with the others while the scene goes on. Kept as NSFW. Your own scenes are left alone.
 

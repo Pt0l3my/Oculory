@@ -82,6 +82,7 @@ namespace
         case SKSE::MessagingInterface::kNewGame:
             Probe::OnLoad();
             Scenes::Revert();   // 2.0.9: no scene goes on across a load
+            Sandbox::Clear();   // 2.0.9: nor a sandbox session (the slate's own users go with the load)
             GameCapture::SetWorldReady(true);
             FMR::SetWorldReady(true);
             Immersion::SetWorldReady(true);

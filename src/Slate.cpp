@@ -32,7 +32,10 @@
 //  - The arm alone (2.0.9, wcArmHold): an NPC who is walking, running or sitting (or, with "always", anyone) writes and
 //    reads without a pose: only their arm comes up with the device in hand (Poses::HoldArm), steady in front of them
 //    while the rest of them goes on as it was, and they are not held where they stand. A settled phone pose's grip is
-//    kept (Poses::RecordArm) for those hands.
+//    kept (Poses::RecordArm) for those hands. The other hand taps and slides on the screen (Poses::SetArmTap): quick
+//    taps while they write, slides and a tap now and then while they read.
+//  - Oculory Sandbox (2.0.9, Sandbox.cpp): free NPCs spend a while on the device by the arm alone (sandbox users, not
+//    counted among the two above). A post or a reaction of theirs that comes meanwhile is written in the same session.
 
 namespace
 {
@@ -86,6 +89,8 @@ namespace
         bool gripKept = false;        // 2.0.9: this pose's grip looked at once (Poses::RecordArm)
         bool leanChecked = false;     // 2.0.5: the pose was measured for a lean with nothing behind
         float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
+        int tap = 0;                  // 2.0.9: tapping at it (Slate::Tap): 0 by what they do, 1 scrolling, 2 typing
+        bool sandbox = false;         // 2.0.9: Oculory Sandbox: a while on the device, no post asked of them
     };
 
     // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
@@ -745,7 +750,7 @@ namespace
 
     bool Start(const Plan& a_plan)
     {
-        if (g_users.size() >= 2) return false;
+        if (std::count_if(g_users.begin(), g_users.end(), [](const User& u) { return !u.sandbox; }) >= 2) return false;
         if (std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.key == a_plan.key; })) return false;
         if (const auto it = g_lastUse.find(a_plan.key); it != g_lastUse.end() && Clock::now() - it->second < 60s) return false;
         auto* actor = FindNear(a_plan.key);
@@ -767,6 +772,7 @@ namespace
             u.arm = true;
             u.how = How::Hover;
             u.grip = Poses::HoldArm(actor, Poses::ArmUse::Read, 'r');
+            Poses::SetArmTap(actor, u.why == Why::Typing ? 2 : 1);   // the other hand types, or scrolls
             u.poseAt = Clock::now();
         } else {
             PlayPose(u, actor);
@@ -926,6 +932,17 @@ namespace Slate
         WriteTimes(a_name, a_text, a_pics, a_answers, lead, after);
         const auto now = Clock::now();
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        // 2.0.9: on the device already (Oculory Sandbox): they write it there and then
+        for (auto& u : g_users) {
+            if (!u.sandbox || u.key != Util::Lower(a_name) || (u.why == Why::Typing && !u.sent)) continue;
+            u.why = Why::Typing;
+            u.sent = false;
+            u.after = after;
+            u.until = std::max(u.until, now + secs(lead + after + 2.0f));
+            if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 2);
+            Activity::Note(u.name, std::format("writes a post on the {} ({:.1f} s)", PhoneMode() ? "phone" : "slate", lead));
+            return now + secs(lead);
+        }
         // the post goes out at now + lead; the slate stays out a little past it in case the post is late a tick
         if (!Start({ Util::Lower(a_name), now, now + secs(lead + after + 2.0f), Why::Typing, after })) return std::nullopt;
         return now + secs(lead);
@@ -946,6 +963,11 @@ namespace Slate
         const float total = ReadSeconds(a_name, a_text, a_pics, a_seen, react);
         const auto now = Clock::now();
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        for (auto& u : g_users) {   // 2.0.9: on the device already (Oculory Sandbox)
+            if (!u.sandbox || u.key != Util::Lower(a_name)) continue;
+            u.until = std::max(u.until, now + secs(total + 1.0f));
+            return now + secs(std::max(1.0f, total - 0.6f - react * 0.5f));
+        }
         if (!Start({ Util::Lower(a_name), now, now + secs(total), Why::Reading, 0.6f })) return std::nullopt;
         return now + secs(std::max(1.0f, total - 0.6f - react * 0.5f));   // the reaction lands as they tap it, near the end
     }
@@ -980,7 +1002,12 @@ namespace Slate
             for (auto& u : g_users) {   // the writer's chime; they keep the slate out a moment longer
                 if (u.key != writer || u.why != Why::Typing || u.sent) continue;
                 u.sent = true;
-                u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
+                if (u.sandbox) {   // 2.0.9: back to scrolling; the session goes on
+                    u.why = Why::Reading;
+                    if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 1);
+                } else {
+                    u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
+                }
                 if (u.sound.IsValid()) u.sound.FadeOutAndRelease(100);
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
             }
@@ -1095,10 +1122,12 @@ namespace Slate
                     u.slate->Update(ud);
                 }
                 Tend(u);
-                // 2.0.9: the arm alone types too (the soft taps)
-                if (u.arm && u.why == Why::Typing && !u.sent && u.slate && now >= u.soundAt && !u.sound.IsPlaying()) {
-                    PlayAt(u.sound, "slate_typing.wav", actor, 0.8f);
-                    u.soundAt = now + 3s;
+                // 2.0.9: the arm alone types too (the soft taps); scrolling, a soft tap now and then
+                const int tap = u.tap ? u.tap : (u.why == Why::Typing && !u.sent) ? 2 : 0;
+                if (u.arm && tap && u.slate && now >= u.soundAt && !u.sound.IsPlaying()) {
+                    static std::mt19937 rng{ std::random_device{}() };
+                    PlayAt(u.sound, "slate_typing.wav", actor, tap == 2 ? 0.8f : 0.3f);
+                    u.soundAt = now + (tap == 2 ? 3s : std::chrono::milliseconds(std::uniform_int_distribution<int>(6000, 11000)(rng)));
                 }
                 continue;
             }
@@ -1288,6 +1317,88 @@ namespace Slate
         u.until = u.started + 20s;
         g_users.push_back(std::move(u));
         return true;
+    }
+
+    void Tap(RE::Actor* a_actor, int a_mode)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID()) continue;
+            u.tap = std::clamp(a_mode, 0, 2);
+            if (u.tap == 0 && u.sound.IsValid()) u.sound.FadeOutAndRelease(150);
+        }
+        Poses::SetArmTap(a_actor, a_mode);
+    }
+
+    // ---- Oculory Sandbox (2.0.9) ------------------------------------------------------------------------------------
+    bool FreeForSandbox(RE::Actor* a_actor, float a_range)
+    {
+        if (!On() || ArmMode() == 0 || !a_actor || a_actor->IsPlayerRef() || a_actor->IsMoving() || Holds(a_actor) || Eyes::Busy(a_actor) || Selfies::Has(a_actor)) return false;
+        if (!FreeForArm(a_actor, a_range)) return false;
+        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair or a bench, not a forge or an alchemy table
+            auto* base = furniture->GetBaseObject();
+            auto* f = base ? base->As<RE::TESFurniture>() : nullptr;
+            if (!f || f->workBenchData.benchType.get() != RE::TESFurniture::WorkBenchData::BenchType::kNone) return false;
+        }
+        return true;
+    }
+
+    bool Sandbox(RE::Actor* a_actor, float a_seconds, char a_hand)
+    {
+        if (!FreeForSandbox(a_actor, 1.0e9f)) return false;
+        User u;
+        u.fid = a_actor->GetFormID();
+        u.name = Util::GameText(a_actor->GetDisplayFullName());
+        u.key = Util::Lower(u.name);
+        u.why = Why::Reading;
+        u.how = How::Hover;
+        u.arm = true;
+        u.sandbox = true;
+        u.tap = 1;
+        u.started = Clock::now();
+        u.until = u.started + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(std::clamp(a_seconds, 5.0f, 600.0f)));
+        u.grip = Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand == 'l' ? 'l' : 'r');
+        Poses::SetArmTap(a_actor, 1);
+        u.poseAt = u.started;
+        u.soundAt = u.started + 2s;
+        g_users.push_back(std::move(u));
+        return true;
+    }
+
+    void SandboxDoing(RE::Actor* a_actor, int a_tap)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || !u.sandbox || (u.why == Why::Typing && !u.sent)) continue;   // a post being written goes on
+            u.tap = std::clamp(a_tap, 1, 2);
+            Poses::SetArmTap(a_actor, u.tap);
+        }
+    }
+
+    void SandboxEnd(RE::Actor* a_actor, const char* a_why)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || !u.sandbox) continue;
+            Finish(u, false, a_why);
+            u.fid = 0;
+        }
+        std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
+    }
+
+    bool InSandbox(RE::Actor* a_actor)
+    {
+        return a_actor && std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.sandbox && u.fid == a_actor->GetFormID(); });
+    }
+
+    bool Writing(RE::Actor* a_actor)
+    {
+        return a_actor && std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.fid == a_actor->GetFormID() && u.why == Why::Typing && !u.sent; });
+    }
+
+    int SandboxCount()
+    {
+        return static_cast<int>(std::count_if(g_users.begin(), g_users.end(), [](const User& u) { return u.sandbox; }));
     }
 
     void Grip(RE::Actor* a_actor, char a_hand)

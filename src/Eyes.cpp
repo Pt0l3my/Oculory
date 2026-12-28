@@ -133,8 +133,32 @@ namespace
         std::string notPose;
         bool scene = false;         // 2.0.9: a scene's selfie (OStim): the arm alone, over the scene's animation
         bool sceneReview = false;   // its device brought down to look at the picture
+        // 2.0.9: a scene's selfie taps at the device first, until leadUntil (leadDone once it is raised to the lens)
+        Clock::time_point leadUntil{};
+        bool leadDone = true;
+        // 2.0.9 (wcShotAfter): after the shot the pose ends and they tap away at the picture a while, to post it
+        bool after = false, afterOn = false;
     };
     Prep g_prep;
+
+    // 2.0.9: before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it a few
+    // seconds (wcShotLead); then they line up for it (BeginPrep). After the shot the pose ends and they tap away at it
+    // a good ten seconds (wcShotAfter: the post), then put it away (EndPrep).
+    struct Lead
+    {
+        bool on = false;
+        RE::FormID fid = 0;
+        Eyes::SelfieOrder order;
+        Clock::time_point until{};
+        std::string name;
+    };
+    Lead g_lead;
+    Clock::duration Secs(float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); }
+    float Jitter(float a_s, float a_lo, float a_hi)
+    {
+        static std::mt19937 rng{ std::random_device{}() };
+        return a_s <= 0.0f ? 0.0f : a_s * std::uniform_real_distribution<float>(a_lo, a_hi)(rng);
+    }
     // 2.0.5: each phone selfie pose's shots: clear, and with a hand in front of the face from every angle. One that keeps
     // getting in the way (twice, and more often than not) is not picked while others are clear.
     std::map<std::string, std::pair<int, int>> g_heldScore;
@@ -294,6 +318,8 @@ namespace
 
     void Restore(bool a_ok);   // game thread
     void PrepFrame();   // game thread
+    void LeadFrame();   // game thread (2.0.9)
+    void EndLead(const char* a_why);
     void EndPrep(bool a_ok, const char* a_why = "");   // game thread
     void RestoreVisuals(bool a_read);   // game thread
 
@@ -331,6 +357,7 @@ namespace
                 if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
                 Slate::Frame();
                 Selfies::Frame();
+                Sandbox::Frame();   // 2.0.9
                 PrepFrame();
                 HopFrame(RE::PlayerCamera::GetSingleton());
             });
@@ -468,8 +495,11 @@ namespace
         }
         if (a_read && g_prep.on && !g_prep.review) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
             g_prep.review = true;
-            // 2.0.3: as long as Device time says they look at it
-            g_prep.reviewUntil = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::ReviewSeconds()));
+            // 2.0.3: as long as Device time says they look at it; 2.0.9: a selfie or a photo, the pose down and a good
+            // ten seconds of tapping at it (wcShotAfter), the post
+            const int after = Num("wcShotAfter", 10, 0, 60);
+            g_prep.after = g_prep.shot.selfie && after > 0;
+            g_prep.reviewUntil = Clock::now() + Secs(g_prep.after ? Jitter(static_cast<float>(after), 0.8f, 1.25f) : Slate::ReviewSeconds());
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
                 Slate::Show(actor, true);
                 Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
@@ -1285,6 +1315,10 @@ namespace
     // Game thread, every frame while a pose is struck: the head to the lens, and the shot when the pose has settled.
     void PrepFrame()
     {
+        if (g_lead.on) {   // 2.0.9: the device out before the pose
+            if (!g_hopOn.load()) LeadFrame();
+            return;
+        }
         if (!g_prep.on || g_hopOn.load()) return;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid);
         const auto now = Clock::now();
@@ -1292,7 +1326,28 @@ namespace
             if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
                 EndPrep(true);
             } else {
-                if (g_prep.posed) {   // the hovering device comes in close, its screen to their face, while they look
+                if (g_prep.after && !g_prep.afterOn) {   // 2.0.9: the pose down, the device at the chest, and they tap away at it
+                    g_prep.afterOn = true;
+                    const char hand = g_prep.grip ? g_prep.grip : 'r';
+                    if (!g_prep.scene) {
+                        if (g_prep.ena) {
+                            Poses::Stop(actor);
+                            g_prep.ena = false;
+                        }
+                        g_prep.posed = 0;
+                        Slate::Release(actor);   // the pose's device (or its prop) goes, and theirs is in the hand
+                        if (Slate::InHand(actor, hand)) g_prep.grip = Poses::HoldArm(actor, Poses::ArmUse::Read, hand);
+                    } else {
+                        g_prep.sceneReview = true;
+                        Poses::HoldArm(actor, Poses::ArmUse::Read, g_prep.grip);
+                    }
+                    if (!g_prep.shot.face.empty()) Poses::ClearFace(actor);
+                    Slate::Tap(actor, 2);
+                    Pictures::Hold(Pictures::kHoldEyes, false);   // nothing more to draw
+                    Activity::Note(g_prep.shot.name, std::format("taps away at the {} for {:.0f} s (to post it), then puts the {} away", KindOf(g_prep.shot),
+                        std::chrono::duration<float>(g_prep.reviewUntil - now).count(), Slate::Device()));
+                }
+                if (g_prep.posed && !g_prep.afterOn) {   // the hovering device comes in close, its screen to their face, while they look
                     const auto head = HeadOf(actor);
                     const float yaw = actor->GetAngleZ();
                     const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
@@ -1332,6 +1387,15 @@ namespace
             if (g_prep.heldRetry && !HeldRetry(actor, now)) {
                 EndPrep(false, "no pose would hold the device");
                 return;
+            }
+            if (g_prep.scene && !g_prep.leadDone) {   // 2.0.9: tapping at it first, the device at the chest
+                if (now < g_prep.leadUntil) {
+                    if (const auto at = Slate::Where(actor)) HeadToLens(g_prep.fid, *at);
+                    return;
+                }
+                g_prep.leadDone = true;
+                Slate::Tap(actor, 0);
+                Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_prep.grip);
             }
             if (g_prep.scene) Poses::SetArmLens(actor, SceneLens(actor, g_prep.grip));   // 2.0.9: the arm follows the face
             if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
@@ -1576,6 +1640,43 @@ namespace
             g_prep.shot.subject.empty() ? std::string{} : " " + g_prep.shot.subject + (g_prep.shot.with.empty() || g_prep.shot.subject.find(g_prep.shot.with) != std::string::npos ? std::string{} : " with " + g_prep.shot.with));
         return true;
     }
+
+    // 2.0.9: the device out before the pose, every frame while it is: their eyes on the screen; when the time is up the
+    // pose comes in as the arm eases out (BeginPrep), or the shot is given up.
+    void LeadFrame()
+    {
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_lead.fid);
+        const auto now = Clock::now();
+        const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" : actor->IsDead() || actor->IsInCombat() ? "they were busy" :
+                          !Slate::Holds(actor) ? "the device was put away" : nullptr;
+        if (!why && now < g_lead.until) {
+            if (const auto at = Slate::Where(actor)) HeadToLens(g_lead.fid, *at);
+            return;
+        }
+        auto order = std::move(g_lead.order);
+        const auto name = g_lead.name;
+        g_lead = Lead{};
+        if (actor) Slate::Release(actor);
+        if (!why && !Eyes::CanShoot()) why = "a menu or another picture came in the way";
+        const bool posed = !why && BeginPrep(actor, true, &order);
+        Slate::Still(actor, false);   // BeginPrep holds them for the pose itself
+        if (!posed) {
+            Activity::Note(name, std::format("puts the {} away without the {} ({})", Slate::Device(), order.photo ? "photo" : "selfie", why ? why : "no pose would hold it"));
+            if (order.session) Selfies::ShotDone(order.session, false, why ? why : "no pose would hold the device");
+        }
+    }
+
+    void EndLead(const char* a_why)
+    {
+        if (!g_lead.on) return;
+        const auto lead = std::move(g_lead);
+        g_lead = Lead{};
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(lead.fid);
+        if (actor) Slate::Release(actor);
+        Slate::Still(actor, false);
+        Activity::Note(lead.name, std::format("puts the {} away before the {} ({})", Slate::Device(), lead.order.photo ? "photo" : "selfie", a_why ? a_why : ""));
+        if (lead.order.session) Selfies::ShotDone(lead.order.session, false, a_why ? a_why : "");
+    }
 }
 
 namespace Eyes
@@ -1583,10 +1684,11 @@ namespace Eyes
     void SetWorldReady(bool a_ready)
     {
         g_worldReady = a_ready;
-        if (!a_ready && (g_hopOn.load() || g_prep.on)) {
+        if (!a_ready && (g_hopOn.load() || g_prep.on || g_lead.on)) {
             Util::RunOnGameThread([]() {
                 if (g_hopOn.load()) Restore(false);
                 EndPrep(false, "the game is loading");
+                EndLead("the game is loading");
             });
         }
         if (a_ready) Util::RunOnGameThread([]() { HookCamera(); });   // the slate's and the sessions' frames run from the camera's update
@@ -1596,7 +1698,7 @@ namespace Eyes
     // Game thread: nothing stands in the way of a picture now (no other one on its way, no menu, the camera free).
     bool CanShoot()
     {
-        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || Snap::Aiming() || UIState::IsOpen() || g_cameraDrift >= 3) return false;
+        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || Snap::Aiming() || UIState::IsOpen() || g_cameraDrift >= 3) return false;
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
         if (!ui || !camera || ui->GameIsPaused() || camera->IsInFreeCameraMode()) return false;
@@ -1612,6 +1714,20 @@ namespace Eyes
     bool Selfie(RE::Actor* a_actor, const SelfieOrder& a_order)
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot()) return false;
+        // 2.0.9: the device out first and a few seconds of tapping and sliding through it, then the pose (LeadFrame)
+        const float lead = Jitter(static_cast<float>(Num("wcShotLead", 4, 0, 30)), 0.7f, 1.4f);
+        if (lead >= 0.5f && Slate::InHand(a_actor, 'r')) {
+            Poses::HoldArm(a_actor, Poses::ArmUse::Read, 'r');
+            Slate::Tap(a_actor, 1);
+            Slate::Still(a_actor, true);
+            g_lead.on = true;
+            g_lead.fid = a_actor->GetFormID();
+            g_lead.order = a_order;
+            g_lead.until = Clock::now() + Secs(lead);
+            g_lead.name = Util::GameText(a_actor->GetDisplayFullName());
+            Activity::Note(g_lead.name, std::format("takes the {} out and taps through it for {:.1f} s before the {}", Slate::Device(), lead, a_order.photo ? "photo" : "selfie"));
+            return true;
+        }
         return BeginPrep(a_actor, true, &a_order);
     }
 
@@ -1648,12 +1764,20 @@ namespace Eyes
         prep.shot.phone = Slate::Device().starts_with("phone");
         prep.shot.wearing = WearingOf(a_actor);
         if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
-        Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, a_hand);
-        Poses::SetArmLens(a_actor, SceneLens(a_actor, a_hand));
+        const float lead = Jitter(static_cast<float>(Num("wcShotLead", 4, 0, 30)), 0.7f, 1.4f);
+        if (lead >= 0.5f) {   // 2.0.9: tapping at it first, the device at the chest; raised to the lens after
+            prep.leadUntil = prep.started + Secs(lead);
+            prep.leadDone = false;
+            Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand);
+        } else {
+            Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, a_hand);
+            Poses::SetArmLens(a_actor, SceneLens(a_actor, a_hand));
+        }
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::FrameSeconds(2, prep.shot.light)));
-        prep.shootAt = prep.started + std::max<Clock::duration>(1700ms, frame);
+        prep.shootAt = std::max(prep.started, prep.leadUntil) + std::max<Clock::duration>(1700ms, frame);
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_prep = std::move(prep);
+        if (!g_prep.leadDone) Slate::Tap(a_actor, 1);
         if (g_prep.shot.light) {
             Slate::Light(a_actor, true, false, 0);
             g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
@@ -1665,6 +1789,10 @@ namespace Eyes
 
     void Interrupt(RE::Actor* a_actor, const char* a_why)
     {
+        if (a_actor && g_lead.on && g_lead.fid == a_actor->GetFormID()) {   // 2.0.9: still tapping before the pose
+            EndLead(a_why);
+            return;
+        }
         if (!a_actor || !g_prep.on || g_prep.fid != a_actor->GetFormID() || g_hopOn.load()) return;   // a hop running finishes (~0.1 s)
         logger::info("Selfies: {}'s selfie is stopped ({})", g_prep.shot.name, a_why);
         EndPrep(false, a_why);
@@ -1682,8 +1810,14 @@ namespace Eyes
             }
             return;
         }
+        if (g_lead.on) {   // 2.0.9: tapping before the pose: its frames end it, else this does
+            if (now > g_lead.until + 10s) EndLead("the pose never came");
+            return;
+        }
         if (g_prep.on) {   // a pose is being struck: its frames take it, but whatever happens it ends here (1.15.0)
-            if (now - g_prep.started > 12s) {
+            // 2.0.9: twelve seconds from the pose (after a scene's tapping), or a little past the look at the picture
+            const auto limit = g_prep.review ? g_prep.reviewUntil + 3s : std::max(g_prep.started, g_prep.leadUntil) + 12s;
+            if (now > limit) {
                 logger::info("{}: {}'s pose had no frames to finish it; ended", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name);
                 g_snapOn = false;
                 EndPrep(false, "the pose ran too long");
@@ -1787,7 +1921,8 @@ namespace Eyes
     bool Busy(RE::Actor* a_actor)
     {
         if (!a_actor) return false;
-        return (g_prep.on && g_prep.fid == a_actor->GetFormID()) || (g_snapOn.load() && g_snapFid == a_actor->GetFormID());
+        return (g_prep.on && g_prep.fid == a_actor->GetFormID()) || (g_lead.on && g_lead.fid == a_actor->GetFormID()) ||
+               (g_snapOn.load() && g_snapFid == a_actor->GetFormID());
     }
 
     // Every NPC's eye pictures and selfies for the menu (1.15.0), newest first, with the ids World chat knows them by.

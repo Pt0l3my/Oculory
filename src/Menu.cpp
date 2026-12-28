@@ -1641,6 +1641,15 @@ namespace
             if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(true)), "Deletes every NPC's selfies and photos.")) Eyes::Forget(true);
         }
 
+        // 2.0.9: a selfie's pace
+        Section("Taking one");
+        Slider(v, "wcShotLead", "Before: tapping and sliding", 0.0f, 30.0f, "%.0f s", true,
+            "Before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it about this long "
+            "(it varies a little), then line up for it. 0: straight to the pose.");
+        Slider(v, "wcShotAfter", "After: tapping away at it", 0.0f, 60.0f, "%.0f s", true,
+            "After the shot the pose ends, the device comes down to their chest and they tap away at it about this long (posting "
+            "it), then put it away. 0: only the short look of Device time.");
+
         // 2.0.9: the device held by the arm alone
         Section("The device on the move");
         Choice(v, "wcArmHold", "Holding it by the arm alone",
@@ -1778,6 +1787,52 @@ namespace
             "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
         Note(Undress::Status());
     }
+    // 2.0.9: Oculory Sandbox
+    void TabSandbox(const json& v)
+    {
+        Section("Oculory Sandbox");
+        Toggle(v, "wcSandbox", "NPCs spend time on their device",
+            "People near you with nothing to do now and then spend a while on their device, as people do: standing idle or seated "
+            "(at an inn's table, on a bench, on a throne; not at a workbench), not talking, fighting, eating or sleeping. Only the "
+            "arm holds it, so they go on as they were and may walk off with it; the other hand taps and slides on the screen. In "
+            "a few steps they scroll World chat, look through someone's SkyBook page, browse the Flare shop (and buy something "
+            "now and then), chat (World chat's next turn knows they are on it, so they are likelier to write, and a post of "
+            "theirs is typed there and then) and upload (a quick selfie session where they stand). Needs the arm alone (The "
+            "device on the move, not Off).");
+        {
+            Dep d(!On(v, "wcSandbox", true));
+            Toggle(v, "wcSandboxEveryone", "Anyone, not only World chat's people",
+                "A guard at their post, a patron at the inn: they scroll too. Only World chat's people post, shop and upload.");
+            Toggle(v, "wcSandboxUploads", "Uploads", "A session may end in a quick selfie session where they stand; its best goes to World chat. Needs selfies on.");
+            Slider(v, "wcSandboxMax", "At once, at most", 1.0f, 8.0f, "%.0f", true, "How many people near you may be on their device for the sandbox at the same time.");
+            Slider(v, "wcSandboxEvery", "A look for someone free every", 3.0f, 300.0f, "%.0f s", true, "How often someone near you may take their device out (it varies a little).");
+            Slider(v, "wcSandboxMinutes", "The same person again after", 1.0f, 120.0f, "%.0f min", true, "Real minutes before someone who put their device away takes it out again for the sandbox.");
+            Note(Sandbox::Status());
+        }
+
+        Section("In a jarl's hall");
+        {
+            Dep d(!On(v, "wcSandbox", true));
+            Toggle(v, "wcSandboxCourt", "Told off at court",
+                "Someone on their device in a jarl's hall (a guard, a courtier, the housecarl) may be told off by the jarl or the "
+                "jarl's housecarl, in a line SkyrimNet voices, and put it away. A jarl on their device gets a word from the "
+                "housecarl or the steward. The jarls World chat knows by name.");
+            {
+                Dep c(!On(v, "wcSandboxCourt", true));
+                Slider(v, "wcCourtScoldChance", "Told off", 0.0f, 100.0f, "%.0f%%", true, "How often someone on their device at court is noticed and told off.");
+                Slider(v, "wcCourtMinutes", "One telling-off per hall every", 1.0f, 60.0f, "%.0f min", true, "Real minutes, at most.");
+                Slider(v, "wcCourtSmackChance", "Guards: a smack too", 0.0f, 100.0f, "%.0f%%", true,
+                    "How often a guard told off by someone close by gets a smack for it and lands on the floor (PushActorAway).");
+                Slider(v, "wcCourtSmackForce", "How hard", 1.0f, 10.0f, "%.0f", true, "PushActorAway's force: 2 to 4 knocks them over where they stand; 8 and up sends them flying.");
+                TextField(v, "wcCourtSmackAnims", "Smack animations", "",
+                    "Animation events or idle editor ids, separated by commas, tried in order for the smack: the first the scolder's "
+                    "animation graph takes plays. The base game has no punch or kick that plays outside combat, so with nothing "
+                    "here (or none that plays) they jab a finger at the guard (IdlePointClose) as the guard is knocked over. Add "
+                    "the event of a punch or kick animation you have installed.");
+            }
+        }
+    }
+
     void TabDevice(const json& v)
     {
         Section("The slate");
@@ -2037,7 +2092,7 @@ namespace
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##sfTabs",
-            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice },
+            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Sandbox", TabSandbox },
                 { "Each NPC's selfies", TabSelfieList, false } },
             v);
     }

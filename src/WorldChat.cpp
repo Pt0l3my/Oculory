@@ -587,6 +587,9 @@ namespace
     std::unordered_map<std::string, RE::FormID> g_anyByName;      // lowercase name -> a TESNPC not flagged unique
     std::vector<Member> g_followers;
     std::vector<std::string> g_nearby;   // named people near the player right now (not followers), nearest first
+    // 2.0.9 (Oculory Sandbox): the channel's people on their device near the player: name -> (doing, until); g_onDeviceLock
+    std::mutex g_onDeviceLock;
+    std::map<std::string, std::pair<std::string, std::chrono::steady_clock::time_point>> g_onDevice;
     std::vector<std::pair<std::string, RE::FormID>> g_nearbyRefs;   // the same, with their references
     // Names of the people near the player by reference, for the picture decorator (SkyrimNet calls it on its own
     // workers, where no game call is allowed); kept by RefreshFollowers on the game thread.
@@ -2936,6 +2939,14 @@ namespace
             ctx["party"] = party;
             ctx["nearby"] = nearby;
         }
+        {   // 2.0.9: who of them is on their device right now (Oculory Sandbox): the likeliest to write or answer
+            json onDevice = json::array();
+            const auto now = std::chrono::steady_clock::now();
+            std::scoped_lock lock(g_onDeviceLock);
+            std::erase_if(g_onDevice, [&](const auto& e) { return e.second.second <= now; });
+            for (const auto& [name, e] : g_onDevice) onDevice.push_back(name + " (" + e.first + ")");
+            ctx["on_device"] = onDevice;
+        }
         ctx["max_lines"] = std::clamp(static_cast<int>(Num("wcMaxLines")), 1, 6);
         ctx["replies"] = Flag("wcReplies");   // 2.0.4: answers to a message reply to it ("re #N"); @Name is for talking to someone
         ctx["styles"] = { { "wow", Flag("wcWow") }, { "brainrot", Flag("wcBrainrot") }, { "emoji", Flag("wcEmoji") }, { "ascii", Flag("wcAscii") },
@@ -5227,6 +5238,8 @@ namespace
         if (On()) Eyes::Tick(s_pictureWanted);
         if (On()) Selfies::Tick(s_pictureWanted);
         if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneSelfies, NSFW)
+        if (On()) Sandbox::Tick(s_pictureWanted);   // 2.0.9: Oculory Sandbox
+        else Sandbox::Revert();
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         if (On() && g_worldReady.load()) {   // 2.0.0
@@ -6170,6 +6183,18 @@ namespace WorldChat
             out.push_back(std::move(row));
         }
         return out;
+    }
+
+    void OnDevice(const std::string& a_name, const std::string& a_doing, float a_seconds)
+    {
+        if (a_name.empty()) return;
+        std::scoped_lock lock(g_onDeviceLock);
+        if (a_doing.empty() || a_seconds <= 0.0f) {
+            g_onDevice.erase(a_name);
+            return;
+        }
+        g_onDevice[a_name] = { a_doing, std::chrono::steady_clock::now() +
+                                            std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<float>(a_seconds)) };
     }
 
     std::vector<std::string> FollowerNames()

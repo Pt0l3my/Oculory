@@ -100,6 +100,17 @@ namespace Scenes
     std::string Status();
 }
 
+// 2.0.9: Oculory Sandbox (Sandbox.cpp): free NPCs near the player spend a while on their device; in a jarl's hall the
+// jarl or the housecarl may tell them off for it.
+namespace Sandbox
+{
+    void Tick(const std::unordered_set<std::string>& wanted);   // game thread, once a second
+    void Frame();                                               // game thread, every drawn frame
+    void Revert();                                              // ends every session
+    void Clear();                                               // a load: everything forgotten
+    std::string Status();
+}
+
 namespace Neural
 {
     void Init();          // kDataLoaded, after Config::Load: starts NR (while the game loads to its menu) when nrEnabled
@@ -180,6 +191,7 @@ namespace Shop
     int Fame(const std::string& badge);
     std::string Season();                             // the holiday now ("" none)
     void Tick();                                      // game thread: NPC shoppers
+    std::string Visit(const std::string& name);       // game thread, 2.0.9: they browse the shop on their device: what they bought ("" nothing)
     json Save();
     void Load(const json& j);
     void Clear();
@@ -409,6 +421,9 @@ namespace WorldChat
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
     json People();                                   // the browser: everyone it can show, with their standing
     json Stock(const std::string& name);             // game thread: a merchant's best wares [{id, n, price, count}]
+    // 2.0.9 (Oculory Sandbox): who of the channel is on their device near the player and doing what ("scrolling World
+    // chat"), for the next turns; "" or 0 seconds takes them off. Any thread.
+    void OnDevice(const std::string& name, const std::string& doing, float seconds);
 }
 
 namespace Pictures
@@ -617,6 +632,7 @@ namespace Selfies
     void ForgetMemory();
     std::string Status();                                       // any thread
     std::string TakeNow(const std::unordered_set<std::string>& wanted);   // the nearest free NPC of the channel starts a session
+    bool TakeFor(RE::Actor* actor, int count, const std::unordered_set<std::string>& wanted);   // 2.0.9: this NPC, where they are (the sandbox's upload)
 }
 
 namespace Undress
@@ -660,6 +676,7 @@ namespace Poses
     std::vector<std::string> EnaPoses(Use use);                 // any thread: its poses for that use, in the install
     bool Play(RE::Actor* actor, const std::string& animEvent);
     void Stop(RE::Actor* actor);
+    bool PlayIdle(RE::Actor* actor, const std::string& idleOrEvent);   // 2.0.9: an idle by editor id, else an animation event
     // A pose for a posed selfie (1.16.0): its animation event, kind ('u' upper body to the lens, 's' standing, 'k'
     // kneeling, 'g' sitting on the ground) and pack.
     struct Pose
@@ -702,6 +719,9 @@ namespace Poses
     char HoldArm(RE::Actor* actor, ArmUse use, char hand);      // game thread: eased in; the hand used ('r' / 'l')
     void ReleaseArm(RE::Actor* actor);                          // game thread: eased out, then let go
     bool ArmHeld(RE::Actor* actor);                             // game thread
+    // 2.0.9: the other hand on the screen of a device held at the chest: 0 not, 1 scrolling (slides, a tap now and then),
+    // 2 typing (quick taps). Eased in and out.
+    void SetArmTap(RE::Actor* actor, int mode);
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
     void ArmFrame(RE::Actor* actor);                            // game thread: after that actor's animation update
     void RecordArm(RE::Actor* actor, const std::string& pose, char hand);   // a settled phone pose's grip (pose_arms.json)
@@ -750,6 +770,18 @@ namespace Slate
     void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to
     // The hovering device taken into a hand (2.0.0): 'r' or 'l'. It follows that hand each frame, its screen to their face.
     void Grip(RE::Actor* actor, char hand);
+    // 2.0.9: tapping at the device they hold: 0 by what they do, 1 scrolling, 2 typing (the other hand on the screen, the
+    // soft taps). Game thread.
+    void Tap(RE::Actor* actor, int mode);
+    // 2.0.9, Oculory Sandbox (Sandbox.cpp): a while on the device by the arm alone, no post asked of them. A post or a
+    // reaction of theirs that comes meanwhile is written in the same session. Game thread.
+    bool FreeForSandbox(RE::Actor* actor, float range);         // idle, standing or seated (not at a workbench), near enough
+    bool Sandbox(RE::Actor* actor, float seconds, char hand);
+    void SandboxDoing(RE::Actor* actor, int tap);               // 1 scrolling, 2 typing
+    void SandboxEnd(RE::Actor* actor, const char* why);
+    bool InSandbox(RE::Actor* actor);                           // false once the session ended, whatever ended it
+    bool Writing(RE::Actor* actor);                             // writing a post now
+    int SandboxCount();
     // 2.0.9: the device in this hand for a picture without a pose (a scene's selfie): it follows the hand, which the arm
     // alone holds (Poses::HoldArm; let go with Release); they are not held where they are.
     bool InHand(RE::Actor* actor, char hand);

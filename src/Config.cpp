@@ -106,6 +106,23 @@ namespace
             { "wcSceneSelfies", false },
             { "wcSceneSelfieMinutes", 4 },    // at most one selfie per scene this often
             { "wcSceneSelfieAfter", 25 },     // seconds a scene has gone on before one
+            // 2.0.9: a selfie's or photo's pace: the device out and tapping first, then the pose; after the shot, tapping
+            // away at it (the post), then put away
+            { "wcShotLead", 4 },              // seconds before the pose (0: straight to it)
+            { "wcShotAfter", 10 },            // seconds after the shot (0: the short look of Device time)
+            // 2.0.9: Oculory Sandbox (Sandbox.cpp)
+            { "wcSandbox", true },
+            { "wcSandboxEveryone", true },    // anyone near, not only World chat's people (they only scroll)
+            { "wcSandboxMax", 3 },            // at once
+            { "wcSandboxEvery", 15 },         // seconds between looks for someone free
+            { "wcSandboxMinutes", 4 },        // the same NPC again only after this
+            { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
+            { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
+            { "wcCourtScoldChance", 60 },     // % of sessions at court that get a telling-off
+            { "wcCourtSmackChance", 20 },     // % of guards told off who get a smack and land on the floor
+            { "wcCourtSmackAnims", "" },      // animation events or idle editor ids tried for the smack, first that plays
+            { "wcCourtSmackForce", 3 },       // PushActorAway's force
+            { "wcCourtMinutes", 3 },          // one telling-off per hall at most this often
             // 2.0.8: Oculory's own DLSS NR over the pictures it takes (Neural.cpp; OculoryNR.dll)
             { "nrEnabled", false },           // off by default: several hundred MB for the session, NVIDIA's code in the game
             { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file

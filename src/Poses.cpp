@@ -534,6 +534,9 @@ namespace
         bool lensSet = false;
         std::vector<RE::NiMatrix3> grip;               // the finger turns of a phone pose's grip (15), empty: Oculory's own
         std::chrono::steady_clock::time_point last{};
+        int tap = 0;                                   // the other hand on the screen: 0 not, 1 scrolling (slides, a tap now and then), 2 typing
+        float tapW = 0.0f;                             // that hand's own ease in and out
+        float t = 0.0f, phase = 0.0f;                  // seconds held, and a phase of their own (no two tap alike)
     };
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
@@ -700,6 +703,42 @@ namespace Poses
     bool Play(RE::Actor* a_actor, const std::string& a_event)
     {
         return a_actor && !a_event.empty() && a_actor->NotifyAnimationGraph(a_event);
+    }
+
+    // 2.0.9: an idle by its editor id (the game's own idles keep theirs), played through the AI as the console's
+    // playidle does, else its event; or, when no idle has that id, the name sent as an animation event. False when the
+    // animation graph takes none of it.
+    bool PlayIdle(RE::Actor* a_actor, const std::string& a_name)
+    {
+        if (!a_actor || a_name.empty()) return false;
+        static std::mutex mx;
+        static std::unordered_map<std::string, RE::TESIdleForm*> cache;
+        RE::TESIdleForm* idle = nullptr;
+        {
+            std::scoped_lock lock(mx);
+            const auto key = Util::Lower(a_name);
+            if (const auto it = cache.find(key); it != cache.end()) {
+                idle = it->second;
+            } else {
+                auto [map, formLock] = RE::TESForm::GetAllForms();
+                RE::BSReadLockGuard guard(formLock);
+                if (map) {
+                    for (auto& [id, form] : *map) {
+                        auto* i = form ? form->As<RE::TESIdleForm>() : nullptr;
+                        if (i && i->GetFormEditorID() && _stricmp(i->GetFormEditorID(), a_name.c_str()) == 0) {
+                            idle = i;
+                            break;
+                        }
+                    }
+                }
+                cache[key] = idle;
+            }
+        }
+        if (idle) {
+            if (auto* process = a_actor->GetActorRuntimeData().currentProcess; process && process->PlayIdle(a_actor, idle, nullptr)) return true;
+            if (idle->animEventName.c_str() && *idle->animEventName.c_str() && a_actor->NotifyAnimationGraph(idle->animEventName)) return true;
+        }
+        return a_actor->NotifyAnimationGraph(a_name);
     }
 
     // Back to their normal stance: the event the console's "sae IdleForceDefaultState" sends, and (1.16.0) the AI's own
@@ -1013,6 +1052,8 @@ namespace Poses
         h->use = a_use;
         h->hand = a_hand == 'l' ? 'l' : 'r';
         if (a_use != ArmUse::Selfie) h->lensSet = false;
+        if (a_use != ArmUse::Read) h->tap = 0;   // the other hand taps only on a device at the chest
+        if (h->phase == 0.0f) h->phase = std::uniform_real_distribution<float>(0.5f, 6.0f)(rng);
         // the grip of a phone pose seen with the device in this hand, when there is one
         {
             std::scoped_lock lock(g_mx);
@@ -1045,6 +1086,15 @@ namespace Poses
         return std::any_of(g_arms.begin(), g_arms.end(), [&](const ArmHold& h) { return h.fid == fid && !h.leaving; });
     }
 
+    void SetArmTap(RE::Actor* a_actor, int a_mode)
+    {
+        if (!a_actor) return;
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid == a_actor->GetFormID()) h.tap = h.use == ArmUse::Read ? std::clamp(a_mode, 0, 2) : 0;
+        }
+    }
+
     void SetArmLens(RE::Actor* a_actor, const RE::NiPoint3& a_lens)
     {
         if (!a_actor) return;
@@ -1068,7 +1118,9 @@ namespace Poses
         const auto now = std::chrono::steady_clock::now();
         const float dt = std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
         h.last = now;
+        h.t += dt;
         h.weight = std::clamp(h.weight + (h.leaving ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
+        h.tapW = std::clamp(h.tapW + ((h.tap && !h.leaving && h.use == ArmUse::Read) ? dt / 0.45f : -dt / 0.3f), 0.0f, 1.0f);
         auto* root = a_actor->Get3D(false);
         if ((h.leaving && h.weight <= 0.0f) || !root || a_actor->IsDead()) {
             g_arms.erase(it);
@@ -1084,6 +1136,16 @@ namespace Poses
         for (std::size_t i = 0; i < chain.size(); ++i) {
             bones[i] = Bone(root, chain[i].c_str());
             if (bones[i]) before[i] = bones[i]->local.rotate;
+        }
+        // the other arm, as the animation has it, for the hand that taps and slides on the screen
+        const auto& otherChain = ArmChain(!right);
+        std::vector<RE::NiAVObject*> other(otherChain.size(), nullptr);
+        std::vector<RE::NiMatrix3> otherBefore(otherChain.size());
+        if (h.tapW > 0.0f) {
+            for (std::size_t i = 0; i < otherChain.size(); ++i) {
+                other[i] = Bone(root, otherChain[i].c_str());
+                if (other[i]) otherBefore[i] = other[i]->local.rotate;
+            }
         }
         auto* top = bones[0] ? bones[0] : bones[1];   // the clavicle, else the upper arm
         auto* chestBone = Bone(root, "NPC Spine2 [Spn2]");
@@ -1131,6 +1193,42 @@ namespace Poses
             if (bones[i]) bones[i]->local.rotate = Blend(before[i], bones[i]->local.rotate, h.weight);
         }
         top->Update(ud);
+
+        // The other hand on the screen (tapping and sliding): its index finger at the screen's face, the rest curled.
+        // Scrolling: slow slides up and down with a tap now and then; typing: quick taps hopping about the lower half.
+        auto* otherTop = other[0] ? other[0] : other[1];
+        if (h.tapW > 0.0f && otherTop && other[1] && other[4] && other[7]) {
+            const auto held = bones[7]->world.translate;   // the device hand, where it is now
+            const auto toFaceH = Unit(face - held);
+            const auto across = Unit(Cross(toFaceH, up), rightV);
+            const auto screenUp = Unit(up - toFaceH * Dot(up, toFaceH), up);
+            const auto screen = held + screenUp * 4.5f + toFaceH * 1.2f - side * 1.0f;   // the screen's middle, above the palm
+            const float t = h.t + h.phase;
+            RE::NiPoint3 touch;
+            float lift;
+            if (h.tap == 2) {   // typing: hops between keys, a tap each ~0.16 s
+                const float k = std::floor(t * 6.2f);
+                const float kx = std::sin(k * 12.9898f + h.phase) * 43758.5453f, ky = std::sin(k * 78.233f + h.phase) * 12345.678f;
+                touch = screen + across * ((kx - std::floor(kx)) * 4.4f - 2.2f) + screenUp * ((ky - std::floor(ky)) * 2.4f - 3.2f);
+                lift = 0.25f + 1.1f * std::abs(std::sin(t * 6.2f * 3.14159f));
+            } else {            // scrolling: slides along the screen, now and then a tap
+                touch = screen + screenUp * (std::sin(t * 1.15f) * 3.0f) + across * (std::sin(t * 0.37f) * 1.2f);
+                const float tapNow = std::max(0.0f, std::sin(t * 0.8f) - 0.92f) * 12.0f;   // a short tap every ~8 s
+                lift = 0.35f + std::max(0.0f, std::sin(t * 2.3f)) * 0.5f + tapNow;
+            }
+            const auto tip = touch + toFaceH * lift;
+            const auto pointing = Unit(side * 0.5f - toFaceH * 0.65f + screenUp * 0.45f);   // from the other side, into the screen, a little upward
+            const auto wrist = tip - pointing * 8.5f;
+            const auto otherSide = side * -1.0f;
+            ReachArm(root, !right, wrist, otherSide * 0.7f - up * 0.7f - fwd * 0.1f);
+            OrientHand(root, !right, pointing, toFaceH * -1.0f);   // the palm to the screen
+            SetFingers(root, !right, { 0.55f, 0.04f, 1.0f, 1.05f, 1.05f });   // the index out, the rest curled
+            const float w = h.tapW * h.weight;
+            for (std::size_t i = 0; i < otherChain.size(); ++i) {
+                if (other[i]) other[i]->local.rotate = Blend(otherBefore[i], other[i]->local.rotate, w);
+            }
+            otherTop->Update(ud);
+        }
     }
 
     void RecordArm(RE::Actor* a_actor, const std::string& a_pose, char a_hand)
