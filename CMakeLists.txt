@@ -60,8 +60,14 @@ add_library(${PROJECT_NAME} SHARED
     src/Undress.cpp
     src/PhotoMode.cpp
     src/Records.cpp
+    src/Neural.cpp
+    # 2.0.8: Phantasm's NR loader and library finder (MIT, vendor/phantasm-nr), for Neural.cpp
+    vendor/phantasm-nr/src/NeuralInProc.cpp
+    vendor/phantasm-nr/src/NeuralSource.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/version.rc
 )
+set_source_files_properties(vendor/phantasm-nr/src/NeuralInProc.cpp vendor/phantasm-nr/src/NeuralSource.cpp
+    PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     src
@@ -72,6 +78,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     include/phantasm
     include/stb
     include
+    vendor/phantasm-nr/src/core
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
@@ -109,3 +116,27 @@ set_target_properties(${PROJECT_NAME} PROPERTIES
     PREFIX ""
     MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
+
+# 2.0.8: OculoryNR.dll, Oculory's own DLSS NR library: Phantasm's PhantasmNRInProc.dll (vendor/phantasm-nr/nr, MIT)
+# built under Oculory's name, loaded by Neural.cpp from SKSE/Plugins/Oculory. It reaches NVIDIA's NGX core by export
+# name (nr/Ngx.h), so it holds none of NVIDIA's code and needs none of its SDK, only Khronos's Vulkan headers
+# (vulkan/vulkan.h; Apache-2.0 or MIT), which are not in the repository: it is built only when OCULORY_NR_VULKAN names
+# the folder that holds them (the CI clones Vulkan-Headers at a pinned tag). Without it Oculory builds as before and
+# its neural rendering says OculoryNR.dll is not installed.
+set(OCULORY_NR_VULKAN "" CACHE PATH "Folder holding Khronos's Vulkan headers (vulkan/vulkan.h), for OculoryNR.dll")
+if(OCULORY_NR_VULKAN)
+    add_library(OculoryNR SHARED vendor/phantasm-nr/nr/PhantasmNR.cpp vendor/phantasm-nr/nr/PhantasmNR.def)
+    target_include_directories(OculoryNR PRIVATE vendor/phantasm-nr/nr vendor/phantasm-nr/src/core)
+    target_include_directories(OculoryNR SYSTEM PRIVATE "${OCULORY_NR_VULKAN}")
+    target_compile_definitions(OculoryNR PRIVATE NOMINMAX UNICODE _UNICODE)
+    target_link_libraries(OculoryNR PRIVATE advapi32 wintrust)
+    set_target_properties(OculoryNR PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "OculoryNR"
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+        INTERPROCEDURAL_OPTIMIZATION OFF
+    )
+    if(MSVC)
+        target_compile_options(OculoryNR PRIVATE /W4 /permissive- /utf-8 /EHsc /external:anglebrackets /external:W0)
+    endif()
+endif()

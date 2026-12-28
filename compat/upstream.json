@@ -60,6 +60,11 @@
       "name": "ReShade (add-on API headers)",
       "version": "6.0.0 (API 10)",
       "where": "The ReShade source at tag v6.0.0 (include/reshade*.hpp); vendored in include/reshade/."
+    },
+    "phantasm": {
+      "name": "Phantasm",
+      "version": "1.3.5 (main, 26 Dec 2026)",
+      "where": "Phantasm's source (native/nr, native/src): its neural rendering library and loader, vendored in vendor/phantasm-nr."
     }
   },
   "touchpoints": [
@@ -599,6 +604,74 @@
             "init_effect_runtime",
             "destroy_effect_runtime"
           ]
+        }
+      ]
+    },
+    {
+      "label": "PHANTASM-NR",
+      "upstream": "phantasm",
+      "kind": "vendored",
+      "summary": "vendor/phantasm-nr is Phantasm's NR library (built as OculoryNR.dll) and its loader and library finder (in Oculory.dll), used by src/Neural.cpp (2.0.8); two files changed, see vendor/phantasm-nr/VENDORED.md",
+      "checks": [
+        {
+          "type": "sha256",
+          "glob": "**/nr/PhantasmNR.cpp",
+          "sha256": "eb4dba640b50146f23f59884855015c4c09263d9b2c0751b3aed2963935dcc69"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/nr/PhantasmNR.h",
+          "sha256": "7758ae2a6b6b11b0ee7e7bb4c01c7a118523b74bb3843a4966efbd55889b53b1"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/nr/Ngx.h",
+          "sha256": "3d15590f30e47ae6d5b25aeb9fc37a7b3fa6ee48fab959016763362e0050d58a"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/nr/PhantasmNR.def",
+          "sha256": "2b9f3c6d29c4d1ba1a9ab63b170eed6150e34902b8200b1a46ecd7ef847baad8"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/NeuralInProc.cpp",
+          "sha256": "51937289ad25844d71cfc757008d4c2e3042e9ad922701656688d28146584af1"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/NeuralInProc.h",
+          "sha256": "0891482d81a11f918da23e5bf2544ca9580847baba839a8d3cc0ee8066933f38"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/NeuralSource.cpp",
+          "sha256": "ef0d3f489c711e7468d696396180898755ab2415fad5576cdd545e71b4a91bc8"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/NeuralSource.h",
+          "sha256": "e1cbdf892857004fc41b6e667532920146497076de894e670665c4d68bbfdb2a"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/core/LiveNeuralCore.h",
+          "sha256": "bd95a9ff01b85e72a8bfa4a9292b7a303ba04dd0f7002da43feab44bcc0051df"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/core/NeuralLayerCore.h",
+          "sha256": "d8d2aaa17490d5e80294681a15c41865fd71e5726224c17e66222cfe3dab4443"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/core/NeuralSourceCore.h",
+          "sha256": "7f6345f91fed610fa21baa37858c53918e4c58edbea907260c0bf309e8034911"
+        },
+        {
+          "type": "sha256",
+          "glob": "**/src/core/StillFenceCore.h",
+          "sha256": "99c508bfc0c225b520c8c53dc0c7ff0cb989cc8819f6eabcee20ec69ff3e4080"
         }
       ]
     }

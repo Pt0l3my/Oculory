@@ -51,6 +51,7 @@ namespace
             Studio::Init();
             Pictures::Init();
             Probe::Init();
+            Neural::Init();   // 2.0.8: Oculory's own DLSS NR, started while the game loads to its menu when it is on
             Flare::Init();
             FMR::Init();
             FMR::ApplySettings();

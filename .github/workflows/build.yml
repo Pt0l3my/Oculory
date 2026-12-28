@@ -80,12 +80,20 @@ jobs:
           Write-Host "Visual Studio: $vs"
           Write-Host "Ninja: $ninjaDir"
 
+      # 2.0.8: Khronos's Vulkan headers (Apache-2.0 or MIT) for OculoryNR.dll, at a pinned tag; not in the repository.
+      - name: Vulkan headers
+        shell: pwsh
+        run: |
+          git clone -q --depth 1 --branch v1.4.372 https://github.com/KhronosGroup/Vulkan-Headers.git "$env:RUNNER_TEMP\Vulkan-Headers"
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path "$env:RUNNER_TEMP\Vulkan-Headers\include\vulkan\vulkan.h")) { throw "Vulkan headers not fetched" }
+
       - name: Configure
         id: configure
         shell: pwsh
         run: |
           $vcpkg = $env:VCPKG_INSTALLATION_ROOT
           cmake -G Ninja -S . -B "$env:BUILD_DIR" `
+            "-DOCULORY_NR_VULKAN=$env:RUNNER_TEMP\Vulkan-Headers\include" `
             "-DCMAKE_BUILD_TYPE=Release" `
             "-DCMAKE_TOOLCHAIN_FILE=$vcpkg\scripts\buildsystems\vcpkg.cmake" `
             "-DVCPKG_TARGET_TRIPLET=x64-windows-static" `
@@ -117,6 +125,12 @@ jobs:
           Copy-Item -Recurse -Force "dist\*" $stage
           New-Item -ItemType Directory -Force -Path "$stage\SKSE\Plugins" | Out-Null
           Copy-Item -Force "$env:BUILD_DIR\Oculory.dll" "$stage\SKSE\Plugins\"
+          # 2.0.8: Oculory's own DLSS NR library and the licences that come with it (Phantasm's NR code, Vulkan headers)
+          New-Item -ItemType Directory -Force -Path "$stage\SKSE\Plugins\Oculory\Licenses" | Out-Null
+          if (-not (Test-Path "$env:BUILD_DIR\OculoryNR.dll")) { throw "OculoryNR.dll was not built" }
+          Copy-Item -Force "$env:BUILD_DIR\OculoryNR.dll" "$stage\SKSE\Plugins\Oculory\"
+          Copy-Item -Force "vendor\phantasm-nr\LICENSE" "$stage\SKSE\Plugins\Oculory\Licenses\Phantasm-NR-MIT.txt"
+          Copy-Item -Force "$env:RUNNER_TEMP\Vulkan-Headers\LICENSES\MIT.txt" "$stage\SKSE\Plugins\Oculory\Licenses\Vulkan-Headers-MIT.txt"
           Copy-Item -Force README.md "$stage\Oculory-README.md"
           Get-ChildItem -Recurse -File $stage | ForEach-Object { $_.FullName.Substring((Resolve-Path $stage).Path.Length + 1) }
           # 2.0.5: the PrismaUI download: the same mod with the page in Data/PrismaUI/views/Oculory instead of

@@ -581,7 +581,11 @@ namespace
                 auto* out = static_cast<std::vector<std::uint8_t>*>(ctx);
                 out->insert(out->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
             };
-            const bool encoded = stbi_write_jpg_to_func(put, &jpg, a_w, a_h, 4, rgba.data(), 88) != 0;
+            // 2.0.8: meme pictures through DLSS NR when it is on (Phantasm takes Figure stills before its own NR), and
+            // at 92 (88 before)
+            std::vector<std::uint8_t> px(rgba);   // the lambda's own copy is const
+            Neural::Process(px, a_w, a_h, "a meme picture");
+            const bool encoded = stbi_write_jpg_to_func(put, &jpg, a_w, a_h, 4, px.data(), 92) != 0;
             const auto file = Slug(name) + "_" + id + ".jpg";
             bool written = false;
             if (encoded) {
@@ -600,7 +604,7 @@ namespace
                         for (int c = 0; c < 4; ++c) {
                             unsigned sum = 0;
                             for (int dy = 0; dy < f; ++dy) {
-                                for (int dx = 0; dx < f; ++dx) sum += rgba[(static_cast<std::size_t>(y * f + dy) * a_w + (x * f + dx)) * 4 + c];
+                                for (int dx = 0; dx < f; ++dx) sum += px[(static_cast<std::size_t>(y * f + dy) * a_w + (x * f + dx)) * 4 + c];
                             }
                             thumbPx[(static_cast<std::size_t>(y) * tw + x) * 4 + c] = static_cast<std::uint8_t>(sum / (f * f));
                         }
@@ -1214,7 +1218,8 @@ namespace Pictures
                 g_s.fid = pick->first->GetFormID();
                 g_s.name = pick->second;
                 g_s.key = Util::Lower(pick->second);
-                if (g_api->OpenView(g_client, "meme", g_s.fid, 640, 640, PHANTASM_API::Framing::Figure, &g_s.view) != PHANTASM_API::Result::Ok) {
+                // 2.0.8: 1280 px (640 before)
+                if (g_api->OpenView(g_client, "meme", g_s.fid, 1280, 1280, PHANTASM_API::Framing::Figure, &g_s.view) != PHANTASM_API::Result::Ok) {
                     g_retryAt[g_s.key] = now + 10min;
                     g_s = Session{};
                     return;
@@ -1267,7 +1272,7 @@ namespace Pictures
                 return;
             }
             if (!g_s.requested && now >= g_s.due && g_s.stripPhase != 1) {
-                if (g_api->RequestStill(g_client, g_s.fid, 640, 640, PHANTASM_API::Framing::Figure, &OnStill, nullptr, &g_s.request) ==
+                if (g_api->RequestStill(g_client, g_s.fid, 1280, 1280, PHANTASM_API::Framing::Figure, &OnStill, nullptr, &g_s.request) ==
                     PHANTASM_API::Result::Ok) {
                     g_s.requested = true;
                     g_s.deadline = now + 20s;

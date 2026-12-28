@@ -86,6 +86,20 @@ namespace Probe
     void Start(const std::string& why);    // game thread: a moment to record (or to mark in the record running)
 }
 
+// 2.0.8: Oculory's own DLSS NR (NVIDIA's neural rendering, "DLSS 5"), for the pictures it takes itself: eye pictures,
+// selfies, photos, your picture button and meme pictures. OculoryNR.dll (SKSE/Plugins/Oculory) is Phantasm's NR library
+// (PhantasmNRInProc.dll, MIT) built under Oculory's name, run from a worker thread of its own on a private copy of the
+// player's nvngx_dlssnr.dll: an NR of its own beside Phantasm's, which covers only the pictures Phantasm draws.
+namespace Neural
+{
+    void Init();          // kDataLoaded, after Config::Load: starts NR (while the game loads to its menu) when nrEnabled
+    void OnSetting();     // nrEnabled changed in the menu: started now if it was turned on
+    // Any thread but the game's: the picture (RGBA8, sRGB) through NR, in place. False, the picture as it was, when NR
+    // is off, not running, busy past its wait or fails. Blocks while NR works on it (its passes; a second or so).
+    bool Process(std::vector<std::uint8_t>& rgba, int w, int h, const char* what);
+    std::string Status();  // a line for the menu
+}
+
 namespace Migrate
 {
     void Run();             // first start: SNChatbox's settings, data, pictures and shots copied into Oculory's folders
@@ -749,6 +763,9 @@ namespace Screen
     void HopRestored();                              // 2.0.4: the game thread put the HUD and all back: show frames again
     std::string ReshadeStatus();
     std::vector<std::uint8_t> Fit(const std::vector<std::uint8_t>& rgba, int w, int x, int y, int cw, int ch, int max, int& ow, int& oh);
+    // 2.0.8: the JPEG the vision row is sent: the picture at most `max` px on its long side (the kept file is twice that;
+    // a vision model scales a picture down anyway, and a bigger one only costs it time)
+    std::vector<std::uint8_t> VisionJpeg(const std::vector<std::uint8_t>& rgba, int w, int h, int max);
     std::string Base64Of(const std::vector<std::uint8_t>& bytes);
     bool Write(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes);
 }

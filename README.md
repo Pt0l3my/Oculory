@@ -30,6 +30,7 @@ contains:
 SKSE/Plugins/Oculory.dll
 Magelight/Oculory/index.html         the chat window, in Magelight UI's own folder (PrismaUI download: PrismaUI/views/Oculory/)
 Magelight/Oculory/browser.html       Oculory, the browser (2.0.0)
+SKSE/Plugins/Oculory/OculoryNR.dll   Oculory's own DLSS neural rendering for its pictures (2.0.8, off by default), with its licences
 SKSE/Plugins/SkyrimNet/external/community.oculory/    World chat's SkyrimNet prompt and LLM row (a SkyrimNet plugin bundle)
 ```
 
@@ -105,6 +106,15 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **They judge their own pictures** (**They judge their pictures**, on). Each NPC looks at every selfie and photo on their screen. A good one is kept. A poor one (washed out, too dark, blurred, crooked) they take again if it bothers them: the light turned up when it came out too dark or the light didn't fire, down when it was washed out, from another angle otherwise. Or they keep it as it is, because they don't mind, it's funny that way, or the moment matters more than the picture. Some people are fussy about their pictures and some hardly care, the same person the same way every time. Once a subject; the rest is kept as it came out.
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
+
+## Bigger pictures, and DLSS neural rendering on them (2.0.8)
+
+- **Twice the size.** Eye pictures, photos and your picture button's cuts are kept at up to 2560 px wide (1280 before), selfies at up to 2048 px tall (1024), meme pictures at 1280 px (640), never larger than your screen gave. They are JPEG at quality 92 (86 to 88 before): above 90 the colour is kept at full resolution too. PNG would keep every pixel exactly but makes files several times larger for no difference you can see in a game picture, and every picture is loaded into the box and the browser. The vision row is still sent a copy at the old size (1280 / 1024 px): a vision model scales a picture down anyway, and a bigger one only costs it time.
+- **DLSS neural rendering** (Pictures > **Neural rendering**, off by default, experimental). NVIDIA's DLSS NR (what NVIDIA calls DLSS 5's neural rendering) runs over the pictures Oculory takes itself: eye pictures, selfies, photos, your picture button and meme pictures, before they are saved and described. Phantasm already runs it over the pictures it draws (portraits, look pictures) when its own NR is on; it does not over a meme picture (it takes those before NR), and it has no way for another mod to hand it a picture. So Oculory has an NR of its own: `OculoryNR.dll` (in `SKSE/Plugins/Oculory`) is Phantasm's NR library (MIT) built under Oculory's name, and it runs from a private copy of the `nvngx_dlssnr.dll` your neural rendering mod installed (Skyrim Upscaler, Theo's Render Pipeline, Open Shaders), under `%LOCALAPPDATA%\Oculory\NR`. It needs an RTX card.
+  - It starts while the game loads to its main menu, where the seconds its start can hold the game are loading time; turned on in play it starts then, and the game may stand still for a few seconds. It keeps several hundred MB of the game's memory for the session, and each picture takes a moment longer to post (its passes). A fault in NVIDIA's code is a crash to desktop.
+  - Model (A, B, C), intensity, tone, structure, skin and passes (1 to 8) are its own settings, with Phantasm's defaults. **Library**: `auto`, a folder, or the library file. `Oculory.log` says which library it started from and how long each picture took, under "Neural rendering".
+  - The device's screen shows the picture as taken; the saved one, and what the vision row reads, have been through NR.
+  - Videos: Oculory takes none yet (SkyTube's shorts are not filmed yet); when it does, their frames go the same way.
 
 ## Use
 
@@ -305,7 +315,7 @@ on the LLM row named in **LLM row for your pictures** (`vision` by default, Skyr
 that sees images). Since 1.13.0 the description is told where and when you took it and who is in your cut (the people on
 screen when you pressed the key, by name, left to right), and it is written about a real place: no "screenshot",
 "character" or "mod". People in World read that description, answer it, react to it and remember it, as with the NPCs'
-meme pictures. The cut is saved at up to 1280 px as `player_snap_<time>.jpg` beside the meme pictures, with its
+meme pictures. The cut is saved at up to 2560 px (2.0.8; 1280 before) as `player_snap_<time>.jpg` beside the meme pictures, with its
 description in `snaps.json`. The screen is read from the game's swap chain on the next frame after you press the key
 (its Present is hooked the first time you take a picture, and the hook does nothing at other times); HDR and 10-bit
 screens are converted.
@@ -391,7 +401,7 @@ not fighting, not talking to you, no menu open) takes a picture of what is in fr
 keeps their newest ones (**Kept per NPC**, 12), the oldest replaced when you are around them again. The picture is drawn
 by the game itself from their eyes: for three frames the camera is put a hand's width in front of their head, looking
 where they look (whom their head tracks, else their heading), with the HUD, the box and your first-person arms hidden,
-and the third frame is kept (16:9 from the middle, at most 1280 px wide). No camera mode changes (no `tfc`). With **Hold
+and the third frame is kept (16:9 from the middle, at most 2560 px wide since 2.0.8, or the screen's own width if smaller; selfies 2048 px tall). No camera mode changes (no `tfc`). With **Hold
 the screen while the camera is away** on (the default) none of those frames is shown, nor the two after, so the screen
 just holds its last frame for about 80 ms; off, you see a flash of their view. SkyrimNet's vision row (**LLM row for
 your pictures**) then describes it through `oculory_describe_eye`, told who took it, where and when, and who was in
@@ -916,6 +926,10 @@ switched off.
 | `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.6) |
 | `wcHoldRefresh` | true | While a picture is taken, the screen is held by presenting its last frame again, not by skipping presents (a stall that makes G-Sync and FreeSync displays flicker; 2.0.6) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.6) |
+| `nrEnabled` | false | Oculory's own DLSS neural rendering over the pictures it takes (2.0.8, experimental; needs `OculoryNR.dll` and a neural rendering mod's `nvngx_dlssnr.dll`) |
+| `nrModel`, `nrIntensity`, `nrTone`, `nrStructure`, `nrSkin`, `nrPasses` | 1, 100, 100, 100, 100, 4 | NR's model (0 to 2: A, B, C), strengths (%) and passes (1 to 8) |
+| `nrLibrary` | "auto" | Where `nvngx_dlssnr.dll` comes from: `auto`, a folder, or the file |
+| `nrUnsigned` | true | An unsigned copy of the library may be loaded directly |
 | `probe` | true | `Oculory_probe.log`: the camera, the player, the menus and the input frame by frame around the moments a page takes the keyboard or an NPC takes a picture (2.0.7) |
 | `uiHost` | auto | The UI framework: `auto` (the one whose page is installed), `magelight` or `prismaui`; read at start (2.0.6) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |

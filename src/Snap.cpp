@@ -17,7 +17,7 @@
 //     first time a picture is taken; the hook does nothing at other times.
 //  3. Pick: the box opens over the frozen frame (written as player_snap_frame_<n>.jpg beside the meme pictures). A drag
 //     cuts out a part, a click takes it all, Esc gives up.
-//  4. Describe: the cut is saved as player_snap_<time>.jpg (at most 1280 px on its long side) and sent through
+//  4. Describe: the cut is saved as player_snap_<time>.jpg (at most 2560 px on its long side since 2.0.8; a 1280 px copy is sent) and sent through
 //     SkyrimNet with the prompt oculory_describe_picture on its vision LLM row (the [image] block of SkyrimNet's
 //     prompt templates, as its OmniSight prompts use). The description is kept in snaps.json, and that is what NPCs
 //     read when the picture is posted.
@@ -72,6 +72,9 @@ namespace
         }
     }
     constexpr auto kPrompt = "oculory_describe_picture";
+    // 2.0.8: the picture kept is up to 2560 px on its long side (1280 before) at JPEG quality 92 (above 90 stb keeps the
+    // colour at full resolution); the vision row is sent a copy of at most 1280 px, as before.
+    constexpr int kKeptMax = 2560, kKeptQuality = 92, kVisionMax = 1280;
 
     std::filesystem::path StoreFile() { return Pictures::FolderFs() / L"snaps.json"; }
 
@@ -804,8 +807,11 @@ namespace Snap
         Util::Spawn("Snap.cpp:683 worker", [frame = std::move(frame), fw, px, py, pw, ph, file, people = std::move(people), place, when]() {
             ClearFrames();
             int ow = 0, oh = 0;
-            const auto pic = Scaled(frame, fw, px, py, pw, ph, 1280, ow, oh);
-            const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 88);
+            // 2.0.8: up to 2560 px (1280 before), JPEG at 92 (full colour: stb keeps chroma whole above 90); the vision
+            // row gets a 1280 px copy
+            auto pic = Scaled(frame, fw, px, py, pw, ph, kKeptMax, ow, oh);
+            Neural::Process(pic, ow, oh, "your picture");   // 2.0.8: through DLSS NR first, when it is on
+            const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
             if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
                 Push({ { "state", "failed" }, { "file", "" }, { "why", "the picture could not be saved" } });
                 return;
@@ -817,7 +823,7 @@ namespace Snap
             }
             logger::info("Picture button: cut {}x{} at {},{} -> {} ({}x{})", pw, ph, px, py, file, ow, oh);
             Push({ { "state", "describing" }, { "file", file } });
-            AskDescription(file, jpg, people, place, when);
+            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when);
         });
     }
 
@@ -836,8 +842,9 @@ namespace Snap
         const std::string file = std::format("player_snap_{}.jpg", stamp);
         Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from]() {
             int ow = 0, oh = 0;
-            const auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, 1280, ow, oh);
-            const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 88);
+            auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, kKeptMax, ow, oh);   // 2.0.8: 2560 px, 92
+            Neural::Process(pic, ow, oh, a_from.c_str());
+            const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
             if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
                 logger::warn("Picture button: the {} picture could not be saved", a_from);
                 return;
@@ -849,7 +856,7 @@ namespace Snap
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
             Push({ { "state", "attach" }, { "file", file }, { "from", a_from } });
-            AskDescription(file, jpg, {}, place, when);
+            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), {}, place, when);
         });
         return true;
     }
@@ -937,5 +944,12 @@ namespace Screen
         return Scaled(a_rgba, a_w, a_x, a_y, a_cw, a_ch, a_max, a_ow, a_oh);
     }
     std::string Base64Of(const std::vector<std::uint8_t>& a_bytes) { return Base64(a_bytes); }
+    std::vector<std::uint8_t> VisionJpeg(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, int a_max)
+    {
+        if (std::max(a_w, a_h) <= a_max) return Pictures::Jpeg(a_rgba.data(), a_w, a_h, 88);
+        int ow = 0, oh = 0;
+        const auto reduced = Scaled(a_rgba, a_w, 0, 0, a_w, a_h, a_max, ow, oh);   // not "small": windows.h defines it
+        return Pictures::Jpeg(reduced.data(), ow, oh, 88);
+    }
     bool Write(const std::filesystem::path& a_path, const std::vector<std::uint8_t>& a_bytes) { return WriteFile(a_path, a_bytes); }
 }

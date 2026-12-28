@@ -1,0 +1,10 @@
+; OculoryNR.dll's exports (Oculory: Phantasm's PhantasmNRInProc.dll built under Oculory's name, VENDORED.md): PhantasmNR.h's functions.
+LIBRARY OculoryNR
+EXPORTS
+    PhantasmNR_Start
+    PhantasmNR_Process
+    PhantasmNR_Trim
+    PhantasmNR_LiveAttach
+    PhantasmNR_LiveTryEvaluate
+    PhantasmNR_LiveDetach
+    PhantasmNR_Shutdown

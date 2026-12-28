@@ -1,0 +1,324 @@
+#include "Oculory.h"
+
+// SNC:PHANTASM-NR: Phantasm's NR library and loader, vendored in vendor/phantasm-nr (VENDORED.md).
+// 2.0.8: Oculory's own DLSS NR (NVIDIA's neural rendering, NGX feature 18, what NVIDIA calls DLSS 5's neural rendering)
+// for the pictures Oculory takes itself. Phantasm runs NR over the pictures it draws (portraits, cutouts, its live
+// views), but not over a Figure still, an item, or a picture another mod read from the screen, and its NR library may
+// only be called from Phantasm's own worker. So Oculory runs one of its own:
+//   - OculoryNR.dll in SKSE/Plugins/Oculory is Phantasm's NR library (nr/PhantasmNR.cpp, MIT, vendor/phantasm-nr)
+//     built under Oculory's name: a module of its own, beside Phantasm's PhantasmNRInProc.dll;
+//   - it runs from a private copy of the player's nvngx_dlssnr.dll (under %LOCALAPPDATA%\Oculory\NR), found and
+//     ordered by Phantasm's rules (NeuralSource), so it never shares a loaded module with Phantasm's NR or the
+//     upscaler's;
+//   - one worker thread of Oculory's starts it and runs every picture (PhantasmNR's functions all come from one
+//     thread), started as the game loads to its main menu, where the seconds NR's start can hold the game are
+//     loading time (NeuralInProc watches the loader lock and logs a library that held it);
+//   - a picture waits for its turn; NR's memory for the last size goes back after half a minute without one.
+// Off by default (nrEnabled): it costs several hundred MB of the game's memory for the session, a second start of
+// NVIDIA's NGX in the process, and a fault in NVIDIA's code is the game's crash.
+
+#include "../vendor/phantasm-nr/src/NeuralInProc.h"
+#include "../vendor/phantasm-nr/src/NeuralSource.h"
+
+#include <condition_variable>
+#include <deque>
+#include <dxgi.h>
+#include <future>
+#include <wrl/client.h>
+
+namespace
+{
+    namespace NS = Phantasm::NeuralSource;
+    namespace NIP = Phantasm::NeuralInProc;
+    namespace Src = Phantasm::NeuralSourceCore;
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+
+    constexpr auto kIdleTrim = 30s;        // NR's buffers for the last size go back after this long without a picture
+    constexpr auto kWaitStart = 20s;       // a picture taken while NR is starting waits at most this long for it
+    constexpr auto kWaitPicture = 15s;     // and for its own turn and passes
+
+    enum class State
+    {
+        Off,        // not asked for (nrEnabled off), or not started yet
+        Starting,
+        Running,
+        Failed,     // tried and could not: not tried again this session
+    };
+
+    // A picture's own copy: a caller that stops waiting leaves it to the worker, which drops it when done.
+    struct Job
+    {
+        std::vector<std::uint8_t> in, out;
+        int w = 0, h = 0;
+        std::string what;
+        std::promise<bool> done;
+    };
+
+    std::mutex g_mx;
+    std::condition_variable g_cv;
+    std::deque<std::shared_ptr<Job>> g_jobs;
+    bool g_startWanted = false;
+    bool g_threadUp = false;
+    std::atomic<State> g_state{ State::Off };
+    std::string g_status = "Off.";            // under g_mx
+    std::thread::id g_gameThread;
+
+    bool Enabled() { return Config::Get("nrEnabled").is_boolean() && Config::Get("nrEnabled").get<bool>(); }
+
+    int Int(const char* a_key, int a_default, int a_min, int a_max)
+    {
+        const auto v = Config::Get(a_key);
+        return std::clamp(v.is_number() ? static_cast<int>(v.get<double>()) : a_default, a_min, a_max);
+    }
+
+    void SetStatus(std::string a_text)
+    {
+        std::scoped_lock lock(g_mx);
+        g_status = std::move(a_text);
+    }
+
+    PhantasmNR_Settings Settings()
+    {
+        PhantasmNR_Settings s{};
+        s.size = sizeof(s);
+        s.model = Int("nrModel", 1, 0, 2);
+        s.intensity = Int("nrIntensity", 100, 0, 100) / 100.0f;
+        s.tone = Int("nrTone", 100, 0, 100) / 100.0f;
+        s.structure = Int("nrStructure", 100, 0, 100) / 100.0f;
+        s.skin = Int("nrSkin", 100, 0, 100) / 100.0f;
+        s.passes = Int("nrPasses", 4, 1, 8);
+        return s;
+    }
+
+    void NrLog(const char* a_line) { logger::info("Neural rendering: {}", a_line ? a_line : ""); }
+
+    // The adapter the game renders on, and its name (for the GPU's generation: which library builds suit it).
+    LUID GameAdapter(std::string& a_name)
+    {
+        LUID luid{};
+        auto* renderer = RE::BSGraphics::Renderer::GetSingleton();
+        auto* device = renderer ? reinterpret_cast<ID3D11Device*>(renderer->GetRuntimeData().forwarder) : nullptr;
+        Microsoft::WRL::ComPtr<IDXGIDevice> dxgi;
+        Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+        DXGI_ADAPTER_DESC desc{};
+        if (device && SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)) &&
+            SUCCEEDED(adapter->GetDesc(&desc))) {
+            luid = desc.AdapterLuid;
+            a_name = NS::Narrow(desc.Description);
+        }
+        return luid;
+    }
+
+    std::filesystem::path OwnFolder()
+    {
+        HMODULE self = nullptr;
+        ::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&OwnFolder), &self);
+        return self ? NS::ModuleFile(self).parent_path() : std::filesystem::path{};
+    }
+
+    // The worker thread: NR's start, then one picture at a time. Every PhantasmNR call is made here.
+    bool Start()
+    {
+        g_state = State::Starting;
+        SetStatus("Starting...");
+        const auto t0 = Clock::now();
+        const auto fail = [](const std::string& a_why) {
+            logger::warn("Neural rendering: off for this session: {}", a_why);
+            SetStatus("Off for this session: " + a_why);
+            g_state = State::Failed;
+            return false;
+        };
+
+        // OculoryNR.dll, beside the plugin (read through the game's view: a mod manager's virtual folder counts).
+        const auto own = OwnFolder() / L"Oculory" / L"OculoryNR.dll";
+        const auto realOwn = NS::RealPath(own);
+        if (realOwn.empty()) return fail("OculoryNR.dll is not installed (it belongs in SKSE/Plugins/Oculory)");
+        std::string notLoaded;
+        if (!NIP::Load(realOwn, &NrLog, notLoaded)) return fail("OculoryNR.dll could not be loaded: " + notLoaded);
+
+        // The player's NR library: the one named in nrLibrary, or the copies a neural rendering mod installed.
+        std::string gpu;
+        const LUID luid = GameAdapter(gpu);
+        const int series = Src::GpuSeries(gpu);
+        std::vector<std::filesystem::path> files;
+        const auto libValue = Config::Get("nrLibrary");
+        const auto choice = Src::ParseFolder(libValue.is_string() ? libValue.get<std::string>() : std::string("auto"));
+        if (choice.mode == Src::Mode::Off) return fail("nrLibrary names no library");
+        if (choice.mode == Src::Mode::Folder) {
+            auto file = std::filesystem::path(NS::Widen(choice.folder)) / NS::Widen(choice.file);
+            std::error_code ec;
+            if (std::filesystem::exists(file, ec)) files.push_back(std::move(file));
+        } else {
+            auto found = NS::Discover(NS::ModuleFile(nullptr).parent_path());
+            Src::Hints hints;
+            hints.series = series;
+            Src::Rank(found, hints);
+            for (const auto& f : found) {
+                const bool suits = Src::Suits(Src::FileName(f.file), series);
+                logger::info("Neural rendering: found '{}'{}{}", f.file, f.place == Src::Place::Loaded ? " (a mod has it loaded)" : "",
+                    suits ? "" : " (not for this GPU as it is on disk: left out)");
+                if (suits) files.push_back(std::filesystem::path(NS::Widen(f.file)));
+            }
+            if (files.size() > Src::kMaxTries) files.resize(Src::kMaxTries);
+        }
+        if (files.empty()) return fail(std::format("no {} was found (a neural rendering mod installs one)", Src::kLibrary));
+
+        std::filesystem::path data;
+        if (const auto logs = SKSE::log::log_directory()) data = *logs / "Oculory";
+        std::error_code ec;
+        std::filesystem::create_directories(data, ec);
+        const std::uint32_t flags = Config::Get("nrUnsigned").is_boolean() && !Config::Get("nrUnsigned").get<bool>() ? 0u : std::uint32_t(PhantasmNR_FlagUnsigned);
+        for (const auto& file : files) {
+            const auto shown = NS::Narrow(file.wstring());
+            std::string noCopy, note;
+            const auto real = NS::PrivateCopy(file, data, noCopy, note);   // a module of its own, never Phantasm's or the upscaler's
+            if (real.empty()) {
+                logger::warn("Neural rendering: not started from '{}': {}", shown, noCopy);
+                continue;
+            }
+            if (!note.empty()) logger::info("Neural rendering: {}", note);
+            char why[512]{};
+            std::uint32_t how = 0;
+            if (!NIP::Start(real.c_str(), data.c_str(), luid.LowPart, luid.HighPart, flags, &how, why, sizeof(why))) {
+                logger::warn("Neural rendering: not started from '{}': {}", shown, why);
+                continue;
+            }
+            NS::PruneCopies(data, real.parent_path());
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
+            const char* kind = how == PhantasmNR_HowDirect ? "an unsigned copy, loaded directly" :
+                               how == PhantasmNR_HowDirectSigned ? "NVIDIA-signed, loaded directly" : "NVIDIA-signed, through NVIDIA's loader";
+            logger::info("Neural rendering: started from '{}' ({}) in {} ms on {}", shown, kind, ms, gpu.empty() ? std::string("the game's GPU") : gpu);
+            SetStatus(std::format("Running, from {} ({}).", file.filename().string(), kind));
+            g_state = State::Running;
+            return true;
+        }
+        NIP::Stop();
+        NS::PruneCopies(data, {});
+        return fail(std::format("no copy of {} could be started (Oculory.log says why)", Src::kLibrary));
+    }
+
+    void Worker()
+    {
+        auto lastJob = Clock::now();
+        bool holding = false;   // NR keeps buffers for the last size
+        while (true) {
+            std::shared_ptr<Job> job;
+            bool start = false;
+            {
+                std::unique_lock lock(g_mx);
+                g_cv.wait_for(lock, 5s, [] { return g_startWanted || !g_jobs.empty(); });
+                if (g_startWanted) {
+                    g_startWanted = false;
+                    start = true;
+                } else if (!g_jobs.empty()) {
+                    job = std::move(g_jobs.front());
+                    g_jobs.pop_front();
+                }
+            }
+            if (start && g_state.load() == State::Off) Start();
+            if (job) {
+                bool ok = false;
+                if (g_state.load() == State::Running && Enabled()) {
+                    const auto settings = Settings();
+                    job->out.resize(job->in.size());
+                    char why[512]{};
+                    const auto t0 = Clock::now();
+                    ok = NIP::Process(job->in.data(), nullptr, static_cast<std::uint32_t>(job->w), static_cast<std::uint32_t>(job->h),
+                             &settings, job->out.data(), why, sizeof(why)) != 0;
+                    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
+                    if (ok) {
+                        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes", job->what, job->w, job->h, ms, settings.passes);
+                    } else {
+                        logger::warn("Neural rendering: {} ({}x{}) not processed: {}", job->what, job->w, job->h, why);
+                    }
+                    holding = true;
+                    lastJob = Clock::now();
+                }
+                job->done.set_value(ok);
+            }
+            if (holding && g_state.load() == State::Running && Clock::now() - lastJob >= kIdleTrim) {
+                NIP::Trim();
+                holding = false;
+            }
+        }
+    }
+
+    // Under g_mx.
+    void EnsureThread()
+    {
+        if (g_threadUp) return;
+        g_threadUp = true;
+        std::thread(Worker).detach();
+    }
+
+    void WantStart()
+    {
+        if (g_state.load() != State::Off) return;
+        std::scoped_lock lock(g_mx);
+        EnsureThread();
+        g_startWanted = true;
+        g_cv.notify_one();
+    }
+}
+
+namespace Neural
+{
+    void Init()
+    {
+        g_gameThread = std::this_thread::get_id();
+        if (Enabled()) {
+            logger::info("Neural rendering: on (nrEnabled); starting while the game loads");
+            WantStart();
+        }
+    }
+
+    void OnSetting()
+    {
+        if (Enabled()) WantStart();
+        else if (g_state.load() == State::Running) SetStatus("Turned off: pictures are kept as taken (NR stays loaded until the game closes).");
+    }
+
+    bool Process(std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, const char* a_what)
+    {
+        if (!Enabled() || a_w < 16 || a_h < 16 || a_rgba.size() < static_cast<std::size_t>(a_w) * a_h * 4) return false;
+        if (std::this_thread::get_id() == g_gameThread) {   // a picture blocks for its passes: never on the game thread
+            logger::warn("Neural rendering: {} came from the game thread; kept as taken", a_what ? a_what : "a picture");
+            return false;
+        }
+        WantStart();   // turned on in play: it starts now, and this picture waits for it
+        const auto since = Clock::now();
+        while (g_state.load() == State::Starting || g_state.load() == State::Off) {
+            if (Clock::now() - since > kWaitStart) return false;
+            std::this_thread::sleep_for(100ms);
+        }
+        if (g_state.load() != State::Running) return false;
+        auto job = std::make_shared<Job>();
+        job->in.assign(a_rgba.begin(), a_rgba.begin() + static_cast<std::ptrdiff_t>(a_w) * a_h * 4);
+        job->w = a_w;
+        job->h = a_h;
+        job->what = a_what ? a_what : "a picture";
+        auto done = job->done.get_future();
+        {
+            std::scoped_lock lock(g_mx);
+            EnsureThread();
+            g_jobs.push_back(job);
+        }
+        g_cv.notify_one();
+        if (done.wait_for(kWaitPicture) != std::future_status::ready) {   // kept as taken; the worker drops its copy when done
+            logger::warn("Neural rendering: {} waited too long; kept as taken", job->what);
+            return false;
+        }
+        if (!done.get()) return false;
+        std::copy(job->out.begin(), job->out.end(), a_rgba.begin());
+        return true;
+    }
+
+    std::string Status()
+    {
+        if (!Enabled() && g_state.load() != State::Running) return "Off.";
+        std::scoped_lock lock(g_mx);
+        return g_status;
+    }
+}

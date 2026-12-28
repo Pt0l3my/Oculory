@@ -99,7 +99,17 @@ namespace
             { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
-            { "wcHoldExposure", true },       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
+            { "wcHoldExposure", true },
+            // 2.0.8: Oculory's own DLSS NR over the pictures it takes (Neural.cpp; OculoryNR.dll)
+            { "nrEnabled", false },           // off by default: several hundred MB for the session, NVIDIA's code in the game
+            { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file
+            { "nrUnsigned", true },           // an unsigned copy (a community or pre-release build) may be loaded directly
+            { "nrModel", 1 },                 // NVIDIA's model 0, 1, 2 (A, B, C)
+            { "nrIntensity", 100 },           // % (0 to 100)
+            { "nrTone", 100 },
+            { "nrStructure", 100 },
+            { "nrSkin", 100 },
+            { "nrPasses", 4 },                // NR's runs over one picture (1 to 8)       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
             { "wcHopFrames", 3 },             // frames before an NPC's picture is read (more lets a depth-of-field focus settle)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },

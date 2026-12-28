@@ -42,6 +42,7 @@ namespace
         Config::Set(a_key, a_value);
         const std::string key = a_key;
         if (key == "worldChat" || key.starts_with("wc")) WorldChat::OnSetting(key);
+        if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
     }
 
     // What the pointer rests on is explained in the help box at the foot of the page (2.0.2), as a mod configuration
@@ -1583,6 +1584,35 @@ namespace
         Note(Screen::ReshadeStatus());
     }
 
+    // 2.0.8: Oculory's own DLSS NR over the pictures it takes
+    void TabNeural(const json& v)
+    {
+        Section("DLSS neural rendering");
+        Toggle(v, "nrEnabled", "Run pictures through DLSS NR",
+            "NVIDIA's neural rendering (what NVIDIA calls DLSS 5's) over the pictures Oculory takes itself: eye pictures, selfies, "
+            "photos, your picture button and meme pictures, before they are saved and described. Phantasm already runs it over the "
+            "pictures it draws (portraits, look pictures) when its own NR is on; this covers the rest. It needs an RTX card and the "
+            "nvngx_dlssnr.dll a neural rendering mod installs (Skyrim Upscaler, Theo's Render Pipeline, Open Shaders), and "
+            "OculoryNR.dll from this mod. It starts while the game loads to its menu (turned on in play: now, and the game may "
+            "stand still a few seconds), keeps several hundred MB of the game's memory for the session, and each picture takes "
+            "a moment longer to post. A fault in NVIDIA's code is a crash to desktop.",
+            "Experimental: off by default.");
+        Note(Neural::Status());
+        Pick(v, "nrModel", "Model", { "A", "B", "C" }, 1, "NVIDIA's model (their A, B, C).");
+        Slider(v, "nrIntensity", "Intensity", 0.0f, 100.0f, "%.0f%%", true, "How strongly NR changes the picture.");
+        Slider(v, "nrTone", "Tone", 0.0f, 100.0f, "%.0f%%", true, "NR's tone strength.");
+        Slider(v, "nrStructure", "Structure", 0.0f, 100.0f, "%.0f%%", true, "NR's structure strength.");
+        Slider(v, "nrSkin", "Skin", 0.0f, 100.0f, "%.0f%%", true, "NR's strength on skin (through its own skin mask).");
+        Slider(v, "nrPasses", "Passes", 1.0f, 8.0f, "%.0f", true, "How many times NR runs over a picture: more is stronger and slower.");
+        TextField(v, "nrLibrary", "Library", "auto",
+            "Where nvngx_dlssnr.dll comes from: auto (the copy a neural rendering mod installed: the one loaded in the game, else "
+            "the first under Data/SKSE/Plugins, Data/Shaders or the game's folder), a folder that holds one, or the library file "
+            "itself. Read when NR starts.");
+        Toggle(v, "nrUnsigned", "Allow an unsigned library",
+            "An NVIDIA-signed copy runs through NVIDIA's loader; an unsigned one (a community build for an older card, a "
+            "pre-release) is loaded directly when this is on. Read when NR starts.");
+    }
+
     // Selfies and photos -----------------------------------------------------------------------------------------------
     void TabSessions(const json& v)
     {
@@ -1972,7 +2002,7 @@ namespace
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##picTabs",
-            { { "Meme pictures", TabMemes }, { "Eye pictures", TabEyes }, { "Portraits", TabPortraits }, { "Camera", TabCamera },
+            { { "Meme pictures", TabMemes }, { "Eye pictures", TabEyes }, { "Portraits", TabPortraits }, { "Camera", TabCamera }, { "Neural rendering", TabNeural },
                 { "Each NPC's pictures", TabPictureList, false } },
             v);
     }

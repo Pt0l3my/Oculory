@@ -22,7 +22,7 @@
 //    are hidden for those frames. The swap chain's Present (Screen, in Snap.cpp) counts the frames drawn that way and
 //    reads the third (temporal anti-aliasing has settled); with wcEyesHold none of them is shown, nor the two after, so
 //    the screen keeps its last frame for about 80 ms instead of jumping. Then the camera follows the game again.
-//  - The picture (16:9 from the middle, at most 1280 px wide) goes to SkyrimNet's vision row with the prompt
+//  - The picture (16:9 from the middle, kept at up to 2560 px wide since 2.0.8; the vision row is sent a 1280 px copy) goes to SkyrimNet's vision row with the prompt
 //    oculory_describe_eye: who took it, where, when, and who was in front of them (people in their view with a line
 //    of sight, left to right). The description is what everyone reads when it is posted.
 //  - Kept as pictures/eye_<name>_<time>.jpg, listed in pictures/eyes.json.
@@ -755,7 +755,9 @@ namespace
             ch = cw * 9 / 16;
         }
         int ow = 0, oh = 0;
-        auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 1024 : 1280, ow, oh);
+        // 2.0.8: twice the size it was (selfies 2048 px on the long side, eye pictures and photos 2560), never more than
+        // the screen gave; the vision row is sent a copy at the old size (VisionJpeg below)
+        auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 2048 : 2560, ow, oh);
         // 2.0.0: selfies and photos are kept as the camera took them, its light metered by the device (Slate::Meter),
         // mistakes and all; only eye pictures (what an NPC saw, eyes used to the dark) are brightened.
         if (!a_shot.selfie && !a_shot.photo && Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
@@ -766,7 +768,9 @@ namespace
                 });
             }
         }
-        const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 86);
+        // 2.0.8: through DLSS NR when it is on (after the device's screen got it, so that is not held up)
+        Neural::Process(pic, ow, oh, a_shot.photo ? "a photo" : a_shot.selfie ? "a selfie" : "an eye picture");
+        const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 92);   // 2.0.8: 92 (86 before): full colour, finer detail
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const auto file = std::format("{}_{}_{}.jpg", a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
         const char* what = a_shot.selfie ? "Selfies" : "Eye pictures";
@@ -785,7 +789,8 @@ namespace
         const auto rowValue = Config::Get("wcVisionRow");
         auto row = rowValue.is_string() ? Util::Trim(rowValue.get<std::string>()) : std::string{};
         if (row.empty()) row = "vision";
-        json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(jpg) }, { "npc_name", a_shot.name },
+        const auto seen = Screen::VisionJpeg(pic, ow, oh, a_shot.selfie ? 1024 : 1280);   // 2.0.8: the old size for the vision row
+        json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(seen) }, { "npc_name", a_shot.name },
             { "place", a_shot.place }, { "time", a_shot.when }, { "people", a_shot.people }, { "player_name", Util::PlayerName() },
             { "nsfw", Flag("wcNsfw", false) } };
         ctx["device"] = Slate::Device();
