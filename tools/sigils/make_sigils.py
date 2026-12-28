@@ -906,9 +906,9 @@ def emblem_news(cv):
 
     # ---- the megaphone: big, from the crab's mouth out to the upper right, the bell wide open (no rings: the space is
     # the megaphone's)
-    ux, uy = 0.766, -0.643
-    nx, ny = 0.643, 0.766
-    sx, sy = 51.0, 53.0                   # the mouthpiece, at the crab's mouth
+    ux, uy = 0.927, -0.375                # out to the right and a little up, clear of the right eye
+    nx, ny = 0.375, 0.927
+    sx, sy = 48.8, 59.4                   # the mouthpiece, at the crab's mouth (the maxillipeds)
     L = 36.0
     P = lambda d, w: (sx + ux * d + nx * w, sy + uy * d + ny * w)
     bx, by = P(L, 0)
@@ -927,28 +927,55 @@ def emblem_news(cv):
 
     # ---- the mudcrab
     cxs, cys = 47.0, 66.0
-    def shell_path(c):   # broad and flat, its front edge spiked
-        c.move_to(cxs - 19, cys + 2)
-        c.curve_to(cxs - 20, cys - 5, cxs - 13, cys - 10.5, cxs - 6, cys - 11.2)
-        c.line_to(cxs - 4.5, cys - 13.0); c.line_to(cxs - 2.5, cys - 11.4)      # the spikes between the eyes
-        c.line_to(cxs + 2.5, cys - 11.4); c.line_to(cxs + 4.5, cys - 13.0)
-        c.line_to(cxs + 6, cys - 11.2)
-        c.curve_to(cxs + 13, cys - 10.5, cxs + 20, cys - 5, cxs + 19, cys + 2)
-        for i in range(3):                                                       # the side spikes
-            yy = cys + 2 + i * 2.2
-            c.line_to(cxs + 21.5 - i * 1.2, yy + 0.6); c.line_to(cxs + 18.5 - i * 1.5, yy + 1.6)
-        c.curve_to(cxs + 14, cys + 9.5, cxs + 7, cys + 10.5, cxs, cys + 10.5)
-        c.curve_to(cxs - 7, cys + 10.5, cxs - 14, cys + 9.5, cxs - 16.5, cys + 7.2)
-        for i in reversed(range(3)):
-            yy = cys + 2 + i * 2.2
-            c.line_to(cxs - 18.5 + i * 1.5, yy + 1.6); c.line_to(cxs - 21.5 + i * 1.2, yy + 0.6)
-        c.close_path()
-    shell = draw(lambda c: (shell_path(c), c.fill()))
-    ridges = draw(lambda c: (c.move_to(cxs - 14, cys - 2.5), c.curve_to(cxs - 7, cys - 8.5, cxs + 7, cys - 8.5, cxs + 14, cys - 2.5), stroke(c, 0.55),
-                             c.move_to(cxs - 17, cys + 3.5), c.curve_to(cxs - 8, cys + 7.5, cxs + 8, cys + 7.5, cxs + 17, cys + 3.5), stroke(c, 0.7))) * shell
+    # the carapace as a crab's is built, seen from the front and a little above: wider than long; the front margin with a
+    # two-lobed rostrum in the middle, an eye socket either side (each eye on a short stalk in its socket, an outer
+    # orbital tooth beyond it), then the front-side margins toothed with spines down to the widest point; the back
+    # margin smooth. Under the front margin in the middle, the mouthparts: two plated maxillipeds side by side.
+    def shell_points():
+        pts = []
+        def side_margin(sd):   # from the outer orbital tooth down to the widest point, spines pointing out and forward
+            o = (cxs + sd * 9.0, cys - 10.6)
+            w = (cxs + sd * 19.5, cys + 1.5)
+            ctl = (cxs + sd * 18.6, cys - 8.8)
+            out = []
+            n = 11
+            for i in range(n + 1):
+                t = i / n
+                x = (1 - t) ** 2 * o[0] + 2 * (1 - t) * t * ctl[0] + t * t * w[0]
+                y = (1 - t) ** 2 * o[1] + 2 * (1 - t) * t * ctl[1] + t * t * w[1]
+                if i % 2 == 1 and 0.08 < t < 0.9:   # a spine: out from the margin, leaning forward
+                    tx = 2 * (1 - t) * (ctl[0] - o[0]) + 2 * t * (w[0] - ctl[0])
+                    ty = 2 * (1 - t) * (ctl[1] - o[1]) + 2 * t * (w[1] - ctl[1])
+                    l = math.hypot(tx, ty) or 1.0
+                    nx_, ny_ = ty / l * sd, -tx / l * sd
+                    if nx_ * sd < 0: nx_, ny_ = -nx_, -ny_
+                    x, y = x + nx_ * 1.9 - tx / l * 0.7, y + ny_ * 1.9 - ty / l * 0.7
+                out.append((x, y))
+            return out
+        left = side_margin(-1)[::-1]            # from the widest point up to the left orbital tooth
+        pts += left
+        pts += [(cxs - 9.4, cys - 11.8),        # the outer orbital tooth
+                (cxs - 7.6, cys - 9.8), (cxs - 6.0, cys - 9.3), (cxs - 4.4, cys - 9.8),   # the left eye socket
+                (cxs - 3.2, cys - 11.2), (cxs - 1.7, cys - 12.5), (cxs - 0.5, cys - 11.9),   # the rostrum's two lobes
+                (cxs, cys - 11.2), (cxs + 0.5, cys - 11.9), (cxs + 1.7, cys - 12.5), (cxs + 3.2, cys - 11.2),
+                (cxs + 4.4, cys - 9.8), (cxs + 6.0, cys - 9.3), (cxs + 7.6, cys - 9.8),   # the right eye socket
+                (cxs + 9.4, cys - 11.8)]
+        pts += side_margin(1)                   # down the right front-side margin
+        pts += bez((cxs + 19.5, cys + 1.5), (cxs + 19.0, cys + 7.0), (cxs + 9.0, cys + 10.8), (cxs, cys + 10.8), 16)[1:]
+        pts += bez((cxs, cys + 10.8), (cxs - 9.0, cys + 10.8), (cxs - 19.0, cys + 7.0), (cxs - 19.5, cys + 1.5), 16)[1:-1]
+        return pts
+    shell = draw(lambda c: (poly(c, shell_points()), c.fill()))
+    ridges = draw(lambda c: (c.move_to(cxs - 17, cys + 3.5), c.curve_to(cxs - 8, cys + 7.5, cxs + 8, cys + 7.5, cxs + 17, cys + 3.5), stroke(c, 0.7),   # the lower margin
+                             c.move_to(cxs - 4.6, cys - 2.2), c.curve_to(cxs - 3.0, cys - 1.0, cxs - 2.6, cys + 0.2, cxs - 2.8, cys + 1.6), stroke(c, 0.35),   # the faint H-shaped grooves
+                             c.move_to(cxs + 4.6, cys - 2.2), c.curve_to(cxs + 3.0, cys - 1.0, cxs + 2.6, cys + 0.2, cxs + 2.8, cys + 1.6), stroke(c, 0.35))) * shell
     bumps = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in (
-        (cxs - 10, cys - 4.5, 1.3), (cxs - 4, cys - 7.5, 1.1), (cxs + 4, cys - 7.5, 1.1), (cxs + 10, cys - 4.5, 1.3), (cxs - 13, cys + 0.5, 1.0),
-        (cxs + 13, cys + 0.5, 1.0), (cxs, cys - 4.6, 1.2), (cxs - 7, cys + 1.5, 0.9), (cxs + 7, cys + 1.5, 0.9))]) * shell
+        (cxs - 10, cys - 5.5, 1.1), (cxs + 10, cys - 5.5, 1.1), (cxs - 14, cys - 1.0, 0.9), (cxs + 14, cys - 1.0, 0.9),
+        (cxs - 6.5, cys - 1.5, 0.8), (cxs + 6.5, cys - 1.5, 0.8), (cxs, cys - 1.6, 1.0), (cxs - 12, cys + 3.6, 0.8), (cxs + 12, cys + 3.6, 0.8))]) * shell
+    # the mouthparts under the front margin: a pair of plated maxillipeds, each with a seam across it
+    mouthparts = draw(lambda c: [(c.save(), c.translate(cxs + sd * 1.5, cys - 6.9), c.rotate(sd * 0.06), c.scale(0.82, 0.82), c.new_sub_path(),
+                                  c.move_to(-1.5, -2.4), c.line_to(1.5, -2.4), c.curve_to(1.8, 0, 1.6, 2.2, 1.1, 2.8),
+                                  c.line_to(-1.1, 2.8), c.curve_to(-1.6, 2.2, -1.8, 0, -1.5, -2.4), c.close_path(), c.fill(), c.restore()) for sd in (-1, 1)])
+    mouth_seams = draw(lambda c: [(c.move_to(cxs + sd * 0.3, cys - 6.9), c.line_to(cxs + sd * 2.7, cys - 6.7), stroke(c, 0.3)) for sd in (-1, 1)])
     # the legs: four a side, all the same length (a long upper segment to the knee, a shorter one to the ankle, a pointed
     # foot), fanned at different angles as a crab's walking legs are: the front pair out and a little down, each pair
     # behind it raised further, the lower segments always reaching down to the ground. Each leg is its own layer,
@@ -981,12 +1008,14 @@ def emblem_news(cv):
             nx_, ny_ = -dy / l, dx / l
             c.move_to(p[0] + nx_ * w, p[1] + ny_ * w); c.line_to(p[0] - nx_ * w, p[1] - ny_ * w); stroke(c, 0.45)
         return draw(lambda c: (seam(c, knee, ankle, 1.5), seam(c, ankle, foot, 1.1)))
-    E1, E2 = (cxs - 6.0, cys - 16.0), (cxs - 0.6, cys - 16.6)   # left of the megaphone, looking at you
-    stalks = draw(lambda c: (tapered(c, [(cxs - 5.0, cys - 11.5), (cxs - 5.6, cys - 14.0), E1], 1.3, 1.0), c.fill(),
-                             tapered(c, [(cxs - 0.4, cys - 11.6), (cxs - 0.5, cys - 14.4), E2], 1.3, 1.0), c.fill()))
-    eyes = draw(lambda c: (circle(c, *E1, 1.35), c.fill(), circle(c, *E2, 1.35), c.fill()))
-    feelers = draw(lambda c: (c.move_to(cxs - 1.0, cys - 12), c.curve_to(cxs - 3, cys - 19, cxs - 6, cys - 23, cxs - 9, cys - 25), stroke(c, 0.35),
-                              c.move_to(cxs + 1.0, cys - 12), c.curve_to(cxs + 2, cys - 18, cxs + 1, cys - 22, cxs - 1, cys - 25), stroke(c, 0.35)))
+    E1, E2 = (cxs - 6.0, cys - 11.4), (cxs + 6.0, cys - 11.4)   # each in its socket on a short stalk
+    stalks = draw(lambda c: (tapered(c, [(cxs - 6.0, cys - 9.6), (cxs - 6.0, cys - 10.6), E1], 1.5, 1.2), c.fill(),
+                             tapered(c, [(cxs + 6.0, cys - 9.6), (cxs + 6.0, cys - 10.6), E2], 1.5, 1.2), c.fill()))
+    eyes = draw(lambda c: (circle(c, *E1, 1.4), c.fill(), circle(c, *E2, 1.4), c.fill()))
+    feelers = draw(lambda c: (c.move_to(cxs - 2.6, cys - 11.4), c.curve_to(cxs - 4, cys - 18, cxs - 8, cys - 23, cxs - 12, cys - 26), stroke(c, 0.35),
+                              c.move_to(cxs + 2.6, cys - 11.4), c.curve_to(cxs + 3, cys - 17, cxs + 1, cys - 22, cxs - 2, cys - 26), stroke(c, 0.35),
+                              c.move_to(cxs - 1.0, cys - 12.0), c.curve_to(cxs - 1.4, cys - 13.6, cxs - 2.0, cys - 14.4, cxs - 2.6, cys - 14.8), stroke(c, 0.5),   # the short antennules
+                              c.move_to(cxs + 1.0, cys - 12.0), c.curve_to(cxs + 1.4, cys - 13.6, cxs + 2.0, cys - 14.4, cxs + 2.6, cys - 14.8), stroke(c, 0.5)))
     # the raised claw (left): a thick arm in two segments, the claw high, its jaws wide open
     arm_l = draw(lambda c: (tapered(c, [(cxs - 14, cys - 4), (cxs - 19.5, cys - 8), (cxs - 23, cys - 12)], 5.6, 4.8), c.fill(),
                             tapered(c, [(cxs - 23, cys - 12), (cxs - 22.5, cys - 19), (cxs - 20, cys - 26)], 5.0, 4.4), c.fill()))
@@ -995,12 +1024,12 @@ def emblem_news(cv):
     # the claw on the megaphone (right): the arm out to the side and up, the claw closed round the cone below its middle
     # the claw holding the megaphone through: square across the tube, the tube through its jaw (the jaw opens about the
     # tube's width there), the palm and the upper finger in front of it, the lower finger behind
-    k_r = 1.15
+    k_r = 1.1
     ax, ay = -nx, -ny                                     # the claw points up and left, across the tube
     bxx, byy = -ay, ax
-    cgx, cgy = P(10.0, 0)
+    cgx, cgy = P(20.0, 0)                                # well out along the tube, clear of the right eye
     wr_x, wr_y = cgx - k_r * (15.0 * ax + 0.38 * bxx), cgy - k_r * (15.0 * ay + 0.38 * byy)
-    wr = (wr_x, wr_y, math.atan2(ay, ax), k_r, 1.1)
+    wr = (wr_x, wr_y, math.atan2(ay, ax), k_r, 3.2)
     arm_r = draw(lambda c: (tapered(c, [(cxs + 14, cys - 4), (cxs + 22, cys - 3), (wr_x + 0.4, wr_y + 0.8)], 5.4, 4.6), c.fill()))
     claw_rf = draw(lambda c: claw(c, *wr, 'front'))
     claw_rb = draw(lambda c: claw(c, *wr, 'back'))
@@ -1017,12 +1046,14 @@ def emblem_news(cv):
     cv.put(shade(feelers, 'steel', bevel=0.2, tint=(0.6, 0.62, 0.66)), shadow=False)
     cv.put(shade(arm_l, 'steel', seed=192, **stone), sh_strength=0.6)
     cv.put(shade(claw_l, 'steel', seed=193, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)
-    cv.put(shade(stalks, 'steel', bevel=0.6, dome=0.5, tint=(0.7, 0.72, 0.76)))
-    cv.put(shade(eyes, 'ebony', bevel=0.6, dome=0.9))
-    cv.light(draw(lambda c: (circle(c, E1[0] - 0.4, E1[1] - 0.5, 0.45), c.fill(), circle(c, E2[0] - 0.4, E2[1] - 0.5, 0.45), c.fill())), (255, 255, 255), 1.0)
     cv.put(shade(shell, 'steel', seed=194, bevel=2.6, dome=0.8, hammer=1.0, tint=(0.80, 0.84, 0.88)), sh_strength=0.75)
     cv.put(shade(bumps, 'steel', bevel=0.7, dome=0.9, tint=(0.92, 0.94, 0.96)), shadow=False)
     cv.put(shade(ridges, 'steel', bevel=0.3, tint=(0.36, 0.38, 0.42)), shadow=False)
+    cv.put(shade(mouthparts, 'steel', bevel=0.8, dome=0.5, hammer=0.5, tint=(0.92, 0.93, 0.95)), sh_strength=0.4)
+    cv.put(shade(mouth_seams * mouthparts, 'steel', bevel=0.2, tint=(0.36, 0.38, 0.42)), shadow=False)
+    cv.put(shade(stalks, 'steel', bevel=0.6, dome=0.5, tint=(0.7, 0.72, 0.76)), sh_strength=0.4)
+    cv.put(shade(eyes, 'ebony', bevel=0.6, dome=0.9))
+    cv.light(draw(lambda c: (circle(c, E1[0] - 0.45, E1[1] - 0.5, 0.45), c.fill(), circle(c, E2[0] - 0.45, E2[1] - 0.5, 0.45), c.fill())), (255, 255, 255), 1.0)
     cv.put(shade(arm_r, 'steel', seed=195, **stone), sh_strength=0.6)
     cv.put(shade(claw_rb, 'steel', seed=197, bevel=2.0, dome=0.8, hammer=0.9, tint=(0.76, 0.79, 0.83)), sh_strength=0.6)   # behind the tube
     body = cone
