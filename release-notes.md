@@ -28,6 +28,15 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.3: a new slate, posted memes kept, a mudcrab for the News
+
+- **A new slate.** Phone-shaped, so it fits the hand without going through the fingers. The screen fills the face to a thin border; the front camera and its light sit in an island in the screen, the rear camera island on the back has two lenses, a light and a sensor. Polished bronze that reflects, and the camera light in use glows.
+- **No more slate turning into a phone** halfway through a selfie.
+- **Posted memes are kept** in `pictures/posted` and listed in the menu (**Posted memes**) to check, remove, or stop being posted again.
+- **The News avatar is a mudcrab with a megaphone.**
+- **Phantasm 1.4.0 supported.** Face-only meme pictures stay off until a Phantasm with a face hint.
+- **One download** from now on (the Magelight UI one); the PrismaUI download is not made for now.
+
 ### New in 2.1.2: device sounds where the device is, a sandbox that holds, a chatbox that doesn't redraw
 
 - **Device sounds come from the device.** Typing, taps, the shutter and the posted chime played at your character's head, whoever was holding the device. Each now comes from the hand holding it, placed in 3D and fading with distance, and is not played out of earshot.

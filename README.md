@@ -105,6 +105,15 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.3
+
+- **A new slate.** A phone's width and shape (8 x 16.6; 12 x 17 before, wider than the phones it stands in for, so it went through the fingers round it). The screen fills the face to a thin, even border that follows the body's corners; the front camera and its light sit in an island at the top of the screen, and the back has a raised camera island with two lenses, a light and a sensor. The bronze is polished metal now (an environment map and a mask: it reflects), and the camera light in use glows. Photos on its screen are cut to the new screen's shape.
+- **The slate no longer turns into the pose's phone.** After a selfie the slate went away while the pose still held EnaPoser's phone, and that phone was shown again at once. It stays hidden until the pose lets go of it.
+- **Posted memes, kept and checked.** Each meme picture an NPC posts in World chat is copied to `pictures/posted` (with its preview), and kept when their own picture is deleted or taken again. The menu's pictures tab lists them under **Posted memes**, newest first, the ones not checked yet first: tick **Checked**, **Remove** a copy, or **Not again** to delete the NPC's own picture so it is not posted again (another is taken in its place).
+- **The News avatar is a mudcrab** shouting the news through a brass megaphone held in its claw, the other claw raised (`tools/sigils`).
+- **Phantasm 1.4.0.** Its API header is updated (no changes Oculory needed). The five meme pictures that are only a face (an eye roll, a wink...) stay off: they were to use a face hint expected in 1.4.0, which came without it, and taken without it they show no such face.
+- **One download.** The PrismaUI download is not made for now; the plugin still draws through PrismaUI when its page is installed by hand.
+
 ## 2.1.2
 
 - **Device sounds come from the device.** A sound made from a file has no output model, and the engine played it flat, at your character's head, whoever's device it was. Each one now goes through one of the game's 3D output models (HRTF first: placed left and right, before and behind), follows the hand holding the device and fades with distance; out of earshot it is not played. The log names the model at the first sound. Your own (the menu's test) stays flat.
@@ -617,7 +626,9 @@ post, `[pic:selfie1,selfie2|caption]`: **Pictures per post: at least** (1) to **
 trimmed. Meme pictures still go one a post. The page shows the first full size and the others smaller beside it; in the
 large view, the arrows (or the arrow keys) step through them.
 
-**The resonance slate (1.14.0).** The device the world chat runs on, a Dwemer slate with a glowing glass face. Nobody
+**The resonance slate (1.14.0).** The device the world chat runs on, a Dwemer slate with a glowing glass face (2.1.3: a phone's
+shape, the screen to a thin border all round with the front camera and its light in an island at its top, a rear camera
+island with two lenses, a light and a sensor, polished bronze that reflects; the light in use glows). Nobody
 carries it as an item: with **NPCs hold the slate while they write and read** on (the default), an NPC near you (within
 **Within**, 2000 units) who writes a post takes it out a few seconds before the post appears and puts it away after, and
 NPCs named in a post (and now and then someone else near) read it on theirs. Only free NPCs (as for selfies), two at a
