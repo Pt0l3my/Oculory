@@ -571,6 +571,7 @@ img{display:block;max-width:100%}
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
 .av.ini{user-select:none}
 .netmark{display:inline-grid;place-items:center;width:36px;height:36px;border-radius:50%;background:#1d2a33;color:#7fe0c4;font-size:18px}
+.netmark.netimg{display:block;object-fit:cover;background:none;flex:none}
 .npcnote{color:#8a8d91;margin:8px 0;font-size:15px}
 .htag{color:#6aa6ff}.at{color:inherit}
 /* reactions */
@@ -1754,6 +1755,9 @@ function trending(n) {
   const score = p => reactRow(p.id).total * 2 + (S.comments.get(p.id) || []).length * 3 + (p.pics.length ? 2 : 0);
   return [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system').sort((a, b) => score(b) - score(a) || b.time - a.time).slice(0, n);
 }
+// 2.1.1: the Network's news shows its painted emblem (avatars/emblem_news.png, the chatbox's News avatar); other lines
+// of the Network keep the plain mark
+const netMark = t => t === 'news' ? '<img class="netmark netimg" src="avatars/emblem_news.png" alt="">' : '<span class="netmark">\u25C9</span>';
 function pageHome() {
   const news = S.lines.filter(l => l.type === 'news' || l.type === 'hardcore').slice(-8).reverse();
   const top = trending(8), lead = top.find(p => p.pics.length);
@@ -1768,7 +1772,7 @@ function pageHome() {
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
     ${lead ? `<article class="lead" data-go="lb:${lead.id}:0"><img src="${pic(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || lead.text.slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
-    <div class="news">${news.length ? news.map(l => `<div class="nitem"><div class="av">${l.who ? av(l.who, 44) : '<span class="netmark">\u25C9</span>'}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
+    <div class="news">${news.length ? news.map(l => `<div class="nitem"><div class="av">${l.who ? av(l.who, 44) : netMark(l.type)}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
     </div><div class="mods"><section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
       ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${pic(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + p.text).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
@@ -1806,7 +1810,7 @@ function lineHtml(l) {
   const quote = l.re ? quoteHtml(l) : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
-  return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : '<span class="netmark">\u25C9</span>'}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
+  return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : netMark(l.type)}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
     ${quote}${l.text ? `<div${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {

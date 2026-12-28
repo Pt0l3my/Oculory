@@ -650,6 +650,61 @@ namespace
         RowEnd(row, a_label, a_tip);
     }
 
+    // 2.1.1: a time from a_min to a_max seconds on a log scale (10 s and an hour on one slider), shown as "45 s", "2 min
+    // 30 s", "1 h"; saved in seconds, snapped to 5 s under a minute, 30 s under ten, whole minutes above.
+    std::string DurationText(int a_s)
+    {
+        if (a_s < 60) return std::format("{} s", a_s);
+        if (a_s >= 3600 && a_s % 3600 == 0) return std::format("{} h", a_s / 3600);
+        const int m = a_s / 60, r = a_s % 60;
+        return r ? std::format("{} min {} s", m, r) : std::format("{} min", m);
+    }
+    int SnapSeconds(float a_s)
+    {
+        const int s = static_cast<int>(std::lround(a_s));
+        if (s < 60) return std::max(5, (s + 2) / 5 * 5);
+        if (s < 600) return (s + 15) / 30 * 30;
+        return (s + 30) / 60 * 60;
+    }
+    void Duration(const json& a_v, const char* a_key, const char* a_label, float a_min, float a_max, float a_default, const char* a_tip)
+    {
+        const auto it = g_dragging.find(a_key);
+        float value = it != g_dragging.end() ? it->second : static_cast<float>(a_v.value(a_key, a_default));
+        const auto row = RowName(a_label);
+        auto text = DurationText(SnapSeconds(std::clamp(value, a_min, a_max)));   // no % in it: shown as it is
+        SliderFloat(("##" + std::string(a_key)).c_str(), &value, a_min, a_max, text.c_str(), ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+        if (IsItemDeactivatedAfterEdit()) {
+            g_dragging.erase(a_key);
+            Save(a_key, SnapSeconds(std::clamp(value, a_min, a_max)));
+        } else if (IsItemActive()) {
+            g_dragging[a_key] = value;
+        } else {
+            g_dragging.erase(a_key);
+        }
+        RowEnd(row, a_label, a_tip);
+    }
+    // 2.1.1: a whole number from a_min to a_max, and one more step past it saved as -1: "Unlimited"
+    void SliderOrNone(const json& a_v, const char* a_key, const char* a_label, int a_min, int a_max, int a_default, const char* a_tip)
+    {
+        const auto it = g_dragging.find(a_key);
+        const int saved = a_v.value(a_key, a_default);
+        float value = it != g_dragging.end() ? it->second : static_cast<float>(saved < 0 ? a_max + 1 : saved);
+        const auto row = RowName(a_label);
+        const int shown = static_cast<int>(std::lround(value));
+        const auto text = shown > a_max ? std::string("Unlimited") : std::to_string(shown);
+        SliderFloat(("##" + std::string(a_key)).c_str(), &value, static_cast<float>(a_min), static_cast<float>(a_max + 1), text.c_str(), ImGuiSliderFlags_AlwaysClamp);
+        if (IsItemDeactivatedAfterEdit()) {
+            g_dragging.erase(a_key);
+            const int v = static_cast<int>(std::lround(value));
+            Save(a_key, v > a_max ? -1 : v);
+        } else if (IsItemActive()) {
+            g_dragging[a_key] = value;
+        } else {
+            g_dragging.erase(a_key);
+        }
+        RowEnd(row, a_label, a_tip);
+    }
+
     void Choice(const json& a_v, const char* a_key, const char* a_label,
         std::initializer_list<std::pair<const char*, const char*>> a_options, const char* a_tip)
     {
@@ -1625,10 +1680,10 @@ namespace
             "they post the best of them in World. Needs the vision row.");
         {
             Dep d(!On(v, "wcSelfies"));
-            Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 12.0f, "%.0f", true, "How many selfies one session takes.");
-            Slider(v, "wcSelfiesMinutes", "Between sessions", 1.0f, 60.0f, "%.0f min", true,
-                "Real minutes from the end of one session to the start of the next (a paused session resumes without waiting, and a "
-                "follower may start one at once after a notable kill).");
+            Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 25.0f, "%.0f", true, "How many selfies one session takes.");
+            Duration(v, "wcSelfiesSeconds", "Between sessions", 10.0f, 3600.0f, 300.0f,
+                "Real time from the end of one session to the start of the next, 10 seconds to an hour (a paused session resumes "
+                "without waiting, and a follower may start one at once after a notable kill).");
             Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
                 "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
                 "a session starts or resumes; for a follower, you must have stood still that long too.");
@@ -1787,6 +1842,8 @@ namespace
             "If the selfie has not come by then (a pause, a fight, they walked off), everything goes back on.");
         Note(Undress::Status());
     }
+    void SmackPicker(const json& a_v);   // below: the smack animations, picked from the idles of the load order
+
     // 2.0.9: Oculory Sandbox
     void TabSandbox(const json& v)
     {
@@ -1804,7 +1861,7 @@ namespace
             Toggle(v, "wcSandboxEveryone", "Anyone, not only World chat's people",
                 "A guard at their post, a patron at the inn: they scroll too. Only World chat's people post, shop and upload.");
             Toggle(v, "wcSandboxUploads", "Uploads", "A session may end in a quick selfie session where they stand; its best goes to World chat. Needs selfies on.");
-            Slider(v, "wcSandboxMax", "At once, at most", 1.0f, 8.0f, "%.0f", true, "How many people near you may be on their device for the sandbox at the same time.");
+            SliderOrNone(v, "wcSandboxMax", "At once, at most", 0, 50, 3, "How many people near you may be on their device for the sandbox at the same time: 0 to 50, or Unlimited at the far right.");
             Slider(v, "wcSandboxEvery", "A look for someone free every", 3.0f, 300.0f, "%.0f s", true, "How often someone near you may take their device out (it varies a little).");
             Slider(v, "wcSandboxMinutes", "The same person again after", 1.0f, 120.0f, "%.0f min", true, "Real minutes before someone who put their device away takes it out again for the sandbox.");
             Note(Sandbox::Status());
@@ -1824,16 +1881,78 @@ namespace
                 Slider(v, "wcCourtSmackChance", "Guards: a smack too", 0.0f, 100.0f, "%.0f%%", true,
                     "How often a guard told off by someone close by gets a smack for it and lands on the floor (PushActorAway).");
                 Slider(v, "wcCourtSmackForce", "How hard", 1.0f, 10.0f, "%.0f", true, "PushActorAway's force: 2 to 4 knocks them over where they stand; 8 and up sends them flying.");
-                TextField(v, "wcCourtSmackAnims", "Smack animations", "",
-                    "Animation events or idle editor ids, separated by commas, tried in order for the smack: the first the scolder's "
-                    "animation graph takes plays. The base game has no punch or kick that plays outside combat, so with nothing "
-                    "here (or none that plays) they jab a finger at the guard (IdlePointClose) as the guard is knocked over. Add "
-                    "the event of a punch or kick animation you have installed.");
+                SmackPicker(v);
             }
         }
     }
 
     // A checkbox for one key of an object setting (2.1.0: who films shorts).
+    // 2.1.1: the smack's animations, picked from the idles of the load order that look like one (a punch, a kick, a slap,
+    // a shove...), ticked in the order they are tried; saved as wcCourtSmackAnims (a comma list, as before, so an event
+    // typed into an older version's text field is kept). With none ticked, or none that plays, the scolder jabs a finger.
+    void SmackPicker(const json& a_v)
+    {
+        static const std::vector<std::string> kWords = { "punch", "kick", "slap", "smack", "shove", "push", "headbutt", "brawl", "jab",
+            "elbow", "uppercut", "strike", "bash", "swat" };   // not "hit" or "knee" (white, kneel)
+        static std::vector<std::string> idles;
+        static bool read = false;
+        if (!read) {
+            read = true;
+            idles = Poses::IdlesLike(kWords);
+        }
+        std::vector<std::string> chosen;
+        {
+            const auto list = a_v.value("wcCourtSmackAnims", std::string{});
+            std::size_t at = 0;
+            while (at <= list.size()) {
+                const auto comma = list.find(',', at);
+                auto one = Util::Trim(list.substr(at, comma == std::string::npos ? std::string::npos : comma - at));
+                if (!one.empty()) chosen.push_back(one);
+                if (comma == std::string::npos) break;
+                at = comma + 1;
+            }
+        }
+        const auto has = [&](const std::string& a) {
+            return std::any_of(chosen.begin(), chosen.end(), [&](const std::string& c) { return _stricmp(c.c_str(), a.c_str()) == 0; });
+        };
+        const auto save = [&]() {
+            std::string out;
+            for (const auto& c : chosen) out += (out.empty() ? "" : ",") + c;
+            Save("wcCourtSmackAnims", out);
+        };
+        const auto preview = chosen.empty() ? std::string("None: a finger jab") : chosen.size() == 1 ? chosen.front() : std::format("{} chosen, tried in order", chosen.size());
+        const auto row = RowName("Smack animations");
+        if (BeginCombo("##wcCourtSmackAnims", preview.c_str())) {
+            if (idles.empty()) TextDisabled("No punch, kick, slap or shove idles in your load order.");
+            for (const auto& idle : idles) {
+                const bool on = has(idle);
+                const auto label = (on ? std::format("{}. {}", std::find_if(chosen.begin(), chosen.end(), [&](const std::string& c) { return _stricmp(c.c_str(), idle.c_str()) == 0; }) - chosen.begin() + 1, idle) : idle) +
+                                   "###smack_" + idle;
+                if (Selectable(label.c_str(), on, ImGuiSelectableFlags_DontClosePopups)) {
+                    if (on) std::erase_if(chosen, [&](const std::string& c) { return _stricmp(c.c_str(), idle.c_str()) == 0; });
+                    else chosen.push_back(idle);
+                    save();
+                }
+            }
+            for (const auto& c : chosen) {   // typed in by hand before 2.1.1 (an animation event): kept, and can be taken off
+                if (std::any_of(idles.begin(), idles.end(), [&](const std::string& i) { return _stricmp(i.c_str(), c.c_str()) == 0; })) continue;
+                if (Selectable((c + " (an animation event)###smackev_" + c).c_str(), true, ImGuiSelectableFlags_DontClosePopups)) {
+                    const auto gone = c;
+                    std::erase_if(chosen, [&](const std::string& x) { return x == gone; });
+                    save();
+                    break;
+                }
+            }
+            EndCombo();
+        }
+        RowEnd(row, "Smack animations",
+            "What the jarl or housecarl does to the guard they caught on the device, before the guard is knocked over: the "
+            "animations ticked here are tried in the order ticked, and the first the scolder's body takes plays. The list is "
+            "the idles of your load order named like a punch, kick, slap or shove (an animation pack registers its idles "
+            "through the behaviour engine). The base game has none that plays outside a fight, so with none ticked, or none "
+            "that plays, they jab a finger at the guard.");
+    }
+
     void ToggleIn(const json& a_v, const char* a_obj, const std::string& a_key, const char* a_label, bool a_default, const char* a_tip)
     {
         json obj = a_v.contains(a_obj) && a_v[a_obj].is_object() ? a_v[a_obj] : json::object();

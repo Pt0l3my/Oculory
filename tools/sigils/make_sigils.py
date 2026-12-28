@@ -852,6 +852,74 @@ def emblem_hound(cv):
     return 'silver', orn_dots(30), None
 
 
+
+@god('emblem_news')
+def emblem_news(cv):
+    """The Network's news (2.1.1): a Dwemer herald's horn sounding over a broadsheet, the resonance it sends out as
+    rings of blue light, the sheet sealed in red wax. Read small, it is a pale sheet, a brass horn and blue rings."""
+    # the broadsheet, tilted, its top rolled
+    def sheet_path(c):
+        c.save(); c.translate(43, 60); c.rotate(-0.16); c.translate(-43, -60)
+        c.move_to(21, 40); c.line_to(64, 40); c.line_to(64, 79)
+        c.curve_to(56, 81, 48, 78, 40, 80); c.curve_to(32, 82, 26, 79, 21, 80); c.close_path()
+        c.restore()
+    sheet = draw(lambda c: (sheet_path(c), c.fill()))
+    roll = draw(lambda c: (c.save(), c.translate(43, 60), c.rotate(-0.16), c.translate(-43, -60),
+                           c.rectangle(19.5, 36.2, 46, 4.6), c.fill(), circle(c, 19.5, 38.5, 2.3), c.fill(), circle(c, 65.5, 38.5, 2.3), c.fill(), c.restore()))
+    def text_lines(c):
+        c.save(); c.translate(43, 60); c.rotate(-0.16); c.translate(-43, -60)
+        c.rectangle(25, 44.0, 35, 4.6); c.fill()                     # the headline
+        c.rectangle(25, 51.0, 16, 9.0); c.fill()                     # a woodcut beside the first column
+        for y in (51.4, 54.6, 57.8):
+            c.rectangle(43.5, y, 16.5, 1.4); c.fill()
+        for y in (63.4, 66.6, 69.8, 73.0):
+            c.rectangle(25, y, 16, 1.4); c.fill()
+            c.rectangle(43.5, y, 16.5 if y < 72 else 9, 1.4); c.fill()
+        c.restore()
+    ink = draw(text_lines) * sheet
+    cv.glow(sheet, (120, 210, 255), 5, 0.35)
+    cv.put(shade(sheet, 'vellum', bevel=1.0, dome=0.15, hammer=0.06, seed=181), sh_strength=0.7)
+    cv.put(shade(ink, 'iron', bevel=0.25, tint=(0.55, 0.5, 0.48)), shadow=False)
+    cv.put(shade(roll, 'vellum', bevel=1.8, dome=0.6, tint=(0.9, 0.86, 0.8)), sh_strength=0.5)
+    seal = draw(lambda c: (circle(c, 58.5, 75.5, 4.6), c.fill()))
+    seal_mark = draw(lambda c: (star(c, 58.5, 75.5, 2.6, 1.0, 6, -math.pi / 2), c.fill()))
+    cv.put(shade(seal, 'crimson', bevel=1.2, dome=0.7, hammer=0.5, seed=182), sh_strength=0.55)
+    cv.put(shade(seal_mark * seal, 'crimson', bevel=0.4, tint=(0.55, 0.45, 0.45)), shadow=False)
+    # the horn: a long tube from a mouthpiece low on the left, flaring into a wide bell up on the right
+    ux, uy = 0.688, -0.726            # along the horn
+    nx, ny = 0.726, 0.688             # across it
+    mx, my = 64.5, 34.0               # the bell's mouth
+    tx, ty = mx - ux * 11.0, my - uy * 11.0   # where the tube meets the flare
+    P = lambda d, w: (tx + ux * d + nx * w, ty + uy * d + ny * w)
+    tube = [(28.6 + (tx - 28.6) * t, 71.2 + (ty - 71.2) * t) for t in (i / 30 for i in range(31))]
+    # the resonance: three rings of light opening from the bell
+    for r, w, st in ((12.0, 2.5, 1.25), (16.4, 2.2, 1.0), (20.6, 1.9, 0.75)):
+        arc = draw(lambda c, r=r, w=w: (c.arc(mx, my, r, -0.81 - 0.95, -0.81 + 0.95), stroke(c, w)))
+        cv.light(arc, (110, 220, 255), st)
+    def flare_path(c):
+        c.move_to(*P(0, -2.4))
+        c.curve_to(*P(6, -2.9), *P(9.5, -6.2), *P(11.2, -11.0))
+        c.line_to(*P(11.2, 11.0))
+        c.curve_to(*P(9.5, 6.2), *P(6, 2.9), *P(0, 2.4))
+        c.close_path()
+    horn = draw(lambda c: (tapered(c, tube, 3.2, 4.8), c.fill()))
+    flare = draw(lambda c: (flare_path(c), c.fill()))
+    rim = draw(lambda c: (ellipse(c, mx, my, 2.8, 11.4, -0.81), c.fill()))
+    mouth = draw(lambda c: (ellipse(c, mx + ux * 0.4, my + uy * 0.4, 1.9, 9.6, -0.81), c.fill()))
+    piece = draw(lambda c: (circle(c, 28.2, 71.6, 2.7), c.fill()))
+    bands = draw(lambda c: [(c.save(), c.translate(tube[i][0], tube[i][1]), c.rotate(math.atan2(uy, ux)),
+                             c.rectangle(-1.0, -3.2, 2.0, 6.4), c.fill(), c.restore()) for i in (7, 17, 27)])
+    body = add(horn, flare)
+    cv.glow(body, (255, 200, 110), 4, 0.45)
+    cv.put(shade(body, 'gold', bevel=1.6, dome=0.5, hammer=0.2, seed=183), sh_strength=0.7)
+    cv.put(shade(rim, 'gold', bevel=1.1, dome=0.4, tint=(1.08, 1.05, 1.0)), sh_strength=0.5)
+    cv.put(shade(mouth, 'bronze', bevel=1.4, dome=0.1, tint=(0.38, 0.34, 0.32)), shadow=False)
+    cv.light(draw(lambda c: (ellipse(c, mx + ux * 0.6, my + uy * 0.6, 1.1, 6.4, -0.81), c.fill())), (150, 235, 255), 1.3)   # the resonator in its throat
+    cv.put(shade(bands, 'bronze', bevel=0.5, dome=0.4), sh_strength=0.4)
+    cv.put(shade(piece, 'bronze', bevel=0.9, dome=0.6))
+    return 'gold', orn_ticks(60, 5), None
+
+
 GROUND = {
     'akatosh': dict(inner=(170, 104, 38), outer=(34, 14, 4), cloud=(255, 196, 110), motes=('ember', (255, 190, 90), 40), brush=30),
     'arkay': dict(inner=(70, 80, 70), outer=(14, 16, 18), cloud=(170, 190, 160), motes=('star', (230, 236, 220), 30)),
@@ -881,6 +949,7 @@ GROUND = {
     'vaermina': dict(inner=(50, 30, 80), outer=(8, 4, 16), cloud=(150, 90, 220), cloudAmt=0.6, motes=('spore', (180, 130, 255), 24)),
     'emblem_dragon': dict(inner=(90, 50, 30), outer=(16, 8, 4), cloud=(220, 120, 60), motes=('ember', (255, 160, 70), 30)),
     'emblem_hound': dict(inner=(70, 70, 64), outer=(14, 14, 12), cloud=(180, 170, 150), motes=None),
+    'emblem_news': dict(inner=(28, 70, 96), outer=(4, 10, 18), cloud=(90, 190, 240), cloudAmt=0.5, motes=('star', (170, 230, 255), 46), brush=15),
 }
 
 

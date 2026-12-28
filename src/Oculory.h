@@ -729,6 +729,7 @@ namespace Poses
     bool Play(RE::Actor* actor, const std::string& animEvent);
     void Stop(RE::Actor* actor);
     bool PlayIdle(RE::Actor* actor, const std::string& idleOrEvent);   // 2.0.9: an idle by editor id, else an animation event
+    std::vector<std::string> IdlesLike(const std::vector<std::string>& words);   // 2.1.1: idles whose editor id has one of the words
     // A pose for a posed selfie (1.16.0): its animation event, kind ('u' upper body to the lens, 's' standing, 'k'
     // kneeling, 'g' sitting on the ground) and pack.
     struct Pose

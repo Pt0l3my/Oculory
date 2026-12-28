@@ -410,6 +410,41 @@ body.cs-oculory .msg .wav, #youPanel .av, #youCard .av, #nameCard .av { border: 
 body.cs-oculory .msg .wav::after, #youPanel .av::after, #youCard .av::after, #nameCard .av::after {
   content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; pointer-events: none; z-index: 2;
   background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 76%, var(--tc, rgba(201, 163, 90, 0.5)) 84%, var(--tc, rgba(201, 163, 90, 0.5)) 95%, rgba(0, 0, 0, 0) 100%); }
+/* 2.1.1: the chat's and your ring as thick as the gear page's Avatar border (--rw: the solid band in % of the radius, 11
+   by default), none at 0 */
+body.cs-oculory .msg .wav::after, #youPanel .av::after {
+  background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) calc((89 - var(--rw, 11)) * 1%), var(--tc, rgba(201, 163, 90, 0.5)) calc((95 - var(--rw, 11)) * 1%),
+    var(--tc, rgba(201, 163, 90, 0.5)) 95%, rgba(0, 0, 0, 0) 100%); }
+body.noring.cs-oculory .msg .wav::after, body.noring #youPanel .av::after { display: none; }
+body.noring.cs-oculory .msg .wav, body.noring #youPanel .av { box-shadow: none !important; }
+/* 2.1.1: a flare on the ring (body.avfl, the gear page's Flare on the border): a light on the ring band, drawn over the
+   ring by ::before and masked to it, that breathes, runs round (a rotating band of light), beats or turns through the
+   colours as the tier's name does. Only the last 40 lines move (as the names), and your own avatar. */
+body.avfl.cs-oculory .msg .wav[class*=" afl"]::before, body.avfl #youPanel .av[class*=" afl"]::before {
+  content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0; border-radius: 50%; pointer-events: none; z-index: 3; opacity: 0;
+  -webkit-mask-image: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) calc((88 - var(--rw, 11)) * 1%), #000 calc((95 - var(--rw, 11)) * 1%), #000 95%, rgba(0, 0, 0, 0) 100%);
+  mask-image: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) calc((88 - var(--rw, 11)) * 1%), #000 calc((95 - var(--rw, 11)) * 1%), #000 95%, rgba(0, 0, 0, 0) 100%); }
+body.avfl .av.afl1::before, body.avfl .av.afl2::before { display: none; }
+body.avfl .av.afl3::before { background: #e6f0ff; }
+body.avfl .av.afl4::before { background: linear-gradient(115deg, rgba(255, 240, 190, 0) 30%, rgba(255, 246, 214, 1) 50%, rgba(255, 240, 190, 0) 70%); opacity: 1; }
+body.avfl .av.afl5::before { background: linear-gradient(115deg, rgba(255, 215, 94, 0) 25%, rgba(255, 250, 220, 1) 50%, rgba(255, 215, 94, 0) 75%); opacity: 1; }
+body.avfl .av.afl6::before { background: linear-gradient(100deg, rgba(95, 216, 240, 0) 15%, rgba(210, 248, 255, 1) 32%, rgba(95, 216, 240, 0) 48%, rgba(95, 216, 240, 0) 62%, rgba(180, 240, 255, 0.85) 78%, rgba(95, 216, 240, 0) 92%); opacity: 1; }
+body.avfl .av.afl7::before { background: #ff8a5a; }
+body.avfl .av.afl8::before { background: linear-gradient(90deg, #c58aff 0%, #ffd27a 50%, #c58aff 100%); opacity: 1; }
+body.avfl .av.afl9::before { background: linear-gradient(120deg, rgba(255, 233, 160, 0.15) 20%, #fffbe8 45%, #ffe9a0 55%, rgba(255, 233, 160, 0.15) 80%); opacity: 1; }
+body.avfl .av.afl10::before { background: linear-gradient(90deg, #ff8a8a, #ffd27a, #9cff9c, #7ad8ff, #c9a0ff, #ff8a8a); opacity: 1; }
+body.avfl .av.afl9, body.avfl .av.afl10 { box-shadow: 0 0 9px var(--tg, rgba(0, 0, 0, 0)) !important; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl3::before, body.avfl #youPanel .av.afl3::before { animation: avBreathe 2.8s ease-in-out infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl4::before, body.avfl #youPanel .av.afl4::before { animation: avTurn 4.5s linear infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl5::before, body.avfl #youPanel .av.afl5::before { animation: avTurn 3.6s linear infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl6::before, body.avfl #youPanel .av.afl6::before { animation: avTurn 3.2s linear infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl7::before, body.avfl #youPanel .av.afl7::before { animation: avBeat 1.6s ease-in-out infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl8::before, body.avfl #youPanel .av.afl8::before { animation: avTurn 5s linear infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl9::before, body.avfl #youPanel .av.afl9::before { animation: avTurn 2.6s linear infinite; }
+body.avfl.cs-oculory .msg:nth-last-child(-n+40) .wav.afl10::before, body.avfl #youPanel .av.afl10::before { animation: avTurn 6s linear infinite; }
+@keyframes avBreathe { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.85; } }
+@keyframes avTurn { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes avBeat { 0%, 50%, 100% { opacity: 0; } 10% { opacity: 0.95; } 20% { opacity: 0.25; } 30% { opacity: 0.8; } }
 #youCard .av::after, #nameCard .av::after {
   background: radial-gradient(circle closest-side, rgba(0, 0, 0, 0) 88%, var(--tc, rgba(201, 163, 90, 0.5)) 92%, var(--tc, rgba(201, 163, 90, 0.5)) 97%, rgba(0, 0, 0, 0) 100%); }
 body.cs-oculory .msg .wav img, #youPanel .av img, #youCard .av img, #nameCard .av img, body.cs-oculory .msg .wav .mono, .av .mono {
@@ -1053,7 +1088,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       <div class="row" id="scopeRow"><span>Settings for</span><span class="seg" id="scopeSeg"><button data-scope="general">General</button><button data-scope="fmr">FMR</button><button data-scope="splitGeneral">Split: chat</button><button data-scope="splitFmr">Split: FMR</button></span></div>
       <div class="section" id="textSection">Text</div>
       <div id="preview" class="textpane"></div>
-      <div class="row"><span>Text size</span><span class="ctl"><input type="range" min="8" max="32" step="1" id="fontSize"><span class="val" id="fsVal"></span></span></div>
+      <div class="row"><span>Text size</span><span class="ctl"><input type="range" min="5" max="32" step="1" id="fontSize"><span class="val" id="fsVal"></span></span></div>
       <div class="row"><span>Text opacity</span><span class="ctl"><input type="range" min="20" max="100" id="textOpacity"><span class="val" id="textOpacityVal"></span></span></div>
       <div class="row"><span>Text shadow</span><span class="ctl"><input type="range" min="0" max="100" id="textOutline"><span class="val" id="textOutlineVal"></span></span></div>
       <div class="row"><span>Font</span><span class="seg" id="faceSeg"><button data-face="serif">Serif</button><button data-face="book">Book</button><button data-face="sans">Sans</button></span></div>
@@ -1065,6 +1100,8 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
         <div class="section">Avatars</div>
         <div class="row" title="The faces beside World chat, party and faction posts and whispers (Oculory chat style)"><span>Avatar size</span><span class="ctl"><input type="range" min="50" max="200" step="5" id="avSize"><span class="val" id="avSizeVal"></span></span></div>
         <div class="row" title="Your avatar beside the chat window or floating outside it, with its bar and badge"><span>Your avatar</span><span class="ctl"><input type="range" min="50" max="250" step="5" id="youSize"><span class="val" id="youSizeVal"></span></span></div>
+        <div class="row" title="How thick the ring round each face is, in its writer's flare colour (0: no ring)"><span>Avatar border</span><span class="ctl"><input type="range" min="0" max="300" step="10" id="avRing"><span class="val" id="avRingVal"></span></span></div>
+        <div class="row" title="The writer's flare on their ring as on their name: a glow that breathes, light running round it, a heartbeat, a prism (the brighter the tier, the more)"><span>Flare on the border</span><span class="toggle" id="avFlareToggle"></span></div>
         <div class="section">Replies</div>
         <div class="row" title="How many lines of the post a reply answers show above the reply"><span>Lines of the post</span><span class="ctl"><input type="range" min="1" max="6" step="1" id="quoteRows"><span class="val" id="quoteRowsVal"></span></span></div>
         <div class="row" title="The name over a reply's quote in its writer's flare (the plate behind the brightest tiers dimmed to read)"><span>Name keeps its flare</span><span class="toggle" id="quoteFlareToggle"></span></div>
@@ -1476,7 +1513,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
       layout: { x: 0.015, y: 0.55, w: 0.21, h: 0.23 },
       filters: {},
       // style: the log's own options (fade, timestamps). Its text and backdrop values only seed styles/backdrops once.
-      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100, quoteRows: 2, quoteFlare: true },
+      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100, avatarRing: 100, avatarFlare: true, quoteRows: 2, quoteFlare: true },
       tab: 'general',            // 'general' | 'world' | 'fmr' | 'split'
       palette: 'wow',            // line colours: 'wow' (World of Warcraft's chat colours) or 'classic' (SkyrimNet's)
       chatStyle: 'oculory',      // World chat and whispers: 'oculory' (posts with a face, as Oculory's World chat page) or 'wow' ([Chat] [Name]: text)
@@ -1600,7 +1637,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     SCOPES.forEach(function (k) {
       var c = st.styles[k] || {};
       st.styles[k] = {
-        fontSize: clamp(num(c.fontSize, legacy.fontSize, 11), 8, 32),
+        fontSize: clamp(num(c.fontSize, legacy.fontSize, 11), 5, 32),   // 2.1.1: down to 5 (8 before)
         font: ['sans', 'book'].indexOf(c.font || legacy.font) >= 0 ? (c.font || legacy.font) : 'serif',
         textOpacity: clamp(num(c.textOpacity, legacy.textOpacity, 1), 0.2, 1),
         textOutline: clamp(num(c.textOutline, legacy.textOutline, 0.7), 0, 1)
@@ -1743,6 +1780,14 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     $('quoteFlareToggle').classList.toggle('on', st.style.quoteFlare !== false);
     $('avSize').value = avs;
     $('avSizeVal').textContent = avs + '%';
+    // 2.1.1: the ring's thickness (--rw: its solid part in % of the radius, 11 at 100%) and the flares on it
+    var ring = clamp(Math.round(num(st.style.avatarRing, 100) / 10) * 10, 0, 300);
+    document.documentElement.style.setProperty('--rw', (11 * ring / 100).toFixed(2));
+    document.body.classList.toggle('noring', ring === 0);
+    document.body.classList.toggle('avfl', st.style.avatarFlare !== false && ring > 0);
+    $('avRing').value = ring;
+    $('avRingVal').textContent = ring + '%';
+    $('avFlareToggle').classList.toggle('on', st.style.avatarFlare !== false);
     $('youSize').value = yas;
     $('youSizeVal').textContent = yas + '%';
     if (document.body.classList.contains('panel-float')) placePanel();
@@ -2378,9 +2423,17 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     av.className += ' wav';
     return av;
   }
-  // The Network's own posts: its brass ring for news, a red one for a Hardcore death. Fixed drawings.
+  // The Network's own posts: a herald's horn over a broadsheet for news (2.1.1: avatars/emblem_news.png, painted by
+  // tools/sigils like the gods' sigils), a red ring for a Hardcore death. Fixed drawings.
   function netAvatar(kind) {
     var av = span('av wav net ' + kind, '');
+    if (kind === 'news') {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.src = 'avatars/emblem_news.png';
+      av.appendChild(img);
+      return av;
+    }
     av.innerHTML = kind === 'hardcore'
       ? '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#2a1210"/><circle cx="16" cy="16" r="11.5" fill="none" stroke="#e0483c" stroke-width="2"/><path d="M16 9v14M11 14h10" stroke="#ff8a7a" stroke-width="2.4" stroke-linecap="round"/></svg>'
       : '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="15" fill="#1c1710"/><circle cx="16" cy="16" r="11.5" fill="none" stroke="#c9a35a" stroke-width="2"/><circle cx="16" cy="16" r="6.5" fill="#241e14" stroke="#8a6a32" stroke-width="1.2"/><circle cx="16" cy="16" r="2.6" fill="#5fd8f0"/></svg>';
@@ -3888,6 +3941,14 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     state.settings.style.quoteRows = clamp(Math.round(Number($('quoteRows').value) || 2), 1, 6);
     saveStyle();
   });
+  $('avRing').addEventListener('input', function () {
+    state.settings.style.avatarRing = clamp(Math.round((Number($('avRing').value) || 0) / 10) * 10, 0, 300);
+    saveStyle();
+  });
+  $('avFlareToggle').addEventListener('click', function () {
+    state.settings.style.avatarFlare = state.settings.style.avatarFlare === false;
+    saveStyle();
+  });
   $('quoteFlareToggle').addEventListener('click', function () {
     state.settings.style.quoteFlare = state.settings.style.quoteFlare === false;
     saveStyle();
@@ -3899,7 +3960,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     });
   });
   $('fontSize').addEventListener('input', function () {
-    editText().fontSize = clamp(Number($('fontSize').value) || 11, 8, 32);
+    editText().fontSize = clamp(Number($('fontSize').value) || 11, 5, 32);
     saveStyle();
   });
   ['textOpacity', 'textOutline'].forEach(function (id) {
@@ -4054,6 +4115,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     av.className = 'av';
     var ring = TIER_RING[tier] || '';
     if (ring) { av.style.setProperty('--tc', ring); av.style.setProperty('--tg', tint(ring, 0.55)); }
+    if (tier > 0 && tier <= 10) av.className += ' afl' + tier;   // 2.1.1: the flare's light on the ring (body.avfl)
     var mono = function () {
       var old = av.querySelectorAll('img, .mono');
       for (var k = 0; k < old.length; k++) old[k].parentNode.removeChild(old[k]);   // the Flare wares over it stay

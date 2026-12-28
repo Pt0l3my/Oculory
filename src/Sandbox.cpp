@@ -358,7 +358,9 @@ namespace
             const bool member = a_wanted.contains(Util::Lower(name));
             if (!member && !everyone) continue;
             if (const auto it = g_rest.find(a->GetFormID()); it != g_rest.end() && now < it->second) continue;
-            if (a->GetPosition().GetDistance(player->GetPosition()) > range || BusyPackage(a.get()) || !Humanoid(a.get())) continue;
+            const float apart = a->GetPosition().GetDistance(player->GetPosition());
+            if (apart > range || BusyPackage(a.get()) || !Humanoid(a.get())) continue;
+            if (a->IsPlayerTeammate() && apart > 600.0f) continue;   // 2.1.1: a follower further off is on their way to you (it broke at once)
             if (!Slate::FreeForSandbox(a.get(), range)) continue;
             double weight = member ? 2.0 : 1.0;
             const auto* st = a->AsActorState();
@@ -430,7 +432,8 @@ namespace Sandbox
         const auto now = Clock::now();
         if (now < g_nextLook || Util::GameHalted()) return;
         g_nextLook = now + Secs(static_cast<float>(Num("wcSandboxEvery", 15, 3, 300)) * Rand(0.7f, 1.3f));
-        if (Slate::SandboxCount() >= Num("wcSandboxMax", 3, 1, 8)) return;
+        // 2.1.1: 0 to 50 at once, or no limit (-1)
+        if (const int cap = Num("wcSandboxMax", 3, -1, 50); cap >= 0 && Slate::SandboxCount() >= cap) return;
         bool member = false;
         if (auto* a = Pick(a_wanted, member)) Start(a, member);
     }

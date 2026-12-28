@@ -708,6 +708,38 @@ namespace Poses
     // 2.0.9: an idle by its editor id (the game's own idles keep theirs), played through the AI as the console's
     // playidle does, else its event; or, when no idle has that id, the name sent as an animation event. False when the
     // animation graph takes none of it.
+    // 2.1.1: the idles of the load order whose editor id has one of these words (the menu's smack animations), sorted,
+    // read once a session: the game keeps the editor ids of idles (PlayIdle finds them the same way)
+    std::vector<std::string> IdlesLike(const std::vector<std::string>& a_words)
+    {
+        static std::mutex mx;
+        static std::map<std::string, std::vector<std::string>> cache;
+        std::string key;
+        for (const auto& w : a_words) key += Util::Lower(w) + ",";
+        std::scoped_lock lock(mx);
+        if (const auto it = cache.find(key); it != cache.end()) return it->second;
+        std::set<std::string> found;
+        auto [map, formLock] = RE::TESForm::GetAllForms();
+        {
+            RE::BSReadLockGuard guard(formLock);
+            if (map) {
+                for (auto& [id, form] : *map) {
+                    auto* i = form ? form->As<RE::TESIdleForm>() : nullptr;
+                    const char* ed = i ? i->GetFormEditorID() : nullptr;
+                    if (!ed || !*ed) continue;
+                    const auto low = Util::Lower(ed);
+                    for (const auto& w : a_words) {
+                        if (low.find(Util::Lower(w)) != std::string::npos) {
+                            found.insert(ed);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        return cache[key] = std::vector<std::string>(found.begin(), found.end());
+    }
+
     bool PlayIdle(RE::Actor* a_actor, const std::string& a_name)
     {
         if (!a_actor || a_name.empty()) return false;

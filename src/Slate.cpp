@@ -91,6 +91,12 @@ namespace
         float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
         int tap = 0;                  // 2.0.9: tapping at it (Slate::Tap): 0 by what they do, 1 scrolling, 2 typing
         bool sandbox = false;         // 2.0.9: Oculory Sandbox: a while on the device, no post asked of them
+        // 2.1.1: the arm alone rides out a short interruption (sitting down, getting up, a sprint to catch up, an
+        // animation that takes them over): the device goes away and comes back when it is over, put away for good only
+        // when it lasts (kPauseLimit)
+        bool paused = false;
+        Clock::time_point pausedSince{};
+        const char* pausedWhy = nullptr;
     };
 
     // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
@@ -402,9 +408,19 @@ namespace
     }
 
     // 2.0.9: free for the arm alone: as FreeNpc, but walking, running and sitting are fine (only the arm moves).
+    constexpr float kArmLeft = 2000.0f;                  // 2.1.1: a follower holding it by the arm puts it away past this
+    constexpr auto kPauseLimit = std::chrono::seconds(12);   // 2.1.1: an interruption longer than this puts it away
+
     // What keeps the arm from holding the device now (2.1.1: named, so the activity log says which); nullptr when free.
-    const char* ArmBlock(RE::Actor* a_actor, float a_range)
+    // a_soft (when given) says whether it passes by itself: sitting down or getting up, a sprint, an animation that has
+    // them for a moment. The rest (a fight, a weapon, water, a horse, a scene, you talking to them) ends a hold.
+    const char* ArmBlock(RE::Actor* a_actor, float a_range, bool* a_soft = nullptr)
     {
+        if (a_soft) *a_soft = false;
+        const auto soft = [&](const char* a_why) {
+            if (a_soft) *a_soft = true;
+            return a_why;
+        };
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded()) return "they were gone";
         if (a_actor->IsChild()) return "a child";
@@ -415,14 +431,16 @@ namespace
         if (state->IsWeaponDrawn()) return "they drew a weapon";
         if (state->IsSwimming()) return "they are swimming";
         if (state->IsBleedingOut()) return "they are bleeding out";
-        if (state->IsSprinting()) return "they sprinted";
-        const auto sit = state->GetSitSleepState();
-        if (sit != RE::SIT_SLEEP_STATE::kNormal && sit != RE::SIT_SLEEP_STATE::kIsSitting) return "they are sitting down, getting up or sleeping";   // sitting is fine
-        bool driven = false;
-        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return "an animation took them over";   // a scene's animation
         if (Scenes::In(a_actor)) return "they are in a scene";   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
         if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return "you are talking to them";
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return "too far from you";
+        using Sit = RE::SIT_SLEEP_STATE;
+        const auto sit = state->GetSitSleepState();
+        if (sit == Sit::kWantToSleep || sit == Sit::kWaitingForSleepAnim || sit == Sit::kIsSleeping || sit == Sit::kWantToWake) return "they went to sleep";
+        if (sit != Sit::kNormal && sit != Sit::kIsSitting) return soft("they sat down or got up");   // seated is fine
+        if (state->IsSprinting()) return soft("they sprinted");
+        bool driven = false;
+        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");   // furniture, an idle marker
         return nullptr;
     }
     bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
@@ -1101,17 +1119,48 @@ namespace Slate
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid);
             const bool gone = !actor || !actor->Is3DLoaded() || actor->IsDead();
             auto* pc = RE::PlayerCharacter::GetSingleton();
-            const bool left = !gone && pc && actor->IsPlayerTeammate() && pc->GetPosition().GetDistance(actor->GetPosition()) > 600.0f;   // 2.0.0: put away, then follow
+            // 2.0.0: a follower puts it away when you walk off; 2.1.1: with the arm alone they walk after you with it, and
+            // only past kArmLeft is it put away
+            const float apart = !gone && pc && actor->IsPlayerTeammate() ? pc->GetPosition().GetDistance(actor->GetPosition()) : 0.0f;
             // 2.0.9: with the arm alone, moving is fine; swimming, a mount or a weapon drawn are not
             // 2.1.1: which check broke it goes in the activity log (it said only "they moved, fought or left you")
             const char* breaker = nullptr;
+            const char* pause = nullptr;
             if (!gone && !u.external) {
-                if (left) breaker = "you walked away from them";
+                if (apart > (u.arm ? kArmLeft : 600.0f)) breaker = "you walked away from them";
                 else if (actor->IsInCombat()) breaker = "they are in a fight";
                 else if (pc && pc->IsInCombat()) breaker = "you are in a fight";
                 else if (!u.arm && actor->IsMoving()) breaker = "they moved out of the pose";
-                else if (u.arm) breaker = ArmBlock(actor, 1.0e9f);
+                else if (u.arm) {
+                    bool soft = false;
+                    const char* why = ArmBlock(actor, 1.0e9f, &soft);
+                    (soft ? pause : breaker) = why;
+                }
                 if (!breaker && actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) breaker = "they drew a weapon";
+                if (!breaker && !pause && u.arm && apart > 600.0f && !actor->IsMoving()) pause = "they fell behind you";
+            }
+            // 2.1.1: a short interruption puts the device away for a moment; it comes back when it is over
+            if (!breaker && u.arm && !gone) {
+                if (pause) {
+                    if (!u.paused) {
+                        u.paused = true;
+                        u.pausedSince = now;
+                        u.pausedWhy = pause;
+                        Poses::ReleaseArm(actor);
+                        if (u.sound.IsValid()) u.sound.FadeOutAndRelease(150);
+                        Detach(u);
+                        logger::debug("Slate: {} puts the device down a moment ({})", u.name, pause);
+                    } else if (now - u.pausedSince > kPauseLimit) {
+                        breaker = u.pausedWhy ? u.pausedWhy : pause;
+                    }
+                } else if (u.paused) {
+                    u.paused = false;
+                    u.grip = Poses::HoldArm(actor, Poses::ArmUse::Read, u.grip == 'l' ? 'l' : 'r');
+                    Poses::SetArmTap(actor, u.tap ? u.tap : 1);
+                    u.poseAt = now;
+                    u.soundAt = now + 2s;
+                    logger::debug("Slate: {} takes the device up again after {:.1f} s", u.name, std::chrono::duration<float>(now - u.pausedSince).count());
+                }
             }
             const bool broken = breaker != nullptr;
             if (gone || broken || now >= u.until || (!On() && !u.external)) {
@@ -1120,6 +1169,7 @@ namespace Slate
                 u.fid = 0;
                 continue;
             }
+            if (u.paused) continue;   // the device is down for a moment
             if (u.how == How::Hover && u.grip) {   // in their hand (2.0.0): on the palm, its screen to their face
                 if (auto* root = actor->Get3D(false)) {
                     auto* hand = root->GetObjectByName(u.grip == 'l' ? "NPC L Hand [LHnd]" : "NPC R Hand [RHnd]");
@@ -1389,7 +1439,7 @@ namespace Slate
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID() || !u.sandbox || (u.why == Why::Typing && !u.sent)) continue;   // a post being written goes on
             u.tap = std::clamp(a_tap, 1, 2);
-            Poses::SetArmTap(a_actor, u.tap);
+            if (!u.paused) Poses::SetArmTap(a_actor, u.tap);
         }
     }
 

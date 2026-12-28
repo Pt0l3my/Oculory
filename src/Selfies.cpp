@@ -17,7 +17,7 @@
 //
 //  - Who and when: an NPC of the channel near the player who has had time to themselves: wcSelfieIdleSeconds (20) in an
 //    idle or sandbox package without moving, sitting, talking, fighting or a weapon out; a follower when the player has
-//    stood still that long too. A session is wcSelfiesPerSession (8) selfies; sessions wcSelfiesMinutes (5) apart.
+//    stood still that long too. A session is wcSelfiesPerSession (8, up to 25) selfies; sessions wcSelfiesSeconds (300) apart.
 //  - Of what: a subject, found around them each time. Moments (a place just found or cleared, a wedding, the player in
 //    beast form), trophies (a dragon, dragon priest, giant, boss or named foe just slain), the realms (Soul Cairn,
 //    Forgotten Vale, Apocrypha, Sovngarde, Blackreach), famous places, landmarks (the Gildergreen, the Skyforge, word
@@ -929,7 +929,7 @@ namespace
         it->second.closed = true;
         it->second.closedAt = Clock::now();
     }
-    void Cooldown() { g_nextSession = Clock::now() + std::chrono::minutes(Num("wcSelfiesMinutes", 5, 1, 120)); }
+    void Cooldown() { g_nextSession = Clock::now() + std::chrono::seconds(Num("wcSelfiesSeconds", 300, 10, 7200)); }   // 2.1.1: seconds (minutes before)
 
     void Finish(Session& a_s, const char* a_how)
     {
@@ -1735,7 +1735,7 @@ namespace Selfies
                 g_parked.erase(o.actor->GetFormID());
                 Begin(o.actor, p.taken + p.left, p.id, p.taken, std::move(p.used), true);
             } else {
-                Begin(o.actor, Num("wcSelfiesPerSession", 8, 1, 12), g_nextId++, 0, {}, false);
+                Begin(o.actor, Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
             }
             Choose(o.actor, *g_active, a_wanted);
             return;
@@ -1829,7 +1829,7 @@ namespace Selfies
         const char* raw = a_actor->GetDisplayFullName();
         if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) return false;
         g_parked.erase(a_actor->GetFormID());
-        Begin(a_actor, std::clamp(a_count, 1, 12), g_nextId++, 0, {}, false);
+        Begin(a_actor, std::clamp(a_count, 1, 25), g_nextId++, 0, {}, false);
         Choose(a_actor, *g_active, a_wanted);
         return g_active.has_value();
     }
@@ -1856,7 +1856,7 @@ namespace Selfies
         }
         if (!best) return "Nobody of the channel near you is free (standing, idle, not talking or fighting).";
         g_parked.erase(best->GetFormID());
-        Begin(best, Num("wcSelfiesPerSession", 8, 1, 12), g_nextId++, 0, {}, false);
+        Begin(best, Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
         Choose(best, *g_active, a_wanted);
         return g_active ? g_active->name + " starts a session." : Util::GameText(best->GetDisplayFullName()) + " has nothing new around them to take a selfie with.";
     }

@@ -16,6 +16,7 @@ OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-chatbox-'))
 shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html', WORK / 'index.html')
 (WORK / 'avatars').mkdir(); (WORK / 'pictures').mkdir()
+for f in (ROOT / 'dist' / 'Magelight' / 'Oculory' / 'avatars').glob('emblem_*.png'): shutil.copy(f, WORK / 'avatars' / f.name)   # the painted emblems the page names (2.1.1: News)
 Image.new('RGB', (819, 1024), (110, 80, 60)).save(WORK / 'pictures' / 'demo.jpg')
 for n, c in [('lydia', (120, 90, 70)), ('tolfdir', (90, 80, 110)), ('dragonborn', (70, 90, 80))]:
     im = Image.new('RGB', (256, 256), c); d = ImageDraw.Draw(im)
@@ -103,6 +104,30 @@ with sync_playwright() as p:
     if not (big['chat'] > small['chat'] * 1.35 and big['you'] > small['you'] * 1.8): errors.append('the avatar size sliders did not resize the avatars: %r -> %r' % (small, big))
     shot(pg, '1d_avatars.png')
     pg.evaluate("() => { const a = document.getElementById('avSize'), y = document.getElementById('youSize'); a.value = 100; a.dispatchEvent(new Event('input')); y.value = 100; y.dispatchEvent(new Event('input')); }")
+    # 2.1.1: the ring's thickness (Avatar border), its flare (Flare on the border), the News avatar's painted emblem
+    pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 590, 'cat': 'world', 'speaker': 'the Network', 'target': 'news|id=40', 'text': 'Jarl Balgruuf has declared a bounty.', 'time': now, 'old': False}))
+    pg.wait_for_timeout(200)
+    ring = lambda: pg.evaluate("""() => ({ rw: getComputedStyle(document.documentElement).getPropertyValue('--rw').trim(), fl: document.body.classList.contains('avfl'),
+        none: document.body.classList.contains('noring'), tier: !!document.querySelector('.msg .wav.afl4'),
+        anim: (() => { const e = document.querySelector('.msg .wav.afl4'); return e ? getComputedStyle(e, '::before').animationName : ''; })(),
+        news: (document.querySelector('.msg.wt-news .wav.net img') || {}).src || '' })""")
+    r0 = ring()
+    if not (r0['rw'] in ('11', '11.00') and r0['fl'] and r0['tier'] and r0['anim'] == 'avTurn' and r0['news'].endswith('avatars/emblem_news.png')):
+        errors.append('avatar ring, flare or News emblem not as expected: %r' % r0)
+    pg.evaluate("() => { const a = document.getElementById('avRing'); a.value = 250; a.dispatchEvent(new Event('input')); }")
+    pg.wait_for_timeout(150); shot(pg, '1f_rings.png')
+    r1 = ring()
+    if r1['rw'] not in ('27.5', '27.50'): errors.append('Avatar border did not thicken the ring: %r' % r1)
+    pg.click('#gear'); pg.wait_for_timeout(150)
+    pg.evaluate("() => document.getElementById('avFlareToggle').click()"); pg.wait_for_timeout(100)
+    if ring()['fl']: errors.append('Flare on the border did not turn the flare off')
+    pg.evaluate("() => { document.getElementById('avFlareToggle').click(); const a = document.getElementById('avRing'); a.value = 0; a.dispatchEvent(new Event('input')); }")
+    pg.wait_for_timeout(100)
+    r2 = ring()
+    if not (r2['none'] and not r2['fl']): errors.append('Avatar border at 0 left a ring: %r' % r2)
+    pg.evaluate("() => { const a = document.getElementById('avRing'); a.value = 100; a.dispatchEvent(new Event('input')); }")
+    pg.click('#gear'); pg.wait_for_timeout(150)
+    if pg.evaluate("() => document.getElementById('fontSize').min") != '5': errors.append('the text size does not go down to 5')
     # a picture opened large, then a click away from the box: the picture closes, the box keeps the input (2.0.0)
     pg.click('.msg:visible .memepic'); pg.wait_for_timeout(300); shot(pg, '2b_picture.png')
     before = len(pg.evaluate("() => window.__sent"))

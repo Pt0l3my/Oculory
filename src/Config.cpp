@@ -63,6 +63,7 @@ namespace
             { "wcEyesPoses", true },          // with EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture
             { "wcSelfies", true },            // NPCs near you take selfies
             { "wcSelfiesMinutes", 5 },        // real minutes between two selfie sessions (1.15.0: sessions; was 8 for one selfie)
+            { "wcSelfiesSeconds", 300 },      // 2.1.1: the same in seconds, 10 to 3600 (the menu's slider); taken from wcSelfiesMinutes once
             { "wcSelfiesCount", 24 },         // selfies kept per NPC (the oldest go; 1.15.0: 24, a session takes 8)
             { "wcSelfiesPerSession", 8 },     // selfies in one session (1.15.0)
             { "wcSelfieIdleSeconds", 20 },    // seconds an NPC must have been idle (and a follower's player still) before a session
@@ -113,7 +114,7 @@ namespace
             // 2.0.9: Oculory Sandbox (Sandbox.cpp)
             { "wcSandbox", true },
             { "wcSandboxEveryone", true },    // anyone near, not only World chat's people (they only scroll)
-            { "wcSandboxMax", 3 },            // at once
+            { "wcSandboxMax", 3 },            // at once (2.1.1: 0 to 50, -1 for no limit)
             { "wcSandboxEvery", 15 },         // seconds between looks for someone free
             { "wcSandboxMinutes", 4 },        // the same NPC again only after this
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
@@ -352,6 +353,16 @@ namespace Config
         if (const auto v = g_cfg.value("wcVariant", std::string{}); v == "oculory_world_chat" || v == "snchatbox_world_chat") {
             g_cfg["wcVariant"] = "";
             logger::info("Config: wcVariant named the old row '{}'; it now uses Oculory's own, oculory_network", v);
+            WriteLocked();
+        }
+
+        // 2.1.1: the time between selfie sessions is kept in seconds (down to 10 s); a settings file from before keeps its
+        // minutes, carried over once
+        if (!g_cfg.value("wcSelfiesSecondsSet", false)) {
+            g_cfg["wcSelfiesSecondsSet"] = true;
+            if (g_cfg.contains("wcSelfiesMinutes") && g_cfg["wcSelfiesMinutes"].is_number()) {
+                g_cfg["wcSelfiesSeconds"] = std::clamp(static_cast<int>(std::lround(g_cfg["wcSelfiesMinutes"].get<double>() * 60.0)), 10, 3600);
+            }
             WriteLocked();
         }
 
