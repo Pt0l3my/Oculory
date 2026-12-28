@@ -1174,7 +1174,17 @@ namespace Studio
         if (Flag("stBackground", true) && now >= g_nextBackground && Ready() && g_hush == Hush::Off && !UIState::IsOpen()) {
             g_nextBackground = now + 90s;
             auto missing = Missing();
+            {   // 2.1.1: someone whose portrait failed this session is not tried again in the background (one was placed and
+                // shot every round, the first of the list each time: the same failure five times in twelve minutes)
+                std::scoped_lock lock(g_mx);
+                std::erase_if(missing, [](const Target& t) {
+                    const auto it = g_last.find(Util::Lower(t.name));
+                    return it != g_last.end() && it->second.state == "fail";
+                });
+            }
             if (!missing.empty()) {
+                static std::mt19937 rng{ std::random_device{}() };
+                std::shuffle(missing.begin(), missing.end(), rng);
                 g_queue.assign(missing.begin(), missing.begin() + 1);
                 g_mode = Mode::Background;
                 EnsureLoop();

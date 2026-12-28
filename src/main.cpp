@@ -185,6 +185,14 @@ namespace Util
         return ui->GameIsPaused() && !UIState::IsOpen() && !Browser::IsOpen();
     }
 
+    std::string Utf8Prefix(const std::string& a_text, std::size_t a_bytes)
+    {
+        if (a_text.size() <= a_bytes) return a_text;
+        std::size_t end = a_bytes;
+        while (end > 0 && (static_cast<unsigned char>(a_text[end]) & 0xC0) == 0x80) --end;   // back to a sign's first byte
+        return a_text.substr(0, end);
+    }
+
     bool SoundFromFile(RE::BSSoundHandle& a_handle, const std::string& a_path)
     {
         auto* audio = RE::BSAudioManager::GetSingleton();
@@ -197,6 +205,60 @@ namespace Util
             if (a_handle.IsValid()) return true;
         }
         return false;
+    }
+
+    // The game's 3D output model nearest to a talking voice's reach (about 1400 units), fading with distance; looked for
+    // once among the loaded output models (SOPM records), as a SOUN record would name one. A sound made from a file has
+    // no output model and the engine plays it flat, at the listener (2.1.1: "all played on my character's head").
+    // HRTF (placed left and right, before and behind) first; any model that fades with distance after that.
+    const RE::BSISoundOutputModel* SpatialModel()
+    {
+        static const RE::BSISoundOutputModel* s_model = nullptr;
+        static bool s_looked = false;
+        if (s_looked) return s_model;
+        auto* data = RE::TESDataHandler::GetSingleton();
+        if (!data) return nullptr;
+        s_looked = true;
+        const RE::BGSSoundOutput* best = nullptr;
+        float bestScore = 1.0e9f;
+        int seen = 0;
+        for (auto* m : data->GetFormArray<RE::BGSSoundOutput>()) {
+            if (!m) continue;
+            ++seen;
+            if (!m->attenuation || !m->data.flags.any(RE::BGSSoundOutput::Data::Flag::kAttenuatesWithDistance)) continue;
+            const float maxD = m->attenuation->data.maxDistance;
+            if (maxD < 400.0f || maxD > 6000.0f) continue;
+            float score = std::abs(maxD - 1400.0f);
+            if (m->type.get() != RE::BGSSoundOutput::Type::kUsesHRTF) score += 100000.0f;   // only if no HRTF one
+            if (score < bestScore) bestScore = score, best = m;
+        }
+        if (best) {
+            s_model = best;
+            logger::info("Sounds: placed in the world through output model {:08X} ({}, heard up to {:.0f} units, full to {:.0f}; {} model(s) looked at)",
+                best->GetFormID(), best->type.get() == RE::BGSSoundOutput::Type::kUsesHRTF ? "HRTF" : "speaker output", best->attenuation->data.maxDistance,
+                best->attenuation->data.minDistance, seen);
+        } else {
+            logger::warn("Sounds: none of {} output model(s) fades with distance; device sounds are made quieter with distance by hand", seen);
+        }
+        return s_model;
+    }
+
+    float SpatialReach()
+    {
+        if (const auto* m = SpatialModel(); m) {
+            if (const auto* a = static_cast<const RE::BGSSoundOutput*>(m)->attenuation) return a->data.maxDistance;
+        }
+        return 1400.0f;
+    }
+
+    bool Spatial(RE::BSSoundHandle& a_handle, RE::NiAVObject* a_node)
+    {
+        if (!a_handle.IsValid() || !a_node) return false;
+        const auto* model = SpatialModel();
+        if (model) a_handle.SetOutputModel(model);
+        a_handle.SetPosition(a_node->world.translate);
+        a_handle.SetObjectToFollow(a_node);
+        return model != nullptr;
     }
 
     bool Gone(const RE::Actor* a_actor)

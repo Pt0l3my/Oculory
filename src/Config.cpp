@@ -51,6 +51,7 @@ namespace
             { "wcAdsTrade", true },           // merchants (an item from their stock) and trainers
             { "wcAdsServices", true },        // bards, innkeepers, carriages, horses, the ferry, hirelings, houses, weddings, fences, odd jobs
             { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)              // messages per turn, at most
+            { "wcRowNoticeShown", false },    // 2.1.2: the one-time chatbox note about the oculory_network row
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
@@ -91,6 +92,8 @@ namespace
             { "ptChatMinutes", 6 },           // party chat now and then (0: only answers to the player)
             { "ptFactionMinutes", 8 },        // faction chat now and then (0: only answers)
             { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
+            { "ptInviteChance", 35 },         // 2.1.1: of those passes, how many ask at all (the mod rolls, not the model)
+            { "ptPlayerInviteMinutes", 45 },  // 2.1.1: at most one invitation to the player in this many minutes
             { "stAsk", true },                // 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
             { "stAskOver", 10 },              // ...when more than this many portraits can be taken
             { "stBackground", false },        // one portrait every 90 seconds at a quiet moment (2.0.2: off by default; it

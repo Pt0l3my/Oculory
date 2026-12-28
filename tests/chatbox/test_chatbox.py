@@ -67,6 +67,16 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     pg.click('.tab[data-tab="world"]'); pg.wait_for_timeout(300)
     shot(pg, '1_world.png')
+    # 2.1.1: opening the box moves nothing: the input row's place is kept while closed, the header comes over the top
+    where = lambda: pg.evaluate("""() => { const v = [...document.querySelectorAll('#log .msg')].filter(e => e.offsetParent); const l = v[v.length - 1];
+        const r = l ? l.getBoundingClientRect() : { top: 0, bottom: 0 }, b = document.getElementById('box').getBoundingClientRect();
+        return { top: Math.round(r.top), bottom: Math.round(r.bottom), boxH: Math.round(b.height), head: getComputedStyle(document.getElementById('head')).visibility }; }""")
+    opened = where()
+    pg.evaluate("() => window.cbBlur('')"); pg.wait_for_timeout(250)
+    closed = where()
+    pg.evaluate("() => window.cbFocus(JSON.stringify({}))"); pg.wait_for_timeout(250)
+    if abs(opened['bottom'] - closed['bottom']) > 1 or opened['boxH'] != closed['boxH'] or closed['head'] != 'hidden' or opened['head'] != 'visible':
+        errors.append('opening the box moved the lines or the box: open %r, closed %r' % (opened, closed))
     checks = pg.evaluate("""() => ({
         frame: !!document.querySelector('.msg .wav.cosw .cos-fr svg'), adorn: !!document.querySelector('.msg .wav .cos-ad svg'),
         tint: !!document.querySelector('.msg .wav.cf-frost'), name: !!document.querySelector('.msg .cn-ember'), chat: !!document.querySelector('.msg .txt.cc-parchment'),

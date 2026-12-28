@@ -28,6 +28,19 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.2: device sounds where the device is, a sandbox that holds, a chatbox that doesn't redraw
+
+- **Device sounds come from the device.** Typing, taps, the shutter and the posted chime played at your character's head, whoever was holding the device. Each now comes from the hand holding it, placed in 3D and fading with distance, and is not played out of earshot.
+- **Scrolling taps, typing types.** Scrolling plays a short tap every few seconds; only writing a post plays typing.
+- **Fingers move on the screen**: keys at about five a second while typing, swipes and taps while scrolling.
+- **The sandbox holds.** Only a fight or catching up with you ends a session. Animations, furniture, sitting down and getting up no longer put the device down; anything else only pauses it until it passes.
+- **The chatbox doesn't redraw when it opens.** The text field's space is always kept; the hotkey shows the tabs and buttons and puts the cursor in the field.
+- **The browser's hotkey closes it too.**
+- **Party and faction chat fixes**: invitations with "From"/"To" labels are read, no more parties named "->", far fewer invitations (at most one a turn, a chance roll, you at most every 45 minutes), members named short keep their lines, and the model is told never to write for you.
+- **Looping model answers are cut** before they are posted or fed back into later prompts, and reply numbers no longer stay in the text.
+- **A one-time note** after the update reminds you to choose a model for Oculory's LLM row, oculory_network.
+- The background avatar studio no longer retries the same failed portrait every 90 seconds.
+
 ### New in 2.1.1: the sandbox you can see, sounds, no stutter at pictures, sharper pictures, a News emblem
 
 - **The Oculory Sandbox works.** Sessions started but were put away within seconds: a follower picked too far away was dropped at once, and sitting down, getting up, a sprint to catch up or a moment of furniture ended it. Now a short interruption puts the device down for a moment and it comes back when they settle (seated, they keep it); it ends only when it lasts over 12 s or for a real reason (a fight, a weapon, water, a horse, a scene, you talking to them, sleep). Followers keep it out until you are 2000 units away, and are picked that far too. The activity log says what ended each one.

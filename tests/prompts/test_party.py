@@ -37,7 +37,7 @@ check("faction", dict(base, nsfw=True, kind="faction", faction={"label": "Colleg
                                                                 "members": [{"name": "Tolfdir", "role": "Alteration teacher", "rank": "Master Wizard of the College of Winterhold"}]},
                       chat=[], said=""),
       want=["faction chat of the College of Winterhold", "- Tolfdir (Master Wizard of the College of Winterhold): Alteration teacher\n",
-            "Savos Aren leads the faction", "Dragonborn is a member too.", "swearing and slang come naturally", "Nothing sexual ever involves a child."])
+            "Savos Aren leads the faction", "Dragonborn is a member too.", "Never write a line for Dragonborn: they write their own.", "swearing and slang come naturally", "Nothing sexual ever involves a child."])
 check("answer", dict(base, kind="answer", invitee={"name": "Mjoll the Lioness", "role": "Adventurer", "faction": ""},
                      party={"name": "", "members": members}, their_party=None),
       want=["Dragonborn has invited Mjoll the Lioness (Adventurer) to join their party, with Lydia, Serana.", "ACCEPT: <what they say", "DECLINE: <what they say"],
@@ -49,8 +49,9 @@ check("groups", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role
                                                      {"name": "Vex", "role": "", "faction": "", "party": "Ratway Crew"}],
                      parties=[{"name": "Ratway Crew", "public": True, "members": ["Vex", "Delvin Mallory"]}], allow_player=True, allow_npcs=True, npc_max=5),
       want=["- Brynjolf: Thief (Thieves Guild)\n", "- Vex [in party Ratway Crew]\n", "- Ratway Crew (public): Vex, Delvin Mallory\n",
-            "a party has at most 5 people", "may invite Dragonborn; then the answer is Dragonborn's to give", "INVITE From > To | party:", "or write NONE."])
+            "a party has at most 5 people", "may invite Dragonborn; then the answer is Dragonborn's to give", "write answer: open.",
+            "INVITE | from: <name> | to: <name> | party: <a name, or none> |", "(and Dragonborn), or write NONE."], absent=["From > To", "or ->"])
 check("groups, nobody invites the player", dict(base, kind="groups", candidates=[], parties=[], allow_player=False, allow_npcs=True, npc_max=5),
-      want=["Nobody invites Dragonborn now."], absent=["Parties already formed"])
+      want=["Nobody invites Dragonborn now.", "using only the names above, or write NONE."], absent=["Parties already formed", "(and Dragonborn)"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

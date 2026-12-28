@@ -73,6 +73,13 @@ namespace Util
     // engine's resource IDs are, at priority 128 (2.1.0 and before asked for "Data\\Sound\\..." at priority 0, a handle
     // that came back valid but never sounded). Game thread.
     bool SoundFromFile(RE::BSSoundHandle& handle, const std::string& path);
+    // 2.1.1: at most a_bytes of a UTF-8 text, cut at the last whole sign (substr(0, 400) could split one)
+    std::string Utf8Prefix(const std::string& text, std::size_t bytes);
+    // 2.1.1: the sound placed in the world at a_node and following it, through one of the game's own 3D output models
+    // (mono, HRTF, fading with distance), so it is heard where it is, with spatial audio. A sound built from a file has
+    // no output model of its own and played at your head. Call before Play. Game thread.
+    bool Spatial(RE::BSSoundHandle& handle, RE::NiAVObject* node);   // false: no 3D output model (placed, not faded)
+    float SpatialReach();                                             // how far a placed sound is heard (units)
     std::string PlayerName();
     float DistanceToPlayer(RE::TESObjectREFR* ref);
     // The instance of a Papyrus script attached to a form (a quest), or null. Game thread.
@@ -425,6 +432,10 @@ namespace WorldChat
 {
     // The World channel: Skyrim's notable people chat like a World of Warcraft world chat, through SkyrimNet custom
     // prompts. Settings are the wc* keys (and worldChat) in Oculory_Settings.json, in SKSE Menu Framework's menu.
+    // 2.1.1: a model's message made safe to post and to put in a prompt: a run of one sign kept to three (a reply that
+    // looped wrote "’" twelve thousand times, and the posted part spread through the next prompts), stray quote marks
+    // in front taken off, at most 400 bytes cut at a whole sign; "" when no word is left. Any thread.
+    std::string CleanText(const std::string& text);
     void Init();                                     // kDataLoaded, after SkyNet::Init
     void SetWorldReady(bool ready);                  // load events (game thread)
     void PlayerSays(const std::string& text, const std::string& type = "chat", const std::string& pic = {}, std::uint32_t re = 0);   // a line the player wrote to World, in a chat type

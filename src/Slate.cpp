@@ -360,13 +360,29 @@ namespace
             logger::info("Slate: sounds {}", ok ? "play from Sound\\FX\\Oculory" : "could not be played");
         }
         if (!ok) return false;
-        if (auto* root = a_actor->Get3D(false)) {
-            auto* head = root->GetObjectByName("NPC Head [Head]");
-            a_handle.SetObjectToFollow(head ? head : root);
+        // 2.1.2: each device's sound from where it is (their hand), fading with distance through a 3D output model; the
+        // player's own (the menu's test, their shutter) stays flat. Out of earshot it is not played at all.
+        float distanceGain = 1.0f;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (a_actor != player) {
+            auto* root = a_actor->Get3D(false);
+            if (!root) return false;
+            auto* at = root->GetObjectByName("NPC R Hand [RHnd]");
+            if (!at) at = root->GetObjectByName("NPC Head [Head]");
+            if (!at) at = root;
+            RE::NiPoint3 ear = player ? player->GetPosition() : at->world.translate;
+            if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) ear = cam->cameraRoot->world.translate;
+            const float reach = Util::SpatialReach();
+            const float d = at->world.translate.GetDistance(ear);
+            if (d > reach) return false;
+            if (!Util::Spatial(a_handle, at)) {   // no model that fades: quieter with distance by hand
+                const float t = std::clamp((d - 100.0f) / std::max(reach - 100.0f, 1.0f), 0.0f, 1.0f);
+                distanceGain = (1.0f - t) * (1.0f - t);
+            }
         }
         // 2.0.5: Device sounds volume (wcSlateVolume), and the first plays of each sound in the log ("never hear typing
         // or the shutter": the files were also made louder, about 8 to 11 dB)
-        const float volume = std::clamp(a_volume * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
+        const float volume = std::clamp(a_volume * distanceGain * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
         a_handle.SetVolume(volume);
         const bool played = a_handle.Play();
         static std::map<std::string, int> s_logged;
@@ -433,8 +449,8 @@ namespace
         if (sit == Sit::kWantToSleep || sit == Sit::kWaitingForSleepAnim || sit == Sit::kIsSleeping || sit == Sit::kWantToWake) return "they went to sleep";
         if (sit != Sit::kNormal && sit != Sit::kIsSitting) return soft("they sat down or got up");   // seated is fine
         if (state->IsSprinting()) return soft("they sprinted");
-        bool driven = false;
-        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");   // furniture, an idle marker
+        bool driven = false;   // furniture or an idle marker taking them over (2.1.1: not while seated: a chair keeps it set)
+        if (sit != Sit::kIsSitting && a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");
         return nullptr;
     }
     bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
@@ -1131,6 +1147,28 @@ namespace Slate
                     (soft ? pause : breaker) = why;
                 }
                 if (!breaker && actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) breaker = "they drew a weapon";
+                // 2.1.1: the sandbox is put away only for a fight or to catch up with you (a follower running after you, or
+                // left far behind); anything else (water, a horse, a scene, you talking to them, sleep) puts the device down
+                // until it is over, however long
+                if (u.sandbox && breaker && !gone) {
+                    const bool fight = actor->IsInCombat() || (pc && pc->IsInCombat()) || (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn());
+                    const bool catchUp = apart > kFollowerLeft;
+                    if (!fight && !catchUp) {
+                        pause = breaker;
+                        breaker = nullptr;
+                    }
+                }
+                if (u.sandbox && !breaker && pause && actor->IsPlayerTeammate() && actor->AsActorState() && actor->AsActorState()->IsSprinting()) {
+                    breaker = "they ran to catch up with you";
+                    pause = nullptr;
+                }
+                // 2.1.1: in the sandbox they keep the device through what passes in a moment (an animation or furniture taking
+                // them over, sitting down or getting up, someone else's sprint): put down and up again every few seconds, it
+                // looked frozen and broken. Only water, a horse, a scene, you talking to them or sleep put it down.
+                if (u.sandbox && pause && (std::strcmp(pause, "an animation had them") == 0 || std::strcmp(pause, "they sat down or got up") == 0 ||
+                                              std::strcmp(pause, "they sprinted") == 0)) {
+                    pause = nullptr;
+                }
             }
             // 2.1.1: a short interruption puts the device away for a moment; it comes back when it is over
             if (!breaker && u.arm && !gone) {
@@ -1143,7 +1181,7 @@ namespace Slate
                         if (u.sound.IsValid()) u.sound.FadeOutAndRelease(150);
                         Detach(u);
                         logger::debug("Slate: {} puts the device down a moment ({})", u.name, pause);
-                    } else if (now - u.pausedSince > kPauseLimit) {
+                    } else if (!u.sandbox && now - u.pausedSince > kPauseLimit) {   // 2.1.1: the sandbox waits however long
                         breaker = u.pausedWhy ? u.pausedWhy : pause;
                     }
                 } else if (u.paused) {
@@ -1185,10 +1223,12 @@ namespace Slate
                 Tend(u);
                 // 2.0.9: the arm alone types too (the soft taps); scrolling, a soft tap now and then
                 const int tap = u.tap ? u.tap : (u.why == Why::Typing && !u.sent) ? 2 : 0;
+                // 2.1.2: scrolling is a tap now and then (slate_tap.wav, a fraction of a second), not the typing clip
+                // (3.2 s of keys every 6 to 11 s for everyone on a device, heard as one long typing)
                 if (u.arm && tap && u.slate && now >= u.soundAt && !u.sound.IsPlaying()) {
                     static std::mt19937 rng{ std::random_device{}() };
-                    PlayAt(u.sound, "slate_typing.wav", actor, tap == 2 ? 0.8f : 0.3f);
-                    u.soundAt = now + (tap == 2 ? 3s : std::chrono::milliseconds(std::uniform_int_distribution<int>(6000, 11000)(rng)));
+                    PlayAt(u.sound, tap == 2 ? "slate_typing.wav" : "slate_tap.wav", actor, tap == 2 ? 0.6f : 0.45f);
+                    u.soundAt = now + (tap == 2 ? 3s : std::chrono::milliseconds(std::uniform_int_distribution<int>(3500, 9000)(rng)));
                 }
                 continue;
             }
@@ -1268,7 +1308,7 @@ namespace Slate
             }
             Tend(u);
             if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
-                PlayAt(u.sound, "slate_typing.wav", actor, 0.8f);
+                PlayAt(u.sound, "slate_typing.wav", actor, 0.6f);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
             }
         }

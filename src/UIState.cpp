@@ -323,6 +323,16 @@ namespace UIState
                 logger::error("SNChatbox.dll is loaded beside Oculory: disable the old SNChatbox mod");
                 Chat::System("The old SNChatbox mod is still enabled. Oculory replaces it: disable SNChatbox in your mod manager.");
             }
+            // 2.1.2: once, after the update: the row was renamed in 2.0.8 and a row SkyrimNet has not seen starts unset
+            // (the mod's calls then fail or fall back without a word)
+            static bool rowNoted = false;
+            if (!rowNoted && role == "feed") {
+                rowNoted = true;
+                if (const auto shown = Config::Get("wcRowNoticeShown"); !(shown.is_boolean() && shown.get<bool>())) {
+                    Config::Set("wcRowNoticeShown", true);
+                    Chat::System("Oculory's LLM row is now called oculory_network. Choose its model on SkyrimNet's AI > LLMs page.");
+                }
+            }
             host->CallRole(role, "cbInit", Util::Dump(InitPayload(host, role)));
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
             WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion

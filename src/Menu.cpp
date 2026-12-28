@@ -1450,6 +1450,10 @@ namespace
         Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: a dialog asks you (60 s to answer).");
         Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
         Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
+        Slider(v, "ptInviteChance", "Chance someone invites", 0.0f, 100.0f, "%.0f%%", true,
+            "Each time, the chance that anyone invites anyone at all (Oculory rolls it; the model only says who and why).");
+        Slider(v, "ptPlayerInviteMinutes", "You, at most every", 5.0f, 240.0f, "%.0f min", true,
+            "An invitation to you comes at most once in this long; the other times, NPCs invite each other.");
         Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
         Toggle(v, "ptSeeInvites", "See invites between others", "Who invites whom, the answer and how many are in the party, as notices.");
         Slider(v, "ptChatMinutes", "Party chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write in party chat.");

@@ -1238,15 +1238,38 @@ namespace Poses
             const float t = h.t + h.phase;
             RE::NiPoint3 touch;
             float lift;
-            if (h.tap == 2) {   // typing: hops between keys, a tap each ~0.16 s
-                const float k = std::floor(t * 6.2f);
-                const float kx = std::sin(k * 12.9898f + h.phase) * 43758.5453f, ky = std::sin(k * 78.233f + h.phase) * 12345.678f;
-                touch = screen + across * ((kx - std::floor(kx)) * 4.4f - 2.2f) + screenUp * ((ky - std::floor(ky)) * 2.4f - 3.2f);
-                lift = 0.25f + 1.1f * std::abs(std::sin(t * 6.2f * 3.14159f));
-            } else {            // scrolling: slides along the screen, now and then a tap
-                touch = screen + screenUp * (std::sin(t * 1.15f) * 3.0f) + across * (std::sin(t * 0.37f) * 1.2f);
-                const float tapNow = std::max(0.0f, std::sin(t * 0.8f) - 0.92f) * 12.0f;   // a short tap every ~8 s
-                lift = 0.35f + std::max(0.0f, std::sin(t * 2.3f)) * 0.5f + tapNow;
+            // 2.1.1: clearer gestures (2.1.0's slides were a few centimetres over five seconds and read as a frozen hand)
+            const auto hash = [&](float a_k, float a_salt) { const float v = std::sin(a_k * 12.9898f + a_salt * 78.233f + h.phase) * 43758.5453f; return v - std::floor(v); };
+            const auto ease = [](float a_from, float a_to, float a_u) { const float x = std::clamp((a_u - a_from) / (a_to - a_from), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
+            if (h.tap == 2) {   // typing: about five keys a second, the fingertip lifting clear and landing on the next
+                const float k = std::floor(t * 5.2f), u = t * 5.2f - k;
+                const auto key = [&](float a_k) { return screen + across * (hash(a_k, 1.0f) * 5.0f - 2.5f) + screenUp * (hash(a_k, 2.0f) * 2.8f - 3.6f); };
+                const auto a = key(k), b = key(k + 1.0f);
+                const float m = ease(0.15f, 0.85f, u);
+                touch = a + (b - a) * m;
+                lift = 1.7f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f);
+            } else {            // scrolling: a swipe up the screen every second and a half, now and then one down or a tap
+                constexpr float kCycle = 1.5f;
+                const float k = std::floor(t / kCycle), u = t / kCycle - k;
+                // where a cycle's gesture begins and where its finger rests at its end (the next one moves on from there)
+                const auto isTap = [&](float a_k) { return hash(a_k, 3.0f) < 0.2f; };
+                const auto tapAt = [&](float a_k) { return screen + across * (hash(a_k, 5.0f) * 4.0f - 2.0f) + screenUp * (hash(a_k, 6.0f) * 4.0f - 2.0f); };
+                const auto dirOf = [&](float a_k) { return hash(a_k, 3.0f) < 0.32f ? -1.0f : 1.0f; };
+                const auto startOf = [&](float a_k) { return screen + across * (hash(a_k, 4.0f) * 2.4f - 1.2f) + screenUp * (-2.8f * dirOf(a_k)); };
+                const auto restOf = [&](float a_k) { return isTap(a_k) ? tapAt(a_k) : startOf(a_k); };
+                const auto from = restOf(k - 1.0f);
+                if (isTap(k)) {   // a tap somewhere on the screen
+                    const auto at = tapAt(k);
+                    touch = from + (at - from) * ease(0.0f, 0.15f, u);
+                    lift = 1.5f - 1.5f * ease(0.15f, 0.28f, u) + 1.5f * ease(0.32f, 0.45f, u);
+                } else {          // a swipe: down onto the screen, a drag of about 6 cm, off it, back above the start
+                    const float dir = dirOf(k);
+                    const auto start = startOf(k);
+                    const auto end = start + screenUp * (5.6f * dir) + across * (0.6f * dir);
+                    const float drag = ease(0.12f, 0.45f, u), back = ease(0.55f, 0.95f, u);
+                    touch = from + (start - from) * ease(0.0f, 0.12f, u) + (end - start) * (drag * (1.0f - back));
+                    lift = 1.5f * (1.0f - ease(0.0f, 0.12f, u)) + 1.5f * ease(0.45f, 0.58f, u);
+                }
             }
             const auto tip = touch + toFaceH * lift;
             const auto pointing = Unit(side * 0.5f - toFaceH * 0.65f + screenUp * 0.45f);   // from the other side, into the screen, a little upward

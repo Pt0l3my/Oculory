@@ -458,18 +458,68 @@ namespace
         return what;
     }
     // A comment's context as the model reads it: "(on Nazeem's picture: a smug ...) " or "(replying to Lydia: ...) ".
+    // 2.1.1: see WorldChat::CleanText
+    std::string CleanTextImpl(const std::string& a_text)
+    {
+        // the signs (UTF-8 sequences), each run of the same one kept to three
+        std::string out;
+        out.reserve(std::min<std::size_t>(a_text.size(), 1200));
+        std::string last;
+        int run = 0;
+        for (std::size_t i = 0; i < a_text.size();) {
+            const auto c = static_cast<unsigned char>(a_text[i]);
+            std::size_t n = c < 0x80 ? 1 : (c >> 5) == 0x6 ? 2 : (c >> 4) == 0xE ? 3 : (c >> 3) == 0x1E ? 4 : 1;
+            if (i + n > a_text.size()) n = a_text.size() - i;
+            const auto sign = a_text.substr(i, n);
+            i += n;
+            run = sign == last ? run + 1 : 1;
+            last = sign;
+            if (run > 3) continue;
+            out += sign;
+            if (out.size() > 1200) break;   // nothing longer is a chat message
+        }
+        out = Util::Trim(out);
+        // what is left of "Name’s looking at..." once the name is taken as the speaker: "’s looking at..." (2.1.2, seen in a log)
+        for (const char* q : { "\u2019s ", "'s " }) {
+            const std::size_t qn = std::strlen(q);
+            if (out.size() > qn && out.compare(0, qn, q) == 0) out = Util::Trim(out.substr(qn));
+        }
+        // a stray quote mark in front ("Joric:’not again"), one with no partner after it
+        for (int pass = 0; pass < 2 && !out.empty(); ++pass) {
+            for (const char* q : { "\u2019", "\u2018", "'", "`" }) {
+                const std::size_t qn = std::strlen(q);
+                if (out.compare(0, qn, q) == 0 && out.find(q, qn) == std::string::npos) out = Util::Trim(out.substr(qn));
+            }
+        }
+        out = Util::Utf8Prefix(out, 400);
+        // no word left (only quote marks, dashes, dots): nothing to post. A letter or digit counts, in any script, and so does
+        // an emoji or a symbol like ✌ or ❤ (a post of emojis alone says something)
+        bool word = false;
+        for (std::size_t i = 0; i < out.size() && !word; ++i) {
+            const auto c = static_cast<unsigned char>(out[i]);
+            const auto c1 = i + 1 < out.size() ? static_cast<unsigned char>(out[i + 1]) : 0;
+            if (c < 0x80) word = std::isalnum(c) != 0;
+            else if (c >= 0xC3 && c <= 0xDF) word = true;               // Latin, Greek, Cyrillic... letters
+            else if (c >= 0xE3 && c <= 0xED) word = true;               // CJK and the rest of the BMP's scripts
+            else if (c == 0xE2 && c1 >= 0x98 && c1 <= 0x9E) word = true;   // U+2600..27BF: ☀ ✌ ❤
+            else if (c >= 0xF0) word = true;                            // emojis
+        }
+        return word ? out : std::string{};
+    }
+
     std::string CommentContext(const Line& a_line)
     {
         if (!a_line.re) return {};
-        auto text = a_line.reText;
-        if (text.size() > 140) text = text.substr(0, 140) + "...";
+        auto text = CleanTextImpl(a_line.reText);   // 2.1.1: an old post that looped is not quoted as it was
+        if (text.size() > 140) text = Util::Utf8Prefix(text, 140) + "...";
         return "(" + std::string(a_line.rePic.empty() ? "replying to " : "on ") + (a_line.reWho.empty() ? std::string("the Network") : a_line.reWho) +
                (a_line.rePic.empty() ? "" : "'s picture") + (text.empty() ? "" : ": " + text) + ") ";
     }
     std::string Readable(const Line& a_line)
     {
         const auto context = CommentContext(a_line);
-        if (a_line.pic.empty()) return context + a_line.text;
+        const auto clean = CleanTextImpl(a_line.text);   // 2.1.1: posts already in the log go into prompts cleaned as new ones are
+        if (a_line.pic.empty()) return context + clean;
         const auto what = PictureText(a_line.pic);
         std::string out = context + (a_line.more.empty() ? "[picture: " : "[" + std::to_string(a_line.more.size() + 1) + " pictures: 1) ") +
                           (what.empty() ? std::string("a picture") : what);
@@ -479,7 +529,7 @@ namespace
         }
         if (!a_line.cap.empty()) out += ", captioned \"" + a_line.cap + "\"";
         out += "]";
-        if (!a_line.text.empty() && a_line.text != kNoCaption) out += " " + a_line.text;
+        if (!clean.empty() && a_line.text != kNoCaption) out += " " + clean;
         return out;
     }
 
@@ -1307,6 +1357,22 @@ namespace
     std::uint32_t TakeCommentRef(std::string& a_text)
     {
         if (const auto n = TakeCommentRefFront(a_text)) return n;
+        // 2.1.1: behind the name it answers, "@Joric (re #4) not again" (10 of 19 numbers left in posts): the name and the
+        // number both go, the post answered shows above it
+        if (!a_text.empty() && a_text[0] == '@') {
+            const auto low = Util::Lower(a_text.substr(0, std::min<std::size_t>(a_text.size(), 72)));
+            for (const char* mark : { "(re #", "re #", "re#", "\u21AA" }) {
+                const auto at = low.find(mark);
+                if (at == std::string::npos || at < 2) continue;
+                const auto between = a_text.substr(1, at - 1);
+                if (between.find('#') != std::string::npos || between.find(':') != std::string::npos) continue;
+                auto rest = a_text.substr(at);
+                if (const auto n = TakeCommentRefFront(rest)) {
+                    a_text = rest;
+                    return n;
+                }
+            }
+        }
         // 2.0.5: behind an emoji or two, an :emoji: code or a picture tag ("🙄 re #9 oh please", "[pic:sure_buddy] re #30
         // you're lucky": posted as written, not as replies): taken out from there, what was in front kept
         std::size_t i = 0;
@@ -1414,7 +1480,8 @@ namespace
                 for (const auto& m : roster) {
                     if (Util::Lower(m.name) == only) group = m.group;
                 }
-                if (text.size() > 400) text = text.substr(0, 400);
+                text = CleanTextImpl(text);   // 2.1.1
+                if (text.empty()) continue;
                 out.push_back({ a_only, text, false, group, "", type });
                 continue;
             }
@@ -1447,10 +1514,15 @@ namespace
                 logger::debug("World chat: dropped a line from '{}', who is not in the channel", who);
                 continue;
             }
-            if (text.size() > 400) text = text.substr(0, 400);
+            text = CleanTextImpl(text);   // 2.1.1: runs of one sign shortened, whole signs at 400 bytes, none without a word
+            if (text.empty()) {
+                logger::debug("World chat: dropped a line from {} with no words in it", who);
+                continue;
+            }
             Line parsed{ match->name, text, false, match->group, "", type };
             parsed.re = TakeCommentRef(parsed.text);   // "re #3 ...": a comment on the prompt's line #3 (mapped to its post later)
             TakeEchoedContext(parsed);   // 2.0.4: "(replying to Cereth: ...) words": the log's own note, copied
+            if (!parsed.re) parsed.re = TakeCommentRef(parsed.text);   // 2.1.1: and a number behind that note
             out.push_back(std::move(parsed));
         }
         return out;
@@ -5614,6 +5686,8 @@ namespace
 
 namespace WorldChat
 {
+    std::string CleanText(const std::string& a_text) { return CleanTextImpl(a_text); }
+
     void Init()
     {
         if (g_init.exchange(true)) return;
