@@ -908,7 +908,7 @@ def emblem_news(cv):
     # the megaphone's)
     ux, uy = 0.766, -0.643
     nx, ny = 0.643, 0.766
-    sx, sy = 51.0, 57.0                   # the mouthpiece, at the crab's mouth
+    sx, sy = 51.0, 53.0                   # the mouthpiece, at the crab's mouth
     L = 36.0
     P = lambda d, w: (sx + ux * d + nx * w, sy + uy * d + ny * w)
     bx, by = P(L, 0)
@@ -926,7 +926,7 @@ def emblem_news(cv):
                             for d, w in ((5.0, 2.5), (23.0, 4.3))])
 
     # ---- the mudcrab
-    cxs, cys = 47.0, 70.0
+    cxs, cys = 47.0, 66.0
     def shell_path(c):   # broad and flat, its front edge spiked
         c.move_to(cxs - 19, cys + 2)
         c.curve_to(cxs - 20, cys - 5, cxs - 13, cys - 10.5, cxs - 6, cys - 11.2)
@@ -949,26 +949,30 @@ def emblem_news(cv):
     bumps = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in (
         (cxs - 10, cys - 4.5, 1.3), (cxs - 4, cys - 7.5, 1.1), (cxs + 4, cys - 7.5, 1.1), (cxs + 10, cys - 4.5, 1.3), (cxs - 13, cys + 0.5, 1.0),
         (cxs + 13, cys + 0.5, 1.0), (cxs, cys - 4.6, 1.2), (cxs - 7, cys + 1.5, 0.9), (cxs + 7, cys + 1.5, 0.9))]) * shell
-    # the legs: four a side, as a crab's walking legs are: a long flat upper segment out and up to the knee, a shorter
-    # one down to the ankle, and a pointed foot. The back pairs reach further out and higher (further away); each leg
-    # is its own layer, painted back to front, so a nearer leg covers and shadows the one behind it.
-    LEG = {0: ((13.0, 5.0), (24.0, 1.0), (25.0, 11.5)), 1: ((15.0, 3.5), (27.0, -2.0), (29.5, 8.5)),
-           2: ((16.5, 2.0), (29.0, -5.0), (32.0, 5.0)), 3: ((17.0, 0.5), (30.0, -8.0), (34.0, 1.0))}
+    # the legs: four a side, all the same length (a long upper segment to the knee, a shorter one to the ankle, a pointed
+    # foot), fanned at different angles as a crab's walking legs are: the front pair out and a little down, each pair
+    # behind it raised further, the lower segments always reaching down to the ground. Each leg is its own layer,
+    # painted back to front, so a nearer leg covers and shadows the one behind it.
+    L1, L2, L3 = 10.0, 6.0, 4.2
+    LEG = {0: ((13.0, 4.0), 12.0, 72.0, 88.0), 1: ((14.6, 2.6), -8.0, 62.0, 80.0),
+           2: ((15.8, 1.0), -28.0, 50.0, 68.0), 3: ((16.6, -0.6), -48.0, 38.0, 56.0)}   # base, then the three segments' angles
     def leg_at(side, k):
-        (bx_, by_), (kx_, ky_), (fx_, fy_) = LEG[k]
+        (bx_, by_), th, ph, ps = LEG[k]
+        r = math.radians
         base = (cxs + side * bx_, cys + by_)
-        knee = (cxs + side * kx_, cys + ky_)
-        foot = (cxs + side * fx_, cys + fy_)
-        ankle = (knee[0] + (foot[0] - knee[0]) * 0.62 + side * 0.8, knee[1] + (foot[1] - knee[1]) * 0.62)
+        knee = (base[0] + side * L1 * math.cos(r(th)), base[1] + L1 * math.sin(r(th)))
+        ankle = (knee[0] + side * L2 * math.cos(r(ph)), knee[1] + L2 * math.sin(r(ph)))
+        foot = (ankle[0] + side * L3 * math.cos(r(ps)), ankle[1] + L3 * math.sin(r(ps)))
         return base, knee, ankle, foot
     def one_leg(side, k):
         base, knee, ankle, foot = leg_at(side, k)
-        up = bez(base, (base[0] + (knee[0] - base[0]) * 0.35, base[1] - 2.0), (base[0] + (knee[0] - base[0]) * 0.75, knee[1] - 1.4), knee, 16)
-        low = bez(knee, (knee[0] + side * 1.2, knee[1] + (ankle[1] - knee[1]) * 0.4), (ankle[0] + side * 0.4, ankle[1] - 1.0), ankle, 12)
-        tip = bez(ankle, (ankle[0] + side * 0.2, ankle[1] + 1.6), (foot[0] + side * 0.6, foot[1] - 1.4), foot, 10)
-        return draw(lambda c: (tapered(c, up, 3.9, 3.1), c.fill(), circle(c, *knee, 1.75), c.fill(),
-                               tapered(c, low, 3.0, 2.3), c.fill(), circle(c, *ankle, 1.2), c.fill(),
-                               tapered(c, tip, 2.1, 0.25), c.fill()))
+        lerp = lambda p, q, t, lift=0.0: (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t - lift)
+        up = bez(base, lerp(base, knee, 0.33, 0.8), lerp(base, knee, 0.67, 0.8), knee, 16)   # the upper segment arched a little
+        low = bez(knee, lerp(knee, ankle, 0.33), lerp(knee, ankle, 0.67), ankle, 10)
+        tip = bez(ankle, lerp(ankle, foot, 0.33), lerp(ankle, foot, 0.67), foot, 10)
+        return draw(lambda c: (tapered(c, up, 3.7, 3.0), c.fill(), circle(c, *knee, 1.65), c.fill(),
+                               tapered(c, low, 2.8, 2.2), c.fill(), circle(c, *ankle, 1.15), c.fill(),
+                               tapered(c, tip, 2.0, 0.25), c.fill()))
     def leg_joints(side, k):   # the dark seams across the leg at its joints
         base, knee, ankle, foot = leg_at(side, k)
         def seam(c, p, q, w):
