@@ -358,6 +358,7 @@ namespace
                 // still being converted on a worker; Restore follows when it is done)
                 if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
                 Slate::Frame();
+                LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
                 Selfies::Frame();
                 Sandbox::Frame();   // 2.0.9
                 Shorts::Frame();    // 2.1.0

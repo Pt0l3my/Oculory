@@ -2246,9 +2246,23 @@ namespace
             }
             Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
             Slider(v, "wcScreenBright", "Screen brightness", 10.0f, 150.0f, "%.0f%%", true,
-                "How bright the picture just taken glows on the slate's screen. The screen shows the picture by its own light, not "
-                "the room's or the device's, so it looks the same anywhere; lower it if bloom makes it glare. Pictures taken after a "
-                "change show it.");
+                "How bright the slate's screen glows: the picture just taken, and the live World feed. The screen shows them by its own "
+                "light, not the room's or the device's, so it looks the same anywhere; lower it if bloom makes it glare. Pictures taken "
+                "and screens lit after a change show it.");
+            Toggle(v, "wcLiveScreens", "Live screens",
+                "While an NPC scrolls World chat on the slate, its screen shows the World feed as it is: the newest posts with their "
+                "pictures, avatars and reactions, scrolling with their fingertip (a swipe drags the posts with it, a tap presses the post "
+                "under the finger). Drawn by Oculory with Windows' own fonts (Segoe UI and its colour emoji); the nearest screens get the "
+                "most frames.");
+            {
+                Dep lv(!On(v, "wcLiveScreens", true));
+                Slider(v, "wcLiveMax", "Live screens at once", 1.0f, 8.0f, "%.0f", true,
+                    "At most this many live at once, the nearest to you first. The others show the slate's usual screen.");
+                Slider(v, "wcLiveRange", "Live within", 140.0f, 3000.0f, "%.0f units", true,
+                    "How far from you a slate's screen stays live (about 70 units to 1 m). Within 2 m it gets 30 frames a second, to 6 m "
+                    "15, beyond that 4.");
+                Note(LiveScreens::Status());
+            }
             Dep e(!Poses::EnaPoser(), false);
             Toggle(v, "wcDevicePhone", "Use EnaPoser's smartphone instead of the slate",
                 "With EnaPoser installed: its smartphone is the device everyone uses. NPCs write and read in its phone poses, and "

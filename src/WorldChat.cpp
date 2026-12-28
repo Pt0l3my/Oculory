@@ -6282,6 +6282,31 @@ namespace WorldChat
         return std::nullopt;
     }
 
+    std::vector<FeedPost> Recent(std::size_t a_max)
+    {
+        std::vector<FeedPost> out;
+        std::scoped_lock lock(g_lock);
+        for (auto it = g_log.rbegin(); it != g_log.rend() && out.size() < a_max; ++it) {
+            const auto& l = *it;
+            if (l.type == "system") continue;   // "X left the channel." and the like
+            FeedPost p;
+            p.id = l.id, p.who = l.who, p.player = l.player, p.type = l.type.empty() ? std::string("chat") : l.type;
+            p.text = l.text.empty() ? l.cap : l.text;
+            p.pic = l.pic.empty() && !l.more.empty() ? l.more.front() : l.pic;
+            if (p.text.empty() && p.pic.empty()) continue;
+            p.ms = l.ms, p.likes = l.likes, p.dislikes = l.dislikes;
+            for (const int b : l.boosts) p.boosts += b;
+            for (const auto& r : l.reacts) {
+                if (r.emoji.empty() || r.emoji == "👍" || r.emoji == "👎") continue;   // likes and dislikes are counted
+                const auto e = std::find_if(p.emoji.begin(), p.emoji.end(), [&](const auto& x) { return x.first == r.emoji; });
+                if (e != p.emoji.end()) ++e->second;
+                else p.emoji.emplace_back(r.emoji, 1);
+            }
+            out.push_back(std::move(p));
+        }
+        return out;
+    }
+
     void OnDevice(const std::string& a_name, const std::string& a_doing, float a_seconds)
     {
         if (a_name.empty()) return;

@@ -1002,7 +1002,9 @@ switched off.
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
 | `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.6) |
 | `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.6) |
-| `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.6) |
+| `wcScreenBright` | 45 | How bright the slate's screen glows, by its own light only: the picture just taken, and the live feed (10 to 150%; 2.0.6) |
+| `wcLiveScreens` | true | Live screens: while an NPC scrolls World chat on the slate, its glass shows the World feed scrolling with their fingertip (2.1.4) |
+| `wcLiveMax`, `wcLiveRange` | 4, 840 | Live screens at once at most, the nearest first (1 to 8); how far from the camera (game units; 30 frames a second within 2 m, 15 to 6 m, 4 beyond) |
 | `wcHoldRefresh` | true | While a picture is taken, the screen is held by presenting its last frame again, not by skipping presents (a stall that makes G-Sync and FreeSync displays flicker; 2.0.6) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.6) |
 | `wcShorts`, `wcSandboxShorts` | true, true | SkyTube shorts; the sandbox's short step (2.1.0) |
@@ -1210,7 +1212,7 @@ The browser's page is built from its parts in `web/browser/` (markup, styles, sc
 
 ## Licences
 
-MIT for this mod. Vendored headers: Magelight UI API (MIT, `include/magelight`), PrismaUI API (`include/prismaui`, PrismaUI's licence for its API header), SkyrimNet plugin API (MIT, `include/skyrimnet`), SKSE Menu Framework API (MIT, `include/smf`), Phantasm API by Severause (MIT, `include/phantasm`), stb_image and stb_image_write by Sean Barrett (public domain or MIT, `include/stb`), ReShade add-on API 6.0.0 by Patrick Mours (BSD 3-Clause, `include/reshade`). The Book font is EB Garamond by Georg Duffner and Octavio Pardo (SIL Open Font Licence 1.1, `dist/Magelight/Oculory/fonts/OFL-EBGaramond.txt`). The gods' sigils and emblems are Oculory's own drawing (`tools/sigils/`).
+MIT for this mod. Vendored headers: Magelight UI API (MIT, `include/magelight`), PrismaUI API (`include/prismaui`, PrismaUI's licence for its API header), SkyrimNet plugin API (MIT, `include/skyrimnet`), SKSE Menu Framework API (MIT, `include/smf`), Phantasm API by Severause (MIT, `include/phantasm`), stb_image, stb_image_write and stb_truetype by Sean Barrett (public domain or MIT, `include/stb`), ReShade add-on API 6.0.0 by Patrick Mours (BSD 3-Clause, `include/reshade`). The Book font is EB Garamond by Georg Duffner and Octavio Pardo (SIL Open Font Licence 1.1, `dist/Magelight/Oculory/fonts/OFL-EBGaramond.txt`). The gods' sigils and emblems are Oculory's own drawing (`tools/sigils/`).
 
 ## Maintenance
 

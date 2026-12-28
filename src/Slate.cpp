@@ -99,6 +99,14 @@ namespace
         const char* pausedWhy = nullptr;
     };
 
+    // 2.1.4: reading or scrolling World chat on the slate now (not writing, not held for a picture): its screen goes live
+    bool Scrolls(const User& a_u)
+    {
+        if (!a_u.slate || a_u.phone || a_u.external || a_u.paused) return false;
+        const int mode = a_u.tap ? a_u.tap : (a_u.why == Why::Typing && !a_u.sent) ? 2 : 1;
+        return mode == 1;
+    }
+
     // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
     // A phone pose is a full-body idle: an NPC whose AI walks or turns them while it plays slides along the ground or
     // spins on the spot, and their picture fails. While they hold the slate (any pose, for a post or a picture) they are
@@ -1267,6 +1275,7 @@ namespace Slate
                     u.slate->Update(ud);
                 }
                 Tend(u);
+                if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass, with the finger
                 // 2.0.9: the arm alone types too (the soft taps); scrolling, a soft tap now and then
                 const int tap = u.tap ? u.tap : (u.why == Why::Typing && !u.sent) ? 2 : 0;
                 // 2.1.2: scrolling is a tap now and then (slate_tap.wav, a fraction of a second), not the typing clip
@@ -1353,6 +1362,7 @@ namespace Slate
                 Poses::HideProps(actor, true);   // the pose may bring its prop back (its shapes, which the game leaves alone)
             }
             Tend(u);
+            if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass (a pose's own hand scrolls)
             if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
                 PlayAt(u.sound, "slate_typing.wav", actor, 0.6f);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started

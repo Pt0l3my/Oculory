@@ -493,6 +493,18 @@ namespace WorldChat
         int likes = 0, dislikes = 0, boosts = 0;
     };
     std::optional<PostScore> PictureScore(const std::string& file);
+    // 2.1.4 (live screens): the newest World posts, newest first, as a device's feed shows them. Any thread.
+    struct FeedPost
+    {
+        std::uint32_t id = 0;
+        std::string who;                 // "" the Network
+        bool player = false;
+        std::string type, text, pic;     // pic: the first picture (under the page's pictures/), "" none
+        std::int64_t ms = 0;             // when it was posted (unix ms; 0 not known)
+        int likes = 0, dislikes = 0, boosts = 0;
+        std::vector<std::pair<std::string, int>> emoji;   // the other reactions: emoji, how many
+    };
+    std::vector<FeedPost> Recent(std::size_t max);
 }
 
 namespace Pictures
@@ -884,6 +896,23 @@ namespace Slate
     json SavePhotos();                                              // game thread: each NPC's last picture (co-save)
     void LoadPhotos(const json& j, SKSE::SerializationInterface* intfc);
     std::string Device();                                       // any thread: "slate", or "phone" (EnaPoser's smartphone)
+}
+
+namespace LiveScreens
+{
+    // Live device screens (2.1.4, src/live): the World feed on the slate's glass while an NPC scrolls it, moving with
+    // their fingertip. Settings wcLiveScreens, wcLiveMax, wcLiveRange (and wcScreenBright for its glow).
+    void Want(RE::Actor* actor, RE::NiAVObject* slate);   // game thread, each frame: they scroll World chat on this slate
+    void Frame();                                          // game thread, every frame, after Slate::Frame (frames go up here)
+    struct Tip
+    {
+        RE::NiPoint3 at, normal, up;   // the fingertip's spot on the glass, the glass's face and its up (the world's)
+        float lift = 1.0f;             // 0 on the glass .. 1 hovering clear of it
+        bool touching = false;
+    };
+    std::optional<Tip> Fingertip(RE::Actor* actor);       // any thread: where their screen's script has the fingertip now
+    int Count();                                           // screens live now
+    std::string Status();                                  // for the menu
 }
 
 namespace PhotoMode

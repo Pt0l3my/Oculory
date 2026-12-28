@@ -4,6 +4,7 @@
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG   // 2.1.4: Oculory's own pictures are JPEGs (Neural.cpp's later NR, Shorts' walking frames, live screens)
 #define STBI_NO_STDIO
 #include "stb_image.h"
 

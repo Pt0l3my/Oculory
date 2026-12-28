@@ -537,6 +537,8 @@ namespace
         int tap = 0;                                   // the other hand on the screen: 0 not, 1 scrolling (slides, a tap now and then), 2 typing
         float tapW = 0.0f;                             // that hand's own ease in and out
         float t = 0.0f, phase = 0.0f;                  // seconds held, and a phase of their own (no two tap alike)
+        float liveW = 0.0f;                            // 2.1.4: how far the fingertip follows the live screen's script
+        std::optional<LiveScreens::Tip> lastTip;       // its last place (eased out from there when the screen goes)
     };
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
@@ -1271,12 +1273,26 @@ namespace Poses
                     lift = 1.5f * (1.0f - ease(0.0f, 0.12f, u)) + 1.5f * ease(0.45f, 0.58f, u);
                 }
             }
-            const auto tip = touch + toFaceH * lift;
-            const auto pointing = Unit(side * 0.5f - toFaceH * 0.65f + screenUp * 0.45f);   // from the other side, into the screen, a little upward
+            // 2.1.4: a live screen (LiveScreens.cpp): the fingertip where the screen's script has it, so the feed moves
+            // with it; eased in and out over a third of a second when the screen comes on or goes
+            auto nrm = toFaceH, sup = screenUp;
+            const auto live = h.tap != 2 ? LiveScreens::Fingertip(a_actor) : std::nullopt;
+            h.liveW = std::clamp(h.liveW + (live ? dt : -dt) / 0.3f, 0.0f, 1.0f);
+            if (live) h.lastTip = live;
+            if (h.liveW <= 0.0f) h.lastTip.reset();
+            if (const auto* lt = h.lastTip ? &*h.lastTip : nullptr; lt && h.liveW > 0.0f) {
+                const float k = h.liveW;
+                touch = touch + (lt->at - touch) * k;
+                lift = lift + (lt->lift * 1.5f - lift) * k;
+                nrm = Unit(toFaceH + (lt->normal - toFaceH) * k, toFaceH);
+                sup = Unit(screenUp + (lt->up - screenUp) * k, screenUp);
+            }
+            const auto tip = touch + nrm * lift;
+            const auto pointing = Unit(side * 0.5f - nrm * 0.65f + sup * 0.45f);   // from the other side, into the screen, a little upward
             const auto wrist = tip - pointing * 8.5f;
             const auto otherSide = side * -1.0f;
             ReachArm(root, !right, wrist, otherSide * 0.7f - up * 0.7f - fwd * 0.1f);
-            OrientHand(root, !right, pointing, toFaceH * -1.0f);   // the palm to the screen
+            OrientHand(root, !right, pointing, nrm * -1.0f);   // the palm to the screen
             SetFingers(root, !right, { 0.55f, 0.04f, 1.0f, 1.05f, 1.05f });   // the index out, the rest curled
             const float w = h.tapW * h.weight;
             for (std::size_t i = 0; i < otherChain.size(); ++i) {

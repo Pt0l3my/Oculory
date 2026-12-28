@@ -65,6 +65,9 @@ add_library(${PROJECT_NAME} SHARED
     src/Sandbox.cpp
     src/Media.cpp
     src/Shorts.cpp
+    # 2.1.4: live device screens (src/live): the screen core (no game in it) and the game's side
+    src/live/ScreenCore.cpp
+    src/live/LiveScreens.cpp
     # 2.0.8: Phantasm's NR loader and library finder (MIT, vendor/phantasm-nr), for Neural.cpp
     vendor/phantasm-nr/src/NeuralInProc.cpp
     vendor/phantasm-nr/src/NeuralSource.cpp

@@ -188,6 +188,9 @@ namespace
             { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
             { "wcScreenBright", 45 },         // 2.0.5: how bright the picture on the slate's screen glows (10 to 150%)
+            { "wcLiveScreens", true },        // 2.1.4: the World feed live on the slate while an NPC scrolls it, with their finger
+            { "wcLiveMax", 4 },               // 2.1.4: live screens at once at most (1 to 8), the nearest first
+            { "wcLiveRange", 840 },           // 2.1.4: within this distance of the camera (game units; about 12 m)
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
             { "wcDeviceAuto", true },         // 2.0.3: how long NPCs use the device follows what they do with it (Slate.cpp)
             { "wcDeviceScale", 100 },         // 2.0.3: with Auto, all of it slower or faster (50 to 200%)
