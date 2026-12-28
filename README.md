@@ -454,11 +454,12 @@ nothing is taken, and pictures already saved are still posted. The catalog can b
 names, or `file:<animation path>`), expressions (neutral, happy, sad, angry, afraid, surprised, puzzled, disgusted),
 lights (studio, daylight, hearth, torchlight, moonlight, here), `turn` (degrees the camera swings around them, up to
 90 either way), `zoom` (1 to 3 steps closer; 3 fills the frame with the face), `face` and `needsFace`, and the
-descriptions. `face` is for Phantasm 1.4.0's `face` hint: morphs of the face's FaceGen .tri on top of the expression,
-as the game's MFG sliders would set them (`LookUp:1,BigAah:0.8,BrowUpLeft:1,BrowUpRight:1`; `mood:1` for the
-expression at full strength), so brows rise, eyes roll up, squint or shut and the mouth opens; Phantasm 1.3.5 and older
-ignore it and draw the expression alone. 21 memes use it, and five of them are their face (an eye roll, a battle
-scream, a jaw on the floor, a wink, a long-suffering sigh: `needsFace`), taken only with Phantasm 1.4.0. Not possible
+descriptions. `face` is for a Phantasm `face` hint: morphs of the face's FaceGen .tri on top of the expression, as the
+game's MFG sliders would set them (`LookUp:1,BigAah:0.8,BrowUpLeft:1,BrowUpRight:1`; `mood:1` for the expression at full
+strength), so brows rise, eyes roll up, squint or shut and the mouth opens. It was expected in Phantasm 1.4.0, which came
+without it, so every Phantasm so far ignores it and draws the expression alone. 21 memes use it, and five of them are
+their face (an eye roll, a battle scream, a jaw on the floor, a wink, a long-suffering sigh: `needsFace`); those five are
+not taken until a Phantasm build has the hint. Not possible
 either way: a tongue out (no vanilla .tri has that morph) and finger signs (peace sign, horns, thumbs up: Skyrim has no
 such animations; a pose or gesture pack's animation files can be named with `file:`).
 

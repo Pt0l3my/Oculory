@@ -42,7 +42,7 @@ namespace
         std::vector<std::string> idle;
         int turn = 0;   // degrees the camera swings around them (a three-quarter or a profile shot)
         int zoom = 0;   // steps closer (3: the face fills the frame); below 0, steps out (2.1.1: pose pictures)
-        std::string face;        // Phantasm's face hint (1.4.0+): morph weights on top of the expression
+        std::string face;        // Phantasm's face hint (not in any build yet, 1.4.0 included): morph weights on top of the expression
         bool needsFace = false;  // the picture is its face morphs (an eye roll): not taken without the face hint
     };
     std::vector<Meme> g_catalog;
@@ -540,7 +540,7 @@ namespace
         if (job.meme.zoom && g_api->Zoom(g_s.view, -kZoomStep * static_cast<float>(job.meme.zoom), 0.5f, 0.5f) == PHANTASM_API::Result::Ok) g_s.zoomed = job.meme.zoom;
         g_api->SetHint(g_s.view, "idle", job.idle.c_str());   // "" = the idle cycle
         g_api->SetHint(g_s.view, "expression", job.meme.expression.c_str());
-        g_api->SetHint(g_s.view, "face", job.meme.face.c_str());   // "" = none; ignored before Phantasm 1.4.0
+        g_api->SetHint(g_s.view, "face", job.meme.face.c_str());   // "" = none; ignored by every Phantasm so far
         g_api->SetHint(g_s.view, "lighting", job.meme.lighting.c_str());
         g_api->SetHint(g_s.view, "aim", job.meme.framing == "face" ? "face" : "figure");
         g_s.due = Clock::now() + (job.idle.empty() ? 2s : 4s);   // the pose and the face settle first
@@ -766,7 +766,11 @@ namespace
             for (const auto& e : it->second.pictures) have.insert(e.id);
         }
         std::vector<Job> all;   // every picture they can take (its idle found)
-        const bool faceHint = g_api->pluginVersion >= 10400;   // Phantasm 1.4.0: the face hint (morphs on top of the mood)
+        // The face hint (morphs on top of the mood) was expected in Phantasm 1.4.0, but 1.4.0 came without it (2.1.3: its
+        // hint list has none), and a picture that is its face morphs (an eye roll) taken without them shows nothing of
+        // the kind. Off until a Phantasm build has the hint: set its version here then.
+        constexpr std::uint32_t kFaceHintSince = 0;   // 0: no Phantasm build has it yet
+        const bool faceHint = kFaceHintSince != 0 && g_api->pluginVersion >= kFaceHintSince;
         for (const auto& meme : g_catalog) {
             if (meme.needsFace && !faceHint) continue;
             if (meme.idle.empty()) {
