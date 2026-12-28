@@ -4,8 +4,12 @@
 #include "MagelightUI_API.h"
 
 // Two views on the same page:
-//   feed  - Layer::Hud, click-through, always shown. Displays the log and never takes input.
+//   feed  - Layer::Hud, click-through, always shown. Displays the log and never takes input. While the box is typed into
+//           its page hides everything ("covered", 2.0.8) instead of the view being hidden: Magelight draws a view shown
+//           again only once it has been painted afresh, so hiding and showing the feed blinked the box out.
 //   input - Layer::Panel, interactive, shown only while typing (Enter until send/Escape).
+// The swap waits for the page (2.0.8): the feed is covered once the input view says it has drawn the open box, and the
+// input view is hidden once the uncovered feed says it has drawn again ("painted"), half a second at most.
 // Magelight keeps an invisible carrier menu ("MagelightOverlay") open whenever an interactive view is visible. Left
 // open over gameplay it reads to the engine and to other mods as an open menu: QuickLoot refuses to show, Escape stops
 // opening the Journal. So only the click-through feed stays up; the interactive view exists on screen just while the
@@ -145,8 +149,8 @@ namespace
 
         void Focus(bool pauseGame) override
         {
-            // The input view must be visible before UI mode is asked for it. The feed stays up until the entry lands,
-            // so the box never blinks out.
+            // The input view must be visible before UI mode is asked for it. The feed stays up until the input view
+            // has drawn the open box (OnPainted), so the box never blinks out.
             _api->ShowView(_input, true);
             const auto r = _api->RequestUIMode(_input, pauseGame ? kUIModeFlagPause : kUIModeFlagNone);
             if (r != Result::Ok) {
@@ -177,8 +181,19 @@ namespace
             if (!visible) {
                 _api->ShowView(_feed, false);
                 if (_modeView != _input) _api->ShowView(_input, false);
-            } else if (!_typing) {
-                _api->ShowView(_feed, true);
+            } else {
+                _api->ShowView(_feed, true);   // covered while typing (2.0.8), so it can come back then too
+            }
+        }
+
+        // 2.0.8: the swap goes on once the view that comes up has drawn. Game thread (page messages come through
+        // PostGameTask).
+        void OnPainted(const std::string& role, const std::string& what) override
+        {
+            if (role == "input" && what == "open") {
+                if (_typing && !_covered) Cover(true);
+            } else if (role == "feed" && what == "idle") {
+                if (!_typing) _api->ShowView(_input, false);
             }
         }
 
@@ -231,11 +246,40 @@ namespace
             return true;
         }
 
+        // Back to the feed alone. 2.0.8: the input view goes once the uncovered feed has drawn (OnPainted), half a
+        // second at most; at once when the feed was never covered (UI mode not entered) or is hidden anyway.
         void ShowIdle()
         {
             _typing = false;
-            if (!_hidden) _api->ShowView(_feed, true);
-            _api->ShowView(_input, false);
+            const auto swap = ++_swap;
+            const bool wasCovered = _covered;
+            if (wasCovered) Cover(false);   // hidden or not, so it is there when it comes back
+            if (_hidden || !wasCovered) {
+                if (!_hidden) _api->ShowView(_feed, true);
+                _api->ShowView(_input, false);
+                return;
+            }
+            _api->ShowView(_feed, true);
+            Later([this, swap] {
+                if (_swap == swap && !_typing) _api->ShowView(_input, false);
+            });
+        }
+
+        // The feed's page hides (true) or shows again (false) everything on it.
+        void Cover(bool a_on)
+        {
+            _covered = a_on;
+            _api->InteropCall(_feed, "cbCover", a_on ? "1" : "0");
+        }
+
+        // Game thread, half a second from now: the swap's fallback when a page never says it has drawn.
+        template <class F>
+        static void Later(F a_fn)
+        {
+            Util::Spawn("Magelight swap fallback", [a_fn]() {
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+                Util::Task("Magelight swap fallback task", a_fn);
+            });
         }
 
         const char* RoleOf(ViewId v) const { return v == _feed ? "feed" : v == _input ? "input" : v == _browser ? "browser" : "?"; }
@@ -261,7 +305,11 @@ namespace
                 if (ev->view == self->_input) {
                     if (before == self->_browser && self->_browser) self->BrowserGone();   // the box took it from the browser
                     self->_typing = true;
-                    self->_api->ShowView(self->_feed, false);
+                    // 2.0.8: the feed stays until the input view has drawn the open box (OnPainted after cbFocus)
+                    const auto swap = ++self->_swap;
+                    Later([self, swap] {
+                        if (self->_swap == swap && self->_typing && !self->_covered) self->Cover(true);
+                    });
                     UIState::OnFocused();
                 } else if (self->_browser && ev->view == self->_browser) {
                     self->_browserAsked = false;
@@ -301,6 +349,7 @@ namespace
             case Event::ViewDomReady:
             case Event::ViewReloaded:
                 self->_api->InteropCall(ev->view, "cbPing", "");   // the page answers with "ready" if it has not yet
+                if (ev->view == self->_feed && self->_covered) self->_api->InteropCall(ev->view, "cbCover", "1");   // a fresh page, still covered
                 break;
             case Event::ViewLoadFailed:
                 logger::error("Magelight: {} page failed to load: {}", self->RoleOf(ev->view), ev->detail ? ev->detail : "");
@@ -344,6 +393,8 @@ namespace
         const MagelightApi4* _api;
         ModId _mod = 0;
         ViewId _feed = 0;
+        bool _covered = false;       // game thread (2.0.8): the feed's page hides itself while the box is typed into
+        std::uint32_t _swap = 0;     // game thread (2.0.8): each open and close; a fallback from an earlier one does nothing
         ViewId _input = 0;
         ViewId _browser = 0;    // 0: no browser page
         ViewId _modeView = 0;   // the view holding UI mode (game thread)

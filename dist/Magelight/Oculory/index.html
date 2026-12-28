@@ -63,6 +63,10 @@ body { font-family: var(--font); color: var(--text); -webkit-font-smoothing: ant
 body.open #box { pointer-events: auto; border-color: rgba(201, 168, 76, 0.28); --bg: var(--bg-focus, 0.8); }
 body.hidden #box { display: none; }
 body.feed #box { pointer-events: none !important; }
+/* 2.0.8: the feed while the box is typed into. Its view stays shown (a view shown again waits for a fresh paint, which
+   blinked the box out on Enter and on closing); its page hides everything, and its animations rest. */
+body.covered { visibility: hidden !important; }
+body.covered * { animation-play-state: paused !important; }
 
 #head {
   display: none; align-items: center; gap: calc(8px * var(--s)); flex: none;
@@ -4595,6 +4599,23 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     return pad[n] !== undefined ? 'Numpad' + pad[n] : '';
   }
   function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
+  // 2.0.8: fn once the page's current look has been drawn: the frame after next (requestAnimationFrame runs as a frame
+  // is painted), or at once where frames don't run.
+  function afterPaint(fn) {
+    if (typeof window.requestAnimationFrame !== 'function') { setTimeout(fn, 0); return; }
+    window.requestAnimationFrame(function () { window.requestAnimationFrame(fn); });
+  }
+  // 2.0.8: the feed is covered while the box is typed into ('1'), back otherwise ('0'). Uncovered, it says when it
+  // has drawn again, so the plugin hides the typing view only then and the box never blinks out.
+  window.cbCover = guarded('cbCover', function (arg) {
+    var on = String(arg) === '1';
+    document.body.classList.toggle('covered', on);
+    if (on) return;
+    fadeTick();
+    scrollToEnd(true);
+    afterPaint(function () { if (!document.body.classList.contains('covered')) send('painted', 'idle'); });
+  });
+
   window.cbFocus = guarded('cbFocus', function (arg) {
     if (state.role === 'feed') return;   // the feed view never takes input
     var d = parse(arg);
@@ -4612,6 +4633,8 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     setTimeout(function () { input.focus(); }, 0);
     scrollToEnd(true);
     renderSnap();
+    // 2.0.8: the open box has been drawn: the plugin covers the feed only now (until then it shows the box)
+    afterPaint(function () { if (state.open) send('painted', 'open'); });
   });
 
   window.cbBlur = guarded('cbBlur', function () {

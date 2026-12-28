@@ -134,12 +134,21 @@ with sync_playwright() as p:
     pg.wait_for_timeout(150); shot(pg, '7_scan_done.png')
     pg.keyboard.press('Enter')
     if pg.evaluate("() => document.getElementById('scanBox').className") == 'on': errors.append('the scanner window stayed open after OK')
+    # 2.0.8: the swap waits for the page: the typing view says when the open box is drawn, a covered feed hides
+    # everything, and an uncovered feed says when it has drawn again
+    if 'painted\x1fopen' not in pg.evaluate("() => window.__sent"): errors.append('the typing view never said the open box was drawn')
+    pg.evaluate("() => window.cbCover('1')"); pg.wait_for_timeout(100)
+    if pg.evaluate("() => getComputedStyle(document.getElementById('box')).visibility") != 'hidden': errors.append('a covered feed still shows the box')
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.evaluate("() => window.cbCover('0')"); pg.wait_for_timeout(200)
+    if pg.evaluate("() => getComputedStyle(document.getElementById('box')).visibility") == 'hidden': errors.append('an uncovered feed still hides the box')
+    if 'painted\x1fidle' not in pg.evaluate("() => window.__sent")[before:]: errors.append('the uncovered feed never said it had drawn again')
     sent = pg.evaluate("() => window.__sent")
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 cmds = [s.split('\x1f')[0] for s in sent]
 problems = list(errors)
-for want in ('party', 'faction', 'partycmd', 'partyAnswer', 'scanAnswer', 'scanClose'):
+for want in ('party', 'faction', 'partycmd', 'partyAnswer', 'scanAnswer', 'scanClose', 'painted'):
     if want not in cmds: problems.append('never sent ' + want)
 if 'scanAnswer\x1fyes' not in sent: problems.append('Y did not answer the scanner with yes')
 print('\n'.join(problems) if problems else 'chatbox page: World, party and faction lines and Flare wares drew, %d commands sent' % len(sent))

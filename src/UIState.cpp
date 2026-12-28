@@ -265,6 +265,10 @@ namespace UIState
             Browser::OnPage(command, arg);
             return;
         }
+        if (command == "painted") {   // 2.0.8: the view swap waits for this
+            host->OnPainted(role, arg);
+            return;
+        }
         // Parties and faction chat (2.0.0): the Party and Faction tabs, the invite dialog, the name menu, the limit warning.
         if (command == "party" || command == "faction") {   // {text, faction}
             if (!g_open.load()) return;

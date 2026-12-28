@@ -5,13 +5,16 @@
 
 // 2.0.5: the PrismaUI host, for the download that installs the page in Data/PrismaUI/views/Oculory. It mirrors the
 // Magelight host's three views on the same two pages:
-//   feed    - always shown, never focused: PrismaUI gives a view input only while it is focused, so it is click-through
+//   feed    - always shown, never focused: PrismaUI gives a view input only while it is focused, so it is click-through.
+//             While the box is typed into its page hides everything ("covered", 2.0.8) instead of the view being hidden
 //   input   - hidden; shown and focused while typing (Enter until send or Escape)
 //   browser - Oculory's browser page, shown and focused only while it is open
 // PrismaUI has no UI-mode events, so whether a view still has the input is looked at four times a second (another mod
 // may take the focus, or a menu end it). Its listeners carry no context, so each view has a listener of its own; they
 // run inside PrismaUI's frame and only copy the message and hand it to the game thread. Every call into PrismaUI is
 // made on the game thread.
+// The swap waits for the page (2.0.8): the feed is covered once the input view says it has drawn the open box, and the
+// input view is hidden once the uncovered feed says it has drawn again ("painted"), half a second at most.
 
 namespace
 {
@@ -89,9 +92,10 @@ namespace
             }
             _typing = true;
             _focusedAt = Clock::now();
-            // the feed stays up a moment, until the input view has drawn, so the box never blinks out
-            Later(60ms, [] {
-                if (g_self && g_self->_typing) g_self->_api->Hide(g_self->_feed);
+            // 2.0.8: the feed stays until the input view has drawn the open box (OnPainted after cbFocus)
+            const auto swap = ++_swap;
+            Later(500ms, [swap] {
+                if (g_self && g_self->_swap == swap && g_self->_typing && !g_self->_covered) g_self->Cover(true);
             });
             UIState::OnFocused();
         }
@@ -109,8 +113,18 @@ namespace
             if (!visible) {
                 _api->Hide(_feed);
                 if (!_typing) _api->Hide(_input);
-            } else if (!_typing) {
-                _api->Show(_feed);
+            } else {
+                _api->Show(_feed);   // covered while typing (2.0.8), so it can come back then too
+            }
+        }
+
+        // 2.0.8: the swap goes on once the view that comes up has drawn. Game thread.
+        void OnPainted(const std::string& role, const std::string& what) override
+        {
+            if (role == "input" && what == "open") {
+                if (_typing && !_covered) Cover(true);
+            } else if (role == "feed" && what == "idle") {
+                if (!_typing) _api->Hide(_input);
             }
         }
 
@@ -176,13 +190,30 @@ namespace
             return v;
         }
 
+        // Back to the feed alone. 2.0.8: the input view goes once the uncovered feed has drawn (OnPainted), half a
+        // second at most; at once when the feed was never covered or is hidden anyway.
         void ShowIdle()
         {
             _typing = false;
-            if (!_hidden) _api->Show(_feed);
-            Later(60ms, [] {   // hidden once the feed has drawn again
-                if (g_self && !g_self->_typing) g_self->_api->Hide(g_self->_input);
+            const auto swap = ++_swap;
+            const bool wasCovered = _covered;
+            if (wasCovered) Cover(false);   // hidden or not, so it is there when it comes back
+            if (_hidden || !wasCovered) {
+                if (!_hidden) _api->Show(_feed);
+                _api->Hide(_input);
+                return;
+            }
+            _api->Show(_feed);
+            Later(500ms, [swap] {
+                if (g_self && g_self->_swap == swap && !g_self->_typing) g_self->_api->Hide(g_self->_input);
             });
+        }
+
+        // The feed's page hides (true) or shows again (false) everything on it. Game thread.
+        void Cover(bool a_on)
+        {
+            _covered = a_on;
+            _api->InteropCall(_feed, "cbCover", a_on ? "1" : "0");
         }
 
         void BrowserGone()
@@ -230,7 +261,9 @@ namespace
         static void OnDomReady(PrismaView a_view)
         {
             Util::Task("PrismaUI dom ready", [a_view]() {
-                if (g_self) g_self->_api->InteropCall(a_view, "cbPing", "");   // the page answers with "ready" if it has not yet
+                if (!g_self) return;
+                g_self->_api->InteropCall(a_view, "cbPing", "");   // the page answers with "ready" if it has not yet
+                if (a_view == g_self->_feed && g_self->_covered) g_self->_api->InteropCall(a_view, "cbCover", "1");   // a fresh page, still covered
             });
         }
         static void Relay(const char* a_argument, const char* a_role)
@@ -259,6 +292,8 @@ namespace
         bool _typing = false;      // game thread
         bool _browserOn = false;   // game thread
         bool _hidden = false;      // game thread
+        bool _covered = false;     // game thread (2.0.8): the feed's page hides itself while the box is typed into
+        std::uint32_t _swap = 0;   // game thread (2.0.8): each open and close; a fallback from an earlier one does nothing
         Clock::time_point _focusedAt{};
     };
 }

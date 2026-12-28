@@ -1051,6 +1051,13 @@ When the game is not paused while you type (the default), it gets no input from 
 takes input until it closes, puts your character's camera back if it was already circling, and starts the idle
 countdown over after.
 
+## Known issue: the camera goes to third person and drifts while you type
+
+If the camera zooms in and slowly turns on its own whenever the box or the browser takes the keyboard, and jumps back
+when it lets go, another mod is switching the game's camera to third person each time a page takes the keyboard. One
+modlist found it was Improved Camera SE together with the SOS - Improved Camera Sit Patch. The probe
+(`Oculory_probe.log`) shows it as `camera state 0 (first person) -> 9 (third person)` right after the page's menus open.
+
 ## Known issue: one blink after another Magelight menu closes
 
 With Magelight UI as the host, the box can blink once a second or two after another Magelight page that takes the mouse (SkyrimNet's chat, for example) closes. Magelight draws click-through pages in its menu pass while such a page is open and at the end of the frame otherwise, and for up to two frames after the switch neither path draws. Every click-through Magelight page blinks there, not only this one. Setting `"composite": "engine"` in `Documents\My Games\Skyrim Special Edition\SKSE\Magelight.json` keeps Magelight on one path and removes the blink; Magelight's own notes say that mode has not been tried with frame generation.

@@ -253,6 +253,9 @@ public:
     virtual void BrowserFocus(bool pauseGame) = 0;                    // game thread: shown and given input
     virtual void BrowserUnfocus() = 0;                                // game thread
     virtual void CallBrowser(const char* fn, const std::string& arg) = 0;
+    // 2.0.8: a view of the chatbox page has drawn its new look: the input view the open box ("open"), the feed its
+    // uncovered self ("idle"). The views are swapped only then, so the box never blinks out. Game thread.
+    virtual void OnPainted(const std::string& role, const std::string& what) {}
 };
 
 namespace Hosts
