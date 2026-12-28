@@ -51,7 +51,7 @@ namespace
             { "wcAdsTrade", true },           // merchants (an item from their stock) and trainers
             { "wcAdsServices", true },        // bards, innkeepers, carriages, horses, the ferry, hirelings, houses, weddings, fences, odd jobs
             { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)              // messages per turn, at most
-            { "wcVariant", "" },              // another SkyrimNet LLM row ("" = World chat's own, oculory_world_chat)
+            { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
@@ -295,6 +295,13 @@ namespace Config
             g_cfg["stBackgroundReset"] = true;
             if (g_cfg.value("stBackground", false)) logger::info("Config: stBackground turned off once (2.0.2: off by default)");
             g_cfg["stBackground"] = false;
+            WriteLocked();
+        }
+        // 2.0.8: Oculory's own row is oculory_network. A settings file that names one of its old rows (oculory_world_chat,
+        // SNChatbox's snchatbox_world_chat) as "another row" means Oculory's own: emptied, so it follows the new name.
+        if (const auto v = g_cfg.value("wcVariant", std::string{}); v == "oculory_world_chat" || v == "snchatbox_world_chat") {
+            g_cfg["wcVariant"] = "";
+            logger::info("Config: wcVariant named the old row '{}'; it now uses Oculory's own, oculory_network", v);
             WriteLocked();
         }
 

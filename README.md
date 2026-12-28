@@ -42,7 +42,7 @@ Settings are kept in `SKSE/Plugins/Oculory_Settings.json`. The zip does not cont
 - **Disable or remove the SNChatbox mod** before enabling Oculory. If both are loaded, Oculory says so in the box and in its log, because both would open on Enter and both would run World chat.
 - **Your settings, pictures, avatars, selfies and screenshots are copied over once**, on the first start: `SNChatbox_Settings.json` becomes `Oculory_Settings.json`, and the pictures, avatars and shots folders are copied into Oculory's. Nothing of SNChatbox's is changed or deleted. `SKSE/Plugins/Oculory/migrated.json` marks it done.
 - **Saves keep their World chat** (the log, reactions, renown, the roster's changes): the save data's tag is the same.
-- **SkyrimNet's LLM row for World chat is now `oculory_world_chat`** (it was `snchatbox_world_chat`). SkyrimNet keeps row settings by name, so set the model for the new row again in SkyrimNet's LLM settings.
+- **SkyrimNet's LLM row is now `oculory_network`** (2.0.8; it was `oculory_world_chat` in 2.0.0 to 2.0.7 and `snchatbox_world_chat` before). SkyrimNet keeps row settings by name, so set the model for the new row again in SkyrimNet's LLM settings.
 
 ## Oculory, the browser (2.0.0)
 
@@ -893,7 +893,7 @@ switched off.
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |
 | `wcPromptRoster` | 80 | Most people named in one prompt (20 to 400) |
 | `wcAdded`, `wcRemoved` | [] | Names you added or took out |
-| `wcVariant` | "" | Another SkyrimNet LLM row for World chat (empty = its own, `oculory_world_chat`) |
+| `wcVariant` | "" | Another SkyrimNet LLM row for Oculory's text (empty = its own, `oculory_network`) |
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
 | `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 100, of 100 kept) and of the channel's latest lines (up to 100, of 120 kept) |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
@@ -927,9 +927,11 @@ switched off.
 
 The chat, recent events, the NPCs you have met and who has died are kept in your save (SKSE co-save). A save brings back World chat as it was when it was saved, as SkyrimNet's memories are; what was posted after the last save is gone if you quit without saving. After a load the box shows the save's last 40 posts and its whispers in the order they happened, each at the time it was posted, under the line "World chat as it was when this game was saved" (2.0.5; saves from before 2.0.5 have no times until they are saved again).
 
-**Its own LLM row.** World chat has its own row on SkyrimNet's **AI > LLMs** page, `oculory_world_chat`, so it can
-run on its own model and provider with its own temperature, token limit, timeout and other settings, apart from NPC
-dialogue. Until you change the row it uses SkyrimNet's base model; set it there. A short, warm setup suits it:
+**Its own LLM row.** Oculory has its own row on SkyrimNet's **AI > LLMs** page, `oculory_network` (2.0.8; it was
+`oculory_world_chat`), so it can run on its own model and provider with its own temperature, token limit, timeout and
+other settings, apart from NPC dialogue. Every text request of Oculory goes on it: World chat turns and whisper answers,
+reactions (`oculory_world_reactions`), party and faction chat and invites (`oculory_party`) and undress decisions
+(`oculory_undress_decision`). Pictures are described on the vision row instead (`wcVisionRow`). Until you change the row it uses SkyrimNet's base model; set it there. A short, warm setup suits it:
 temperature around 0.9 to 1.1 (at 0 the chat repeats itself), no reasoning. Each request is a
 system message that changes only with the settings and who is in the channel (so a local server's prompt cache keeps
 it) and a user message with what changes every turn. To send World chat on another row instead, type that row's name

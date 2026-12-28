@@ -1369,10 +1369,10 @@ namespace
             "A bigger channel is listed to the model by a sample of this many, the same for a quarter of an hour so a "
             "server's prompt cache keeps it; whoever is part of the talk is always named too. More costs more tokens.");
         Section("SkyrimNet LLM rows");
-        TextField(v, "wcVariant", "World chat's row", "",
-            "World chat has its own row on SkyrimNet's AI > LLMs page, oculory_world_chat: set its model, provider, "
-            "temperature and other settings there. Type another row's name here to use that one instead; empty uses "
-            "World chat's own.");
+        TextField(v, "wcVariant", "Oculory's row", "",
+            "Oculory has its own row on SkyrimNet's AI > LLMs page, oculory_network: World chat, reactions, party and "
+            "faction chat and invites all go on it. Set its model, provider, temperature and other settings there. Type "
+            "another row's name here to use that one instead; empty uses Oculory's own.");
         TextField(v, "wcVisionRow", "Row for pictures", "vision",
             "Pictures (your snips, NPCs' eye pictures, selfies and photos) are described by this SkyrimNet LLM row, and that "
             "description is what people in World chat read. It needs a model that sees images: SkyrimNet's own vision row "

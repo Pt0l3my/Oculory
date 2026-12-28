@@ -1,34 +1,36 @@
 # SNC:SN-WORLD-VARIANT Oculory's SkyrimNet plugin settings (Settings > Plugins > Oculory).
 #
-# World chat gets its own LLM row on SkyrimNet's AI > LLMs page, oculory_world_chat, so it can run on its own model,
-# provider, temperature, token limit and other settings, apart from NPC dialogue. Oculory.dll sends every World chat
-# turn and whisper answer on this row (SKSE Menu Framework > Oculory > World chat > Advanced can point it at another row instead).
+# Oculory gets its own LLM row on SkyrimNet's AI > LLMs page, oculory_network, so it can run on its own model,
+# provider, temperature, token limit and other settings, apart from NPC dialogue. Oculory.dll sends every text request
+# on this row: World chat turns and whisper answers, reactions, party and faction chat, invites and undress decisions
+# (SKSE Menu Framework > Oculory > World chat > Advanced can point it at another row instead). 2.0.8: the row was
+# oculory_world_chat before, when it carried World chat alone; SkyrimNet keeps a row's settings by its name.
 #
 # The prompt is in parts under prompts/submodules/oculory_world/, one file per part, so each can be opened, edited
 # and reverted to the default on SkyrimNet's Prompts page. This page has no fields: SkyrimNet's plugin settings only
 # hold single-line values.
 plugin:
   name: Oculory
-  version: "2.0.0"
-  description: "Oculory: the chatbox and its World chat, where Skyrim's notable people talk like a World of Warcraft world channel. The World chat prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world (open a part to edit it; deleting your edit restores the default). Its model, temperature and other LLM settings are its own row on the AI > LLMs page, oculory_world_chat (a temperature around 0.9 to 1.1 suits chat banter). Everything else is in SKSE Menu Framework > Oculory."
+  version: "2.0.8"
+  description: "Oculory: the chatbox and its World chat, where Skyrim's notable people talk like a World of Warcraft world channel. The World chat prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world (open a part to edit it; deleting your edit restores the default). Its model, temperature and other LLM settings are Oculory's own row on the AI > LLMs page, oculory_network, which also carries reactions, party and faction chat and invites (a temperature around 0.9 to 1.1 suits chat banter). Everything else is in SKSE Menu Framework > Oculory."
   icon: "\U0001F30D"
 
 # Each variant is its own row on the AI > LLMs page. A row with no saved settings starts from SkyrimNet's base model
 # and the starting values below; after that the row's own settings win.
 variants:
-  - name: oculory_world_chat
-    description: "Oculory World chat: a few short chat messages per turn (1 to 6 lines of \"[Type] Name: message\"), written when you post in World, when something happens in the world, now and then on their own and as follow-ups, the answer when you whisper someone (/w, one person, 1 or 2 lines), and one-line ads and requests from merchants, trainers, services and quest givers. Plain text, no reasoning needed. A temperature around 0.9 to 1.1 reads best; at 0 the chat repeats itself."
+  - name: oculory_network
+    description: "Oculory: every text request of the mod. World chat: a few short chat messages per turn (1 to 6 lines of \"[Type] Name: message\"), written when you post in World, when something happens in the world, now and then on their own and as follow-ups, the answer when you whisper someone (/w, one person, 1 or 2 lines), and one-line ads and requests from merchants, trainers, services and quest givers. Also likes, dislikes and hype on posts, party and faction chat, invites, and whether an NPC changes clothes for selfies. Plain text, no reasoning needed. A temperature around 0.9 to 1.1 reads best; at 0 the chat repeats itself."
 
 # A starting temperature for the row while it has no saved settings (1.6.0 had it, 1.7.0 dropped it, 1.11.0 brings it
 # back): a row left at temperature 0 repeats itself. Everything else, max tokens included, is SkyrimNet's base config.
 schema:
-  description: "World chat's prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world: open a part to read or edit it, and delete your edit to restore the default. Its model, temperature and other LLM settings are the oculory_world_chat row on the AI > LLMs page (a temperature around 0.9 to 1.1 suits chat banter; at 0 it repeats itself). Everything else, from who is in the channel to slang and emojis, is in SKSE Menu Framework > Oculory."
+  description: "World chat's prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world: open a part to read or edit it, and delete your edit to restore the default. Its model, temperature and other LLM settings are Oculory's own row on the AI > LLMs page, oculory_network (a temperature around 0.9 to 1.1 suits chat banter; at 0 it repeats itself). Everything else, from who is in the channel to slang and emojis, is in SKSE Menu Framework > Oculory."
   fields:
     - name: "Temperature"
       path: "llm.temperature"
       type: "float"
-      description: "Starting temperature for the World chat row (oculory_world_chat on the AI > LLMs page) while it has no saved settings. Chat banter reads best a little warm (0.9 to 1.1); at 0 it repeats itself. A row already saved keeps its own: change it there."
+      description: "Starting temperature for Oculory's row (oculory_network on the AI > LLMs page) while it has no saved settings. Chat banter reads best a little warm (0.9 to 1.1); at 0 it repeats itself. A row already saved keeps its own: change it there."
       defaultValue: 1.0
       min: 0.0
       max: 2.0
-      category: "World chat LLM"
+      category: "Oculory LLM"

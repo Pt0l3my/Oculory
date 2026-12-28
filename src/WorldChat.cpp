@@ -369,10 +369,12 @@ namespace
     constexpr auto kAwareName = "Oculory: World chat";
     constexpr auto kLoreName = "Oculory: World chat lore";
     constexpr auto kPrompt = "oculory_world_chat";
-    // SNC:SN-WORLD-VARIANT: World chat's own LLM row on SkyrimNet's AI > LLMs page, declared in the bundle's
-    // settings/Oculory.yaml, so its model, provider and samplers can be set apart from everything else. A SkyrimNet
-    // that does not know the row ("Specified variant ... not found") uses its default config.
-    constexpr auto kVariant = "oculory_world_chat";
+    // SNC:SN-WORLD-VARIANT: Oculory's own LLM row on SkyrimNet's AI > LLMs page, declared in the bundle's
+    // settings/Oculory.yaml, so its model, provider and samplers can be set apart from everything else. Every text
+    // request of Oculory goes on it: World chat, reactions, party and faction chat, invites, undress decisions. 2.0.8:
+    // oculory_network (oculory_world_chat before, when it carried World chat alone). A SkyrimNet that does not know the
+    // row ("Specified variant ... not found") uses its default config.
+    constexpr auto kVariant = "oculory_network";
 
     struct Member
     {

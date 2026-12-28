@@ -386,7 +386,7 @@ namespace Party
         {
             const auto v = Config::Get("wcVariant");
             auto row = v.is_string() ? Util::Trim(v.get<std::string>()) : std::string{};
-            return row.empty() ? std::string("oculory_world_chat") : row;
+            return row.empty() ? std::string("oculory_network") : row;   // 2.0.8: Oculory's own row (was oculory_world_chat)
         }
         json Who(const std::vector<WorldChat::RosterRow>& a_roster, const std::string& a_name)
         {

@@ -28,9 +28,10 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
-### New in 2.0.8: the box stays on screen when you open it
+### New in 2.0.8: the box stays on screen when you open it, and Oculory's LLM row is `oculory_network`
 
 - **No blink on Enter.** Opening the box to type made it vanish for a moment and come back with the text field, and it could do the same on closing. The box is two pages, one that only shows the chat and one you type into; the first was hidden the moment the second took the keyboard, before the second had drawn. Now the chat page stays until the typing page says it has drawn the open box, and on closing the typing page stays until the chat page has drawn again (half a second at most if a page never answers). The chat page is no longer hidden while you type, only emptied, because Magelight draws a page that comes back only after painting it afresh. Under Magelight and PrismaUI alike.
+- **SkyrimNet's LLM row is now `oculory_network`** (it was `oculory_world_chat`). It has carried more than World chat since 2.0.0: World chat, reactions, party and faction chat, invites and undress decisions all go on it. SkyrimNet keeps a row's settings by its name, so **set the model (and the rest) for `oculory_network` on SkyrimNet's AI > LLMs page** once; until then it uses SkyrimNet's base model. A settings file that pointed Oculory at the old row by name (World chat > Advanced) is set back to Oculory's own row once.
 - **The activity log** wrote a whisper an NPC sent you as "Serana: whispered to Serana"; it now names you.
 - **The camera that zoomed in and drifted** when the box or the browser took the keyboard was not Oculory or Magelight: the probe showed the game's camera switched to third person at every keyboard focus, and the cause was Improved Camera SE with the SOS - Improved Camera Sit Patch (see Known issues in the readme).
 
