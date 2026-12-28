@@ -9,6 +9,7 @@
 // time; the view is closed after the last one. Without Phantasm nothing happens.
 
 #include "Oculory.h"
+#include "Framing.h"
 
 #include "Phantasm_API.h"
 
@@ -40,7 +41,7 @@ namespace
         std::string id, framing, expression, lighting, say, use;
         std::vector<std::string> idle;
         int turn = 0;   // degrees the camera swings around them (a three-quarter or a profile shot)
-        int zoom = 0;   // steps closer (3: the face fills the frame)
+        int zoom = 0;   // steps closer (3: the face fills the frame); below 0, steps out (2.1.1: pose pictures)
         std::string face;        // Phantasm's face hint (1.4.0+): morph weights on top of the expression
         bool needsFace = false;  // the picture is its face morphs (an eye roll): not taken without the face hint
     };
@@ -228,6 +229,21 @@ namespace
                 SaveIndex();
                 logger::info("Pictures: {} zoomed whole-figure picture(s) from 1.11.0 deleted (some missed their NPC); they are taken again", gone);
             }
+            if (!j.value("posesFramed", false)) {   // once, coming from 2.1.0: pose pictures framed from the heading (many
+                // from behind, low and small in the picture) are taken again, aimed at the face and cut to the figure
+                int gone = 0;
+                for (auto& [key, person] : g_index) {
+                    gone += static_cast<int>(std::erase_if(person.pictures, [&](const Entry& e) {
+                        if (!e.id.starts_with("pose_")) return false;
+                        std::error_code ec;
+                        std::filesystem::remove(Folder() / std::filesystem::path(e.file), ec);
+                        std::filesystem::remove(ThumbOf(e.file), ec);
+                        return true;
+                    }));
+                }
+                SaveIndex();
+                if (gone) logger::info("Pictures: {} pose picture(s) from before 2.1.1 deleted (framed from behind or too wide); they are taken again", gone);
+            }
         } catch (const std::exception& e) {
             logger::warn("Pictures: pictures/index.json could not be read: {}", e.what());
         }
@@ -247,7 +263,7 @@ namespace
             const auto tmp = std::filesystem::path(IndexPath().wstring() + L".tmp");
             {
                 std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-                out << json{ { "version", 1 }, { "cameraFixed", true }, { "npcs", npcs } }.dump(1);
+                out << json{ { "version", 1 }, { "cameraFixed", true }, { "posesFramed", true }, { "npcs", npcs } }.dump(1);
             }
             // Mod Organizer's virtual folders can refuse a rename over the file now and then ("Access is denied"): try
             // again, then write the file in place.
@@ -263,7 +279,7 @@ namespace
             logger::warn("Pictures: pictures/index.json could not replace the old one ({}, code {}); writing it in place", ec.message(), ec.value());
             {
                 std::ofstream out(IndexPath(), std::ios::binary | std::ios::trunc);
-                out << json{ { "version", 1 }, { "cameraFixed", true }, { "npcs", npcs } }.dump(1);
+                out << json{ { "version", 1 }, { "cameraFixed", true }, { "posesFramed", true }, { "npcs", npcs } }.dump(1);
                 if (!out) throw std::runtime_error("writing it in place failed too");
             }
             std::filesystem::remove(tmp, ec);
@@ -286,6 +302,9 @@ namespace
     // and a close-up whose zoom ran before its face aim took effect left the camera panned off the NPC for the rest of
     // the session (whole-figure pictures of a hand, or of nothing).
     constexpr float kZoomStep = 120.0f;
+    // 2.1.1: a pose picture's zoom: five steps out from the face (x2.46 of the head-and-shoulders distance, the
+    // views' limit is x2.6, so ResetCamera's five steps back land on x1 again)
+    constexpr int kPoseZoomOut = -5;
     void ResetCamera()
     {
         if (!g_s.view) return;
@@ -574,7 +593,7 @@ namespace
         std::string a_description)
     {
         ++g_writing;
-        Util::Spawn("Pictures.cpp:557 worker", [rgba = std::move(a_rgba), a_w, a_h, key = std::move(a_key), name = std::move(a_name), id = std::move(a_id),
+        Util::Spawn("Pictures.cpp:557 worker", [rgba = std::move(a_rgba), w0 = a_w, h0 = a_h, key = std::move(a_key), name = std::move(a_name), id = std::move(a_id),
                         description = std::move(a_description)]() {
             std::vector<std::uint8_t> jpg;
             const auto put = [](void* ctx, void* data, int size) {
@@ -584,6 +603,14 @@ namespace
             // 2.0.8: meme pictures through DLSS NR when it is on (Phantasm takes Figure stills before its own NR), and
             // at 92 (88 before)
             std::vector<std::uint8_t> px(rgba);   // the lambda's own copy is const
+            int a_w = w0, a_h = h0;
+            // 2.1.1: cut down to the figure (Framing): a Figure still frames a standing figure with room to spare, and
+            // a pose on the ground filled a third of the picture
+            if (const auto cut = Framing::CutAround(Framing::FindFigure(px.data(), a_w, a_h), a_w, a_h); cut.cut) {
+                px = Framing::Crop(px, a_w, cut);
+                logger::debug("Pictures: {} '{}' cut to the figure: {} px of {}", name, id, cut.side, a_w);
+                a_w = a_h = cut.side;
+            }
             Neural::Process(px, a_w, a_h, "a meme picture");
             const bool encoded = stbi_write_jpg_to_func(put, &jpg, a_w, a_h, 4, px.data(), 92) != 0;
             const auto file = Slug(name) + "_" + id + ".jpg";
@@ -698,9 +725,9 @@ namespace
             const char* use;
         };
         static const Kind kinds[] = {
-            { "vsign", "happy", "daylight", "{name} flashing a V sign, the whole figure", "cheerful, posing, a win, showing off" },
+            { "vsign", "happy", "daylight", "{name} flashing a V sign", "cheerful, posing, a win, showing off" },
             { "heart", "happy", "studio", "{name} making a heart with their hands", "love, thanks, affection, flirting" },
-            { "posestand", "", "studio", "{name} striking a pose, the whole figure", "confident, showing off an outfit, ready for anything" },
+            { "posestand", "", "studio", "{name} striking a pose", "confident, showing off an outfit, ready for anything" },
             { "kneel", "", "hearth", "{name} kneeling, posing for the picture", "humble, pleading, dramatic, devoted" },
             { "posesit", "", "hearth", "{name} sitting on the ground, posing", "relaxing, waiting, bored, at ease" },
             { "dance", "happy", "studio", "{name} mid-dance", "celebrating, partying, good news" },
@@ -710,7 +737,11 @@ namespace
         for (const auto& k : kinds) {
             int i = 0;
             for (const auto& pose : Poses::PosingSample(k.word, 3)) {
-                Meme meme{ std::format("pose_{}_{}", k.word, ++i), "figure", k.expression, k.lighting, k.say, k.use };
+                // 2.1.1: aimed at the face, zoomed out (zoom < 0): a pose's animation turns and moves the body away
+                // from where the NPC faces, so a camera from their heading showed many from behind, low in the
+                // picture; aimed at the face it is in front of them wherever the pose puts them
+                Meme meme{ std::format("pose_{}_{}", k.word, ++i), "face", k.expression, k.lighting, k.say, k.use };
+                meme.zoom = kPoseZoomOut;
                 meme.idle.push_back("file:" + pose.file);
                 g_catalog.push_back(std::move(meme));
                 ++added_n;
