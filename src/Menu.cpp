@@ -1833,6 +1833,50 @@ namespace
         }
     }
 
+    // 2.1.0: SkyTube shorts
+    void TabShorts(const json& v)
+    {
+        Section("SkyTube shorts");
+        Toggle(v, "wcShorts", "NPCs film shorts",
+            "Someone of World chat near you films a short on their device, selfie style, and posts it to SkyTube (Oculory's browser): "
+            "the model plans it from who they are (a title, what they say, words on screen, a filter and effects), the device comes up "
+            "by the arm alone, and they say their piece out loud in SkyrimNet's voice while it films. They are filmed moving with a "
+            "Phantasm live view over a frame from their lens, softened like a phone's portrait mode. Needs Phantasm and SkyrimNet.");
+        {
+            Dep d(!On(v, "wcShorts", true));
+            Toggle(v, "wcSandboxShorts", "In the sandbox", "A sandbox session (The device > Sandbox) may end in filming a short where they stand.");
+            Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
+            Slider(v, "wcShortsMaxSeconds", "At most", 5.0f, 30.0f, "%.0f s", true, "The longest a short is: what they say, and a moment either side.");
+            Toggle(v, "wcShortsSound", "Record Skyrim's sound",
+                "What they say, and the place around them, recorded from Skyrim's own sound while it films, as a phone would: you hear "
+                "them say it too, and it needs them within earshot. Only Skyrim is recorded, never another program (Windows' per-process "
+                "capture, which needs Windows 11). Off, or on Windows 10: captions and words on screen only.");
+            Toggle(v, "wcShortsCaptions", "Captions", "What they said, word by word over the picture.");
+            Toggle(v, "wcShortsMp4", "Keep an MP4 too",
+                "short.mp4 in each short's folder (H.264 with AAC sound, the words on screen drawn in), for watching or sharing outside the "
+                "game. Through Windows' Media Foundation (an N edition needs the Media Feature Pack).");
+            Toggle(v, "wcShortsPost", "Tell World chat", "They post about their new short in World chat, with a still from it.");
+            Slider(v, "wcShortsVolume", "Sound when played", 0.0f, 100.0f, "%.0f%%", true, "How loud a short's sound plays while SkyTube shows it.");
+            Slider(v, "wcShortsKept", "Shorts kept", 1.0f, 200.0f, "%.0f", true, "The newest are kept; the oldest go as new ones come (each is about 15 to 25 MB).");
+            static std::mutex s_mx;
+            static std::string s_said;
+            std::string said;
+            {
+                std::scoped_lock lock(s_mx);
+                said = s_said;
+            }
+            if (Action("A short now", "Film one", said, "The nearest free person of World chat near you films a short now (for a test).")) {
+                Util::RunOnGameThread([]() {
+                    auto note = Shorts::FilmNow();
+                    std::scoped_lock lock(s_mx);
+                    s_said = std::move(note);
+                });
+            }
+            if (Action("Shorts", "Delete them", std::format("{} kept", Shorts::Count()), "Deletes every short: frames, sounds and MP4s.")) Shorts::Forget();
+            Note(Shorts::Status());
+        }
+    }
+
     void TabDevice(const json& v)
     {
         Section("The slate");
@@ -2092,7 +2136,7 @@ namespace
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##sfTabs",
-            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Sandbox", TabSandbox },
+            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Sandbox", TabSandbox }, { "Shorts", TabShorts },
                 { "Each NPC's selfies", TabSelfieList, false } },
             v);
     }

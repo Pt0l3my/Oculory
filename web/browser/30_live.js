@@ -141,7 +141,7 @@ window.obInit = guard('obInit', a => {
   const d = parse(a) || {};
   S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
   S.key = d.key || S.key; S.pause = !!d.pause; S.quote = d.quote || { rows: 2, flare: true };
-  S.people = d.people || []; S.pictures = d.pictures || {};
+  S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || [];
   S.lines = []; S.posts.clear(); S.comments.clear();
   (d.backlog || []).forEach(m => addLine(m, true));
   S.ready = true;
@@ -153,11 +153,14 @@ window.obShow = guard('obShow', a => {
   S.open = true;
   if (d.people) S.people = d.people;
   if (d.pictures) S.pictures = d.pictures;
+  if (d.shorts) S.shorts = d.shorts;
   if ('world' in d) S.world = !!d.world;
   if (typeof onShow === 'function') onShow();
   changed('people');
+  changed('shorts');
 });
-window.obHide = guard('obHide', () => { S.open = false; if (typeof onHide === 'function') onHide(); });
+window.obHide = guard('obHide', () => { S.open = false; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
+window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = d.shorts || []; changed('shorts'); });
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });

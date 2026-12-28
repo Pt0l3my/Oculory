@@ -453,6 +453,27 @@ check_d("describe look", LCTX,
 check_d("describe look sfw", dict(LCTX, nsfw=False), want=["say so in a few neutral words without detail"], absent=["Say plainly"])
 TPL_D = TPL_D_SAVE2
 
+# 2.1.0: what an NPC's SkyTube short will be (oculory_short.prompt)
+TPL_D_SAVE4 = TPL_D
+TPL_D = os.path.join(PROMPTS, "oculory_short.prompt")
+KCTX = {"npc_name": "Lydia", "npc_uuid": 42, "player_name": "Dragonborn", "place": "Breezehome, Whiterun", "time": "in the evening",
+        "people": ["Dragonborn", "Ysolda"], "recent": ["anyone seen my sword"], "nsfw": False,
+        "filters": [{"id": "plain", "look": "as it is"}, {"id": "noir", "look": "black and white, hard contrast"}],
+        "effects": [{"id": "handheld", "look": "a shaky handheld feel"}],
+        "styles": [{"id": "pov", "look": "a line across the top"}]}
+check_d("short plan", KCTX,
+        want=["[ system ]", "[ end system ]", "[ user ]", "[ end user ]", "## Lydia\n<full profile of 42>",
+              "Lydia is at Breezehome, Whiterun in the evening, resonator in hand, about to film a short.", "Around them: Dragonborn, Ysolda.",
+              "What Lydia posted in the world chat lately:\n- anyone seen my sword\n", "- plain: as it is\n- noir: black and white, hard contrast\n",
+              "- handheld: a shaky handheld feel\n", "- pov: a line across the top\n", "Keep it free of adult content.",
+              '{"title": "", "say": "", "text": [{"text": "", "style": "", "from": 0, "to": 3}], "filter": "plain", "effects": [], "mood": "happy", "tags": []}',
+              '{"skip": "why"}', "Plan Lydia's short."],
+        absent=["{{", "{%", "Adult content is allowed"])
+check_d("short plan, alone, nsfw", dict(KCTX, people=[], recent=[], place="", time="", nsfw=True),
+        want=["Lydia is out in Skyrim, resonator in hand", "Nobody else is around.", "Adult content is allowed when it truly fits the person."],
+        absent=["posted in the world chat lately", "Keep it free"])
+TPL_D = TPL_D_SAVE4
+
 # 1.17.0: a photo an NPC took (oculory_describe_photo.prompt), the device's light in a selfie
 TPL_D_SAVE3 = TPL_D
 TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")

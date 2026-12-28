@@ -5,7 +5,7 @@
 // people of the channel: their posts with pictures, their profiles, selfies and photos, their groups) and SkyTube
 // (their shorts). What it shows comes from what the plugin already has: the chat lines and the roster reach it as they
 // reach the chatbox (Host::Call), and this file answers what only the browser asks for (profiles, the people and their
-// pictures, its own saved state). It opens on the chatbox's open key with a modifier (Shift by default) or the box's
+// pictures, its own saved state) and, since 2.1.0, SkyTube's shorts (Shorts.cpp) and their sound. It opens on the chatbox's open key with a modifier (Shift by default) or the box's
 // button, and closes on Escape, its own close button or the same key.
 
 #include "Oculory.h"
@@ -68,7 +68,7 @@ namespace Browser
             const auto openKey = Config::OpenKey();
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
                 { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "sn", SkyNet::Available() },
-                { "people", WorldChat::People() }, { "pictures", Pictures() },
+                { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() },
                 { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
                 { "quote", QuoteStyle() } };
         }
@@ -143,7 +143,8 @@ namespace Browser
         Probe::Start("the browser has the keyboard");
         UIState::HoldIdle(true, "browser");
         if (auto* host = Hosts::Get()) {
-            host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() } }));
+            host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() },
+                { "shorts", Shorts::PageList() } }));
         }
     }
 
@@ -155,6 +156,7 @@ namespace Browser
         Probe::Start("the browser let go of the keyboard");
         g_lastClose = std::chrono::steady_clock::now();
         UIState::HoldIdle(false, "browser");
+        Util::RunOnGameThread([]() { Shorts::Stop(); });   // 2.1.0: a short's sound stops with the window
         if (auto* host = Hosts::Get()) host->CallBrowser("obHide", "");
     }
 
@@ -197,6 +199,11 @@ namespace Browser
             host->CallBrowser("obPeople", Util::Dump(json{ { "people", WorldChat::People() }, { "pictures", Pictures() } }));
         } else if (a_command == "react") {
             WorldChat::PlayerReacts(a_arg);
+        } else if (a_command == "tubePlay") {   // 2.1.0: SkyTube plays a short: its sound, from the start
+            if (a_arg.empty() || a_arg.size() > 120) return;
+            Util::RunOnGameThread([id = a_arg]() { Shorts::Play(id); });
+        } else if (a_command == "tubeStop") {
+            Util::RunOnGameThread([]() { Shorts::Stop(); });
         } else if (a_command == "world") {   // {type, text, re}: a post or a comment in World
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

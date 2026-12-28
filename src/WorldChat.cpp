@@ -4132,6 +4132,7 @@ namespace
         RegisterAction();
         RegisterRecall();
         RegisterCueEvent();
+        Shorts::RegisterCue();   // 2.1.0: a short's words, said out loud while it films
         if (!PublicRegisterEventCallback) return;
         for (const char* type : { "dialogue", "dialogue_player_text", "dialogue_player_stt", "death", "quest_start_stop",
                  "quest_stage", "dragon_soul" }) {

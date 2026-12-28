@@ -649,6 +649,31 @@ img{display:block;max-width:100%}
 .tin{padding:18px}
 .sgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .tempty{max-width:520px;margin:60px auto;text-align:center;color:#aaa}.tempty h2{color:inherit;margin:14px 0 6px}
+/* 2.1.0: shorts, their player */
+.sthumb .dur{position:absolute;right:8px;top:8px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:9px}
+.sthumb small{position:absolute;left:8px;right:8px;bottom:-1px;font-size:11px;opacity:.85;padding-bottom:4px}
+.sthumb .cap{padding-bottom:22px}
+.sp{display:flex;gap:22px;justify-content:center;align-items:flex-start;padding:18px}
+.sp .stage{position:relative;height:72vh;width:40.5vh;background:#000;border-radius:16px;overflow:hidden;flex:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.sp .stage img.fr{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.sp .tx{position:absolute;left:6%;right:6%;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;line-height:1.15;pointer-events:none}
+.sp .tx.pov{top:7%;text-align:left;font-size:2.4vh;font-weight:800}
+.sp .tx.bold{top:33%;font-size:3.6vh}
+.sp .tx.neon{top:23%;font-size:3.6vh;color:#5affeb;text-shadow:0 0 6px #19e6d0,0 0 14px #19e6d0,0 0 2px #000}
+.sp .tx.caption{top:67%;font-size:2.3vh;font-weight:700;background:rgba(18,18,22,.86);padding:.6vh 1vh;border-radius:6px;text-shadow:none}
+.sp .tx.subtle{top:88%;font-size:1.8vh;font-weight:600}
+.sp .cc{position:absolute;left:5%;right:5%;top:75%;text-align:center;font-size:2.8vh;font-weight:900;color:#ffec78;text-shadow:0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;pointer-events:none}
+.sp .bar{position:absolute;left:0;bottom:0;height:3px;background:#d8352a}
+.sp .ctl{position:absolute;right:10px;bottom:12px;display:flex;flex-direction:column;gap:10px}
+.sp .ctl button{width:40px;height:40px;border-radius:20px;background:rgba(0,0,0,.55);color:#fff;font-size:18px}
+.sp .side{max-width:360px;min-width:240px}
+.sp .side h2{margin:0 0 8px;font-size:20px}
+.sp .side .who{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer}
+.sp .side .meta{color:#aaa;font-size:13px;margin:6px 0}
+.sp .side .tags{color:#3ea6ff;font-size:14px;margin:8px 0}
+.sp .side .line{font-size:14px;line-height:1.45;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.14)}
+.sp .side .nav{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tube.light .sp .side .meta{color:#555}
 /* Oculory's own pages */
 .segs{display:flex;gap:4px}.segs button{padding:6px 12px;border-radius:8px;background:#2a241a;color:var(--dim)}.segs button.on{background:var(--brass2);color:#fff}
 .btn{padding:6px 14px;border-radius:8px;background:#2a241a;color:var(--ink)}
@@ -1613,7 +1638,7 @@ window.obInit = guard('obInit', a => {
   const d = parse(a) || {};
   S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
   S.key = d.key || S.key; S.pause = !!d.pause; S.quote = d.quote || { rows: 2, flare: true };
-  S.people = d.people || []; S.pictures = d.pictures || {};
+  S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || [];
   S.lines = []; S.posts.clear(); S.comments.clear();
   (d.backlog || []).forEach(m => addLine(m, true));
   S.ready = true;
@@ -1625,11 +1650,14 @@ window.obShow = guard('obShow', a => {
   S.open = true;
   if (d.people) S.people = d.people;
   if (d.pictures) S.pictures = d.pictures;
+  if (d.shorts) S.shorts = d.shorts;
   if ('world' in d) S.world = !!d.world;
   if (typeof onShow === 'function') onShow();
   changed('people');
+  changed('shorts');
 });
-window.obHide = guard('obHide', () => { S.open = false; if (typeof onHide === 'function') onHide(); });
+window.obHide = guard('obHide', () => { S.open = false; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
+window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = d.shorts || []; changed('shorts'); });
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
@@ -1741,7 +1769,7 @@ function pageHome() {
     </div><div class="mods"><section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
       ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${pic(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + p.text).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
-      ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div></div>`).join('')}</div>` : empty('No shorts yet.')}</section>
+      ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => shortThumb(s, true)).join('')}</div>` : empty('No shorts yet.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0"><span style="color:#8fb7e6">sky</span>book <small>people of the channel</small></h2><button class="open" data-go="tab:skybook">Open SkyBook</button></div>
       ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
   </div></main>
@@ -1843,7 +1871,8 @@ function profileHtml(name, sec) {
   const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const wares = you ? [] : (S.shops[key] || []);
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
+  const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -1860,6 +1889,9 @@ function profileHtml(name, sec) {
     full = true;
     const list = pics.filter(o => sec === 'selfies' ? o.k === 'selfie' : o.k !== 'selfie');
     body = `<section class="card"><h5>${sec === 'selfies' ? 'Selfies' : 'Pictures'} <small style="font-weight:400;color:#8a8d91">${sec === 'selfies' ? 'taken with their own device' : 'Phantasm portraits, their photos and what their eyes caught'}</small></h5>${grid(list, true) || empty('None yet.')}</section>`;
+  } else if (sec === 'shorts') {   // 2.1.0: their SkyTube shorts
+    full = true;
+    body = `<section class="card"><h5>Shorts <small style="font-weight:400;color:#8a8d91">filmed on their own device, on SkyTube</small></h5>${theirShorts.length ? `<div class="sgrid">${theirShorts.map(s => shortThumb(s, false)).join('')}</div>` : empty('None yet.')}</section>`;
   } else if (sec === 'shop') {
     full = true;
     body = shopHtml(name, wares);
@@ -1885,10 +1917,76 @@ function shopHtml(name, wares) {
 }
 
 // ---- SkyTube -------------------------------------------------------------------------------------------------------------
-function pageTube() {
-  return `<div class="tube ${THEME.tube}"><div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>
-    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div><small>${nt(s.who, { badge: false })}</small></div>`).join('')}</div>`
+function fmtViews(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n); }
+function shortThumb(s, who) {
+  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">0:${String(Math.round(s.secs || 0)).padStart(2, '0')}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
+}
+function pageTube(r) {
+  const head = `<div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>`;
+  if (r && r.v === 'short') {   // 2.1.0: one short in the player
+    const i = S.shorts.findIndex(s => s.id === r.id), s = S.shorts[i];
+    if (!s) return `<div class="tube ${THEME.tube}">${head}<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tab:skytube">All shorts</button></div></div>`;
+    const prev = S.shorts[i - 1], next = S.shorts[i + 1];
+    return `<div class="tube ${THEME.tube}">${head}<div class="sp" data-short="${esc(s.id)}">
+      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
+        <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
+      <div class="side"><h2>${esc(s.title)}</h2>
+        <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
+        ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
+        ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
+        <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>
+        <div class="nav">${prev ? `<button class="btn" data-go="short:${esc(prev.id)}">\u2190 Newer</button>` : ''}<button class="btn" data-go="tab:skytube">All shorts</button>${next ? `<button class="btn" data-go="short:${esc(next.id)}">Older \u2192</button>` : ''}</div></div></div></div>`;
+  }
+  return `<div class="tube ${THEME.tube}">${head}
+    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => shortThumb(s, true)).join('')}</div>`
       : `<div class="tempty">${tubeLogo(64)}<h2>No shorts yet</h2><p>Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.</p></div>`}</div></div>`;
+}
+
+// ---- 2.1.0: the short player: the frames at their rate, the words on screen and the captions over them; the plugin
+// plays the sound (the page has none) from the start whenever the short does.
+let shortMuted = false;
+const player = { id: '', k: 0, timer: 0, s: null, el: null, txKey: '', ccKey: '', pre: [] };
+function stopShort() {
+  if (player.timer) clearInterval(player.timer);
+  if (player.id) send('tubeStop', '');
+  player.timer = 0; player.id = ''; player.s = null; player.el = null; player.pre = [];
+}
+function startShort(s, el) {
+  stopShort();
+  player.id = s.id; player.s = s; player.el = el; player.k = 0; player.txKey = player.ccKey = '';
+  if (s.audio && !shortMuted) send('tubePlay', s.id);
+  player.timer = setInterval(stepShort, Math.round(1000 / (s.fps || 15)));
+  stepShort();
+}
+function frameUrl(s, k) { return s.base + 'f' + String(k).padStart(4, '0') + '.jpg'; }
+function stepShort() {
+  const s = player.s, el = player.el; if (!s || !el || !el.isConnected) { stopShort(); return; }
+  if (player.k >= s.frames) {   // again from the start, the sound too
+    player.k = 0;
+    if (s.audio && !shortMuted) send('tubePlay', s.id);
+  }
+  const k = player.k, t = k / (s.fps || 15);
+  el.querySelector('img.fr').src = frameUrl(s, k);
+  for (let j = 1; j <= 6; j++) {   // the next frames on their way
+    const n = k + j; if (n >= s.frames) break;
+    const im = new Image(); im.src = frameUrl(s, n); player.pre[n % 8] = im;
+  }
+  const items = (s.text || []).filter(x => t >= (x.from || 0) && t < (x.to || 3));
+  const key = items.map(x => x.style + x.text).join('|');
+  if (key !== player.txKey) { player.txKey = key; el.querySelector('.txs').innerHTML = items.map(x => `<div class="tx ${esc(x.style || 'bold')}">${esc(x.text)}</div>`).join(''); }
+  const c = (s.caps || []).find(x => t >= x.from && t < x.to), ck = c ? c.w : '';
+  if (ck !== player.ccKey) { player.ccKey = ck; el.querySelector('.cc').textContent = ck; }
+  el.querySelector('.bar').style.width = (100 * (k + 1) / s.frames).toFixed(1) + '%';
+  player.k++;
+}
+// After each paint and tab change: the short on the page in front plays (on from where it was when only drawn again).
+function syncShort() {
+  const box = cur && cur.el.querySelector('.sp[data-short]');
+  if (!box || !S.open) { stopShort(); return; }
+  const s = S.shorts.find(x => x.id === box.dataset.short); if (!s) { stopShort(); return; }
+  const stage = box.querySelector('.stage');
+  if (player.id === s.id && player.timer) { player.el = stage; player.txKey = player.ccKey = ''; return; }
+  startShort(s, stage);
 }
 
 // ---- Oculory's own pages ---------------------------------------------------------------------------------------------------
@@ -2071,7 +2169,7 @@ const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'skyrim.net/';
   if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return 'skyrim.net/skytube';
+  if (r.p === 'tube') return r.v === 'short' ? 'skyrim.net/skytube/' + r.id : 'skyrim.net/skytube';
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
@@ -2100,6 +2198,7 @@ function focusTab(t) {
   cur = t; t.el.classList.add('on');
   if (t.dirty) paint(t);
   drawTabs();
+  syncShort();
 }
 function closeTab(id) {
   const i = tabs.findIndex(t => t.id === id); if (i < 1) return;
@@ -2137,6 +2236,7 @@ function paint(t, keep) {
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
   if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(lb0.querySelector('img').src, p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
   if (!keep) want(r);
+  if (t === cur) syncShort();
 }
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
@@ -2155,6 +2255,7 @@ function routeFrom(text) {
   const s = text.trim().replace(/^res:\/\//i, '').replace(/^www\./i, '').toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -2196,6 +2297,7 @@ function goTo(v) {
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
+  if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
     openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id);
@@ -2217,6 +2319,13 @@ page.addEventListener('click', e => {
   switch (d.act) {
     case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
+    case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
+      shortMuted = !shortMuted;
+      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+      if (shortMuted) send('tubeStop', ''); else if (player.s) { player.k = 0; if (player.s.audio) send('tubePlay', player.s.id); }
+      break;
+    }
+    case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);

@@ -107,6 +107,26 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## SkyTube shorts (2.1.0)
+
+People of World chat near you film shorts on their device and post them to SkyTube, in Oculory's browser. (Selfies > Shorts, on; needs Phantasm 1.0.0+ and SkyrimNet.)
+
+- **Who and when.** The Oculory Sandbox's last step may be a short where they stand (Selfies > Sandbox), at most one every 10 minutes (**One short every**). **Film one** in the menu has the nearest free person of World chat film one now.
+- **The plan.** The model plans it from who they are, where they are and what they posted lately (`oculory_short.prompt`, on Oculory's LLM row): a title, what they will say, up to three lines of words on screen with their times and styles (POV line, big words, caption box, neon, small), a filter (Plain, Old Scroll, Frostfall, Dwemer, Moonlit, Sanguine, Skooma, Ethereal, Noir, Sovngarde, Daedric, Apocrypha), up to three effects (handheld, slow push in, punch zoom on the punchline, beat flashes, letterbox, resonance glitch, sparkles, snow, embers), the face they pull and hashtags. Or nothing, if they would not film one now.
+- **Filming.** The device comes out and they tap at it while the plan comes, then it comes up by the arm alone toward a lens before their face.
+  - **The background** is one frame from that lens with them hidden (the camera hop selfies use), softened like a phone's portrait mode.
+  - **They are filmed moving** by a Phantasm live view of them: their live bones (the arm holding the device, the face they pull), the place's own light, aimed at the face. About 15 pictures a second are cut out of the view's plain backdrop (only from its edges inward, so dark parts of the figure stay) and laid over the background.
+  - **They say their piece out loud**, in their SkyrimNet voice, which you hear in the world. That comes from a SkyrimNet event of Oculory's own, `oculory_short_cue`, which makes them speak at once and is never stored, printed by `0171_oculory_short_cue.prompt`. The words SkyrimNet says they said become the captions.
+  - **The sound:** while they film, Skyrim's own sound is recorded (Windows' per-process capture: only Skyrim, never Discord or music). So the short has their voice, the place around them and the timing of the moment, as a real phone would. It needs Windows 11 and them within earshot. On Windows 10, or with **Record Skyrim's sound** off, a short has captions and words on screen only.
+  - Afterwards they tap away at it for 8 to 12 seconds (posting it), then put it away.
+- **The short.** Cut to what they said with a moment either side (5 to 25 s, **At most**), 15 frames a second, the filter and effects drawn in. Each short has a folder beside the page's pictures, `shorts/<id>/`:
+  - the page's frames (`f0000.jpg`...) and `thumb.jpg`;
+  - `short.json`: the plan, the captions with their times, who, where, when;
+  - `short.mp4`: H.264 with AAC sound, the words on screen and the captions drawn in, for watching or sharing outside the game (through Windows' Media Foundation; an N edition of Windows needs the Media Feature Pack).
+  - Its sound for the game is `Data/Sound/FX/Oculory/shorts/<id>.wav` (in MO2's Overwrite).
+  - The newest 30 are kept (**Shorts kept**, 15 to 25 MB each); **Delete them** clears them all.
+- **SkyTube** lists them with views and length, and plays one in a TikTok-style player: the frames at their rate, the words on screen and the captions over them, Newer / Older, sound on or off, from the start. The page has no sound of its own, so the plugin plays the short's sound at you while it shows (**Sound when played**). A person's SkyBook page gets a **Shorts** tab, Skyrim.net's home shows the newest, and with **Tell World chat** on they post about their new short in World chat with a still from it.
+
 ## The device on the move, slower selfies, the Oculory Sandbox, and selfies in scenes (2.0.9)
 
 - **Selfies and photos take their time** (Selfies > Sessions, **Taking one**). The device comes out by the arm alone and they tap and slide through it for about **4 s** (**Before**), then line up for the selfie or photo and take it. Then the pose ends, the device comes down to their chest and they tap away at it for about **10 s** (**After**: the post), then put it away. Both vary a little each time; 0 skips them.
@@ -947,6 +967,10 @@ switched off.
 | `wcScreenBright` | 45 | How bright the picture just taken glows on the slate's screen, by its own light only (10 to 150%; 2.0.6) |
 | `wcHoldRefresh` | true | While a picture is taken, the screen is held by presenting its last frame again, not by skipping presents (a stall that makes G-Sync and FreeSync displays flicker; 2.0.6) |
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.6) |
+| `wcShorts`, `wcSandboxShorts` | true, true | SkyTube shorts; the sandbox's short step (2.1.0) |
+| `wcShortsMinutes`, `wcShortsMaxSeconds` | 10, 25 | One short every so many minutes at the least; the longest a short is |
+| `wcShortsSound`, `wcShortsCaptions`, `wcShortsMp4`, `wcShortsPost` | true, true, true, true | Skyrim's sound recorded (Windows 11); captions; short.mp4; a word in World chat |
+| `wcShortsKept`, `wcShortsVolume` | 30, 100 | Shorts kept; how loud SkyTube plays their sound |
 | `wcShotLead`, `wcShotAfter` | 4, 10 | Seconds of tapping before a selfie or photo, and after it (2.0.9) |
 | `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, true, true | Oculory Sandbox; anyone near, not only World chat's people; uploads |
 | `wcSandboxMax`, `wcSandboxEvery`, `wcSandboxMinutes` | 3, 15, 4 | At once; seconds between looks; minutes before the same person again |

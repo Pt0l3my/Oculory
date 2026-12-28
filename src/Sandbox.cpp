@@ -16,8 +16,8 @@
 //  - What they do, in a few steps: scroll World chat, look through someone's SkyBook page, browse the Flare shop (and
 //    buy something now and then, with the points they have), chat (World chat's next turn knows they are on their
 //    device, so they are likelier to write; a post of theirs that comes is typed there and then, Slate::BeginPost), and
-//    upload: a quick selfie session where they stand (Selfies::TakeFor), whose best goes to World chat. A short for
-//    SkyTube will be a step of its own once shorts are made.
+//    upload: a quick selfie session where they stand (Selfies::TakeFor), whose best goes to World chat; and, since
+//    2.1.0, film a SkyTube short where they stand (Shorts::Film).
 //  - A jarl's hall (wcSandboxCourt): someone on their device at court may be told off by the jarl or the jarl's
 //    housecarl (a line SkyrimNet voices, from a direct narration aimed at them; SNC:SN-WORLD-API), and put it away. Now and then a guard
 //    gets a smack for it and lands on the floor (an animation from wcCourtSmackAnims, then PushActorAway). A jarl on
@@ -28,7 +28,7 @@ namespace
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
 
-    enum class Kind { World, Book, Flare, Chat, Upload };
+    enum class Kind { World, Book, Flare, Chat, Upload, Short };
     struct Step
     {
         Kind kind = Kind::World;
@@ -80,6 +80,7 @@ namespace
         case Kind::Flare: return "in the Flare shop";
         case Kind::Chat: return "writing in World chat";
         case Kind::Upload: return "about to take a selfie";
+        case Kind::Short: return "about to film a short";
         }
         return "on their device";
     }
@@ -265,12 +266,14 @@ namespace
         std::vector<Step> steps;
         const bool shop = a_member && Flag("wcFlare", true);
         const bool upload = a_member && Flag("wcSandboxUploads", true) && Flag("wcSelfies", true) && Flag("wcPictures", true);
+        const bool shorts = a_member && Flag("wcSandboxShorts", true) && Shorts::Ready();
         const int count = a_member ? std::uniform_int_distribution<int>(2, 4)(g_rng) : std::uniform_int_distribution<int>(1, 2)(g_rng);
         for (int n = 0; n < count; ++n) {
             std::vector<std::pair<Kind, double>> pool = { { Kind::World, 3.0 }, { Kind::Book, 2.0 } };
             if (a_member) pool.emplace_back(Kind::Chat, 2.0);
             if (shop) pool.emplace_back(Kind::Flare, 1.0);
             if (upload && n == count - 1) pool.emplace_back(Kind::Upload, 1.2);   // an upload ends the session
+            if (shorts && n == count - 1) pool.emplace_back(Kind::Short, 1.0);    // 2.1.0: so does a short
             std::vector<double> w;
             for (const auto& p : pool) w.push_back(p.second);
             const auto kind = pool[std::discrete_distribution<std::size_t>(w.begin(), w.end())(g_rng)].first;
@@ -316,6 +319,7 @@ namespace
         case Kind::Flare: note = "browses the Flare shop"; break;
         case Kind::Chat: note = "chats in World chat"; break;
         case Kind::Upload: note = "lines up a selfie to upload"; break;
+        case Kind::Short: note = "gets a short ready"; break;
         }
         Activity::Note(a_s.name, std::format("{} on the {} ({:.0f} s, Oculory Sandbox)", note, Slate::Device(), step.secs));
     }
@@ -458,6 +462,12 @@ namespace Sandbox
             EndStep(s, actor);
             if (++s.i >= s.steps.size()) {
                 Finish(s, actor, "done");
+                continue;
+            }
+            if (s.steps[s.i].kind == Kind::Short) {   // 2.1.0: a SkyTube short where they stand
+                const auto name = s.name;
+                Finish(s, actor, "to film a short");
+                if (!Shorts::Film(actor)) Activity::Note(name, "wanted to film a short, but could not here (Oculory Sandbox)");
                 continue;
             }
             if (s.steps[s.i].kind == Kind::Upload) {   // a selfie session where they stand; its best goes to World chat

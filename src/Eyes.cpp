@@ -95,6 +95,8 @@ namespace
         int lightFix = 0;                       // 2.0.0: a retake: the light turned up (+1, it was too dark) or down (-1)
         std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
         std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
+        // 2.1.0: a short's background (Shorts.cpp): the frame is handed here (empty when it failed), not kept as a picture
+        std::function<void(std::vector<std::uint8_t>, int, int)> plate;
     };
     Shot g_shot;
 
@@ -358,6 +360,7 @@ namespace
                 Slate::Frame();
                 Selfies::Frame();
                 Sandbox::Frame();   // 2.0.9
+                Shorts::Frame();    // 2.1.0
                 PrepFrame();
                 HopFrame(RE::PlayerCamera::GetSingleton());
             });
@@ -962,6 +965,11 @@ namespace
         if (!Screen::BeginHop(hold, [a_shot](std::vector<std::uint8_t> a_rgba, int a_w, int a_h, std::string a_error) {
                 const bool ok = a_error.empty() && !a_rgba.empty();
                 Util::RunOnGameThread([ok]() { Restore(ok); });
+                if (a_shot.plate) {   // 2.1.0: a short's background, for Shorts.cpp alone
+                    if (ok) g_cameraDrift = 0;
+                    a_shot.plate(ok ? std::move(a_rgba) : std::vector<std::uint8_t>{}, ok ? a_w : 0, ok ? a_h : 0);
+                    return;
+                }
                 if (!ok) {
                     logger::info("{}: {}'s picture failed: {}", a_shot.selfie ? "Selfies" : "Eye pictures", a_shot.name, a_error);
                     return;
@@ -997,8 +1005,8 @@ namespace
         g_hopStarted = Clock::now();
         g_visualsBack = false;
         g_hopOn = true;
-        Probe::Start(std::format("{} {}: the camera moves to their {} for the picture", a_shot.name, a_shot.photo ? "takes a photo" : a_shot.selfie ? "takes a selfie" : "takes an eye picture",
-            a_shot.selfie || a_shot.photo ? "lens" : "eyes"));
+        Probe::Start(std::format("{} {}: the camera moves to their {} for the picture", a_shot.name, a_shot.plate ? "films a short (its background)" : a_shot.photo ? "takes a photo" : a_shot.selfie ? "takes a selfie" : "takes an eye picture",
+            a_shot.selfie || a_shot.photo || a_shot.plate ? "lens" : "eyes"));
         return true;
     }
 
@@ -1698,7 +1706,7 @@ namespace Eyes
     // Game thread: nothing stands in the way of a picture now (no other one on its way, no menu, the camera free).
     bool CanShoot()
     {
-        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || Snap::Aiming() || UIState::IsOpen() || g_cameraDrift >= 3) return false;
+        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || Shorts::Filming() || Snap::Aiming() || UIState::IsOpen() || g_cameraDrift >= 3) return false;
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
         if (!ui || !camera || ui->GameIsPaused() || camera->IsInFreeCameraMode()) return false;
@@ -1729,6 +1737,19 @@ namespace Eyes
             return true;
         }
         return BeginPrep(a_actor, true, &a_order);
+    }
+
+    // 2.1.0: a short's background (Shorts.cpp): one hop of the camera to a_eye looking along a_fwd, with a_actor hidden
+    // (what is behind them from their device), the frame handed to a_done on a worker (empty when it failed).
+    bool Plate(RE::Actor* a_actor, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
+    {
+        if (!a_actor || !a_actor->Is3DLoaded() || !a_done || !CanShoot()) return false;
+        Shot s;
+        s.name = Util::GameText(a_actor->GetDisplayFullName());
+        s.key = Util::Lower(s.name);
+        s.fid = a_actor->GetFormID();   // hidden for the frame (not a selfie)
+        s.plate = std::move(a_done);
+        return StartHop(s, a_eye, a_fwd);
     }
 
     bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others)

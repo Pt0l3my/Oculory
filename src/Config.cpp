@@ -123,6 +123,17 @@ namespace
             { "wcCourtSmackAnims", "" },      // animation events or idle editor ids tried for the smack, first that plays
             { "wcCourtSmackForce", 3 },       // PushActorAway's force
             { "wcCourtMinutes", 3 },          // one telling-off per hall at most this often
+            // 2.1.0: SkyTube shorts (Shorts.cpp)
+            { "wcShorts", true },
+            { "wcSandboxShorts", true },      // the sandbox's "film a short" step
+            { "wcShortsMinutes", 10 },        // real minutes from one short to the next
+            { "wcShortsMaxSeconds", 25 },     // the longest a short is
+            { "wcShortsSound", true },        // Skyrim's own sound recorded (Windows 11)
+            { "wcShortsCaptions", true },     // word-by-word captions of what they say
+            { "wcShortsMp4", true },          // short.mp4 beside the frames
+            { "wcShortsPost", true },         // a word about it in World chat
+            { "wcShortsKept", 30 },
+            { "wcShortsVolume", 100 },        // SkyTube playing a short's sound
             // 2.0.8: Oculory's own DLSS NR over the pictures it takes (Neural.cpp; OculoryNR.dll)
             { "nrEnabled", false },           // off by default: several hundred MB for the session, NVIDIA's code in the game
             { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file

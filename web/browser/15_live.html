@@ -80,6 +80,31 @@
 .tin{padding:18px}
 .sgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
 .tempty{max-width:520px;margin:60px auto;text-align:center;color:#aaa}.tempty h2{color:inherit;margin:14px 0 6px}
+/* 2.1.0: shorts, their player */
+.sthumb .dur{position:absolute;right:8px;top:8px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:9px}
+.sthumb small{position:absolute;left:8px;right:8px;bottom:-1px;font-size:11px;opacity:.85;padding-bottom:4px}
+.sthumb .cap{padding-bottom:22px}
+.sp{display:flex;gap:22px;justify-content:center;align-items:flex-start;padding:18px}
+.sp .stage{position:relative;height:72vh;width:40.5vh;background:#000;border-radius:16px;overflow:hidden;flex:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+.sp .stage img.fr{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.sp .tx{position:absolute;left:6%;right:6%;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;line-height:1.15;pointer-events:none}
+.sp .tx.pov{top:7%;text-align:left;font-size:2.4vh;font-weight:800}
+.sp .tx.bold{top:33%;font-size:3.6vh}
+.sp .tx.neon{top:23%;font-size:3.6vh;color:#5affeb;text-shadow:0 0 6px #19e6d0,0 0 14px #19e6d0,0 0 2px #000}
+.sp .tx.caption{top:67%;font-size:2.3vh;font-weight:700;background:rgba(18,18,22,.86);padding:.6vh 1vh;border-radius:6px;text-shadow:none}
+.sp .tx.subtle{top:88%;font-size:1.8vh;font-weight:600}
+.sp .cc{position:absolute;left:5%;right:5%;top:75%;text-align:center;font-size:2.8vh;font-weight:900;color:#ffec78;text-shadow:0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;pointer-events:none}
+.sp .bar{position:absolute;left:0;bottom:0;height:3px;background:#d8352a}
+.sp .ctl{position:absolute;right:10px;bottom:12px;display:flex;flex-direction:column;gap:10px}
+.sp .ctl button{width:40px;height:40px;border-radius:20px;background:rgba(0,0,0,.55);color:#fff;font-size:18px}
+.sp .side{max-width:360px;min-width:240px}
+.sp .side h2{margin:0 0 8px;font-size:20px}
+.sp .side .who{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer}
+.sp .side .meta{color:#aaa;font-size:13px;margin:6px 0}
+.sp .side .tags{color:#3ea6ff;font-size:14px;margin:8px 0}
+.sp .side .line{font-size:14px;line-height:1.45;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.14)}
+.sp .side .nav{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.tube.light .sp .side .meta{color:#555}
 /* Oculory's own pages */
 .segs{display:flex;gap:4px}.segs button{padding:6px 12px;border-radius:8px;background:#2a241a;color:var(--dim)}.segs button.on{background:var(--brass2);color:#fff}
 .btn{padding:6px 14px;border-radius:8px;background:#2a241a;color:var(--ink)}

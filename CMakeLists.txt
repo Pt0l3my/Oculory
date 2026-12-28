@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.0.9 LANGUAGES CXX)
+project(Oculory VERSION 2.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -63,6 +63,8 @@ add_library(${PROJECT_NAME} SHARED
     src/Neural.cpp
     src/Scenes.cpp
     src/Sandbox.cpp
+    src/Media.cpp
+    src/Shorts.cpp
     # 2.0.8: Phantasm's NR loader and library finder (MIT, vendor/phantasm-nr), for Neural.cpp
     vendor/phantasm-nr/src/NeuralInProc.cpp
     vendor/phantasm-nr/src/NeuralSource.cpp

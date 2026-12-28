@@ -70,7 +70,7 @@ function pageHome() {
     </div><div class="mods"><section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
       ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${pic(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + p.text).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
-      ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div></div>`).join('')}</div>` : empty('No shorts yet.')}</section>
+      ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => shortThumb(s, true)).join('')}</div>` : empty('No shorts yet.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0"><span style="color:#8fb7e6">sky</span>book <small>people of the channel</small></h2><button class="open" data-go="tab:skybook">Open SkyBook</button></div>
       ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
   </div></main>
@@ -172,7 +172,8 @@ function profileHtml(name, sec) {
   const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const wares = you ? [] : (S.shops[key] || []);
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
+  const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], [['about', 'About']]);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -189,6 +190,9 @@ function profileHtml(name, sec) {
     full = true;
     const list = pics.filter(o => sec === 'selfies' ? o.k === 'selfie' : o.k !== 'selfie');
     body = `<section class="card"><h5>${sec === 'selfies' ? 'Selfies' : 'Pictures'} <small style="font-weight:400;color:#8a8d91">${sec === 'selfies' ? 'taken with their own device' : 'Phantasm portraits, their photos and what their eyes caught'}</small></h5>${grid(list, true) || empty('None yet.')}</section>`;
+  } else if (sec === 'shorts') {   // 2.1.0: their SkyTube shorts
+    full = true;
+    body = `<section class="card"><h5>Shorts <small style="font-weight:400;color:#8a8d91">filmed on their own device, on SkyTube</small></h5>${theirShorts.length ? `<div class="sgrid">${theirShorts.map(s => shortThumb(s, false)).join('')}</div>` : empty('None yet.')}</section>`;
   } else if (sec === 'shop') {
     full = true;
     body = shopHtml(name, wares);
@@ -214,10 +218,76 @@ function shopHtml(name, wares) {
 }
 
 // ---- SkyTube -------------------------------------------------------------------------------------------------------------
-function pageTube() {
-  return `<div class="tube ${THEME.tube}"><div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>
-    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => `<div class="sthumb" data-go="short:${s.id}"><img src="${pic(s.thumb)}" alt=""><div class="cap">${esc(s.title)}</div><small>${nt(s.who, { badge: false })}</small></div>`).join('')}</div>`
+function fmtViews(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n); }
+function shortThumb(s, who) {
+  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">0:${String(Math.round(s.secs || 0)).padStart(2, '0')}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
+}
+function pageTube(r) {
+  const head = `<div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>`;
+  if (r && r.v === 'short') {   // 2.1.0: one short in the player
+    const i = S.shorts.findIndex(s => s.id === r.id), s = S.shorts[i];
+    if (!s) return `<div class="tube ${THEME.tube}">${head}<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tab:skytube">All shorts</button></div></div>`;
+    const prev = S.shorts[i - 1], next = S.shorts[i + 1];
+    return `<div class="tube ${THEME.tube}">${head}<div class="sp" data-short="${esc(s.id)}">
+      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
+        <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
+      <div class="side"><h2>${esc(s.title)}</h2>
+        <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
+        ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
+        ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
+        <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>
+        <div class="nav">${prev ? `<button class="btn" data-go="short:${esc(prev.id)}">\u2190 Newer</button>` : ''}<button class="btn" data-go="tab:skytube">All shorts</button>${next ? `<button class="btn" data-go="short:${esc(next.id)}">Older \u2192</button>` : ''}</div></div></div></div>`;
+  }
+  return `<div class="tube ${THEME.tube}">${head}
+    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => shortThumb(s, true)).join('')}</div>`
       : `<div class="tempty">${tubeLogo(64)}<h2>No shorts yet</h2><p>Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.</p></div>`}</div></div>`;
+}
+
+// ---- 2.1.0: the short player: the frames at their rate, the words on screen and the captions over them; the plugin
+// plays the sound (the page has none) from the start whenever the short does.
+let shortMuted = false;
+const player = { id: '', k: 0, timer: 0, s: null, el: null, txKey: '', ccKey: '', pre: [] };
+function stopShort() {
+  if (player.timer) clearInterval(player.timer);
+  if (player.id) send('tubeStop', '');
+  player.timer = 0; player.id = ''; player.s = null; player.el = null; player.pre = [];
+}
+function startShort(s, el) {
+  stopShort();
+  player.id = s.id; player.s = s; player.el = el; player.k = 0; player.txKey = player.ccKey = '';
+  if (s.audio && !shortMuted) send('tubePlay', s.id);
+  player.timer = setInterval(stepShort, Math.round(1000 / (s.fps || 15)));
+  stepShort();
+}
+function frameUrl(s, k) { return s.base + 'f' + String(k).padStart(4, '0') + '.jpg'; }
+function stepShort() {
+  const s = player.s, el = player.el; if (!s || !el || !el.isConnected) { stopShort(); return; }
+  if (player.k >= s.frames) {   // again from the start, the sound too
+    player.k = 0;
+    if (s.audio && !shortMuted) send('tubePlay', s.id);
+  }
+  const k = player.k, t = k / (s.fps || 15);
+  el.querySelector('img.fr').src = frameUrl(s, k);
+  for (let j = 1; j <= 6; j++) {   // the next frames on their way
+    const n = k + j; if (n >= s.frames) break;
+    const im = new Image(); im.src = frameUrl(s, n); player.pre[n % 8] = im;
+  }
+  const items = (s.text || []).filter(x => t >= (x.from || 0) && t < (x.to || 3));
+  const key = items.map(x => x.style + x.text).join('|');
+  if (key !== player.txKey) { player.txKey = key; el.querySelector('.txs').innerHTML = items.map(x => `<div class="tx ${esc(x.style || 'bold')}">${esc(x.text)}</div>`).join(''); }
+  const c = (s.caps || []).find(x => t >= x.from && t < x.to), ck = c ? c.w : '';
+  if (ck !== player.ccKey) { player.ccKey = ck; el.querySelector('.cc').textContent = ck; }
+  el.querySelector('.bar').style.width = (100 * (k + 1) / s.frames).toFixed(1) + '%';
+  player.k++;
+}
+// After each paint and tab change: the short on the page in front plays (on from where it was when only drawn again).
+function syncShort() {
+  const box = cur && cur.el.querySelector('.sp[data-short]');
+  if (!box || !S.open) { stopShort(); return; }
+  const s = S.shorts.find(x => x.id === box.dataset.short); if (!s) { stopShort(); return; }
+  const stage = box.querySelector('.stage');
+  if (player.id === s.id && player.timer) { player.el = stage; player.txKey = player.ccKey = ''; return; }
+  startShort(s, stage);
 }
 
 // ---- Oculory's own pages ---------------------------------------------------------------------------------------------------

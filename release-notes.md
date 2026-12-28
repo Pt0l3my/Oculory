@@ -28,6 +28,14 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.0: SkyTube shorts
+
+- **NPCs film shorts** and post them to SkyTube (Selfies > Shorts; needs Phantasm 1.0.0+ and SkyrimNet). Someone of World chat near you plans one from who they are (a title, what they say, words on screen, a filter, effects, hashtags), raises their device by the arm alone and says their piece out loud in their SkyrimNet voice while it films. They are filmed moving with a Phantasm live view, cut out and laid over a frame from their lens, softened like a phone's portrait mode.
+- **Their own voice, as the phone heard it.** On Windows 11, Skyrim's own sound is recorded while they film (only Skyrim, nothing else on your PC), so the short has what they said and the place around them. On Windows 10, captions and words on screen only.
+- **Kept as files.** Each short has its frames, a `short.json` and a `short.mp4` (H.264 and AAC, the words drawn in) in `shorts/<id>/` beside the page's pictures, and its sound in `Sound/FX/Oculory/shorts/`. The newest 30 are kept.
+- **SkyTube plays them**: a grid with views and length, and a vertical player with the words on screen and captions, the sound played by the plugin as it shows. People's SkyBook pages get a Shorts tab, and they tell World chat about a new short with a still from it.
+- **In the sandbox**, a session may end in filming a short. **Film one** in the menu starts one with the nearest free person, for a test.
+
 ### New in 2.0.9: the device on the move, slower selfies, the Oculory Sandbox, and selfies in scenes
 
 - **Selfies and photos take their time.** The device comes out first and they tap and slide through it a few seconds, then line up and take the picture, then the pose ends and they tap away at it a good ten seconds (the post) before putting it away (Selfies > Sessions > Taking one).

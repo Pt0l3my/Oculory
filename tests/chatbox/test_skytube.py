@@ -1,0 +1,92 @@
+"""SkyTube's shorts in Oculory's browser page (browser.html) in a real browser engine (Playwright, Chromium), fed shorts
+the way the plugin sends them (2.1.0).
+
+Run from the repository: python3 tests/chatbox/test_skytube.py [--shots DIR]
+Needs: pip install playwright pillow; playwright install chromium.
+It checks that SkyTube lists the shorts, that the player steps through a short's frames at its rate with its words on
+screen and its captions at their times, that the plugin is asked to play the short's sound (and to stop it when the
+sound is switched off or the window hides), and that a person's SkyBook page has their shorts.
+"""
+import json, os, pathlib, shutil, subprocess, sys, tempfile
+from PIL import Image, ImageDraw
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+subprocess.run([sys.executable, str(ROOT / 'tools' / 'browser' / 'build.py'), '--check'], check=True)
+OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
+WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-skytube-'))
+shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html', WORK / 'browser.html')
+(WORK / 'pictures').mkdir(); (WORK / 'avatars').mkdir()
+SID = 'lydia_1767000000'
+d = WORK / 'shorts' / SID
+d.mkdir(parents=True)
+for k in range(45):   # three seconds at 15 a second, each frame its own shade
+    im = Image.new('RGB', (360, 640), (20 + k * 5, 40, 90)); ImageDraw.Draw(im).text((20, 20), str(k), fill=(255, 255, 255))
+    im.save(d / f'f{k:04}.jpg')
+shutil.copy(d / 'f0010.jpg', d / 'thumb.jpg')
+SHORT = {'id': SID, 'who': 'Lydia', 'title': 'Sworn to carry snacks', 'base': f'shorts/{SID}/', 'thumb': f'shorts/{SID}/thumb.jpg', 'frames': 45, 'fps': 15,
+         'secs': 3.0, 'text': [{'text': 'POV: your thane forgot the sweetrolls', 'style': 'pov', 'from': 0, 'to': 1.5}, {'text': 'again.', 'style': 'bold', 'from': 1.5, 'to': 3}],
+         'caps': [{'w': 'I am sworn', 'from': 0.2, 'to': 1.0}, {'w': 'to carry your burdens', 'from': 1.0, 'to': 2.4}], 'tags': ['#Whiterun', '#HousecarlLife'],
+         'audio': True, 'views': 1234, 'place': 'Breezehome, Whiterun', 'when': 'in the evening', 'made': 1767000000, 'line': 'I am sworn to carry your burdens.'}
+OLDER = dict(SHORT, id='lydia_1766990000', title='Older one', base=f'shorts/{SID}/', thumb=f'shorts/{SID}/thumb.jpg', audio=False, views=12, caps=[], text=[])
+errors, problems = [], []
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={'width': 1600, 'height': 1000})
+    pg.on('pageerror', lambda e: errors.append(str(e)))
+    pg.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
+    pg.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+    pg.goto((WORK / 'browser.html').as_uri())
+    pg.wait_for_timeout(500)
+    pg.evaluate("a => window.obInit(a)", json.dumps({'player': 'Dragonborn', 'version': '2.1.0', 'page': {}, 'backlog': [], 'world': True, 'sn': True,
+        'people': [{'name': 'Lydia', 'role': 'housecarl', 'group': 'follower'}], 'pictures': {}, 'shorts': [SHORT, OLDER],
+        'key': {'mod': 1, 'code': 0, 'own': 0}, 'pause': False, 'quote': {'rows': 2, 'flare': True}}))
+    pg.evaluate("a => window.obShow(a)", json.dumps({'world': True}))
+    pg.wait_for_timeout(300)
+    pg.evaluate("() => document.querySelector('.view.on [data-go=\"tab:skytube\"]').click()")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("() => document.querySelectorAll('.view.on .sthumb').length") != 2: problems.append('SkyTube does not list the two shorts')
+    if '1.2K' not in pg.evaluate("() => document.querySelector('.view.on .sgrid').textContent"): problems.append('the views are not shown on the thumbnail')
+    if OUT: os.makedirs(OUT, exist_ok=True); pg.screenshot(path=os.path.join(OUT, 'skytube_grid.png'))
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.evaluate("() => document.querySelector('.view.on .sthumb').click()")
+    pg.wait_for_timeout(250)
+    first = pg.evaluate("() => document.querySelector('.view.on .stage img.fr').getAttribute('src')")
+    pov = pg.evaluate("() => document.querySelector('.view.on .stage .txs').textContent")
+    pg.wait_for_timeout(500)
+    cap = pg.evaluate("() => document.querySelector('.view.on .stage .cc').textContent")
+    later = pg.evaluate("() => document.querySelector('.view.on .stage img.fr').getAttribute('src')")
+    if first == later: problems.append('the player did not move on through the frames (%s)' % later)
+    if not later.startswith(f'shorts/{SID}/f00'): problems.append('the frames are not read from the short\'s folder: ' + later)
+    if 'POV: your thane forgot the sweetrolls' not in pov: problems.append('the words on screen did not show at the start: ' + repr(pov))
+    if cap != 'I am sworn': problems.append('the caption at about 0.5 s is ' + repr(cap))
+    if OUT: pg.screenshot(path=os.path.join(OUT, 'skytube_player.png'))
+    pg.wait_for_timeout(1000)
+    big = pg.evaluate("() => document.querySelector('.view.on .stage .txs').textContent")
+    if 'again.' not in big: problems.append('the second words did not take over after 1.5 s: ' + repr(big))
+    sent = pg.evaluate("() => window.__sent")[before:]
+    if f'tubePlay\x1f{SID}' not in sent: problems.append('the plugin was never asked to play the short\'s sound')
+    pg.wait_for_timeout(1700)   # past its end: from the start again, the sound too
+    plays = [s for s in pg.evaluate("() => window.__sent")[before:] if s == f'tubePlay\x1f{SID}']
+    if len(plays) < 2: problems.append('the short did not start again (with its sound) at its end')
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.evaluate("() => document.querySelector('.view.on [data-act=\"shortSound\"]').click()")
+    pg.wait_for_timeout(100)
+    if 'tubeStop\x1f' not in pg.evaluate("() => window.__sent")[before:]: problems.append('switching the sound off did not stop it')
+    pg.evaluate("() => document.querySelector('.view.on [data-act=\"shortSound\"]').click()")   # back on
+    before = len(pg.evaluate("() => window.__sent"))
+    pg.evaluate("() => window.obHide('')")
+    pg.wait_for_timeout(150)
+    if 'tubeStop\x1f' not in pg.evaluate("() => window.__sent")[before:]: problems.append('hiding the window did not stop the sound')
+    pg.evaluate("a => window.obShow(a)", json.dumps({'world': True}))
+    pg.wait_for_timeout(200)
+    pg.evaluate("() => document.querySelector('.view.on .sp .who').click()")
+    pg.wait_for_timeout(300)
+    pg.evaluate("() => { const t = document.querySelector('.view.on .ptabs [data-go$=\":shorts\"]'); if (t) t.click(); }")
+    pg.wait_for_timeout(300)
+    if pg.evaluate("() => document.querySelectorAll('.view.on .sthumb').length") != 2: problems.append('Lydia\'s SkyBook page has no Shorts with her two shorts')
+    if OUT: pg.screenshot(path=os.path.join(OUT, 'skybook_shorts.png'))
+    b.close()
+problems += ['script error: ' + e for e in errors]
+print('\n'.join(problems) if problems else 'SkyTube: the grid, the player (frames, words, captions, sound asked of the plugin) and SkyBook\'s shorts work')
+sys.exit(1 if problems else 0)

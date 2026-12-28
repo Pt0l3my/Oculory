@@ -53,6 +53,7 @@ namespace
             Probe::Init();
             Neural::Init();   // 2.0.8: Oculory's own DLSS NR, started while the game loads to its menu when it is on
             Scenes::Init();   // 2.0.9: OStim's scenes, for the selfies people take in them
+            Shorts::Init();   // 2.1.0: SkyTube shorts (Phantasm's live views)
             Flare::Init();
             FMR::Init();
             FMR::ApplySettings();
@@ -74,6 +75,7 @@ namespace
             Pictures::SetWorldReady(false);
             Eyes::SetWorldReady(false);
             Selfies::SetWorldReady(false);
+            Shorts::SetWorldReady(false);
             Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
             Chat::Clear();
@@ -90,6 +92,7 @@ namespace
             Pictures::SetWorldReady(true);
             Eyes::SetWorldReady(true);
             Selfies::SetWorldReady(true);
+            Shorts::SetWorldReady(true);
             Undress::SetWorldReady(true);
             Slate::SetWorldReady(true);
             SkyNet::Prefill();

@@ -18,7 +18,7 @@ const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'skyrim.net/';
   if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return 'skyrim.net/skytube';
+  if (r.p === 'tube') return r.v === 'short' ? 'skyrim.net/skytube/' + r.id : 'skyrim.net/skytube';
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
@@ -47,6 +47,7 @@ function focusTab(t) {
   cur = t; t.el.classList.add('on');
   if (t.dirty) paint(t);
   drawTabs();
+  syncShort();
 }
 function closeTab(id) {
   const i = tabs.findIndex(t => t.id === id); if (i < 1) return;
@@ -84,6 +85,7 @@ function paint(t, keep) {
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
   if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(lb0.querySelector('img').src, p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
   if (!keep) want(r);
+  if (t === cur) syncShort();
 }
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
@@ -102,6 +104,7 @@ function routeFrom(text) {
   const s = text.trim().replace(/^res:\/\//i, '').replace(/^www\./i, '').toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -143,6 +146,7 @@ function goTo(v) {
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
+  if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
     openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id);
@@ -164,6 +168,13 @@ page.addEventListener('click', e => {
   switch (d.act) {
     case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
+    case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
+      shortMuted = !shortMuted;
+      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+      if (shortMuted) send('tubeStop', ''); else if (player.s) { player.k = 0; if (player.s.audio) send('tubePlay', player.s.id); }
+      break;
+    }
+    case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);

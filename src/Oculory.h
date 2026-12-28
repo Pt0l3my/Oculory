@@ -100,6 +100,47 @@ namespace Scenes
     std::string Status();
 }
 
+// 2.1.0: Media (Media.cpp): Skyrim's own sound recorded (Windows 11's per-process loopback), and a short's WAV and MP4
+// (H.264 and AAC through Media Foundation, looked up when first used).
+namespace Media
+{
+    struct Pcm
+    {
+        std::vector<std::int16_t> samples;   // interleaved
+        int rate = 48000, channels = 2;
+    };
+    std::int64_t Now100ns();                                    // QueryPerformanceCounter in 100 ns (the capture's clock)
+    bool RecordStart(std::string& why);                         // any thread; false: refused (why)
+    bool Recording();
+    Pcm RecordStop(std::int64_t& startQpc100ns);                // the sound since RecordStart, silences filled in
+    bool WriteWav(const std::filesystem::path& path, const Pcm& pcm);
+    using FrameFn = std::function<bool(int index, std::vector<std::uint8_t>& bgra)>;   // frame `index`, BGRA top-down
+    bool WriteMp4(const std::filesystem::path& path, int w, int h, int fps, int frames, const FrameFn& frame, const Pcm* audio, std::string& why);   // a worker
+}
+
+// 2.1.0: SkyTube shorts (Shorts.cpp): an NPC films a short on their device, selfie style (Phantasm's live view over a
+// frame from their lens, their words in SkyrimNet speech with Skyrim's sound recorded); the page plays them.
+namespace Shorts
+{
+    void Init();                                     // kDataLoaded: Phantasm's client
+    void RegisterCue();                              // with World chat's SkyrimNet registrations
+    void SetWorldReady(bool ready);
+    bool Filming();                                  // any thread: recording now (no camera hop meanwhile)
+    bool Busy();                                     // one being planned, filmed or made
+    bool Available();                                // Phantasm there and shorts on
+    bool Ready();                                    // available, none under way, and the wait since the last one is over
+    bool Film(RE::Actor* actor);                     // game thread: this NPC films one (the sandbox)
+    std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
+    void Heard(RE::FormID speaker, const std::string& text);   // any thread: SkyrimNet dialogue
+    void Frame();                                    // game thread, every frame
+    json PageList();                                 // the shorts for SkyTube, newest first
+    void Play(const std::string& id);                // game thread: SkyTube plays one: its sound
+    void Stop();
+    int Count();
+    void Forget();                                   // deletes every short
+    std::string Status();
+}
+
 // 2.0.9: Oculory Sandbox (Sandbox.cpp): free NPCs near the player spend a while on their device; in a jarl's hall the
 // jarl or the housecarl may tell them off for it.
 namespace Sandbox
@@ -579,6 +620,9 @@ namespace Eyes
     // 2.0.9: a selfie in a scene (OStim): no pose; the device comes up in the free hand by the arm alone (Poses::HoldArm)
     // over the scene's animation, toward a lens before their face, with the others in it.
     bool SceneSelfie(RE::Actor* actor, char hand, const std::vector<RE::Actor*>& others);
+    // 2.1.0: a short's background: one camera hop to `eye` looking along `fwd`, the actor hidden; the frame (RGBA) to
+    // `done` on a worker, empty when it failed. Game thread.
+    bool Plate(RE::Actor* actor, const RE::NiPoint3& eye, const RE::NiPoint3& fwd, std::function<void(std::vector<std::uint8_t>, int, int)> done);
     void Interrupt(RE::Actor* actor, const char* why);          // game thread: a selfie being posed for is stopped
     std::size_t Describing();                                   // descriptions not yet back
     struct Entry

@@ -1,0 +1,7 @@
+{# SNC:SN-WORLD-CUE Oculory (2.1.0): this character is filming a SkyTube short on their resonator right now and says
+   their piece into it (an event of type oculory_short_cue, which makes them speak at once; never stored). Oculory.dll
+   records the game's sound meanwhile, so what they say is the short's sound. #}
+{% if triggeringEvent and triggeringEvent.type == "oculory_short_cue" %}
+**Filming a short for SkyTube, right now:** {{ format_event(triggeringEvent, "verbose") }}
+Say it into your resonator now, to everyone who will watch: one to three short spoken sentences in your own voice, the way people talk in shorts. Spoken words only: no stage directions, no hashtags, no reading out the title.
+{% endif %}

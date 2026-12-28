@@ -240,7 +240,7 @@
       "label": "SN-WORLD-CUE",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "the talk cue: an event type registered with PublicRegisterEventSchema flags (ephemeral, directed \"speak\" and, on API 21, staleOnPlayerSpeech for oculory_world_cue), and the cue printed by prompts/submodules/user_final_instructions/0170_oculory_world_cue.prompt from triggeringEvent with format_event",
+      "summary": "the talk cue: an event type registered with PublicRegisterEventSchema flags (ephemeral, directed \"speak\" and, on API 21, staleOnPlayerSpeech for oculory_world_cue), and the cue printed by prompts/submodules/user_final_instructions/0170_oculory_world_cue.prompt from triggeringEvent with format_event; since 2.1.0 also oculory_short_cue (src/Shorts.cpp: an NPC says their piece into a SkyTube short), printed by 0171_oculory_short_cue.prompt",
       "checks": [
         {
           "type": "binary-symbols",
@@ -700,6 +700,28 @@
           "glob": "**/Scripts/OThread.pex",
           "symbols": [
             "GetActors"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "PHANTASM-VIEWS",
+      "upstream": "phantasm",
+      "kind": "api",
+      "summary": "src/Shorts.cpp (2.1.0): a live view of the NPC filming a short (OpenView, Figure framing) with the unfrozen hints hostless, pose=captured, motion=on, aim=face, lighting=here, floor=off, weapons=off, expression, and Figure stills of it about 15 a second (RequestStill); the cut-out keys out the view's plain backdrop (the lighting preset's background colour)",
+      "checks": [
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/Phantasm.dll",
+          "symbols": [
+            "RequestPluginAPI",
+            "hostless",
+            "captured",
+            "motion",
+            "lighting",
+            "floor",
+            "expression",
+            "weapons"
           ]
         }
       ]
