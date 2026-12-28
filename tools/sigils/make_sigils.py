@@ -856,9 +856,9 @@ def emblem_hound(cv):
 @god('emblem_news')
 def emblem_news(cv):
     """The Network's news (2.1.3): a mudcrab with the news, shouting it through a brass megaphone, rings of blue light
-    rolling out of the bell. A mudcrab's build: a broad, flat, rough grey shell, short pointed legs, and two great
+    glowing in the bell. A mudcrab's build: a broad, flat, rough grey shell, short pointed legs, and two great
     claws on thick jointed arms, each claw as long as the shell is wide, toothed inside. One is raised with its jaws
-    wide; the other holds the megaphone. Read small: a grey crab, a big raised claw, a gold cone, blue rings."""
+    wide; the other holds the megaphone. Read small: a grey crab, a big raised claw, a big gold megaphone."""
     def claw_curves(gap):
         """A claw's outline in its own frame (the wrist at 0, 0, pointing along +x, about 20 units long): the palm, and
         each finger as its outer and inner edge; the inner edges face the jaw."""
@@ -904,28 +904,26 @@ def emblem_news(cv):
             for tri in tooth_points(lower_in, -1): poly(c, tri); c.fill()
         c.restore()
 
-    # ---- the megaphone: from the crab's mouth up to the right, the bell wide open
-    ux, uy = 0.70, -0.714
-    nx, ny = 0.714, 0.70
-    sx, sy = 52.5, 57.5                   # the mouthpiece, at the crab's mouth
-    L = 22.0
+    # ---- the megaphone: big, from the crab's mouth out to the upper right, the bell wide open (no rings: the space is
+    # the megaphone's)
+    ux, uy = 0.766, -0.643
+    nx, ny = 0.643, 0.766
+    sx, sy = 51.0, 57.0                   # the mouthpiece, at the crab's mouth
+    L = 31.0
     P = lambda d, w: (sx + ux * d + nx * w, sy + uy * d + ny * w)
     bx, by = P(L, 0)
-    for r, w, st in ((9.5, 2.2, 1.25), (13.6, 1.9, 1.0), (17.6, 1.7, 0.75)):
-        arc = draw(lambda c, r=r, w=w: (c.arc(bx, by, r, -0.8 - 0.95, -0.8 + 0.95), stroke(c, w)))
-        cv.light(arc, (110, 220, 255), st)
     def cone_path(c):
-        c.move_to(*P(0, -1.5))
-        c.curve_to(*P(L * 0.45, -2.3), *P(L * 0.8, -4.6), *P(L, -8.6))
-        c.line_to(*P(L, 8.6))
-        c.curve_to(*P(L * 0.8, 4.6), *P(L * 0.45, 2.3), *P(0, 1.5))
+        c.move_to(*P(0, -1.8))
+        c.curve_to(*P(L * 0.45, -2.8), *P(L * 0.78, -5.6), *P(L, -12.0))
+        c.line_to(*P(L, 12.0))
+        c.curve_to(*P(L * 0.78, 5.6), *P(L * 0.45, 2.8), *P(0, 1.8))
         c.close_path()
     cone = draw(lambda c: (cone_path(c), c.fill()))
-    rim = draw(lambda c: (ellipse(c, bx, by, 2.3, 9.0, math.atan2(uy, ux)), c.fill()))
-    mouth = draw(lambda c: (ellipse(c, bx + ux * 0.4, by + uy * 0.4, 1.6, 7.6, math.atan2(uy, ux)), c.fill()))
-    piece = draw(lambda c: (ellipse(c, sx, sy, 1.3, 2.0, math.atan2(uy, ux)), c.fill()))
-    bands = draw(lambda c: [(c.save(), c.translate(*P(d, 0)), c.rotate(math.atan2(uy, ux)), c.rectangle(-0.6, -w, 1.2, 2 * w), c.fill(), c.restore())
-                            for d, w in ((6.0, 2.0), (13.5, 3.1))])
+    rim = draw(lambda c: (ellipse(c, bx, by, 3.0, 12.5, math.atan2(uy, ux)), c.fill()))
+    mouth = draw(lambda c: (ellipse(c, bx + ux * 0.5, by + uy * 0.5, 2.1, 10.6, math.atan2(uy, ux)), c.fill()))
+    piece = draw(lambda c: (ellipse(c, sx, sy, 1.6, 2.4, math.atan2(uy, ux)), c.fill()))
+    bands = draw(lambda c: [(c.save(), c.translate(*P(d, 0)), c.rotate(math.atan2(uy, ux)), c.rectangle(-0.7, -w, 1.4, 2 * w), c.fill(), c.restore())
+                            for d, w in ((4.5, 2.2), (19.5, 3.6))])
 
     # ---- the mudcrab
     cxs, cys = 47.0, 70.0
@@ -966,19 +964,17 @@ def emblem_news(cv):
     wl = (cxs - 20.0, cys - 26.0, -1.3, 1.22, 3.0)        # wrist x, y, angle, size (about 26 units: the shell's width), gap
     claw_l = draw(lambda c: claw(c, *wl, 'all'))
     # the claw on the megaphone (right): the arm out to the side and up, the claw closed round the cone below its middle
-    # the claw holding the megaphone by its grip: the grip (a short wooden handle under the cone) lies in the claw's jaw,
-    # the fingers closed on it from either side, the palm round its end
-    k_r = 0.95
-    ax, ay = -nx, -ny                                     # along the grip, toward the cone
+    # the claw holding the megaphone through: square across the tube, the tube through its jaw (the jaw opens about the
+    # tube's width there), the palm and the upper finger in front of it, the lower finger behind
+    k_r = 1.05
+    ax, ay = -nx, -ny                                     # the claw points up and left, across the tube
     bxx, byy = -ay, ax
-    gx0, gy0 = P(10.0, 2.0)                               # the grip, from the cone's underside down and out
-    gx1, gy1 = P(10.0, 9.5)
-    grip = draw(lambda c: (tapered(c, [(gx0, gy0), ((gx0 + gx1) / 2, (gy0 + gy1) / 2), (gx1, gy1)], 2.5, 2.2), c.fill()))
-    hx, hy = P(10.0, 2.6)                                 # the jaw's line meets the grip near the cone (local x 19)
-    wr_x, wr_y = hx - k_r * (19.0 * ax + 0.3 * bxx), hy - k_r * (19.0 * ay + 0.3 * byy)
-    wr = (wr_x, wr_y, math.atan2(ay, ax), k_r, -1.0)
-    arm_r = draw(lambda c: (tapered(c, [(cxs + 14, cys - 4), (cxs + 22, cys - 2), (wr_x - 1.0, wr_y + 0.6)], 5.4, 4.6), c.fill()))
-    claw_r = draw(lambda c: claw(c, *wr, 'all'))
+    cgx, cgy = P(10.0, 0)
+    wr_x, wr_y = cgx - k_r * (15.0 * ax + 0.38 * bxx), cgy - k_r * (15.0 * ay + 0.38 * byy)
+    wr = (wr_x, wr_y, math.atan2(ay, ax), k_r, 1.1)
+    arm_r = draw(lambda c: (tapered(c, [(cxs + 14, cys - 4), (cxs + 22, cys - 3), (wr_x + 0.4, wr_y + 0.8)], 5.4, 4.6), c.fill()))
+    claw_rf = draw(lambda c: claw(c, *wr, 'front'))
+    claw_rb = draw(lambda c: claw(c, *wr, 'back'))
     joints = draw(lambda c: [(circle(c, x, y, r), c.fill()) for x, y, r in ((cxs - 23, cys - 12, 2.8), (cxs - 20, cys - 26, 2.4), (wr_x, wr_y, 2.5))])
     # ---- paint, back to front
     stone = dict(bevel=1.5, dome=0.5, hammer=0.9, tint=(0.80, 0.84, 0.88))
@@ -992,18 +988,18 @@ def emblem_news(cv):
     cv.put(shade(shell, 'steel', seed=194, bevel=2.6, dome=0.8, hammer=1.0, tint=(0.80, 0.84, 0.88)), sh_strength=0.75)
     cv.put(shade(bumps, 'steel', bevel=0.7, dome=0.9, tint=(0.92, 0.94, 0.96)), shadow=False)
     cv.put(shade(ridges, 'steel', bevel=0.3, tint=(0.36, 0.38, 0.42)), shadow=False)
+    cv.put(shade(arm_r, 'steel', seed=195, **stone), sh_strength=0.6)
+    cv.put(shade(claw_rb, 'steel', seed=197, bevel=2.0, dome=0.8, hammer=0.9, tint=(0.76, 0.79, 0.83)), sh_strength=0.6)   # behind the tube
     body = cone
     cv.glow(body, (255, 200, 110), 4, 0.45)
     cv.put(shade(body, 'gold', bevel=1.6, dome=0.5, hammer=0.2, seed=183), sh_strength=0.7)
     cv.put(shade(rim, 'gold', bevel=1.1, dome=0.4, tint=(1.08, 1.05, 1.0)), sh_strength=0.5)
     cv.put(shade(mouth, 'bronze', bevel=1.4, dome=0.1, tint=(0.38, 0.34, 0.32)), shadow=False)
-    cv.light(draw(lambda c: (ellipse(c, bx + ux * 0.6, by + uy * 0.6, 0.9, 5.0, math.atan2(uy, ux)), c.fill())), (150, 235, 255), 1.2)
+    cv.light(draw(lambda c: (ellipse(c, bx + ux * 0.7, by + uy * 0.7, 1.2, 7.0, math.atan2(uy, ux)), c.fill())), (150, 235, 255), 1.0)
     cv.put(shade(bands, 'bronze', bevel=0.5, dome=0.4), sh_strength=0.4)
     cv.put(shade(piece, 'bronze', bevel=0.8, dome=0.6))
-    cv.put(shade(grip, 'wood', bevel=1.0, dome=0.6, hammer=0.3, seed=198, tint=(0.9, 0.75, 0.6)), sh_strength=0.5)
-    cv.put(shade(arm_r, 'steel', seed=195, **stone), sh_strength=0.6)
     cv.put(shade(joints, 'steel', bevel=1.0, dome=0.8, hammer=0.6, tint=(0.7, 0.73, 0.78)), sh_strength=0.4)
-    cv.put(shade(claw_r, 'steel', seed=196, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)
+    cv.put(shade(claw_rf, 'steel', seed=196, bevel=2.2, dome=0.8, hammer=0.9, tint=(0.84, 0.87, 0.9)), sh_strength=0.7)   # in front of it
     return 'gold', orn_ticks(60, 5), None
 
 
