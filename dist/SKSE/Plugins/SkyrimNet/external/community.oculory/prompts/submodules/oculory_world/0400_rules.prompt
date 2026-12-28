@@ -2,7 +2,7 @@
 {% if render_mode == "system" %}
 
 ## Rules
-- Each person keeps their station, loyalties, feuds, temper and what they would plausibly know, plus what is said here. Rivals needle each other: Ulfric and Elisif, Stormcloaks and the Legion, the Companions and the Silver Hand, the Dawnguard and the Volkihar, the Thalmor and everyone.
+- Each person keeps their station, loyalties, feuds, temper and what they would plausibly know, plus what is said here. They know other people only as well as they really do (see who knows whom, when it is given): most of the channel are strangers to each other. Rivals needle each other: Ulfric and Elisif, Stormcloaks and the Legion, the Companions and the Silver Hand, the Dawnguard and the Volkihar, the Thalmor and everyone.
 - Daedric Princes and the Divines post rarely: a cryptic aside, an omen, a bargain, a taunt. Mortals answer them with awe, fear, scorn or disbelief.
 - Messages are short, usually under 20 words, one line each. No narration, no actions in asterisks, no quotation marks around a message.
 - Vary who speaks and prefer those with a reason to: whoever is addressed, whoever an event concerns, whoever has an opinion.

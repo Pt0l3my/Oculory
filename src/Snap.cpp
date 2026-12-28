@@ -416,6 +416,13 @@ namespace
     // after the read while the HUD was still hidden until the picture had been converted: the HUD and the box blinked
     // off at every picture.
     std::atomic<bool> g_waitRestore{ false };
+    // 2.1.4: and until Oculory's box has drawn again (Screen::Painted), 350 ms at most: Magelight shows a view brought
+    // back only once its page has drawn afresh, so the box (and with it the screen) blinked after each picture
+    std::atomic<bool> g_paintWait{ false };
+    std::atomic<std::int64_t> g_paintCap{ 0 };
+    // the probe's account of each hold: presents held and how long
+    std::atomic<int> g_heldPresents{ 0 };
+    std::atomic<std::int64_t> g_heldSince{ 0 };
     std::mutex g_hopMx;
     Screen::Pixels g_hopDone;
 
@@ -567,9 +574,15 @@ namespace
                 if (now < g_holdUntil.load()) return HeldPresent(a_this, a_sync, a_flags);
                 g_waitRestore = false;
                 g_holdAfter = 0;
-            } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load()) {
+            } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load() || (g_paintWait.load() && now < g_paintCap.load())) {
                 if (g_holdAfter.load() > 0) --g_holdAfter;
+                if (g_heldPresents.fetch_add(1) == 0) g_heldSince = now;
                 return HeldPresent(a_this, a_sync, a_flags);
+            }
+            if (g_paintWait.exchange(false)) Probe::Note("the screen moved on without the box's word that it had drawn (350 ms)");
+            if (const int held = g_heldPresents.exchange(0); held > 0) {
+                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::duration(now - g_heldSince.load())).count();
+                Probe::Note(std::format("the screen was held after the picture: {} present(s), {} ms", held, ms));
             }
             if (!g_hopActive.load() && KeepRefresh()) KeepFrame(a_this);   // 2.0.5: the frame a hold would show again
             if (g_armed.load() && Clock::now().time_since_epoch().count() >= g_armAt.load()) {
@@ -926,6 +939,20 @@ namespace Screen
         // blends the last frames, has let go of the NPC's view before the screen moves on.
         g_holdAfter = 4;
         g_holdUntil = (Clock::now() + std::chrono::milliseconds(90)).time_since_epoch().count();
+    }
+    void ExpectPaint()
+    {
+        if (!g_waitRestore.load() && !g_hopActive.load()) return;   // only for a picture's hold
+        g_paintCap = (Clock::now() + std::chrono::milliseconds(350)).time_since_epoch().count();
+        g_paintWait = true;
+    }
+    void Painted()
+    {
+        if (!g_paintWait.exchange(false)) return;
+        // a few more presents for the frame Magelight composites from it
+        g_holdAfter = std::max(g_holdAfter.load(), 3);
+        const auto until = (Clock::now() + std::chrono::milliseconds(60)).time_since_epoch().count();
+        if (until > g_holdUntil.load()) g_holdUntil = until;
     }
     bool HopActive() { return g_hopActive.load(); }
     std::string ReshadeStatus() { return Reshade::Status(); }

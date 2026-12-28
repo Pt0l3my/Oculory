@@ -4694,6 +4694,12 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
     afterPaint(function () { if (!document.body.classList.contains('covered')) send('painted', 'idle'); });
   });
 
+  // 2.1.4: shown again after a picture: it says when it has drawn, and the plugin holds the screen until then, so the
+  // box doesn't blink out and in after every picture
+  window.cbRepaint = guarded('cbRepaint', function () {
+    afterPaint(function () { send('painted', 'shown'); });
+  });
+
   window.cbFocus = guarded('cbFocus', function (arg) {
     if (state.role === 'feed') return;   // the feed view never takes input
     var d = parse(arg);

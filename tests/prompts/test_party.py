@@ -31,6 +31,9 @@ check("party, the player's", dict(base, kind="party", party={"name": "Moon Hunte
       want=["the party called Moon Hunters", "- Lydia: Housecarl (Court of Whiterun)\n", "Dragonborn leads this party; they travel together and are at Riverwood, in the evening.",
             "Lydia: My Thane, the road is long.\n", "Dragonborn just wrote: Who took my sweetroll?", "Name: message", "No real swearing"],
       absent=["swearing and slang come naturally"])
+# 2.1.4: members asleep or out of it are named, and don't write
+check("party, someone asleep", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="",
+      away=[{"name": "Serana", "why": "asleep"}]), want=["In the party but not writing now: Serana (asleep). Others may mention it, nothing more.\n"])
 check("party, NPCs'", dict(base, kind="party", party={"name": "", "mine": False, "members": members}, chat=[], said=""),
       want=["It is a party of their own, for company and talk", "Someone starts something new"], absent=["leads this party", "the party called"])
 check("faction", dict(base, nsfw=True, kind="faction", faction={"label": "College of Winterhold", "leader": "Savos Aren",

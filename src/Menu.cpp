@@ -1440,6 +1440,14 @@ namespace
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
 
+        Section("Who knows whom");
+        Toggle(v, "wcFamiliarity", "People know each other only as well as they really do",
+            "Each writer is told whom they know and how: family and lovers, friends, rivals and enemies (from the game's own "
+            "relationships), fellow guild or order members, people of their own town, those travelling together with you, "
+            "people they met in person (SkyrimNet's memory of shared moments), people they know only from World chat, and the "
+            "famous they know by reputation. Everyone else is a stranger to them, and each writes from where they are, not from "
+            "where you are.");
+
         Section("Replies");
         Toggle(v, "wcReplies", "Reply to posts, not @Name",
             "An NPC answering a post replies to it: the box shows the post they answer above their words (its writer's name, a "
@@ -2018,6 +2026,9 @@ namespace
             Toggle(v, "wcSandboxUploads", "Uploads", "A session may end in a quick selfie session where they stand; its best goes to World chat. Needs selfies on.");
             SliderOrNone(v, "wcSandboxMax", "At once, at most", 0, 50, 3, "How many people near you may be on their device for the sandbox at the same time: 0 to 50, or Unlimited at the far right.");
             Slider(v, "wcSandboxEvery", "A look for someone free every", 3.0f, 300.0f, "%.0f s", true, "How often someone near you may take their device out (it varies a little).");
+            Slider(v, "wcSandboxRange", "Within", 300.0f, 6000.0f, "%.0f units", true,
+                "How far from you the sandbox looks for someone free (about 70 units to 1 m). Its own reach: the slate's Within (for "
+                "posts) and the sounds' reach no longer limit it.");
             Slider(v, "wcSandboxMinutes", "The same person again after", 1.0f, 120.0f, "%.0f min", true, "Real minutes before someone who put their device away takes it out again for the sandbox.");
             Note(Sandbox::Status());
         }
@@ -2222,9 +2233,14 @@ namespace
             "theirs. Only standing, idle NPCs; two at a time.");
         {
             Dep d(!On(v, "wcSlate"));
-            Toggle(v, "wcSlateSound", "Typing sounds", "Soft taps while they write, a short chime when the post goes out, at the NPC. Off, the shutter is silent too.");
+            Toggle(v, "wcSlateSound", "Typing sounds",
+                "The device's sounds at the NPC, only for what they really do: a soft tap each time their finger lands on the screen, the "
+                "typing while they type, a short chime when the post goes out, the shutter. Off, the shutter is silent too.");
             {
                 Dep sv(!On(v, "wcSlateSound", true));
+                Slider(v, "wcSoundReach", "Heard within", 70.0f, 1400.0f, "%.0f units", true,
+                    "How far from you a device's sounds carry (about 70 units to 1 m; 210 is 3 m). They fade with distance and are "
+                    "barely heard at the edge; farther away, not at all.");
                 Slider(v, "wcSlateVolume", "Device sounds volume", 10.0f, 100.0f, "%.0f%%", true,
                     "How loud the typing, the chime and the shutter are. They play at the NPC, so they fade with distance like any sound in the world.");
                 static std::mutex s_soundsMx;

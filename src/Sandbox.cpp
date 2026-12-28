@@ -9,8 +9,10 @@
 // Oculory Sandbox (2.0.9, wcSandbox): people near the player who have nothing to do spend a while on their device, as
 // people do. Only the arm holds it (Slate::Sandbox, Poses::HoldArm), so their AI goes on: they may walk off with it,
 // sit down, turn to someone, and the other hand taps and slides on the screen.
-//  - Who: someone near (wcSlateRange) standing idle or seated (at an inn's table, on a bench, on a throne; not at a
-//    workbench), in an idle or sandbox package, not talking, fighting, eating, sleeping or in a scene. The people of
+//  - Who: someone near (wcSandboxRange, 2.1.4; wcSlateRange before) standing idle or seated (at an inn's table, on a
+//    bench, on a throne; not at a workbench), in an idle, sandbox or wait package (2.1.4: a follower told to wait, as
+//    SeverActions and other follower mods do it, counts as idle), not talking, fighting, eating, sleeping, unconscious,
+//    paralysed or in a scene. The people of
 //    World chat first; with wcSandboxEveryone anyone else too (a guard, a patron), who only scrolls. At most
 //    wcSandboxMax at a time, each again only after wcSandboxMinutes.
 //  - What they do, in a few steps: scroll World chat, look through someone's SkyBook page, browse the Flare shop (and
@@ -113,7 +115,6 @@ namespace
         case P::kMountActor:
         case P::kDismountActor:
         case P::kExploreTravel:
-        case P::kDoNothing:
         case P::kActivate:
         case P::kGetUpFromChairBed:
         case P::kStealWarning:
@@ -345,7 +346,9 @@ namespace
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* lists = RE::ProcessLists::GetSingleton();
         if (!player || !lists) return nullptr;
-        const float range = static_cast<float>(Num("wcSlateRange", 2000, 300, 6000));
+        // 2.1.4: its own reach (wcSandboxRange), no longer the slate's: Within for posts set to 400 to quiet the device
+        // sounds left the sandbox nobody farther than 6 m from you
+        const float range = static_cast<float>(Num("wcSandboxRange", 2000, 300, 6000));
         const bool everyone = Flag("wcSandboxEveryone", true);
         const auto now = Clock::now();
         std::vector<std::pair<RE::Actor*, bool>> cands;
@@ -360,6 +363,7 @@ namespace
             if (const auto it = g_rest.find(a->GetFormID()); it != g_rest.end() && now < it->second) continue;
             const float apart = a->GetPosition().GetDistance(player->GetPosition());
             if (apart > range || BusyPackage(a.get()) || !Humanoid(a.get())) continue;
+            if (Util::Unavailable(a.get())) continue;   // 2.1.4: asleep, out cold, paralysed, held captive
             if (a->IsPlayerTeammate() && apart > 2000.0f) continue;   // 2.1.1: as far as a follower keeps it out (Slate's kFollowerLeft)
             if (!Slate::FreeForSandbox(a.get(), range)) continue;
             double weight = member ? 2.0 : 1.0;

@@ -589,6 +589,7 @@ namespace
             if (!a_wanted.contains(key)) continue;
             const float d = here.GetDistance(a->GetPosition());
             if (d < 300.0f || d > 3500.0f) continue;
+            if (Util::Unavailable(a.get())) continue;   // 2.1.4: asleep in bed (a close-up of the pillow), out cold, paralysed
             const auto head = HeadOf(a.get());
             RE::NiPoint3 fwd;
             bool aimed = false;

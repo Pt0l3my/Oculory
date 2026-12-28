@@ -1799,7 +1799,7 @@ namespace Shorts
         }
     }
 
-    bool MayFilm(RE::Actor* a_actor) { return a_actor && MayFilmIn(a_actor); }
+    bool MayFilm(RE::Actor* a_actor) { return a_actor && !Util::Unavailable(a_actor) && MayFilmIn(a_actor); }   // 2.1.4: not asleep or out of it
 
     void Vote(const std::string& a_id, int a_vote)
     {

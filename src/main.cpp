@@ -261,6 +261,44 @@ namespace Util
         return model != nullptr;
     }
 
+    const char* Unavailable(RE::Actor* a_actor)
+    {
+        if (!a_actor) return nullptr;
+        if (a_actor->IsDead()) return "dead";
+        if (const auto* st = a_actor->AsActorState()) {
+            using L = RE::ACTOR_LIFE_STATE;
+            switch (st->GetLifeState()) {
+            case L::kDying:
+            case L::kDead:
+            case L::kRecycle: return "dead";
+            case L::kUnconcious: return "unconscious";
+            case L::kRestrained: return "held captive";
+            case L::kEssentialDown:
+            case L::kBleedout: return "down and bleeding out";
+            default: break;
+            }
+            using S = RE::SIT_SLEEP_STATE;
+            const auto sit = st->GetSitSleepState();
+            if (sit == S::kWantToSleep || sit == S::kWaitingForSleepAnim || sit == S::kIsSleeping || sit == S::kWantToWake) return "asleep";
+        }
+        if (a_actor->IsInKillMove()) return "in a kill move";
+        if (auto* av = a_actor->AsActorValueOwner(); av && av->GetActorValue(RE::ActorValue::kParalysis) > 0.0f) return "paralysed";
+        const bool loaded = a_actor->Is3DLoaded();
+        // far off, the game keeps no sit or sleep state, only the package: a sleep package is a night in bed
+        if (!loaded) {
+            if (const auto* pkg = a_actor->GetCurrentPackage(); pkg && pkg->procedureType.get() == RE::PACKAGE_PROCEDURE_TYPE::kSleep) return "asleep";
+        }
+        if (loaded && a_actor->IsInCombat()) return "in a fight";
+        return nullptr;
+    }
+
+    const char* UnavailableBase(RE::FormID a_base)
+    {
+        auto* npc = a_base ? RE::TESForm::LookupByID<RE::TESNPC>(a_base) : nullptr;
+        if (!npc || !npc->IsUnique()) return nullptr;
+        return Unavailable(npc->GetUniqueActor());
+    }
+
     bool Gone(const RE::Actor* a_actor)
     {
         return !a_actor || a_actor->IsDeleted() || a_actor->IsDisabled() || Studio::IsCopy(a_actor->GetFormID());

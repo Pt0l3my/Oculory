@@ -66,6 +66,11 @@ namespace Util
     std::string GameText(std::string_view s);
     // 2.0.2: an actor no scan of nearby people should touch: deleted, disabled, or a studio copy.
     bool Gone(const RE::Actor* a);
+    // 2.1.4: why someone can't be on Oculory now (they don't post, react, whisper back, take the device out or take
+    // pictures): asleep, unconscious, held captive, down and bleeding out, paralysed, in a kill move, dead, or (near you)
+    // in a fight. Someone far off is asleep when the game has them on a sleep package. nullptr: free. Game thread.
+    const char* Unavailable(RE::Actor* actor);
+    const char* UnavailableBase(RE::FormID base);   // a unique NPC by their base form (0 or not unique: nullptr)
     // 2.0.3: the game is paused (the pause menu, the inventory, the map...), at the main menu or loading: nothing
     // that sends a model request on its own starts then. Game thread.
     bool GameHalted();
@@ -95,6 +100,7 @@ namespace Probe
     void BeforeUpdate();                   // game thread: the camera's update, before the game's
     void Frame();                          // game thread: after the game's camera update
     void Start(const std::string& why);    // game thread: a moment to record (or to mark in the record running)
+    void Note(const std::string& what);    // any thread (2.1.4): a line in the record running (Oculory's views, the hold)
 }
 
 // 2.0.8: Oculory's own DLSS NR (NVIDIA's neural rendering, "DLSS 5"), for the pictures it takes itself: eye pictures,
@@ -823,6 +829,15 @@ namespace Poses
     // 2.0.9: the other hand on the screen of a device held at the chest: 0 not, 1 scrolling (slides, a tap now and then),
     // 2 typing (quick taps). Eased in and out.
     void SetArmTap(RE::Actor* actor, int mode);
+    // 2.1.4: what the other hand did on the screen since the last call (any thread): how many times the fingertip came
+    // down on the glass (a tap, the start of a swipe, a key), and whether it is typing or tapping at it now. The device
+    // sounds follow these, so a tap is heard when the finger lands and typing only while it types.
+    struct ArmTouches
+    {
+        int touches = 0;
+        bool typing = false, tapping = false;
+    };
+    ArmTouches TakeArmTouches(RE::Actor* actor);
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
     void ArmFrame(RE::Actor* actor);                            // game thread: after that actor's animation update
     void RecordArm(RE::Actor* actor, const std::string& pose, char hand);   // a settled phone pose's grip (pose_arms.json)
@@ -943,6 +958,10 @@ namespace Screen
     bool HopActive();
     void EndHop();                                   // give up a hop
     void HopRestored();                              // 2.0.4: the game thread put the HUD and all back: show frames again
+    // 2.1.4: Oculory's box is being shown again after a picture and says when it has drawn (Painted): while a picture's
+    // hold is on, it lasts until then (350 ms at most), so the box doesn't blink out and in after it. Any thread.
+    void ExpectPaint();
+    void Painted();
     std::string ReshadeStatus();
     std::vector<std::uint8_t> Fit(const std::vector<std::uint8_t>& rgba, int w, int x, int y, int cw, int ch, int max, int& ow, int& oh);
     // 2.0.8: the JPEG the vision row is sent: the picture at most `max` px on its long side (the kept file is twice that;

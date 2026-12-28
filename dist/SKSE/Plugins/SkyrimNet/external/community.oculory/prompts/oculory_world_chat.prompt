@@ -14,7 +14,8 @@
    reply to a whisper), why}; for divine {god, target, deed}), whispers [{who, text}],
    max_lines, styles {wow, brainrot, emoji, ascii, hashtags}, skyrim_emojis [{code, meaning}], network {aware, lore},
    lore_text, speakers [names] (who writes this turn, picked by Oculory: whoever is addressed, then people who have
-   not written lately; for news, whom it is about; empty for whispers, ads and divine). The answer is read as "[Type] Name: message" lines; any other line is dropped. Line breaks come from
+   not written lately; for news, whom it is about; empty for whispers, ads and divine), writers_info (2.1.4: who of
+   the writers knows whom and where each is; see 1250_familiarity). The answer is read as "[Type] Name: message" lines; any other line is dropped. Line breaks come from
    text or {{ "\n" }}, never from the end of a tag, so it reads the same with or without block trimming. #}
 [ system ]
 {{ render_subcomponent("oculory_world", "system") }}

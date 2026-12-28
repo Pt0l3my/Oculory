@@ -156,9 +156,21 @@ check("hashtags", ctx(styles={"hashtags": True}), want=["\n## Hashtags\nNow and 
 check("no hashtags", ctx(styles={"hashtags": False}), absent=["## Hashtags"])
 check("emojis: emphasis only", ctx(), want=["\n## Emojis\nAn emoji is for emphasis, never decoration: it stands right after the word or the feeling it stresses, wherever that is in the message",
       "no two messages in a row end with one, and no pair of emojis tacked on at the end. The proud, the stiff and the old rarely use them. Ordinary ones (", ":sweetroll: ("])
+# 2.1.4: who knows whom
+FAM = [{"name": "Vilkas", "where": "Jorrvaskr, Whiterun", "with_player": False, "close": ["Farkas (brother)"],
+        "in_person": ["Aela the Huntress (fellow Companions)"], "online": ["Ysolda"], "know_of": ["Balgruuf the Greater"],
+        "strangers": ["Lydia (near them right now)", "Serana"]},
+       {"name": "Lydia", "where": "Dragonsreach, Whiterun", "with_player": True, "close": [], "in_person": [], "online": [], "know_of": [], "strangers": ["Vilkas"]}]
+check("familiarity", ctx(writers_info=FAM, speakers=["Vilkas", "Lydia"]),
+      want=["Who knows whom. Each writer below knows the others exactly this well", "- Vilkas is at Jorrvaskr, Whiterun, far from Dragonborn and the party. Close to: Farkas (brother). "
+            "Knows in person: Aela the Huntress (fellow Companions). Knows only from World chat: Ysolda. Knows only by reputation: Balgruuf the Greater. "
+            "Has never met: Lydia (near them right now), Serana.\n", "- Lydia is at Dragonsreach, Whiterun, close to Dragonborn. Has never met: Vilkas.\n",
+            "Someone a writer has never met is a stranger to them", "everyone else writes from where they are"])
+check("no familiarity", ctx(), absent=["Who knows whom"])
+check("familiarity is in the user block", ctx(writers_info=FAM), want=["[ user ]"], absent=[])
 check("party and nearby", ctx(party=["Lydia", "Mjoll the Lioness"], nearby=["Hulda", "Ysolda"]),
       want=["Travelling with Dragonborn right now, together in the same place (Whiterun): Lydia, Mjoll the Lioness. They are side by side on the road",
-            "no asking where the other is.\nAlso close to Dragonborn: Hulda, Ysolda.\nNobody else in the channel knows where Dragonborn is"])
+            "no asking where the other is. Nobody else in the channel is with them.\nAlso close to Dragonborn: Hulda, Ysolda.\nNobody else in the channel knows where Dragonborn is"])
 check("nearby only", ctx(nearby=["Hulda"]), want=["Also close to Dragonborn at Whiterun: Hulda.\nNobody else in the channel knows where Dragonborn is"])
 check("no party, nobody near", ctx(), absent=["Travelling with", "Also close to", "Whiterun.", "On their resonators"])
 # 2.0.9: who is on their device (Oculory Sandbox)

@@ -539,6 +539,8 @@ namespace
         float t = 0.0f, phase = 0.0f;                  // seconds held, and a phase of their own (no two tap alike)
         float liveW = 0.0f;                            // 2.1.4: how far the fingertip follows the live screen's script
         std::optional<LiveScreens::Tip> lastTip;       // its last place (eased out from there when the screen goes)
+        float lastLift = 9.0f;                         // 2.1.4: the fingertip's height over the glass last frame (units)
+        int touches = 0;                               // and the times it came down since TakeArmTouches
     };
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
@@ -1129,6 +1131,22 @@ namespace Poses
         }
     }
 
+    ArmTouches TakeArmTouches(RE::Actor* a_actor)
+    {
+        ArmTouches out;
+        if (!a_actor || g_armCount.load() == 0) return out;
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid != a_actor->GetFormID()) continue;
+            out.touches = h.touches;
+            h.touches = 0;
+            const bool on = !h.leaving && h.weight > 0.5f && h.tapW > 0.5f;
+            out.tapping = on;
+            out.typing = on && h.tap == 2;
+        }
+        return out;
+    }
+
     void SetArmLens(RE::Actor* a_actor, const RE::NiPoint3& a_lens)
     {
         if (!a_actor) return;
@@ -1286,6 +1304,13 @@ namespace Poses
                 lift = lift + (lt->lift * 1.5f - lift) * k;
                 nrm = Unit(toFaceH + (lt->normal - toFaceH) * k, toFaceH);
                 sup = Unit(screenUp + (lt->up - screenUp) * k, screenUp);
+            }
+            // 2.1.4: each time the fingertip lands on the glass (the sound of it, Slate's TakeArmTouches)
+            if (h.tapW * h.weight > 0.6f && !h.leaving) {
+                if (h.lastLift >= 0.35f && lift < 0.2f) ++h.touches;
+                h.lastLift = lift;
+            } else {
+                h.lastLift = 9.0f;
             }
             const auto tip = touch + nrm * lift;
             const auto pointing = Unit(side * 0.5f - nrm * 0.65f + sup * 0.45f);   // from the other side, into the screen, a little upward

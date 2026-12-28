@@ -141,6 +141,24 @@ namespace Party
             }
             return nullptr;
         }
+        // 2.1.4: why someone can't write in a chat or answer now (asleep, unconscious, in a fight...), or nullptr
+        const char* AwayWhy(const std::string& a_name)
+        {
+            return Util::Unavailable(ActorNamed(a_name));
+        }
+        // those of a_names who can write now; the others, with why, into a_away
+        std::vector<std::string> Awake(const std::vector<std::string>& a_names, json* a_away = nullptr)
+        {
+            std::vector<std::string> out;
+            for (const auto& n : a_names) {
+                if (const char* why = AwayWhy(n)) {
+                    if (a_away) a_away->push_back({ { "name", n }, { "why", why } });
+                } else {
+                    out.push_back(n);
+                }
+            }
+            return out;
+        }
         RE::TESQuest* SeverQuest()
         {
             auto* dh = RE::TESDataHandler::GetSingleton();
@@ -515,13 +533,19 @@ namespace Party
                 }
             }
             if (members.empty()) return;
+            json away = json::array();   // 2.1.4: asleep or out of it: in the party, but they don't write
+            members = Awake(members, &away);
+            if (members.empty()) {
+                logger::debug("Party: nobody in your party can write now");
+                return;
+            }
             while (chat.size() > 12) chat.erase(chat.begin());
             const auto roster = WorldChat::Roster();
             json who = json::array();
             for (const auto& m : members) who.push_back(Who(roster, m));
             auto* player = RE::PlayerCharacter::GetSingleton();
             json ctx = { { "kind", "party" }, { "party", { { "name", name }, { "members", who }, { "mine", true } } }, { "chat", chat }, { "said", a_said },
-                { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() } };
+                { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() }, { "away", away } };
             const bool answer = !a_said.empty();
             Ask(std::move(ctx), [members, answer](std::string a_text) {
                 std::vector<std::string> who;
@@ -549,6 +573,8 @@ namespace Party
             while (chat.size() > 10) chat.erase(chat.begin());
             std::vector<std::string> all = g.members;
             all.insert(all.begin(), g.leader);
+            all = Awake(all);   // 2.1.4
+            if (all.size() < 2) return;
             const auto roster = WorldChat::Roster();
             json who = json::array();
             for (const auto& m : all) who.push_back(Who(roster, m));
@@ -573,6 +599,7 @@ namespace Party
             for (const auto& r : roster) {
                 if (r.badgeId == a_faction && r.group != "divine") members.push_back(r.name);
             }
+            members = Awake(members);   // 2.1.4: nobody asleep or out of it writes
             if (members.empty()) return;
             std::shuffle(members.begin(), members.end(), std::mt19937{ std::random_device{}() });
             if (members.size() > 8) members.resize(8);
@@ -693,7 +720,13 @@ namespace Party
             }
             if (pool.size() < 2) return;
             std::shuffle(pool.begin(), pool.end(), std::mt19937{ std::random_device{}() });
-            if (pool.size() > 14) pool.resize(14);
+            std::vector<WorldChat::RosterRow> awake;   // 2.1.4: nobody asleep or out of it invites or is asked
+            for (const auto& r : pool) {
+                if (awake.size() >= 14) break;
+                if (!AwayWhy(r.name)) awake.push_back(r);
+            }
+            pool = std::move(awake);
+            if (pool.size() < 2) return;
             json candidates = json::array(), parties = json::array();
             bool full = false;
             {
@@ -1130,6 +1163,10 @@ namespace Party
         if (exact.empty() && actor) exact = Util::GameText(actor->GetName());
         if (exact.empty()) {
             Chat::System("Nobody called " + name + " can be invited.");
+            return;
+        }
+        if (const char* why = AwayWhy(exact)) {   // 2.1.4
+            Notice(exact + " is " + why + " and can't answer an invitation now.");
             return;
         }
         {

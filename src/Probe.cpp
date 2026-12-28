@@ -1,5 +1,6 @@
 // Oculory's probe (2.0.7): Oculory_probe.log beside Oculory.log, a record of what happens to the camera, the player,
-// the menus and the input at three moments: the box takes the keyboard (Enter), the browser opens, and an NPC takes
+// the menus and the input (2.1.4: and the HUD: open menus not drawn, the UI's menu counts, the vanilla HUD's mode, each
+// menu's flags as it opens, Oculory's own views as the box swaps them, the screen's hold after a picture) at three moments: the box takes the keyboard (Enter), the browser opens, and an NPC takes
 // a picture (the camera moves to their lens). Asked for to find out why the camera zooms in and drifts whenever a
 // page takes the keyboard (Magelight and PrismaUI alike, the box and the browser alike), and the flash at pictures.
 //
@@ -39,6 +40,10 @@ namespace
         std::uint32_t controls = 0;
         int context = -1;
         std::string menus;
+        // 2.1.4: why the HUD (health, the compass, other mods' widgets) goes away while the box is typed into: the open
+        // menus that are not drawn, the UI's counts (menus pausing the game, with custom rendering, keeping the cursor...)
+        // and the vanilla HUD's mode
+        std::string hidden, counters, hud;
         float afterGame = 0.0f;   // how far the root moved between the game's camera update and the next one
     };
 
@@ -113,6 +118,44 @@ namespace
         return out;
     }
 
+    std::string FlagNames(std::uint32_t a_f)
+    {
+        static constexpr std::pair<std::uint32_t, const char*> kNames[] = { { 0x1, "pauses" }, { 0x2, "alwaysOpen" }, { 0x4, "usesCursor" },
+            { 0x8, "usesMenuContext" }, { 0x10, "modal" }, { 0x20, "freezeFrameBackground" }, { 0x40, "onStack" }, { 0x80, "disablesPauseMenu" },
+            { 0x100, "requiresUpdate" }, { 0x200, "topmostRendered" }, { 0x400, "updateUsesCursor" }, { 0x800, "allowsSaving" },
+            { 0x1000, "rendersOffscreen" }, { 0x2000, "itemMenu" }, { 0x4000, "keepsCursor" }, { 0x8000, "customRendering" },
+            { 0x10000, "cursorToRenderer" }, { 0x20000, "application" }, { 0x40000, "buttonBar" }, { 0x80000, "topButtonBar" },
+            { 0x100000, "advancesUnderPause" }, { 0x200000, "rendersUnderPause" }, { 0x400000, "blurredBackground" },
+            { 0x800000, "companionApp" }, { 0x1000000, "freezeFramePause" }, { 0x2000000, "skipsFreezeCapture" },
+            { 0x4000000, "largeCache" }, { 0x8000000, "movementToDirection" } };
+        std::string out;
+        for (const auto& [bit, name] : kNames) {
+            if (a_f & bit) out += (out.empty() ? "" : ",") + std::string(name);
+        }
+        return out.empty() ? std::string("none") : out;
+    }
+
+    std::string HudMode(RE::UI* a_ui)
+    {
+        static int s_tick = 0;
+        static std::string s_last;
+        if (++s_tick % 3 != 0) return s_last;   // the HUD's Flash is asked every third frame
+        s_last.clear();
+        auto hud = a_ui ? a_ui->GetMenu("HUD Menu") : RE::GPtr<RE::IMenu>{};
+        auto* movie = hud ? hud->uiMovie.get() : nullptr;
+        if (!movie) return s_last;
+        RE::GFxValue modes;
+        if (movie->GetVariable(&modes, "_root.HUDMovieBaseInstance.HUDModes") && modes.IsArray() && modes.GetArraySize() > 0) {
+            RE::GFxValue last;
+            if (modes.GetElement(modes.GetArraySize() - 1, &last) && last.IsString() && last.GetString()) s_last = last.GetString();
+        }
+        RE::GFxValue alpha;
+        if (movie->GetVariable(&alpha, "_root.HUDMovieBaseInstance._alpha") && alpha.IsNumber() && alpha.GetNumber() < 99.5)
+            s_last += std::format(" (alpha {:.0f})", alpha.GetNumber());
+        if (!movie->GetVisible()) s_last += " (movie not drawn)";
+        return s_last;
+    }
+
     Sample Take()
     {
         Sample s;
@@ -159,6 +202,19 @@ namespace
             s.menusShown = ui->IsShowingMenus();
             s.paused = ui->GameIsPaused();
             s.menus = MenusOpen(ui);
+            for (const auto& menu : ui->menuStack) {
+                if (!menu || !menu->uiMovie || menu->uiMovie->GetVisible()) continue;
+                for (const auto& [name, entry] : ui->menuMap) {
+                    if (entry.menu.get() == menu.get()) {
+                        s.hidden += (s.hidden.empty() ? "" : ", ") + std::string(name.c_str());
+                        break;
+                    }
+                }
+            }
+            s.counters = std::format("pausing {}, item {}, custom rendering {}, keeping the cursor {}, application {}, modal {}, menu system {}",
+                ui->numPausesGame, ui->numItemMenus, ui->numCustomRendering, ui->numDontHideCursorWhenTopmost, ui->numApplicationMenus,
+                ui->modal ? "yes" : "no", ui->menuSystemVisible ? "shown" : "HIDDEN");
+            s.hud = HudMode(ui);
         }
         return s;
     }
@@ -168,11 +224,13 @@ namespace
     std::string Full(const Sample& s)
     {
         return std::format("camera {} ({}) | root {} looking {} | drawn from {} looking {} | fov {:.1f}, first-person fov {:.1f}{} | player {} heading {:.1f}, "
-                           "first-person body {} | idle timer {:.1f}, auto-vanity {} | controls {:#x}, input context {} | menus shown {}, paused {} | open: {}",
+                           "first-person body {} | idle timer {:.1f}, auto-vanity {} | controls {:#x}, input context {} | menus shown {}, paused {} | open: {}"
+                           " | not drawn: {} | UI: {} | HUD mode: {}",
             s.state, StateName(s.state), P(s.root), Dir(s.rootFwd), P(s.cam), Dir(s.camFwd), s.fov, s.fpFov,
             s.third ? std::format(" | zoom {:.2f} (target {:.2f}), free rotation {} ({:.2f}, {:.2f})", s.zoom, s.zoomTarget, s.freeRot ? "on" : "off", s.freeRotation.x, s.freeRotation.y) : std::string{},
             P(s.player), s.heading, s.fpShown ? "drawn" : "hidden", s.idle, s.vanityAllowed ? "allowed" : "off", s.controls, s.context,
-            s.menusShown ? "yes" : "NO", s.paused ? "yes" : "no", s.menus.empty() ? std::string("-") : s.menus);
+            s.menusShown ? "yes" : "NO", s.paused ? "yes" : "no", s.menus.empty() ? std::string("-") : s.menus, s.hidden.empty() ? std::string("-") : s.hidden,
+            s.counters, s.hud.empty() ? std::string("-") : s.hud);
     }
 
     // What changed since the last frame written ("" when nothing worth a line).
@@ -199,6 +257,9 @@ namespace
         if (a.menusShown != b.menusShown) add(std::format("menus shown {}", b.menusShown ? "yes" : "NO"));
         if (a.paused != b.paused) add(std::format("game paused {}", b.paused ? "yes" : "no"));
         if (a.menus != b.menus) add("open: " + (b.menus.empty() ? std::string("-") : b.menus));
+        if (a.hidden != b.hidden) add("open but NOT DRAWN: " + (b.hidden.empty() ? std::string("-") : b.hidden));
+        if (a.counters != b.counters) add("UI: " + b.counters);
+        if (a.hud != b.hud) add("HUD mode " + (a.hud.empty() ? std::string("-") : a.hud) + " -> " + (b.hud.empty() ? std::string("-") : b.hud));
         if (b.afterGame > 0.5f) add(std::format("ANOTHER PLUGIN MOVED THE CAMERA {:.1f} after the game's camera update", b.afterGame));
         return out;
     }
@@ -273,7 +334,17 @@ namespace
         }
         RE::BSEventNotifyControl ProcessEvent(const RE::MenuOpenCloseEvent* a_ev, RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
         {
-            if (a_ev) Note(std::format("menu '{}' {}", a_ev->menuName.c_str(), a_ev->opening ? "opened" : "closed"));
+            if (!a_ev) return RE::BSEventNotifyControl::kContinue;
+            std::string detail;
+            if (a_ev->opening) {   // 2.1.4: what kind of menu it is (a menu with the menu context or the cursor puts the game in menu mode)
+                if (auto* ui = RE::UI::GetSingleton()) {
+                    if (auto menu = ui->GetMenu(a_ev->menuName.c_str())) {
+                        detail = std::format(" (depth {}, flags {:#x} [{}], input context {})", menu->depthPriority, menu->menuFlags.underlying(),
+                            FlagNames(menu->menuFlags.underlying()), static_cast<std::uint32_t>(menu->inputContext.underlying()));
+                    }
+                }
+            }
+            Note(std::format("menu '{}' {}{}", a_ev->menuName.c_str(), a_ev->opening ? "opened" : "closed", detail));
             return RE::BSEventNotifyControl::kContinue;
         }
         RE::BSEventNotifyControl ProcessEvent(const RE::BSAnimationGraphEvent* a_ev, RE::BSTEventSource<RE::BSAnimationGraphEvent>*) override
@@ -285,7 +356,6 @@ namespace
             return RE::BSEventNotifyControl::kContinue;
         }
 
-    private:
         static void Note(std::string a_text)
         {
             std::scoped_lock lock(g_mx);
@@ -367,6 +437,12 @@ namespace Probe
         g_maxMove = std::max(g_maxMove, Dist(g_first.cam, prev.cam));
         g_maxTurn = std::max(g_maxTurn, AngleDeg(g_first.camFwd, prev.camFwd));
         if (s.at >= g_until) Finish();
+    }
+
+    void Note(const std::string& a_what)
+    {
+        if (!On()) return;
+        Sinks::Note(a_what);
     }
 
     // Game thread: one of the moments. A record already running goes on (and says so).

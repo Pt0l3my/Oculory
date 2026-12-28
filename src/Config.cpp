@@ -119,6 +119,7 @@ namespace
             { "wcSandboxEveryone", true },    // anyone near, not only World chat's people (they only scroll)
             { "wcSandboxMax", 3 },            // at once (2.1.1: 0 to 50, -1 for no limit)
             { "wcSandboxEvery", 15 },         // seconds between looks for someone free
+            { "wcSandboxRange", 2000 },       // 2.1.4: how far from you (game units) the sandbox looks for someone free
             { "wcSandboxMinutes", 4 },        // the same NPC again only after this
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
@@ -184,6 +185,7 @@ namespace
             { "wcUndressSeconds", 60 },       // seconds for each undressed selfie; then everything goes back on
             { "wcSlate", true },              // NPCs near you hold the resonance slate while they write or read in World
             { "wcSlateSound", true },         // typing taps and the sent chime at the NPC
+            { "wcSoundReach", 210 },          // 2.1.4: device sounds heard within this distance (game units; 3 m), fading out
             { "wcSlateRange", 2000 },         // how far from you (game units) NPCs take the slate out
             { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
@@ -244,6 +246,7 @@ namespace
             { "maxMessages", 300 },
             { "captureGameSubtitles", true },
             { "captureNotifications", true },
+            { "wcFamiliarity", true },       // 2.1.4: writers know each other only as well as the game says (family, guild, town, met)
             { "wcReplies", true },           // 2.0.4: NPCs reply to a post (its quote above) instead of starting with @Name
             { "logActivity", true },         // 2.0.4: Oculory_activity.log beside the SKSE logs: what each NPC did
             { "ptPace", true },              // 2.0.4: party and faction lines come one by one, as World's do

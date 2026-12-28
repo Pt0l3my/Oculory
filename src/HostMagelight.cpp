@@ -152,6 +152,7 @@ namespace
             // The input view must be visible before UI mode is asked for it. The feed stays up until the input view
             // has drawn the open box (OnPainted), so the box never blinks out.
             _api->ShowView(_input, true);
+            Note("typing view shown, UI mode asked for");
             const auto r = _api->RequestUIMode(_input, pauseGame ? kUIModeFlagPause : kUIModeFlagNone);
             if (r != Result::Ok) {
                 logger::info("Magelight: UI mode not granted ({})", static_cast<int>(r));
@@ -177,12 +178,21 @@ namespace
 
         void SetVisible(bool visible) override
         {
+            const bool wasHidden = _hidden;
             _hidden = !visible;
             if (!visible) {
                 _api->ShowView(_feed, false);
                 if (_modeView != _input) _api->ShowView(_input, false);
+                if (!wasHidden) Note("feed hidden");
             } else {
                 _api->ShowView(_feed, true);   // covered while typing (2.0.8), so it can come back then too
+                if (wasHidden) {
+                    // 2.1.4: Magelight draws a view shown again only once its page has drawn afresh; after a picture the
+                    // screen stays held until the feed says it has (Screen::ExpectPaint), so the box doesn't blink
+                    Note("feed shown again");
+                    Screen::ExpectPaint();
+                    _api->InteropCall(_feed, "cbRepaint", "");
+                }
             }
         }
 
@@ -190,10 +200,23 @@ namespace
         // PostGameTask).
         void OnPainted(const std::string& role, const std::string& what) override
         {
+            const auto swap = _swap;
             if (role == "input" && what == "open") {
-                if (_typing && !_covered) Cover(true);
+                Note("the typing view says it has drawn the open box");
+                if (_typing && !_covered) Later([this, swap] {
+                    if (_swap == swap && _typing && !_covered) Cover(true);
+                }, kComposited);
             } else if (role == "feed" && what == "idle") {
-                if (!_typing) _api->ShowView(_input, false);
+                Note("the feed says it has drawn again");
+                if (!_typing) Later([this, swap] {
+                    if (_swap == swap && !_typing) {
+                        _api->ShowView(_input, false);
+                        Note("typing view hidden");
+                    }
+                }, kComposited);
+            } else if (role == "feed" && what == "shown") {   // 2.1.4: back after a picture, drawn: the screen may move on
+                Note("the feed has drawn again after being hidden");
+                Screen::Painted();
             }
         }
 
@@ -270,17 +293,24 @@ namespace
         {
             _covered = a_on;
             _api->InteropCall(_feed, "cbCover", a_on ? "1" : "0");
+            Note(a_on ? "feed covered (the typing view shows the box)" : "feed uncovered");
         }
 
         // Game thread, half a second from now: the swap's fallback when a page never says it has drawn.
         template <class F>
-        static void Later(F a_fn)
+        static void Later(F a_fn, int a_ms = 650)
         {
-            Util::Spawn("Magelight swap fallback", [a_fn]() {
-                std::this_thread::sleep_for(std::chrono::milliseconds(500));
-                Util::Task("Magelight swap fallback task", a_fn);
+            Util::Spawn("Magelight swap timer", [a_fn, a_ms]() {
+                std::this_thread::sleep_for(std::chrono::milliseconds(a_ms));
+                Util::Task("Magelight swap timer task", a_fn);
             });
         }
+        // 2.1.4: Magelight puts a page's frame on screen a few frames after the page has drawn it (it records the frame
+        // and replays it on the render thread: up to 8 frames later in Oculory.log's peaks). A swap made the moment the
+        // page said it had drawn showed the other view before its new look was on screen: the box blinked out and in
+        // at every Enter and every send. Now both views stay up together this long first.
+        static constexpr int kComposited = 160;
+        static void Note(const std::string& a_what) { Probe::Note("Oculory chatbox: " + a_what); }
 
         const char* RoleOf(ViewId v) const { return v == _feed ? "feed" : v == _input ? "input" : v == _browser ? "browser" : "?"; }
 

@@ -978,6 +978,7 @@ switched off.
 | `stPauseSkyrimNet` | true | 2.0.2: SkyrimNet's master switch and event processing are turned off while studio copies are out (a scan, or Take one now and then), and put back after (only what was on) |
 | `wcTalkChance` | 20 | % of posts by you or someone beside you that come up out loud in talk (0 = never) |
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
+| `wcFamiliarity` | true | 2.1.4: each writer knows the others only as well as they really do: family and lovers, friends, rivals and enemies (the game's relationships), fellow guild members, their own town, travelling together with you, met in person (SkyrimNet's shared events), World chat only, by reputation; everyone else is a stranger, and each writes from where they are |
 | `wcCourts`, `wcFactions`, `wcNotables`, `wcLegends`, `wcDivines`, `wcFollowers`, `wcMet`, `wcQuestGivers` | true | Who is in it |
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |
 | `wcPromptRoster` | 80 | Most people named in one prompt (20 to 400) |
@@ -1002,6 +1003,7 @@ switched off.
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
 | `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.6) |
 | `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.6) |
+| `wcSoundReach` | 210 | How far a device's sounds carry (game units; 3 m), fading to barely heard at the edge (2.1.4). They follow what the NPC does: a tap when the finger lands on the screen, typing while they type |
 | `wcScreenBright` | 45 | How bright the slate's screen glows, by its own light only: the picture just taken, and the live feed (10 to 150%; 2.0.6) |
 | `wcLiveScreens` | true | Live screens: while an NPC scrolls World chat on the slate, its glass shows the World feed scrolling with their fingertip (2.1.4) |
 | `wcLiveMax`, `wcLiveRange` | 4, 840 | Live screens at once at most, the nearest first (1 to 8); how far from the camera (game units; 30 frames a second within 2 m, 15 to 6 m, 4 beyond) |
@@ -1017,6 +1019,7 @@ switched off.
 | `wcShotLead`, `wcShotAfter` | 4, 10 | Seconds of tapping before a selfie or photo, and after it (2.0.9) |
 | `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, true, true | Oculory Sandbox; anyone near, not only World chat's people; uploads |
 | `wcSandboxMax`, `wcSandboxEvery`, `wcSandboxMinutes` | 3, 15, 4 | At once; seconds between looks; minutes before the same person again |
+| `wcSandboxRange` | 2000 | How far from you the sandbox looks for someone free (game units; 2.1.4, its own reach, no longer `wcSlateRange`) |
 | `wcSandboxCourt`, `wcCourtScoldChance`, `wcCourtMinutes` | true, 60, 3 | Told off at court; how often; one per hall every so many minutes |
 | `wcCourtSmackChance`, `wcCourtSmackForce`, `wcCourtSmackAnims` | 20, 3, "" | Guards: a smack; PushActorAway's force; animations tried for it |
 | `wcArmHold` | "auto" | The device held by the arm alone: `auto` (walking, running, sitting), `always`, `off` (2.0.9) |

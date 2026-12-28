@@ -72,6 +72,7 @@ namespace
         std::string photo;       // a picture waiting to go on its screen (once the device is there)
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
         RE::BSSoundHandle sound;
+        RE::BSSoundHandle typing;      // 2.1.4: the typing clip, apart from the taps (it plays only while they type)
         Clock::time_point soundAt{};   // the next try at the typing sound
         // 1.17.0: a small light at the device for pictures in the dark: wanted (Eyes.cpp), and on which side (the
         // screen's, toward their face for a selfie, or the back, toward what a photo is of)
@@ -98,6 +99,20 @@ namespace
         Clock::time_point pausedSince{};
         const char* pausedWhy = nullptr;
     };
+
+    void Hush(User& a_u, std::uint32_t a_ms)
+    {
+        if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(a_ms);
+        if (a_u.typing.IsValid()) a_u.typing.FadeOutAndRelease(a_ms);
+    }
+    // 2.1.4: the device is out where it can be seen and heard: the slate in their hand or on the pose's phone, or
+    // EnaPoser's phone in its pose
+    bool DeviceOut(const User& a_u, RE::Actor* a_actor)
+    {
+        if (a_u.paused) return false;
+        if (a_u.phone) return a_actor && !Poses::Props(a_actor).empty();
+        return a_u.slate && a_u.slate->parent && !a_u.slate->GetAppCulled();
+    }
 
     // 2.1.4: reading or scrolling World chat on the slate now (not writing, not held for a picture): its screen goes live
     bool Scrolls(const User& a_u)
@@ -373,6 +388,63 @@ namespace
     }
 
     // A sound file at an NPC (the audio manager is asked once which spelling of the path it takes).
+    // 2.1.4: device sounds are heard within wcSoundReach (210 units, 3 m) of you, fading with distance to a whisper at
+    // its edge; the game's 3D model (heard up to some 1400 units) only places them. 2.1.3 played them to 19 m, so taps
+    // seemed to come from people nowhere near a device.
+    float SoundReach() { return static_cast<float>(Num("wcSoundReach", 210, 70, 1400)); }
+    float SoundGain(float a_d, float a_reach)
+    {
+        const float nearD = std::min(35.0f, a_reach * 0.25f);
+        const float t = std::clamp((a_d - nearD) / std::max(a_reach - nearD, 1.0f), 0.0f, 1.0f);
+        return 0.05f + 0.95f * (1.0f - t) * (1.0f - t);
+    }
+    RE::NiAVObject* SoundNode(RE::Actor* a_actor)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return nullptr;
+        auto* at = root->GetObjectByName("NPC R Hand [RHnd]");
+        if (!at) at = root->GetObjectByName("NPC Head [Head]");
+        return at ? at : root;
+    }
+    RE::NiPoint3 Ear()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        RE::NiPoint3 ear = player ? player->GetPosition() : RE::NiPoint3{};
+        if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) ear = cam->cameraRoot->world.translate;
+        return ear;
+    }
+    // Sounds playing at NPCs: their loudness follows the distance while they play (either of you may move), and one
+    // carried out of earshot fades out.
+    struct Heard
+    {
+        RE::BSSoundHandle handle;
+        RE::FormID fid = 0;
+        float base = 1.0f;
+    };
+    std::vector<Heard> g_heard;   // game thread
+    void TendHeard()
+    {
+        if (g_heard.empty()) return;
+        const float reach = SoundReach();
+        const auto ear = Ear();
+        for (auto& h : g_heard) {
+            if (!h.handle.IsValid() || !h.handle.IsPlaying()) {
+                h.fid = 0;
+                continue;
+            }
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(h.fid);
+            auto* at = SoundNode(actor);
+            const float d = at ? at->world.translate.GetDistance(ear) : 1.0e9f;
+            if (d > reach * 1.05f) {
+                h.handle.FadeOutAndRelease(80);
+                h.fid = 0;
+                continue;
+            }
+            h.handle.SetVolume(std::clamp(h.base * SoundGain(d, reach), 0.0f, 1.0f));
+        }
+        std::erase_if(g_heard, [](const Heard& h) { return h.fid == 0; });
+    }
+
     bool PlayAt(RE::BSSoundHandle& a_handle, const char* a_file, RE::Actor* a_actor, float a_volume)
     {
         if (!Flag("wcSlateSound", true)) return false;
@@ -389,27 +461,23 @@ namespace
         // player's own (the menu's test, their shutter) stays flat. Out of earshot it is not played at all.
         float distanceGain = 1.0f;
         auto* player = RE::PlayerCharacter::GetSingleton();
-        if (a_actor != player) {
-            auto* root = a_actor->Get3D(false);
-            if (!root) return false;
-            auto* at = root->GetObjectByName("NPC R Hand [RHnd]");
-            if (!at) at = root->GetObjectByName("NPC Head [Head]");
-            if (!at) at = root;
-            RE::NiPoint3 ear = player ? player->GetPosition() : at->world.translate;
-            if (auto* cam = RE::PlayerCamera::GetSingleton(); cam && cam->cameraRoot) ear = cam->cameraRoot->world.translate;
-            const float reach = Util::SpatialReach();
-            const float d = at->world.translate.GetDistance(ear);
+        const bool atNpc = a_actor != player;
+        if (atNpc) {
+            auto* at = SoundNode(a_actor);
+            if (!at) return false;
+            const float reach = SoundReach();   // 2.1.4: 3 m by default, fading (SoundGain)
+            const float d = at->world.translate.GetDistance(Ear());
             if (d > reach) return false;
-            if (!Util::Spatial(a_handle, at)) {   // no model that fades: quieter with distance by hand
-                const float t = std::clamp((d - 100.0f) / std::max(reach - 100.0f, 1.0f), 0.0f, 1.0f);
-                distanceGain = (1.0f - t) * (1.0f - t);
-            }
+            Util::Spatial(a_handle, at);
+            distanceGain = SoundGain(d, reach);
         }
         // 2.0.5: Device sounds volume (wcSlateVolume), and the first plays of each sound in the log ("never hear typing
         // or the shutter": the files were also made louder, about 8 to 11 dB)
-        const float volume = std::clamp(a_volume * distanceGain * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
+        const float base = std::clamp(a_volume * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
+        const float volume = std::clamp(base * distanceGain, 0.0f, 1.0f);
         a_handle.SetVolume(volume);
         const bool played = a_handle.Play();
+        if (played && atNpc) g_heard.push_back({ a_handle, a_actor->GetFormID(), base });
         static std::map<std::string, int> s_logged;
         if (s_logged[a_file]++ < 2) {
             logger::info("Slate: {} at {} ({:.0f}% volume): {}", a_file, Util::GameText(a_actor->GetDisplayFullName()), volume * 100.0f,
@@ -431,6 +499,7 @@ namespace
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded() || a_actor->IsChild() || a_actor->IsInCombat()) return false;
+        if (Util::Unavailable(a_actor)) return false;   // 2.1.4: asleep, out cold, paralysed, held captive
         if (a_actor->IsOnMount() || a_actor->IsMoving() || a_actor->GetOccupiedFurniture().get()) return false;
         const auto* state = a_actor->AsActorState();
         if (!state || state->IsWeaponDrawn() || state->IsSwimming() || state->IsBleedingOut() || state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return false;
@@ -460,6 +529,7 @@ namespace
         if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded()) return "they were gone";
         if (a_actor->IsChild()) return "a child";
         if (a_actor->IsInCombat()) return "they are in a fight";
+        if (const char* why = Util::Unavailable(a_actor)) return why;   // 2.1.4: asleep, out cold, paralysed, held captive...
         if (a_actor->IsOnMount()) return "they got on a horse";
         const auto* state = a_actor->AsActorState();
         if (!state) return "no actor state";
@@ -527,7 +597,7 @@ namespace
         a_u.held = false;
         if (a_u.arm && actor) Poses::ReleaseArm(actor);   // 2.0.9: the arm eases back into what they are doing
         if (a_u.arm) a_stopPose = false;                  // and nothing of theirs is stopped (they may be walking)
-        if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(200);
+        Hush(a_u, 200);
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
             if (a_stopPose) Poses::Stop(actor);
@@ -1082,8 +1152,9 @@ namespace Slate
                 } else {
                     u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
                 }
-                if (u.sound.IsValid()) u.sound.FadeOutAndRelease(100);
-                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
+                Hush(u, 100);
+                // 2.1.4: the chime only from a device they really hold out
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid); actor && DeviceOut(u, actor)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
             }
             // Someone near who is named reads it; now and then someone near checks the hum anyway.
             auto* lists = RE::ProcessLists::GetSingleton();
@@ -1164,6 +1235,7 @@ namespace Slate
     {
         if (!g_worldReady.load()) return;
         TendStill();
+        TendHeard();   // 2.1.4: device sounds follow the distance while they play
         const auto now = Clock::now();
         TendUnhide(now);
         std::vector<Plan> due;
@@ -1232,7 +1304,7 @@ namespace Slate
                         u.pausedSince = now;
                         u.pausedWhy = pause;
                         Poses::ReleaseArm(actor);
-                        if (u.sound.IsValid()) u.sound.FadeOutAndRelease(150);
+                        Hush(u, 150);
                         Detach(u);
                         logger::debug("Slate: {} puts the device down a moment ({})", u.name, pause);
                     } else if (!u.sandbox && now - u.pausedSince > kPauseLimit) {   // 2.1.1: the sandbox waits however long
@@ -1276,14 +1348,20 @@ namespace Slate
                 }
                 Tend(u);
                 if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass, with the finger
-                // 2.0.9: the arm alone types too (the soft taps); scrolling, a soft tap now and then
-                const int tap = u.tap ? u.tap : (u.why == Why::Typing && !u.sent) ? 2 : 0;
-                // 2.1.2: scrolling is a tap now and then (slate_tap.wav, a fraction of a second), not the typing clip
-                // (3.2 s of keys every 6 to 11 s for everyone on a device, heard as one long typing)
-                if (u.arm && tap && u.slate && now >= u.soundAt && !u.sound.IsPlaying()) {
-                    static std::mt19937 rng{ std::random_device{}() };
-                    PlayAt(u.sound, tap == 2 ? "slate_typing.wav" : "slate_tap.wav", actor, tap == 2 ? 0.6f : 0.45f);
-                    u.soundAt = now + (tap == 2 ? 3s : std::chrono::milliseconds(std::uniform_int_distribution<int>(3500, 9000)(rng)));
+                // 2.1.4: the sounds of what the other hand really does on the screen, in the sandbox and out of it: a soft
+                // tap each time the fingertip lands on the glass (a tap, the start of a swipe; with a live screen, the
+                // very moment the feed takes the touch), the typing clip only while it types. 2.1.2 played a tap every
+                // few seconds whatever the hand did.
+                if (u.arm && DeviceOut(u, actor)) {
+                    const auto t = Poses::TakeArmTouches(actor);
+                    if (t.typing) {
+                        if (!u.typing.IsPlaying()) PlayAt(u.typing, "slate_typing.wav", actor, 0.6f);
+                    } else {
+                        if (u.typing.IsPlaying()) u.typing.FadeOutAndRelease(150);
+                        if (t.tapping && t.touches > 0) PlayAt(u.sound, "slate_tap.wav", actor, 0.4f);
+                    }
+                } else if (u.typing.IsPlaying()) {
+                    u.typing.FadeOutAndRelease(150);
                 }
                 continue;
             }
@@ -1363,9 +1441,14 @@ namespace Slate
             }
             Tend(u);
             if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass (a pose's own hand scrolls)
-            if (u.why == Why::Typing && !u.sent && !u.external && (u.slate || u.phone) && now >= u.soundAt && !u.sound.IsPlaying()) {
-                PlayAt(u.sound, "slate_typing.wav", actor, 0.6f);
+            // a pose's own hands: the typing clip while they write a post with the device out (2.1.4: only then; no taps
+            // while they read, since the pose's fingers don't follow the screen)
+            const bool writes = u.why == Why::Typing && !u.sent && !u.external && DeviceOut(u, actor);
+            if (writes && now >= u.soundAt && !u.typing.IsPlaying()) {
+                PlayAt(u.typing, "slate_typing.wav", actor, 0.6f);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
+            } else if (!writes && u.typing.IsPlaying()) {
+                u.typing.FadeOutAndRelease(150);
             }
         }
         std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
@@ -1482,7 +1565,7 @@ namespace Slate
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID()) continue;
             u.tap = std::clamp(a_mode, 0, 2);
-            if (u.tap == 0 && u.sound.IsValid()) u.sound.FadeOutAndRelease(150);
+            if (u.tap == 0) Hush(u, 150);
         }
         Poses::SetArmTap(a_actor, a_mode);
     }

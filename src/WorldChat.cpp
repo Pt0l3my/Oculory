@@ -705,6 +705,8 @@ namespace
         std::string to;
         std::string text;
         Clock::time_point at;
+        bool noted = false;   // 2.1.4: "X is asleep" said once while it waits for them
+        Clock::time_point since{};
     };
     std::vector<PendingWhisper> g_whisperQueue;
     std::string g_lastWhisperFrom;                      // for /r
@@ -2181,6 +2183,26 @@ namespace
         }
         return nullptr;
     }
+    // 2.1.4: why a person of the channel can't write or react now (asleep, unconscious, in a fight...), or nullptr. The
+    // Princes and the Divines never sleep. Game thread, g_lock held.
+    const char* AwayWhy(const Member& a_m)
+    {
+        if (a_m.group == "divine") return nullptr;
+        RE::FormID base = a_m.base;
+        if (!base) {
+            if (const auto it = g_uniqueByName.find(Util::Lower(a_m.name)); it != g_uniqueByName.end()) base = it->second;
+        }
+        if (a_m.ref) {
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(a_m.ref)) return Util::Unavailable(a);
+        }
+        return Util::UnavailableBase(base);
+    }
+    const char* AwayWhy(const std::string& a_name)   // g_lock held
+    {
+        if (const auto* m = MemberOf(a_name)) return AwayWhy(*m);
+        if (const auto it = g_uniqueByName.find(Util::Lower(a_name)); it != g_uniqueByName.end()) return Util::UnavailableBase(it->second);
+        return nullptr;
+    }
     int FlareTierOf(const std::string& a_name)   // g_lock held; "" or the player's name = the player
     {
         if (a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return PlayerTier();
@@ -2927,6 +2949,13 @@ namespace
             return g_dead.contains(Util::Lower(a_name)) ||
                    std::any_of(out.begin(), out.end(), [&](const std::string& o) { return Util::Lower(o) == Util::Lower(a_name); });
         };
+        // 2.1.4: nobody asleep or out of it writes (a name or a reply to them waits until they can)
+        int awayCount = 0;
+        const auto away = [&](const Member& a_m) {
+            const char* why = AwayWhy(a_m);
+            if (why && awayCount++ < 4) logger::debug("World chat: {} can't write now ({})", a_m.name, why);
+            return why != nullptr;
+        };
         std::vector<std::string> recent;   // lowercase, oldest first
         for (std::size_t i = g_log.size() > 12 ? g_log.size() - 12 : 0; i < g_log.size(); ++i) {
             if (!g_log[i].who.empty() && Util::Lower(g_log[i].who) != player) recent.push_back(Util::Lower(g_log[i].who));
@@ -2945,13 +2974,13 @@ namespace
             const auto text = Util::Lower(a_text);
             for (const auto& m : g_roster) {
                 if (out.size() >= 2) break;
-                if (Names(text, m.name) && !has(m.name)) out.push_back(m.name);
+                if (Names(text, m.name) && !has(m.name) && !away(m)) out.push_back(m.name);
             }
         } else if (a_kind == "followup" && !g_log.empty()) {
             const auto& last = g_log.back();
             const auto text = Util::Lower(last.text);
             for (const auto& m : g_roster) {   // whoever the last line names (news included), alive
-                if (Util::Lower(m.name) != Util::Lower(last.who) && Names(text, m.name) && !has(m.name)) {
+                if (Util::Lower(m.name) != Util::Lower(last.who) && Names(text, m.name) && !has(m.name) && !away(m)) {
                     out.push_back(m.name);
                     break;
                 }
@@ -2969,7 +2998,7 @@ namespace
                     }
                 }
                 for (const auto& m : g_roster) {
-                    if (!best.empty() && Util::Lower(m.name) == Util::Lower(best) && !has(m.name)) out.push_back(m.name);
+                    if (!best.empty() && Util::Lower(m.name) == Util::Lower(best) && !has(m.name) && !away(m)) out.push_back(m.name);
                 }
             }
         }
@@ -2990,11 +3019,238 @@ namespace
         while (out.size() < a_count && !pool.empty()) {
             std::discrete_distribution<std::size_t> d(weights.begin(), weights.end());
             const auto i = d(rng);
-            out.push_back(pool[i]->name);
+            if (a_kind == "news" || !away(*pool[i])) out.push_back(pool[i]->name);   // news is about them, not by them
             pool.erase(pool.begin() + static_cast<std::ptrdiff_t>(i));
             weights.erase(weights.begin() + static_cast<std::ptrdiff_t>(i));
         }
         return out;
+    }
+
+    // ---- 2.1.4: who knows whom -----------------------------------------------------------------------------------
+    // The writers of a turn and how well each knows the people around the talk (the other writers, the player's party,
+    // those near the player, the last writers, whoever the talk names). Before, every writer could be anyone's old
+    // friend: someone far away wrote as if travelling with the player's companions, about one of them they had never
+    // met. Ties, weakest first:
+    //  - a stranger (never met; near each other right now is said, nothing more)
+    //  - known by reputation: a jarl or someone of a court, a legend
+    //  - known from World chat only: replied to, named, reacted to or whispered with in the channel
+    //  - known in person: a relationship the game gives them (friends, acquaintances, rivals, enemies), the same guild or
+    //    order (its badge), the same town, travelling together with the player, or met in SkyrimNet's own memory (shared
+    //    events, added off the game thread: Familiarize)
+    //  - close: family (the game's association: brother, wife...) or a lover
+    enum Tie : int { kStranger = 0, kReputation = 1, kOnline = 2, kInPerson = 3, kClose = 4 };
+
+    RE::BGSLocation* TownOf(RE::BGSLocation* a_loc)
+    {
+        for (int i = 0; a_loc && i < 8; ++i, a_loc = a_loc->parentLoc) {
+            if (a_loc->HasKeywordString("LocTypeCity") || a_loc->HasKeywordString("LocTypeTown") || a_loc->HasKeywordString("LocTypeSettlement")) return a_loc;
+        }
+        return nullptr;
+    }
+    std::string PlaceName(RE::BGSLocation* a_loc)
+    {
+        const char* n = a_loc ? a_loc->GetName() : nullptr;
+        return n && *n ? Util::GameText(n) : std::string{};
+    }
+
+    // How a knows b by the game's own records: its relationship (and association) between their NPCs. Game thread.
+    std::pair<Tie, std::string> GameTie(RE::TESNPC* a_npc, RE::TESNPC* b_npc)
+    {
+        if (!a_npc || !b_npc || a_npc == b_npc) return { kStranger, {} };
+        auto* rel = RE::BGSRelationship::GetRelationship(a_npc, b_npc);
+        if (!rel) rel = RE::BGSRelationship::GetRelationship(b_npc, a_npc);
+        if (!rel) return { kStranger, {} };
+        using L = RE::BGSRelationship::RELATIONSHIP_LEVEL;
+        const auto level = rel->level.get();
+        std::string label;
+        bool family = false;
+        if (auto* at = rel->assocType) {
+            const int member = rel->npc1 == b_npc ? RE::BGSAssociationType::Members::kParent : RE::BGSAssociationType::Members::kChild;
+            const int sex = b_npc->GetSex() == RE::SEX::kFemale ? RE::BGSAssociationType::Sexes::kFemale : RE::BGSAssociationType::Sexes::kMale;
+            if (const char* l = at->associationLabels[member][sex].c_str(); l && *l) label = Util::Lower(Util::GameText(l));
+            family = at->flags.all(RE::BGSAssociationType::FLAGS::kFamily);
+        }
+        if (family || level == L::kLover) return { kClose, label.empty() ? std::string(level == L::kLover ? "lover" : "family") : label };
+        switch (level) {
+        case L::kAlly:
+        case L::kConfidant: return { kClose, label.empty() ? std::string("close friend") : label };
+        case L::kFriend: return { kInPerson, label.empty() ? std::string("friend") : label };
+        case L::kAcquaintance: return { kInPerson, label.empty() ? std::string("acquaintance") : label };
+        case L::kRival: return { kInPerson, "rival" };
+        default: return { kInPerson, "enemy" };
+        }
+    }
+
+    // Game thread, g_lock held: the familiarity of a_writers with the others around this talk, for Familiarize to finish
+    // off the game thread: { people: [{name, fid}], writers: [{name, where, with_player, ties: {name: [tie, how]}}] }.
+    json KnowsWhom(const std::vector<std::string>& a_writers, const std::vector<std::string>& a_extra)
+    {
+        const auto player = Util::Lower(Util::PlayerName());
+        std::vector<std::string> others;
+        const auto addOther = [&](const std::string& a_name) {
+            const auto key = Util::Lower(a_name);
+            if (a_name.empty() || key == player || others.size() >= 16) return;
+            if (std::any_of(others.begin(), others.end(), [&](const std::string& o) { return Util::Lower(o) == key; })) return;
+            others.push_back(a_name);
+        };
+        for (const auto& w : a_writers) addOther(w);
+        for (const auto& e : a_extra) addOther(e);
+        for (const auto& f : g_followers) addOther(f.name);
+        for (std::size_t i = 0; i < g_nearby.size() && i < 6; ++i) addOther(g_nearby[i]);
+        for (std::size_t i = g_log.size(); i > 0 && i + 12 > g_log.size(); --i) {
+            const auto& l = g_log[i - 1];
+            if (!l.player && !l.who.empty()) addOther(l.who);
+        }
+        for (std::size_t i = g_log.size(); i > 0 && i + 3 > g_log.size(); --i) {   // whoever the last lines name
+            const auto low = Util::Lower(g_log[i - 1].text + " " + g_log[i - 1].cap);
+            for (const auto& m : g_roster) {
+                if (m.group != "divine" && Names(low, m.name)) addOther(m.name);
+            }
+        }
+        struct P
+        {
+            std::string name, group, badge;
+            RE::TESNPC* npc = nullptr;
+            RE::Actor* actor = nullptr;
+            RE::BGSLocation* town = nullptr;
+            bool withPlayer = false;
+        };
+        const auto lookup = [&](const std::string& a_name) {
+            P p;
+            p.name = a_name;
+            const auto key = Util::Lower(a_name);
+            RE::FormID base = 0, ref = 0;
+            for (const auto& f : g_followers) {
+                if (Util::Lower(f.name) == key) base = f.base, ref = f.ref, p.withPlayer = true, p.group = f.group;
+            }
+            if (const auto* m = MemberOf(a_name)) {
+                if (!base) base = m->base;
+                if (p.group.empty()) p.group = m->group;
+                p.badge = BadgeFor(*m);
+            }
+            if (!base) {
+                if (const auto it = g_uniqueByName.find(key); it != g_uniqueByName.end()) base = it->second;
+            }
+            p.npc = base ? RE::TESForm::LookupByID<RE::TESNPC>(base) : nullptr;
+            if (ref) p.actor = RE::TESForm::LookupByID<RE::Actor>(ref);
+            if (!p.actor && p.npc && p.npc->IsUnique()) p.actor = p.npc->GetUniqueActor();
+            if (p.actor) p.town = TownOf(p.actor->GetEditorLocation());
+            if (std::any_of(g_nearby.begin(), g_nearby.end(), [&](const std::string& n) { return Util::Lower(n) == key; })) p.withPlayer = true;
+            return p;
+        };
+        std::vector<P> people;
+        for (const auto& o : others) people.push_back(lookup(o));
+        // the channel's own ties: replies, names, reactions and whispers between two of them (the last 60 lines)
+        std::set<std::pair<std::string, std::string>> online;
+        const auto pairKey = [](std::string a, std::string b) {
+            a = Util::Lower(a), b = Util::Lower(b);
+            return a < b ? std::make_pair(a, b) : std::make_pair(b, a);
+        };
+        for (std::size_t i = g_log.size() > 60 ? g_log.size() - 60 : 0; i < g_log.size(); ++i) {
+            const auto& l = g_log[i];
+            if (l.player || l.who.empty()) continue;
+            const auto low = Util::Lower(l.text + " " + l.cap);
+            for (const auto& p : people) {
+                if (Util::Lower(p.name) == Util::Lower(l.who)) continue;
+                if (Names(low, p.name) || Util::Lower(l.reWho) == Util::Lower(p.name)) online.insert(pairKey(l.who, p.name));
+                for (const auto& r : l.reacts) {
+                    if (!r.name.empty() && Util::Lower(r.name) == Util::Lower(p.name)) online.insert(pairKey(l.who, p.name));
+                }
+            }
+        }
+        for (const auto& w : g_whispers) {
+            if (!w.player && !w.who.empty() && !w.with.empty()) online.insert(pairKey(w.who, w.with));
+        }
+        json out = { { "people", json::array() }, { "writers", json::array() } };
+        for (const auto& p : people) {
+            if (p.actor) out["people"].push_back({ { "name", p.name }, { "fid", p.actor->GetFormID() } });
+        }
+        const auto catalog = Flare::BadgeCatalog();
+        for (const auto& wname : a_writers) {
+            const auto it = std::find_if(people.begin(), people.end(), [&](const P& x) { return Util::Lower(x.name) == Util::Lower(wname); });
+            if (it == people.end()) continue;
+            const P& w = *it;
+            std::string where;
+            if (w.actor) {
+                auto* loc = w.actor->GetCurrentLocation();
+                if (!loc) loc = w.actor->GetEditorLocation();
+                where = PlaceName(loc);
+                if (const auto town = PlaceName(TownOf(loc)); !town.empty() && town != where) where += ", " + town;
+            }
+            json ties = json::object();
+            for (const auto& o : people) {
+                if (&o == &w) continue;
+                auto [tie, how] = GameTie(w.npc, o.npc);
+                const auto upgrade = [&](Tie a_tie, const std::string& a_how) {
+                    if (a_tie > tie) tie = a_tie, how = a_how;
+                };
+                if (w.withPlayer && o.withPlayer && w.group == "follower" && o.group == "follower") upgrade(kInPerson, "travelling together with " + Util::PlayerName());
+                if (!w.badge.empty() && w.badge == o.badge) {
+                    const auto label = catalog.contains(w.badge) ? catalog[w.badge].value("label", w.badge) : w.badge;
+                    upgrade(kInPerson, "fellow " + label);
+                }
+                if (w.town && w.town == o.town) upgrade(kInPerson, "both of " + PlaceName(w.town));
+                if (online.contains(pairKey(w.name, o.name))) upgrade(kOnline, "World chat only");
+                if (o.group == "court" || o.group == "legend") upgrade(kReputation, "by reputation");
+                if (tie == kStranger && w.withPlayer && o.withPlayer) how = "near them right now";
+                ties[o.name] = json::array({ static_cast<int>(tie), how });
+            }
+            out["writers"].push_back({ { "name", w.name }, { "where", where }, { "with_player", w.withPlayer }, { "ties", ties } });
+        }
+        return out;
+    }
+
+    // Off the game thread: SkyrimNet's memory of who has been in the same events (they met in person), then the
+    // familiarity grouped for the prompt (writers_info).
+    void Familiarize(json& a_ctx)
+    {
+        if (!a_ctx.contains("familiarity")) return;
+        json fam = std::move(a_ctx["familiarity"]);
+        a_ctx.erase("familiarity");
+        std::map<std::uint32_t, std::string> byFid;
+        std::string csv;
+        for (const auto& p : fam.value("people", json::array())) {
+            const auto fid = p.value("fid", 0u);
+            if (!fid) continue;
+            byFid[fid] = p.value("name", std::string{});
+            csv += (csv.empty() ? "" : ",") + std::to_string(fid);
+        }
+        std::map<std::pair<std::string, std::string>, int> met;
+        if (PublicGetEventPairCounts && byFid.size() >= 2) {
+            try {
+                const auto res = json::parse(PublicGetEventPairCounts(csv.c_str(), 1));
+                for (const auto& r : res) {
+                    const auto a = byFid.find(r.value("formId1", 0u)), b = byFid.find(r.value("formId2", 0u));
+                    if (a == byFid.end() || b == byFid.end()) continue;
+                    const int n = r.value("sharedEvents", 0);
+                    met[{ Util::Lower(a->second), Util::Lower(b->second) }] = n;
+                    met[{ Util::Lower(b->second), Util::Lower(a->second) }] = n;
+                }
+            } catch (...) {}
+        }
+        json info = json::array();
+        for (const auto& w : fam.value("writers", json::array())) {
+            json close = json::array(), inPerson = json::array(), onlineOnly = json::array(), knowOf = json::array(), strangers = json::array();
+            const auto wname = w.value("name", std::string{});
+            for (const auto& [name, t] : w.value("ties", json::object()).items()) {
+                int tie = t.size() > 0 ? t[0].get<int>() : 0;
+                std::string how = t.size() > 1 ? t[1].get<std::string>() : std::string{};
+                if (const auto it = met.find({ Util::Lower(wname), Util::Lower(name) }); it != met.end() && it->second > 0 && tie < kInPerson) {
+                    tie = kInPerson, how = "met in person";
+                }
+                const auto entry = how.empty() ? name : name + " (" + how + ")";
+                switch (tie) {
+                case kClose: close.push_back(entry); break;
+                case kInPerson: inPerson.push_back(entry); break;
+                case kOnline: onlineOnly.push_back(name); break;
+                case kReputation: knowOf.push_back(name); break;
+                default: strangers.push_back(entry); break;
+                }
+            }
+            info.push_back({ { "name", wname }, { "where", w.value("where", std::string{}) }, { "with_player", w.value("with_player", false) },
+                { "close", close }, { "in_person", inPerson }, { "online", onlineOnly }, { "know_of", knowOf }, { "strangers", strangers } });
+        }
+        a_ctx["writers_info"] = info;
     }
 
     json BuildContext(const std::string& a_kind, const std::string& a_text, const std::string& a_to, const json& a_ad)
@@ -3066,6 +3322,17 @@ namespace
         const auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(ctx["max_lines"].get<int>()));
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
         ctx["speakers"] = speakers;
+        // 2.1.4: who of the writers knows whom (finished off the game thread with SkyrimNet's memory: Familiarize)
+        if (Flag("wcFamiliarity")) {
+            std::vector<std::string> writers(speakers.begin(), speakers.end()), extra;
+            if (a_kind == "npcwhisper" && a_ad.is_object()) {
+                writers = { a_ad.value("from", std::string{}) };
+                extra.push_back(a_ad.value("target", std::string{}));
+            }
+            if (!a_to.empty() && a_kind != "npcwhisper") extra.push_back(a_to);
+            std::erase_if(writers, [](const std::string& w) { return w.empty(); });
+            if (!writers.empty() && a_kind != "news" && a_kind != "divine") ctx["familiarity"] = KnowsWhom(writers, extra);
+        }
         if (a_kind == "news" || a_kind == "divine") {   // 2.0.5: who they are, beside their names ("Court wizard Mikael of Whiterun": a bard)
             json labels = json::array();
             for (const auto& name : speakers) {
@@ -3386,6 +3653,7 @@ namespace
                 }
             }
             ctx["profiles"] = profiles;
+            Familiarize(ctx);   // 2.1.4
             const auto variantValue = Config::Get("wcVariant");   // another row instead of World chat's own
             auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
             if (variant.empty()) variant = kVariant;
@@ -4459,6 +4727,7 @@ namespace
             const auto add = [&](const std::string& a_name) {
                 const auto* m = MemberOf(a_name);
                 if (!m || m->group == "divine" || g_dead.contains(Util::Lower(m->name)) || !seen.insert(Util::Lower(m->name)).second) return;
+                if (AwayWhy(*m)) return;   // 2.1.4: asleep or out of it: no reactions
                 readers.push_back(m->name);
             };
             for (const auto* p : fresh) {
@@ -5471,10 +5740,26 @@ namespace
         }
         if (!restedYou) return;
 
-        std::string kind, text, to;
+        std::string kind, text, to, notice;
         {
             std::scoped_lock lock(g_lock);
             auto due = std::find_if(g_whisperQueue.begin(), g_whisperQueue.end(), [&](const PendingWhisper& w) { return w.at <= now; });
+            // 2.1.4: someone asleep or out of it answers when they can (WoW's "is away"); after an hour, never
+            const char* awayWhy = due != g_whisperQueue.end() ? AwayWhy(due->to) : nullptr;
+            if (awayWhy) {
+                if (due->since == Clock::time_point{}) due->since = now;
+                if (now - due->since > 60min) {
+                    notice = due->to + " never answered.";
+                    g_whisperQueue.erase(due);
+                } else {
+                    if (!due->noted) {
+                        due->noted = true;
+                        notice = due->to + " is " + awayWhy + ". They'll answer when they can.";
+                    }
+                    due->at = now + 20s;
+                }
+                due = g_whisperQueue.end();
+            }
             if (due != g_whisperQueue.end()) {
                 kind = "whisper";
                 text = due->text;
@@ -5524,6 +5809,7 @@ namespace
                 }
             }
         }
+        if (!notice.empty()) Chat::System(notice);
         if (kind.empty()) return;
         if (kind == "ambient") {
             std::scoped_lock lock(g_lock);
@@ -5534,6 +5820,13 @@ namespace
             if (!ad) {
                 logger::debug("World chat: no merchant or trainer to advertise right now");
                 return;
+            }
+            {   // 2.1.4: not from someone asleep or out of it
+                std::scoped_lock lock(g_lock);
+                if (const char* why = AwayWhy(ad->value("name", std::string{}))) {
+                    logger::debug("World chat: {}'s ad waits ({})", ad->value("name", std::string{}), why);
+                    return;
+                }
             }
             StartTurn(kind, "", ad->value("name", std::string{}), *ad);
             return;
@@ -5587,6 +5880,10 @@ namespace
                 if (g_askedAnswers.empty()) return;
                 a = g_askedAnswers.front();
                 g_askedAnswers.pop_front();
+                if (AwayWhy(a.from)) {   // 2.1.4: asleep or out of it: they answer later
+                    g_askedAnswers.push_back(a);
+                    return;
+                }
             }
             StartTurn("npcwhisper", "", a.from, json{ { "from", a.from }, { "target", a.to }, { "between", true }, { "answer", true }, { "why", "" } });
             return;
@@ -5596,6 +5893,13 @@ namespace
             if (!pick) {
                 logger::debug("World chat: nobody to whisper right now");
                 return;
+            }
+            {   // 2.1.4: nobody asleep or out of it whispers
+                std::scoped_lock lock(g_lock);
+                if (const char* why = AwayWhy(pick->value("from", std::string{}))) {
+                    logger::debug("World chat: {} would whisper but is {}", pick->value("from", std::string{}), why);
+                    return;
+                }
             }
             logger::debug("World chat: {} whispers to {}{}", pick->value("from", std::string{}), pick->value("target", std::string{}),
                 pick->value("why", std::string{}).empty() ? std::string{} : " (" + pick->value("why", std::string{}) + ")");
