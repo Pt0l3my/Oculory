@@ -909,21 +909,21 @@ def emblem_news(cv):
     ux, uy = 0.766, -0.643
     nx, ny = 0.643, 0.766
     sx, sy = 51.0, 57.0                   # the mouthpiece, at the crab's mouth
-    L = 31.0
+    L = 36.0
     P = lambda d, w: (sx + ux * d + nx * w, sy + uy * d + ny * w)
     bx, by = P(L, 0)
     def cone_path(c):
-        c.move_to(*P(0, -1.8))
-        c.curve_to(*P(L * 0.45, -2.8), *P(L * 0.78, -5.6), *P(L, -12.0))
-        c.line_to(*P(L, 12.0))
-        c.curve_to(*P(L * 0.78, 5.6), *P(L * 0.45, 2.8), *P(0, 1.8))
+        c.move_to(*P(0, -2.0))
+        c.curve_to(*P(L * 0.45, -3.2), *P(L * 0.78, -6.6), *P(L, -14.5))
+        c.line_to(*P(L, 14.5))
+        c.curve_to(*P(L * 0.78, 6.6), *P(L * 0.45, 3.2), *P(0, 2.0))
         c.close_path()
     cone = draw(lambda c: (cone_path(c), c.fill()))
-    rim = draw(lambda c: (ellipse(c, bx, by, 3.0, 12.5, math.atan2(uy, ux)), c.fill()))
-    mouth = draw(lambda c: (ellipse(c, bx + ux * 0.5, by + uy * 0.5, 2.1, 10.6, math.atan2(uy, ux)), c.fill()))
-    piece = draw(lambda c: (ellipse(c, sx, sy, 1.6, 2.4, math.atan2(uy, ux)), c.fill()))
+    rim = draw(lambda c: (ellipse(c, bx, by, 3.6, 15.0, math.atan2(uy, ux)), c.fill()))
+    mouth = draw(lambda c: (ellipse(c, bx + ux * 0.6, by + uy * 0.6, 2.5, 12.8, math.atan2(uy, ux)), c.fill()))
+    piece = draw(lambda c: (ellipse(c, sx, sy, 1.8, 2.7, math.atan2(uy, ux)), c.fill()))
     bands = draw(lambda c: [(c.save(), c.translate(*P(d, 0)), c.rotate(math.atan2(uy, ux)), c.rectangle(-0.7, -w, 1.4, 2 * w), c.fill(), c.restore())
-                            for d, w in ((4.5, 2.2), (19.5, 3.6))])
+                            for d, w in ((5.0, 2.5), (23.0, 4.3))])
 
     # ---- the mudcrab
     cxs, cys = 47.0, 70.0
@@ -966,7 +966,7 @@ def emblem_news(cv):
     # the claw on the megaphone (right): the arm out to the side and up, the claw closed round the cone below its middle
     # the claw holding the megaphone through: square across the tube, the tube through its jaw (the jaw opens about the
     # tube's width there), the palm and the upper finger in front of it, the lower finger behind
-    k_r = 1.05
+    k_r = 1.15
     ax, ay = -nx, -ny                                     # the claw points up and left, across the tube
     bxx, byy = -ay, ax
     cgx, cgy = P(10.0, 0)
@@ -995,7 +995,7 @@ def emblem_news(cv):
     cv.put(shade(body, 'gold', bevel=1.6, dome=0.5, hammer=0.2, seed=183), sh_strength=0.7)
     cv.put(shade(rim, 'gold', bevel=1.1, dome=0.4, tint=(1.08, 1.05, 1.0)), sh_strength=0.5)
     cv.put(shade(mouth, 'bronze', bevel=1.4, dome=0.1, tint=(0.38, 0.34, 0.32)), shadow=False)
-    cv.light(draw(lambda c: (ellipse(c, bx + ux * 0.7, by + uy * 0.7, 1.2, 7.0, math.atan2(uy, ux)), c.fill())), (150, 235, 255), 1.0)
+    cv.light(draw(lambda c: (ellipse(c, bx + ux * 0.8, by + uy * 0.8, 1.4, 8.6, math.atan2(uy, ux)), c.fill())), (150, 235, 255), 1.0)
     cv.put(shade(bands, 'bronze', bevel=0.5, dome=0.4), sh_strength=0.4)
     cv.put(shade(piece, 'bronze', bevel=0.8, dome=0.6))
     cv.put(shade(joints, 'steel', bevel=1.0, dome=0.8, hammer=0.6, tint=(0.7, 0.73, 0.78)), sh_strength=0.4)
