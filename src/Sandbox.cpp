@@ -328,6 +328,8 @@ namespace
         case Kind::Short: note = "gets a short ready"; break;
         }
         Activity::Note(a_s.name, std::format("{} on the {} ({:.0f} s, Oculory Sandbox)", note, Slate::Device(), step.secs));
+        if (step.kind != Kind::Chat && step.kind != Kind::Upload && step.kind != Kind::Short)   // 2.1.4: SkyrimNet events (posts, pictures and shorts have their own)
+            OcEvents::Note(a_actor->GetFormID(), "device", std::format("{} {} on their resonator", a_s.name, note));
     }
 
     void EndStep(Session& a_s, RE::Actor* a_actor)

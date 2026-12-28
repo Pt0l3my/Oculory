@@ -1300,9 +1300,7 @@ namespace
         json ctx = { { "npc_name", g_s.name }, { "npc_uuid", uuid }, { "player_name", Util::PlayerName() }, { "place", g_s.place }, { "time", g_s.when },
             { "people", PeopleNear(a_actor) }, { "recent", recent }, { "filters", filters }, { "effects", effects }, { "styles", styles },
             { "nsfw", Config::Get("wcNsfw").is_boolean() && Config::Get("wcNsfw").get<bool>() }, { "can_walk", CanWalk(a_actor) } };
-        const auto variantValue = Config::Get("wcVariant");
-        auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
-        if (variant.empty()) variant = "oculory_network";
+        const auto variant = SnLink::Row();   // 2.1.4
         const auto serial = g_s.serial;
         const bool queued = PublicSendCustomPromptToLLM && PublicSendCustomPromptToLLM("oculory_short", variant.c_str(), Util::Dump(ctx).c_str(),
             [serial](const char* a_response, int a_success) {
@@ -1492,6 +1490,8 @@ namespace
             });
         }
         Note(g_s.name, "films a short: \"" + g_s.plan.title + "\"");
+        OcEvents::Note(g_s.fid, "short", g_s.name + " filmed a SkyTube short on their resonator" + (g_s.place.empty() ? std::string{} : " at " + g_s.place) +
+            (g_s.plan.title.empty() ? std::string{} : ": \"" + g_s.plan.title + "\""));   // 2.1.4: SkyrimNet events
     }
 
     void StopRecording(RE::Actor* a_actor, const char* a_why)

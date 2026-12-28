@@ -170,6 +170,7 @@ namespace Browser
             logger::info("Oculory page loaded");
             host->CallBrowser("obInit", Util::Dump(InitPayload()));
             WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
+            Friends::PushPage();     // 2.1.4: your SkyBook friends and requests (cbFriends)
             return;
         }
         if (a_command == "log") {
@@ -189,6 +190,20 @@ namespace Browser
             const auto pics = Pictures();
             p["pictures"] = pics.contains(a_arg) ? pics[a_arg] : json::array();
             host->CallBrowser("obProfile", Util::Dump(p));
+        } else if (a_command == "friend") {   // 2.1.4: SkyBook friends: {act: add | remove | accept | decline, name}
+            json j;
+            try { j = json::parse(a_arg); } catch (...) { return; }
+            const auto act = j.value("act", std::string{}), name = j.value("name", std::string{});
+            if (name.empty() || name.size() > 120) return;
+            if (act == "add") Friends::Request(name);
+            else if (act == "remove") Friends::Remove(name);
+            else if (act == "accept" || act == "decline") Friends::Answer(name, act == "accept");
+            else return;
+            json p = WorldChat::Profile(name);   // the page shows the change at once
+            const auto pics = Pictures();
+            p["pictures"] = pics.contains(name) ? pics[name] : json::array();
+            host->CallBrowser("obProfile", Util::Dump(p));
+            Friends::PushPage();
         } else if (a_command == "shop") {
             if (a_arg.empty() || a_arg.size() > 120) return;
             SendShop(a_arg);

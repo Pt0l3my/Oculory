@@ -161,6 +161,16 @@ window.obShow = guard('obShow', a => {
 });
 window.obHide = guard('obHide', () => { S.open = false; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
 window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = d.shorts || []; changed('shorts'); });
+// 2.1.4: your SkyBook friends and requests: {on, friends [{name, day}], incoming [{id, name, day}], outgoing, today}
+S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
+window.cbFriends = guard('cbFriends', a => { const d = parse(a); if (d && typeof d === 'object') { S.friends = d; changed('friends'); } });
+function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'received' or ''
+  const k = lower(name), f = S.friends || {};
+  if ((f.friends || []).some(x => lower(x.name) === k)) return 'friends';
+  if ((f.incoming || []).some(x => lower(x.name) === k)) return 'received';
+  if ((f.outgoing || []).some(x => lower(x.name) === k)) return 'sent';
+  return '';
+}
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });

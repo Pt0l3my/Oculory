@@ -1109,6 +1109,24 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
 #vcur { display: none; position: fixed; z-index: 2147483000; pointer-events: none; width: calc(16px * var(--s)); height: calc(24px * var(--s)); margin: -1px 0 0 -1px; }
 #vcur.on { display: block; }
 #vcur svg { width: 100%; height: 100%; fill: #f4ecd8; stroke: #1a140c; stroke-width: 1.3; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
+
+/* 2.1.4: a SkyBook friend request: as the party invite, a little lower */
+#frInvite { display: none; position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 60; min-width: 22em; max-width: 34em;
+  padding: 1.1em 1.4em 1em; text-align: center; font: 600 calc(15px * var(--s, 1))/1.45 'Friz Quadrata TT', 'Friz Quadrata', Georgia, serif;
+  color: #ffd100; text-shadow: 1px 1px 0 #000; border-radius: 6px;
+  background: radial-gradient(120% 140% at 50% 0%, rgba(40, 40, 46, 0.97), rgba(10, 10, 14, 0.97));
+  border: 3px solid #8b8b8b; box-shadow: inset 0 0 0 1px #2b2b2b, inset 0 0 0 4px #4a4a4a, 0 0 0 1px #000, 0 10px 34px rgba(0,0,0,0.7); pointer-events: auto; }
+#frInvite.on { display: block; }
+#frInvite .q { margin-bottom: 0.9em; }
+#frInvite .q b { color: #fff; }
+#frInvite .btns { display: flex; justify-content: center; gap: 0.8em; }
+#frInvite button { min-width: 7.5em; padding: 0.32em 1em; font: 700 calc(14px * var(--s, 1))/1.2 'Friz Quadrata TT', Georgia, serif; color: #ffd100;
+  text-shadow: 1px 1px 0 #000; border: 1px solid #000; border-radius: 4px; cursor: pointer;
+  background: linear-gradient(#a8120f, #6e0a08 55%, #4a0605); box-shadow: inset 0 0 0 1px #d9a441, inset 0 1px 0 2px rgba(255, 210, 120, 0.25); }
+#frInvite button:hover { background: linear-gradient(#c8231b, #8a0e0b 55%, #5c0807); color: #fff; }
+#frInvite .hint { margin-top: 0.7em; font: 400 calc(12px * var(--s, 1))/1.3 var(--font-ui); color: #c9c2b0; text-shadow: none; }
+body.open #frInvite .hint { display: none; }
+#frInvite { top: 46%; }
 </style>
 </head>
 <body class="hidden">
@@ -3150,6 +3168,12 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
     var items = [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { whoIs(name); }],
                  ['Mention', function () { insertName(name); }]];
     if (e || ign) items.push([ign ? 'Unignore' : 'Ignore', function () { send(ign ? 'wcunignore' : 'wcignore', name); }]);
+    if (state.friends && state.friends.on !== false && e && e.group !== 'divine') {   // 2.1.4: SkyBook friends
+      var fk = name.toLowerCase(), has = function (l) { return (l || []).some(function (x) { return String(x.name).toLowerCase() === fk; }); };
+      if (has(state.friends.friends)) items.push(['Remove Friend', function () { send('partycmd', '/friend remove ' + name); }]);
+      else if (has(state.friends.incoming)) items.push(['Accept Friend Request', function () { send('partycmd', '/friend accept ' + name); }]);
+      else if (!has(state.friends.outgoing)) items.push(['Add Friend', function () { send('partycmd', '/friend add ' + name); }]);
+    }
     if (state.party && state.party.on !== false && !(e && e.group === 'divine')) {   // 2.0.0
       var inParty = (state.party.members || []).some(function (p) { return p.name.toLowerCase() === name.toLowerCase(); });
       if (inParty) items.push(['Remove from Party', function () { send('partycmd', '/kick ' + name); }]);
@@ -3413,7 +3437,7 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
     if (m) return { ch: 'party', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
     m = /^\/(f|faction|factionchat)(\s+|$)/i.exec(v);
     if (m) return { ch: 'faction', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
-    if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };
+    if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };   // 2.1.4: /friend, /friends, /unfriend
     m = /^\/([1-6]|worldchat|world|chat|general|trade|lfm|lfg|defense|guild|s|say)(\s+|$)/i.exec(v);
     if (!m) return { ch: state.channel, to: state.whisperTo, type: state.worldType, text: v, bare: false };
     var rest = v.slice(m[0].length);
@@ -4481,6 +4505,46 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
     ptInvite.appendChild(span('hint', 'Press Enter to answer (or type /accept or /decline)'));
     ptInvite.classList.add('on');
   }
+  // ---- 2.1.4: SkyBook friend requests: the oldest one waiting, answered here (or later, on SkyBook) ----------------
+  var frInvite = null, frShown = '', frLater = {};
+  window.cbFriends = guarded('cbFriends', function (arg) {
+    state.friends = parse(arg) || {};
+    renderFriendAsk();
+  });
+  function renderFriendAsk() {
+    if (!frInvite) {
+      frInvite = document.createElement('div');
+      frInvite.id = 'frInvite';
+      frInvite.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      document.body.appendChild(frInvite);
+    }
+    var f = state.friends || {}, req = null;
+    if (f.on !== false) (f.incoming || []).forEach(function (r) { if (!req && !frLater[r.id]) req = r; });
+    if (!req) { frInvite.classList.remove('on'); frShown = ''; return; }
+    if (frShown === String(req.id) && frInvite.classList.contains('on')) return;
+    frShown = String(req.id);
+    frInvite.innerHTML = '';
+    var q = span('q', ''), b = document.createElement('b');
+    b.textContent = req.name;
+    q.appendChild(b);
+    q.appendChild(document.createTextNode(' sent you a friend request on SkyBook.'));
+    frInvite.appendChild(q);
+    var btns = span('btns', '');
+    [['Accept', 1], ['Decline', 0], ['Later', -1]].forEach(function (x) {
+      var bt = document.createElement('button');
+      bt.textContent = x[0];
+      bt.addEventListener('click', function (e) {
+        e.stopPropagation();
+        if (x[1] < 0) { frLater[req.id] = true; renderFriendAsk(); return; }
+        send('friendAnswer', JSON.stringify({ name: req.name, accept: x[1] === 1 }));
+      });
+      btns.appendChild(bt);
+    });
+    frInvite.appendChild(btns);
+    frInvite.appendChild(span('hint', 'Open the box to answer, or type /friend accept ' + req.name + ' or /friend decline ' + req.name + ' (also on SkyBook)'));
+    frInvite.classList.add('on');
+  }
+
   // ---- The avatar scanner (2.0.0): the ask, the run with each portrait as it comes, the results ------------------------
   var scan = { state: 'hide', el: null };
   function scanEl() {

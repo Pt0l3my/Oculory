@@ -333,6 +333,9 @@ namespace Party
             if (a_s.kind != 1 || Flag("ptSeeOtherParties", false)) {
                 Activity::Note(a_s.who, std::format("wrote in {} chat: \"{}\"", a_s.kind == 2 ? a_s.faction + " faction" : g.name.empty() ? std::string("party") : "party " + g.name, a_s.text));
                 Slate::Posted(a_s.who, a_s.text);
+                // 2.1.4: SkyrimNet events: a line of party or faction chat by someone in the loaded world
+                OcEvents::NoteNamed(a_s.who, "post", std::format("{} wrote in the {} chat on their resonator: \"{}\"", a_s.who,
+                    a_s.kind == 2 ? a_s.faction + " faction" : g.name.empty() ? std::string("party") : g.name + " party", Util::Utf8Prefix(a_s.text, 240)));
             }
         }
         // Game thread (an answer's callback): a turn's lines, one by one or all now.
@@ -394,12 +397,7 @@ namespace Party
         }
 
         // ---- the LLM ------------------------------------------------------------------------------------------------
-        std::string Row()
-        {
-            const auto v = Config::Get("wcVariant");
-            auto row = v.is_string() ? Util::Trim(v.get<std::string>()) : std::string{};
-            return row.empty() ? std::string("oculory_network") : row;   // 2.0.8: Oculory's own row (was oculory_world_chat)
-        }
+        std::string Row() { return SnLink::Row(); }   // 2.0.8: Oculory's own row (was oculory_world_chat); 2.1.4: SnLink
         json Who(const std::vector<WorldChat::RosterRow>& a_roster, const std::string& a_name)
         {
             for (const auto& r : a_roster) {
@@ -508,6 +506,7 @@ namespace Party
                 g_busy = false;
                 if (!a_success) {
                     logger::warn("Party: the {} turn failed: {}", kind, text.substr(0, 300));
+                    SnLink::RowFailed(text);
                     return;
                 }
                 Util::RunOnGameThread([a_done, text]() { Util::Safely("A party turn's answer", [&] { a_done(text); }); });

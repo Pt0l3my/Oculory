@@ -125,6 +125,19 @@ with sync_playwright() as p:
     keys(pg, ch('z'))
     if val().endswith('z'): problems.append('keys still typed after typing ended')
 
+    # 2.1.4: a SkyBook friend request waiting: the popup, answered with a click of the box's own cursor while typing
+    pg.evaluate("a => window.cbType(a)", json.dumps({'mouse': 1.0}))
+    pg.evaluate("a => window.cbFriends(a)", json.dumps({'on': True, 'friends': [], 'incoming': [{'id': 4, 'name': 'Ysolda', 'day': 3}], 'outgoing': [], 'today': 3}))
+    pg.wait_for_timeout(100)
+    pop = pg.evaluate("() => { const p = document.getElementById('frInvite'); const b = p.querySelector('button'); const r = b.getBoundingClientRect();"
+                      " return { on: p.classList.contains('on'), text: p.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
+    if not pop['on'] or 'Ysolda sent you a friend request on SkyBook.' not in pop['text']: problems.append('the friend request popup is not shown: %r' % pop)
+    c = pg.evaluate("() => ({ x: parseFloat(document.getElementById('vcur').style.left), y: parseFloat(document.getElementById('vcur').style.top) })")
+    clear()
+    keys(pg, {'t': 'move', 'dx': pop['x'] - c['x'], 'dy': pop['y'] - c['y']}, {'t': 'md', 'b': 0}, {'t': 'mu', 'b': 0})
+    if 'friendAnswer\x1f{"name":"Ysolda","accept":true}' not in sent(): problems.append('Accept on the friend popup sent %r' % sent())
+    pg.evaluate("() => window.cbType('0')")
+
     # the type box in the window again
     pg.evaluate("() => { window.cbSettings(JSON.stringify({ typeBox: { apart: false } })); }")
     if pg.evaluate("() => document.body.classList.contains('tbapart')"): problems.append('the type box stayed on its own with apart off')

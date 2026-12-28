@@ -127,7 +127,7 @@ function sbTop(active) {
   const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
   return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
     <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
-    ${themeBtn('book')}<span data-go="book:@you" style="cursor:pointer">${av(S.player, 40)}</span></div>`;
+    ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : ''}" style="cursor:pointer" title="${(S.friends.incoming || []).length ? 'Friend requests waiting' : 'Your page'}">${av(S.player, 40)}${(S.friends.incoming || []).length ? `<b class="frbadge">${S.friends.incoming.length}</b>` : ''}</span></div>`;
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
@@ -136,7 +136,7 @@ function pageBook(r) {
   const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
   const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
   return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
-    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
       ${posts.length ? `<div class="posts">${posts.map(postHtml).join('')}</div>` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
@@ -177,7 +177,11 @@ function profileHtml(name, sec) {
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
   const knows = you ? [] : (prof.knows || []);   // 2.1.4 (Who knows whom): whom they know, closest first
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]);
+  // 2.1.4: SkyBook friends: theirs from their profile, yours from what the plugin keeps pushing
+  const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
+  const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
+  const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -186,14 +190,26 @@ function profileHtml(name, sec) {
   const today = got ? `<section class="card"><h5>Today</h5><div class="stat"><div><b>${got.likes || 0}</b><span>Likes</span></div><div><b>${got.dislikes || 0}</b><span>Dislikes</span></div><div><b>${got.hype || 0}</b><span>Hype</span></div></div></section>` : '';
   const grid = (list, big) => list.length ? `<div class="pgrid${big ? ' big' : ''}">${list.map(o => `<figure><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lbp:${encodeURIComponent(name)}:${pics.indexOf(o)}" loading="lazy">${big ? `<figcaption><b>${esc(kindLabel(o.k))}</b>${o.at ? ' \u00b7 ' + esc(o.at) : ''}${o.of ? ' \u00b7 of ' + esc(o.of) : ''}<br>${esc((o.d || '').slice(0, 160))}</figcaption>` : ''}</figure>`).join('')}</div>` : '';
   const knowsCard = knows.length ? `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">${knows.length} ${knows.length > 1 ? 'people' : 'person'}</small></h5><div class="knows">${knows.slice(0, 6).map(k => knowsRow(k, prof.today, false)).join('')}</div>${knows.length > 6 ? `<button class="btn kall" data-go="p:${encodeURIComponent(name)}:knows">See all</button>` : ''}</section>` : '';
+  const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
+  const frCard = frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
   let body = '', full = false;
-  if (sec === 'knows') {
+  if (sec === 'friends') {
+    full = true;
+    const ago = d => d == null || S.friends.today == null ? '' : S.friends.today - d <= 0 ? ' today' : S.friends.today - d === 1 ? ' yesterday' : ' ' + (S.friends.today - d) + ' days ago';
+    const reqRow = (r, mine) => `<div class="kp frq"><span ${goP(r.name)}>${av(r.name, 44)}</span><div><b ${goP(r.name)}>${nt(r.name, { badge: false })}</b><small>${mine ? 'waiting for an answer' : 'sent you a friend request'}${esc(ago(r.day))}</small></div><span class="frb">${mine
+      ? `<button class="sec" data-act="friend" data-a="remove" data-n="${esc(r.name)}">Take back</button>`
+      : `<button class="pri" data-act="friend" data-a="accept" data-n="${esc(r.name)}">Accept</button><button class="sec" data-act="friend" data-a="decline" data-n="${esc(r.name)}">Decline</button>`}</span></div>`;
+    body = `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${you ? 'yours on SkyBook: people send you requests, and you them (a profile\u2019s Add friend)' : 'on SkyBook'}</small></h5>
+      ${incoming.length ? `<h6 class="kh">Friend requests</h6><div class="knows">${incoming.map(r => reqRow(r, false)).join('')}</div>` : ''}
+      ${outgoing.length ? `<h6 class="kh">Sent</h6><div class="knows">${outgoing.map(r => reqRow(r, true)).join('')}</div>` : ''}
+      <h6 class="kh">${you ? 'Your friends' : esc(name) + '\u2019s friends'}</h6>${frList.length ? frGrid(frList, true) : `<div class="knows">${empty(you ? 'No friends on SkyBook yet.' : name + ' has no friends on SkyBook yet.')}</div>`}</section>`;
+  } else if (sec === 'knows') {
     full = true;
     const by = l => knows.filter(k => (k.level >= 4 ? 4 : k.level) === l);
     body = `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">how ${esc(name)} knows people, as Oculory keeps it: it changes as they meet</small></h5>
       ${[[4, 'Close'], [3, 'In person'], [2, 'Only from the network']].map(([l, h]) => by(l).length ? `<h6 class="kh">${h}</h6><div class="knows">${by(l).map(k => knowsRow(k, prof.today, true)).join('')}</div>` : '').join('')}</section>`;
   } else if (sec === 'posts') {
-    body = `<div>${stand}${today}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+    body = `<div>${stand}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
       <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
@@ -214,9 +230,18 @@ function profileHtml(name, sec) {
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic">${av(name, 168)}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
-      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
+      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+// 2.1.4: SkyBook friends: the buttons on someone's profile for you and them
+function friendBtns(name) {
+  const n = esc(name), rel = friendRel(name);
+  if (rel === 'friends') return `<button class="frok" title="You are friends on SkyBook">\u2713 Friends</button><button class="sec" data-act="friend" data-a="remove" data-n="${n}" title="Take ${n} off your friends">Unfriend</button>`;
+  if (rel === 'sent') return `<button class="sec" data-act="friend" data-a="remove" data-n="${n}" title="Waiting for ${n} to answer: click to take it back">Request sent</button>`;
+  if (rel === 'received') return `<button class="pri" data-act="friend" data-a="accept" data-n="${n}">Accept friend request</button><button class="sec" data-act="friend" data-a="decline" data-n="${n}">Decline</button>`;
+  return `<button class="sec" data-act="friend" data-a="add" data-n="${n}">\uFF0B Add friend</button>`;
 }
 
 // 2.1.4 (Who knows whom): one person they know: how, since when and, in full, what changed
@@ -226,7 +251,7 @@ function knowsRow(k, today, full) {
   const how = k.how && k.how !== 'World chat only' ? k.how : k.level <= 2 ? 'World chat only' : '';
   const since = full && k.since != null && k.since >= 0 ? ' \u00b7 since ' + ago(k.since) : '';
   const notes = full && k.notes && k.notes.length ? `<ul>${k.notes.slice(-4).map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : '';
-  return `<div class="kp" ${goP(k.name)}>${av(k.name, full ? 40 : 32)}<div><b>${nt(k.name, { badge: false })}</b><span class="kl l${Math.min(4, k.level)}">${KNOW_LEVEL[Math.min(4, k.level)] || ''}</span><small>${esc(how)}${since}</small>${notes}</div></div>`;
+  return `<div class="kp" ${goP(k.name)}>${av(k.name, full ? 40 : 32)}<div><b>${nt(k.name, { badge: false })}</b><span class="kl l${Math.min(4, k.level)}">${KNOW_LEVEL[Math.min(4, k.level)] || ''}</span>${k.friends ? '<span class="kl fr">Friends</span>' : ''}<small>${esc(how)}${since}</small>${notes}</div></div>`;
 }
 
 let surface = 'wood';

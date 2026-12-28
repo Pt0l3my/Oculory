@@ -517,6 +517,12 @@ namespace WorldChat
         std::vector<std::pair<std::string, int>> emoji;   // the other reactions: emoji, how many
     };
     std::vector<FeedPost> Recent(std::size_t max);
+    // 2.1.4: a line of the Network's own in World ("Friend request: Lydia > Mjoll"), with World chat on. Any thread.
+    void Notice(const std::string& text);
+    // 2.1.4: who has a reason to know the player, and the reason ("travels with Dragonborn", "has met Dragonborn",
+    // "whispered with Dragonborn", "wrote to or about Dragonborn in World"), strongest first. Any thread.
+    std::vector<std::pair<std::string, std::string>> PlayerTies(std::size_t max);
+    std::string SyncStatus();                        // 2.1.4: how the loaded save stands with SkyrimNet's history ("" nothing yet)
     // 2.1.4 (Who knows whom): what World chat knows of someone, for the game's tie between two people. Any thread.
     struct WhoInfo
     {
@@ -537,6 +543,7 @@ namespace Familiarity
         int level = kStranger;
         std::string how;                 // what the other is to them: "brother", "fellow Companions", "met in person"...
         bool game = false;               // how is the game's own word for them ("brother", "friend", "rival")
+        bool friends = false;            // 2.1.4: friends on SkyBook
         int since = -1, last = -1;       // game days they first and last had to do with each other
         std::vector<std::string> notes;  // "day 212: first met in person (they talked)", oldest first
     };
@@ -545,6 +552,8 @@ namespace Familiarity
     void NoteShared(const std::string& a, const std::string& b, int sharedEvents);      // SkyrimNet's memory: events together
     void NoteTogether(const std::vector<std::string>& names);                           // travelling together in the player's party
     void NoteParty(const std::vector<std::string>& names, const std::string& party);    // a party of their own on the network
+    void NoteFriends(const std::string& a, const std::string& b, bool friends);         // 2.1.4: friends on SkyBook (or no longer)
+    void NoteDeclined(const std::string& from, const std::string& to);                  // 2.1.4: to turned down from's friend request
     // the game's tie, as looked at: how says what b is to a ("brother"), back what a is to b ("sister")
     void SetGame(const std::string& a, const std::string& b, int level, const std::string& how, const std::string& back);
     Tie Get(const std::string& a, const std::string& b);
@@ -1017,6 +1026,53 @@ namespace Screen
     std::vector<std::uint8_t> VisionJpeg(const std::vector<std::uint8_t>& rgba, int w, int h, int max);
     std::string Base64Of(const std::vector<std::uint8_t>& bytes);
     bool Write(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes);
+}
+
+namespace SnLink
+{
+    // 2.1.4: SkyrimNet detected and followed (SnLink.cpp): its version and calls, its settings page for Oculory applied
+    // when changed there, and Oculory's LLM row with a fall-back to SkyrimNet's default model. Any thread.
+    void Init();                                     // kDataLoaded, after SkyNet::Init
+    void Tick();                                     // game thread: SkyrimNet's settings page looked at every 10 s
+    std::string Row();                               // the row to send on ("" SkyrimNet's default model)
+    void RowFailed(const std::string& error);        // a request failed: a row with no model falls back
+    bool Fallback();
+    json Status();                                   // for the menu
+}
+
+namespace OcEvents
+{
+    // 2.1.4: SkyrimNet events for what people do on Oculory (OcEvents.cpp): one stored type, "oculory_activity", in
+    // the history of those near it. kind: post, whisper (heard by the two alone), device, picture, short, friends.
+    // Only for the loaded world and the player; any thread.
+    void Init();                                     // kDataLoaded, after SkyNet::Init
+    bool On();
+    void Note(RE::FormID who, const std::string& kind, const std::string& text, RE::FormID with = 0);
+    void NoteNamed(const std::string& who, const std::string& kind, const std::string& text, const std::string& with = {});   // "" or your name: you
+}
+
+namespace Friends
+{
+    // 2.1.4: SkyBook friends (Friends.cpp): friend requests between NPCs, from NPCs to you and from you, and who is
+    // whose friend, kept with the save. "" (or your name) is you. Any thread unless said.
+    bool On();
+    void Tick();                                     // game thread
+    void Hold(std::chrono::steady_clock::duration step);
+    // a request made: answer "accept" or "decline" for NPC to NPC (given with it, comes later), "" otherwise. Game thread.
+    void Offer(const std::string& from, const std::string& to, const std::string& answer, const std::string& why);
+    bool Request(const std::string& name);           // you ask name (game thread)
+    void Answer(const std::string& from, bool accept);   // you answer name's request ("" the oldest)
+    void Remove(const std::string& name);            // no longer your friend
+    bool Command(const std::string& line);           // /friend add|accept|decline|remove Name, /friends, /unfriend Name
+    bool Are(const std::string& a, const std::string& b);
+    std::vector<std::string> Of(const std::string& name);
+    std::string Between(const std::string& name);    // you and name: "friends", "sent", "received" or ""
+    json ProfileOf(const std::string& name);         // {list, count, you}
+    json State();                                    // yours: {on, friends, incoming, outgoing, today}
+    void PushPage();                                 // window.cbFriends(State) on every view
+    json Save();
+    void Load(const json& j);
+    void Clear();
 }
 
 namespace Typing

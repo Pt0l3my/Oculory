@@ -380,9 +380,7 @@ namespace Undress
             g_askedAt[fid] = Clock::now();
             g_asked[fid] = GameDay();
         }
-        const auto variantValue = Config::Get("wcVariant");
-        auto variant = variantValue.is_string() ? Util::Trim(variantValue.get<std::string>()) : std::string{};
-        if (variant.empty()) variant = "oculory_network";   // 2.0.8: Oculory's own row (was oculory_world_chat)
+        const auto variant = SnLink::Row();   // 2.0.8: Oculory's own row (was oculory_world_chat); 2.1.4: SnLink
         logger::debug("Undress: asking whether {} would take anything off for these selfies", ctx.value("npc_name", std::string{}));
         const bool queued = PublicSendCustomPromptToLLM("oculory_undress_decision", variant.c_str(), Util::Dump(ctx).c_str(),
             [fid, a_session](const char* a_response, int a_success) {

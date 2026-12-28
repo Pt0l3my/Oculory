@@ -345,8 +345,15 @@ namespace UIState
             } catch (...) {}
             return;
         }
-        if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"
-            if (!Party::Command(arg)) Chat::System("Unknown party command.");
+        if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"; 2.1.4: "/friend ..."
+            if (!Friends::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
+            return;
+        }
+        if (command == "friendAnswer") {   // 2.1.4: the friend request popup: {name, accept}
+            try {
+                const auto j = json::parse(arg);
+                Friends::Answer(j.value("name", std::string{}), j.value("accept", false));
+            } catch (...) {}
             return;
         }
         if (command == "partyAnswer") {   // {id, accept}
@@ -405,6 +412,7 @@ namespace UIState
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
             WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
+            Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
             ApplyVisibility();
             return;
         }

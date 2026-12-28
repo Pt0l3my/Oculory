@@ -160,11 +160,11 @@ check("emojis: emphasis only", ctx(), want=["\n## Emojis\nAn emoji is for emphas
 FAM = [{"name": "Vilkas", "where": "Jorrvaskr, Whiterun", "with_player": False, "close": ["Farkas (brother)"],
         "in_person": ["Aela the Huntress (fellow Companions)"], "online": ["Ysolda"], "know_of": ["Balgruuf the Greater"],
         "strangers": ["Lydia (near them right now)", "Brynjolf"]},
-       {"name": "Lydia", "where": "Dragonsreach, Whiterun", "with_player": True, "close": [], "in_person": [], "online": [], "know_of": [], "strangers": ["Vilkas"]}]
+       {"name": "Lydia", "where": "Dragonsreach, Whiterun", "with_player": True, "friend_of_player": True, "close": [], "in_person": [], "online": [], "know_of": [], "strangers": ["Vilkas"]}]
 check("familiarity", ctx(writers_info=FAM, speakers=["Vilkas", "Lydia"]),
       want=["Who knows whom. Each writer below knows the others exactly this well", "- Vilkas is at Jorrvaskr, Whiterun, far from Dragonborn and the party. Close to: Farkas (brother). "
             "Knows in person: Aela the Huntress (fellow Companions). Knows only from the network (World, party or faction chat): Ysolda. Knows only by reputation: Balgruuf the Greater. "
-            "Has never met: Lydia (near them right now), Brynjolf.\n", "- Lydia is at Dragonsreach, Whiterun, close to Dragonborn. Has never met: Vilkas.\n",
+            "Has never met: Lydia (near them right now), Brynjolf.\n", "- Lydia is at Dragonsreach, Whiterun, close to Dragonborn. Friends with Dragonborn on SkyBook. Has never met: Vilkas.\n",
             "Someone a writer has never met is a stranger to them", "everyone else writes from where they are"])
 check("no familiarity", ctx(), absent=["Who knows whom"])
 check("familiarity is in the user block", ctx(writers_info=FAM), want=["[ user ]"], absent=[])
@@ -268,10 +268,17 @@ else:
 # SkyrimNet's base config).
 paths = re.findall(r'^      path: "([^"]+)"$', SETTINGS, re.M)
 temp = re.search(r'path: "llm.temperature"\n(?:      .*\n)*?      defaultValue: ([0-9.]+)', SETTINGS)
-if paths == ["llm.temperature"] and temp and float(temp.group(1)) == 1.0: passed += 1
+if [x for x in paths if x.startswith("llm.")] == ["llm.temperature"] and temp and float(temp.group(1)) == 1.0: passed += 1
 else:
     failed += 1
     print("FAIL settings/Oculory.yaml should seed only llm.temperature 1.0:", paths, temp and temp.group(1))
+# 2.1.4: Oculory's SkyrimNet-facing switches there are the ones SnLink.cpp reads, no more and no fewer
+LINK = open(os.path.join(ROOT, "src", "SnLink.cpp"), encoding="utf-8").read()
+linked = set(re.findall(r'\{ "(oculory\.[A-Za-z]+)", "[A-Za-z]+", \'[bi]\' \}', LINK))
+if linked and linked == {x for x in paths if x.startswith("oculory.")}: passed += 1
+else:
+    failed += 1
+    print("FAIL settings/Oculory.yaml's oculory.* fields and SnLink.cpp's links differ:", sorted(linked ^ {x for x in paths if x.startswith("oculory.")}))
 
 # Each part prints in one block only: every file checks render_mode.
 for f in sorted(os.listdir(SUBDIR)):

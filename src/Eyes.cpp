@@ -949,6 +949,13 @@ namespace
                     kind == 1 ? "st" : kind == 2 ? "nd" : kind == 3 ? "rd" : "th", a_shot.pose.empty() ? std::string("none") : a_shot.pose,
                     a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen, text.substr(0, 200)));
                 if (a_shot.session) Selfies::Kept(a_shot.session, file, text, a_shot.subject);
+                if (a_shot.selfie || a_shot.photo) {   // 2.1.4: SkyrimNet events: a selfie or a photo they took and kept
+                    std::string what = a_shot.photo ? a_shot.name + " took a photo" + (a_shot.subject.empty() ? std::string{} : " of " + a_shot.subject) + " with their resonator"
+                                                    : a_shot.name + " took a selfie with their resonator" + (a_shot.with.empty() ? std::string{} : " with " + a_shot.with);
+                    if (!a_shot.place.empty()) what += " at " + a_shot.place;
+                    if (!text.empty()) what += " (it shows " + Util::Utf8Prefix(text, 180) + ")";
+                    OcEvents::Note(a_shot.fid, "picture", what);
+                }
             });
         if (!queued) {
             --g_describing;

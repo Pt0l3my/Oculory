@@ -115,11 +115,23 @@ with sync_playwright() as p:
     pg.click('.view.on .ptabs button:has-text("Knows")'); pg.wait_for_timeout(200); shot(pg, '6b_knows.png')
     assert pg.locator('.view.on .kh').count() == 2 and 'first in touch' in pg.inner_text('.view.on .pbody'), 'the Knows tab groups them and shows what changed'
     pg.click('.view.on .ptabs button:has-text("Posts")'); pg.wait_for_timeout(200)
+    # 2.1.4: SkyBook friends: Lydia's friends on her page, the Add friend button, your requests on your page
+    pg.evaluate("a => window.cbFriends(a)", json.dumps({'on': True, 'friends': [{'name': 'Serana', 'day': 20}], 'incoming': [{'id': 7, 'name': 'Belethor', 'day': 21}], 'outgoing': [], 'today': 22}))
+    prof2 = dict(prof, friends={'list': ['Serana', 'Belethor', 'Dragonborn'], 'count': 3, 'you': ''})
+    pg.evaluate("a => window.obProfile(a)", json.dumps(prof2)); pg.wait_for_timeout(300)
+    assert pg.locator('.view.on .frgrid > div').count() == 3, 'the Friends card shows Lydia\'s friends'
+    assert pg.locator('.view.on .ptabs button:has-text("Friends 3")').count() == 1, 'the Friends tab is there with its count'
+    assert pg.locator('.view.on .frbadge').inner_text() == '1', 'a request waiting shows on your avatar'
+    pg.click('.view.on .btns button:has-text("Add friend")'); pg.wait_for_timeout(100)
     pg.evaluate("a => window.obShop(a)", json.dumps({'name': 'Lydia', 'items': [{'id': 1, 'n': 'Glass Sword', 'price': 820, 'count': 1, 'f': 'demo1.jpg'}, {'id': 2, 'n': 'Soul Gem', 'price': 120, 'count': 3, 'f': ''}]})); pg.wait_for_timeout(200)
     shot(pg, '6_profile.png')
     pg.click('.view.on .ptabs button:has-text("Shop")'); pg.wait_for_timeout(200); pg.click('.view.on [data-act="surface"][data-s="velvet"]'); pg.wait_for_timeout(200); shot(pg, '11_shop.png')
     pg.click('.view.on .ptabs button:has-text("Posts")'); pg.wait_for_timeout(200)
     pg.click('.view.on .ptabs button:has-text("Pictures")'); pg.wait_for_timeout(200); shot(pg, '7_pictures.png')
+    pg.fill('#url', 'skyrim.net/skybook/me'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200)
+    pg.click('.view.on .ptabs button:has-text("Friends")'); pg.wait_for_timeout(200); shot(pg, '6c_friends.png')
+    assert 'sent you a friend request' in pg.inner_text('.view.on .pbody'), 'your Friends tab shows the request'
+    pg.click('.view.on .frb button:has-text("Accept")'); pg.wait_for_timeout(100)
     pg.fill('#url', 'skyrim.net/skybook/groups'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '8_groups.png')
     pg.fill('#url', 'skyrim.net/skybook/people'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '8b_people.png')
     pg.fill('#url', 'skyrim.net/skytube'); pg.press('#url', 'Enter'); pg.wait_for_timeout(200); shot(pg, '9_tube.png')
@@ -158,5 +170,7 @@ if '{"type":"chat","text":"Great shot","re":2}' not in [s.split('\x1f', 1)[1] fo
 if sent.count('shop\x1fLydia') > 1: problems.append('Lydia\'s shop was asked for %d times' % sent.count('shop\x1fLydia'))
 if 'flareBuy\x1fadorn_ears_cat' not in sent: problems.append('the purchase was not sent as flareBuy adorn_ears_cat')
 if 'flareEquip\x1f{"kind":"adorn","id":""}' not in sent: problems.append('taking off the halo was not sent')
+if 'friend\x1f{"act":"add","name":"Lydia"}' not in sent: problems.append('Add friend was not sent: %r' % [x for x in sent if x.startswith('friend')])
+if 'friend\x1f{"act":"accept","name":"Belethor"}' not in sent: problems.append('accepting Belethor\'s request was not sent')
 print('\n'.join(problems) if problems else 'browser page: every site drew, %d commands sent' % len(sent))
 sys.exit(1 if problems else 0)

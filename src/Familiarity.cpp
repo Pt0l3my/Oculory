@@ -32,6 +32,8 @@ namespace
         int online = 0, talks = 0, shared = 0;
         bool travelled = false;
         std::string party;              // a party of their own they were in together
+        bool friends = false;           // 2.1.4: friends on SkyBook
+        int declined = 0;               // 2.1.4: friend requests turned down between them
         int since = -1, last = -1;      // game days of their first and latest happening (-1 none: the game's tie only)
         std::deque<std::string> notes;  // "day N: ...", oldest first
     };
@@ -62,7 +64,7 @@ namespace
     {
         int l = std::max(a_p.game, 0);
         if (a_p.talks > 0 || a_p.shared > 0 || a_p.travelled) l = std::max(l, static_cast<int>(Level::kInPerson));
-        if (a_p.online > 0 || !a_p.party.empty()) l = std::max(l, static_cast<int>(Level::kOnline));
+        if (a_p.online > 0 || !a_p.party.empty() || a_p.friends) l = std::max(l, static_cast<int>(Level::kOnline));
         return l;
     }
     // how the other knows a_from: the game's word from a_from's side ("her brother": "brother")
@@ -80,6 +82,7 @@ namespace
             if (a_p.travelled) return "travelled together";
         }
         if (l == Level::kOnline) {
+            if (a_p.friends && a_p.online == 0 && a_p.party.empty()) return "SkyBook friends only";
             if (a_p.party.empty() || a_p.online > 0) return "World chat only";
             return a_p.party == "-" ? std::string("party chat only") : "party chat only (" + a_p.party + ")";
         }
@@ -140,6 +143,8 @@ namespace
         t.level = LevelOf(a_p);
         t.how = HowOf(a_p, a_from);
         t.game = a_p.game == t.level && t.level >= Level::kInPerson && !t.how.starts_with("fellow ") && !t.how.starts_with("both of ");
+        t.friends = a_p.friends;
+        if (a_p.friends && t.how.find("SkyBook") == std::string::npos) t.how += std::string(t.how.empty() ? "" : ", ") + "friends on SkyBook";
         t.since = a_p.since;
         t.last = a_p.last;
         t.notes.assign(a_p.notes.begin(), a_p.notes.end());
@@ -278,6 +283,26 @@ namespace Familiarity
         Trim();
     }
 
+    void NoteFriends(const std::string& a_a, const std::string& a_b, bool a_friends)
+    {
+        if (!Usable(a_a, a_b)) return;
+        std::scoped_lock lock(g_mx);
+        auto& p = Touch(a_a, a_b);
+        const bool first = a_friends && !p.friends;
+        p.friends = a_friends;
+        Happened(p, first, "became friends on SkyBook");
+    }
+
+    void NoteDeclined(const std::string& a_from, const std::string& a_to)
+    {
+        if (!Usable(a_from, a_to)) return;
+        std::scoped_lock lock(g_mx);
+        auto& p = Touch(a_from, a_to);
+        ++p.declined;
+        p.notes.push_back(std::format("day {}: {} declined {}'s friend request on SkyBook", Today(), a_to, a_from));
+        while (p.notes.size() > 6) p.notes.pop_front();
+    }
+
     Tie Get(const std::string& a_a, const std::string& a_b)
     {
         Tie t;
@@ -308,7 +333,7 @@ namespace Familiarity
     {
         json out = json::array();
         for (const auto& t : Of(a_name, a_max)) {
-            out.push_back({ { "name", t.other }, { "level", t.level }, { "how", t.how }, { "since", t.since }, { "last", t.last }, { "notes", t.notes } });
+            out.push_back({ { "name", t.other }, { "level", t.level }, { "how", t.how }, { "since", t.since }, { "last", t.last }, { "notes", t.notes }, { "friends", t.friends } });
         }
         return out;
     }
@@ -378,7 +403,7 @@ namespace Familiarity
         std::scoped_lock lock(g_mx);
         for (const auto& [k, p] : g_pairs) {
             out.push_back({ { "a", p.a }, { "b", p.b }, { "g", p.game }, { "gh", p.gameHow[0] }, { "gb", p.gameHow[1] }, { "gd", p.gameDay }, { "o", p.online }, { "t", p.talks },
-                { "s", p.shared }, { "tr", p.travelled }, { "p", p.party }, { "since", p.since }, { "last", p.last },
+                { "s", p.shared }, { "tr", p.travelled }, { "p", p.party }, { "fr", p.friends }, { "dec", p.declined }, { "since", p.since }, { "last", p.last },
                 { "notes", json(std::vector<std::string>(p.notes.begin(), p.notes.end())) } });
         }
         return out;
@@ -404,6 +429,8 @@ namespace Familiarity
             p.shared = e.value("s", 0);
             p.travelled = e.value("tr", false);
             p.party = e.value("p", std::string{});
+            p.friends = e.value("fr", false);
+            p.declined = e.value("dec", 0);
             p.since = e.value("since", -1);
             p.last = e.value("last", -1);
             for (const auto& n : e.value("notes", json::array())) {

@@ -1464,6 +1464,22 @@ namespace
             "character_bio/7160_oculory_ties), so a talk agrees with what they write on Oculory.");
         Note(std::format("{} pair(s) kept in this save.", Familiarity::Count()));
 
+        Section("SkyBook friends");   // 2.1.4
+        Toggle(v, "sbFriends", "People have friends on SkyBook",
+            "NPCs send each other friend requests, and the one asked accepts or declines as they would; NPCs with a reason "
+            "(they travel with you, met you, whispered with you) may send you one, and you can send them from SkyBook (a "
+            "profile's Add friend), the name menu or /friend add Name. Friends show on SkyBook's profiles, and who knows "
+            "whom counts them. /friends lists yours; /friend accept|decline|remove Name.");
+        if (On(v, "sbFriends")) {
+            Slider(v, "sbFriendMinutes", "A turn every (minutes)", 0.0f, 60.0f, "%.0f", true,
+                "How often the NPCs' friend requests are thought about (0: never; your own requests are still answered).");
+            Slider(v, "sbFriendChance", "Chance a turn sends one", 0.0f, 100.0f, "%.0f%%", true, "Many turns pass with no request at all.");
+            Slider(v, "sbFriendMax", "Friends each keeps at most", 5.0f, 200.0f, "%.0f", true, "A request to someone with this many is turned down.");
+            Toggle(v, "sbFriendToPlayer", "NPCs may send you requests", "Only those with a reason to: they travel with you, met you, whispered or wrote with you.");
+            Toggle(v, "sbFriendShowRequests", "Show requests in World chat", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own.");
+            Toggle(v, "sbFriendShowAnswers", "Show their answers in World chat", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
+        }
+
         Section("Replies");
         Toggle(v, "wcReplies", "Reply to posts, not @Name",
             "An NPC answering a post replies to it: the box shows the post they answer above their words (its writer's name, a "
@@ -1592,6 +1608,80 @@ namespace
         Toggle(v, "ptCombatQuick", "Quick call-outs in a fight",
             "In your party while you fight, or sneak with an enemy near, the lines come a second or two apart, without the slate.");
     }
+    // 2.1.4: SkyrimNet: what Oculory found of it, keeping World chat in step with its history, its events, its settings
+    // page for Oculory, Oculory's LLM row.
+    void TabSkyrimNet(const json& v)
+    {
+        const auto st = SnLink::Status();
+        Section("SkyrimNet");
+        if (!st.value("detected", false)) {
+            Warn("SkyrimNet isn't loaded: World chat's turns, the events, recall and who knows whom in talks wait for it.");
+            return;
+        }
+        static const char* kTimeline[] = { "nothing came after this save", "its check of this save is under way", "kept what came after this save",
+            "cleared what came after this save" };
+        const int tl = st.value("timeline", -1);
+        Note(std::format("Found: plugin API {}{}; memory system {}{}.", st.value("version", 0), st.value("version", 0) >= 22 ? "" : " (Oculory uses all of it from 22)",
+            st.value("memory", false) ? "ready" : "not ready yet", tl >= 0 && tl <= 3 ? std::string("; history: ") + kTimeline[tl] : std::string{}));
+        if (const auto calls = st.value("calls", json::object()); calls.is_object()) {
+            std::string missing;
+            static const std::pair<const char*, const char*> kNames[] = { { "events", "events of its own type" }, { "timeline", "the keep-or-clear check" },
+                { "saveId", "the save's ID" }, { "plugin", "its settings page" }, { "decorators", "bio parts" }, { "pairs", "shared events" },
+                { "actions", "native actions" } };
+            for (const auto& [k, name] : kNames) {
+                if (!calls.value(k, false)) missing += std::string(missing.empty() ? "" : ", ") + name;
+            }
+            if (!missing.empty()) Warn("This SkyrimNet has no " + missing + ": what needs it is off. A newer SkyrimNet has them.");
+        }
+
+        Section("In step with its history");
+        Toggle(v, "snSync", "Keep World chat in step with SkyrimNet's history",
+            "Load an older save and SkyrimNet asks whether to keep what came after it or clear it. Cleared: World chat is as the "
+            "save has it, as SkyrimNet is. Kept: SkyrimNet's people remember what came after, so World chat's posts, the NPCs' own "
+            "posts, whispers, who knows whom and SkyBook friends come back as they were too, from Oculory's journal of the "
+            "playthrough (beside the logs, in SKSE\\Oculory\\sessions, by SkyrimNet's save ID). Who is dead goes by the save.");
+        if (On(v, "snSync")) {
+            Slider(v, "snJournalMinutes", "Journal written every", 1.0f, 30.0f, "%.0f min", true,
+                "The playthrough's journal is written this often while you play, and at each save, so even a game that crashed "
+                "before saving comes back as SkyrimNet remembers it.");
+            if (const auto note = WorldChat::SyncStatus(); !note.empty()) Note("This game: " + note);
+        }
+
+        Section("Events in its history");
+        Toggle(v, "snEvents", "What people do on Oculory goes in SkyrimNet's history",
+            "An event of Oculory's own type (oculory_activity) for those near: so a talk afterwards knows that Lydia just posted, "
+            "that Serana took a selfie on the steps. Only for people in the loaded world and you. Nobody reacts to them out loud "
+            "(Posts come up in talk does that).");
+        {
+            Dep d(!On(v, "snEvents"));
+            Toggle(v, "snEventsPosts", "Posts and whispers", "Posts in World, party and faction chat; whispers between you and someone, heard by the two alone.");
+            Toggle(v, "snEventsDevice", "Using the device", "Reading the channel, looking through SkyBook, browsing the Flare shop: once in three minutes each person.");
+            Toggle(v, "snEventsPictures", "Selfies and photos", "A selfie or a photo someone took and kept, with what it shows.");
+            Toggle(v, "snEventsShorts", "SkyTube shorts", "Someone filmed a short.");
+            Toggle(v, "snEventsFriends", "SkyBook friends", "Friend requests sent and friendships made.");
+        }
+
+        Section("In its talks");
+        Toggle(v, "wcRecall", "NPCs recall the world chat in a talk", "Their own posts, what was written to or about them, the channel's latest (World chat > Network has the counts).");
+        Toggle(v, "wcTiesInTalks", "Who knows whom in talks", "Whom the speaker knows and how (needs Who knows whom, World chat > Writing).");
+        Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true, "Someone near you brings up a post out loud now and then (at most one in 90 seconds).");
+        Toggle(v, "wcAsked", "They message the chat when asked", "SkyrimNet's MessageWorldChat action.");
+
+        Section("Its settings page for Oculory");
+        Toggle(v, "snApplyPlugin", "Follow SkyrimNet's settings page for Oculory",
+            "SkyrimNet's Settings > Plugins > Oculory has these switches too. One changed there is applied here (in the game, or "
+            "between games); the first time Oculory only notes them, so a choice made here stands until you change it there.");
+        if (const auto applied = st.value("applied", std::string{}); !applied.empty()) Note("Applied from there: " + applied);
+
+        Section("Oculory's LLM row");
+        Toggle(v, "snRowFallback", "Use SkyrimNet's default model while Oculory's row has none",
+            "SkyrimNet refuses requests on a row with no model (\"Model name is required\"). With this on, the first refusal makes "
+            "Oculory send on SkyrimNet's default model for the rest of the game.");
+        Note("Sending on: " + st.value("row", std::string{}));
+        if (st.value("fallback", false)) Warn("Oculory's row (oculory_network) has no model in SkyrimNet. Choose one on SkyrimNet's AI > LLMs page to give Oculory its own.");
+        if (const auto note = WorldChat::RowNote(); !note.empty()) Warn(note);
+    }
+
     void TabWorldAdvanced(const json& v)
     {
         Section("Prompts");
@@ -2501,7 +2591,7 @@ namespace
         g_pageOff = !v.value("worldChat", true);
         TabRow("##wcTabs",
             { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "People", TabPeople },
-                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Advanced", TabWorldAdvanced } },
+                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
             v);
     }
 

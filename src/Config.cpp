@@ -250,6 +250,23 @@ namespace
             { "captureNotifications", true },
             { "wcFamiliarity", true },       // 2.1.4: who knows whom, kept with the save and told to World chat, profiles, whispers, the sandbox
             { "wcTiesInTalks", true },       // 2.1.4: and to SkyrimNet's talks (character bio: oculory_ties)
+            { "snSync", true },              // 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded
+            { "snJournalMinutes", 2 },       // 2.1.4: the playthrough's journal written this often (and at each save)
+            { "snApplyPlugin", true },       // 2.1.4: settings changed on SkyrimNet's page for Oculory are applied
+            { "snRowFallback", true },       // 2.1.4: Oculory's row with no model: SkyrimNet's default model instead
+            { "snEvents", true },            // 2.1.4: SkyrimNet events for what people do on Oculory (oculory_activity)
+            { "snEventsPosts", true },       // 2.1.4: posts in World, party and faction chat, whispers with you
+            { "snEventsDevice", true },      // 2.1.4: reading the channel, SkyBook, the Flare shop (once in 3 minutes each)
+            { "snEventsPictures", true },    // 2.1.4: selfies and photos kept
+            { "snEventsShorts", true },      // 2.1.4: SkyTube shorts filmed
+            { "snEventsFriends", true },     // 2.1.4: friend requests and friendships on SkyBook
+            { "sbFriends", true },           // 2.1.4: SkyBook friends: requests between NPCs, to and from you
+            { "sbFriendMinutes", 5 },        // 2.1.4: minutes between the NPCs' friend request turns (0 none)
+            { "sbFriendChance", 50 },        // 2.1.4: the chance a turn happens at all, in percent
+            { "sbFriendToPlayer", true },    // 2.1.4: NPCs with a reason may send you requests
+            { "sbFriendShowRequests", true },// 2.1.4: World chat shows "Friend request: A > B"
+            { "sbFriendShowAnswers", true }, // 2.1.4: and "B accepted (declined) A's friend request."
+            { "sbFriendMax", 40 },           // 2.1.4: friends one person keeps at most
             { "wcReplies", true },           // 2.0.4: NPCs reply to a post (its quote above) instead of starting with @Name
             { "logActivity", true },         // 2.0.4: Oculory_activity.log beside the SKSE logs: what each NPC did
             { "ptPace", true },              // 2.0.4: party and faction lines come one by one, as World's do

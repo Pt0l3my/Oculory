@@ -694,6 +694,46 @@ people they know more often; the Oculory Sandbox mostly looks through the pages 
 it in SkyrimNet's talks** on, the one speaking in a SkyrimNet talk gets a part, `character_bio/7160_oculory_ties`, from
 Oculory's decorator `oculory_ties`. The menu shows how many pairs this save keeps.
 
+**SkyBook friends (2.1.4).** With **People have friends on SkyBook** on (the default), people on SkyBook have friends, as
+on a social network. Every few minutes (**A turn every**, 5; **Chance a turn sends one**, 50%) a turn on Oculory's row
+looks at the people who know each other and aren't friends yet, and may have one send another a friend request; the one
+asked accepts or declines as they would, a minute or two later. World chat shows both as lines of the Network's own,
+"Friend request: Lydia > Mjoll the Lioness" and "Mjoll the Lioness accepted Lydia's friend request." (**Show requests in
+World chat**, **Show their answers in World chat**). NPCs with a reason (they travel with you, met you, whispered or wrote
+with you) may send you one (**NPCs may send you requests**): answer in the chatbox's popup, on SkyBook (your page's
+Friends tab, or a red count on your picture), or with `/friend accept Name` and `/friend decline Name`. You send them from
+a profile's **Add friend**, the name menu or `/friend add Name`, and the one asked answers as they would, with a word of
+their own; `/friend remove Name` (or a profile's Unfriend) takes someone off, `/friends` lists yours. Profiles show a
+Friends card and tab. Friends count in who knows whom (friends on SkyBook, or only that), SkyBook friends of yours are
+told so in World chat and whisper to you more, and the party, faction and invite turns know who of them are friends.
+**Friends each keeps at most** (40) caps it.
+
+**Events in SkyrimNet's history (2.1.4).** With **What people do on Oculory goes in SkyrimNet's history** on (World chat
+> SkyrimNet), what people near you do on their resonator is an event of Oculory's own type, `oculory_activity`, in the
+history of those near (and yours): posts in World, party and faction chat (with what a picture shows), whispers between
+you and someone (heard by the two alone), reading the channel, looking through SkyBook or the Flare shop (once in three
+minutes each), selfies and photos kept, SkyTube shorts filmed, friend requests and friendships. So a talk afterwards knows
+that Lydia just posted, or that Serana took a selfie on the steps. Nobody reacts to them out loud (Posts come up in talk
+does that). Each kind has its own switch.
+
+**In step with SkyrimNet's history (2.1.4).** Load an older save and SkyrimNet asks whether to keep what came after it or
+clear it. Cleared: World chat is as the save has it, as SkyrimNet is. Kept: with **Keep World chat in step with
+SkyrimNet's history** on, World chat's posts, the NPCs' own posts, whispers, the NPCs met, who knows whom and SkyBook
+friends come back as they were when you last played that playthrough, from Oculory's journal of it
+(`Documents\My Games\Skyrim Special Edition\SKSE\Oculory\sessions`, one file per playthrough by SkyrimNet's save ID),
+written every couple of minutes (**Journal written every**) and at each save, so a game that crashed before saving comes
+back too. Who is dead goes by the save. The SkyrimNet tab says what the last load did.
+
+**SkyrimNet, found and followed (2.1.4).** Oculory looks at what SkyrimNet there is when the game starts (its plugin API
+and the calls Oculory uses; the SkyrimNet tab lists what this one lacks). SkyrimNet's own settings page for Oculory
+(Settings > Plugins > Oculory) has Oculory's SkyrimNet-facing switches too (the events, recall, who knows whom in talks,
+keeping in step with its history, posts coming up in talk, the MessageWorldChat action, SkyBook friends); with **Follow
+SkyrimNet's settings page for Oculory** on, a switch changed there is applied here, in the game or between games (the first
+time Oculory only notes them, so a choice made in Oculory's menu stands until you change it there). And when SkyrimNet
+refuses Oculory's requests because its row has no model ("Model name is required"), **Use SkyrimNet's default model while
+Oculory's row has none** sends them on SkyrimNet's default model for the rest of the game, with a line in the chat saying
+so: choose a model for `oculory_network` on SkyrimNet's AI > LLMs page to give Oculory its own again.
+
 **Posts come up in talk.** Now and then (**Posts come up in talk**, 20% by default, at most one in 90 seconds) a post
 by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: the one who posted mentions it
 to those around, or a follower or someone close by points out they saw it on their resonator; for your posts, one of
@@ -997,6 +1037,18 @@ switched off.
 | `wcRemember`, `wcAware`, `wcLore` | true | Memories, world knowledge, the lore reason |
 | `wcFamiliarity` | true | 2.1.4: Who knows whom: how each pair knows each other, kept with the save and added to as things happen (the game's relationships, guild, town, SkyrimNet talks and shared events, travelling together, replies, names, reactions, whispers, party chat); World chat's writers know each other only that well (by reputation, or as strangers, otherwise) and write from where they are; SkyBook profiles show it (Knows); party, faction and invitation turns, NPC whispers and the Sandbox's page browsing use it |
 | `wcTiesInTalks` | true | 2.1.4: and the one speaking in a SkyrimNet talk knows it too (`character_bio/7160_oculory_ties`, decorator `oculory_ties`) |
+| `sbFriends` | true | 2.1.4: SkyBook friends: NPCs send each other and you friend requests, you send them yours |
+| `sbFriendMinutes` | 5 | 2.1.4: minutes between the NPCs' friend request turns (0 none) |
+| `sbFriendChance` | 50 | 2.1.4: the chance a turn sends one, in percent |
+| `sbFriendToPlayer` | true | 2.1.4: NPCs with a reason may send you requests |
+| `sbFriendShowRequests` | true | 2.1.4: World chat shows "Friend request: Sender > Receiver" |
+| `sbFriendShowAnswers` | true | 2.1.4: World chat shows when one is accepted or declined |
+| `sbFriendMax` | 40 | 2.1.4: friends one person keeps at most |
+| `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends` (all true) for each kind |
+| `snSync` | true | 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded (the playthrough's journal) |
+| `snJournalMinutes` | 2 | 2.1.4: the journal is written this often, and at each save |
+| `snApplyPlugin` | true | 2.1.4: a switch changed on SkyrimNet's settings page for Oculory is applied |
+| `snRowFallback` | true | 2.1.4: SkyrimNet's default model while Oculory's row has none |
 | `wcCourts`, `wcFactions`, `wcNotables`, `wcLegends`, `wcDivines`, `wcFollowers`, `wcMet`, `wcQuestGivers` | true | Who is in it |
 | `wcLocals` | 1 | Merchants, trainers and services in the channel: 0 none, 1 of your hold, 2 all of Skyrim |
 | `wcPromptRoster` | 80 | Most people named in one prompt (20 to 400) |

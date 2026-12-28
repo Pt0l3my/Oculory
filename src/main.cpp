@@ -46,6 +46,8 @@ namespace
             GameCapture::InstallHooks();
             SkyNet::Init();
             WorldChat::Init();
+            OcEvents::Init();   // 2.1.4: SkyrimNet events for what people do on Oculory
+            SnLink::Init();     // 2.1.4: SkyrimNet detected, its settings page for Oculory followed
             Party::Init();
             Shop::Init();
             Studio::Init();

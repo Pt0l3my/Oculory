@@ -198,6 +198,7 @@ page.addEventListener('click', e => {
     case 'rxpick': { if (pk) { pk.remove(); if (pk.dataset.for === d.id) break; } a.parentNode.insertAdjacentHTML('beforeend', pickerHtml(d.id)); break; }
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
+    case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
     case 'flitem': flOpen = d.id; paint(cur, true); break;
     case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
     case 'flbuy': send('flareBuy', d.id); break;

@@ -927,6 +927,7 @@ namespace
             std::chrono::duration<float>(u.until - u.started).count(), how);
         Activity::Note(u.name, std::format("took the {} out to {} for {:.1f} s ({})", PhoneMode() ? "phone" : "slate", u.why == Why::Typing ? "write a post" : "read",
             std::chrono::duration<float>(u.until - u.started).count(), how));
+        if (u.why != Why::Typing) OcEvents::Note(actor->GetFormID(), "device", u.name + " took out their resonator and read the world chat on it");   // 2.1.4
         if (!u.arm) {   // a pose holds them where they stand; the arm alone lets them go on
             HoldStill(actor, true);
             u.held = true;

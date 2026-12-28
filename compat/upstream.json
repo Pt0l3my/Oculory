@@ -319,6 +319,25 @@
       ]
     },
     {
+      "label": "SN-SYNC",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "2.1.4: SkyrimNet followed: events of Oculory's own type (oculory_activity, PublicRegisterEventSchema/PublicRegisterEvent), World chat kept in step with SkyrimNet's keep-or-clear check after a load (PublicGetTimelineState, PublicGetSaveUniqueID, a journal per playthrough), its settings page for Oculory read back (PublicGetPluginConfigValue on settings/Oculory.yaml's oculory.* fields), and a request refused for a row with no model (\"Model name is required\") sent on the default variant",
+      "checks": [
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SkyrimNet.dll",
+          "symbols": [
+            "PublicRegisterEventSchema",
+            "PublicRegisterEvent",
+            "PublicGetTimelineState",
+            "PublicGetSaveUniqueID",
+            "PublicGetPluginConfigValue"
+          ]
+        }
+      ]
+    },
+    {
       "label": "SN-PUBLICAPI-HEADER",
       "upstream": "skyrimnet-devkit",
       "kind": "vendored",

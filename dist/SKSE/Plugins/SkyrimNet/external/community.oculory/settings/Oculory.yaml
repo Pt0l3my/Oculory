@@ -34,3 +34,87 @@ schema:
       min: 0.0
       max: 2.0
       category: "Oculory LLM"
+
+    # 2.1.4: Oculory's SkyrimNet-facing switches. Oculory reads them through SkyrimNet and applies one to its own setting
+    # whenever it changes here (in the game or between games); the first time it only notes them, so a choice already
+    # made in SKSE Menu Framework > Oculory stands. Each is in Oculory's menu too (World chat > SkyrimNet).
+    - name: "SkyrimNet events for what people do on Oculory"
+      path: "oculory.events"
+      type: "bool"
+      description: "Posts, reading the channel, selfies and photos, SkyTube shorts and SkyBook friends go in SkyrimNet's history of those near (an event of Oculory's own type, oculory_activity), so talks afterwards know them. Nobody reacts to them out loud."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Events: posts and whispers"
+      path: "oculory.eventsPosts"
+      type: "bool"
+      description: "Posts in World, party and faction chat; whispers between you and someone (heard by the two alone)."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Events: using the device"
+      path: "oculory.eventsDevice"
+      type: "bool"
+      description: "Reading the channel, looking through SkyBook, browsing the Flare shop (once in three minutes each person)."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Events: selfies and photos"
+      path: "oculory.eventsPictures"
+      type: "bool"
+      description: "A selfie or a photo someone took and kept, with what it shows."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Events: SkyTube shorts"
+      path: "oculory.eventsShorts"
+      type: "bool"
+      description: "Someone filmed a short."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Events: SkyBook friends"
+      path: "oculory.eventsFriends"
+      type: "bool"
+      description: "Friend requests sent and friendships made on SkyBook."
+      defaultValue: true
+      category: "Oculory events"
+    - name: "Keep World chat in step with SkyrimNet's history"
+      path: "oculory.sync"
+      type: "bool"
+      description: "When you load an older save and SkyrimNet keeps what came after it, World chat's posts, who knows whom and SkyBook friends come back as they were too (from Oculory's journal of the playthrough). When SkyrimNet clears it, World chat is as the save has it."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
+    - name: "NPCs recall the world chat in a talk"
+      path: "oculory.recall"
+      type: "bool"
+      description: "The speaker's character bio gets what they wrote in World chat, what was written to or about them, and the channel's latest lines."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
+    - name: "Who knows whom in talks"
+      path: "oculory.ties"
+      type: "bool"
+      description: "The speaker's character bio gets whom they know and how (close, in person, only from the network, SkyBook friends)."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
+    - name: "People know each other only as well as they really do"
+      path: "oculory.familiarity"
+      type: "bool"
+      description: "Oculory keeps how each pair knows each other with the save, from the game, SkyrimNet's talks and shared events, and the network."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
+    - name: "Posts come up in talk (percent)"
+      path: "oculory.talkChance"
+      type: "int"
+      description: "How often someone near you brings up a post they just wrote or saw, out loud (at most one in 90 seconds)."
+      defaultValue: 20
+      min: 0
+      max: 100
+      category: "Oculory in SkyrimNet"
+    - name: "NPCs message the world chat when asked"
+      path: "oculory.askedToPost"
+      type: "bool"
+      description: "SkyrimNet's MessageWorldChat action: an NPC asked in a talk posts in World chat."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
+    - name: "SkyBook friends"
+      path: "oculory.friends"
+      type: "bool"
+      description: "NPCs send each other (and you) friend requests on SkyBook; friends count in who knows whom."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
