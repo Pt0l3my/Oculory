@@ -5226,6 +5226,7 @@ namespace
         if (On()) Pictures::Tick(s_pictureWanted);
         if (On()) Eyes::Tick(s_pictureWanted);
         if (On()) Selfies::Tick(s_pictureWanted);
+        if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneSelfies, NSFW)
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         if (On() && g_worldReady.load()) {   // 2.0.0

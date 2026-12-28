@@ -94,6 +94,7 @@ namespace
         bool canRetake = false;                 // 2.0.0: they judge it on their screen and may take it again (once a subject)
         int lightFix = 0;                       // 2.0.0: a retake: the light turned up (+1, it was too dark) or down (-1)
         std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
+        std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
     };
     Shot g_shot;
 
@@ -130,6 +131,8 @@ namespace
         bool blocked = false, reposed = false;
         float blockedBy = 0.0f;
         std::string notPose;
+        bool scene = false;         // 2.0.9: a scene's selfie (OStim): the arm alone, over the scene's animation
+        bool sceneReview = false;   // its device brought down to look at the picture
     };
     Prep g_prep;
     // 2.0.5: each phone selfie pose's shots: clear, and with a hand in front of the face from every angle. One that keeps
@@ -341,6 +344,7 @@ namespace
         static void thunk(RE::Character* a_this, float a_delta)
         {
             func(a_this, a_delta);
+            Util::Safely("The device arm", [&] { Poses::ArmFrame(a_this); });   // 2.0.9: nothing unless someone holds one
             if (!g_snapOn.load() || !a_this || a_this->GetFormID() != g_snapFid) return;
             Util::Safely("The selfie's arm", [&] {
                 if (auto* root = a_this->Get3D(false)) {
@@ -794,6 +798,7 @@ namespace
             { "place", a_shot.place }, { "time", a_shot.when }, { "people", a_shot.people }, { "player_name", Util::PlayerName() },
             { "nsfw", Flag("wcNsfw", false) } };
         ctx["device"] = Slate::Device();
+        if (!a_shot.scene.empty()) ctx["scene"] = a_shot.scene;   // 2.0.9: taken in a scene (OStim) with them
         if (a_shot.selfie) {
             ctx["face"] = a_shot.face;
             ctx["gesture"] = a_shot.gesture;
@@ -886,7 +891,7 @@ namespace
                 Load();
                 g_names[a_shot.key] = a_shot.name;
                 auto& bank = g_bank[a_shot.key];
-                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, !a_shot.off.empty(), a_shot.subject, a_shot.photo });
+                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, !a_shot.off.empty() || !a_shot.scene.empty(), a_shot.subject, a_shot.photo });   // 2.0.9: a scene's are NSFW
                 const auto keep = static_cast<std::size_t>(a_shot.selfie ? Num("wcSelfiesCount", 24, 1, 60) : Num("wcEyesCount", 12, 1, 40));
                 std::size_t kind = 0;
                 for (const auto& p : bank) kind += p.selfie == a_shot.selfie ? 1 : 0;
@@ -999,6 +1004,52 @@ namespace
         const auto right = Unit(Cross(fwd, up));
         return head + fwd * 44.0f + right * 9.0f + up * 11.0f;
     }
+    // 2.0.9: the way a head faces, from its bone, whatever the body does (a scene may lie them down): the head bone's own
+    // axis that points ahead, measured once on the player standing (skeletons share their bones' axes), turned with any
+    // head, and kept square to the neck. Nothing measured yet: the way they face.
+    RE::NiPoint3 g_headAhead{};
+    bool g_headAheadSet = false;
+    RE::NiPoint3 FaceAhead(RE::Actor* a_actor)
+    {
+        const float yaw = a_actor ? a_actor->GetAngleZ() : 0.0f;
+        const RE::NiPoint3 flat{ std::sin(yaw), std::cos(yaw), 0.0f };
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        auto* head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
+        auto* neck = root ? root->GetObjectByName("NPC Neck [Neck]") : nullptr;
+        if (!head || !neck) return flat;
+        if (!g_headAheadSet) {
+            auto* pc = RE::PlayerCharacter::GetSingleton();
+            auto* pr = pc ? pc->Get3D(false) : nullptr;
+            auto* ph = pr ? pr->GetObjectByName("NPC Head [Head]") : nullptr;
+            const auto* st = pc ? pc->AsActorState() : nullptr;
+            bool driven = false;
+            if (ph && st && st->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal && !pc->IsOnMount() && !st->IsSwimming() &&
+                !(pc->GetGraphVariableBool("bAnimationDriven", driven) && driven)) {
+                const float py = pc->GetAngleZ();
+                g_headAhead = Unit(ph->world.rotate.Transpose() * RE::NiPoint3{ std::sin(py), std::cos(py), 0.0f });
+                g_headAheadSet = true;
+                logger::info("Selfies: a head's ahead measured on the player ({:.2f}, {:.2f}, {:.2f} in the head bone's axes)", g_headAhead.x, g_headAhead.y, g_headAhead.z);
+            } else {
+                return flat;
+            }
+        }
+        const auto up = Unit(head->world.translate - neck->world.translate);
+        auto ahead = head->world.rotate * g_headAhead;
+        ahead = ahead - up * Dot(ahead, up);
+        return Dot(ahead, ahead) < 0.04f ? flat : Unit(ahead);   // looking straight up or down: the way they face
+    }
+    // 2.0.9: a scene's selfie lens: before the face at arm's length, a little above and to the free hand's side.
+    RE::NiPoint3 SceneLens(RE::Actor* a_actor, char a_hand)
+    {
+        auto* root = a_actor->Get3D(false);
+        auto* neck = root ? root->GetObjectByName("NPC Neck [Neck]") : nullptr;
+        const auto head = HeadOf(a_actor);
+        const auto ahead = FaceAhead(a_actor);
+        const auto up = neck ? Unit(head - neck->world.translate) : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
+        const auto right = Unit(Cross(ahead, up));
+        return head + ahead * 40.0f + right * (a_hand == 'l' ? -11.0f : 11.0f) + up * 9.0f;
+    }
+
     // 2.0.5: the hands: wrists, finger tips and the middle of each forearm (a hand in front of the face spoils a selfie).
     std::vector<RE::NiPoint3> HandPoints(RE::Actor* a_actor)
     {
@@ -1247,6 +1298,10 @@ namespace
                     const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
                     Slate::HoverAt(actor, head + ahead * 34.0f - RE::NiPoint3{ 0.0f, 0.0f, 9.0f }, head);
                 }
+                if (g_prep.scene && !g_prep.sceneReview) {   // 2.0.9: the device comes down to look at the picture
+                    g_prep.sceneReview = true;
+                    Poses::HoldArm(actor, Poses::ArmUse::Read, g_prep.grip);
+                }
                 if (const auto at = Slate::Where(actor)) HeadToLens(g_prep.fid, *at);
             }
             return;
@@ -1278,6 +1333,7 @@ namespace
                 EndPrep(false, "no pose would hold the device");
                 return;
             }
+            if (g_prep.scene) Poses::SetArmLens(actor, SceneLens(actor, g_prep.grip));   // 2.0.9: the arm follows the face
             if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
                 const auto head = HeadOf(actor);
                 auto c = Slate::Where(actor);
@@ -1337,7 +1393,7 @@ namespace
             fwd = look;
             Slate::Show(actor, false);       // the slate is at the lens: out of the picture
             Poses::HideProps(actor, true);
-            if (!g_prep.ena) {
+            if (!g_prep.ena && !g_prep.scene) {   // 2.0.9: a scene's selfie has its arm held already
                 g_snapFid = actor->GetFormID();
                 g_snapPlan = { SelfieLens(actor, false), g_prep.shot.gesture };
                 g_snapOn = true;
@@ -1557,6 +1613,54 @@ namespace Eyes
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot()) return false;
         return BeginPrep(a_actor, true, &a_order);
+    }
+
+    bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others)
+    {
+        if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot() || (a_hand != 'r' && a_hand != 'l')) return false;
+        if (!Slate::InHand(a_actor, a_hand)) return false;
+        Prep prep;
+        prep.on = true;
+        prep.fid = a_actor->GetFormID();
+        prep.started = Clock::now();
+        prep.scene = true;
+        prep.grip = a_hand;
+        prep.shot.name = Util::GameText(a_actor->GetDisplayFullName());
+        prep.shot.key = Util::Lower(prep.shot.name);
+        prep.shot.place = PlaceOf(a_actor);
+        prep.shot.when = WhenText();
+        prep.shot.selfie = true;
+        prep.shot.style = "held";
+        std::string names;
+        for (auto* o : a_others) {
+            if (!o) continue;
+            const char* n = o->IsPlayerRef() ? nullptr : o->GetDisplayFullName();
+            const auto name = o->IsPlayerRef() ? Util::PlayerName() : n ? Util::GameText(n) : std::string{};
+            if (name.empty()) continue;
+            names += (names.empty() ? "" : " and ") + name;
+            if (!prep.with) prep.with = o->GetFormID();   // they look into the lens too
+        }
+        prep.shot.scene = names.empty() ? std::string("someone") : names;
+        prep.shot.with = names;
+        prep.shot.subject = "with " + prep.shot.scene + ", in the middle of a private moment";
+        prep.shot.fid = a_actor->GetFormID();
+        prep.shot.device = true;
+        prep.shot.phone = Slate::Device().starts_with("phone");
+        prep.shot.wearing = WearingOf(a_actor);
+        if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
+        Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, a_hand);
+        Poses::SetArmLens(a_actor, SceneLens(a_actor, a_hand));
+        const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::FrameSeconds(2, prep.shot.light)));
+        prep.shootAt = prep.started + std::max<Clock::duration>(1700ms, frame);
+        Pictures::Hold(Pictures::kHoldEyes, true);
+        g_prep = std::move(prep);
+        if (g_prep.shot.light) {
+            Slate::Light(a_actor, true, false, 0);
+            g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
+        }
+        Activity::Note(g_prep.shot.name, std::format("raises the {} for a selfie in a scene with {} (the {} hand, the arm alone){}", Slate::Device(),
+            g_prep.shot.scene, a_hand == 'r' ? "right" : "left", g_prep.shot.place.empty() ? std::string{} : ", at " + g_prep.shot.place));
+        return true;
     }
 
     void Interrupt(RE::Actor* a_actor, const char* a_why)

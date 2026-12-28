@@ -370,6 +370,11 @@ check_d("describe selfie, wave with face", dict(SCTX, gesture="wave"), want=['wo
 check_d("describe selfie, nothing", dict(SCTX, face="", gesture="", people=[], place="", time=""),
         want=["This is a selfie Lydia took.\n"], absent=["They were", " at .", "{{"])
 check_d("describe selfie, phone", dict(SCTX, device="phone"), want=["their resonator, a sleek phone-like Dwemer device, to post"], absent=["glowing Dwemer slate"])
+# 2.0.9: a selfie in a scene (OStim)
+check_d("describe selfie, scene", dict(SCTX, scene="Aela", subject="with Aela, in the middle of a private moment", nsfw=True),
+        want=["They took it in the middle of an intimate moment with Aela, holding their resonator up in one free hand",
+              "They took it with Aela, in the middle of a private moment:"], absent=["{{", "{%"])
+check_d("describe selfie, no scene", SCTX, absent=["intimate moment"])
 check_d("describe selfie nsfw undressed", dict(SCTX, nsfw=True, undressed="Vampire Armor (body)", wearing="Vampire Boots",
                                                look="She stands in her boots alone, a dark tattoo across her ribs."),
         want=["They are wearing: Vampire Boots.", "They took off Vampire Armor (body) for these selfies. How they look like that: She stands in her boots alone, a dark tattoo across her ribs.",

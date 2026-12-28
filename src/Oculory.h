@@ -90,6 +90,16 @@ namespace Probe
 // selfies, photos, your picture button and meme pictures. OculoryNR.dll (SKSE/Plugins/Oculory) is Phantasm's NR library
 // (PhantasmNRInProc.dll, MIT) built under Oculory's name, run from a worker thread of its own on a private copy of the
 // player's nvngx_dlssnr.dll: an NR of its own beside Phantasm's, which covers only the pictures Phantasm draws.
+// 2.0.9: OStim scenes (Scenes.cpp): who is in one, from OStim's mod events, and the selfies people take in them.
+namespace Scenes
+{
+    void Init();                          // kDataLoaded: OStim's events (without OStim none come)
+    void Revert();                        // a load: the scenes known are gone
+    bool In(RE::Actor* actor);            // any thread
+    void Tick();                          // game thread, once a second: now and then a selfie in a scene (wcSceneSelfies)
+    std::string Status();
+}
+
 namespace Neural
 {
     void Init();          // kDataLoaded, after Config::Load: starts NR (while the game loads to its menu) when nrEnabled
@@ -551,6 +561,9 @@ namespace Eyes
     };
     bool CanShoot();                                            // game thread: no other picture on its way, no menu, the camera free
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
+    // 2.0.9: a selfie in a scene (OStim): no pose; the device comes up in the free hand by the arm alone (Poses::HoldArm)
+    // over the scene's animation, toward a lens before their face, with the others in it.
+    bool SceneSelfie(RE::Actor* actor, char hand, const std::vector<RE::Actor*>& others);
     void Interrupt(RE::Actor* actor, const char* why);          // game thread: a selfie being posed for is stopped
     std::size_t Describing();                                   // descriptions not yet back
     struct Entry
@@ -680,6 +693,22 @@ namespace Poses
     void HideProps(RE::Actor* actor, bool hide);
     int SolidScreens(RE::Actor* actor);                         // EnaPoser's phone screen opaque; how many panels changed
     void ApplySnap(RE::Actor* actor, const SnapPlan& plan);     // a drawn frame of a snapped selfie
+    // 2.0.9: the device arm over whatever the body is doing (walking, running, sitting, a scene): only the arm, shoulder
+    // to finger tips, set after the game's animation each frame, its hand at a steady point in front of them (their own
+    // place and smoothed heading, chest or head height smoothed), so a walk's or a run's bob does not reach the device.
+    // Read: before the chest, the screen to the face; Selfie: at arm's length before the face (a stream of themselves,
+    // or toward a lens set with SetArmLens); Film: held up and ahead. The grip is a phone pose's, where one was seen.
+    enum class ArmUse { Read, Selfie, Film };
+    char HoldArm(RE::Actor* actor, ArmUse use, char hand);      // game thread: eased in; the hand used ('r' / 'l')
+    void ReleaseArm(RE::Actor* actor);                          // game thread: eased out, then let go
+    bool ArmHeld(RE::Actor* actor);                             // game thread
+    void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
+    void ArmFrame(RE::Actor* actor);                            // game thread: after that actor's animation update
+    void RecordArm(RE::Actor* actor, const std::string& pose, char hand);   // a settled phone pose's grip (pose_arms.json)
+    std::size_t RecordedArms();                                 // any thread
+    char PropHand(RE::Actor* actor);                            // the hand the pose's prop is in, 0 none
+    // A scene (OStim): the hand touching nobody (the others in it, nor their own body), 0 when both are busy.
+    char SceneFreeHand(RE::Actor* actor, const std::vector<RE::Actor*>& others);
 }
 
 // Oculory_activity.log beside the SKSE logs (Activity.cpp, 2.0.4): what each NPC did, one line each. Any thread.
@@ -721,6 +750,9 @@ namespace Slate
     void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to
     // The hovering device taken into a hand (2.0.0): 'r' or 'l'. It follows that hand each frame, its screen to their face.
     void Grip(RE::Actor* actor, char hand);
+    // 2.0.9: the device in this hand for a picture without a pose (a scene's selfie): it follows the hand, which the arm
+    // alone holds (Poses::HoldArm; let go with Release); they are not held where they are.
+    bool InHand(RE::Actor* actor, char hand);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
     std::string TestSounds();                                       // game thread: 2.0.5, the menu's sound test at the player

@@ -100,6 +100,12 @@ namespace
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
             { "wcHoldExposure", true },
+            // 2.0.9: the device held by the arm alone, over whatever the body does (Poses::HoldArm)
+            { "wcArmHold", "auto" },          // "auto" (when they cannot stop for a pose: walking, running, sitting), "always", "off"
+            // 2.0.9: selfies in OStim scenes (Scenes.cpp; NSFW only)
+            { "wcSceneSelfies", false },
+            { "wcSceneSelfieMinutes", 4 },    // at most one selfie per scene this often
+            { "wcSceneSelfieAfter", 25 },     // seconds a scene has gone on before one
             // 2.0.8: Oculory's own DLSS NR over the pictures it takes (Neural.cpp; OculoryNR.dll)
             { "nrEnabled", false },           // off by default: several hundred MB for the session, NVIDIA's code in the game
             { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file

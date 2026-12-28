@@ -29,6 +29,10 @@
 //    played again (three times at most; then the slate stays in their hand). 2.0.2 put it away about half a second in:
 //    the reading pose ended on its own, and the typing window began before the slate could come out.
 //  - Meshes/Oculory/resonanceslate.nif and its textures are Oculory's own (tools/slate in the source).
+//  - The arm alone (2.0.9, wcArmHold): an NPC who is walking, running or sitting (or, with "always", anyone) writes and
+//    reads without a pose: only their arm comes up with the device in hand (Poses::HoldArm), steady in front of them
+//    while the rest of them goes on as it was, and they are not held where they stand. A settled phone pose's grip is
+//    kept (Poses::RecordArm) for those hands.
 
 namespace
 {
@@ -78,6 +82,8 @@ namespace
         Clock::time_point poseAt{};   // 2.0.3: when the pose was (last) played
         int replays = 0;              // 2.0.3: times the pose was played again after it ended on its own
         std::string pose, notPose;    // 2.0.5: EnaPoser's phone pose played (and one not to play again for this use)
+        bool arm = false;             // 2.0.9: the arm alone (Poses::HoldArm), no pose: they go on walking, running, sitting
+        bool gripKept = false;        // 2.0.9: this pose's grip looked at once (Poses::RecordArm)
         bool leanChecked = false;     // 2.0.5: the pose was measured for a lean with nothing behind
         float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
     };
@@ -384,9 +390,34 @@ namespace
         if (!state || state->IsWeaponDrawn() || state->IsSwimming() || state->IsBleedingOut() || state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return false;
         bool driven = false;
         if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return false;   // a scene's animation (OStim and the like)
+        if (Scenes::In(a_actor)) return false;   // 2.0.9: in an OStim scene (only a scene's selfie takes the device there)
         if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return false;
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return false;
         return true;
+    }
+
+    // 2.0.9: free for the arm alone: as FreeNpc, but walking, running and sitting are fine (only the arm moves).
+    bool FreeForArm(RE::Actor* a_actor, float a_range)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!a_actor || !player || a_actor->IsDead() || !a_actor->Is3DLoaded() || a_actor->IsChild() || a_actor->IsInCombat()) return false;
+        if (a_actor->IsOnMount()) return false;
+        const auto* state = a_actor->AsActorState();
+        if (!state || state->IsWeaponDrawn() || state->IsSwimming() || state->IsBleedingOut() || state->IsSprinting()) return false;
+        const auto sit = state->GetSitSleepState();
+        if (sit != RE::SIT_SLEEP_STATE::kNormal && sit != RE::SIT_SLEEP_STATE::kIsSitting) return false;   // sitting is fine; sleeping, getting up are not
+        bool driven = false;
+        if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return false;   // a scene's animation
+        if (Scenes::In(a_actor)) return false;   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
+        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return false;
+        return a_actor->GetPosition().GetDistance(player->GetPosition()) <= a_range;
+    }
+    // wcArmHold: 0 off (a pose or nothing), 1 the arm alone when they cannot pose (walking, running, sitting), 2 always
+    int ArmMode()
+    {
+        const auto v = Config::Get("wcArmHold");
+        const auto m = v.is_string() ? Util::Lower(v.get<std::string>()) : std::string("auto");
+        return m == "off" ? 0 : m == "always" ? 2 : 1;
     }
 
     RE::Actor* FindNear(const std::string& a_key)
@@ -419,6 +450,8 @@ namespace
         }
         if (a_u.held) HoldStill(actor, false);   // 2.0.0: free to move a moment after the pose ends
         a_u.held = false;
+        if (a_u.arm && actor) Poses::ReleaseArm(actor);   // 2.0.9: the arm eases back into what they are doing
+        if (a_u.arm) a_stopPose = false;                  // and nothing of theirs is stopped (they may be walking)
         if (a_u.sound.IsValid()) a_u.sound.FadeOutAndRelease(200);
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
@@ -716,7 +749,12 @@ namespace
         if (std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.key == a_plan.key; })) return false;
         if (const auto it = g_lastUse.find(a_plan.key); it != g_lastUse.end() && Clock::now() - it->second < 60s) return false;
         auto* actor = FindNear(a_plan.key);
-        if (!FreeNpc(actor, static_cast<float>(Num("wcSlateRange", 2000, 300, 6000))) || Eyes::Busy(actor) || Selfies::Has(actor)) return false;
+        const float range = static_cast<float>(Num("wcSlateRange", 2000, 300, 6000));
+        // 2.0.9: the arm alone for those who cannot stop for a pose (walking, running, sitting), or for everyone
+        const int armMode = ArmMode();
+        const bool posable = FreeNpc(actor, range);
+        const bool arm = armMode == 2 ? FreeForArm(actor, range) : armMode == 1 && !posable && FreeForArm(actor, range);
+        if ((!posable && !arm) || Eyes::Busy(actor) || Selfies::Has(actor)) return false;
         User u;
         u.fid = actor->GetFormID();
         u.key = a_plan.key;
@@ -725,15 +763,24 @@ namespace
         u.started = Clock::now();
         u.until = a_plan.end;
         u.after = a_plan.after;
-        PlayPose(u, actor);
+        if (arm) {   // 2.0.9: no pose; the arm comes up with the device in hand, steady in front of them
+            u.arm = true;
+            u.how = How::Hover;
+            u.grip = Poses::HoldArm(actor, Poses::ArmUse::Read, 'r');
+            u.poseAt = Clock::now();
+        } else {
+            PlayPose(u, actor);
+        }
+        const char* how = u.arm ? (actor->IsMoving() ? "the arm alone, on the move" : actor->AsActorState() && actor->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kIsSitting ? "the arm alone, seated" : "the arm alone") :
+                          u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand";
         logger::debug("Slate: {} takes the slate out to {} for {:.1f} s ({})", u.name, u.why == Why::Typing ? "write" : "read",
-            std::chrono::duration<float>(u.until - u.started).count(),
-            u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand");
-        Activity::Note(u.name, std::format("took the {} out to {} for {:.1f} s ({})", PhoneMode() && u.phone ? "phone" : "slate", u.why == Why::Typing ? "write a post" : "read",
-            std::chrono::duration<float>(u.until - u.started).count(),
-            u.how == How::Ena ? "EnaPoser's phone pose" : u.how == How::Book ? "the reading pose" : "in the hand"));
-        HoldStill(actor, true);
-        u.held = true;
+            std::chrono::duration<float>(u.until - u.started).count(), how);
+        Activity::Note(u.name, std::format("took the {} out to {} for {:.1f} s ({})", PhoneMode() ? "phone" : "slate", u.why == Why::Typing ? "write a post" : "read",
+            std::chrono::duration<float>(u.until - u.started).count(), how));
+        if (!u.arm) {   // a pose holds them where they stand; the arm alone lets them go on
+            HoldStill(actor, true);
+            u.held = true;
+        }
         g_users.push_back(std::move(u));
         return true;
     }
@@ -1019,7 +1066,9 @@ namespace Slate
             const bool gone = !actor || !actor->Is3DLoaded() || actor->IsDead();
             auto* pc = RE::PlayerCharacter::GetSingleton();
             const bool left = !gone && pc && actor->IsPlayerTeammate() && pc->GetPosition().GetDistance(actor->GetPosition()) > 600.0f;   // 2.0.0: put away, then follow
-            const bool broken = !gone && !u.external && (left || actor->IsInCombat() || (pc && pc->IsInCombat()) || actor->IsMoving() ||
+            // 2.0.9: with the arm alone, moving is fine; swimming, a mount or a weapon drawn are not
+            const bool broken = !gone && !u.external && (left || actor->IsInCombat() || (pc && pc->IsInCombat()) || (!u.arm && actor->IsMoving()) ||
+                                                           (u.arm && !FreeForArm(actor, 1.0e9f)) ||
                                                            (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()));
             if (gone || broken || now >= u.until || (!On() && !u.external)) {
                 Finish(u, !gone && !u.external, gone ? "they were gone" : broken ? "interrupted: they moved, fought or left you" : now >= u.until ? "done" : "the slate was switched off");
@@ -1046,6 +1095,11 @@ namespace Slate
                     u.slate->Update(ud);
                 }
                 Tend(u);
+                // 2.0.9: the arm alone types too (the soft taps)
+                if (u.arm && u.why == Why::Typing && !u.sent && u.slate && now >= u.soundAt && !u.sound.IsPlaying()) {
+                    PlayAt(u.sound, "slate_typing.wav", actor, 0.8f);
+                    u.soundAt = now + 3s;
+                }
                 continue;
             }
             if (u.how == How::Hover) {   // in the air in front of them, bobbing a little (Dwemer levitation)
@@ -1066,7 +1120,12 @@ namespace Slate
             // 2.0.5: a phone pose that has settled, measured once: leaning back on nothing, another pose (or the book)
             if (u.how == How::Ena && !u.external && !u.pose.empty() && !u.leanChecked && now - u.poseAt > 900ms) {
                 u.leanChecked = true;
-                if (LeansOnNothing(u, actor)) {
+                if (!LeansOnNothing(u, actor)) {
+                    if (!u.gripKept) {   // 2.0.9: its grip, for the device held while moving
+                        u.gripKept = true;
+                        Poses::RecordArm(actor, u.pose, Poses::PropHand(actor));
+                    }
+                } else {
                     u.notPose = u.pose;
                     u.pose.clear();
                     if (!u.phone && u.slate) {
@@ -1211,6 +1270,24 @@ namespace Slate
             u.hoverLook = a_look;
             u.hoverSet = true;
         }
+    }
+
+    bool InHand(RE::Actor* a_actor, char a_hand)
+    {
+        if (!a_actor || Holds(a_actor)) return false;
+        User u;
+        u.fid = a_actor->GetFormID();
+        u.name = Util::GameText(a_actor->GetDisplayFullName());
+        u.key = Util::Lower(u.name);
+        u.why = Why::Reading;
+        u.how = How::Hover;
+        u.external = true;
+        u.arm = true;   // Finish lets the arm go, and stops nothing of theirs
+        u.grip = a_hand == 'l' ? 'l' : 'r';
+        u.started = Clock::now();
+        u.until = u.started + 20s;
+        g_users.push_back(std::move(u));
+        return true;
     }
 
     void Grip(RE::Actor* a_actor, char a_hand)

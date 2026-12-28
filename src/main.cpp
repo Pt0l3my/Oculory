@@ -52,6 +52,7 @@ namespace
             Pictures::Init();
             Probe::Init();
             Neural::Init();   // 2.0.8: Oculory's own DLSS NR, started while the game loads to its menu when it is on
+            Scenes::Init();   // 2.0.9: OStim's scenes, for the selfies people take in them
             Flare::Init();
             FMR::Init();
             FMR::ApplySettings();
@@ -80,6 +81,7 @@ namespace
         case SKSE::MessagingInterface::kPostLoadGame:
         case SKSE::MessagingInterface::kNewGame:
             Probe::OnLoad();
+            Scenes::Revert();   // 2.0.9: no scene goes on across a load
             GameCapture::SetWorldReady(true);
             FMR::SetWorldReady(true);
             Immersion::SetWorldReady(true);

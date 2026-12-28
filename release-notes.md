@@ -28,6 +28,11 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.0.9: the device on the move, and selfies in scenes
+
+- **The arm alone.** NPCs who are walking, running or sitting now write and read in World chat without stopping: only their arm comes up with the device, and the rest of them goes on as it was (Selfies > The device on the move; **Always** does it for standing NPCs too, in place of the full pose). The device is held steady: the hand goes to a point fixed to where they are and which way they head, at chest height smoothed over half a second, so a walk's or a run's bob is taken up by the arm, not the device. The grip comes from EnaPoser's phone poses, recorded the first time each one is used standing (`pose_arms.json`).
+- **Selfies in OStim scenes** (Selfies > Selfies in scenes, off, NSFW only). Now and then, one of the NPCs in an OStim scene near you raises the device in the hand that touches nobody (measured against every body in the scene and their own) and takes a selfie with the others while the scene goes on. Kept as NSFW. Your own scenes are left alone.
+
 ### New in 2.0.8: the box stays on screen when you open it, pictures twice the size, DLSS neural rendering on them, and Oculory's LLM row is `oculory_network`
 
 - **Pictures twice the size.** Eye pictures, photos and your picture button's cuts are kept at up to 2560 px wide (1280 before), selfies at up to 2048 px tall (1024), meme pictures at 1280 px (640), never larger than your screen. JPEG at quality 92 (86 to 88 before), which keeps the colour at full resolution. The vision row still gets a copy at the old size, so describing them takes no longer.

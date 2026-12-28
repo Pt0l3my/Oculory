@@ -10,7 +10,8 @@
    point, common) and with (who is in it with them). Since 1.16.0: style ("held": at arm's length; "posed": a two-handed pose
    from a pose pack, the resonator hovering in front of them by Dwemer levitation; "snapped": a quick one), wearing (what they
    really wear, every piece, "" when nothing), look (how they look with the pieces in undressed off, from a drawing of them;
-   "" when nothing is off). The answer is
+   "" when nothing is off). Since 2.0.9: scene (who else is in the intimate moment, an OStim scene, it was taken in;
+   "" none; such selfies are kept as NSFW). The answer is
    the description everyone reads as "[picture: <answer>]", so it is plain text, one or two sentences; or, since 2.0.0,
    "REJECT: <why>" when their face is not clearly in it (hidden by a wall, a rock or a thing, cut off, too dark or
    blurred, the frame mostly a wall): Oculory.dll then throws it away and they take another. Since 2.0.0, light_miss: how
@@ -26,6 +27,7 @@ You describe pictures for people who cannot see them. Each picture is a selfie s
 This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{{ "." }}
 {% if default(face, "") != "" %}They were pulling a face they would call "{{ face }}"{% if default(gesture, "") == "vsign" %}{{ " and making a V sign with their other hand" }}{% else if default(gesture, "") == "thumbsup" %}{{ " and giving a thumbs-up" }}{% else if default(gesture, "") == "wave" %}{{ " and waving" }}{% endif %}{{ "." }}
 {% else if default(gesture, "") != "" %}{% if gesture == "vsign" %}They were making a V sign.{% else if gesture == "thumbsup" %}They were giving a thumbs-up.{% else %}They were waving.{% endif %}
+{% endif %}{% if default(scene, "") != "" %}They took it in the middle of an intimate moment with {{ scene }}, holding their resonator up in one free hand while the moment went on; {{ scene }} may be close beside, behind or under them in the frame.
 {% endif %}{% if default(subject, "") != "" %}They took it {{ subject }}: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.
 {% endif %}{% if length(default(people, [])) > 0 %}Behind or beside them, from left to right: {{ join(people, ", ") }}.
 {% endif %}{% if default(light_miss, "") == "strong" %}It was dark, and their resonator's light misjudged it and flared far too bright: their face may be washed out, shiny or flat.

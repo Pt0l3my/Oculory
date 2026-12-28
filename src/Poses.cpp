@@ -426,6 +426,182 @@ namespace
     }
 }
 
+namespace
+{
+    // ---- 2.0.9: the device arm over whatever the body is doing ---------------------------------------------------------
+    // Only the arm (shoulder to finger tips) is set, after the game's animation for the frame, so legs, body and head
+    // walk, run, sit or move with a scene as the animation has them. The hand goes to a point that is steady: the
+    // actor's own place (the character controller's, which does not bob) and their heading, smoothed a little, at the
+    // chest or head height measured from the skeleton and smoothed over half a second, so the bob of a walk or a run is
+    // taken up by the arm and the device stays still in front of them (what a stream needs). The grip, where one was
+    // seen, is that of the phone poses they used standing (recorded once each in pose_arms.json); else a hold of
+    // Oculory's own. Eased in and out.
+    struct Quat
+    {
+        float w = 1.0f, x = 0.0f, y = 0.0f, z = 0.0f;
+    };
+    Quat ToQuat(const RE::NiMatrix3& m)
+    {
+        Quat q;
+        const float tr = m.entry[0][0] + m.entry[1][1] + m.entry[2][2];
+        if (tr > 0.0f) {
+            const float s = std::sqrt(tr + 1.0f) * 2.0f;
+            q.w = 0.25f * s;
+            q.x = (m.entry[2][1] - m.entry[1][2]) / s;
+            q.y = (m.entry[0][2] - m.entry[2][0]) / s;
+            q.z = (m.entry[1][0] - m.entry[0][1]) / s;
+        } else if (m.entry[0][0] > m.entry[1][1] && m.entry[0][0] > m.entry[2][2]) {
+            const float s = std::sqrt(1.0f + m.entry[0][0] - m.entry[1][1] - m.entry[2][2]) * 2.0f;
+            q.w = (m.entry[2][1] - m.entry[1][2]) / s;
+            q.x = 0.25f * s;
+            q.y = (m.entry[0][1] + m.entry[1][0]) / s;
+            q.z = (m.entry[0][2] + m.entry[2][0]) / s;
+        } else if (m.entry[1][1] > m.entry[2][2]) {
+            const float s = std::sqrt(1.0f + m.entry[1][1] - m.entry[0][0] - m.entry[2][2]) * 2.0f;
+            q.w = (m.entry[0][2] - m.entry[2][0]) / s;
+            q.x = (m.entry[0][1] + m.entry[1][0]) / s;
+            q.y = 0.25f * s;
+            q.z = (m.entry[1][2] + m.entry[2][1]) / s;
+        } else {
+            const float s = std::sqrt(1.0f + m.entry[2][2] - m.entry[0][0] - m.entry[1][1]) * 2.0f;
+            q.w = (m.entry[1][0] - m.entry[0][1]) / s;
+            q.x = (m.entry[0][2] + m.entry[2][0]) / s;
+            q.y = (m.entry[1][2] + m.entry[2][1]) / s;
+            q.z = 0.25f * s;
+        }
+        return q;
+    }
+    RE::NiMatrix3 ToMatrix(const Quat& q)
+    {
+        RE::NiMatrix3 m;
+        const float xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z, xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
+        const float wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
+        m.entry[0][0] = 1.0f - 2.0f * (yy + zz), m.entry[0][1] = 2.0f * (xy - wz), m.entry[0][2] = 2.0f * (xz + wy);
+        m.entry[1][0] = 2.0f * (xy + wz), m.entry[1][1] = 1.0f - 2.0f * (xx + zz), m.entry[1][2] = 2.0f * (yz - wx);
+        m.entry[2][0] = 2.0f * (xz - wy), m.entry[2][1] = 2.0f * (yz + wx), m.entry[2][2] = 1.0f - 2.0f * (xx + yy);
+        return m;
+    }
+    RE::NiMatrix3 Blend(const RE::NiMatrix3& a_from, const RE::NiMatrix3& a_to, float a_t)
+    {
+        if (a_t >= 0.999f) return a_to;
+        if (a_t <= 0.001f) return a_from;
+        Quat a = ToQuat(a_from), b = ToQuat(a_to);
+        float d = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z;
+        if (d < 0.0f) b = { -b.w, -b.x, -b.y, -b.z }, d = -d;
+        Quat q;
+        if (d > 0.9995f) {
+            q = { a.w + (b.w - a.w) * a_t, a.x + (b.x - a.x) * a_t, a.y + (b.y - a.y) * a_t, a.z + (b.z - a.z) * a_t };
+        } else {
+            const float th = std::acos(std::clamp(d, -1.0f, 1.0f)), sn = std::sin(th);
+            const float ka = std::sin((1.0f - a_t) * th) / sn, kb = std::sin(a_t * th) / sn;
+            q = { a.w * ka + b.w * kb, a.x * ka + b.x * kb, a.y * ka + b.y * kb, a.z * ka + b.z * kb };
+        }
+        const float n = std::sqrt(q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z);
+        if (n > 1e-6f) q = { q.w / n, q.x / n, q.y / n, q.z / n };
+        return ToMatrix(q);
+    }
+
+    // The arm's bones, shoulder to finger tips, in order (a bone a skeleton lacks is skipped).
+    const std::vector<std::string>& ArmChain(bool a_right)
+    {
+        static const auto make = [](const char* s) {
+            std::vector<std::string> v = {
+                std::format("NPC {} Clavicle [{}Clv]", s, s), std::format("NPC {} UpperArm [{}Uar]", s, s),
+                std::format("NPC {} UpperarmTwist1 [{}Ut1]", s, s), std::format("NPC {} UpperarmTwist2 [{}Ut2]", s, s),
+                std::format("NPC {} Forearm [{}Lar]", s, s), std::format("NPC {} ForearmTwist1 [{}Lt1]", s, s),
+                std::format("NPC {} ForearmTwist2 [{}Lt2]", s, s), std::format("NPC {} Hand [{}Hnd]", s, s)
+            };
+            for (int f = 0; f <= 4; ++f) {
+                for (int j = 0; j <= 2; ++j) v.push_back(std::format("NPC {} Finger{}{} [{}F{}{}]", s, f, j, s, f, j));
+            }
+            return v;
+        };
+        static const std::vector<std::string> r = make("R"), l = make("L");
+        return a_right ? r : l;
+    }
+    constexpr std::size_t kFingerFrom = 8;   // the chain's finger bones start here (15 of them)
+
+    struct ArmHold
+    {
+        RE::FormID fid = 0;
+        Poses::ArmUse use = Poses::ArmUse::Read;
+        char hand = 'r';
+        float weight = 0.0f;
+        bool leaving = false;
+        float yaw = 0.0f, chest = 0.0f, head = 0.0f;   // smoothed heading, chest and head height above their feet
+        bool framed = false;
+        RE::NiPoint3 lens;                             // a selfie's lens (SetArmLens): the device goes just short of it
+        bool lensSet = false;
+        std::vector<RE::NiMatrix3> grip;               // the finger turns of a phone pose's grip (15), empty: Oculory's own
+        std::chrono::steady_clock::time_point last{};
+    };
+    // Under g_armMx: an NPC's animation update may not come on the game's main thread.
+    std::mutex g_armMx;
+    std::vector<ArmHold> g_arms;
+    std::atomic<int> g_armCount{ 0 };     // read from every NPC's animation update: nothing to do when 0
+
+    // pose -> the device hand and the finger turns of its grip, as seen once it had settled (pose_arms.json)
+    struct ArmRecord
+    {
+        char hand = 'r';
+        std::vector<RE::NiMatrix3> fingers;
+    };
+    std::map<std::string, ArmRecord> g_armRecords;   // g_mx
+    bool g_armRecordsLoaded = false;
+    std::filesystem::path ArmsPath() { return GameFolder() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"pose_arms.json"; }
+    void LoadArms()   // g_mx held
+    {
+        if (g_armRecordsLoaded) return;
+        g_armRecordsLoaded = true;
+        try {
+            std::ifstream in(ArmsPath(), std::ios::binary);
+            if (!in) return;
+            const auto j = json::parse(in, nullptr, false);
+            if (!j.is_object()) return;
+            for (const auto& [pose, v] : j.items()) {
+                ArmRecord r;
+                r.hand = v.value("hand", std::string("r")) == "l" ? 'l' : 'r';
+                for (const auto& m : v.value("fingers", json::array())) {
+                    if (!m.is_array() || m.size() != 9) continue;
+                    RE::NiMatrix3 x;
+                    for (int i = 0; i < 9; ++i) x.entry[i / 3][i % 3] = m[i].get<float>();
+                    r.fingers.push_back(x);
+                }
+                if (r.fingers.size() == 15) g_armRecords[pose] = std::move(r);
+            }
+        } catch (...) {}
+    }
+    void SaveArms()   // g_mx held
+    {
+        json j = json::object();
+        for (const auto& [pose, r] : g_armRecords) {
+            json f = json::array();
+            for (const auto& m : r.fingers) {
+                json x = json::array();
+                for (int i = 0; i < 9; ++i) x.push_back(m.entry[i / 3][i % 3]);
+                f.push_back(std::move(x));
+            }
+            j[pose] = { { "hand", std::string(1, r.hand) }, { "fingers", std::move(f) } };
+        }
+        std::error_code ec;
+        std::filesystem::create_directories(ArmsPath().parent_path(), ec);
+        const auto tmp = std::filesystem::path(ArmsPath().wstring() + L".tmp");
+        {
+            std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+            if (!out) return;
+            out << j.dump();
+        }
+        std::filesystem::rename(tmp, ArmsPath(), ec);
+    }
+
+    float Smooth(float a_from, float a_to, float a_dt, float a_tau) { return a_from + (a_to - a_from) * (1.0f - std::exp(-a_dt / a_tau)); }
+    float SmoothAngle(float a_from, float a_to, float a_dt, float a_tau)
+    {
+        float d = std::remainder(a_to - a_from, 6.2831853f);
+        return a_from + d * (1.0f - std::exp(-a_dt / a_tau));
+    }
+}
+
 namespace Poses
 {
     std::string FacePacks()
@@ -814,5 +990,247 @@ namespace Poses
             OrientHand(root, false, up, toFace * -1.0f);
             SetFingers(root, false, { 0.1f, 0.0f, 0.0f, 0.0f, 0.0f });
         }
+    }
+
+    // ---- 2.0.9: the device arm ------------------------------------------------------------------------------------
+    char HoldArm(RE::Actor* a_actor, ArmUse a_use, char a_hand)
+    {
+        if (!a_actor) return 0;
+        static std::mt19937 rng{ std::random_device{}() };
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock armLock(g_armMx);
+        auto it = std::find_if(g_arms.begin(), g_arms.end(), [&](const ArmHold& h) { return h.fid == fid; });
+        ArmHold* h = nullptr;
+        if (it != g_arms.end()) {
+            h = &*it;
+            h->leaving = false;
+        } else {
+            g_arms.push_back({});
+            h = &g_arms.back();
+            h->fid = fid;
+            h->last = std::chrono::steady_clock::now();
+        }
+        h->use = a_use;
+        h->hand = a_hand == 'l' ? 'l' : 'r';
+        if (a_use != ArmUse::Selfie) h->lensSet = false;
+        // the grip of a phone pose seen with the device in this hand, when there is one
+        {
+            std::scoped_lock lock(g_mx);
+            LoadArms();
+            std::vector<const ArmRecord*> fits;
+            for (const auto& [pose, r] : g_armRecords) {
+                if (r.hand == h->hand) fits.push_back(&r);
+            }
+            h->grip = fits.empty() ? std::vector<RE::NiMatrix3>{} : fits[std::uniform_int_distribution<std::size_t>(0, fits.size() - 1)(rng)]->fingers;
+        }
+        g_armCount = static_cast<int>(g_arms.size());
+        return h->hand;
+    }
+
+    void ReleaseArm(RE::Actor* a_actor)
+    {
+        if (!a_actor) return;
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid == fid) h.leaving = true;
+        }
+    }
+
+    bool ArmHeld(RE::Actor* a_actor)
+    {
+        if (!a_actor || g_armCount.load() == 0) return false;
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock armLock(g_armMx);
+        return std::any_of(g_arms.begin(), g_arms.end(), [&](const ArmHold& h) { return h.fid == fid && !h.leaving; });
+    }
+
+    void SetArmLens(RE::Actor* a_actor, const RE::NiPoint3& a_lens)
+    {
+        if (!a_actor) return;
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid == a_actor->GetFormID()) {
+                h.lens = a_lens;
+                h.lensSet = true;
+            }
+        }
+    }
+
+    void ArmFrame(RE::Actor* a_actor)
+    {
+        if (g_armCount.load() == 0 || !a_actor) return;
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock armLock(g_armMx);
+        auto it = std::find_if(g_arms.begin(), g_arms.end(), [&](const ArmHold& h) { return h.fid == fid; });
+        if (it == g_arms.end()) return;
+        auto& h = *it;
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
+        h.last = now;
+        h.weight = std::clamp(h.weight + (h.leaving ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
+        auto* root = a_actor->Get3D(false);
+        if ((h.leaving && h.weight <= 0.0f) || !root || a_actor->IsDead()) {
+            g_arms.erase(it);
+            g_armCount = static_cast<int>(g_arms.size());
+            return;
+        }
+        RE::NiUpdateData ud{};
+        root->Update(ud);   // this frame's animation in the bones' world places, which the arm is worked out from
+        const bool right = h.hand != 'l';
+        const auto& chain = ArmChain(right);
+        std::vector<RE::NiAVObject*> bones(chain.size(), nullptr);
+        std::vector<RE::NiMatrix3> before(chain.size());
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            bones[i] = Bone(root, chain[i].c_str());
+            if (bones[i]) before[i] = bones[i]->local.rotate;
+        }
+        auto* top = bones[0] ? bones[0] : bones[1];   // the clavicle, else the upper arm
+        auto* chestBone = Bone(root, "NPC Spine2 [Spn2]");
+        auto* headBone = Bone(root, "NPC Head [Head]");
+        if (!top || !bones[1] || !bones[4] || !bones[7] || !chestBone || !headBone) return;
+
+        // The steady frame: their place (no bob) and heading, the chest and head heights smoothed.
+        const auto feet = a_actor->GetPosition();
+        const float yaw = a_actor->GetAngleZ();
+        const float chestH = chestBone->world.translate.z - feet.z, headH = headBone->world.translate.z - feet.z;
+        if (!h.framed) {
+            h.yaw = yaw, h.chest = chestH, h.head = headH;
+            h.framed = true;
+        } else {
+            h.yaw = SmoothAngle(h.yaw, yaw, dt, 0.15f);
+            h.chest = Smooth(h.chest, chestH, dt, 0.5f);
+            h.head = Smooth(h.head, headH, dt, 0.5f);
+        }
+        const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f }, fwd{ std::sin(h.yaw), std::cos(h.yaw), 0.0f };
+        const auto rightV = Unit(Cross(fwd, up)), side = right ? rightV : rightV * -1.0f;
+        const auto face = headBone->world.translate;
+        RE::NiPoint3 target;
+        if (h.lensSet) {   // a selfie: just short of the lens, below it and to the hand's side, as Oculory's snapped selfie
+            const auto toFace = Unit(face - h.lens);
+            target = h.lens - toFace * 6.0f + side * 5.0f - up * 10.0f;
+        } else if (h.use == ArmUse::Film) {   // held up and ahead, the camera looking where they go
+            target = feet + up * (h.head - 9.0f) + fwd * 30.0f + side * 9.0f;
+        } else if (h.use == ArmUse::Selfie) {   // at arm's length before the face, as for a stream of themselves
+            target = feet + up * (h.head + 3.0f) + fwd * 38.0f + side * 13.0f;
+        } else {   // reading or writing: in front of the chest, the screen to the face
+            target = feet + up * (h.chest + 5.0f) + fwd * 24.0f + side * 7.0f;
+        }
+        ReachArm(root, right, target, side * 0.7f - up * 0.7f - fwd * 0.2f);   // the elbow down and out
+        const auto toFace = Unit(face - target);
+        OrientHand(root, right, Unit(up * 0.55f + fwd * 0.8f - toFace * 0.2f), toFace);   // fingers up and ahead, the palm to the face
+        if (h.grip.size() == 15) {   // a phone pose's own grip
+            for (std::size_t f = 0; f < 15; ++f) {
+                if (auto* b = bones[kFingerFrom + f]) b->local.rotate = h.grip[f];
+            }
+        } else {
+            SetFingers(root, right, { 0.35f, 0.9f, 0.9f, 0.9f, 0.9f });   // round the device
+        }
+        // Eased: between the animation's arm and the held one.
+        for (std::size_t i = 0; i < chain.size(); ++i) {
+            if (bones[i]) bones[i]->local.rotate = Blend(before[i], bones[i]->local.rotate, h.weight);
+        }
+        top->Update(ud);
+    }
+
+    void RecordArm(RE::Actor* a_actor, const std::string& a_pose, char a_hand)
+    {
+        if (!a_actor || a_pose.empty() || (a_hand != 'r' && a_hand != 'l')) return;
+        auto* root = a_actor->Get3D(false);
+        if (!root) return;
+        const auto key = Util::Lower(a_pose);
+        {
+            std::scoped_lock lock(g_mx);
+            LoadArms();
+            if (g_armRecords.contains(key)) return;
+        }
+        const auto& chain = ArmChain(a_hand == 'r');
+        ArmRecord r;
+        r.hand = a_hand;
+        for (std::size_t f = 0; f < 15; ++f) {
+            auto* b = Bone(root, chain[kFingerFrom + f].c_str());
+            if (!b) return;   // a skeleton without every finger: not kept
+            r.fingers.push_back(b->local.rotate);
+        }
+        std::scoped_lock lock(g_mx);
+        g_armRecords[key] = std::move(r);
+        SaveArms();
+        logger::info("Poses: the grip of {} ({} hand) is kept for the device held while moving", a_pose, a_hand == 'r' ? "right" : "left");
+    }
+
+    std::size_t RecordedArms()
+    {
+        std::scoped_lock lock(g_mx);
+        LoadArms();
+        return g_armRecords.size();
+    }
+
+    char PropHand(RE::Actor* a_actor)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        const auto prop = PropCenter(a_actor);
+        if (!root || !prop) return 0;
+        auto* r = Bone(root, "NPC R Hand [RHnd]");
+        auto* l = Bone(root, "NPC L Hand [LHnd]");
+        if (!r || !l) return 0;
+        const float dr = prop->GetDistance(r->world.translate), dl = prop->GetDistance(l->world.translate);
+        if (std::min(dr, dl) > 20.0f) return 0;
+        return dr <= dl ? 'r' : 'l';
+    }
+
+    // A scene (OStim and the like): the hand touching nobody, their own body included; the one most clear of anyone.
+    char SceneFreeHand(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_others)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return 0;
+        static const char* kBody[] = { "NPC Pelvis [Pelv]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]", "NPC Neck [Neck]",
+            "NPC Head [Head]", "NPC L Thigh [LThg]", "NPC R Thigh [RThg]", "NPC L Calf [LClf]", "NPC R Calf [RClf]", "NPC L Foot [Lft ]",
+            "NPC R Foot [Rft ]", "NPC L UpperArm [LUar]", "NPC R UpperArm [RUar]", "NPC L Forearm [LLar]", "NPC R Forearm [RLar]",
+            "NPC L Hand [LHnd]", "NPC R Hand [RHnd]" };
+        // Each body as points: its bones and the middle of each limb, so a hand on a thigh or a back counts.
+        const auto bodyOf = [&](RE::NiAVObject* a_root, bool a_self, bool a_selfRight) {
+            std::vector<RE::NiPoint3> pts;
+            RE::NiPoint3 prev;
+            bool have = false;
+            for (const char* n : kBody) {
+                const std::string_view name(n);
+                if (a_self && (name.find(a_selfRight ? " R UpperArm" : " L UpperArm") != std::string_view::npos ||
+                                  name.find(a_selfRight ? " R Forearm" : " L Forearm") != std::string_view::npos ||
+                                  name.find(a_selfRight ? " R Hand" : " L Hand") != std::string_view::npos)) continue;   // the arm itself
+                auto* b = Bone(a_root, n);
+                if (!b) continue;
+                const auto p = b->world.translate;
+                if (have && p.GetDistance(prev) < 60.0f) pts.push_back((p + prev) * 0.5f);
+                pts.push_back(p);
+                prev = p;
+                have = true;
+            }
+            return pts;
+        };
+        float best = 0.0f;
+        char pick = 0;
+        for (const char which : { 'r', 'l' }) {
+            const bool right = which == 'r';
+            const char* s = right ? "R" : "L";
+            std::vector<RE::NiPoint3> hand;
+            for (const auto& n : { std::format("NPC {} Hand [{}Hnd]", s, s), std::format("NPC {} Finger12 [{}F12]", s, s),
+                     std::format("NPC {} Finger22 [{}F22]", s, s), std::format("NPC {} Finger02 [{}F02]", s, s) }) {
+                if (auto* b = Bone(root, n.c_str())) hand.push_back(b->world.translate);
+            }
+            if (hand.empty()) continue;
+            std::vector<RE::NiPoint3> others = bodyOf(root, true, right);
+            for (auto* o : a_others) {
+                if (auto* r = o && o != a_actor ? o->Get3D(false) : nullptr) {
+                    const auto pts = bodyOf(r, false, false);
+                    others.insert(others.end(), pts.begin(), pts.end());
+                }
+            }
+            float clear = 1e9f;
+            for (const auto& hp : hand) {
+                for (const auto& op : others) clear = std::min(clear, hp.GetDistance(op));
+            }
+            if (clear > 14.0f && clear > best + (right ? 0.0f : 3.0f)) best = clear, pick = which;   // the right hand when both are free
+        }
+        return pick;
     }
 }

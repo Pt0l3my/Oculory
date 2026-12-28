@@ -1641,6 +1641,30 @@ namespace
             if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(true)), "Deletes every NPC's selfies and photos.")) Eyes::Forget(true);
         }
 
+        // 2.0.9: the device held by the arm alone
+        Section("The device on the move");
+        Choice(v, "wcArmHold", "Holding it by the arm alone",
+            { { "auto", "When they can't stop for a pose" }, { "always", "Always, never a full pose" }, { "off", "Off: a pose or nothing" } },
+            "Walking, running or sitting, an NPC writes and reads without a pose: only their arm comes up with the device, held steady in "
+            "front of them (the walk's bob is taken up by the arm), while the rest of them goes on as it was. Always: also when they stand, "
+            "in place of the phone or reading pose. The grip is that of the phone poses they used standing, once one has been seen; "
+            "Oculory's own until then.");
+        Note(std::format("{} phone pose grip(s) kept for it.", Poses::RecordedArms()));
+
+        // 2.0.9: selfies in OStim scenes
+        Section("Selfies in scenes (OStim)");
+        {
+            Dep d(!On(v, "wcNsfw"));
+            Toggle(v, "wcSceneSelfies", "Selfies in scenes",
+                "In an OStim scene near you that has gone on a while, now and then one of its NPCs whose hand is free (touching nobody, "
+                "their own body included) raises the device in that hand by the arm alone and takes a selfie with the others, while the "
+                "scene goes on. They are kept as NSFW and described as what they are. Not in your own scenes (OStim holds the camera). "
+                "Needs NSFW on and the vision row.");
+            Slider(v, "wcSceneSelfieMinutes", "At most one per scene every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two selfies in the same scene.");
+            Slider(v, "wcSceneSelfieAfter", "Not before", 5.0f, 300.0f, "%.0f s", true, "Seconds a scene has gone on before the first.");
+            Note(Scenes::Status());
+        }
+
         Section("Where");
         {
             Dep d(!On(v, "wcSelfies"), false);
