@@ -1,0 +1,35 @@
+# SNC:SN-WORLD-ACTION Oculory (2.6.3): the speaker takes a selfie and posts it in the world chat at once. Run by the
+# plugin's native handler Oculory.TakeSelfieAndPost (SkyrimNet plugin API 22), and offered to people near the player.
+version: 2
+name: TakeSelfieAndPost
+label: take a selfie and post it
+summary: "Take a new selfie with your resonator right now, alone or with someone near you, and post it in the world chat for everyone."
+description: >
+  Hold out your resonator, take a picture of yourself, alone or with someone beside you in it, and post it in the world
+  chat, where everyone in Skyrim sees it. Use it when someone asks you to take a selfie and post, share or upload it, or
+  to post a picture of yourself or of the two of you as you are now, and you agree ("smile, this one is for all of
+  Skyrim"), or when you say in this line that you do it. Agreeing is doing it. For a selfie nobody said to post, take a
+  selfie; to post a picture you already have, message the world chat. When you refuse or put it off, do not use it.
+category: world
+risk: normal
+minConfidence: 0
+group: oculory_picture
+exclusive: true
+nativeHandler: Oculory.TakeSelfieAndPost
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: with
+    slot: selfie_company
+    kind: choice
+    choicesFrom: oculory_selfie_company(npc.UUID)
+    optional: true
+    infer: false
+    description: "Who is in it beside {{ decnpc(npc.UUID).name }}, by name ({{ player.name }} for \"a selfie with me\" or \"of us\"). None for {{ decnpc(npc.UUID).name }} alone."
+  - type: dynamic
+    name: words
+    slot: message
+    kind: text
+    optional: true
+    description: "What {{ decnpc(npc.UUID).name }} writes with it, in their own voice and as short as a chat message, when the words were said or agreed on in this talk. Empty otherwise: they think of something once they have seen the picture."

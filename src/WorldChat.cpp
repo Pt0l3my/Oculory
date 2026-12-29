@@ -22,7 +22,7 @@ namespace
 {
     // 2.6.0: the Network's notices, each with its own switch: the menu's Notices in World, and the same on the box's gear
     // page, where a line already there comes and goes with it (index.html's NOTICE_KINDS knows them by these names).
-    constexpr std::array<std::pair<const char*, const char*>, 10> kShows{ { { "motd", "mdMotdSay" }, { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
+    constexpr std::array<std::pair<const char*, const char*>, 11> kShows{ { { "blocks", "sbFriendShowBlocks" }, { "motd", "mdMotdSay" }, { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
         { "left", "wcShowLeft" }, { "flares", "wcFlareNotices" }, { "feats", "lgNews" }, { "begins", "qsNotices" }, { "whispers", "wcNpcWhispersBetween" }, { "cards", "dcInWorld" } } };
 }
 
@@ -4593,7 +4593,7 @@ namespace
                  "with dissonance and lowers it. People stack the same picture under a post or set another against it, so a good joke or a stupid boast gathers a crowd.";
             if (Flag("wcNpcHype")) t += " Once a day most people also hype a post they really favour, which pushes it up for everyone.";
         }
-        if (Flag("sbFriends")) t += " On SkyBook people send each other friend requests, which may be accepted or declined.";
+        if (Flag("sbFriends")) t += " On SkyBook people send each other friend requests, which may be accepted or declined; who can't stand somebody blocks them, which everyone sees.";
         if (Flag("wcPictures")) t += " They post pictures: selfies, photos of what they saw, and memes, a picture of a face or a pose with a few words on it.";
         if (Flag("wcModernMemes") || Flag("wcMemeTalk")) {
             t += " Sayings go round as memes too, such as \"six seven\" (it means nothing, which is the joke), \"let him cook\", or losing aura points for something embarrassing; "
@@ -7110,6 +7110,7 @@ namespace
                 logger::debug("World chat: nobody to whisper right now");
                 return;
             }
+            if (Friends::BlockedBetween(pick->value("from", std::string{}), pick->value("target", std::string{}))) return;   // 2.6.3
             {   // 2.1.4: nobody asleep or out of it whispers
                 std::scoped_lock lock(g_lock);
                 if (const char* why = AwayWhy(pick->value("from", std::string{}))) {
@@ -7512,6 +7513,24 @@ namespace WorldChat
         std::scoped_lock lock(g_lock);
         while (g_selfiePosts.size() >= 6) g_selfiePosts.pop_front();
         g_selfiePosts.push_back({ a_who, a_pictures, a_takenIn, Clock::now() + Seconds(Rand(5.0f, 25.0f)) });
+    }
+
+    // 2.6.3: a selfie taken to be posted (SkyrimNet's TakeSelfieAndPost): with the words said for it as they are, else the
+    // next turn is its writer's, before whatever other selfies wait.
+    void SelfieAsked(const std::string& a_who, const std::vector<std::pair<std::string, std::string>>& a_pictures, const std::string& a_words, const std::string& a_takenIn)
+    {
+        if (a_who.empty() || a_pictures.empty() || !On() || !Flag("wcPictures")) return;
+        std::scoped_lock lock(g_lock);
+        const auto now = Clock::now();
+        if (a_words.empty()) {
+            while (g_selfiePosts.size() >= 6) g_selfiePosts.pop_back();
+            g_selfiePosts.push_front({ a_who, a_pictures, a_takenIn, now });
+            return;
+        }
+        Line line{ a_who, a_words, false, "asked" };
+        line.pic = a_pictures.back().first;
+        line.type = "chat";
+        Enqueue(Pending{ now + std::chrono::duration_cast<Clock::duration>(Seconds(Rand(1.0f, 3.0f))), line, "asked", true, true });
     }
 
     std::unordered_set<std::string> Wanted()

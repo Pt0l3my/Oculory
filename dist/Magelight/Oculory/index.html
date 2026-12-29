@@ -282,10 +282,12 @@ body.cs-oculory .msg.cat-world:not(.wt-system), body.cs-oculory .msg.cat-whisper
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
   position: relative; min-height: calc(0.25em + 2.1em * var(--avs, 1)); padding: 0.34em 0.45em 0.34em calc(0.7em + 2.1em * var(--avs, 1));
   margin: 0.1em 0; border-radius: 6px; }
+body.open:not(.feed) .msg[data-wid] .txt:hover { text-shadow: 0 0 0.6em rgba(255, 226, 160, 0.35); }   /* 2.6.3: a click on it answers it */
 body.open.cs-oculory .msg.cat-world:not(.wt-system):hover, body.open.cs-oculory .msg.cat-whisper:hover { background: rgba(255, 235, 200, 0.05); }
 body.cs-oculory .msg.cat-world > .time, body.cs-oculory .msg.cat-whisper > .time { display: none !important; }
 /* 2.0.3: the faces' size is the gear page's Avatar size (--avs, 0.5 to 3); the line makes room for it. */
-body.cs-oculory .msg .wav { display: block; position: absolute; left: 0.32em; top: 0.4em; width: calc(2.1em * var(--avs, 1)); height: calc(2.1em * var(--avs, 1)); border-radius: 50%;
+/* 2.6.3: in the middle between the window's edge (the log's own margin is part of it) and the words. */
+body.cs-oculory .msg .wav { display: block; position: absolute; left: max(-0.25em, calc(0.35em - 5px * var(--s))); top: 0.4em; width: calc(2.1em * var(--avs, 1)); height: calc(2.1em * var(--avs, 1)); border-radius: 50%;
   overflow: hidden; background: #2a2318; box-shadow: 0 0 0 1.5px var(--tc, rgba(201, 163, 90, 0.32)); }
 body.cs-oculory .msg .wav img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 body.cs-oculory .msg .wav .mono { font: 700 calc(0.8em * var(--avs, 1))/1 var(--font-ui); color: #f4ead6; text-shadow: none; }
@@ -686,10 +688,12 @@ body.open.reacting .msg[data-wid]:hover > .rxadd { display: inline-flex; }
 body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 /* a message of nothing but emojis, as on Discord: big */
 .txt.jumbo { display: inline-block; font-size: 2.5em; line-height: 1.2; vertical-align: middle; }
-#replyChip { flex: 0 0 auto; max-width: 38%; display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1em 0.5em; border-radius: 3px; background: rgba(201, 168, 76, 0.14);
+#replyChip { flex: 0 1 auto; max-width: 45%; display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1em 0.5em; border-radius: 3px; background: rgba(201, 168, 76, 0.14);
   color: var(--text); font-size: 0.9em; white-space: nowrap; overflow: hidden; }
 #replyChip i { font-style: normal; color: var(--accent); }
-#replyChip span { overflow: hidden; text-overflow: ellipsis; }
+#replyChip span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+#replyChip em { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-style: normal; }
+#replyChip em:empty { display: none; }
 #replyChip b { cursor: pointer; color: var(--muted); font-weight: 400; }
 #replyChip b:hover { color: var(--text); }
 #emoGrid.memes { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(4px * var(--s)); }
@@ -1004,6 +1008,7 @@ body.snapping #box { visibility: hidden; }
 #snapPick.dragging #snapTip { display: none; }
 #snapHint { display: none; top: 12%; z-index: 40; }
 body.snapaim #snapHint { display: block; }
+body.filming #snapHint::before { content: ''; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.55em; border-radius: 50%; background: #e0402c; vertical-align: -0.02em; }
 
 /* The emoji button by the input, and the panel it opens upwards. */
 #emoBtn {
@@ -1282,6 +1287,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
         <div class="row"><span>Fade lines after</span><span class="seg" id="fadeSeg"></span></div>
         <div class="row" title="How many of its last lines each channel keeps: World, Trade, Party, Faction, whispers and the rest (the same as in the SKSE menu)"><span>Lines per channel</span><span class="ctl"><input type="range" min="100" max="1000" step="50" id="histLines"><span class="val" id="histLinesVal"></span></span></div>
         <div class="row"><span>Log</span><button class="btn" id="clearBtn">Clear</button></div>
+        <div id="onlyRow" style="display:none"><div class="section">Typing</div>
+        <div class="row" title="While you type here no other mod's hotkey works: an x in a word is only an x. They work again when the box is closed. (The same as in the SKSE menu.)"><span>Other hotkeys off while typing</span><span class="toggle" id="onlyToggle"></span></div></div>
         <div class="section">Emojis</div>
         <div id="emojiRows"></div>
       </div>
@@ -1303,7 +1310,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
       <span id="mode">Say</span>
       <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
-      <span id="replyChip" style="display:none"><i>&#x21AA;</i><span></span><b title="Not a reply after all">&times;</b></span>
+      <span id="replyChip" style="display:none"><i>&#x21AA;</i><span></span><em></em><b title="Not a reply after all">&times;</b></span>
       <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
       <span id="emoBtn" title="Emojis">&#x263A;&#xFE0E;</span>
       <span id="snapBtn" title="Post a picture to World: aim the camera, take the screen, cut a part out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg></span>
@@ -2717,6 +2724,7 @@ var OcHall = (function () {
     ['motd', 'The message of the day', 'From the Divine and the Prince on duty', /^Message of the day, from /],
     ['friends', 'Friend requests', 'Friend request: Lydia > Ysolda', /^Friend request: /],
     ['answers', 'Answers to them', "Ysolda accepted Lydia's friend request.", / (accepted|declined) .+'s friend request\.$/],
+    ['blocks', 'Who blocks whom', 'Hulda blocked Nazeem on SkyBook.', / blocked .+ on SkyBook\.$/],
     ['invites', 'Group invites between others', 'Hulda invites Mikael to a group: joined (2 in the party).', / invites .+: (joined \(\d+ in the party\)|declined)\.$/],
     ['left', 'Who left the channel', 'Nazeem left the channel.', / left the channel\.$/],
     ['flares', 'Whose flare rises', "Lydia's resonator now burns Burnished (flare 2).", /'s resonator now (burns|carries) /],
@@ -3029,12 +3037,30 @@ var OcHall = (function () {
     drawReply();
     setTimeout(function () { input.focus(); }, 0);
   }
+  // 2.6.3: a post's words: a click answers the post, a right click copies them. Not on what is something of its own in them
+  // (a book of the Lexicon, a code of the Hall), nor at the end of a drag.
+  var wordsAt = null, copiedAt = 0;
+  function wordsOf(t) {
+    var w = t && t.closest ? t.closest('.txt') : null;
+    if (!w || !w.closest('.msg') || !log.contains(w)) return null;
+    for (var n = t; n && n !== w; n = n.parentNode) if (/^(A|BUTTON|INPUT)$/.test(n.tagName) || getComputedStyle(n).cursor === 'pointer') return null;
+    return w;
+  }
+  function copyWords(w) {
+    if (Date.now() - copiedAt < 300) return;   // (a right click comes as two events)
+    copiedAt = Date.now();
+    var el = w.closest('.msg'), text = String(el.ocRaw || w.textContent || '').trim();
+    if (!text) return;
+    send('clip', text);
+    flashNote('Copied');
+  }
   function endReply() { if (!replyTo) return; replyTo = null; drawReply(); }
   function drawReply() {
     var c = $('replyChip');
     c.style.display = replyTo ? '' : 'none';
     if (!replyTo) return;
     c.querySelector('span').textContent = replyTo.who || 'the Network';
+    c.querySelector('em').textContent = replyTo.text || '';   // 2.6.3: what it answers
     c.title = 'Replying to ' + (replyTo.who || 'the Network') + (replyTo.text ? ': ' + replyTo.text : '') + '\nEsc: not a reply after all';
   }
   $('replyChip').querySelector('b').addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); endReply(); input.focus(); });
@@ -3242,6 +3268,7 @@ var OcHall = (function () {
   }
   function worldLine(el, m) {
     var who = m.speaker || '?';
+    el.ocRaw = String(m.text || '');   // 2.6.3: as it was written (emojis as their codes), for copying
     el.dataset.who = 'world:';   // a World chat run reads as one block, set apart from the lines around it
     var kind = String(m.target || '').split('|')[0].split(':')[0];   // "news|id=12": a post number rides after the bar
     if (NETWORK_LINES.hasOwnProperty(kind)) {   // the Network's own line: news, "X left the channel.", a Hardcore death
@@ -3995,8 +4022,24 @@ var OcHall = (function () {
     else if (ev.button === 0 && ev.shiftKey) { closeNameMenu(); startWhisper(t.dataset.name); }
     else if (ev.button === 0 && t.dataset.name !== state.player) { closeNameMenu(); insertName(t.dataset.name); pressed(t); }
   });
+  log.addEventListener('mousedown', function (ev) {
+    var w = state.open ? wordsOf(ev.target) : null;
+    wordsAt = w && ev.button === 0 ? { w: w, x: ev.clientX, y: ev.clientY } : null;
+    if (w && ev.button === 2) copyWords(w);
+  });
+  log.addEventListener('click', function (ev) {
+    var w = state.open && worldAvailable() ? wordsOf(ev.target) : null, at = wordsAt;
+    wordsAt = null;
+    if (!w || !at || at.w !== w || Math.abs(ev.clientX - at.x) + Math.abs(ev.clientY - at.y) > 8) return;
+    var el = w.closest('.msg[data-wid]');
+    if (!el) return;
+    startReply(el);
+    pressed(el);
+  });
   log.addEventListener('contextmenu', function (ev) {
     ev.preventDefault();
+    var w = state.open ? wordsOf(ev.target) : null;
+    if (w) { copyWords(w); return; }
     var t = personAt(ev.target);
     if (t && state.open && worldAvailable() && Date.now() - lastMenuAt > 300) openNameMenu(t.dataset.name, ev.clientX, ev.clientY);
   });
@@ -4669,10 +4712,13 @@ var OcHall = (function () {
   var snap = { state: '', file: '', desc: '', why: '', key: 'Enter', pickAt: 0, want: false, wantText: '', wantType: '', keep: false, draft: '' };
   var snapFrom = null;
   function snapAttached() { return snap.state === 'saving' || ((snap.state === 'describing' || snap.state === 'ready' || snap.state === 'failed') && !!snap.file); }
+  var film = { on: false, left: 0, key: 'Enter' };   // 2.6.3: your own short, while it is filmed
   function renderSnap() {
     var feed = state.role === 'feed';
-    document.body.classList.toggle('snapaim', feed && snap.state === 'aim');
-    $('snapHint').textContent = '\uD83D\uDCF7 Aim the camera, then press ' + snap.key + ' to take the picture \u00B7 Esc gives up';
+    document.body.classList.toggle('snapaim', (feed && snap.state === 'aim') || film.on);
+    document.body.classList.toggle('filming', film.on);
+    if (film.on) $('snapHint').textContent = 'Filming what you see \u00B7 ' + film.left + ' s left \u00B7 ' + film.key + ' stops it';
+    else $('snapHint').textContent = '\uD83D\uDCF7 Aim the camera, then press ' + snap.key + ' to take the picture \u00B7 Esc gives up';
     document.body.classList.toggle('snapping', !feed && snap.state === 'pick');
     var has = !feed && snapAttached();
     snapChip.style.display = has ? '' : 'none';
@@ -4783,6 +4829,11 @@ var OcHall = (function () {
   }, true);
   window.cbSnap = guarded('cbSnap', function (arg) {
     var d = parse(arg);
+    if (d.state === 'film' || d.state === 'filmed') {
+      film.on = d.state === 'film'; film.left = d.left || 0; film.key = d.key || 'Enter';
+      renderSnap();
+      return;
+    }
     if (d.state === 'aim') { snap.state = 'aim'; snap.key = d.key || 'Enter'; }
     else if (d.state === 'grab') { if (snap.state === 'aim') snap.state = 'grab'; }
     else if (d.state === 'pick') {
@@ -5016,6 +5067,10 @@ var OcHall = (function () {
   $('quoteFlareToggle').addEventListener('click', function () {
     state.settings.style.quoteFlare = state.settings.style.quoteFlare === false;
     saveStyle();
+  });
+  $('onlyToggle').addEventListener('click', function () {   // 2.6.3: the plugin's own setting (typeOnly)
+    this.classList.toggle('on');
+    send('only', this.classList.contains('on') ? '1' : '0');
   });
   $('histLines').addEventListener('input', function () { $('histLinesVal').textContent = this.value; });
   $('histLines').addEventListener('change', function () { setHistory(this.value); send('history', String(this.value)); });
@@ -5283,9 +5338,16 @@ var OcHall = (function () {
   }
   var RACT = [
     ['snapquick', 'Photo: what you are looking at, at once', '<svg viewBox="0 0 24 24"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.500a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.400"/></svg>'],
-    ['selfie', 'Selfie: you, with what is behind you', '<svg viewBox="0 0 24 24"><rect x="6" y="2.500" width="12" height="19" rx="2.400"/><circle cx="12" cy="10" r="2.600"/><path d="M7.800 17.500c.6-2.400 2.200-3.600 4.200-3.600s3.600 1.200 4.200 3.600"/></svg>']
+    ['snap', 'Snip: aim, take the picture, cut out the part you want', '<svg viewBox="0 0 24 24"><circle cx="6.500" cy="17.500" r="2.700"/><circle cx="17.500" cy="17.500" r="2.700"/><path d="M8.300 15.500L16.800 4M15.700 15.500L7.200 4"/></svg>'],
+    ['selfie', 'Selfie: you, with what is behind you', '<svg viewBox="0 0 24 24"><rect x="6" y="2.500" width="12" height="19" rx="2.400"/><circle cx="12" cy="10" r="2.600"/><path d="M7.800 17.500c.6-2.400 2.200-3.600 4.200-3.600s3.600 1.200 4.200 3.600"/></svg>'],
+    ['filmshort', 'Short: films what you see, for SkyTube', '<svg viewBox="0 0 24 24"><rect x="2.500" y="6.500" width="12.500" height="11" rx="2"/><path d="M15 10.600l6-3.400v9.600l-6-3.400z"/></svg>']
   ];
   function quickPicture(cmd) {
+    if (cmd === 'snap' || cmd === 'filmshort') {   // 2.6.3: the camera by the input, here too; your own short
+      closeNotes(); hideYouCard();
+      if (cmd === 'snap') startSnap(); else send(cmd, '');
+      return;
+    }
     if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') return;
     if (snap.file) send('snapdrop', snap.file);   // a new picture takes the old one's place
     resetSnap();
@@ -6280,6 +6342,10 @@ var OcHall = (function () {
     if (Array.isArray(d.typed)) state.history = d.typed.slice(-TYPED);
     state.historyPos = -1;
     if (typeof d.obKey === 'number') state.obKey = d.obKey;
+    if (d.only !== undefined) {   // 2.6.3: null where the plugin doesn't take the keys itself
+      $('onlyRow').style.display = d.only === null ? 'none' : '';
+      $('onlyToggle').classList.toggle('on', d.only !== false);
+    }
     if (d.player) state.player = d.player;
     state.open = true;
     state.openedAt = Date.now();

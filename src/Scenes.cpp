@@ -133,12 +133,17 @@ namespace
         return way == "off" || way == "free" ? way : "always";
     }
 
-    // Where each of them holds it: a direction from the face in its own axes (ahead, right, up), looked at anew now and then.
+    // Where each of them holds it: a place from the head in the face's own axes (ahead, right, up; game units), looked at anew
+    // now and then. 2.6.3: near and low to read, as far out as the arm goes for a selfie (it was one direction for both, eight
+    // units farther out for the selfie: the arm was nearly straight already and hardly moved).
     struct Out
     {
         char hand = 0;             // 0: none free
-        RE::NiPoint3 want, cur;    // unit vectors
-        Clock::time_point look{}, last{}, seen{};
+        char keep = 0;             // a selfie being taken: the hand it is taken with
+        bool selfie = false;
+        float inWay = 0.0f;        // a selfie: how far somebody reaches between the device and the face
+        RE::NiPoint3 want, cur;
+        Clock::time_point look{}, last{}, seen{}, kept{};
     };
     std::map<RE::FormID, Out> g_out;   // game thread
 
@@ -148,7 +153,23 @@ namespace
         for (const auto& p : a_pts) out = std::min(out, a_p.GetDistance(p));
         return out;
     }
-    void Look(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_others, bool a_force, Out& a_o)
+    // How far the worst of a_pts reaches into the cone from a lens to a face (what is at or beside the face does not count).
+    float InWay(const RE::NiPoint3& a_lens, const RE::NiPoint3& a_face, const std::vector<RE::NiPoint3>& a_pts)
+    {
+        const auto to = a_face - a_lens;
+        const float d = to.Length();
+        if (d < 12.0f) return 0.0f;
+        const auto dir = to / d;
+        float worst = 0.0f;
+        for (const auto& p : a_pts) {
+            const auto v = p - a_lens;
+            const float t = ArmPose::Dot(v, dir);
+            if (t < 3.0f || t > d - 7.0f) continue;
+            worst = std::max(worst, 6.0f * t / d + 5.0f - (v - dir * t).Length());
+        }
+        return worst;
+    }
+    void Look(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_others, bool a_force, bool a_selfie, Out& a_o)
     {
         auto* root = a_actor->Get3D(false);
         if (!root) return;
@@ -160,33 +181,63 @@ namespace
             them.insert(them.end(), pts.begin(), pts.end());
         }
         const char free = Poses::SceneFreeHand(a_actor, a_others);
-        if (!free && !a_force) {
+        if (!free && !a_force && !a_o.keep) {
             a_o.hand = 0;
             return;
         }
         // ahead, to the hand's side, up: from a phone held out before the face to one held off to the side of somebody close
-        static constexpr float kWays[][3] = { { 1.0f, 0.22f, -0.05f }, { 0.92f, 0.45f, 0.1f }, { 0.85f, 0.35f, 0.42f }, { 0.75f, 0.68f, 0.05f }, { 0.62f, 0.62f, 0.5f },
-            { 0.88f, 0.35f, -0.35f }, { 0.5f, 0.86f, 0.12f }, { 0.55f, 0.78f, -0.3f }, { 0.35f, 0.75f, 0.58f }, { 0.25f, 0.96f, 0.15f } };
-        float best = -1e9f;
+        static constexpr float kRead[][3] = { { 1.0f, 0.2f, -0.45f }, { 0.92f, 0.45f, -0.25f }, { 0.85f, 0.3f, -0.6f }, { 0.75f, 0.68f, -0.15f }, { 0.62f, 0.62f, 0.4f },
+            { 0.88f, 0.35f, 0.3f }, { 0.5f, 0.86f, 0.0f }, { 0.55f, 0.78f, -0.4f }, { 0.35f, 0.75f, 0.58f }, { 0.25f, 0.96f, 0.15f } };
+        // 2.6.3: a selfie: the arm out, from a little above and to its side; straight on, lower or right round to the side when
+        // somebody is there
+        static constexpr float kShot[][3] = { { 0.95f, 0.25f, 0.3f }, { 0.9f, 0.4f, 0.4f }, { 1.0f, 0.15f, 0.12f }, { 0.85f, 0.55f, 0.25f }, { 0.78f, 0.5f, 0.55f }, { 0.72f, 0.7f, 0.3f },
+            { 0.92f, 0.4f, -0.1f }, { 0.6f, 0.8f, 0.2f }, { 0.55f, 0.65f, 0.6f }, { 0.75f, 0.65f, -0.15f }, { 0.4f, 0.9f, 0.3f } };
+        constexpr float kReadAt = 25.0f, kShotAt = 44.0f;
+        float best = -1e9f, low = 1e9f;
+        for (const auto& p : them) low = std::min(low, p.z);
+        for (const auto& p : Poses::BodyPoints(a_actor, 0)) low = std::min(low, p.z);
+        const float scale = std::clamp(root->world.scale, 0.3f, 3.0f);
+        const auto face = head + (ahead * 4.0f + up * 3.0f) * scale;
         const auto was = a_o;
+        const float(*ways)[3] = a_selfie ? static_cast<const float(*)[3]>(kShot) : static_cast<const float(*)[3]>(kRead);
+        const std::size_t count = a_selfie ? std::size(kShot) : std::size(kRead);
         for (const char hand : { 'r', 'l' }) {
-            if (!a_force && hand != free) continue;
+            if (a_o.keep ? hand != a_o.keep : !a_force && hand != free) continue;
             const float side = hand == 'r' ? 1.0f : -1.0f;
             auto* shoulder = root->GetObjectByName(hand == 'r' ? "NPC R UpperArm [RUar]" : "NPC L UpperArm [LUar]");
             if (!shoulder) continue;
             const auto from = shoulder->world.translate;
+            auto* elbow = root->GetObjectByName(hand == 'r' ? "NPC R Forearm [RLar]" : "NPC L Forearm [LLar]");
+            auto* wrist = root->GetObjectByName(hand == 'r' ? "NPC R Hand [RHnd]" : "NPC L Hand [LHnd]");
+            const float arm = elbow && wrist ? from.GetDistance(elbow->world.translate) + elbow->world.translate.GetDistance(wrist->world.translate) : 31.0f * scale;
+            const float reach = arm * 0.97f + 5.5f * scale;   // the device's middle is a hand beyond the wrist
             const auto own = Poses::BodyPoints(a_actor, hand);
-            for (const auto& w : kWays) {
+            for (std::size_t i = 0; i < count; ++i) {
+                const auto& w = ways[i];
                 const float len = std::sqrt(w[0] * w[0] + w[1] * w[1] + w[2] * w[2]);
                 const RE::NiPoint3 dir{ w[0] / len, w[1] * side / len, w[2] / len };
-                const auto at = head + (ahead * dir.x + right * dir.y + up * dir.z) * 32.0f;
-                float score = std::min(Clear(at, them), 24.0f) + 0.6f * std::min(Clear((at + from) * 0.5f, them), 12.0f) + 0.3f * std::min(Clear(at, own), 16.0f);
-                score -= 9.0f * (1.0f - dir.x) + 1.2f * std::max(0.0f, at.GetDistance(from) - 40.0f);   // before the face, and within reach
+                const auto line = ahead * dir.x + right * dir.y + up * dir.z;
+                float out = (a_selfie ? kShotAt : kReadAt) * scale;
+                const auto off = head - from;   // no farther than the arm goes: |off + line * t| = reach
+                const float b = ArmPose::Dot(off, line), under = b * b - ArmPose::Dot(off, off) + reach * reach;
+                if (under <= 0.0f) continue;
+                out = std::min(out, -b + std::sqrt(under));
+                if (out < 14.0f * scale) continue;
+                const auto at = head + line * out;
+                float score = std::min(Clear(at, them), a_selfie ? 16.0f : 24.0f) + 0.6f * std::min(Clear((at + from) * 0.5f, them), 12.0f) + 0.3f * std::min(Clear(at, own), 16.0f);
+                score -= 9.0f * (1.0f - dir.x);   // before the face
+                if (at.z < low + 3.0f) score -= 25.0f;   // into the bed or the floor
+                float block = 0.0f;
+                if (a_selfie) {   // the farther the better, and nobody (nor their own other arm) between it and the face
+                    block = std::max(InWay(at, face, them), InWay(at, face, own));
+                    score += 0.8f * out / scale - 3.0f * block;
+                }
                 score += (hand == free ? 7.0f : 0.0f) + (hand == 'r' ? 1.5f : 0.0f);
-                if (was.hand == hand) score += 3.0f + (ArmPose::Dot(was.want, dir) > 0.99f ? 4.0f : 0.0f);   // it stays where it is unless it gets crowded
-                if (score > best) best = score, a_o.hand = hand, a_o.want = dir;
+                if (was.hand == hand) score += 3.0f + (was.selfie == a_selfie && ArmPose::Dot(ArmPose::Unit(was.want), dir) > 0.99f ? 4.0f : 0.0f);   // it stays where it is unless it gets crowded
+                if (score > best) best = score, a_o.hand = hand, a_o.want = dir * out, a_o.inWay = block;
             }
         }
+        a_o.selfie = a_selfie;
         if (was.hand != a_o.hand) a_o.cur = a_o.want;
     }
 
@@ -228,7 +279,16 @@ namespace Scenes
         return Flag("wcNsfw", false) && ArmWay() != "off";
     }
 
-    std::optional<Grip> Hold(RE::Actor* a_actor, float a_ahead)
+    std::vector<RE::Actor*> Others(RE::Actor* a_actor)
+    {
+        std::vector<RE::Actor*> others;
+        for (const auto f : With(a_actor)) {
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(f); a && a->Is3DLoaded()) others.push_back(a);
+        }
+        return others;
+    }
+
+    std::optional<Grip> Hold(RE::Actor* a_actor, bool a_selfie)
     {
         if (!a_actor || !a_actor->Is3DLoaded()) return std::nullopt;
         const auto now = Clock::now();
@@ -243,33 +303,42 @@ namespace Scenes
             }
         }
         // Only a free hand: with another animation the arm goes back to it for a second, to see what the hand does in it now.
-        if (!force && now - changed < 1200ms) {
+        if (o.keep && now - o.kept > 60s) o.keep = 0;   // (its picture ended unseen)
+        if (!force && !o.keep && now - changed < 1200ms) {
             o.hand = 0, o.look = now;
             return std::nullopt;
         }
         if (now - o.seen > 2s) o = {};
         o.seen = now;
-        if (now >= o.look) {
+        if (now >= o.look || o.selfie != a_selfie) {
             o.look = now + 1200ms;
-            std::vector<RE::Actor*> others;
-            for (const auto f : With(a_actor)) {
-                if (auto* a = RE::TESForm::LookupByID<RE::Actor>(f); a && a->Is3DLoaded()) others.push_back(a);
-            }
-            Look(a_actor, others, force, o);
+            Look(a_actor, Others(a_actor), force, a_selfie, o);
         }
         if (!o.hand) return std::nullopt;
         const float dt = o.last == Clock::time_point{} ? 1.0f : std::clamp(std::chrono::duration<float>(now - o.last).count(), 0.0f, 1.0f);
         o.last = now;
-        o.cur = o.cur + (o.want - o.cur) * (1.0f - std::exp(-dt / 0.35f));
+        o.cur = o.cur + (o.want - o.cur) * (1.0f - std::exp(-dt / (a_selfie ? 0.3f : 0.35f)));
         Grip g;
         RE::NiPoint3 head;
         Eyes::Face(a_actor, head, g.ahead, g.up, g.right);
         g.hand = o.hand;
-        auto* root = a_actor->Get3D(false);
-        const float scale = root ? std::clamp(root->world.scale, 0.3f, 3.0f) : 1.0f;
-        g.at = head + (g.ahead * o.cur.x + g.right * o.cur.y + g.up * o.cur.z) * (a_ahead * scale);
+        g.at = head + g.ahead * o.cur.x + g.right * o.cur.y + g.up * o.cur.z;
         if (!std::isfinite(g.at.x + g.at.y + g.at.z)) return std::nullopt;
         return g;
+    }
+
+    void Keep(RE::Actor* a_actor, char a_hand)
+    {
+        if (!a_actor) return;
+        auto& o = g_out[a_actor->GetFormID()];
+        o.keep = a_hand;
+        o.kept = o.seen = Clock::now();
+        if (a_hand) o.look = {};
+    }
+    bool Settled(RE::Actor* a_actor)
+    {
+        const auto it = a_actor ? g_out.find(a_actor->GetFormID()) : g_out.end();
+        return it == g_out.end() || !it->second.hand || (it->second.selfie && it->second.cur.GetDistance(it->second.want) < 1.5f);
     }
 
     bool ChildNear(RE::Actor* a_actor)
@@ -284,16 +353,27 @@ namespace Scenes
     }
 
     // One of them takes a selfie now. With a hand of theirs: a free one, or (wcSceneArm "always") the clearer one.
-    bool Take(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_all, int a_thread)
+    bool Take(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_all, int a_thread, std::uint32_t a_session = 0)
     {
-        char hand = Poses::SceneFreeHand(a_actor, a_all);
-        if (const auto grip = MayHold(a_actor) ? Hold(a_actor, 38.0f) : std::nullopt) hand = grip->hand;
-        if (!hand) return false;
         std::vector<RE::Actor*> others;
         for (auto* o : a_all) {
             if (o != a_actor) others.push_back(o);
         }
-        if (!Eyes::SceneSelfie(a_actor, hand, others)) return false;
+        char hand = Poses::SceneFreeHand(a_actor, a_all);
+        if (MayHold(a_actor)) {   // 2.6.3: the hand a selfie can be taken with: the arm out, and a clear view of the face from there
+            Out o;
+            if (const auto it = g_out.find(a_actor->GetFormID()); it != g_out.end()) o = it->second;
+            o.keep = 0;
+            Look(a_actor, others, ArmWay() == "always", true, o);
+            hand = o.hand;
+            if (hand && o.inWay > 6.0f) {
+                logger::debug("Scenes: no selfie of {} now: somebody is between the device and the face from every side ({:.0f} units)", NameOf(a_actor), o.inWay);
+                return false;
+            }
+        }
+        if (!hand) return false;
+        if (!Eyes::SceneSelfie(a_actor, hand, others, a_session)) return false;
+        Keep(a_actor, hand);
         std::string with;
         for (auto* o : others) with += (with.empty() ? "" : ", ") + NameOf(o);
         logger::info("Scenes: {} takes a selfie in an OStim scene with {} (the {} hand)", NameOf(a_actor), with, hand == 'r' ? "right" : "left");
@@ -302,7 +382,7 @@ namespace Scenes
         return true;
     }
 
-    bool SelfieNow(RE::Actor* a_actor, std::string* a_why)
+    bool SelfieNow(RE::Actor* a_actor, std::string* a_why, std::uint32_t a_session)
     {
         const auto no = [&](const char* a_reason) {
             if (a_why) *a_why = a_reason;
@@ -325,7 +405,7 @@ namespace Scenes
         for (const auto f : scene.actors) {
             if (auto* a = RE::TESForm::LookupByID<RE::Actor>(f); a && a->Is3DLoaded() && !a->IsDead()) actors.push_back(a);
         }
-        return Take(a_actor, actors, scene.thread) || no("no hand of theirs was free");
+        return Take(a_actor, actors, scene.thread, a_session) || no("no hand of theirs was free, or somebody was in front of their face");
     }
 
     bool In(RE::Actor* a_actor)

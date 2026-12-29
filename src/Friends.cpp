@@ -16,6 +16,9 @@
 //    (sbFriendToPlayer): you answer in the chatbox's popup, on SkyBook, or with /friend accept|decline Name.
 //  - You send requests from SkyBook (a profile's Add friend), the name menu or /friend add Name: the one asked
 //    answers as they would (kind "answer"), a minute or so later; /friend remove Name and a profile take a friend off.
+//  - 2.6.3: blocks: whoever can't stand somebody blocks them, with their answer to a request or, rivals and enemies, out of
+//    the blue. World chat shows it ("Hulda blocked Nazeem on SkyBook.", sbFriendShowBlocks). A friendship ends with it, and
+//    for three weeks neither asks the other or whispers to them.
 //  - Kept with the save. Thread safety: one mutex of its own; nothing of World chat is called while it is held (World
 //    chat calls in with its own lock held).
 
@@ -46,6 +49,13 @@ namespace
     std::uint32_t g_nextId = 1;
     Clock::time_point g_nextTurn{};
     std::atomic<bool> g_busy{ false };
+    struct Blocked
+    {
+        std::string by, whom;            // "" the player
+        int day = 0;
+    };
+    std::map<std::pair<std::string, std::string>, Blocked> g_blocks;   // 2.6.3: lower-case keys, who blocked and whom
+    constexpr int kBlockDays = 21;       // then it is forgotten
     std::mt19937 g_rng{ std::random_device{}() };
 
     std::string Key(const std::string& a_name) { return Util::Lower(Util::Trim(a_name)); }
@@ -78,6 +88,13 @@ namespace
 
     // g_mx held
     bool AreLocked(const std::string& a_a, const std::string& a_b) { return g_friends.contains(PairKey(a_a, a_b)); }
+    bool BlockedLocked(const std::string& a_a, const std::string& a_b)   // either way round
+    {
+        for (const auto& k : { std::pair{ Key(Me(a_a)), Key(Me(a_b)) }, std::pair{ Key(Me(a_b)), Key(Me(a_a)) } }) {
+            if (const auto it = g_blocks.find(k); it != g_blocks.end() && Today() - it->second.day < kBlockDays) return true;
+        }
+        return false;
+    }
     int CountLocked(const std::string& a_name)
     {
         const auto k = Key(Me(a_name));
@@ -122,6 +139,29 @@ namespace
         Notices::Touch();   // 2.1.6: the requests waiting are counted
     }
 
+    // 2.6.3: a_by (an NPC) blocks a_whom ("" the player). Game thread, outside g_mx.
+    void Block(const std::string& a_by, const std::string& a_whom)
+    {
+        const auto by = Me(a_by), whom = Me(a_whom);
+        if (by.empty() || Key(by) == Key(whom)) return;
+        bool friends = false;
+        {
+            std::scoped_lock lock(g_mx);
+            if (BlockedLocked(by, whom)) return;
+            friends = g_friends.erase(PairKey(by, whom)) > 0;
+            std::erase_if(g_requests, [&](const FriendRequest& r) { return PairKey(r.from, r.to) == PairKey(by, whom); });
+            std::erase_if(g_blocks, [](const auto& b) { return Today() - b.second.day >= kBlockDays; });
+            g_blocks[{ Key(by), Key(whom) }] = { by, whom, Today() };
+        }
+        if (friends && !whom.empty()) Familiarity::NoteFriends(by, whom, false);
+        logger::info("Friends: {} blocks {}", by, whom.empty() ? "you" : whom);
+        Activity::Note(by, "blocked " + Shown(whom) + " on SkyBook");
+        if (!whom.empty()) Activity::Note(whom, "was blocked by " + by + " on SkyBook");
+        OcEvents::NoteNamed(by, "friends", by + " blocked " + Shown(whom) + " on SkyBook", whom);
+        if (Flag("sbFriendShowBlocks", true)) WorldChat::Notice(by + " blocked " + Shown(whom) + " on SkyBook.");
+        else if (whom.empty()) Chat::System(by + " blocked you on SkyBook.");
+    }
+
     // NPC to NPC: the answer comes now (game thread, outside g_mx).
     void Settle(const FriendRequest& a_r)
     {
@@ -131,6 +171,7 @@ namespace
         Activity::Note(a_r.to, std::format("{} {}'s friend request on SkyBook", yes ? "accepted" : "declined", a_r.from));
         logger::info("Friends: {} {} {}'s request", a_r.to, yes ? "accepts" : "declines", a_r.from);
         if (Flag("sbFriendShowAnswers", true)) WorldChat::Notice(std::format("{} {} {}'s friend request.", a_r.to, yes ? "accepted" : "declined", a_r.from));
+        if (a_r.answer == "block") Block(a_r.to, a_r.from);   // 2.6.3
     }
 
     // Who of the channel can have a friend request now: alive, awake, in the channel. Game thread.
@@ -221,7 +262,7 @@ namespace
         const bool foe = how.find("rival") != std::string::npos || how.find("enemy") != std::string::npos || how.find("archnemesis") != std::string::npos;
         const float yes = foe ? 0.05f : l >= 4 ? 0.95f : l >= 3 ? 0.8f : 0.55f;
         const bool flip = roll(g_rng) < 0.5f;
-        Friends::OfferByHand(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : "decline", "");
+        Friends::OfferByHand(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : foe && roll(g_rng) < 0.4f ? "block" : "decline", "");
     }
 
     // The NPCs' turn: who sends whom a request. Game thread.
@@ -249,7 +290,7 @@ namespace
                 if (CountLocked(n) >= cap) continue;
                 for (const auto& t : Familiarity::Of(n, 8)) {
                     if (pairs.size() >= 16) break;
-                    if (t.level < Familiarity::kOnline || !inPool(t.other) || AreLocked(n, t.other) || PendingLocked(n, t.other) || CountLocked(t.other) >= cap) continue;
+                    if (t.level < Familiarity::kOnline || !inPool(t.other) || BlockedLocked(n, t.other) || AreLocked(n, t.other) || PendingLocked(n, t.other) || CountLocked(t.other) >= cap) continue;
                     if (!seen.insert(PairKey(n, t.other)).second) continue;
                     pairs.push_back({ { "a", n }, { "b", t.other }, { "how", t.how.empty() ? std::string("know each other") : t.how }, { "level", t.level } });
                 }
@@ -263,9 +304,22 @@ namespace
             for (const auto& r : g_requests) incoming += r.to.empty();
             if (incoming < 3) {
                 for (const auto& [name, why] : WorldChat::PlayerTies(10)) {
-                    if (!inPool(name) || AreLocked(name, {}) || PendingLocked(name, {})) continue;
+                    if (!inPool(name) || BlockedLocked(name, {}) || AreLocked(name, {}) || PendingLocked(name, {})) continue;
                     players.push_back({ { "name", name }, { "why", why } });
                 }
+            }
+        }
+        // 2.6.3: two who can't stand each other: now and then one of them blocks the other, and that is this turn
+        if (std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.2f) {
+            for (const auto& p : pairs) {
+                const auto how = Util::Lower(p.value("how", std::string{}));
+                if (how.find("rival") == std::string::npos && how.find("enem") == std::string::npos && how.find("archnemesis") == std::string::npos && how.find("foe") == std::string::npos) continue;
+                const bool flip = std::uniform_int_distribution<int>(0, 1)(g_rng) == 1;
+                const auto by = p.value(flip ? "b" : "a", std::string{});
+                if (!Sandbox::HasOut(by)) continue;   // (those near you do things on SkyBook with the device in hand)
+                Block(by, p.value(flip ? "a" : "b", std::string{}));
+                Push();
+                return;
             }
         }
         if (pairs.empty() && players.empty()) {
@@ -318,7 +372,7 @@ namespace
                     }
                     logger::info("Friends: a request to you skipped: '{}' was not offered", from);
                 } else if (pairOk(from, to, fa, fb)) {
-                    Friends::OfferByHand(fa, fb, answer.rfind("decline", 0) == 0 ? "decline" : "accept", why);
+                    Friends::OfferByHand(fa, fb, answer.rfind("block", 0) == 0 ? "block" : answer.rfind("decline", 0) == 0 ? "decline" : "accept", why);
                     return;
                 } else {
                     logger::info("Friends: a request skipped: {} > {} is not a pair offered", from, to);
@@ -350,13 +404,14 @@ namespace
         const bool known = !how.empty();
         Ask({ { "kind", "answer" }, { "who", who }, { "from", Util::PlayerName() }, { "how", how }, { "friends", count } }, [id, to, known](std::string a_text) {
             std::string said;
-            bool yes = false, read = false;
+            bool yes = false, read = false, block = false;
             std::istringstream in(a_text);
             std::string line;
             while (std::getline(in, line)) {
                 line = Util::Trim(line);
                 const auto low = Util::Lower(line);
-                if (low.rfind("accept", 0) == 0 || low.rfind("decline", 0) == 0) {
+                if (low.rfind("accept", 0) == 0 || low.rfind("decline", 0) == 0 || low.rfind("block", 0) == 0) {
+                    block = low.rfind("block", 0) == 0;
                     yes = low.rfind("accept", 0) == 0;
                     const auto c = line.find(':');
                     said = c == std::string::npos ? std::string{} : WorldChat::CleanText(Util::Trim(line.substr(c + 1)));
@@ -378,6 +433,7 @@ namespace
             Notices::Add("friend", to, yes ? "accepted your friend request." : "declined your friend request.");   // 2.1.6
             Activity::Note(to, std::format("{} {}'s friend request on SkyBook{}", yes ? "accepted" : "declined", Util::PlayerName(), said.empty() ? "" : ": \"" + said + "\""));
             Chat::System(std::format("{} {} your friend request{}", to, yes ? "accepted" : "declined", said.empty() ? "." : ": \"" + said + "\""));
+            if (block) Block(to, {});
             Push();
         });
     }
@@ -393,7 +449,7 @@ namespace Friends
         FriendRequest r;
         {
             std::scoped_lock lock(g_mx);
-            if (AreLocked(a_from, a_to) || PendingLocked(a_from, a_to) || PairKey(a_from, a_to).first == PairKey(a_from, a_to).second) return;
+            if (BlockedLocked(a_from, a_to) || AreLocked(a_from, a_to) || PendingLocked(a_from, a_to) || PairKey(a_from, a_to).first == PairKey(a_from, a_to).second) return;
             r.id = g_nextId++;
             r.from = Me(a_from), r.to = Me(a_to);
             r.day = Today();
@@ -690,6 +746,12 @@ namespace Friends
         return {};
     }
 
+    bool BlockedBetween(const std::string& a_a, const std::string& a_b)   // 2.6.3
+    {
+        std::scoped_lock lock(g_mx);
+        return BlockedLocked(a_a, a_b);
+    }
+
     json ProfileOf(const std::string& a_name)
     {
         json list = json::array();
@@ -722,7 +784,9 @@ namespace Friends
         std::scoped_lock lock(g_mx);
         for (const auto& [key, f] : g_friends) friends.push_back({ f.a, f.b, f.day });
         for (const auto& r : g_requests) requests.push_back({ { "id", r.id }, { "from", r.from }, { "to", r.to }, { "day", r.day }, { "answer", r.answer }, { "why", r.why } });
-        return { { "friends", friends }, { "requests", requests }, { "next", g_nextId } };
+        json blocks = json::array();   // 2.6.3
+        for (const auto& [key, b] : g_blocks) blocks.push_back({ b.by, b.whom, b.day });
+        return { { "friends", friends }, { "requests", requests }, { "blocks", blocks }, { "next", g_nextId } };
     }
 
     void Load(const json& a_j)
@@ -730,6 +794,7 @@ namespace Friends
         std::scoped_lock lock(g_mx);
         g_friends.clear();
         g_requests.clear();
+        g_blocks.clear();
         g_nextId = 1;
         g_nextTurn = {};
         if (!a_j.is_object()) return;
@@ -737,6 +802,11 @@ namespace Friends
             if (!f.is_array() || f.size() < 3 || !f[0].is_string() || !f[1].is_string()) continue;
             const auto a = f[0].get<std::string>(), b = f[1].get<std::string>();
             g_friends[PairKey(a, b)] = { a, b, f[2].is_number() ? f[2].get<int>() : 0 };
+        }
+        for (const auto& b : a_j.value("blocks", json::array())) {
+            if (!b.is_array() || b.size() < 3 || !b[0].is_string() || !b[1].is_string() || !b[2].is_number()) continue;
+            const auto by = b[0].get<std::string>(), whom = b[1].get<std::string>();
+            if (!by.empty()) g_blocks[{ Key(by), Key(whom) }] = { by, whom, b[2].get<int>() };
         }
         std::uniform_int_distribution<int> secs(30, 180);
         for (const auto& r : a_j.value("requests", json::array())) {
@@ -760,6 +830,7 @@ namespace Friends
         std::scoped_lock lock(g_mx);
         g_friends.clear();
         g_requests.clear();
+        g_blocks.clear();
         g_nextId = 1;
         g_nextTurn = {};
     }

@@ -97,6 +97,8 @@ namespace
         std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
         bool you = false;                       // 2.6.1: you are in it, or what it is of
         bool bare = false;                      // 2.6.1: them, or who is in it, with nothing on the body: kept with the NSFW ones
+        float tall = 0.0f;                      // 2.6.3: the lens's own view: half its height as a tangent; 0: an everyday one (Lens)
+        RE::NiPoint3 up;                        // which way is up in it (a face lying down is upright on its phone); 0: the world's
         std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
         // 2.1.0: a short's background (Shorts.cpp): the frame is handed here (empty when it failed), not kept as a picture
         std::function<void(std::vector<std::uint8_t>, int, int)> plate;
@@ -139,6 +141,7 @@ namespace
         std::string notPose;
         bool scene = false;         // 2.0.9: a scene's selfie (OStim): the arm alone, over the scene's animation
         bool sceneReview = false;   // its device brought down to look at the picture
+        Clock::time_point takenAt{};   // 2.6.3: when the picture was taken: the arm stays out a moment longer
         // 2.0.9: a scene's selfie taps at the device first, until leadUntil (leadDone once it is raised to the lens)
         Clock::time_point leadUntil{};
         bool leadDone = true;
@@ -335,7 +338,7 @@ namespace
 
     // The rotation that looks along a_fwd, level, with the same axis roles as the camera root has now (which of its
     // axes looks forward and which points up are read from the camera, not assumed).
-    std::optional<RE::NiMatrix3> LookRotation(const RE::NiMatrix3& a_now, const RE::NiPoint3& a_nowFwd, const RE::NiPoint3& a_fwd)
+    std::optional<RE::NiMatrix3> LookRotation(const RE::NiMatrix3& a_now, const RE::NiPoint3& a_nowFwd, const RE::NiPoint3& a_fwd, const RE::NiPoint3& a_up = {})
     {
         const RE::NiPoint3 worldUp{ 0.0f, 0.0f, 1.0f };
         int cf = 0, cu = 0;
@@ -357,6 +360,7 @@ namespace
         const float k = Dot(Column(a_now, cr), Cross(F0, U0)) >= 0.0f ? 1.0f : -1.0f;
         const auto f = Unit(a_fwd);
         auto u = worldUp - f * Dot(worldUp, f);
+        if (const auto own = a_up - f * Dot(a_up, f); Dot(own, own) > 0.05f) u = own;   // 2.6.3
         u = Unit(u);
         RE::NiMatrix3 out = a_now;
         SetColumn(out, cf, f * sf);
@@ -383,11 +387,63 @@ namespace
     // game's next camera update. The game's camera states read the root's place from the frame before (the third-person
     // camera eases from it), so after a hop the view eased back from the NPC's lens to you: a zoom for a split second,
     // then back, at every picture.
+    // 2.6.3: a picture's own field of view. The camera that draws a picture is the game's, and so was how wide it sees: OStim sets
+    // it to 45 degrees for its scenes (90 is usual), a bow or a spyglass narrows it too, and a selfie from arm's length showed
+    // half a cheek. An everyday view is kept to when the game's is narrower than any game is played with; a shot may ask for its own.
+    constexpr float kTallLeast = 0.34f, kTallUsual = 0.45f;   // half the height, as a tangent (65 degrees at 16:9; about 78)
+    struct LensView
+    {
+        RE::NiFrustum before{}, set{};
+        float world = 0.0f, worldSet = 0.0f, draw = 0.0f, drawSet = 0.0f;
+        bool on = false;
+        // Before the camera's nodes are updated (its matrix is made from this then).
+        void To(float a_tall)
+        {
+            Back();
+            auto* cam = RE::Main::WorldRootCamera();
+            auto* pc = RE::PlayerCamera::GetSingleton();
+            if (!cam || !pc) return;
+            auto& f = cam->GetRuntimeData2().viewFrustum;
+            const float now = (f.fTop - f.fBottom) * 0.5f;
+            if (f.bOrtho || !(now > 0.01f) || !(now < 10.0f)) return;
+            const float want = a_tall > 0.0f ? a_tall : now < kTallLeast ? kTallUsual : now;
+            const float k = want / now;
+            if (std::abs(k - 1.0f) < 0.02f) return;
+            before = f;
+            f.fLeft *= k, f.fRight *= k, f.fTop *= k, f.fBottom *= k;
+            set = f;
+            // The game's own numbers for it too, should anything work the view out from them again before it is drawn.
+            const auto wider = [k](float a_deg) { return a_deg > 1.0f && a_deg < 175.0f ? std::atan(std::tan(a_deg * 0.0087266463f) * k) / 0.0087266463f : a_deg; };
+            auto& data = pc->GetRuntimeData2();
+            auto& drawn = RE::DrawWorld::GetSingleton();
+            world = data.worldFOV, worldSet = data.worldFOV = wider(world);
+            draw = drawSet = drawn.worldFOV;   // the same number, in degrees or in radians: whichever it is kept in; anything else is left alone
+            if (std::abs(draw - world) < 0.5f) drawSet = drawn.worldFOV = worldSet;
+            else if (std::abs(draw - world * 0.0174532925f) < 0.02f) drawSet = drawn.worldFOV = worldSet * 0.0174532925f;
+            on = true;
+            static int s_told = 0;
+            if (s_told++ < 4) logger::info("Pictures: the game's view is {:.0f} degrees ({:.2f} tall), the picture's {:.0f} ({:.2f} tall)", world, now, worldSet, want);
+        }
+        void Back()   // what somebody else has changed since stays theirs
+        {
+            if (!std::exchange(on, false)) return;
+            auto* cam = RE::Main::WorldRootCamera();
+            auto* pc = RE::PlayerCamera::GetSingleton();
+            if (cam) {
+                auto& f = cam->GetRuntimeData2().viewFrustum;
+                if (f.fTop == set.fTop && f.fRight == set.fRight) f.fLeft = before.fLeft, f.fRight = before.fRight, f.fTop = before.fTop, f.fBottom = before.fBottom;
+            }
+            if (pc && pc->GetRuntimeData2().worldFOV == worldSet) pc->GetRuntimeData2().worldFOV = world;
+            if (auto& drawn = RE::DrawWorld::GetSingleton(); drawn.worldFOV == drawSet) drawn.worldFOV = draw;
+        }
+    };
+    LensView g_lensView;              // the hop's
     std::function<void()> g_atLens;   // 2.6.1: done as the camera first goes to the lens (what your own frame before it still shows)
     RE::NiTransform g_rootBefore;
     bool g_rootMoved = false;
     void PutRootBack()
     {
+        g_lensView.Back();   // (before the nodes' update below)
         if (!g_rootMoved) return;
         g_rootMoved = false;
         auto* pc = RE::PlayerCamera::GetSingleton();
@@ -488,6 +544,7 @@ namespace
             process->SetHeadtrackTarget(actor, at);
         }
     }
+    void SceneView(RE::Actor* a_actor, RE::Actor* a_with, Shot& a_shot, RE::NiPoint3& a_eye, RE::NiPoint3& a_fwd);
     void HopFrame(RE::PlayerCamera* a_this)
     {
         {
@@ -497,9 +554,13 @@ namespace
             if (!root || !cam) return;
             RE::NiPoint3 origin, nowFwd;
             if (!cam->WindowPointToRay(1, 1, origin, nowFwd, 2.0f, 2.0f)) return;
-            const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), g_fwd);
-            if (!rot) return;
             const Sit sit(*g_hopSeat);
+            if (g_prep.on && g_prep.scene && g_shot.selfie && g_prep.shot.serial == g_shot.serial) {   // 2.6.3: the face goes on moving in a scene
+                auto* with = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr;
+                if (auto* who = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid); who && who->Is3DLoaded()) SceneView(who, with, g_shot, g_eye, g_fwd);
+            }
+            const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), g_fwd, g_shot.up);
+            if (!rot) return;
             if (g_atLens) std::exchange(g_atLens, nullptr)();   // 2.6.1: the first frame from there: out of it what is not to be in it
             RE::NiTransform world;
             world.rotate = *rot;
@@ -510,6 +571,7 @@ namespace
                 g_rootMoved = true;
             }
             root->local = root->parent ? root->parent->world.Invert() * world : world;
+            g_lensView.To(g_shot.tall);
             RE::NiUpdateData ud{};
             root->Update(ud);
             const auto p = cam->world.translate;
@@ -565,7 +627,8 @@ namespace
         bool moved = false, frozen = false;
         RE::NiAVObject* firstPerson = nullptr;
         RE::NiPointer<RE::NiAVObject> hidden;
-        bool To(const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, RE::Actor* a_hide, bool a_post)
+        LensView view;
+        bool To(const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, RE::Actor* a_hide, bool a_post, float a_tall = 0.0f, const RE::NiPoint3& a_up = {})
         {
             auto* pc = RE::PlayerCamera::GetSingleton();
             auto* root = pc ? pc->cameraRoot.get() : nullptr;
@@ -573,7 +636,7 @@ namespace
             if (!root || !cam) return false;
             RE::NiPoint3 origin, nowFwd;
             if (!cam->WindowPointToRay(1, 1, origin, nowFwd, 2.0f, 2.0f)) return false;
-            const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), a_fwd);
+            const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), a_fwd, a_up);
             if (!rot) return false;
             RE::NiTransform world;
             world.rotate = *rot;
@@ -582,6 +645,7 @@ namespace
             before = root->local;
             moved = true;
             root->local = root->parent ? root->parent->world.Invert() * world : world;
+            view.To(a_tall);
             RE::NiUpdateData ud{};
             root->Update(ud);
             if (cam->world.translate.GetDistance(a_eye) > 60.0f) return false;   // something else holds the camera (Back follows)
@@ -614,6 +678,7 @@ namespace
             firstPerson = nullptr;
             if (!moved) return;
             moved = false;
+            view.Back();
             auto* pc = RE::PlayerCamera::GetSingleton();
             if (auto* root = pc ? pc->cameraRoot.get() : nullptr) {
                 root->local = before;
@@ -847,6 +912,7 @@ namespace
         }
         if (g_prep.on && !g_prep.review) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
             g_prep.review = true;
+            g_prep.takenAt = Clock::now();
             // 2.0.3: as long as Device time says they look at it; 2.0.9: a selfie or a photo, the pose down and a good
             // ten seconds of tapping at it (wcShotAfter), the post
             const int after = Slate::Auto() ? 10 : Num("wcShotAfter", 10, 0, 60);
@@ -1534,7 +1600,7 @@ namespace
         auto place = std::make_shared<SecondPlace>();
         const auto fid = a_shot.fid;
         const auto n = Screen::Hidden(post,
-            [place, a_eye, a_fwd, post, hide, fid, a_arm]() {
+            [place, a_eye, a_fwd, post, hide, fid, a_arm, tall = a_shot.tall, up = a_shot.up]() {
                 auto* who = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
                 if (fid && (!who || !who->Is3DLoaded())) return false;
                 Mark(true);
@@ -1543,7 +1609,7 @@ namespace
                     Slate::Show(who, false);
                     Poses::HideProps(who, true);
                 }
-                return place->To(a_eye, a_fwd, hide ? who : nullptr, post);
+                return place->To(a_eye, a_fwd, hide ? who : nullptr, post, tall, up);
             },
             [place, fid]() {
                 place->Back();
@@ -1584,6 +1650,7 @@ namespace
             if (g_prep.shot.selfie && !g_prep.shot.face.empty()) Poses::ClearFace(actor);
         }
         Slate::Still(actor, false);
+        if (g_prep.scene) Scenes::Keep(actor, 0);   // 2.6.3
         HoldPhantasm(Seated() > 0);
         if (session) Selfies::ShotDone(session, a_ok, a_why ? a_why : "");
     }
@@ -1637,16 +1704,31 @@ namespace
         ahead = ahead - up * Dot(ahead, up);
         return Dot(ahead, ahead) < 0.04f ? flat : Unit(ahead);   // looking straight up or down: the way they face
     }
-    // 2.0.9: a scene's selfie lens: before the face at arm's length, a little above and to the free hand's side.
-    RE::NiPoint3 SceneLens(RE::Actor* a_actor, char a_hand)
+    // 2.6.3: a scene's selfie as the device in their hand sees it: a phone's wide front camera, just clear of the fingers round
+    // it, upright to their face however they lie; the face in the upper middle, and whoever is with them drawn into it.
+    void SceneView(RE::Actor* a_actor, RE::Actor* a_with, Shot& a_shot, RE::NiPoint3& a_eye, RE::NiPoint3& a_fwd)
     {
+        constexpr float kWide = 0.7f;   // half its height: 70 degrees from top to bottom, as a phone's front camera held upright
+        RE::NiPoint3 head, ahead, up, right;
+        Eyes::Face(a_actor, head, ahead, up, right);
         auto* root = a_actor->Get3D(false);
-        auto* neck = root ? root->GetObjectByName("NPC Neck [Neck]") : nullptr;
-        const auto head = HeadOf(a_actor);
-        const auto ahead = FaceAhead(a_actor);
-        const auto up = neck ? Unit(head - neck->world.translate) : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
-        const auto right = Unit(Cross(ahead, up));
-        return head + ahead * 40.0f + right * (a_hand == 'l' ? -11.0f : 11.0f) + up * 9.0f;
+        const float s = root ? std::clamp(root->world.scale, 0.3f, 3.0f) : 1.0f;
+        const auto face = head + (ahead * 4.0f + up * 3.0f) * s;
+        auto at = Slate::Where(a_actor);
+        if (!at || at->GetDistance(face) > 90.0f * s || at->GetDistance(face) < 8.0f * s) at = head + (ahead * 36.0f + up * 8.0f) * s;
+        const auto to = Unit(face - *at);
+        a_eye = *at + to * (4.5f * s);
+        const float tall = a_eye.GetDistance(face) * kWide, wide = tall * 0.8f;   // half the picture where the face is
+        auto aim = face - up * (tall * 0.2f);
+        if (a_with && a_with->Is3DLoaded()) {
+            const auto off = HeadOf(a_with) - face;
+            const auto across = off - to * Dot(off, to);
+            const float apart = across.Length();
+            if (apart > 1.0f && apart < 90.0f * s && Dot(HeadOf(a_with) - a_eye, to) > 8.0f * s) aim = aim + across / apart * std::min(apart * 0.5f, wide * 0.38f);
+        }
+        a_fwd = Unit(aim - a_eye);
+        a_shot.tall = kWide;
+        a_shot.up = up;
     }
 
     // 2.0.5: the hands: wrists, finger tips and the middle of each forearm (a hand in front of the face spoils a selfie).
@@ -1695,6 +1777,7 @@ namespace
         if (auto* cam = RE::Main::WorldRootCamera()) {
             const auto& f = cam->GetRuntimeData2().viewFrustum;
             const float tv = (f.fTop - f.fBottom) * 0.5f;
+            if (tv > 0.01f && tv < kTallLeast) return kTallUsual;   // 2.6.3: what the picture will have (LensView)
             if (tv > 0.15f && tv < 2.0f) return tv;
         }
         return 0.45f;
@@ -1909,6 +1992,8 @@ namespace
             if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
                 if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, g_prep.photo ? "looking at the photo they had just taken" : "posting the selfie they had just taken", "they are in a fight");   // 2.1.7
                 EndPrep(true);
+            } else if (g_prep.scene && now - g_prep.takenAt < 1300ms) {   // 2.6.3: held out a moment longer, as one does
+                if (const auto at = Slate::Where(actor)) HeadToLens(g_prep.fid, *at);
             } else {
                 if (g_prep.after && !g_prep.afterOn) {   // 2.0.9: the pose down, the device at the chest, and they tap away at it
                     g_prep.afterOn = true;
@@ -1983,8 +2068,10 @@ namespace
                 Slate::Tap(actor, 0);
                 Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_prep.grip);
             }
-            if (g_prep.scene) Poses::SetArmLens(actor, SceneLens(actor, g_prep.grip));   // 2.0.9: the arm follows the face
-            if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
+            if (g_prep.scene) {   // 2.6.3
+                auto* with = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr;
+                SceneView(actor, with, g_prep.shot, lens, look);
+            } else if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
                 const auto head = HeadOf(actor);
                 auto c = Slate::Where(actor);
                 lens = c ? *c + Unit(head - *c) * 3.0f : head;
@@ -2001,6 +2088,7 @@ namespace
             g_prep.solid = !Flag("wcPhoneScreen", true) || !Slate::Device().starts_with("phone") || Poses::SolidScreens(actor) > 0 || now - g_prep.started > 3s;
         }
         if (now < g_prep.shootAt || g_prep.heldRetry) return;
+        if (g_prep.scene && now < g_prep.shootAt + 2500ms && !Scenes::Settled(actor)) return;   // 2.6.3: the arm is still on its way out
         const bool hidden = HiddenOn();
         if (hidden && (g_slow || !Screen::HiddenFree())) return;   // 2.5.0: one a frame; the next one's turn comes
         if (!hidden && !Screen::QuickReady() && !Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
@@ -2448,7 +2536,7 @@ namespace Eyes
         return StartHop(s, a_eye, a_fwd);
     }
 
-    bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others)
+    bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others, std::uint32_t a_session)
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot() || (a_hand != 'r' && a_hand != 'l')) return false;
         auto* seat = FreeSeat();
@@ -2466,6 +2554,7 @@ namespace Eyes
         prep.shot.place = PlaceOf(a_actor);
         prep.shot.when = WhenText();
         prep.shot.selfie = true;
+        prep.shot.session = a_session;
         prep.shot.style = "held";
         std::string names;
         for (auto* o : a_others) {
@@ -2491,10 +2580,9 @@ namespace Eyes
             Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand);
         } else {
             Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, a_hand);
-            Poses::SetArmLens(a_actor, SceneLens(a_actor, a_hand));
         }
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::FrameSeconds(2, prep.shot.light)));
-        prep.shootAt = std::max(prep.started, prep.leadUntil) + std::max<Clock::duration>(1700ms, frame);
+        prep.shootAt = std::max(prep.started, prep.leadUntil) + std::max<Clock::duration>(2200ms, frame);
         HoldPhantasm(true);
         g_prep = std::move(prep);
         if (!g_prep.leadDone) Slate::Tap(a_actor, 1);

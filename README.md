@@ -105,6 +105,27 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.6.3
+
+**Pictures**
+
+- **Selfies in OStim scenes were taken from much too close.** Two things came together. OStim narrows the game's field of view to 45 degrees for its scenes (90 is usual), and Oculory's pictures were taken with whatever the game's was, so everything in them came out about two and a half times nearer: half a cheek. A picture has a field of view of its own now, whatever the game's is, for selfies, photos, eye pictures and a short's background alike. (The log says so once: `Pictures: the game's view is ... degrees`.)
+- **The arm goes out.** The device was held for reading nearly where a selfie is taken from, so the arm had nowhere to go: a twitch, and back. In a scene people read with it near and low now, and for a selfie the arm goes as far out as it reaches, a little above the face and to its side, on the side with nobody between it and the face. The picture waits until the arm is there, and the arm stays out for another second. The hand stays the same from the first tap to the last. The lens sees as a phone's front camera does (70 degrees), upright to their face however they lie, with whoever is with them drawn into it; and it follows the face, which goes on moving. Where somebody is in front of the face from every side, no selfie is taken; it is looked at again later.
+- **NR's passes do something.** Each pass after the first was given the same picture again, which for a still changes nothing: eight looked like one. Each works on the last one's picture now, so more passes are stronger. The setting starts anew at 2 (`nrRuns`, in place of `nrPasses`); from three or four on a picture can look painted. The log says how far each pass took the picture from the one that was shot.
+- **Take a selfie and post it** (`TakeSelfieAndPost`, SkyrimNet's Actions v2, plugin API 22; with Selfies > They take pictures when asked). Ask somebody near you to take one, alone or with you, and to post it: it goes to World chat as soon as it is taken and described, with the words you agreed on, or their own. In a scene too (an NSFW one only where those may go in World chat).
+
+**The buttons under your avatar**
+
+- **Snip**: the same as the camera by the input line. Aim, take the picture, cut out the part you want.
+- **Short**: films what you see, without the HUD, with Skyrim's sound, for up to 30 seconds (SkyTube shorts > Your own, at most, `wcShortsYours`); the open key stops it. It goes on SkyTube under your name, and its still into the chatbox: send it to World chat with a few words, and they become its title. It is filmed upright, the middle of your view.
+
+**The chatbox**
+
+- **A click on a post's words answers it**, with the post quoted above your line; **a right click copies them**. (Names and faces keep their own clicks, and so do a book of the Lexicon and other links in the words.) The quote shows what the post says, not only whose it is.
+- **Other hotkeys off while typing** (The chatbox, `typeOnly`, on; the same switch is on the box's settings page). The box already took the keys out of the game's own input, but some mods ask Windows whether a key is down (SkyrimNet's hotkeys do), and overlays read the window's key messages: an x in a word was their hotkey too. While you type, they find no key pressed; another plugin that reads the game's keys before Oculory gets none either. All of it works again as soon as the box is closed and the keys are up. Alt+Tab, Alt+F4 and programs outside the game are left alone. A mod that looks these functions up by name while it runs is not reached.
+- **Blocks** (Friends > Who blocks whom, `sbFriendShowBlocks`, and the box's Notices). People who can't stand each other block each other on SkyBook, seldom: with their answer to a friend request, or out of the blue between rivals and enemies. World chat shows it: "Hulda blocked Nazeem on SkyBook." A friendship ends with it, and for three weeks neither sends the other a request or whispers to them.
+- The faces beside the posts stand in the middle between the window's edge and the words.
+
 ## 2.6.2
 
 - **2.6.1 stopped the game whenever a save was loaded.** Clearing the last game's selfies before a load took a lock its own thread already had. Fixed.
@@ -499,6 +520,7 @@ Without that mod the settings are edited in the file:
 | `closeAfterSend` | true | Close the box after sending a line |
 | `typeInGame` | true | 2.1.4: the box is typed into without a menu (Oculory takes the keys and the mouse; the HUD stays) |
 | `typeMouse` | 100 | 2.1.4: the box's own cursor's speed while typing in the game, in percent (20 to 400) |
+| `typeOnly` | true | 2.6.3: no other mod's hotkey works while you type in the box |
 | `playerTTS` | true | Speak your line with SkyrimNet's player voice |
 | `targetMaxDistance` | 2000 | How close the crosshair target, the last speaker or an `@Name` must be |
 | `floatingMaxDistance` | 2500 | Ambient subtitles from farther away are not logged |
@@ -1335,6 +1357,7 @@ switched off.
 | `sbFriendToPlayer` | true | 2.1.4: NPCs with a reason may send you requests |
 | `sbFriendShowRequests` | true | 2.1.4: World chat shows "Friend request: Sender > Receiver" |
 | `sbFriendShowAnswers` | true | 2.1.4: World chat shows when one is accepted or declined |
+| `sbFriendShowBlocks` | true | 2.6.3: World chat shows who blocks whom on SkyBook |
 | `sbFriendMax` | 40 | 2.1.4: friends one person keeps at most |
 | `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends`, `snEventsCurses`, `snEventsInterrupted`, `snEventsPutAway` (all true) for each kind |
 | `snSync` | true | 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded (the playthrough's journal) |
@@ -1379,6 +1402,7 @@ switched off.
 | `wcHoldExposure` | true | The game's eye adaptation stands still while the camera is at an NPC's lens, so your view does not come back too bright or dark after a picture (2.0.6) |
 | `wcShorts`, `wcSandboxShorts` | true, true | SkyTube shorts; the sandbox's short step (2.1.0) |
 | `wcShortsMinutes`, `wcShortsMaxSeconds` | 10, 25 | One short every so many minutes at the least; the longest a short is |
+| `wcShortsYours` | 30 | 2.6.3: your own short at most, in seconds (5 to 40) |
 | `wcShortsSound`, `wcShortsCaptions`, `wcShortsMp4`, `wcShortsPost` | true, true, true, true | Skyrim's sound recorded (Windows 11); captions; short.mp4; a word in World chat |
 | `wcShortsKept`, `wcShortsPerNpc` | 60, 5 | On SkyTube at most (10 to 1000); a person's at most (1 to 20); the lowest rated makes room, else the oldest |
 | `wcShortsWalking`, `wcShortsWalkRange`, `wcShortsBgEvery` | true, 1500, 2.5 | Walking shorts near you; how near; seconds between background frames while walking |
@@ -1407,7 +1431,7 @@ switched off.
 | `wcSceneSelfieMinutes`, `wcSceneSelfieAfter` | 4, 25 | At most one per scene every so many minutes; not before the scene has gone on so many seconds |
 | `nrAsap`, `nrCooldown` | true, 10 | 2.2.1: NR over a saved picture as soon as it can, in play too; seconds between two (0 to 60) |
 | `nrEnabled` | false | Oculory's own DLSS neural rendering over the pictures it takes (2.0.8, experimental; needs `OculoryNR.dll` and a neural rendering mod's `nvngx_dlssnr.dll`) |
-| `nrModel`, `nrIntensity`, `nrTone`, `nrStructure`, `nrSkin`, `nrPasses` | 1, 100, 100, 100, 100, 4 | NR's model (0 to 2: A, B, C), strengths (%) and passes (1 to 8) |
+| `nrModel`, `nrIntensity`, `nrTone`, `nrStructure`, `nrSkin`, `nrRuns` | 1, 100, 100, 100, 100, 2 | NR's model (0 to 2: A, B, C), strengths (%) and passes (1 to 8; each over the last one's picture since 2.6.3, `nrPasses` before) |
 | `nrLibrary` | "auto" | Where `nvngx_dlssnr.dll` comes from: `auto`, a folder, or the file |
 | `nrUnsigned` | true | An unsigned copy of the library may be loaded directly |
 | `probe` | true | `Oculory_probe.log`: the camera, the player, the menus and the input frame by frame around the moments a page takes the keyboard or an NPC takes a picture (2.0.7) |

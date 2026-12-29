@@ -162,6 +162,7 @@ namespace
         bool walk = false;
         int vote = 0;                            // your own on SkyTube: 1, -1 or 0
         int likes = 0, dislikes = 0, boosts = 0; // its World post's, as last seen
+        std::string post;                        // 2.6.3: yours: the picture it was posted with ("" short_<id>.jpg)
         bool loose = false;                      // 2.6.0: made before its pictures had a folder of their own, and not moved yet
     };
     int ViewsOf(const ShortRec& r, double a_minutes) { return r.baseViews + r.views + static_cast<int>(std::sqrt(a_minutes) * (2.0 + r.baseViews * 0.15)); }
@@ -175,13 +176,13 @@ namespace
         return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "say", r.say }, { "place", r.place }, { "when", r.when }, { "filter", r.filter },
             { "line", r.line }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "effects", r.effects }, { "frames", r.frames }, { "fps", r.fps },
             { "secs", r.secs }, { "audio", r.audio }, { "mp4", r.mp4 }, { "made", r.made }, { "baseViews", r.baseViews }, { "views", r.views },
-            { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts } };
+            { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts }, { "post", r.post } };
     }
     ShortRec FromJson(const json& j)
     {
         ShortRec r;
         const auto s = [&](const char* k) { return j.contains(k) && j[k].is_string() ? j[k].get<std::string>() : std::string{}; };
-        r.id = s("id"), r.who = s("who"), r.title = s("title"), r.say = s("say"), r.place = s("place"), r.when = s("when"), r.filter = s("filter"), r.line = s("line");
+        r.id = s("id"), r.who = s("who"), r.title = s("title"), r.say = s("say"), r.place = s("place"), r.when = s("when"), r.filter = s("filter"), r.line = s("line"), r.post = s("post");
         if (j.contains("text") && j["text"].is_array()) r.text = j["text"];
         if (j.contains("caps") && j["caps"].is_array()) r.caps = j["caps"];
         for (const char* k : { "tags", "effects" }) {
@@ -233,7 +234,7 @@ namespace
     void Rescore()
     {
         for (auto& r : g_shorts) {
-            if (const auto sc = WorldChat::PictureScore("short_" + r.id + ".jpg")) r.likes = sc->likes, r.dislikes = sc->dislikes, r.boosts = sc->boosts;
+            if (const auto sc = WorldChat::PictureScore(r.post.empty() ? "short_" + r.id + ".jpg" : r.post)) r.likes = sc->likes, r.dislikes = sc->dislikes, r.boosts = sc->boosts;
         }
     }
     // 2.6.0: the pictures of the shorts made before go in frames/ too. All of one short's or none, so the page finds them
@@ -315,10 +316,12 @@ namespace
         float t = 0.0f;
         int w = 0, h = 0;
         std::vector<std::uint8_t> rgba;
+        std::function<std::vector<std::uint8_t>()> make;   // 2.6.3: yours: made RGBA on the worker
     };
+    std::vector<std::uint8_t> Smaller(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h);   // to the short's size, filled
     std::deque<RawFrame> g_raw;               // waiting to be made JPEGs
     std::map<std::uint32_t, std::vector<Captured>> g_kept;   // made, by the short's serial (2.5.0: several at once)
-    std::atomic<bool> g_encoderOn{ false };
+    int g_encoders = 0, g_making = 0;         // g_framesMx: 2.6.3: up to three workers (yours come larger, and all fifteen a second)
     std::atomic<bool> g_cutOut{ false };      // 2.2.0: Phantasm draws them on a transparent ground (1.4.0 and later)
     void EncoderLoop()
     {
@@ -328,13 +331,29 @@ namespace
                 std::unique_lock lock(g_framesMx);
                 g_framesCv.wait_for(lock, std::chrono::seconds(30), [] { return !g_raw.empty(); });
                 if (g_raw.empty()) {
-                    g_encoderOn = false;
+                    --g_encoders;
                     return;
                 }
                 f = std::move(g_raw.front());
                 g_raw.pop_front();
+                ++g_making;
             }
+            struct Made
+            {
+                ~Made()
+                {
+                    std::scoped_lock lock(g_framesMx);
+                    --g_making;
+                }
+            } made;
             std::vector<std::uint8_t> rgba = std::move(f.rgba);
+            if (f.make) {
+                rgba = f.make();
+                f.make = nullptr;
+                if (rgba.size() < static_cast<std::size_t>(f.w) * f.h * 4 || f.w < 16 || f.h < 16) continue;
+                rgba = Smaller(rgba, f.w, f.h);
+                f.w = kW, f.h = kH;
+            }
             if (f.w != kW || f.h != kH) {   // fitted to the short's size first
                 std::vector<std::uint8_t> fit(static_cast<std::size_t>(kW) * kH * 4);
                 const float s = std::min(static_cast<float>(kW) / f.w, static_cast<float>(kH) / f.h);
@@ -367,18 +386,20 @@ namespace
             }
             c.jpg = Pictures::Jpeg(rgba.data(), kW, kH, 94);
             if (c.jpg.empty()) continue;
-            std::scoped_lock lock(g_framesMx);
+            std::unique_lock lock(g_framesMx);
             if (const auto it = g_kept.find(f.serial); it != g_kept.end() && it->second.size() < 600) it->second.push_back(std::move(c));
         }
     }
     void PushFrame(RawFrame a_f)
     {
+        bool more = false;
         {
             std::scoped_lock lock(g_framesMx);
-            if (std::count_if(g_raw.begin(), g_raw.end(), [&](const RawFrame& f) { return f.serial == a_f.serial; }) > 24) return;   // the worker is behind: this one is dropped (the short repeats the one before)
+            if (std::count_if(g_raw.begin(), g_raw.end(), [&](const RawFrame& f) { return f.serial == a_f.serial; }) > (a_f.make ? 12 : 24)) return;   // the worker is behind: this one is dropped (the short repeats the one before)
             g_raw.push_back(std::move(a_f));
+            if (g_encoders == 0 || (g_encoders < 3 && g_raw.size() > 2)) more = true, ++g_encoders;
         }
-        if (!g_encoderOn.exchange(true)) Util::Spawn("Shorts: frames", [] { EncoderLoop(); });
+        if (more) Util::Spawn("Shorts: frames", [] { EncoderLoop(); });
         g_framesCv.notify_one();
     }
     // The frames made for a_serial, once every one handed in is made (a moment after the recording).
@@ -388,7 +409,7 @@ namespace
             {
                 std::scoped_lock lock(g_framesMx);
                 const bool waiting = std::any_of(g_raw.begin(), g_raw.end(), [&](const RawFrame& f) { return f.serial == a_serial; });
-                if (!waiting) break;
+                if (!waiting && g_making == 0) break;
             }
             std::this_thread::sleep_for(50ms);
         }
@@ -670,6 +691,7 @@ namespace
         }
         return Resize(a_src, a_sw, a_sh, cx, cy, cw, ch, a_w, a_h);
     }
+    std::vector<std::uint8_t> Smaller(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h) { return Cover(a_rgba.data(), a_w, a_h, kW, kH); }
     void BoxBlur(Image& a_img, int a_w, int a_h, int a_r)
     {
         Image tmp(a_img.size());
@@ -1169,9 +1191,11 @@ namespace
         std::int64_t recQpc = 0;
         float recLen = 0.0f;
         bool sound = false;
+        bool yours = false;   // 2.6.3: the whole of it, as filmed: nobody laid over a background
     };
 
     void Publish(ShortRec a_rec);
+    void YoursDone(const std::string& a_id, Image a_still);   // game thread; "" id: nothing came of it
 
     void Process(Work a_w)
     {
@@ -1197,19 +1221,21 @@ namespace
             voice = VoiceStart(pcm, soundOffset, std::max(0.0f, a_w.heardAt - 0.3f));
             if (voice < 0.0f) voice = a_w.heardAt + (pcm.samples.empty() ? 0.0f : 0.6f);
         }
-        const float maxLen = static_cast<float>(Num("wcShortsMaxSeconds", 25, 5, 30));
+        const float maxLen = a_w.yours ? 60.0f : static_cast<float>(Num("wcShortsMaxSeconds", 25, 5, 30));
         float t0 = 0.5f, t1 = std::min(a_w.recLen, 10.0f);
         if (voice >= 0.0f) {
             t0 = std::max(0.3f, voice - 1.2f);
             t1 = std::min(a_w.recLen, voice + spoken + 1.2f);
         }
-        if (t1 - t0 < 5.0f) t0 = std::max(0.0f, t1 - 5.0f);
-        if (t1 - t0 < 5.0f) t1 = std::min(a_w.recLen, t0 + 5.0f);
+        if (a_w.yours) t0 = 0.0f, t1 = a_w.recLen;
+        if (t1 - t0 < 5.0f && !a_w.yours) t0 = std::max(0.0f, t1 - 5.0f);
+        if (t1 - t0 < 5.0f && !a_w.yours) t1 = std::min(a_w.recLen, t0 + 5.0f);
         if (t1 - t0 > maxLen) t1 = t0 + maxLen;
         const int count = std::max(1, static_cast<int>((t1 - t0) * kFps));
         if (a_w.frames.empty() || t1 <= t0) {
             logger::info("Shorts: {}'s short had no frames to keep", a_w.who);
             SetStatus(a_w.who + "'s short had no frames to keep.");
+            if (a_w.yours) Util::RunOnGameThread([] { YoursDone({}, {}); });
             return;
         }
         const auto dir = FolderOf(a_w.id);
@@ -1271,6 +1297,10 @@ namespace
             };
             for (std::size_t i = 0; i < a_w.frames.size(); ++i) {
                 const auto& f = a_w.frames[i];
+                if (a_w.yours) {   // the game's own picture: all of it is right
+                    good.push_back(static_cast<int>(i));
+                    continue;
+                }
                 const float cover = middle(i, &Captured::cover), light = middle(i, &Captured::light);
                 if (!f.cut.empty() && (f.cover < cover * 0.75f || f.cover > cover * 1.33f + 0.01f)) continue;
                 if (f.light < light * 0.55f || f.light > light * 1.8f + 0.02f) continue;
@@ -1289,7 +1319,7 @@ namespace
         bool keyed = false;
         const auto frameAt = [&](int k, Image& a_out) {
             const float t = t0 + static_cast<float>(k) / kFps;
-            BackdropAt(backdrops, t, a_w.walk, bg, bgTmp);
+            if (!a_w.yours) BackdropAt(backdrops, t, a_w.walk, bg, bgTmp);
             // the newest frame drawn by then
             int pick = good.front();
             for (const int i : good) {
@@ -1315,17 +1345,20 @@ namespace
                 }
                 lastSrc = pick;
             }
-            if (src.empty()) comp = bg;
+            if (a_w.yours) comp = src.empty() ? Image(static_cast<std::size_t>(kW) * kH * 4, 0) : src;
+            else if (src.empty()) comp = bg;
             else if (!alpha.empty()) Lay(src, alpha, gains[static_cast<std::size_t>(pick)], bg, comp);
             else Composite(src, key, bg, comp);
             Finish(comp, static_cast<float>(k) / kFps, fx, a_out);
         };
         int thumbAt = std::clamp(static_cast<int>(count * 0.4f), 0, count - 1);
         bool thumbDone = false;
+        Image still;   // yours: for the box's picture slot
         const auto keepPage = [&](int k, const Image& a_frame) {
             Screen::Write(pictures / std::filesystem::path(std::format("f{:04}.jpg", k)), Pictures::Jpeg(a_frame.data(), kW, kH, 84));
             if (k == thumbAt && !thumbDone) {
                 thumbDone = true;
+                if (a_w.yours) still = a_frame;
                 const auto reduced = Resize(a_frame.data(), kW, kH, 0, 0, kW, kH, kPW, kPH);
                 const auto jpg = Pictures::Jpeg(reduced.data(), kPW, kPH, 88);
                 Screen::Write(pictures / L"thumb.jpg", jpg);
@@ -1389,19 +1422,25 @@ namespace
         }
         logger::info("Shorts: {}'s short \"{}\" is made: {:.1f} s, {} frames, sound {}, MP4 {}", rec.who, rec.title, rec.secs, rec.frames,
             hasSound ? "yes" : "no", mp4 ? "yes" : "no");
-        Util::RunOnGameThread([rec = std::move(rec)]() mutable { Publish(std::move(rec)); });
+        Util::RunOnGameThread([rec = std::move(rec), yours = a_w.yours, still = std::move(still)]() mutable {
+            const auto id = rec.id;
+            Publish(std::move(rec));
+            if (yours) YoursDone(id, std::move(still));
+        });
     }
 
     // Game thread: kept, shown on SkyTube, told in World chat.
     void Publish(ShortRec a_rec)
     {
         const auto id = a_rec.id, who = a_rec.who, title = a_rec.title, say = a_rec.say;
+        const bool yours = Util::Lower(who) == Util::Lower(Util::PlayerName());
+        const auto key = yours ? std::string{} : who;   // (in the ledger you are "")
         {
             std::scoped_lock lock(g_idxMx);
             LoadIndex();
             Rescore();
-            Ledger::Count(a_rec.who, "shorts");   // 2.3.0
-            Ledger::Took(a_rec.who, 0, 50, "a short on SkyTube");
+            Ledger::Count(key, "shorts");   // 2.3.0
+            Ledger::Took(key, 0, 50, "a short on SkyTube");
             g_shorts.push_back(std::move(a_rec));
             // at a limit, the new one takes the place of the lowest rated (the oldest of those): theirs, then SkyTube's
             const auto drop = [&](const std::function<bool(const ShortRec&)>& a_of, std::size_t a_most, const char* a_where) {
@@ -1421,19 +1460,134 @@ namespace
                 }
             };
             const auto whoKey = Util::Lower(who);
-            drop([&](const ShortRec& r) { return Util::Lower(r.who) == whoKey; }, static_cast<std::size_t>(Num("wcShortsPerNpc", 5, 1, 20)), "a person");
+            drop([&](const ShortRec& r) { return Util::Lower(r.who) == whoKey; }, static_cast<std::size_t>(yours ? 40 : Num("wcShortsPerNpc", 5, 1, 20)), "a person");
             drop([](const ShortRec&) { return true; }, static_cast<std::size_t>(Num("wcShortsKept", 60, 10, 1000)), "on SkyTube");
             SaveIndex();
         }
         SetStatus(std::format("{} posted \"{}\" on SkyTube.", who, title));
         Note(who, "posted the short \"" + title + "\" on SkyTube");
         if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
-        if (Flag("wcShortsPost", true) && WorldChat::Enabled()) {
+        if (!yours && Flag("wcShortsPost", true) && WorldChat::Enabled()) {
             WorldChat::SelfiePost(who, { { "short_" + id + ".jpg", "a still from " + who + "'s new SkyTube short, titled \"" + title + "\"" +
                                                                     (say.empty() ? std::string{} : " (in it: " + say + ")") +
                                                                     "; they post it to the world chat to get people watching" } },
                 "");
         }
+    }
+
+    // ---- Your own (2.6.3) --------------------------------------------------------------------------------------------
+    // The button under your avatar: what you see is filmed (Screen::Film: the game's picture without the HUD, the middle of
+    // it at 9:16) with Skyrim's sound, until the open key is pressed or the time is up. Made as the others are, it goes on
+    // SkyTube, and its still into the box's picture slot, for your words: the post's words are its title.
+    struct Mine
+    {
+        int step = 0;                    // 0 no, 1 the box closes, 2 filming, 3 being made
+        std::uint32_t serial = 0;
+        Clock::time_point at{}, start{};
+        std::int64_t qpc = 0;
+        int told = -1;                   // the seconds last shown
+        std::string place, when;
+    } g_mine;                            // game thread
+    std::atomic<bool> g_mineOn{ false };
+    std::atomic<int> g_mineSound{ -1 };  // 0 starting, 1 recording, -1 not
+    std::atomic<int> g_mineFrames{ 0 };
+    std::string g_mineId;                // g_idxMx: the one whose still is in the slot
+    int MineMost() { return Num("wcShortsYours", 30, 5, 40); }
+    void MineHint(int a_left)
+    {
+        auto* host = Hosts::Get();
+        if (host && a_left != g_mine.told) host->Call("cbSnap", Util::Dump(json{ { "state", a_left < 0 ? "filmed" : "film" }, { "left", a_left }, { "key", Menu::KeyName(static_cast<std::uint32_t>(Config::OpenKey())) } }));
+        g_mine.told = a_left;
+    }
+    void MineEnd(bool a_keep, const char* a_why)
+    {
+        if (g_mine.step != 1 && g_mine.step != 2) return;
+        const bool filmed = g_mine.step == 2;
+        Screen::Film(nullptr);
+        g_mineOn = false;
+        MineHint(-1);
+        Pictures::Hold(Pictures::kHoldSnap, false);
+        const int sound = g_mineSound.exchange(-1);
+        const float len = filmed ? std::chrono::duration<float>(Clock::now() - g_mine.start).count() : 0.0f;
+        logger::info("Shorts: your own stops ({}): {:.1f} s, {} frame(s)", a_why, len, g_mineFrames.load());
+        if (!a_keep || !filmed || len < 1.0f) {
+            if (sound == 1) Util::Spawn("Shorts: your sound dropped", [] { std::int64_t q = 0; Media::RecordStop(q); });
+            Util::Spawn("Shorts: your frames dropped", [serial = g_mine.serial] { TakeFrames(serial); });
+            g_mine.step = 0;
+            return;
+        }
+        Work w;
+        w.yours = true;
+        w.sound = sound == 1;
+        w.who = Util::PlayerName();
+        w.id = std::format("{}_{}", Slug(w.who), std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+        w.place = g_mine.place, w.when = g_mine.when;
+        w.plan.title = g_mine.place.empty() ? std::string("Somewhere in Skyrim") : "At " + g_mine.place;
+        w.serial = g_mine.serial, w.recQpc = g_mine.qpc, w.recLen = len;
+        g_mine.step = 3;
+        Chat::System("Your short is being made...");
+        Util::Spawn("Shorts: making your short", [w = std::move(w)]() mutable { Process(std::move(w)); });
+    }
+    void MineFrame()   // each frame
+    {
+        if (g_mine.step != 1 && g_mine.step != 2) return;
+        const auto now = Clock::now();
+        if (g_mine.step == 1) {
+            if (now < g_mine.at) return;
+            {
+                std::scoped_lock lock(g_framesMx);
+                g_kept[g_mine.serial].clear();
+            }
+            g_mineFrames = 0;
+            g_mine.start = now;
+            g_mine.qpc = Media::Now100ns();
+            const auto from = now.time_since_epoch().count();
+            if (!Screen::Film([serial = g_mine.serial, from](std::int64_t a_at, int a_w, int a_h, std::function<std::vector<std::uint8_t>()> a_make) {
+                    RawFrame f;
+                    f.serial = serial, f.t = std::chrono::duration<float>(Clock::duration(a_at - from)).count(), f.w = a_w, f.h = a_h, f.make = std::move(a_make);
+                    PushFrame(std::move(f));
+                    ++g_mineFrames;
+                })) {
+                MineEnd(false, "the game's picture is not found");
+                Chat::System("Couldn't film: the game's picture can't be read here (Pictures > Camera says why).");
+                return;
+            }
+            g_mine.step = 2;
+            if (Flag("wcShortsSound", true)) {
+                g_mineSound = 0;
+                Util::Spawn("Shorts: your sound starts", [] {
+                    std::string why;
+                    const bool ok = Media::RecordStart(why);
+                    if (!ok) logger::info("Shorts: Skyrim's sound is not recorded ({})", why);
+                    int starting = 0;
+                    if (!g_mineSound.compare_exchange_strong(starting, ok ? 1 : -1) && ok) {   // it is over already
+                        std::int64_t q = 0;
+                        Media::RecordStop(q);
+                    }
+                });
+            }
+        }
+        const int left = MineMost() - static_cast<int>(std::chrono::duration<float>(now - g_mine.start).count());
+        if (left <= 0) return MineEnd(true, "the time is up");
+        MineHint(left);
+    }
+    void YoursDone(const std::string& a_id, Image a_still)
+    {
+        g_mine.step = 0;
+        if (a_id.empty()) {
+            Chat::System("Your short had no frames to keep.");
+            return;
+        }
+        Chat::System("Your short is on SkyTube. Write a few words and send it to World chat, if you like: they become its title.");
+        {
+            std::scoped_lock lock(g_idxMx);
+            g_mineId = a_id;
+        }
+        if (a_still.empty() || !WorldChat::Enabled() || !Snap::Attach(std::move(a_still), kW, kH, "short", {})) return;
+        Util::Spawn("Your short: the box again", [] {
+            std::this_thread::sleep_for(450ms);
+            Util::RunOnGameThread([] { UIState::TryOpen(); });
+        });
     }
 
     // ---- Phantasm's events and stills (game thread) ----------------------------------------------------------------
@@ -1847,11 +2001,46 @@ namespace Shorts
                     if (g_s.step != Step::Idle) Abort("the game is loading");
                 }
                 if (g_play.IsValid()) g_play.Stop();
+                MineEnd(false, "the game is loading");
             });
         }
     }
 
-    bool Filming() { return std::any_of(g_films.begin(), g_films.end(), [](const Reel& a_f) { return a_f.filming; }); }
+    bool FilmingYours() { return g_mineOn.load(); }
+    void FilmYours()
+    {
+        if (g_mine.step == 1 || g_mine.step == 2) return MineEnd(true, "you stopped it");
+        if (g_mine.step == 3) return Chat::System("Your last short is still being made.");
+        if (!g_worldReady.load()) return;
+        if (Snap::Aiming()) return;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        g_mine.place = player ? Eyes::Place(player) : std::string{};
+        g_mine.when = Eyes::When();
+        g_mine.serial = ++g_serial;
+        g_mine.at = Clock::now() + 700ms;
+        g_mine.told = -2;
+        g_mine.step = 1;
+        g_mineOn = true;
+        Pictures::Hold(Pictures::kHoldSnap, true);   // nobody else's picture meanwhile
+        UIState::Close();
+    }
+    void Titled(const std::string& a_pic, const std::string& a_words)
+    {
+        const auto words = Util::Trim(a_words);
+        {
+            std::scoped_lock lock(g_idxMx);
+            if (g_mineId.empty()) return;
+            const auto it = std::find_if(g_shorts.begin(), g_shorts.end(), [&](const ShortRec& r) { return r.id == g_mineId; });
+            g_mineId.clear();
+            if (it == g_shorts.end()) return;
+            it->post = a_pic;
+            if (!words.empty()) it->title = Util::Utf8Prefix(words, 100);
+            SaveIndex();
+        }
+        if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+    }
+
+    bool Filming() { return g_mineOn.load() || std::any_of(g_films.begin(), g_films.end(), [](const Reel& a_f) { return a_f.filming; }); }
     bool Busy() { return FreeFilm() == nullptr; }
     bool Available() { return g_api != nullptr && Flag("wcShorts", true); }
     // 2.1.6 (Slate::Auto): no wait between two; the sandbox films one a place (g_nextShort: only after one that failed)
@@ -1889,6 +2078,7 @@ namespace Shorts
     void FrameOf();
     void Frame()
     {
+        MineFrame();
         for (auto& f : g_films) {
             if (f.s.step == Step::Idle) continue;
             const Turn turn(f);

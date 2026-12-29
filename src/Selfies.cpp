@@ -261,6 +261,8 @@ namespace
         bool closed = false;
         Clock::time_point closedAt{};
         std::string realm;   // taken where the resonance does not reach (held until the player is back), "" none
+        bool post = false;   // 2.6.3: one to take and post (TakeSelfieAndPost): it goes out as soon as it is described
+        std::string words;   // with these ("" the writer's own)
     };
     std::map<std::uint32_t, Shots> g_shots;
 
@@ -297,6 +299,8 @@ namespace
         std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
         std::optional<Subject> asked;    // 2.6.1: the one picture somebody asked them for (TakePhoto, TakeSelfie), nothing else
         std::string said;
+        bool post = false;               // 2.6.3: and posted at once, with these words
+        std::string words;
         Clock::time_point askedUntil{};
         std::map<std::string, int> lightFix;  // 2.0.0: a retake of a picture they judged poor: the light up (+1) or down (-1)
     };
@@ -307,6 +311,8 @@ namespace
         bool photo = false;
         std::string said;                // of whom or what, or with whom, as the talk had it
         Clock::time_point at{}, until{};
+        bool post = false;               // 2.6.3: to be posted in World chat at once, with these words ("" their own)
+        std::string words;
     };
     std::vector<AskedFor> g_askedFor;
     // What can be named as they are asked, kept for SkyrimNet's workers (once every few seconds, game thread). g_mx.
@@ -1024,7 +1030,7 @@ namespace
             logger::info("Selfies: {}'s picture they were asked for waits ({})", a_s.name, a_why);
             if (Clock::now() < a_s.askedUntil) {
                 std::scoped_lock lock(g_mx);
-                g_askedFor.push_back({ a_s.fid, a_s.asked->photo, a_s.said, Clock::now(), a_s.askedUntil });
+                g_askedFor.push_back({ a_s.fid, a_s.asked->photo, a_s.said, Clock::now(), a_s.askedUntil, a_s.post, a_s.words });
             }
             g_active.reset();
             return;
@@ -1397,7 +1403,20 @@ namespace
             else if (now - q.at < 2500ms) why = "";   // the words first
             else if (Scenes::In(actor)) {   // where they are, by the arm alone
                 if (q.photo) why = "their hands were busy", wait = false;
-                else if (Scenes::SelfieNow(actor, &why)) continue;
+                else {
+                    std::uint32_t id = 0;
+                    if (q.post) {   // 2.6.3: no session there: its picture's own number, closed by ShotDone
+                        std::scoped_lock lock(g_mx);
+                        id = g_nextId++;
+                        auto& shots = g_shots[id];
+                        shots.who = NameOf(actor), shots.post = true, shots.words = q.words;
+                    }
+                    if (Scenes::SelfieNow(actor, &why, id)) continue;
+                    if (id) {
+                        std::scoped_lock lock(g_mx);
+                        g_shots.erase(id);
+                    }
+                }
             } else if (const auto place = FreePlace(); !place || Selfies::Has(actor)) why = "others are taking pictures";
             else if (!Eyes::CanShoot()) why = "another picture was being taken";
             else if (!FreeNow(actor, 4000.0f)) why = Slate::Taken(actor) ? "the device was still in their hand" : BusyPackage(actor) ? "they had something to do" : "they were not standing free";
@@ -1409,8 +1428,13 @@ namespace
                 g_active->asked = subject;
                 g_active->said = q.said;
                 g_active->askedUntil = q.until;
-                logger::info("Selfies: {} was asked for a {} {}", g_active->name, q.photo ? "photo" : "selfie", subject.phrase);
-                Activity::Note(g_active->name, std::format("was asked for a {} {}", q.photo ? "photo" : "selfie", subject.phrase));
+                g_active->post = q.post, g_active->words = q.words;
+                if (q.post) {
+                    std::scoped_lock lock(g_mx);
+                    g_shots[g_active->id].post = true, g_shots[g_active->id].words = q.words;
+                }
+                logger::info("Selfies: {} was asked for a {} {}{}", g_active->name, q.photo ? "photo" : "selfie", subject.phrase, q.post ? ", to post" : "");
+                Activity::Note(g_active->name, std::format("was asked for a {} {}{}", q.photo ? "photo" : "selfie", subject.phrase, q.post ? ", and to post it" : ""));
                 Choose(actor, *g_active, a_wanted);
                 continue;
             }
@@ -1645,7 +1669,15 @@ namespace Selfies
     void ShotDone(std::uint32_t a_session, bool a_ok, const std::string& a_why)
     {
         const auto place = PlaceOf(a_session);
-        if (!place) return;
+        if (!place) {   // 2.6.3: a scene's picture to post: nothing else ends it
+            bool post = false;
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_shots.find(a_session); it != g_shots.end()) post = it->second.post && !it->second.closed;
+            }
+            if (post) Close(a_session);
+            return;
+        }
         const Turn turn(*place);
         auto& s = *g_active;
         s.progressAt = Clock::now();
@@ -1929,11 +1961,17 @@ namespace Selfies
                     auto& sh = it->second;
                     if (!sh.closed || (sh.waiting > 0 && now - sh.closedAt < 2min)) { ++it; continue; }
                     if (!sh.realm.empty() && IsNoSignal(here) && Flag("wcNoSignal", true)) { ++it; continue; }   // still where the hum does not reach
+                    if (sh.kept.empty() && sh.post) logger::info("Selfies: {}'s selfie to post is not posted (it was not taken, did not come out well, or is one that is not posted: wcNsfwPost)", sh.who);
                     if (!sh.kept.empty()) due.emplace_back(it->first, std::move(sh));
                     it = g_shots.erase(it);
                 }
             }
             for (auto& [id, sh] : due) {
+                if (sh.post) {   // 2.6.3
+                    logger::info("Selfies: {}'s selfie goes to World chat as they were asked ({})", sh.who, sh.words.empty() ? "their own words follow" : "with their words");
+                    WorldChat::SelfieAsked(sh.who, sh.kept, sh.words, sh.realm);
+                    continue;
+                }
                 logger::info("Selfies: {}'s post with {} of their {} new selfie(s) is queued{}", sh.who, std::min<int>(Num("wcPostPicsMax", 3, 1, 6), static_cast<int>(sh.kept.size())),
                     sh.kept.size(), sh.realm.empty() ? std::string{} : " (taken in " + sh.realm + ", where the resonance does not reach)");
                 WorldChat::SelfiePost(sh.who, sh.kept, sh.realm);
@@ -2165,13 +2203,13 @@ namespace Selfies
     }
 
     // 2.6.1: SkyrimNet's Actions v2 (plugin API 22): actions/takephoto.yaml and actions/takeselfie.yaml, run by these handlers.
-    bool Ask(RE::Actor* a_actor, bool a_photo, const std::string& a_said)
+    bool Ask(RE::Actor* a_actor, bool a_photo, const std::string& a_said, bool a_post, const std::string& a_words)
     {
         if (!a_actor || a_actor->IsPlayerRef() || a_actor->IsChild()) return false;
         const auto now = Clock::now();
         std::scoped_lock lock(g_mx);
         std::erase_if(g_askedFor, [&](const AskedFor& q) { return q.fid == a_actor->GetFormID(); });   // the last word counts
-        g_askedFor.push_back({ a_actor->GetFormID(), a_photo, a_said, now, now + 2min });
+        g_askedFor.push_back({ a_actor->GetFormID(), a_photo, a_said, now, now + 2min, a_post, a_words });
         return true;
     }
     void RegisterActions()
@@ -2200,16 +2238,17 @@ namespace Selfies
             std::scoped_lock lock(g_mx);   // near you, and no child
             return std::any_of(g_choices.people.begin(), g_choices.people.end(), [&](const auto& p) { return p.first == fid; });
         };
-        const auto run = [](std::uint64_t a_uuid, const char* a_params, bool a_photo) {
+        const auto run = [](std::uint64_t a_uuid, const char* a_params, bool a_photo, bool a_post = false) {
             const auto fid = PublicUUIDToFormID(a_uuid);
             auto* actor = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
             json p;
             try { p = json::parse(a_params ? a_params : "{}"); } catch (...) { return false; }
             bool ok = false;
-            Util::Safely(a_photo ? "The TakePhoto action" : "The TakeSelfie action", [&] {
-                const char* key = a_photo ? "subject" : "with";
-                const auto said = p.is_object() && p.contains(key) && p[key].is_string() ? Util::Trim(p[key].get<std::string>()) : std::string{};
-                ok = Ask(actor, a_photo, said);
+            Util::Safely(a_photo ? "The TakePhoto action" : a_post ? "The TakeSelfieAndPost action" : "The TakeSelfie action", [&] {
+                const auto str = [&](const char* a_key) { return p.is_object() && p.contains(a_key) && p[a_key].is_string() ? Util::Trim(p[a_key].get<std::string>()) : std::string{}; };
+                auto words = a_post ? str("words") : std::string{};
+                if (const auto low = Util::Lower(words); low == "none" || low == "nothing" || low == "empty") words.clear();
+                ok = Ask(actor, a_photo, str(a_photo ? "subject" : "with"), a_post, Util::Utf8Prefix(words, 400));
             });
             return ok;
         };
@@ -2217,7 +2256,10 @@ namespace Selfies
             [run](std::uint64_t a_u, const char* a_p) { return run(a_u, a_p, true); });
         const bool selfie = PublicRegisterNativeActionHandler("Oculory.TakeSelfie", [may](std::uint64_t a_u) { return may(a_u, false); },
             [run](std::uint64_t a_u, const char* a_p) { return run(a_u, a_p, false); });
-        logger::info("Selfies: SkyrimNet's actions: TakePhoto {}, TakeSelfie {}, their choices {}", photo ? "handled" : "not handled", selfie ? "handled" : "not handled", subjects && company ? "ready" : "refused");
+        const bool post = PublicRegisterNativeActionHandler("Oculory.TakeSelfieAndPost",   // 2.6.3
+            [may](std::uint64_t a_u) { return WorldChat::Enabled() && may(a_u, false); }, [run](std::uint64_t a_u, const char* a_p) { return run(a_u, a_p, false, true); });
+        logger::info("Selfies: SkyrimNet's actions: TakePhoto {}, TakeSelfie {}, TakeSelfieAndPost {}, their choices {}", photo ? "handled" : "not handled", selfie ? "handled" : "not handled",
+            post ? "handled" : "not handled", subjects && company ? "ready" : "refused");
     }
 
     bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted, std::string* a_why)

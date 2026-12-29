@@ -1352,7 +1352,7 @@ namespace Poses
                 // 2.6.1: in a scene (looked up before the arms' lock is taken)
                 const bool scene = Scenes::MayHold(actor);
                 std::optional<Scenes::Grip> grip;
-                if (scene) grip = Scenes::Hold(actor, selfie ? 38.0f : 30.0f);
+                if (scene) grip = Scenes::Hold(actor, selfie);
                 ArmFrame(actor, scene, grip);
                 continue;
             }

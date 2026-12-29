@@ -28,7 +28,7 @@ pairs = [{"a": "Ysolda", "b": "Carlotta Valentia", "how": "both of Whiterun"}, {
 check("pick", dict(base, kind="pick", pairs=pairs, player_candidates=[{"name": "Lydia", "why": "travels with Dragonborn"}], allow_player=True),
       want=["SkyBook", "Who knows whom (not friends on SkyBook yet):\n- Ysolda and Carlotta Valentia: both of Whiterun\n- Brynjolf and Vex: fellow Thieves Guild\n",
             "People with a reason to befriend Dragonborn:\n- Lydia: travels with Dragonborn\n", "write answer: open.",
-            "REQUEST | from: <name> | to: <name> | answer: accept, decline or open | why: <a few words>", "(and Dragonborn as to), or write NONE."],
+            "REQUEST | from: <name> | to: <name> | answer: accept, decline, block or open | why: <a few words>", "(and Dragonborn as to), or write NONE."],
       absent=["Nobody sends Dragonborn", "{{", "{%"])
 check("pick, not to the player", dict(base, kind="pick", pairs=pairs, player_candidates=[], allow_player=False),
       want=["Nobody sends Dragonborn a request now.", "using only the names above, or write NONE."], absent=["People with a reason", "(and Dragonborn"])

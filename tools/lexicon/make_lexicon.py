@@ -165,7 +165,7 @@ One asks, the other accepts or does not. The word is used loosely here, but not 
 A request declined is not a declaration of war. Several have been treated as one.
 
 A friend may also write on one\'s page, where everyone reads it. That is rather the point.''',
-  'A friend request on SkyBook may be accepted or declined; friends count on SkyBook and SkyTube alike, and may write on each other\'s pages.', [('Mephala', 'Do watch who removes whom.')], ['sbFriends'])
+  'A friend request on SkyBook may be accepted or declined; friends count on SkyBook and SkyTube alike, and may write on each other\'s pages. Who can\'t stand somebody blocks them, in front of everyone.', [('Mephala', 'Do watch who removes whom.')], ['sbFriends'])
 entry('pictures', 'Selfies and photos', B, ['selfie', 'photo', 'picture', 'camera'], '''
 The near lens takes the one who holds the plate. The far lens takes what they look at. Both take the light as it is, which explains much.
 
@@ -175,7 +175,7 @@ entry('skytube', 'SkyTube', B, ['skytube', 'short', 'video', 'views'], '''
 Moving pictures, half a minute at most, made by whoever has a plate and an opinion. Each has its views, its likes and its maker's page. Tags in blue gather those of a kind.
 
 A hundred views are pleasant. A thousand are remembered in a person's [[flare]].''',
-  'SkyTube has short films people make on their resonators, with views, likes and tags; many views raise the maker\'s renown.', [('Meridia', 'A NEW HAND TOUCHES THE LENS. Point it at the light.')], ['wcShorts'])
+  'SkyTube has short films people make on their resonators, with views, likes and tags; many views raise the maker\'s renown. The film button under your avatar makes one of what you see.', [('Meridia', 'A NEW HAND TOUCHES THE LENS. Point it at the light.')], ['wcShorts'])
 entry('businesses', 'Businesses', B, ['business', 'enterprise', 'shop page', 'employer'], '''
 Where people [[work]] together their house has a page as well: its name, its trade, who is there and since when. A worker's own page leads to it, and it back to them.''',
   'Shops, inns, mills and enterprises have pages on SkyBook that list who works there and since when.', (), ['ecOn'])

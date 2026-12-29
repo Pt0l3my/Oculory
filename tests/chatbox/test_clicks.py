@@ -3,7 +3,7 @@
 Run from the repository: python3 tests/chatbox/test_clicks.py
 Needs: pip install playwright; playwright install chromium.
 In the chatbox: a left click on a name or a face puts @Name into the line, Shift+click whispers, a right click opens the
-menu; @ and two letters suggest names; the arrow keys bring back what was sent; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
+menu; a post's words answer it with a left click and are copied with a right one; @ and two letters suggest names; the arrow keys bring back what was sent; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
 you scroll up; a push of what changed reaches the names it is about, keeps a whisper a whisper and leaves your reading
 place alone; a page that missed a push asks for all of it; the notices' switches hide what they say.
 In the browser: names and faces lead to their page wherever they stand, also while the page keeps being drawn again; a
@@ -106,6 +106,26 @@ with sync_playwright() as p:
     call('cbAdd', dict(id=9001, cat='world', speaker='', text='Friend request: Lydia > Ysolda', target='system', time=now)); call('cbAdd', dict(id=9002, cat='notification', speaker='', text='Lockpicking increased to 34', time=now))
     want(pg.locator('#log .nk-friends').count() == 1, 'a friend request is not known as one'); want(pg.locator('#log .n-skill').count() == 1, "the game's notifications lost their kinds")
     call('cbWorld', dict(after=20, rev=21, shows={'friends': False})); want(pg.evaluate("() => document.querySelector('#log .nk-friends').offsetHeight") == 0, 'the switch hides nothing')
+
+    # 2.6.3: a post's words: a click answers the post, a right click copies them; blocks are a kind of notice; the buttons
+    # under your avatar; the hotkeys' switch; the faces in the middle of their column
+    call('cbWorld', dict(after=21, rev=22, shows={'friends': True, 'blocks': True})); call('cbAdd', dict(id=9003, cat='world', speaker='', text='Hulda blocked Nazeem on SkyBook.', target='system', time=now))
+    want(pg.locator('#log .nk-blocks').count() == 1 and pg.locator('#noticeRows [data-notice=blocks]').count() == 1, 'a block is not a kind of notice of its own')
+    pg.evaluate("() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; const i = document.getElementById('input'); i.value = ''; }"); pg.wait_for_timeout(150)
+    chip = lambda: pg.evaluate("() => { const c = document.getElementById('replyChip'); return c.offsetWidth ? c.innerText.replace(/\\s+/g, ' ') : ''; }")
+    words = pg.evaluate("() => { const L = document.getElementById('log').getBoundingClientRect(); const l = [...document.querySelectorAll('#log .msg[data-wid] .txt')].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.top > L.top && r.bottom < L.bottom; }).pop(); const r = l.getBoundingClientRect(); return { x: (r.left + 20) / (innerWidth - 1), y: (r.top + r.height / 2) / (innerHeight - 1), t: l.textContent, who: l.closest('.msg').querySelector('.name').dataset.name, id: +l.closest('.msg').dataset.wid }; }")
+    click(words, 1); want(sent('clip')[-1:] == [words['t']] and len(sent('clip')) == 1, 'a right click on the words copied %r' % sent('clip')); want(chip() == '' and pg.locator('.nmItem').count() == 0, 'a right click on the words did something else too')
+    click(words); want(words['who'] in chip() and words['t'][:8] in chip(), 'a click on the words does not answer them: %r' % chip())
+    if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-reply.png')
+    typed('so true'); key('Enter'); s = json.loads(sent('world')[-1]); want(s.get('re') == words['id'] and s['text'] == 'so true', 'the answer went as %r' % s); want(chip() == '', 'the quote stayed')
+    call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0, 'only': True})
+    want(pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')].map(e => e.title.split(':')[0])") == ['Photo', 'Snip', 'Selfie', 'Short'], 'the buttons under your avatar')
+    want(pg.evaluate("() => getComputedStyle(document.getElementById('onlyRow')).display + document.getElementById('onlyToggle').className") == 'blocktoggle on', 'the switch for other hotkeys'); pg.evaluate("() => document.getElementById('onlyToggle').click()"); want(sent('only') == ['0'], 'its click sends %r' % sent('only'))
+    pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')].pop().click()"); want(sent('filmshort') == [''], 'the film button sends nothing')
+    call('cbSnap', dict(state='film', left=12, key='Enter')); want('12 s left' in pg.inner_text('#snapHint'), 'nothing says that it films'); call('cbSnap', dict(state='filmed')); want(not pg.is_visible('#snapHint'), 'the film goes on')
+    pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')][1].click()"); want(sent('snap') == [''], 'the snip button sends nothing'); call('cbSnap', dict(state='cancel'))
+    gap = pg.evaluate("() => { const m = [...document.querySelectorAll('#log .msg[data-wid]')].filter(e => e.offsetHeight).pop(), a = m.querySelector('.wav').getBoundingClientRect(), t = m.querySelector('.txt').getBoundingClientRect(), b = document.getElementById('log').getBoundingClientRect(); return [a.left - b.left, t.left - a.right]; }"); want(abs(gap[0] - gap[1]) < 3, 'the faces are not in the middle: %r' % gap)
+    if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-buttons.png')
 
     pb = b.new_page(viewport={'width': 1700, 'height': 950}); pb.on('pageerror', lambda e: errors.append('browser: ' + str(e)))
     pb.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")

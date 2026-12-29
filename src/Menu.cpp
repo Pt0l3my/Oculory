@@ -49,6 +49,7 @@ namespace
             WorldChat::PushPage();
         }
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
+        if (key == "typeOnly") Util::RunOnGameThread([] { Typing::OnSetting(); });   // 2.6.3
     }
 
     // What the pointer rests on is explained in the help box at the foot of the page (2.0.2), as a mod configuration
@@ -1314,6 +1315,11 @@ namespace
             Toggle(v, "typeWinCursor", "Windows' own cursor",
                 "The cursor in the box is Windows' own: it moves at your monitor's rate, right with your hand, however many frames the game makes, "
                 "with frame generation or without. Off, or where Windows won't show it: the box draws its own, which comes a few frames behind.");
+            Toggle(v, "typeOnly", "Other hotkeys off while typing",
+                "While you type in the box no other mod's hotkey works: an x in a word is only an x. Mods that listen to the game's keys never hear them; those that ask Windows for them "
+                "(SkyrimNet's hotkeys, for one) and overlays that read the window's keys find none pressed. They work again as soon as the box is closed and the keys are up. "
+                "Oculory's own browser key still works in the box when it types no character, and so do Alt+Tab, Alt+F4 and the keys of programs outside the game. "
+                "The same switch is on the chatbox's settings page.");
             if (!Typing::Available()) Warn("This game version's input isn't one Oculory knows: the box takes the keyboard through the UI framework.");
         }
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens. Only when typing through the UI framework.");
@@ -1466,6 +1472,8 @@ namespace
         Section("Notices in World");   // 2.6.0: together; the box's gear page has them too
         Toggle(v, "mdMotdSay", "The message of the day", "From the Divine and the Daedric Prince on duty, each morning of the game.");
         Toggle(v, "sbFriendShowRequests", "Friend requests between NPCs", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own. Requests to you always reach you.");
+        Toggle(v, "sbFriendShowBlocks", "Who blocks whom", "\"Hulda blocked Nazeem on SkyBook.\" People who can't stand each other do, seldom: with their answer to a friend request, or out of the blue. "
+            "Their friendship ends with it, and for three weeks neither sends the other a request or whispers to them.");
         Toggle(v, "sbFriendShowAnswers", "Their answers", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
         Toggle(v, "ptSeeInvites", "Group invites between NPCs", "Who invites whom, the answer and how many are in the party. Invites to you always reach you.");
         Toggle(v, "wcShowLeft", "Who left the channel", "\"Nazeem left the channel.\"");
@@ -2357,7 +2365,8 @@ namespace
         Slider(v, "nrTone", "Tone", 0.0f, 100.0f, "%.0f%%", true, "NR's tone strength.");
         Slider(v, "nrStructure", "Structure", 0.0f, 100.0f, "%.0f%%", true, "NR's structure strength.");
         Slider(v, "nrSkin", "Skin", 0.0f, 100.0f, "%.0f%%", true, "NR's strength on skin (through its own skin mask).");
-        Slider(v, "nrPasses", "Passes", 1.0f, 8.0f, "%.0f", true, "How many times NR runs over a picture: more is stronger and slower.");
+        Slider(v, "nrRuns", "Passes", 1.0f, 8.0f, "%.0f", true, "How many times NR runs over a picture, each pass over what the last one made: more is stronger and slower, and "
+            "from three or four on it can look painted. (Until 2.6.2 every pass was given the same picture and the later ones changed nothing, whatever this said.) Oculory.log says how far each pass took a picture from the one that was shot.");
         Toggle(v, "nrAsap", "As soon as possible",
             "On, an NPC's picture goes through NR right after it is taken, while you play: it is posted at once, and the chat and Oculory show the better one a moment "
             "later. Each takes your graphics card for a second or so, which may be felt as a stutter. Off, NR waits until the game is paused or loading. Your own "
@@ -2428,7 +2437,8 @@ namespace
         // 2.0.9: selfies in OStim scenes
         Toggle(v, "wcAskedPictures", "They take pictures when asked",
             "Ask someone near you to take a photo of a person or a thing, or a selfie, alone or with you: they do it when they agree (SkyrimNet's actions "
-            "TakePhoto and TakeSelfie, for its Actions v2). It is kept and posted like any other of theirs.");
+            "TakePhoto and TakeSelfie, for its Actions v2). It is kept and posted like any other of theirs. Asked to take one and post it (TakeSelfieAndPost), they put it in World chat "
+            "at once, with the words you agreed on or their own.");
 
         Section("The files");
         FolderButton("Selfies", "selfie");
@@ -2763,6 +2773,9 @@ namespace
             if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
                 Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
             }
+            Slider(v, "wcShortsYours", "Your own, at most", 5.0f, 40.0f, "%.0f s", true,
+                "The film button under your avatar films what you see, without the HUD, with Skyrim's sound. The open key stops it. It goes on SkyTube, and its still into the chatbox for your words, "
+                "which become its title.");
             Slider(v, "wcShortsMaxSeconds", "At most", 5.0f, 30.0f, "%.0f s", true, "The longest a short is: what they say, and a moment either side.");
             Toggle(v, "wcShortsSound", "Record Skyrim's sound",
                 "What they say, and the place around them, recorded from Skyrim's own sound while it films, as a phone would: you hear "

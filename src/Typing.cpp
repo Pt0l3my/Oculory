@@ -47,6 +47,15 @@ namespace
     float g_escHeld = 0.0f;
     bool g_textInput = false;                 // ControlMap::AllowTextInput(true) is ours to undo
 
+    std::atomic<bool> g_only{ false };        // 2.6.3 (typeOnly): other mods' hotkeys are off while typing
+    std::int64_t g_letGoAt = 0;               // when they are on again at the latest, once the keys typed with are up (game thread)
+    std::int64_t NowMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+    bool Only()
+    {
+        const auto v = Config::Get("typeOnly");
+        return !v.is_boolean() || v.get<bool>();
+    }
+
     std::string ToUtf8(const wchar_t* a_text, int a_len)
     {
         if (!a_text || a_len <= 0) return {};
@@ -379,10 +388,26 @@ namespace
         return keepHead;
     }
 
+    // 2.6.3: typing is over: the others' hotkeys work again as soon as the keys typed with are up (the Enter that sent would
+    // be one of theirs otherwise).
+    void LetGo()
+    {
+        if (!g_letGoAt || g_active.load()) return;
+        if (NowMs() < g_letGoAt) {
+            std::scoped_lock lock(g_mx);
+            if (!g_eatUp.empty()) return;
+        }
+        g_letGoAt = 0;
+        Hotkeys::On();
+    }
+
+    bool g_filtered = false;   // this frame's events have been through Filter already (Front)
     struct Dispatch
     {
         static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_source, RE::InputEvent* const* a_events)
         {
+            if (g_filtered) return func(a_source, a_events);
+            LetGo();
             if (!a_events || (!*a_events && !g_active.load())) {
                 if (double x = 0, y = 0; g_cursorLeft.load() && !Pointer::Frame(0, 0, x, y)) g_cursorLeft = false;   // Windows' cursor goes when the typing ended
                 func(a_source, a_events);
@@ -395,6 +420,34 @@ namespace
         }
         static inline REL::Relocation<decltype(thunk)> func;
     };
+
+    // 2.6.3: whoever wrapped the same call after Oculory is called before it and saw every key first. The first time you type,
+    // when all have loaded, Oculory wraps it once more on the outside: while others' hotkeys are off the events go through
+    // Filter there, and the inner one lets them by.
+    struct Front
+    {
+        static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_source, RE::InputEvent* const* a_events)
+        {
+            if (!g_active.load() || !g_only.load() || !a_events) return func(a_source, a_events);
+            RE::InputEvent* head = *a_events;
+            Util::Safely("Typing: the input hook", [&] { head = Filter(*a_events); });
+            g_filtered = true;
+            func(a_source, &head);
+            g_filtered = false;
+        }
+        static inline REL::Relocation<decltype(thunk)> func;
+    };
+    std::uintptr_t g_site = 0, g_target = 0;   // the call, and where it went when Oculory last set it
+    std::uintptr_t TargetOf(std::uintptr_t a_site) { return a_site + 5 + *reinterpret_cast<const std::int32_t*>(a_site + 1); }
+    void GoFirst()   // game thread
+    {
+        static bool s_done = false;
+        if (s_done || !g_site || *reinterpret_cast<const std::uint8_t*>(g_site) != 0xE8 || TargetOf(g_site) == g_target) return;
+        s_done = true;
+        Front::func = SKSE::GetTrampoline().write_call<5>(g_site, Front::thunk);
+        g_target = TargetOf(g_site);
+        logger::info("Typing: another plugin reads the game's keys before Oculory; from now on Oculory is first while you type");
+    }
 }
 
 namespace Typing
@@ -409,6 +462,8 @@ namespace Typing
             return;
         }
         Dispatch::func = SKSE::GetTrampoline().write_call<5>(site, Dispatch::thunk);
+        g_site = site;
+        g_target = TargetOf(site);
         g_installed = true;
         logger::info("Typing: the input hook is in (the box can be typed into without a menu)");
     }
@@ -436,6 +491,10 @@ namespace Typing
             g_textInput = true;
         }
         const auto speed = Config::Get("typeMouse");
+        g_only = Only();
+        g_letGoAt = 0;
+        if (g_only.load()) Util::Safely("Typing: the others' hotkeys", [] { GoFirst(), Hotkeys::Off(); });
+        else Hotkeys::On();
         Pointer::Start(speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0);
         g_cursorLeft = true;
         g_active = true;
@@ -457,7 +516,16 @@ namespace Typing
         }
         if (auto* cm = RE::ControlMap::GetSingleton(); cm && g_textInput) cm->AllowTextInput(false);
         g_textInput = false;
+        g_letGoAt = NowMs() + 3000;
         logger::debug("Typing: the keyboard and the mouse go back to the game");
+    }
+
+    void OnSetting()   // typeOnly was switched, perhaps while typing
+    {
+        g_only = Only();
+        if (!g_active.load()) return;
+        if (g_only.load()) Util::Safely("Typing: the others' hotkeys", [] { GoFirst(), Hotkeys::Off(); });
+        else Hotkeys::On();
     }
 
     bool Asking() { return g_ask.load(); }

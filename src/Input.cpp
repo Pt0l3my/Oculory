@@ -53,6 +53,7 @@ namespace
                 }
                 if (b->GetIDCode() != openKey) continue;
                 if (Snap::Aiming()) Snap::Shoot();   // the picture button: the open key takes the picture
+                else if (Shorts::FilmingYours()) Shorts::FilmYours();   // 2.6.3: your short ends
                 else if (ModifierHeld()) Browser::Toggle();   // Oculory, the browser: the open key with its modifier (2.0.0)
                 else if (!UIState::IsOpen() && !Browser::IsOpen()) UIState::TryOpen();
             }

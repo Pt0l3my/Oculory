@@ -28,6 +28,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.6.3
+
+- **Selfies in OStim scenes look like selfies**: the arm goes right out and stays there until the picture is taken, and the picture is no longer a close-up of a cheek. OStim narrows the game's field of view, and pictures were taken with it; they have one of their own now
+- **DLSS NR's passes add up**: more passes are visibly stronger. The setting starts anew at 2
+- **"Take a selfie and post it"**: a new SkyrimNet action. Ask somebody near you, and it goes to World chat right away, with the words you agreed on or their own
+- **Two more buttons under your avatar**: **Snip** (aim, then cut out a part) and **Short** (films what you see with its sound, up to 30 seconds, for SkyTube; Enter stops it)
+- **Click a post's words to answer it** with the post quoted; **right-click them to copy**
+- **Other mods' hotkeys are off while you type** (SkyrimNet's too). A switch for it is in the SKSE menu and on the chatbox's settings page
+- **Blocks on SkyBook**: people who can't stand each other block each other now and then, and World chat shows it
+- The faces beside the posts are centred in their column
+
 ### New in 2.6.2
 
 - **Crash fixed: 2.6.1 stopped the game whenever a save was loaded.** Please update

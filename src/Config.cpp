@@ -23,6 +23,7 @@ namespace
             { "typeWinCursor", true },       // 2.6.1: Windows' own cursor while typing in the game
             { "typed", json::array() },      // 2.6.1: the last 25 lines sent from the box, for its arrow keys
             { "typeInGame", true },          // 2.1.4: the box is typed into without a menu (Oculory takes the keys; the HUD stays)
+            { "typeOnly", true },            // 2.6.3: other mods' hotkeys are off while typing in the box (Hotkeys.cpp)
             { "typeMouse", 100 },            // 2.1.4: the box's own cursor while typing in the game: speed in percent
             { "playerTTS", true },           // speak your line with SkyrimNet's player voice
             { "targetMaxDistance", 2000.0 }, // crosshair / last speaker / @name must be this close
@@ -190,6 +191,7 @@ namespace
             { "wcShorts", true },
             { "wcSandboxShorts", true },      // the sandbox's "film a short" step
             { "wcShortsMinutes", 10 },        // real minutes from one short to the next
+            { "wcShortsYours", 30 },          // 2.6.3: your own at most (seconds, 5 to 40)
             { "wcShortsMaxSeconds", 25 },     // the longest a short is
             { "wcShortsSound", true },        // Skyrim's own sound recorded (Windows 11)
             { "wcShortsCaptions", true },     // word-by-word captions of what they say
@@ -215,7 +217,7 @@ namespace
             { "nrTone", 100 },
             { "nrStructure", 100 },
             { "nrSkin", 100 },
-            { "nrPasses", 4 },                // NR's runs over one picture (1 to 8)       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
+            { "nrRuns", 2 },                  // 2.6.3: NR's runs over one picture (1 to 8), each over the last one's (nrPasses before it, whose runs added nothing)       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
             { "hcOn", true },                 // 2.5.0: the hidden camera: NPCs' pictures drawn off-screen, your view untouched
             { "hcPictures", 3 },              // selfies, photos and eye pictures at once (1 to 10)
             { "hcShorts", 1 },                // shorts at once (1 to 5)
@@ -382,6 +384,7 @@ namespace
             { "sbFriendChance", 50 },        // 2.1.4: the chance a turn happens at all, in percent
             { "sbFriendToPlayer", true },    // 2.1.4: NPCs with a reason may send you requests
             { "sbFriendShowRequests", true },// 2.1.4: World chat shows "Friend request: A > B"
+            { "sbFriendShowBlocks", true },  // 2.6.3: and "B blocked A on SkyBook."
             { "sbFriendShowAnswers", true }, // 2.1.4: and "B accepted (declined) A's friend request."
             { "sbFriendMax", 40 },           // 2.1.4: friends one person keeps at most
             { "wcReplies", true },           // 2.0.4: NPCs reply to a post (its quote above) instead of starting with @Name

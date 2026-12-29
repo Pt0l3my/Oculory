@@ -658,6 +658,76 @@ namespace
         if (g_waitRestore.load()) return a_now < g_holdUntil.load();
         return g_holdAfter.load() > 0 || a_now < g_holdUntil.load();
     }
+    // 2.6.3: your own short (Shorts::FilmYours): the finished scene, before the HUD and every page go on it, fifteen times a
+    // second: the middle of it, as tall as the screen and nine sixteenths as wide. The card copies, a later frame reads: no
+    // frame waits for one.
+    constexpr int kFilmFps = 15;
+    std::atomic<bool> g_filmOn{ false };
+    std::mutex g_filmMx;
+    Screen::FilmSink g_filmSink;       // g_filmMx
+    struct FilmSlot
+    {
+        W::ID3D11Texture2D* tex = nullptr;
+        W::D3D11_TEXTURE2D_DESC desc{};
+        std::int64_t at = 0;
+        bool out = false;
+        int looked = 0;
+    };
+    std::array<FilmSlot, 4> g_filmSlots;   // render thread
+    std::int64_t g_filmNext = 0;
+    void FilmFrame(const Buffer& a_b)
+    {
+        if (!g_filmOn.load()) {
+            for (auto& s : g_filmSlots) {
+                if (s.tex) s.tex->Release();
+                s = {};
+            }
+            g_filmNext = 0;
+            return;
+        }
+        const int bpp = BytesPerPixel(a_b.desc.format);
+        for (auto& s : g_filmSlots) {
+            if (!s.out || ++s.looked < 2) continue;
+            W::D3D11_MAPPED_SUBRESOURCE m{};
+            if (a_b.ctx->Map(s.tex, 0, W::D3D11_MAP_READ, s.looked > 30 ? 0 : 0x100000, &m) < 0 || !m.data) continue;   // (0x100000: don't wait for it)
+            const auto w = static_cast<int>(s.desc.width), h = static_cast<int>(s.desc.height);
+            const std::size_t row = static_cast<std::size_t>(w) * bpp;
+            auto raw = std::make_shared<std::vector<std::uint8_t>>(row * h);
+            for (int y = 0; y < h; ++y) std::memcpy(raw->data() + row * y, static_cast<const std::uint8_t*>(m.data) + static_cast<std::size_t>(m.rowPitch) * y, row);
+            a_b.ctx->Unmap(s.tex, 0);
+            s.out = false;
+            Screen::FilmSink sink;
+            {
+                std::scoped_lock lock(g_filmMx);
+                sink = g_filmSink;
+            }
+            if (sink) sink(s.at, w, h, [raw, w, h, fmt = s.desc.format] {
+                std::vector<std::uint8_t> rgba;
+                if (!ToRgba(*raw, w, h, fmt, rgba)) rgba.clear();
+                return rgba;
+            });
+        }
+        const auto now = Clock::now().time_since_epoch().count();
+        const auto step = std::chrono::duration_cast<Clock::duration>(std::chrono::microseconds(1000000 / kFilmFps)).count();
+        if (now < g_filmNext) return;
+        const auto slot = std::find_if(g_filmSlots.begin(), g_filmSlots.end(), [](const FilmSlot& s) { return !s.out; });
+        if (slot == g_filmSlots.end()) return;   // the card is behind: this one is left out
+        g_filmNext = g_filmNext + step > now ? g_filmNext + step : now + step;
+        auto d = a_b.desc;
+        d.width = std::min(a_b.desc.width, a_b.desc.height * 9 / 16) & ~1u;
+        d.height = a_b.desc.height & ~1u;
+        d.mipLevels = 1, d.arraySize = 1, d.usage = W::D3D11_USAGE_STAGING, d.bindFlags = 0, d.cpuAccessFlags = W::D3D11_CPU_ACCESS_READ, d.miscFlags = 0;
+        if (slot->tex && (slot->desc.width != d.width || slot->desc.height != d.height || slot->desc.format != d.format)) slot->tex->Release(), slot->tex = nullptr;
+        if (!slot->tex) {
+            if (a_b.dev->CreateTexture2D(&d, nullptr, &slot->tex) < 0) slot->tex = nullptr;
+            if (!slot->tex) return;
+            slot->desc = d;
+        }
+        W::D3D11_BOX box{};
+        box.left = (a_b.desc.width - d.width) / 2, box.right = box.left + d.width, box.top = 0, box.bottom = d.height, box.front = 0, box.back = 1;
+        a_b.ctx->CopySubresourceRegion(slot->tex, 0, 0, 0, 0, a_b.tex, 0, &box);
+        slot->out = true, slot->looked = 0, slot->at = now;
+    }
     // Render thread, as the finished scene comes out of post-processing.
     void SceneDone()
     {
@@ -671,6 +741,7 @@ namespace
         }
         if (!NotYours(Clock::now().time_since_epoch().count())) {
             KeepCopy(g_world, b);
+            FilmFrame(b);   // 2.6.3
             return;
         }
         if (!g_sourceHop.load()) return;
@@ -2244,6 +2315,17 @@ namespace Snap
 namespace Screen
 {
     bool Hook() { return ::Hook(); }
+    bool Film(FilmSink a_sink)   // 2.6.3
+    {
+        if (a_sink && (!::Hook() || g_source.load() != 1)) return false;
+        const bool on = static_cast<bool>(a_sink);
+        {
+            std::scoped_lock lock(g_filmMx);
+            g_filmSink = std::move(a_sink);
+        }
+        g_filmOn = on;
+        return true;
+    }
 
     bool BeginHop(bool a_hold, Pixels a_done, int a_frames)
     {

@@ -116,8 +116,37 @@ namespace
         s.tone = Int("nrTone", 100, 0, 100) / 100.0f;
         s.structure = Int("nrStructure", 100, 0, 100) / 100.0f;
         s.skin = Int("nrSkin", 100, 0, 100) / 100.0f;
-        s.passes = Int("nrPasses", 4, 1, 8);
+        s.passes = Int("nrRuns", 2, 1, 8);
         return s;
+    }
+
+    // 2.6.3: each pass is a run of its own over the picture the last one made. NR's own loop (passes in its settings) shows it
+    // the same picture every time and only lets it settle on its answer, which for a still it has after the first: eight looked
+    // like one. a_out may be a_in. a_told: how far each pass is from the picture as it was, in % (mean over the pixels).
+    bool Passes(const std::uint8_t* a_in, std::uint8_t* a_out, int a_w, int a_h, PhantasmNR_Settings a_s, std::string& a_told, char* a_why, std::uint32_t a_cap)
+    {
+        const int passes = std::clamp(a_s.passes, 1, 8);
+        a_s.passes = 1;
+        const auto n = static_cast<std::size_t>(a_w) * static_cast<std::size_t>(a_h);
+        const std::size_t step = std::max<std::size_t>(1, n / 40000) | 1;   // (odd: not one column of an even width)
+        std::vector<std::uint8_t> was;
+        for (std::size_t i = 0; i < n; i += step) was.insert(was.end(), { a_in[i * 4], a_in[i * 4 + 1], a_in[i * 4 + 2] });
+        const std::uint8_t* from = a_in;
+        for (int p = 0; p < passes; ++p) {
+            if (!NIP::Process(from, nullptr, static_cast<std::uint32_t>(a_w), static_cast<std::uint32_t>(a_h), &a_s, a_out, a_why, a_cap)) {
+                if (p == 0) return false;
+                logger::warn("Neural rendering: pass {} of {} failed ({}): the picture keeps the ones before it", p + 1, passes, a_why);
+                return true;   // (nothing is written to a_out by a run that fails)
+            }
+            std::uint64_t sum = 0;
+            std::size_t k = 0;
+            for (std::size_t i = 0; i < n; i += step) {
+                for (int c = 0; c < 3; ++c) sum += static_cast<std::uint64_t>(std::abs(static_cast<int>(a_out[i * 4 + c]) - static_cast<int>(was[k++])));
+            }
+            a_told += std::format("{}{:.1f}", a_told.empty() ? "" : ", ", static_cast<double>(sum) / (static_cast<double>(std::max<std::size_t>(1, k)) * 2.55));
+            from = a_out;
+        }
+        return true;
     }
 
     void NrLog(const char* a_line) { logger::info("Neural rendering: {}", a_line ? a_line : ""); }
@@ -245,7 +274,8 @@ namespace
         const auto settings = Settings();
         char why[512]{};
         const auto t0 = Clock::now();
-        if (!NIP::Process(in.data(), nullptr, static_cast<std::uint32_t>(w), static_cast<std::uint32_t>(h), &settings, out.data(), why, sizeof(why))) {
+        std::string told;
+        if (!Passes(in.data(), out.data(), w, h, settings, told, why, sizeof(why))) {
             logger::warn("Neural rendering: {} ({}x{}, later) not processed: {}", a_job.what, w, h, why);
             return;
         }
@@ -266,7 +296,7 @@ namespace
             std::filesystem::remove(tmp, ec);
             return;
         }
-        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes, {} ({})", a_job.what, w, h, ms, settings.passes,
+        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} pass(es) (changed by {} %), {} ({})", a_job.what, w, h, ms, settings.passes, told,
             g_quiet.load() ? "in a quiet moment" : "in play", a_job.file.filename().string());
         Pictures::Rewritten((a_job.file.parent_path().filename() == L"nsfw" ? "nsfw/" : "") + a_job.file.filename().string());   // 2.2.1
     }
@@ -310,11 +340,11 @@ namespace
                     job->out.resize(job->in.size());
                     char why[512]{};
                     const auto t0 = Clock::now();
-                    ok = NIP::Process(job->in.data(), nullptr, static_cast<std::uint32_t>(job->w), static_cast<std::uint32_t>(job->h),
-                             &settings, job->out.data(), why, sizeof(why)) != 0;
+                    std::string told;
+                    ok = Passes(job->in.data(), job->out.data(), job->w, job->h, settings, told, why, sizeof(why));
                     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count();
                     if (ok) {
-                        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes", job->what, job->w, job->h, ms, settings.passes);
+                        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} pass(es) (changed by {} %)", job->what, job->w, job->h, ms, settings.passes, told);
                     } else {
                         logger::warn("Neural rendering: {} ({}x{}) not processed: {}", job->what, job->w, job->h, why);
                     }

@@ -172,10 +172,13 @@ namespace Scenes
         char hand = 'r';
         RE::NiPoint3 at, ahead, up, right;   // where the device goes, and the way their face looks
     };
-    std::optional<Grip> Hold(RE::Actor* actor, float ahead);   // game thread, each frame: none: no hand of theirs is free ("free")
+    std::optional<Grip> Hold(RE::Actor* actor, bool selfie);   // game thread, each frame: none: no hand of theirs is free ("free")
+    // 2.6.3: a selfie's: the hand is kept to until it is let go, and the arm has come to where it is going.
+    void Keep(RE::Actor* actor, char hand);   // game thread; 0: let go
+    bool Settled(RE::Actor* actor);           // game thread
     bool ChildNear(RE::Actor* actor);     // game thread
     // An NPC asked for one in a talk (the TakeSelfie action): false with why.
-    bool SelfieNow(RE::Actor* actor, std::string* why);   // game thread
+    bool SelfieNow(RE::Actor* actor, std::string* why, std::uint32_t session = 0);   // game thread; session: Selfies' number for its picture (2.6.3)
     void Tick();                          // game thread, once a second: now and then a selfie in a scene (wcSceneShots)
     std::string Status();
 }
@@ -215,6 +218,9 @@ namespace Shorts
     void Vote(const std::string& id, int vote);      // your vote on SkyTube: 1, -1, 0
     std::filesystem::path Folder();                  // 2.2.0: the shorts' own
     std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
+    void FilmYours();                                // 2.6.3, game thread: your own: what you see, filmed; again: stop
+    bool FilmingYours();                             // any thread
+    void Titled(const std::string& pic, const std::string& words);   // your post with a picture: the words are its short's title
     void Heard(RE::FormID speaker, const std::string& text);   // any thread: SkyrimNet dialogue
     void Frame();                                    // game thread, every frame
     json PageList();                                 // the shorts for SkyTube, newest first
@@ -890,6 +896,7 @@ namespace WorldChat
     // A selfie session's pictures (file, description) for a post by who (1.15.0); taken in a realm the resonance does not
     // reach (held until then): its name. Any thread.
     void SelfiePost(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& takenIn);
+    void SelfieAsked(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& words, const std::string& takenIn);   // 2.6.3: at once
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
     std::vector<std::string> FollowerNames();        // the followers seen with the player (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
@@ -1179,7 +1186,7 @@ namespace Eyes
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
     // 2.0.9: a selfie in a scene (OStim): no pose; the device comes up in the free hand by the arm alone (Poses::HoldArm)
     // over the scene's animation, toward a lens before their face, with the others in it.
-    bool SceneSelfie(RE::Actor* actor, char hand, const std::vector<RE::Actor*>& others);
+    bool SceneSelfie(RE::Actor* actor, char hand, const std::vector<RE::Actor*>& others, std::uint32_t session = 0);
     // 2.1.0: a short's background: one camera hop to `eye` looking along `fwd`, the actor hidden; the frame (RGBA) to
     // `done` on a worker, empty when it failed. Game thread.
     bool Plate(RE::Actor* actor, const RE::NiPoint3& eye, const RE::NiPoint3& fwd, std::function<void(std::vector<std::uint8_t>, int, int)> done);
@@ -1226,7 +1233,7 @@ namespace Selfies
     // it is not kept, and the subject goes back to the session once, to be taken again from another angle.
     void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why, bool poor = false, int lightFix = 0);   // poor: they judged it poor and take it again
     bool Busy();                                                // a session is under way
-    void RegisterActions();                                     // 2.6.1: SkyrimNet found: TakePhoto and TakeSelfie, and their choices
+    void RegisterActions();                                     // 2.6.1: SkyrimNet found: TakePhoto, TakeSelfie and TakeSelfieAndPost, and their choices
     bool Has(RE::Actor* actor);                                 // that NPC is in a session
     void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
     json Save();                                                // the subjects each NPC has had (the save)
@@ -1500,6 +1507,11 @@ namespace Screen
     // The game's screen, read at its swap chain's Present (Snap.cpp), for the picture button and NPCs' eye pictures.
     using Pixels = std::function<void(std::vector<std::uint8_t> rgba, int w, int h, std::string error)>;
     bool Hook();                                     // game thread: Present hooked (once)
+    // 2.6.3: the game's picture without the HUD, 15 times a second, its middle at 9:16, for your own short: when it was drawn
+    // (the steady clock's count), its size, and what makes it RGBA8 (slow: on a worker). Called on the render thread. An
+    // empty sink ends it. False: this game's finished picture is not found (HiddenStatus).
+    using FilmSink = std::function<void(std::int64_t at, int w, int h, std::function<std::vector<std::uint8_t>()> make)>;
+    bool Film(FilmSink sink);                        // game thread
     // An eye picture: the frames the camera hook marks (MarkHopFrame) are counted; the third is read and handed to
     // a_done on a worker thread (RGBA8, or an error). With a_hold none of them is shown. False if busy or unhooked.
     bool BeginHop(bool hold, Pixels done, int frames = 0);   // 2.1.8: frames 0: wcHopFrames
@@ -1603,6 +1615,7 @@ namespace Friends
     bool Are(const std::string& a, const std::string& b);
     std::vector<std::string> Of(const std::string& name);
     std::string Between(const std::string& name);    // you and name: "friends", "sent", "received" or ""
+    bool BlockedBetween(const std::string& a, const std::string& b);   // 2.6.3: one of them blocked the other
     json ProfileOf(const std::string& name);         // {list, count, you}
     json State();                                    // yours: {on, friends, incoming, outgoing, today}
     void PushPage();                                 // window.cbFriends(State) on every view
@@ -1639,6 +1652,14 @@ namespace Typing
     void AskStart();
     void AskStop();
     bool Asking();
+    void OnSetting();                                // 2.6.3: typeOnly was switched. Game thread
+}
+
+// 2.6.3: other mods' hotkeys (Hotkeys.cpp), for those that don't come through the game's input. Game thread.
+namespace Hotkeys
+{
+    void Off();
+    void On();
 }
 
 namespace Input

@@ -94,7 +94,8 @@ namespace
         const auto ob = Config::Get("obKey");
         const auto speed = Config::Get("typeMouse");
         return { { "names", names }, { "typed", Config::Get("typed") }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
-            { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 } };
+            { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 },
+            { "only", Typing::Available() && Config::Get("typeInGame") != json(false) ? Config::Get("typeOnly") : json() } };   // 2.6.3: null: no switch for it on the settings page
     }
 
     std::atomic<bool> g_askWanted{ false };   // 2.1.6: the HUD page has a pop-up to show
@@ -596,6 +597,7 @@ namespace UIState
             if (done) {
             } else if (world) {
                 WorldChat::PlayerSays(text, type, pic, re);
+                if (pic.starts_with("player_snap_")) Shorts::Titled(pic, text);   // 2.6.3: your short's still, if that is what it is
             } else {
                 SkyNet::HandleInput(text);
             }
@@ -615,6 +617,8 @@ namespace UIState
             Snap::Quick();
         } else if (command == "selfie") {
             PlayerSelfie::Take();
+        } else if (command == "filmshort") {   // 2.6.3: your own short
+            Shorts::FilmYours();
         } else if (command == "snapcut") {
             Snap::Cut(arg);
         } else if (command == "snapcancel") {
@@ -668,6 +672,9 @@ namespace UIState
                 Chat::Trim();
                 WorldChat::PushPage();
             } catch (...) {}
+        } else if (command == "only") {   // 2.6.3: other hotkeys off while typing
+            Config::Set("typeOnly", arg == "1");
+            Util::RunOnGameThread([] { Typing::OnSetting(); });
         } else if (command == "show") {   // 2.6.0: one of the Network's notices, on the gear page: "friends:0"
             const auto at = arg.find(':');
             if (at != std::string::npos) WorldChat::SetShow(arg.substr(0, at), arg.substr(at + 1) == "1");
