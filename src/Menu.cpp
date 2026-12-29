@@ -1703,6 +1703,11 @@ namespace
             Toggle(v, "snEventsPictures", "Selfies and photos", "A selfie or a photo someone took and kept, with what it shows.");
             Toggle(v, "snEventsShorts", "SkyTube shorts", "Someone filmed a short.");
             Toggle(v, "snEventsFriends", "SkyBook friends", "Friend requests sent and friendships made.");
+            Toggle(v, "snEventsInterrupted", "Interrupted on the device",
+                "Something or someone made them stop: a fight and with whom, you starting to talk to them, a telling-off at court and by whom, a fall, an alarm. "
+                "It says what they were doing on it, such as a post half written.");
+            Toggle(v, "snEventsPutAway", "Put away by choice",
+                "They stopped of their own accord, and why: to sleep, to work and at what, to swim or ride, to sneak, to have a weapon in hand, or because they saw someone else told off.");
         }
 
         Section("In its talks");

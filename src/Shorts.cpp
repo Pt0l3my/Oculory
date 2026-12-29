@@ -1672,6 +1672,11 @@ namespace Shorts
                 if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == actor && g_s.step != Step::Recording) why = "a talk";
             }
             if (why) {
+                if (actor) {   // 2.1.7: a SkyrimNet event: what cut them short
+                    const std::string_view w = why;
+                    const char* stop = w == "a fight" ? "they are in a fight" : w == "a weapon out" ? "they drew a weapon" : w == "a talk" ? "you are talking to them" : nullptr;
+                    if (stop) Sandbox::NoteStop(actor, "filming a SkyTube short with their resonator", stop);
+                }
                 Abort(why);
                 return;
             }

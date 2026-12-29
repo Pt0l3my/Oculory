@@ -145,6 +145,22 @@ namespace Scenes
         return false;
     }
 
+    std::vector<RE::FormID> With(RE::Actor* a_actor)
+    {
+        std::vector<RE::FormID> out;
+        if (!a_actor) return out;
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock lock(g_mx);
+        for (const auto& [id, s] : g_scenes) {
+            if (std::find(s.actors.begin(), s.actors.end(), fid) == s.actors.end()) continue;
+            for (const auto f : s.actors) {
+                if (f != fid) out.push_back(f);
+            }
+            break;
+        }
+        return out;
+    }
+
     void Tick()
     {
         const auto now = Clock::now();

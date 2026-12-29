@@ -28,6 +28,10 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.7
+
+- **SkyrimNet events for why someone stopped using their device**: interrupted (by whom or what) and put away by choice (and why), with what they were doing on it. Each has its own switch (World chat > SkyrimNet)
+
 ### New in 2.1.6: people who stay on their phones
 
 - **NPCs stay on their device** whenever nothing needs their hands, walking and following you included. A controlled animation of their arms, not an AI package, so follower mods are left alone. A fight, a drawn weapon, you talking to them, a scene, sleep, work, water, a horse, sneaking or an alarm puts it away

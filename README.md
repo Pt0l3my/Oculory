@@ -105,6 +105,13 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.7
+
+- **SkyrimNet knows why someone stopped.** Two more events of Oculory's own type (`oculory_activity`), each with what they were doing on the device:
+  - **Interrupted**, by whom or what: a fight and with whom (theirs or yours), you starting to talk to them, a telling-off at court and by whom, being knocked down, a fall, an alarm. "Lydia was interrupted while writing a post on their resonator: a fight broke out with a bandit".
+  - **Put away by choice**, and why: to sleep, to work and at what, to swim or ride, to sneak (along with you), to have a weapon in hand, to follow you, for a break, because they were done with it, or after seeing someone else told off. "Farkas was reading World chat on their resonator and decided to put it away to work at the forge".
+  - Also for a selfie, a photo or a short that is cut short. The same reason for the same person at most once in two minutes, and not for a device that had only just come out. Settings (World chat > SkyrimNet): **Interrupted on the device** (`snEventsInterrupted`), **Put away by choice** (`snEventsPutAway`), both on.
+
 ## 2.1.6
 
 - **NPCs stay on their device.** World chat's people whose 3D is loaded have it out whenever nothing needs their hands: standing, sitting, walking, running, following you. It is a controlled animation, not an AI package: only their arms are Oculory's, so whatever package they run (a follower mod's too) goes on. One list puts it away: a fight (theirs or yours), a drawn weapon, you talking to them, a scene, sleep, work at a bench or a forge, water, a horse, sneaking, an alarm, a picture. Sitting down, a sprint or an animation puts it away only when it lasts. **Phone use** in the menu shows who is on theirs and what keeps the others' away.
@@ -1082,7 +1089,7 @@ switched off.
 | `sbFriendShowRequests` | true | 2.1.4: World chat shows "Friend request: Sender > Receiver" |
 | `sbFriendShowAnswers` | true | 2.1.4: World chat shows when one is accepted or declined |
 | `sbFriendMax` | 40 | 2.1.4: friends one person keeps at most |
-| `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends` (all true) for each kind |
+| `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends`, `snEventsInterrupted`, `snEventsPutAway` (all true) for each kind |
 | `snSync` | true | 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded (the playthrough's journal) |
 | `snJournalMinutes` | 2 | 2.1.4: the journal is written this often, and at each save |
 | `snApplyPlugin` | true | 2.1.4: a switch changed on SkyrimNet's settings page for Oculory is applied |

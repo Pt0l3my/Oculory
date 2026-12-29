@@ -272,6 +272,8 @@ namespace
             { "snEventsDevice", true },      // 2.1.4: reading the channel, SkyBook, the Flare shop (once in 3 minutes each)
             { "snEventsPictures", true },    // 2.1.4: selfies and photos kept
             { "snEventsShorts", true },      // 2.1.4: SkyTube shorts filmed
+            { "snEventsInterrupted", true }, // 2.1.7: their phone use was interrupted, by whom or what
+            { "snEventsPutAway", true },     // 2.1.7: they chose to put it away, and why
             { "snEventsFriends", true },     // 2.1.4: friend requests and friendships on SkyBook
             { "sbFriends", true },           // 2.1.4: SkyBook friends: requests between NPCs, to and from you
             { "sbFriendMinutes", 5 },        // 2.1.4: minutes between the NPCs' friend request turns (0 none)

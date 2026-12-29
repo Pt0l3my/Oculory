@@ -11,7 +11,7 @@
 # hold single-line values.
 plugin:
   name: Oculory
-  version: "2.1.6"
+  version: "2.1.7"
   description: "Oculory: the chatbox and its World chat, where Skyrim's notable people talk like a World of Warcraft world channel. The World chat prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world (open a part to edit it; deleting your edit restores the default). Its model, temperature and other LLM settings are Oculory's own row on the AI > LLMs page, oculory_network, which also carries reactions, party and faction chat and invites (a temperature around 0.9 to 1.1 suits chat banter). Everything else is in SKSE Menu Framework > Oculory."
   icon: "\U0001F30D"
 
@@ -41,7 +41,7 @@ schema:
     - name: "SkyrimNet events for what people do on Oculory"
       path: "oculory.events"
       type: "bool"
-      description: "Posts, reading the channel, selfies and photos, SkyTube shorts and SkyBook friends go in SkyrimNet's history of those near (an event of Oculory's own type, oculory_activity), so talks afterwards know them. Nobody reacts to them out loud."
+      description: "Posts, reading the channel, selfies and photos, SkyTube shorts, SkyBook friends, and why someone stopped using their device go in SkyrimNet's history of those near (an event of Oculory's own type, oculory_activity), so talks afterwards know them. Nobody reacts to them out loud."
       defaultValue: true
       category: "Oculory events"
     - name: "Events: posts and whispers"

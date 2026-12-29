@@ -954,6 +954,12 @@ namespace
         g_lastPark = a_why;
         DropMarker(a_s);
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid);
+        if (actor && a_s.step == Step::Shoot) {   // 2.1.7: a SkyrimNet event: what cut the selfie short
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            const char* stop = a_why == "a fight" || a_why == "a hit" ? (actor->IsInCombat() || a_why == "a hit" || !player || !player->IsInCombat() ? "they are in a fight" : "you are in a fight") :
+                               a_why == "a weapon out" ? "they drew a weapon" : a_why == "a talk" ? "you are talking to them" : a_why == "the player walked off" ? "you walked off" : nullptr;
+            if (stop) Sandbox::NoteStop(actor, "taking a selfie with their resonator", stop);
+        }
         if (actor && a_s.step == Step::Walk) actor->EvaluatePackage(true, false);   // off the walk, back to their own business
         const int left = a_s.planned - a_s.taken;
         if (left <= 0) {

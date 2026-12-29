@@ -141,6 +141,7 @@ namespace Scenes
     void Init();                          // kDataLoaded: OStim's events (without OStim none come)
     void Revert();                        // a load: the scenes known are gone
     bool In(RE::Actor* actor);            // any thread
+    std::vector<RE::FormID> With(RE::Actor* actor);   // any thread: the others in their scene
     void Tick();                          // game thread, once a second: now and then a selfie in a scene (wcSceneSelfies)
     std::string Status();
 }
@@ -204,6 +205,10 @@ namespace Sandbox
     bool HasOut(const std::string& name);                       // game thread: in hand still (or Far): what they did on it may land
     const char* Away(const std::string& name);                  // any thread: loaded, and something keeps the device away
     std::optional<std::int64_t> SeenUntil(const std::string& name);   // any thread: loaded: when they last looked (wall ms)
+    // 2.1.7: a SkyrimNet event for someone who had to stop, or chose to stop, using their device: what they were doing
+    // ("taking a selfie"), why (one of Slate::Blocked's reasons, or "told off", "saw it", "knocked down", "a break",
+    // "done") and who by, where the reason does not say. Game thread.
+    void NoteStop(RE::Actor* actor, const std::string& doing, const char* why, RE::Actor* by = nullptr, RE::Actor* other = nullptr);
     std::vector<RE::FormID> Lookers();                          // any thread: the loaded people with their device out
     std::string Status();
 }

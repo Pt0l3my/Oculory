@@ -13,8 +13,12 @@
 //    speak (World chat's "Posts come up in talk" is that).
 //  - Using the device at most once in three minutes per person, posts once in twenty seconds, so the history isn't
 //    full of them. A whisper is heard only by the two.
+//  - 2.1.7: why someone stopped: "interrupted" (something or someone made them: a fight and with whom, you talking to
+//    them, a telling-off, a fall, an alarm) and "putaway" (their own choice: sleep, work, a swim, a ride, sneaking, a
+//    weapon in hand, seeing another told off). Written by Sandbox::NoteStop. The same reason for the same person at most
+//    once in two minutes.
 //  - Settings: snEvents, and one per kind (snEventsPosts, snEventsDevice, snEventsPictures, snEventsShorts,
-//    snEventsFriends).
+//    snEventsFriends, snEventsInterrupted, snEventsPutAway).
 
 namespace
 {
@@ -36,6 +40,8 @@ namespace
         if (a_kind == "picture") return "snEventsPictures";
         if (a_kind == "short") return "snEventsShorts";
         if (a_kind == "friends") return "snEventsFriends";
+        if (a_kind == "interrupted") return "snEventsInterrupted";
+        if (a_kind == "putaway") return "snEventsPutAway";
         return nullptr;
     }
     std::chrono::seconds Gap(const std::string& a_kind)
@@ -53,7 +59,7 @@ namespace OcEvents
         if (g_ready.load() || !PublicRegisterEventSchema) return;
         g_ready = PublicRegisterEventSchema(kType, "Oculory activity",
             "Something a character did on their resonator (Oculory): posted in World chat, read the channel, took a selfie or a photo, filmed a "
-            "SkyTube short, made friends on SkyBook",
+            "SkyTube short, made friends on SkyBook, was interrupted on it and by whom, or chose to put it away and why",
             R"json([{"name":"data","type":0,"required":true,"description":"What they did"}])json",
             R"json({"recent_events":"{{data}} ({{time_desc}})","raw":"{{data}}","compact":"{{data}}","verbose":"{{data}}"})json",
             R"json({"allowReaction":false})json");
@@ -86,7 +92,8 @@ namespace OcEvents
         Util::RunOnGameThread([a_who, a_kind, a_text, a_with]() {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_who);
             if (!actor || !actor->Is3DLoaded() || actor->IsDisabled()) return;   // only the loaded world hears it
-            if (!actor->IsPlayerRef() && Util::Unavailable(actor)) return;
+            // (2.1.7: a fight or a fall is just what interrupts them, so those two are told whatever state they are in)
+            if (!actor->IsPlayerRef() && a_kind != "interrupted" && a_kind != "putaway" && Util::Unavailable(actor)) return;
             {
                 std::scoped_lock lock(g_mx);
                 const auto now = Clock::now();

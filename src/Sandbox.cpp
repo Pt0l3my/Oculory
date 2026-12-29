@@ -53,6 +53,8 @@ namespace
         Step step;             // what they do on it now
         Clock::time_point started{}, stepEnd{};
         Clock::time_point softSince{};   // something that passes by itself has them since then
+        std::string page;      // 2.1.7: whose SkyBook page they are on
+        RE::FormID saw = 0;    // 2.1.7: they put it away for having seen this one told off
         std::string bought;    // 2.1.5: what this step's shop visit bought (decided as it begins, for the live screen)
         // court (wcSandboxCourt)
         RE::FormID scolder = 0;
@@ -236,7 +238,7 @@ namespace
                 p.toldCell = cell->GetFormID(), p.toldBy = a_s.scolder;
                 p.told = a == a_offender ? p.told + 1 : std::max(p.told, 1);
                 if (a == a_offender) times = p.told;
-                else if (s.putAwayAt == Clock::time_point{}) s.putAwayAt = now + Secs(Rand(1.0f, 4.0f));
+                else if (s.putAwayAt == Clock::time_point{}) s.putAwayAt = now + Secs(Rand(1.0f, 4.0f)), s.saw = a_offender->GetFormID(), s.scolder = a_s.scolder, s.scolded = true;
             }
             if (a_s.guard && !a_s.offenderJarl && times >= 2 && apart < 600.0f) a_s.smack = true, a_s.smackAt = now + Secs(Rand(2.5f, 4.0f));
             else a_s.putAwayAt = now + Secs(Rand(2.5f, 5.0f));
@@ -399,6 +401,7 @@ namespace
                 }
                 if (whose.empty()) note = "looks through SkyBook";
                 else note = Util::Lower(whose) == Util::Lower(a_s.name) ? "looks over their own SkyBook page" : "looks through " + whose + "'s SkyBook page";
+                a_s.page = whose;
                 LiveScreens::Visits(a_s.name, whose.empty() ? a_s.name : whose, step.secs);   // 2.1.5
             }
             break;
@@ -469,9 +472,34 @@ namespace
 
     // Put away. a_rest: not out again before that many seconds, for that reason (a break, a telling-off); else as soon as
     // nothing is in the way.
+    // 2.1.7: what they are doing on it, for the event of their stopping.
+    std::string DoingNow(const Session& a_s, RE::Actor* a_actor)
+    {
+        if (a_actor && Slate::Writing(a_actor)) return "writing a post on their resonator";
+        switch (a_s.step.kind) {
+        case Kind::Book:
+            if (a_s.page.empty()) return "looking through SkyBook on their resonator";
+            return Util::Lower(a_s.page) == Util::Lower(a_s.name) ? "looking over their own SkyBook page" : "looking through " + a_s.page + "'s SkyBook page";
+        case Kind::Flare: return "browsing the Flare shop on their resonator";
+        case Kind::Chat: return "chatting in World chat on their resonator";
+        default: return "reading World chat on their resonator";
+        }
+    }
+    // Game thread, before the device goes: the event, when it was out long enough to be noticed.
+    void TellStop(const Session& a_s, RE::Actor* a_actor, const char* a_why)
+    {
+        if (!a_actor || !a_why || Clock::now() - a_s.started < 3s) return;
+        const auto actorOf = [](RE::FormID a_f) { return a_f ? RE::TESForm::LookupByID<RE::Actor>(a_f) : nullptr; };
+        const bool told = std::strcmp(a_why, "told off at court") == 0;
+        Sandbox::NoteStop(a_actor, DoingNow(a_s, a_actor), told ? (a_s.saw ? "saw it" : "told off") : a_why, actorOf(a_s.scolder), actorOf(a_s.saw));
+    }
+
     void Finish(Session& a_s, RE::Actor* a_actor, const char* a_why, float a_rest = 0.0f, const char* a_restWhy = nullptr)
     {
-        if (a_actor && Slate::InSandbox(a_actor)) Slate::SandboxEnd(a_actor, a_why);
+        if (a_actor && Slate::InSandbox(a_actor)) {
+            TellStop(a_s, a_actor, a_why);
+            Slate::SandboxEnd(a_actor, a_why);
+        }
         if (a_s.member) WorldChat::OnDevice(a_s.name, "", 0.0f);
         if (const auto it = g_people.find(a_s.fid); it != g_people.end()) {
             auto& p = it->second;
@@ -633,6 +661,7 @@ namespace Sandbox
             if (s.scolder && !s.scolded && now >= s.scoldAt && (!Slate::Auto() || (now >= g_scoldFree && Watches(s.scolder, actor)))) Scold(s, actor);
             if (s.smack && now >= s.smackAt) Smack(s, actor);
             if (s.pushAt != Clock::time_point{} && now >= s.pushAt) {
+                TellStop(s, actor, "knocked down");
                 Push(s, actor);
                 Finish(s, actor, nullptr, Slate::Auto() ? 0.0f : Rand(60.0f, 180.0f), "told off at court");
                 continue;
@@ -765,6 +794,124 @@ namespace Sandbox
         const auto it = g_snaps.find(Util::Lower(a_name));
         if (it == g_snaps.end() || it->second.out) return std::nullopt;
         return it->second.looked;
+    }
+
+    // ---- why they stopped (2.1.7) -----------------------------------------------------------------------------------
+    // A name in a sentence: a person's own, "a bandit" for anyone who is one of many.
+    std::string Called(RE::Actor* a_actor)
+    {
+        if (!a_actor) return {};
+        if (a_actor->IsPlayerRef()) return Util::PlayerName();
+        const auto name = NameOf(a_actor);
+        auto* base = a_actor->GetActorBase();
+        if (name.empty() || !base || base->IsUnique()) return name;
+        const auto low = Util::Lower(name);
+        return (std::string("aeiou").find(low.front()) != std::string::npos ? "an " : "a ") + low;
+    }
+    // Whom they are fighting: their own target, else whoever has them for one.
+    RE::Actor* FoeOf(RE::Actor* a_actor)
+    {
+        if (!a_actor) return nullptr;
+        if (auto t = a_actor->GetActorRuntimeData().currentCombatTarget.get()) return t.get();
+        if (auto* lists = RE::ProcessLists::GetSingleton()) {
+            for (auto& h : lists->highActorHandles) {
+                auto a = h.get();
+                if (!a || a.get() == a_actor || !a->IsInCombat()) continue;
+                if (auto t = a->GetActorRuntimeData().currentCombatTarget.get(); t && t.get() == a_actor) return a.get();
+            }
+        }
+        return nullptr;
+    }
+
+    void NoteStop(RE::Actor* a_actor, const std::string& a_doing, const char* a_why, RE::Actor* a_by, RE::Actor* a_other)
+    {
+        if (!a_actor || !a_why || a_actor->IsDead() || !a_actor->Is3DLoaded()) return;
+        const std::string_view why = a_why;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto name = NameOf(a_actor), you = Util::PlayerName();
+        if (name.empty()) return;
+        bool own = false;        // their choice, not something that happened to them
+        std::string reason;
+        RE::Actor* with = why == "told off" || why == "knocked down" || why == "saw it" ? a_by : nullptr;   // (a court session has its scolder from the start)
+        const auto fight = [&](RE::Actor* a_whose) {
+            with = FoeOf(a_whose);
+            const auto foe = with == a_actor ? std::string{} : Called(with);
+            return foe.empty() ? std::string{} : " with " + foe;
+        };
+        if (why == "they are in a fight" || why == "in a fight") reason = "a fight broke out" + fight(a_actor);
+        else if (why == "you are in a fight") {
+            reason = you + " got into a fight" + fight(player);
+            if (!with) with = player;
+        } else if (why == "they are hostile to you") reason = "they turned on " + you, with = player;
+        else if (why == "you are talking to them") reason = you + " started talking to them", with = player;
+        else if (why == "they are talking to someone") {
+            auto* process = a_actor->GetActorRuntimeData().currentProcess;
+            auto target = process ? process->GetHeadtrackTarget().get() : RE::NiPointer<RE::TESObjectREFR>{};
+            with = target && target.get() != a_actor ? target->As<RE::Actor>() : nullptr;
+            reason = (with ? Called(with) : std::string("someone")) + " was there to talk to";
+        } else if (why == "told off") reason = (a_by ? Called(a_by) : std::string("someone")) + " told them off for being on it at court";
+        else if (why == "knocked down") reason = (a_by ? Called(a_by) : std::string("someone")) + " knocked them to the floor for being on it at court";
+        else if (why == "unconscious" || why == "down and bleeding out" || why == "they are bleeding out") reason = "they went down" + (FoeOf(a_actor) ? " in a fight" + fight(a_actor) : std::string{});
+        else if (why == "paralysed" || why == "held captive" || why == "in a kill move") reason = why == "paralysed" ? "they were paralysed" : why == "held captive" ? "they were taken captive" : "they were in a fight for their life", with = FoeOf(a_actor);
+        else if (why == "something alarmed them") {
+            using P = RE::PACKAGE_PROCEDURE_TYPE;
+            const auto* pkg = a_actor->GetCurrentPackage();
+            switch (pkg ? pkg->procedureType.get() : P::kAlarm) {
+            case P::kObserveCombat: reason = "a fight broke out nearby"; break;
+            case P::kFlee:
+            case P::kFleeNotCombat: reason = "they had to run for it"; break;
+            case P::kTrespass: reason = "someone was where they should not be"; break;
+            case P::kStealWarning: reason = "they caught someone eyeing what is not theirs"; break;
+            case P::kPickPocketWarning: reason = "they caught someone at their pockets"; break;
+            case P::kReactToDestroyedObject: reason = "something near them broke"; break;
+            default: reason = "something alarmed them"; break;
+            }
+        }
+        // their own choice
+        else if (why == "asleep" || why == "they went to sleep" || why == "they are going to bed") own = true, reason = "to get some sleep";
+        else if (why == "they are working") {
+            own = true;
+            auto furniture = a_actor->GetOccupiedFurniture().get();
+            auto* base = furniture ? furniture->GetBaseObject() : nullptr;
+            const char* at = base ? base->GetName() : nullptr;
+            reason = at && *at ? "to work at the " + Util::Lower(Util::GameText(at)) : std::string("to get on with their work");
+        } else if (why == "they got on a horse" || why == "they are at a horse") own = true, reason = "to ride";
+        else if (why == "they are swimming") own = true, reason = "to swim";
+        else if (why == "they are sneaking") own = true, reason = player && player->IsSneaking() ? "to sneak along with " + you : std::string("to move unseen");
+        else if (why == "they drew a weapon") {
+            if (auto* foe = FoeOf(a_actor)) with = foe, reason = Called(foe) + " was about to attack";
+            else {
+                own = true;
+                auto* held = a_actor->GetEquippedObject(false);
+                const char* what = held ? held->GetName() : nullptr;
+                reason = what && *what ? "to have their " + Util::GameText(what) + " in hand" : std::string("to have a weapon in hand");
+            }
+        } else if (why == "they are in a scene") {
+            own = true;
+            const auto others = Scenes::With(a_actor);
+            with = others.empty() ? nullptr : RE::TESForm::LookupByID<RE::Actor>(others.front());
+            reason = with ? "to be with " + Called(with) : std::string("to be with someone");
+        } else if (why == "you walked off") own = true, reason = "to follow " + you, with = player;
+        else if (why == "they sprinted") own = true, reason = a_actor->IsPlayerTeammate() ? "to catch up with " + you : std::string("to run");
+        else if (why == "they are feeding") own = true, reason = "to feed";
+        else if (why == "saw it") {
+            own = true;
+            reason = "after seeing " + (a_by ? Called(a_by) : std::string("someone")) + " tell " + (a_other ? Called(a_other) : std::string("another")) + " off for being on theirs";
+        } else if (why == "they sat down or got up" || why == "an animation had them" || why == "their hands are busy") own = true, reason = "to have both hands free";
+        else if (why == "a break") own = true, reason = "for a break from it";
+        else if (why == "done") own = true, reason = "as they were done with it";
+        else return;   // a picture or a short (the device stays out), switched off, gone
+
+        // the same again a moment later (a fight that flares up twice) is not news
+        static std::map<RE::FormID, std::pair<std::string, Clock::time_point>> s_last;
+        const auto now = Clock::now();
+        auto& last = s_last[a_actor->GetFormID()];
+        if (last.first == why && now - last.second < 2min) return;
+        last = { std::string(why), now };
+        const auto text = own ? std::format("{} was {} and decided to put it away {}", name, a_doing, reason) :
+                                std::format("{} was interrupted while {}: {}", name, a_doing, reason);
+        Activity::Note(name, own ? "decided to put the device away " + reason : "was interrupted: " + reason);
+        OcEvents::Note(a_actor->GetFormID(), own ? "putaway" : "interrupted", text, with && with != a_actor ? with->GetFormID() : 0);
     }
 
     std::vector<RE::FormID> Lookers()

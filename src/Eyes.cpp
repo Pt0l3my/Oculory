@@ -1359,6 +1359,7 @@ namespace
         const auto now = Clock::now();
         if (g_prep.review) {   // the shot is taken: they look at the photo on their device, then the pose ends
             if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
+                if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, g_prep.photo ? "looking at the photo they had just taken" : "posting the selfie they had just taken", "they are in a fight");   // 2.1.7
                 EndPrep(true);
             } else {
                 if (g_prep.after && !g_prep.afterOn) {   // 2.0.9: the pose down, the device at the chest, and they tap away at it
@@ -1402,6 +1403,7 @@ namespace
                               moved ? "they moved" : now > g_prep.shootAt + 4s ? "it was not taken in time" : "they were busy";
             logger::info("{}: {}'s picture is given up ({})", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name, why);
             Activity::Note(g_prep.shot.name, std::format("gave the {} up ({})", KindOf(g_prep.shot), why));
+            if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, g_prep.photo ? "taking a photo with their resonator" : "taking a selfie with their resonator", "they are in a fight");   // 2.1.7
             EndPrep(false, why);
             return;
         }
@@ -1688,6 +1690,7 @@ namespace
             if (const auto at = Slate::Where(actor)) HeadToLens(g_lead.fid, *at);
             return;
         }
+        if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, "lining up a picture on their resonator", "they are in a fight");   // 2.1.7
         auto order = std::move(g_lead.order);
         const auto name = g_lead.name;
         g_lead = Lead{};
