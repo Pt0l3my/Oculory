@@ -634,10 +634,28 @@ namespace Economy
         g_brand = Util::Utf8Prefix(Util::Trim(a_name), 48);
     }
 
+    // Everyone with a trade whom a_can lets through. It takes World chat's lock, and World chat asks here while holding that
+    // one: so it is never called under g_mx.
+    std::set<std::string> Allowed(const std::function<bool(const std::string&)>& a_can)
+    {
+        std::vector<std::string> names;
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& [k, l] : g_lives) {
+                if (!l.child && g_world.Find(k) && (l.known || l.kind == "retainer")) names.push_back(l.name);
+            }
+        }
+        std::set<std::string> out;
+        for (auto& n : names) {
+            if (a_can(n)) out.insert(std::move(n));
+        }
+        return out;
+    }
     // Wares from those who make them, your workers' first (WTS): who, what, for how much, where. Prices are the market's.
     std::optional<Ware> PickWare(const std::function<bool(const std::string&)>& a_can)
     {
         if (!On() || !Flag("ecAds")) return std::nullopt;
+        const auto can = Allowed(a_can);
         std::scoped_lock lock(g_mx);
         std::vector<const Life*> own, others;
         for (const auto& [k, l] : g_lives) {
@@ -652,7 +670,7 @@ namespace Economy
         if (Rand(0, 1) < 0.6f) all.insert(all.end(), own.begin(), own.end());
         all.insert(all.end(), others.begin(), others.end());
         for (const auto* l : all) {
-            if (!a_can(l->name)) continue;
+            if (!can.contains(l->name)) continue;
             const auto* p = g_world.Find(Util::Lower(l->name));
             const auto m = g_world.Towns().find(p->town);
             const int good = Core::kTrades[static_cast<std::size_t>(p->trade)].makes;
@@ -673,12 +691,13 @@ namespace Economy
     std::optional<std::pair<std::string, std::string>> PickNeed(const std::function<bool(const std::string&)>& a_can)
     {
         if (!On() || !Flag("ecAds")) return std::nullopt;
+        const auto can = Allowed(a_can);
         std::scoped_lock lock(g_mx);
         std::vector<std::pair<std::string, std::string>> all;
         for (const auto& [k, p] : g_world.People()) {
             const auto it = g_lives.find(k);
             const auto m = g_world.Towns().find(p.town);
-            if (it == g_lives.end() || !it->second.known || m == g_world.Towns().end() || !a_can(it->second.name)) continue;
+            if (it == g_lives.end() || !it->second.known || m == g_world.Towns().end() || !can.contains(it->second.name)) continue;
             const auto& t = Core::kTrades[static_cast<std::size_t>(p.trade)];
             for (const int g : { t.needs, t.needsToo }) {
                 if (g < 0 || m->second.Price(g) < Core::kPrice[g] * 1.35) continue;
