@@ -298,7 +298,7 @@ namespace
             if (!out || !in) return a_why = "no media type", false;
             out->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
             out->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_H264);
-            out->SetUINT32(MF_MT_AVG_BITRATE, 3500000);
+            out->SetUINT32(MF_MT_AVG_BITRATE, 8000000);
             out->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
             SetSize(out.p, MF_MT_FRAME_SIZE, a_w, a_h);
             SetSize(out.p, MF_MT_FRAME_RATE, a_fps, 1);

@@ -5,6 +5,7 @@
 // requests, friend requests answered, and invitations to a group.
 //  - Whispers and posts count until you have the chatbox open; everything until you open your page on SkyBook (or its
 //    Notifications). A friend request or an invitation counts until it is answered or runs out.
+//  - 2.2.0: a click on the number beside the chatbox lists them there, with their answers.
 //  - Kept for this game session, the last forty.
 
 namespace
@@ -15,6 +16,7 @@ namespace
         std::string who, text;
         std::int64_t ms = 0;
         bool fresh = true;
+        std::uint32_t post = 0;   // 2.2.0: the post's number, to show it
     };
     std::mutex g_mx;
     std::deque<Item> g_items;   // g_mx; oldest first
@@ -29,12 +31,12 @@ namespace
 
 namespace Notices
 {
-    void Add(const std::string& a_kind, const std::string& a_who, const std::string& a_text)
+    void Add(const std::string& a_kind, const std::string& a_who, const std::string& a_text, std::uint32_t a_post)
     {
         if (a_who.empty()) return;
         {
             std::scoped_lock lock(g_mx);
-            Item i{ a_kind, a_who, Util::Utf8Prefix(a_text, 200), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), true };
+            Item i{ a_kind, a_who, Util::Utf8Prefix(a_text, 200), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), true, a_post };
             // read as it comes: the box is open
             if (a_kind != "friend" && UIState::IsOpen()) i.fresh = false;
             g_items.push_back(std::move(i));
@@ -65,7 +67,7 @@ namespace Notices
             std::scoped_lock lock(g_mx);
             for (auto it = g_items.rbegin(); it != g_items.rend(); ++it) {
                 if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" ? posts : friends);
-                list.push_back({ { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh } });
+                list.push_back({ { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh }, { "id", it->post } });
             }
         }
         const int requests = Friends::On() ? static_cast<int>(Friends::State().value("incoming", json::array()).size()) : 0;

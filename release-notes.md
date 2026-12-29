@@ -28,6 +28,22 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.2.0
+
+- **Arms, hair and capes no longer break into lines** while an NPC holds a device. Already broken in your game: `smp reset` in the console, or a reload
+- **The device goes with the body**: turning, running, sitting down and getting up, the arms no longer come after it
+- **A better hold**: the device in the palm, the finger on the glass, both clear of the chest
+- **Click the red number** beside the chatbox for the list of what waits: accept or decline friend requests and invitations, reply to whispers, see the posts that call you
+- **Blindfolds, masks, helmets and hats are kept in NPCs' pictures.** Selfies > What covers a face has switches to refuse them, all off
+- **Less of a stutter for a picture**: the game no longer waits for the graphics card to hand it over
+- **Shorts no longer flicker, and are sharp**: twice as wide on SkyTube, a clean outline, steady light. Best with Phantasm 1.4.0. Shorts already made stay as they are
+- **Photo and selfie buttons under your avatar**, taken at once (the selfie needs Phantasm)
+- **Open the folder** buttons in the menu for selfies, photos, your pictures and shorts
+- **No typing or selfies in poses that show the screen to others**
+- **Eyes in place** in memes and portraits (delete the bad ones and they are taken again), and lips that move in shorts
+- **`/r` answers the right person**, and turns the box to them as you type it
+- **Avatar sizes up to 300%**
+
 ### New in 2.1.9
 
 - **A test of a second camera** (Pictures, in the SKSE menu): the world drawn a second time in one frame, without moving your camera. If your view stays clean with your mods, NPCs' pictures and shorts can be taken that way: no frozen moment, and several people at once. Nothing uses it yet. Save before you try it

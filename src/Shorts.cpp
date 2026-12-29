@@ -13,9 +13,10 @@
 //  - The plan: the model plans it from who they are and where (oculory_short.prompt): a title, what they say, words on
 //    screen, a filter, effects, the face they pull, hashtags.
 //  - Filming: the device comes up by the arm alone, toward a lens before their face. The background is one frame from
-//    that lens with them hidden (Eyes::Plate), softened like a phone's portrait mode. They are filmed moving with a
+//    that lens with them hidden (Eyes::Plate), softened a little (wcShortsSoft). They are filmed moving with a
 //    Phantasm live view of them (their live bones, the place's own light, aimed at the face): its pictures, about 15 a
-//    second, are cut out of the view's plain backdrop and laid over the background.
+//    second, come with their own outline (Phantasm 1.4.0; before it, cut out of the plain backdrop by its colour) and
+//    are laid over the background. A frame that came wrong is left out, and the light on them is kept from flickering.
 //  - The sound: they say their piece out loud, in ordinary SkyrimNet speech (an event of type oculory_short_cue, which
 //    makes them speak at once; 0171_oculory_short_cue.prompt), which you hear in the world. Meanwhile Skyrim's own sound
 //    is recorded (Media.cpp: Windows 11's per-process capture), so the voice, the place's sound and the timing are
@@ -41,8 +42,9 @@ namespace
     using Clock = std::chrono::steady_clock;
     using namespace std::chrono_literals;
 
-    constexpr int kW = 576, kH = 1024;      // the short (9:16, both sides multiples of 16 for the encoder)
-    constexpr int kPW = 360, kPH = 640;     // the page's frames
+    constexpr int kW = 720, kH = 1280;      // the short (9:16, both sides multiples of 16 for the encoder); 2.2.0: 576 x 1024 before
+    constexpr int kPW = 360, kPH = 640;     // its still (2.2.0: the page's frames are the short's own size; they were this)
+    constexpr int Px(int a_at576) { return a_at576 * kW / 576; }   // places and sizes laid out at 576 wide
     constexpr int kFps = 15;
     constexpr auto kCueEvent = "oculory_short_cue";
 
@@ -81,7 +83,7 @@ namespace
         { "handheld", "a shaky handheld feel" },
         { "pushin", "a slow zoom in on them" },
         { "punch", "a sudden zoom in on the punchline" },
-        { "flash", "white flashes on the beat" },
+        { "flash", "one soft flash of light as the line begins" },
         { "letterbox", "black bars top and bottom, cinematic" },
         { "glitch", "resonance static, a glitch at the start" },
         { "sparkles", "sparkles drifting over the picture" },
@@ -246,7 +248,9 @@ namespace
     struct Captured
     {
         float t = 0.0f;   // seconds from the recording's start
-        std::vector<std::uint8_t> jpg;   // kept as a JPEG (a raw frame is 2.4 MB; thirty seconds of them, over a gigabyte)
+        std::vector<std::uint8_t> jpg;   // kept as a JPEG (a raw frame is 3.7 MB; thirty seconds of them, over a gigabyte)
+        std::vector<std::uint8_t> cut;   // 2.2.0: its alpha, as runs (value, length): the figure's own outline; empty: none came
+        float cover = 0.0f, light = 0.0f;   // how much of the frame the figure fills, how bright it is (0 to 1)
     };
     // The frames as they come, made JPEGs on a worker (Phantasm hands them on the game thread).
     std::mutex g_framesMx;
@@ -262,6 +266,7 @@ namespace
     std::vector<Captured> g_kept;             // made, for the serial below
     std::uint32_t g_keptSerial = 0;
     std::atomic<bool> g_encoderOn{ false };
+    std::atomic<bool> g_cutOut{ false };      // 2.2.0: Phantasm draws them on a transparent ground (1.4.0 and later)
     void EncoderLoop()
     {
         for (;;) {
@@ -288,10 +293,29 @@ namespace
                 }
                 rgba = std::move(fit);
             }
-            auto jpg = Pictures::Jpeg(rgba.data(), kW, kH, 92);
-            if (jpg.empty()) continue;
+            Captured c;
+            c.t = f.t;
+            {   // the outline, and what tells a frame that came wrong from its neighbours
+                std::size_t clear = 0, on = 0;
+                double light = 0.0;
+                std::vector<std::uint8_t> runs;
+                std::uint8_t last = 0, n = 0;
+                for (std::size_t i = 0; i < rgba.size(); i += 4) {
+                    const auto a = rgba[i + 3];
+                    if (n == 255 || (n && a != last)) runs.push_back(last), runs.push_back(n), n = 0;
+                    last = a, ++n;
+                    if (a < 128) ++clear;
+                    else light += rgba[i] * 0.299 + rgba[i + 1] * 0.587 + rgba[i + 2] * 0.114, ++on;
+                }
+                if (n) runs.push_back(last), runs.push_back(n);
+                const auto all = static_cast<double>(rgba.size() / 4);
+                if (g_cutOut.load()) c.cut = std::move(runs), c.cover = static_cast<float>(on / all);
+                c.light = on ? static_cast<float>(light / on / 255.0) : 0.0f;
+            }
+            c.jpg = Pictures::Jpeg(rgba.data(), kW, kH, 94);
+            if (c.jpg.empty()) continue;
             std::scoped_lock lock(g_framesMx);
-            if (f.serial == g_keptSerial && g_kept.size() < 600) g_kept.push_back({ f.t, std::move(jpg) });
+            if (f.serial == g_keptSerial && g_kept.size() < 600) g_kept.push_back(std::move(c));
         }
     }
     void PushFrame(RawFrame a_f)
@@ -479,6 +503,7 @@ namespace
         g_s.walking = false;
         DropMarker();
         if (!a_actor) return;
+        Poses::SetMood(a_actor, {});
         Slate::Release(a_actor);   // the arm eases out
         if (g_s.held) Slate::Still(a_actor, false);
         g_s.held = false;
@@ -506,6 +531,17 @@ namespace
 
     // ---- Picture work (a worker) ------------------------------------------------------------------------------------
     using Image = std::vector<std::uint8_t>;   // RGBA8
+
+    // Rows of a picture on a few cores (never more than a quarter of them: the game goes on meanwhile).
+    template <class F>
+    void Rows(int a_h, F&& a_fn)
+    {
+        const int n = std::clamp(static_cast<int>(std::thread::hardware_concurrency()) / 4, 1, 4);
+        std::vector<std::thread> on;
+        for (int i = 1; i < n; ++i) on.emplace_back([&, i] { a_fn(a_h * i / n, a_h * (i + 1) / n); });
+        a_fn(0, a_h / n);
+        for (auto& t : on) t.join();
+    }
 
     Image Resize(const std::uint8_t* a_src, int a_sw, int a_sh, int a_x, int a_y, int a_cw, int a_ch, int a_dw, int a_dh)
     {   // the crop (a_x, a_y, a_cw, a_ch) of a_src scaled to a_dw x a_dh, bilinear (box-averaged when shrinking a lot)
@@ -588,10 +624,14 @@ namespace
             }
             return g;
         }
-        auto quarter = Cover(a_plate.data(), a_w, a_h, kW / 4, kH / 4);
-        BoxBlur(quarter, kW / 4, kH / 4, 2);
-        BoxBlur(quarter, kW / 4, kH / 4, 2);
-        return Resize(quarter.data(), kW / 4, kH / 4, 0, 0, kW / 4, kH / 4, kW, kH);
+        // 2.2.0: at its full size, softened by wcShortsSoft (it was a quarter of the size, blurred twice: all of the
+        // picture but the figure was a smear)
+        auto whole = Cover(a_plate.data(), a_w, a_h, kW, kH);
+        if (const int soft = Num("wcShortsSoft", 2, 0, 12); soft > 0) {
+            BoxBlur(whole, kW, kH, soft);
+            BoxBlur(whole, kW, kH, soft);
+        }
+        return whole;
     }
 
     // The background at a_t (seconds of the short's own recording): the lens frame taken last, drifting back (a_walk: as
@@ -605,7 +645,7 @@ namespace
     {
         a_out.resize(a_src.size());
         const float cx = kW * 0.5f, cy = kH * 0.5f;
-        for (int y = 0; y < kH; ++y) {
+        Rows(kH, [&](int a_from, int a_to) { for (int y = a_from; y < a_to; ++y) {
             const float sy = std::clamp((y - cy) / a_zoom + cy, 0.0f, kH - 1.0f);
             const int y0 = static_cast<int>(sy), y1 = std::min(y0 + 1, kH - 1);
             const float ay = sy - y0;
@@ -620,7 +660,7 @@ namespace
                     d[c] = static_cast<std::uint8_t>((p00 * (1 - ax) + p10 * ax) * (1 - ay) + (p01 * (1 - ax) + p11 * ax) * ay);
                 }
             }
-        }
+        } });
     }
     void BackdropAt(const std::vector<Backdrop>& a_bds, float a_t, bool a_walk, Image& a_out, Image& a_tmp)
     {
@@ -645,24 +685,60 @@ namespace
         }
     }
 
-    // Cuts the figure out of the view's plain backdrop (the colour at its corners, reached from the edges only, so dark
+    // Cuts the figure out of the view's plain backdrop (its colour, reached from the edges only, so dark
     // parts inside the figure stay) and lays it over the background. a_fg is kW x kH.
-    void Composite(const Image& a_fg, const Image& a_bg, Image& a_out)
+    // 2.2.0: the figure with its own outline (premultiplied in linear light, as Phantasm hands it) over the background.
+    void Lay(const Image& a_fg, const Image& a_alpha, float a_gain, const Image& a_bg, Image& a_out)
+    {
+        static const auto toLight = [] {
+            std::array<float, 256> t{};
+            for (int i = 0; i < 256; ++i) t[i] = i <= 10 ? i / 255.0f / 12.92f : std::pow((i / 255.0f + 0.055f) / 1.055f, 2.4f);
+            return t;
+        }();
+        static const auto toByte = [] {
+            std::array<std::uint8_t, 4097> t{};
+            for (int i = 0; i <= 4096; ++i) {
+                const float l = i / 4096.0f;
+                t[i] = static_cast<std::uint8_t>(std::clamp((l <= 0.0031308f ? l * 12.92f : 1.055f * std::pow(l, 1.0f / 2.4f) - 0.055f) * 255.0f + 0.5f, 0.0f, 255.0f));
+            }
+            return t;
+        }();
+        a_out.resize(a_bg.size());
+        const float gain = std::pow(a_gain, 2.2f);
+        Rows(kH, [&](int a_from, int a_to) {
+            for (std::size_t p = static_cast<std::size_t>(a_from) * kW; p < static_cast<std::size_t>(a_to) * kW; ++p) {
+                const auto i = p * 4;
+                const int a = a_alpha[p];
+                if (a == 0) {
+                    a_out[i] = a_bg[i], a_out[i + 1] = a_bg[i + 1], a_out[i + 2] = a_bg[i + 2];
+                } else {
+                    const float rest = 1.0f - a / 255.0f;
+                    for (int c = 0; c < 3; ++c) {
+                        const float l = std::min(toLight[a_fg[i + c]] * gain, a / 255.0f) + (rest > 0.0f ? toLight[a_bg[i + c]] * rest : 0.0f);
+                        a_out[i + c] = toByte[static_cast<std::size_t>(std::clamp(l, 0.0f, 1.0f) * 4096.0f + 0.5f)];
+                    }
+                }
+                a_out[i + 3] = 255;
+            }
+        });
+    }
+    // The backdrop's colour in a frame: the median of its top edge (the lower corners are often the figure's).
+    std::array<int, 3> KeyOf(const Image& a_fg)
+    {
+        std::array<int, 3> key{};
+        for (int c = 0; c < 3; ++c) {
+            std::array<int, kW> v{};
+            for (int x = 0; x < kW; ++x) v[x] = a_fg[static_cast<std::size_t>(x) * 4 + c];
+            std::nth_element(v.begin(), v.begin() + kW / 2, v.end());
+            key[c] = v[kW / 2];
+        }
+        return key;
+    }
+    // Before Phantasm 1.4.0: the backdrop taken out by its colour.
+    void Composite(const Image& a_fg, const std::array<int, 3>& key, const Image& a_bg, Image& a_out)
     {
         a_out.resize(a_bg.size());
         const int w = kW, h = kH;
-        int key[3]{};
-        {   // the backdrop: the median of the four corners' first pixels
-            std::array<std::array<int, 4>, 3> v{};
-            const std::size_t corners[4] = { 0, static_cast<std::size_t>(w - 1), static_cast<std::size_t>(h - 1) * w, static_cast<std::size_t>(h) * w - 1 };
-            for (int i = 0; i < 4; ++i) {
-                for (int c = 0; c < 3; ++c) v[c][i] = a_fg[corners[i] * 4 + c];
-            }
-            for (int c = 0; c < 3; ++c) {
-                std::sort(v[c].begin(), v[c].end());
-                key[c] = (v[c][1] + v[c][2]) / 2;
-            }
-        }
         const auto dist = [&](std::size_t i) {
             const int dr = a_fg[i * 4] - key[0], dg = a_fg[i * 4 + 1] - key[1], db = a_fg[i * 4 + 2] - key[2];
             return std::max({ std::abs(dr), std::abs(dg), std::abs(db) });
@@ -726,14 +802,14 @@ namespace
         if (Has(a_fx, "punch") && a_t >= a_fx.beat) zoom *= 1.0f + 0.22f * std::clamp((a_t - a_fx.beat) / 0.15f, 0.0f, 1.0f);
         if (Has(a_fx, "handheld")) {
             zoom *= 1.05f;
-            ox = (std::sin(a_t * 1.7f) * 0.6f + std::sin(a_t * 4.3f) * 0.25f) * 9.0f;
-            oy = (std::sin(a_t * 1.3f + 1.0f) * 0.6f + std::sin(a_t * 3.7f) * 0.25f) * 9.0f;
+            ox = (std::sin(a_t * 1.7f) * 0.6f + std::sin(a_t * 4.3f) * 0.25f) * Px(9);
+            oy = (std::sin(a_t * 1.3f + 1.0f) * 0.6f + std::sin(a_t * 3.7f) * 0.25f) * Px(9);
         }
         const bool glitch = Has(a_fx, "glitch") && a_t < 0.7f;
         const int shift = glitch ? static_cast<int>(4 + 8 * Hash(std::floor(a_t * 20.0f))) : 0;
         a_out.resize(a_comp.size());
         const float cx = w * 0.5f, cy = h * 0.42f;   // zoom toward the face
-        for (int y = 0; y < h; ++y) {
+        Rows(h, [&](int a_from, int a_to) { for (int y = a_from; y < a_to; ++y) {
             const int jitter = glitch && Hash(y * 0.37f + std::floor(a_t * 20.0f)) > 0.93f ? static_cast<int>((Hash(y * 1.7f) - 0.5f) * 40) : 0;
             for (int x = 0; x < w; ++x) {
                 const float sx = std::clamp((x - cx) / zoom + cx + ox + jitter, 0.0f, w - 1.0f), sy = std::clamp((y - cy) / zoom + cy + oy, 0.0f, h - 1.0f);
@@ -749,7 +825,7 @@ namespace
                 (void)x1;
                 d[3] = 255;
             }
-        }
+        } });
         // particles
         const auto particles = [&](int n, int kind) {
             for (int i = 0; i < n; ++i) {
@@ -760,18 +836,18 @@ namespace
                 if (kind == 1) {   // snow
                     px = std::fmod(sx * w + std::sin(a_t + i) * 12.0f + a_t * 8.0f * sp, static_cast<float>(w));
                     py = std::fmod(sy * h + a_t * 70.0f * sp, static_cast<float>(h));
-                    r = 2 + static_cast<int>(Hash(i * 5.0f) * 2);
+                    r = Px(2 + static_cast<int>(Hash(i * 5.0f) * 2));
                     col[0] = col[1] = col[2] = 245;
                 } else if (kind == 2) {   // embers
                     px = std::fmod(sx * w + std::sin(a_t * 2 + i) * 20.0f, static_cast<float>(w));
                     py = h - std::fmod(sy * h + a_t * 90.0f * sp, static_cast<float>(h));
-                    r = 2;
+                    r = Px(2);
                     col[0] = 255, col[1] = static_cast<std::uint8_t>(140 + Hash(i * 2.0f) * 80), col[2] = 40;
                 } else {   // sparkles
                     px = sx * w;
                     py = std::fmod(sy * h - a_t * 25.0f * sp + h, static_cast<float>(h));
                     if (std::sin(a_t * 3.0f + i * 1.7f) < 0.3f) continue;
-                    r = 2;
+                    r = Px(2);
                     col[0] = 255, col[1] = 240, col[2] = 190;
                 }
                 for (int dy = -r; dy <= r; ++dy) {
@@ -792,13 +868,14 @@ namespace
         const auto& f = *a_fx.filter;
         float flash = 0.0f;
         if (Has(a_fx, "flash")) {
-            const float p = std::fmod(std::max(0.0f, a_t - a_fx.beat), 0.5f);
-            if (a_t >= a_fx.beat) flash = std::max(0.0f, 0.55f - p * 2.2f);
+            // 2.2.0: once, softly. Until 2.1.9 a white flash came twice a second to the end: a stroboscope
+            const float p = a_t - a_fx.beat;
+            if (p >= 0.0f) flash = p < 0.3f ? 0.22f * p / 0.3f : std::max(0.0f, 0.22f - (p - 0.3f) * 0.35f);
         }
         const float hc = std::cos(f.hue * 0.0174533f), hs = std::sin(f.hue * 0.0174533f);
         const int bar = Has(a_fx, "letterbox") ? h * 9 / 100 : 0;
         const float grainSeed = std::floor(a_t * kFps);
-        for (int y = 0; y < h; ++y) {
+        Rows(h, [&](int a_from, int a_to) { for (int y = a_from; y < a_to; ++y) {
             const float vy = (y - h * 0.5f) / (h * 0.5f);
             for (int x = 0; x < w; ++x) {
                 auto* d = &a_out[(static_cast<std::size_t>(y) * w + x) * 4];
@@ -831,7 +908,7 @@ namespace
                 d[1] = static_cast<std::uint8_t>(std::clamp(g, 0.0f, 1.0f) * 255.0f + 0.5f);
                 d[2] = static_cast<std::uint8_t>(std::clamp(b, 0.0f, 1.0f) * 255.0f + 0.5f);
             }
-        }
+        } });
     }
 
     // ---- The words on screen, drawn into the MP4's frames (GDI) ----------------------------------------------------
@@ -862,7 +939,7 @@ namespace
                 return ::CreateFontW(-a_size, 0, 0, 0, a_weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
                     DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
             };
-            _big = font(52, FW_HEAVY), _mid = font(36, FW_BOLD), _little = font(26, FW_SEMIBOLD), _cap = font(40, FW_HEAVY);
+            _big = font(Px(52), FW_HEAVY), _mid = font(Px(36), FW_BOLD), _little = font(Px(26), FW_SEMIBOLD), _cap = font(Px(40), FW_HEAVY);
             if (_dc) ::SetBkMode(_dc, TRANSPARENT);
         }
         ~Words()
@@ -882,13 +959,13 @@ namespace
             std::memcpy(_bits, a_bgra.data(), a_bgra.size());
             for (const auto& [text, style] : a_items) {
                 const auto w = Wide(text);
-                if (style == "pov") Text(w, _mid, { 28, 70, kW - 28, 230 }, DT_LEFT, RGB(255, 255, 255), false);
-                else if (style == "caption") Text(w, _mid, { 36, 680, kW - 36, 820 }, DT_CENTER, RGB(255, 255, 255), true);
-                else if (style == "neon") Text(w, _big, { 30, 230, kW - 30, 450 }, DT_CENTER, RGB(90, 255, 235), false);
-                else if (style == "subtle") Text(w, _little, { 40, 900, kW - 40, 990 }, DT_CENTER, RGB(235, 235, 235), false);
-                else Text(w, _big, { 30, 330, kW - 30, 600 }, DT_CENTER, RGB(255, 255, 255), false);
+                if (style == "pov") Text(w, _mid, { Px(28), Px(70), kW - Px(28), Px(230) }, DT_LEFT, RGB(255, 255, 255), false);
+                else if (style == "caption") Text(w, _mid, { Px(36), Px(680), kW - Px(36), Px(820) }, DT_CENTER, RGB(255, 255, 255), true);
+                else if (style == "neon") Text(w, _big, { Px(30), Px(230), kW - Px(30), Px(450) }, DT_CENTER, RGB(90, 255, 235), false);
+                else if (style == "subtle") Text(w, _little, { Px(40), Px(900), kW - Px(40), Px(990) }, DT_CENTER, RGB(235, 235, 235), false);
+                else Text(w, _big, { Px(30), Px(330), kW - Px(30), Px(600) }, DT_CENTER, RGB(255, 255, 255), false);
             }
-            if (!a_caption.empty()) Text(Wide(a_caption), _cap, { 30, 760, kW - 30, 900 }, DT_CENTER, RGB(255, 236, 120), false);
+            if (!a_caption.empty()) Text(Wide(a_caption), _cap, { Px(30), Px(760), kW - Px(30), Px(900) }, DT_CENTER, RGB(255, 236, 120), false);
             ::GdiFlush();
             std::memcpy(a_bgra.data(), _bits, a_bgra.size());
             for (std::size_t i = 3; i < a_bgra.size(); i += 4) a_bgra[i] = 255;
@@ -1093,39 +1170,77 @@ namespace
         fx.length = static_cast<float>(count) / kFps;
         const float capStart = voice >= 0.0f ? voice - t0 : -1.0f;
         const json caps = Flag("wcShortsCaptions", true) && capStart >= 0.0f ? Captions(a_w.heard, capStart, spoken) : json::array();
+        // 2.2.0: which frames to show, and how bright. A frame the figure suddenly fills much less or more of than those
+        // round it (half drawn, or drawn while they were hidden for a background) is left out, the one before it stays;
+        // and the light on them, which flickers with every torch from frame to frame, follows its own middle.
+        std::vector<int> good;
+        std::vector<float> gains(a_w.frames.size(), 1.0f);
+        {
+            const auto middle = [&](std::size_t a_i, float Captured::* a_what) {
+                std::vector<float> v;
+                for (std::size_t k = a_i > 7 ? a_i - 7 : 0; k <= a_i + 7 && k < a_w.frames.size(); ++k) v.push_back(a_w.frames[k].*a_what);
+                std::nth_element(v.begin(), v.begin() + static_cast<std::ptrdiff_t>(v.size() / 2), v.end());
+                return v[v.size() / 2];
+            };
+            for (std::size_t i = 0; i < a_w.frames.size(); ++i) {
+                const auto& f = a_w.frames[i];
+                const float cover = middle(i, &Captured::cover), light = middle(i, &Captured::light);
+                if (!f.cut.empty() && (f.cover < cover * 0.75f || f.cover > cover * 1.33f + 0.01f)) continue;
+                if (f.light < light * 0.55f || f.light > light * 1.8f + 0.02f) continue;
+                gains[i] = f.light > 0.01f ? std::clamp(light / f.light, 0.75f, 1.33f) : 1.0f;
+                good.push_back(static_cast<int>(i));
+            }
+            if (good.empty()) {
+                for (std::size_t i = 0; i < a_w.frames.size(); ++i) good.push_back(static_cast<int>(i));
+            }
+            logger::info("Shorts: {}'s short has {} frame(s) of {} to show ({} came wrong and are left out), {}", a_w.who, good.size(), a_w.frames.size(), a_w.frames.size() - good.size(),
+                a_w.frames.front().cut.empty() ? "cut out by the backdrop's colour" : "with their own outline");
+        }
         int lastSrc = -1;
-        Image src, comp, out, fgFrame;
+        Image src, comp, out, alpha;
+        std::array<int, 3> key{};
+        bool keyed = false;
         const auto frameAt = [&](int k, Image& a_out) {
             const float t = t0 + static_cast<float>(k) / kFps;
             BackdropAt(backdrops, t, a_w.walk, bg, bgTmp);
             // the newest frame drawn by then
-            int pick = 0;
-            for (int i = 0; i < static_cast<int>(a_w.frames.size()); ++i) {
-                if (a_w.frames[i].t <= t) pick = i;
+            int pick = good.front();
+            for (const int i : good) {
+                if (a_w.frames[static_cast<std::size_t>(i)].t <= t) pick = i;
                 else break;
             }
             if (pick != lastSrc) {   // decoded once; laid over this moment's background each frame (it moves)
-                const auto& f = a_w.frames[pick];
+                const auto& f = a_w.frames[static_cast<std::size_t>(pick)];
                 int w = 0, h = 0, n = 0;
                 if (auto* px = stbi_load_from_memory(f.jpg.data(), static_cast<int>(f.jpg.size()), &w, &h, &n, 4)) {
                     src.assign(px, px + static_cast<std::size_t>(w) * h * 4);
                     stbi_image_free(px);
                     if (w != kW || h != kH) src = Cover(src.data(), w, h, kW, kH);
                 }
+                alpha.clear();
+                if (!f.cut.empty()) {
+                    alpha.reserve(static_cast<std::size_t>(kW) * kH);
+                    for (std::size_t i = 0; i + 1 < f.cut.size(); i += 2) alpha.insert(alpha.end(), f.cut[i + 1], f.cut[i]);
+                    alpha.resize(static_cast<std::size_t>(kW) * kH, 0);
+                } else if (!src.empty() && !keyed) {   // one colour for the whole short: a guess a frame came out different now and then
+                    key = KeyOf(src);
+                    keyed = true;
+                }
                 lastSrc = pick;
             }
             if (src.empty()) comp = bg;
-            else Composite(src, bg, comp);
+            else if (!alpha.empty()) Lay(src, alpha, gains[static_cast<std::size_t>(pick)], bg, comp);
+            else Composite(src, key, bg, comp);
             Finish(comp, static_cast<float>(k) / kFps, fx, a_out);
         };
         int thumbAt = std::clamp(static_cast<int>(count * 0.4f), 0, count - 1);
         bool thumbDone = false;
         const auto keepPage = [&](int k, const Image& a_frame) {
-            const auto reduced = Resize(a_frame.data(), kW, kH, 0, 0, kW, kH, kPW, kPH);
-            const auto jpg = Pictures::Jpeg(reduced.data(), kPW, kPH, 82);
-            Screen::Write(dir / std::filesystem::path(std::format("f{:04}.jpg", k)), jpg);
+            Screen::Write(dir / std::filesystem::path(std::format("f{:04}.jpg", k)), Pictures::Jpeg(a_frame.data(), kW, kH, 84));
             if (k == thumbAt && !thumbDone) {
                 thumbDone = true;
+                const auto reduced = Resize(a_frame.data(), kW, kH, 0, 0, kW, kH, kPW, kPH);
+                const auto jpg = Pictures::Jpeg(reduced.data(), kPW, kPH, 88);
                 Screen::Write(dir / L"thumb.jpg", jpg);
                 Screen::Write(Pictures::FolderFs() / std::filesystem::path("short_" + a_w.id + ".jpg"), jpg);
             }
@@ -1588,6 +1703,8 @@ namespace
 
 namespace Shorts
 {
+    std::filesystem::path Folder() { return ShortsRoot(); }
+
     void Init()
     {
         auto* module = ::GetModuleHandleW(L"Phantasm.dll");
@@ -1742,10 +1859,11 @@ namespace Shorts
                 g_api->SetHint(view, "aim", "face");
                 g_api->SetHint(view, "lighting", "here");
                 g_api->SetHint(view, "floor", "off");
+                g_cutOut = g_api->pluginVersion >= 10400;   // 2.2.0: their own outline, nothing to guess
+                if (g_cutOut.load()) g_api->SetHint(view, "backdrop", "transparent");
                 g_api->SetHint(view, "weapons", "off");
                 g_api->SetHint(view, "keepLook", "on");
-                static const std::unordered_set<std::string> kMoods{ "happy", "sad", "angry", "afraid", "surprised", "puzzled", "disgusted", "neutral" };
-                if (kMoods.contains(g_s.plan.mood)) g_api->SetHint(view, "expression", g_s.plan.mood.c_str());
+                Poses::SetMood(actor, g_s.plan.mood);   // 2.2.0: on their own face, which Phantasm follows: with an expression of its own the lips stood still while they spoke
                 g_s.step = Step::Opening;
                 g_s.stepAt = now;
                 break;

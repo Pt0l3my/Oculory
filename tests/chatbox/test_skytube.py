@@ -7,6 +7,7 @@ It checks that SkyTube lists the shorts, that the player steps through a short's
 screen and its captions at their times, that the plugin is asked to play the short's sound (and to stop it when the
 sound is switched off or the window hides), and that a person's SkyBook page has their shorts.
 """
+import functools, http.server, threading
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
@@ -31,13 +32,16 @@ SHORT = {'id': SID, 'who': 'Lydia', 'title': 'Sworn to carry snacks', 'base': f'
          'likes': 7, 'dislikes': 1, 'vote': 0, 'rating': 6, 'walk': True}
 OLDER = dict(SHORT, id='lydia_1766990000', title='Older one', base=f'shorts/{SID}/', thumb=f'shorts/{SID}/thumb.jpg', audio=False, views=12, caps=[], text=[])
 errors, problems = [], []
+# over http: a page opened as a file may not look at its own canvas
+server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(type('Quiet', (http.server.SimpleHTTPRequestHandler,), {'log_message': lambda *a: None}), directory=str(WORK)))
+threading.Thread(target=server.serve_forever, daemon=True).start()
 with sync_playwright() as p:
     b = p.chromium.launch()
     pg = b.new_page(viewport={'width': 1600, 'height': 1000})
     pg.on('pageerror', lambda e: errors.append(str(e)))
     pg.on('console', lambda m: errors.append('console: ' + m.text) if m.type == 'error' else None)
     pg.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
-    pg.goto((WORK / 'browser.html').as_uri())
+    pg.goto('http://127.0.0.1:%d/browser.html' % server.server_port)
     pg.wait_for_timeout(500)
     pg.evaluate("a => window.obInit(a)", json.dumps({'player': 'Dragonborn', 'version': '2.1.0', 'page': {}, 'backlog': [], 'world': True, 'sn': True,
         'people': [{'name': 'Lydia', 'role': 'housecarl', 'group': 'follower'}], 'pictures': {}, 'shorts': [SHORT, OLDER],
@@ -52,17 +56,22 @@ with sync_playwright() as p:
     before = len(pg.evaluate("() => window.__sent"))
     pg.evaluate("() => document.querySelector('.view.on .sthumb').click()")
     pg.wait_for_timeout(250)
-    first = pg.evaluate("() => document.querySelector('.view.on .stage img.fr').getAttribute('src')")
+    first = pg.evaluate("() => document.querySelector('.view.on .stage canvas.fr').dataset.k")
     pov = pg.evaluate("() => document.querySelector('.view.on .stage .txs').textContent")
     pg.wait_for_timeout(500)
     cap = pg.evaluate("() => document.querySelector('.view.on .stage .cc').textContent")
-    later = pg.evaluate("() => document.querySelector('.view.on .stage img.fr').getAttribute('src')")
+    later = pg.evaluate("() => document.querySelector('.view.on .stage canvas.fr').dataset.k")
     if first == later: problems.append('the player did not move on through the frames (%s)' % later)
-    if not later.startswith(f'shorts/{SID}/f00'): problems.append('the frames are not read from the short\'s folder: ' + later)
+    # 2.2.0: never an empty picture between two frames: the canvas looked at as fast as it goes for half a second
+    blank = pg.evaluate("""() => new Promise(done => { const c = document.querySelector('.view.on .stage canvas.fr'), end = performance.now() + 500; let bad = 0, n = 0;
+        const look = () => { const p = c.getContext('2d', { willReadFrequently: true }).getImageData(5, 300, 1, 1).data; n++; if (!p[3] || p[2] < 60) bad++;
+            if (performance.now() < end) requestAnimationFrame(look); else done([bad, n]); }; look(); })""")
+    if blank[0] or blank[1] < 5: problems.append('the picture was empty %d of %d times' % tuple(blank))
     if 'POV: your thane forgot the sweetrolls' not in pov: problems.append('the words on screen did not show at the start: ' + repr(pov))
     if cap != 'I am sworn': problems.append('the caption at about 0.5 s is ' + repr(cap))
     if OUT: pg.screenshot(path=os.path.join(OUT, 'skytube_player.png'))
     pg.wait_for_timeout(1000)
+    pg.wait_for_timeout(0)
     big = pg.evaluate("() => document.querySelector('.view.on .stage .txs').textContent")
     if 'again.' not in big: problems.append('the second words did not take over after 1.5 s: ' + repr(big))
     sent = pg.evaluate("() => window.__sent")[before:]

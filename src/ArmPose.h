@@ -1,0 +1,441 @@
+#pragma once
+// 2.2.0: the arm over the body's animation: the geometry alone (Poses.cpp has when and for whom; tests/live/arm.cpp runs
+// this very code on a skeleton). Bones are turned in the world and written back as their locals.
+//
+// The hold is worked out from the device: where it is, which way its screen looks and its long side points. The palm goes
+// behind it, the fingers across its back and round the far edge, the thumb up the near edge. The other hand comes in from
+// its side, palm to the glass, and its index finger's real tip, measured on this skeleton, goes where it should touch.
+//
+// Two rules that until 2.1.9 were not kept, and what came of it:
+//  - Each frame starts from the arm as the animation has it (ArmMemory), never from Oculory's own of the frame before.
+//    An NPC whose animation the game leaves alone (paused behind a menu, not in view) had it worked out from its own
+//    result again and again, each turn multiplying the last one's rounding: past any number in a second or so, the arm
+//    and fingers torn into lines, and hair and capes (which the physics keeps off the arms) with them, for good.
+//  - Only the arm is brought up to date, never the whole body: the hair and cloth physics puts its bones in the world
+//    and leaves their locals, so refreshing them put them back to where they hang at rest.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <format>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace ArmPose
+{
+    using P3 = RE::NiPoint3;
+    using M3 = RE::NiMatrix3;
+
+    inline float Len(const P3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
+    inline P3 Unit(const P3& a, const P3& a_else = { 0.0f, 0.0f, 1.0f })
+    {
+        const float l = Len(a);
+        return l > 1e-5f && std::isfinite(l) ? P3{ a.x / l, a.y / l, a.z / l } : a_else;
+    }
+    inline float Dot(const P3& a, const P3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+    inline P3 Cross(const P3& a, const P3& b) { return { a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x }; }
+    inline P3 Column(const M3& m, int c) { return { m.entry[0][c], m.entry[1][c], m.entry[2][c] }; }
+    inline M3 FromColumns(const P3& a, const P3& b, const P3& c)
+    {
+        M3 m;
+        m.entry[0][0] = a.x, m.entry[1][0] = a.y, m.entry[2][0] = a.z;
+        m.entry[0][1] = b.x, m.entry[1][1] = b.y, m.entry[2][1] = b.z;
+        m.entry[0][2] = c.x, m.entry[1][2] = c.y, m.entry[2][2] = c.z;
+        return m;
+    }
+    // A turn made square again (its rounding taken out).
+    inline M3 Square(const M3& m)
+    {
+        const auto x = Unit(Column(m, 0), { 1.0f, 0.0f, 0.0f });
+        auto y = Column(m, 1);
+        y = Unit(y - x * Dot(x, y), Cross({ 0.0f, 0.0f, 1.0f }, x));
+        auto z = Cross(x, y);
+        if (Dot(z, Column(m, 2)) < 0.0f) z = z * -1.0f;   // (a mirrored bone stays mirrored)
+        return FromColumns(x, y, z);
+    }
+    inline M3 AxisAngle(const P3& a_axis, float a_angle)
+    {
+        const auto k = Unit(a_axis);
+        M3 m;
+        const float c = std::cos(a_angle), s = std::sin(a_angle), t = 1.0f - c;
+        m.entry[0][0] = c + k.x * k.x * t, m.entry[0][1] = k.x * k.y * t - k.z * s, m.entry[0][2] = k.x * k.z * t + k.y * s;
+        m.entry[1][0] = k.y * k.x * t + k.z * s, m.entry[1][1] = c + k.y * k.y * t, m.entry[1][2] = k.y * k.z * t - k.x * s;
+        m.entry[2][0] = k.z * k.x * t - k.y * s, m.entry[2][1] = k.z * k.y * t + k.x * s, m.entry[2][2] = c + k.z * k.z * t;
+        return m;
+    }
+    // The rotation turning direction a onto direction b (both unit), the shortest way.
+    inline M3 Between(const P3& a, const P3& b)
+    {
+        const auto v = Cross(a, b);
+        const float c = std::clamp(Dot(a, b), -1.0f, 1.0f), s = Len(v);
+        if (s < 1e-6f) return c > 0.0f ? M3{} : AxisAngle(Cross(a, std::abs(a.x) < 0.9f ? P3{ 1.0f, 0.0f, 0.0f } : P3{ 0.0f, 1.0f, 0.0f }), 3.14159265f);
+        return AxisAngle(v, std::atan2(s, c));
+    }
+
+    inline RE::NiAVObject* Bone(RE::NiAVObject* a_root, const char* a_name) { return a_root ? a_root->GetObjectByName(a_name) : nullptr; }
+    inline bool Below(const RE::NiAVObject* a_node, const RE::NiAVObject* a_above)
+    {
+        for (const RE::NiNode* n = a_node ? a_node->parent : nullptr; n; n = n->parent) {
+            if (n == a_above) return true;
+        }
+        return false;
+    }
+    inline void Refresh(RE::NiAVObject* a_node)   // it and what hangs below it
+    {
+        RE::NiUpdateData ud{};
+        a_node->Update(ud);
+    }
+    // This frame's animation in a bone's world place: it and the bones it hangs from, nothing else of the body.
+    inline void FreshUpTo(RE::NiAVObject* a_root, RE::NiAVObject* a_node)
+    {
+        if (!a_root || !a_node) return;
+        std::vector<RE::NiAVObject*> chain;
+        for (RE::NiAVObject* n = a_node; n && n != a_root; n = n->parent) chain.push_back(n);
+        if (a_root->parent) a_root->world = a_root->parent->world * a_root->local;
+        for (auto it = chain.rbegin(); it != chain.rend(); ++it) {
+            if ((*it)->parent) (*it)->world = (*it)->parent->world * (*it)->local;
+        }
+    }
+    // Turns a node in the world by a_rot (about its own origin) and brings its subtree's world places up to date.
+    inline void TurnWorld(RE::NiAVObject* a_node, const M3& a_rot)
+    {
+        if (!a_node || !a_node->parent) return;
+        a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (a_rot * a_node->world.rotate));
+        Refresh(a_node);
+    }
+    // A bone that does not hang below the one that carries it (a flattened tree) is carried by hand: its place in the
+    // world after its carrier turned by a_rot about a_pivot.
+    inline void Carry(RE::NiAVObject* a_node, const P3& a_pivot, const M3& a_rot)
+    {
+        if (!a_node || !a_node->parent) return;
+        auto world = a_node->world;
+        world.translate = a_pivot + a_rot * (world.translate - a_pivot);
+        world.rotate = a_rot * world.rotate;
+        a_node->local = a_node->parent->world.Invert() * world;
+        a_node->local.rotate = Square(a_node->local.rotate);
+        Refresh(a_node);
+    }
+
+    inline const char* Side(bool a_right) { return a_right ? "R" : "L"; }
+    // The arm's bones, shoulder to finger tips, in order (a bone a skeleton lacks is skipped).
+    constexpr std::size_t kHand = 7, kFingerFrom = 8, kChain = 23;
+    inline const std::vector<std::string>& Chain(bool a_right)
+    {
+        static const auto make = [](const char* s) {
+            std::vector<std::string> v = { std::format("NPC {} Clavicle [{}Clv]", s, s), std::format("NPC {} UpperArm [{}Uar]", s, s),
+                std::format("NPC {} UpperarmTwist1 [{}Ut1]", s, s), std::format("NPC {} UpperarmTwist2 [{}Ut2]", s, s),
+                std::format("NPC {} Forearm [{}Lar]", s, s), std::format("NPC {} ForearmTwist1 [{}Lt1]", s, s),
+                std::format("NPC {} ForearmTwist2 [{}Lt2]", s, s), std::format("NPC {} Hand [{}Hnd]", s, s) };
+            for (int f = 0; f <= 4; ++f) {
+                for (int j = 0; j <= 2; ++j) v.push_back(std::format("NPC {} Finger{}{} [{}F{}{}]", s, f, j, s, f, j));
+            }
+            return v;
+        };
+        static const std::vector<std::string> r = make("R"), l = make("L");
+        return a_right ? r : l;
+    }
+    struct Arm
+    {
+        std::array<RE::NiAVObject*, kChain> b{};
+        bool right = true;
+        RE::NiAVObject* Top() const { return b[0] ? b[0] : b[1]; }
+        RE::NiAVObject* Finger(int a_f, int a_j) const { return b[kFingerFrom + static_cast<std::size_t>(a_f * 3 + a_j)]; }
+        bool Whole() const { return b[1] && b[4] && b[kHand] && b[1]->parent; }
+    };
+    inline Arm Find(RE::NiAVObject* a_root, bool a_right)
+    {
+        Arm a;
+        a.right = a_right;
+        const auto& names = Chain(a_right);
+        for (std::size_t i = 0; i < kChain; ++i) a.b[i] = Bone(a_root, names[i].c_str());
+        return a;
+    }
+
+    inline bool Finite(const RE::NiTransform& a_t)
+    {
+        for (int r = 0; r < 3; ++r) {
+            for (int c = 0; c < 3; ++c) {
+                if (!(std::abs(a_t.rotate.entry[r][c]) < 1.5f)) return false;
+            }
+        }
+        return std::abs(a_t.translate.x) < 1.0e6f && std::abs(a_t.translate.y) < 1.0e6f && std::abs(a_t.translate.z) < 1.0e6f;
+    }
+
+    // The arm as the animation has it, told from the arm as Oculory left it: a bone still exactly as it was left has not
+    // been animated since, so the animation's own place for it is put back before anything is worked out again.
+    struct ArmMemory
+    {
+        std::array<RE::NiTransform, kChain> anim{}, ours{};
+        std::array<bool, kChain> set{};
+        static bool Same(const RE::NiTransform& a, const RE::NiTransform& b)
+        {
+            return std::memcmp(&a.rotate, &b.rotate, sizeof a.rotate) == 0 && std::memcmp(&a.translate, &b.translate, sizeof a.translate) == 0;
+        }
+        // True: this frame's animation is in hand (nothing broken in it).
+        bool Begin(const Arm& a_arm)
+        {
+            bool fine = true;
+            for (std::size_t i = 0; i < kChain; ++i) {
+                auto* n = a_arm.b[i];
+                if (!n) continue;
+                if (set[i] && Same(n->local, ours[i])) n->local = anim[i];
+                else anim[i] = n->local;
+                fine = fine && Finite(n->local);
+            }
+            return fine;
+        }
+        void End(const Arm& a_arm)
+        {
+            bool fine = true;
+            for (auto* n : a_arm.b) fine = fine && (!n || Finite(n->local));
+            for (std::size_t i = 0; i < kChain; ++i) {
+                auto* n = a_arm.b[i];
+                if (!n) continue;
+                if (!fine) n->local = anim[i];   // never a broken arm: the animation's
+                ours[i] = n->local;
+                set[i] = true;
+            }
+        }
+        // Let go: the bones back to the animation's, where nothing has moved them since.
+        void Release(const Arm& a_arm)
+        {
+            for (std::size_t i = 0; i < kChain; ++i) {
+                if (auto* n = a_arm.b[i]; n && set[i] && Same(n->local, ours[i])) n->local = anim[i];
+                set[i] = false;
+            }
+        }
+    };
+
+    // Two-bone IK: the upper arm and forearm turned so the wrist reaches a_target, the elbow toward a_pole.
+    inline bool Reach(const Arm& a_arm, const P3& a_target, const P3& a_pole)
+    {
+        auto *upper = a_arm.b[1], *fore = a_arm.b[4], *hand = a_arm.b[kHand];
+        if (!upper || !fore || !hand) return false;
+        const bool foreHangs = Below(fore, upper), handHangs = Below(hand, fore);   // (extended skeletons have nodes in between)
+        const auto S = upper->world.translate, E0 = fore->world.translate, W0 = hand->world.translate;
+        const float l1 = Len(E0 - S), l2 = Len(W0 - E0);
+        if (!(l1 >= 1.0f) || !(l2 >= 1.0f)) return false;
+        const auto toT = a_target - S;
+        const float d = std::clamp(Len(toT), std::abs(l1 - l2) + 0.5f, (l1 + l2) * 0.985f);   // (never quite straight)
+        const auto n = Unit(toT);
+        const auto T = S + n * d;
+        const float a = (l1 * l1 - l2 * l2 + d * d) / (2.0f * d), h = std::sqrt(std::max(l1 * l1 - a * a, 0.0f));
+        const auto p = Unit(a_pole - n * Dot(a_pole, n), P3{ 0.0f, 0.0f, -1.0f });
+        const auto E = S + n * a + p * h;
+        const auto turnUpper = Between(Unit(E0 - S), Unit(E - S));
+        TurnWorld(upper, turnUpper);
+        if (!foreHangs) Carry(fore, S, turnUpper);
+        if (!handHangs && !Below(hand, upper)) Carry(hand, S, turnUpper);
+        const auto E1 = fore->world.translate, W1 = hand->world.translate;
+        const auto turnFore = Between(Unit(W1 - E1), Unit(T - E1));
+        TurnWorld(fore, turnFore);
+        if (!handHangs) Carry(hand, E1, turnFore);
+        return true;
+    }
+
+    // The hand's frame: where the fingers point (to the middle knuckle) and which way the palm faces.
+    struct HandFrame
+    {
+        P3 fingers, palm;
+    };
+    inline std::optional<HandFrame> FrameOf(const Arm& a_arm)
+    {
+        auto *hand = a_arm.b[kHand], *index = a_arm.Finger(1, 0), *middle = a_arm.Finger(2, 0), *pinky = a_arm.Finger(4, 0);
+        if (!hand || !index || !middle || !pinky) return std::nullopt;
+        const auto fingers = Unit(middle->world.translate - hand->world.translate);
+        // The way a hand is made: from the pinky to the index, fingers ahead, the palm is to one side on a right hand and
+        // to the other on a left one (tests/live/arm.cpp checks it against the way a resting hand's fingers curl).
+        auto palm = Unit(Cross(index->world.translate - pinky->world.translate, fingers));
+        if (!a_arm.right) palm = palm * -1.0f;
+        return HandFrame{ fingers, palm };
+    }
+    // Turns the hand so its fingers point along a_fingers and its palm faces a_palm.
+    inline void Orient(const Arm& a_arm, const P3& a_fingers, const P3& a_palm)
+    {
+        const auto now = FrameOf(a_arm);
+        if (!now) return;
+        const auto f0 = now->fingers, p0 = Unit(now->palm - f0 * Dot(now->palm, f0));
+        const auto f1 = Unit(a_fingers), p1 = Unit(a_palm - f1 * Dot(a_palm, f1), Cross(f1, P3{ 0.0f, 0.0f, 1.0f }));
+        TurnWorld(a_arm.b[kHand], FromColumns(f1, p1, Cross(f1, p1)) * FromColumns(f0, p0, Cross(f0, p0)).Transpose());
+    }
+    // How far the hand is rolled about the forearm, past what the animation had: shared out along the forearm, as a real
+    // one turns, instead of all of it wrung at the wrist. The hand keeps its place and its turn.
+    inline float Unwring(const Arm& a_arm, const RE::NiTransform& a_animHand)
+    {
+        auto *fore = a_arm.b[4], *hand = a_arm.b[kHand];
+        if (!fore || !hand || !hand->parent) return 0.0f;
+        const auto keep = hand->world.rotate;
+        const auto axis = Unit(hand->world.translate - fore->world.translate);
+        const auto q = keep * (hand->parent->world.rotate * a_animHand.rotate).Transpose();
+        // the turn's part about the axis: where it takes a direction square to it
+        const auto side = Unit(Cross(axis, std::abs(axis.z) < 0.9f ? P3{ 0.0f, 0.0f, 1.0f } : P3{ 1.0f, 0.0f, 0.0f }));
+        const auto moved = q * side;
+        const auto flat = moved - axis * Dot(moved, axis);
+        if (Len(flat) < 0.05f) return 0.0f;
+        const float roll = std::atan2(Dot(Cross(side, flat), axis), Dot(side, flat));
+        const bool hangs = Below(hand, fore);
+        TurnWorld(fore, AxisAngle(axis, roll * 0.45f));
+        if (auto* t = a_arm.b[5]) TurnWorld(t, AxisAngle(axis, roll * 0.18f));
+        if (auto* t = a_arm.b[6]) TurnWorld(t, AxisAngle(axis, roll * 0.36f));
+        if (!hangs) return roll;
+        hand->local.rotate = Square(hand->parent->world.rotate.Transpose() * keep);
+        Refresh(hand);
+        return roll;
+    }
+
+    // A finger's three joints bent toward the palm (radians, each on top of the last) and spread toward the index side.
+    struct Bend
+    {
+        float a = 0.0f, b = 0.0f, c = 0.0f, spread = 0.0f;
+    };
+    constexpr float kTip = 1.9f;   // the last joint to the finger's tip (units, at a scale of 1)
+    // Fingers 1 to 4 (index to pinky); gives where the index finger's tip is.
+    inline P3 Fingers(const Arm& a_arm, const std::array<Bend, 4>& a_bends, float a_scale)
+    {
+        P3 tip = a_arm.b[kHand] ? a_arm.b[kHand]->world.translate : P3{};
+        const auto frame = FrameOf(a_arm);
+        if (!frame) return tip;
+        const float hand = a_arm.right ? 1.0f : -1.0f;
+        for (int f = 1; f <= 4; ++f) {
+            const auto& bend = a_bends[static_cast<std::size_t>(f - 1)];
+            const auto base = AxisAngle(frame->palm, bend.spread * hand) * frame->fingers;
+            const auto axis = Cross(base, frame->palm);
+            const float to[3] = { bend.a, bend.a + bend.b, bend.a + bend.b + bend.c };
+            P3 before{};
+            for (int j = 0; j < 3; ++j) {
+                auto* bone = a_arm.Finger(f, j);
+                if (!bone) break;
+                auto* next = j < 2 ? a_arm.Finger(f, j + 1) : nullptr;
+                const auto want = Unit(AxisAngle(axis, to[j]) * base);
+                if (next) TurnWorld(bone, Between(Unit(next->world.translate - bone->world.translate), want));
+                else if (j == 2) TurnWorld(bone, Between(before, want));   // (it carries on from the joint before)
+                if (f == 1) tip = bone->world.translate + want * (kTip * a_scale);
+                before = want;
+            }
+        }
+        return tip;
+    }
+    // The last joint of a finger lies along the one before it when the animation leaves the finger straight; its own axis
+    // is measured once from the animation's hand, so a finger the animation had curled starts from the truth.
+    inline void Straighten(const Arm& a_arm)
+    {
+        for (int f = 0; f <= 4; ++f) {
+            auto *b1 = a_arm.Finger(f, 1), *b2 = a_arm.Finger(f, 2);
+            if (!b1 || !b2 || !Below(b2, b1)) continue;
+            b2->local.rotate = M3{};
+            Refresh(b2);
+        }
+    }
+    inline void Thumb(const Arm& a_arm, const std::array<P3, 3>& a_dirs)
+    {
+        P3 before{};
+        for (int j = 0; j < 3; ++j) {
+            auto* bone = a_arm.Finger(0, j);
+            if (!bone) return;
+            auto* next = j < 2 ? a_arm.Finger(0, j + 1) : nullptr;
+            const auto want = Unit(a_dirs[static_cast<std::size_t>(j)]);
+            TurnWorld(bone, Between(next ? Unit(next->world.translate - bone->world.translate) : before, want));
+            before = want;
+        }
+    }
+
+    // A device: its middle, the way its screen looks, its top.
+    struct Device
+    {
+        P3 at, normal, up;
+    };
+    // The device hand round it. The device may end up elsewhere (an arm is only so long): what is given back is where it
+    // sits in the hand that holds it, in that hand's own axes.
+    struct InHand
+    {
+        P3 at, normal, up;   // hand space
+    };
+    inline InHand Hold(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
+    {
+        const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
+        auto A = a_side * -1.0f;   // across it, to the far side
+        A = A - N * Dot(A, N);
+        A = Unit(A - U * Dot(A, U), Cross(N, U));
+        const auto F = Unit(U * 0.62f + A * 0.78f);
+        const auto wrist = a_d.at - (U * 1.4f + N * 2.0f + F * 4.6f) * a_scale;
+        const auto pole = a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f;
+        Straighten(a_arm);
+        Reach(a_arm, wrist, pole);
+        Orient(a_arm, F, N);
+        Unwring(a_arm, a_animHand);
+        const auto& hand = a_arm.b[kHand]->world;
+        const auto at = a_d.at + (hand.translate - wrist);
+        Fingers(a_arm, { Bend{ 0.0f, 0.2f, 0.35f, 0.10f }, Bend{ 0.02f, 0.75f, 1.1f, 0.02f }, Bend{ 0.04f, 0.8f, 1.1f, -0.06f }, Bend{ 0.06f, 0.9f, 1.1f, -0.14f } }, a_scale);
+        const auto n = A * -1.0f;
+        Thumb(a_arm, { U * 0.6f + n * 0.22f + N * 0.55f, U * 0.9f - n * 0.02f + N * 0.3f, U * 0.95f - n * 0.22f + N * 0.05f });
+        const auto inv = hand.rotate.Transpose();
+        const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
+        return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
+    }
+    // The other hand at its screen: the index finger's tip at a_touch (a_lift off the glass already in it), the palm to it.
+    inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side, float a_scale)
+    {
+        const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
+        auto A = a_side * -1.0f;   // from the device's hand to this one's side
+        A = A - N * Dot(A, N);
+        A = Unit(A - U * Dot(A, U), Cross(N, U));
+        const auto H = Unit(A * -0.62f + U * 0.62f + N * 0.1f);
+        const auto pole = a_side * -0.8f - worldUp * 0.7f;
+        const std::array<Bend, 4> bends{ Bend{ 0.45f, 0.75f, 0.35f, 0.0f }, Bend{ 1.15f, 1.35f, 0.9f, 0.0f }, Bend{ 1.2f, 1.35f, 0.9f, 0.0f }, Bend{ 1.25f, 1.35f, 0.9f, 0.0f } };
+        auto wrist = a_touch - H * (10.0f * a_scale) + N * (4.0f * a_scale);
+        P3 tip{};
+        Straighten(a_arm);
+        for (int i = 0; i < 2; ++i) {   // the second time with the finger's own length
+            if (!Reach(a_arm, wrist, pole)) return false;
+            Orient(a_arm, H, N * -1.0f);
+            if (i == 0) tip = Fingers(a_arm, bends, a_scale);
+            else tip = tip + (a_arm.b[kHand]->world.translate - wrist);
+            if (i == 0) {
+                const auto off = tip - a_arm.b[kHand]->world.translate;   // the hand's turn stays, so this does too
+                wrist = a_touch - off;
+                tip = a_touch;
+            }
+        }
+        Unwring(a_arm, a_animHand);
+        Thumb(a_arm, { H * 0.75f - U * 0.45f + N * 0.15f, H * 0.95f - U * 0.15f - N * 0.05f, H * 0.97f - U * 0.05f - N * 0.15f });
+        return true;
+    }
+
+    // Which way the body faces and where its chest is, from the bones that are drawn (the shoulders and the upper
+    // spine), not from where the game says the character stands: the two part when they turn, run, sit down or get up.
+    struct Body
+    {
+        P3 chest, fwd, right;
+        float bust = 10.0f;    // how far ahead of the chest bone the body reaches there
+        float scale = 1.0f;
+    };
+    inline std::optional<Body> BodyOf(RE::NiAVObject* a_root, const Arm& a_r, const Arm& a_l)
+    {
+        auto* spine = Bone(a_root, "NPC Spine2 [Spn2]");
+        if (!spine || !a_r.b[1] || !a_l.b[1]) return std::nullopt;
+        FreshUpTo(a_root, spine);
+        FreshUpTo(a_root, a_r.b[1]);
+        FreshUpTo(a_root, a_l.b[1]);
+        const P3 up{ 0.0f, 0.0f, 1.0f };
+        Body b;
+        b.scale = std::clamp(spine->world.scale, 0.3f, 3.0f);
+        b.chest = spine->world.translate;
+        auto across = a_r.b[1]->world.translate - a_l.b[1]->world.translate;
+        across.z = 0.0f;
+        if (!(Len(across) > 2.0f)) return std::nullopt;   // lying on a side: no telling
+        b.right = Unit(across);
+        b.fwd = Cross(up, b.right);
+        for (const char* n : { "NPC L Breast", "NPC R Breast", "L Breast01", "R Breast01", "L Breast02", "R Breast02", "L Breast03", "R Breast03" }) {
+            auto* bone = Bone(a_root, n);
+            if (!bone) continue;
+            FreshUpTo(a_root, bone);
+            const float ahead = Dot(bone->world.translate - b.chest, b.fwd) + 4.5f * b.scale;
+            if (std::isfinite(ahead)) b.bust = std::max(b.bust, std::min(ahead, 20.0f * b.scale));
+        }
+        return b;
+    }
+}

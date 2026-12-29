@@ -539,6 +539,7 @@ namespace
         if (job.meme.turn && g_api->Orbit(g_s.view, static_cast<float>(job.meme.turn), 0.0f) == PHANTASM_API::Result::Ok) g_s.turned = job.meme.turn;
         if (job.meme.zoom && g_api->Zoom(g_s.view, -kZoomStep * static_cast<float>(job.meme.zoom), 0.5f, 0.5f) == PHANTASM_API::Result::Ok) g_s.zoomed = job.meme.zoom;
         g_api->SetHint(g_s.view, "idle", job.idle.c_str());   // "" = the idle cycle
+        if (!job.meme.expression.empty()) Poses::RestFace(g_s.fid, 25.0f);   // 2.2.0: the eyes (Poses::FaceFrames)
         g_api->SetHint(g_s.view, "expression", job.meme.expression.c_str());
         g_api->SetHint(g_s.view, "face", job.meme.face.c_str());   // "" = none; ignored by every Phantasm so far
         g_api->SetHint(g_s.view, "lighting", job.meme.lighting.c_str());
@@ -568,6 +569,7 @@ namespace
     {
         PutBackNow(a_why);
         logger::info("Pictures: {} for {}: {} new picture(s)", a_why, g_s.name.empty() ? std::string("?") : g_s.name, g_s.saved);
+        Poses::RestFace(g_s.fid, 0.0f);   // their face is their own again
         if (g_s.view) {
             ResetCamera();
             g_api->SetHint(g_s.view, "expression", "");
@@ -1129,6 +1131,7 @@ namespace
             }
         }
         if (!pick) return;
+        Poses::RestFace(pick->GetFormID(), 6.0f);   // 2.2.0
         const auto r = g_api->RequestStillHinted(g_client, pick->GetFormID(), 384, 384, PHANTASM_API::Framing::Portrait,
             "aim=face;zoom=1.25;lighting=studio", &OnAvatarStill, nullptr, &g_avatarRequest);
         if (r == PHANTASM_API::Result::Ok) {
@@ -1670,11 +1673,34 @@ namespace Pictures
         std::scoped_lock lock(g_mx);
         return g_sigils.contains("divine_" + Slug(a_name));
     }
+    bool Portrait(RE::FormID a_actor, int a_w, int a_h, const std::string& a_hints, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
+    {
+        if (!g_api || !a_done) return false;
+        using Done = std::function<void(std::vector<std::uint8_t>, int, int)>;
+        Poses::RestFace(a_actor, 6.0f);
+        auto* keep = new Done(std::move(a_done));   // the answer's (none comes once the client is released: the game is closing)
+        std::uint32_t id = 0;
+        const auto r = g_api->RequestStillHinted(g_client, a_actor, static_cast<std::uint32_t>(a_w), static_cast<std::uint32_t>(a_h), PHANTASM_API::Framing::Portrait, a_hints.c_str(),
+            [](const PHANTASM_API::Still* a_still, void* a_user) {
+                const std::unique_ptr<Done> done(static_cast<Done*>(a_user));
+                Util::Safely("Pictures: a portrait", [&] {
+                    std::vector<std::uint8_t> rgba;
+                    const bool ok = a_still && a_still->ok && a_still->rgba && a_still->width && a_still->height;
+                    if (ok) rgba.assign(a_still->rgba, a_still->rgba + static_cast<std::size_t>(a_still->width) * a_still->height * 4);
+                    else logger::info("Pictures: Phantasm drew no portrait ({})", a_still && a_still->reason ? a_still->reason : "no reason given");
+                    (*done)(std::move(rgba), ok ? static_cast<int>(a_still->width) : 0, ok ? static_cast<int>(a_still->height) : 0);
+                });
+            }, keep, &id);
+        if (r == PHANTASM_API::Result::Ok) return true;
+        delete keep;
+        return false;
+    }
     bool StudioReady() { return g_api != nullptr; }
     std::uint32_t PhantasmVersion() { return g_api ? g_api->pluginVersion : 0; }
     bool StudioShot(RE::FormID a_actor, const std::string& a_name, std::function<void(bool, std::string)> a_done)
     {
         if (!g_api) return false;
+        Poses::RestFace(a_actor, 6.0f);   // 2.2.0
         std::scoped_lock lock(g_mx);
         std::uint32_t id = 0;
         const auto r = g_api->RequestStillHinted(g_client, a_actor, 384, 384, PHANTASM_API::Framing::Portrait, "aim=face;zoom=1.25;lighting=studio",

@@ -19,7 +19,9 @@
    took it, flaws and all, so a badly lit one is described, not rejected, as long as they can be made out. judge: a last
    line with their own verdict, KEEP or "RETAKE: <what is wrong>" (once a subject): a poor picture they take again (with
    the light turned up when it was too dark, down when washed out), or keep as it is; fussy: "fussy", "careless" or ""
-   (how much they care how a picture looks); light_fix: 1 or -1 when this is a retake with the light turned up or down. #}
+   (how much they care how a picture looks); light_fix: 1 or -1 when this is a retake with the light turned up or down.
+   Since 2.2.0, refuse: what the player does not want on a face in these pictures ("a blindfold", "a mask or a veil over
+   the face"...; none by default): only then is a covered face a reason to reject. #}
 [ system ]
 You describe pictures for people who cannot see them. Each picture is a selfie someone in Skyrim just took of themselves with their resonator, {% if default(device, "slate") == "phone" %}{{ "a sleek phone-like Dwemer device" }}{% else %}{{ "the glowing Dwemer slate the world chat runs on" }}{% endif %}, to post in a chat that Skyrim's people read. Say what it shows the way a friend would describe it, as a picture of a real person in a real place.
 [ end system ]
@@ -41,13 +43,15 @@ This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }
 {% else %}They are wearing nothing at all.
 {% endif %}{% if default(undressed, "") != "" %}They took off {{ undressed }} for these selfies.{% if default(look, "") != "" %}{{ " How they look like that: " }}{{ look }}{% endif %}
 {% endif %}
-First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it. If it does not clearly show {{ npc_name }}'s face, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it when:
-- their face is hidden behind a wall, a rock, a pillar, their own resonator, a thing or someone else, or only a sliver of it shows;
+First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it. If it does not clearly show {{ npc_name }}'s face, or their head with whatever they wear on it, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it when:
+- something in the way hides their head (a wall, a rock, a pillar, their own resonator, someone else), or only a sliver of it shows;
 - they are cut off or mostly out of the frame;
 - it is so dark or blurred that you cannot make them out at all;
 - most of the frame is a wall, a floor, a ceiling, a rock face or a blank surface.
 A picture that is only badly taken is kept: too bright or washed out, too dark but they can still be made out, harsh or uneven light, grainy, a bit blurred or crooked.
-
+What they wear or have on their face is part of how they look, never something in the way: a blindfold, a mask, a veil, a helmet, a hat, a hood, a scarf, glasses, jewellery, paint, a beard, hair across it. Keep such a picture, say what they have on, and never ask to retake it for that.
+{% if length(default(refuse, [])) > 0 %}Except these, which are not wanted in these pictures: reject it when {{ npc_name }} wears {{ join(refuse, ", or ") }}.
+{% endif %}
 Otherwise describe what you really see, in one or two sentences, under 70 words, and never what should be there but is not (the face and pose they meant are only a hint; say what their face and pose really look like):
 - {{ npc_name }}: their face and expression, the pose and the gesture, how they look in it (proud, silly, smug, tired, alluring...);
 - where they are and what is behind them (by the name given above, if one is), and anyone listed above by name where you can tell which one is which; never give anyone else a name;

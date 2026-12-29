@@ -1279,7 +1279,8 @@ namespace
             "other key stays the game's. It never comes up in a fight, a talk or a menu.");
         Toggle(v, "popParty", "Group invitation pop-up", "The same for an invitation to a group. Off by default: the Party tab and the red number tell of it.");
         Toggle(v, "noticeBadges", "Red numbers", "How many whispers, answers, mentions, friend requests and invitations wait for you: on your avatar, on Oculory's SkyBook tab and on your page there. "
-            "Whispers and posts are read when you open the chatbox, all of it when you open your page.");
+            "Whispers and posts are read when you open the chatbox, all of it when you open your page. Click the number beside the chatbox for the list: "
+            "accept or decline there, or answer.");
         Note("The portrait studio's question after a load is its own setting (Pictures > Portraits > Ask after a load), off by default too.");
 
         Section("Oculory, the browser");
@@ -1793,6 +1794,14 @@ namespace
             "How often the writers of a turn are offered their pictures; they post one only if it fits, at most one a turn.");
         if (Action("Everyone's meme pictures", "Take them all again", {}, "Forgets every meme picture; they are taken again as people come near.")) Pictures::Forget();
     }
+    // 2.2.0: Windows Explorer on where they are kept
+    void FolderButton(const char* a_label, const char* a_kind)
+    {
+        static std::map<std::string, std::string> s_said;   // the menu's thread
+        if (Action(a_label, std::format("Open the folder##{}", a_kind).c_str(), s_said[a_kind], "In Windows Explorer, with the newest one picked out. Under Mod Organizer that is where the files really are (Overwrite, usually).")) {
+            s_said[a_kind] = Folders::Open(a_kind);
+        }
+    }
     void TabEyes(const json& v)
     {
         Section("Eye pictures");
@@ -1827,6 +1836,10 @@ namespace
             "With powerofthree's Photo Mode: when you close it, your newest photo from it is put in World chat's picture slot and "
             "described, ready to post with your words.");
         Note("Photo Mode " + PhotoMode::Status());
+
+        Section("The files");
+        FolderButton("Eye pictures", "eye");
+        FolderButton("Your pictures", "yours");
     }
     // The avatar studio (2.0.0): portraits of the network's people who were never near you.
     std::string g_reportPath;
@@ -2076,13 +2089,22 @@ namespace
         Section("The device on the move");
         Choice(v, "wcArmHold", "Holding it by the arm alone",
             { { "auto", "When they can't stop for a pose" }, { "always", "Always, never a full pose" }, { "off", "Off: a pose or nothing" } },
-            "Walking, running or sitting, an NPC writes and reads without a pose: only their arm comes up with the device, held steady in "
-            "front of them (the walk's bob is taken up by the arm), while the rest of them goes on as it was. Always: also when they stand, "
-            "in place of the phone or reading pose. The grip is that of the phone poses they used standing, once one has been seen; "
-            "Oculory's own until then.");
-        Note(std::format("{} phone pose grip(s) kept for it.", Poses::RecordedArms()));
+            "Walking, running or sitting, an NPC writes and reads without a pose: only their arm comes up with the device, held before "
+            "their chest wherever they turn or run, while the rest of them goes on as it was. Always: also when they stand, "
+            "in place of the phone or reading pose.");
 
         // 2.0.9: selfies in OStim scenes
+        Section("The files");
+        FolderButton("Selfies", "selfie");
+        FolderButton("Photos", "photo");
+
+        Section("What covers a face");
+        Line("A blindfold, a mask, a helmet or anything else on a face is part of the look, and the picture is kept. Switch one on to have pictures with it thrown away instead.");
+        Toggle(v, "wcRefuseBlindfold", "No blindfolds", "Selfies and photos of people wearing one are not kept. Off by default. The picture's description row checks it, so each one refused costs that request; they try again as after any other bad picture.");
+        Toggle(v, "wcRefuseMask", "No masks or veils", "The same for a mask or a veil over the face. Off by default.");
+        Toggle(v, "wcRefuseHelmet", "No helmets, hats or hoods", "The same for anything worn on the head. Off by default.");
+        Toggle(v, "wcRefuseOrnament", "No other face ornaments", "The same for glasses, gags, rings and chains on the face. Off by default.");
+
         Section("Selfies in scenes (OStim)");
         {
             Dep d(!On(v, "wcNsfw"));
@@ -2370,7 +2392,7 @@ namespace
             "Someone of World chat near you films a short on their device, selfie style, and posts it to SkyTube (Oculory's browser): "
             "the model plans it from who they are (a title, what they say, words on screen, a filter and effects), the device comes up "
             "by the arm alone, and they say their piece out loud in SkyrimNet's voice while it films. They are filmed moving with a "
-            "Phantasm live view over a frame from their lens, softened like a phone's portrait mode. Needs Phantasm and SkyrimNet.");
+            "Phantasm live view over a frame from their lens. Needs Phantasm and SkyrimNet.");
         {
             Dep d(!On(v, "wcShorts", true));
             Toggle(v, "wcSandboxShorts", "In the sandbox", "People on their device (Phone use) film a short where they stand now and then.");
@@ -2384,6 +2406,7 @@ namespace
                 Slider(v, "wcShortsBgEvery", "A new background every", 1.0f, 10.0f, "%.1f s", false,
                     "While they walk: each new background frame is a camera hop to their lens, your view held still for three frames.", true);
             }
+            Slider(v, "wcShortsSoft", "Background softness", 0.0f, 12.0f, "%.0f", true, "How soft the place behind them is, like a phone's portrait mode. 0: as sharp as they are.");
             if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
                 Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
             }
@@ -2399,7 +2422,7 @@ namespace
             Toggle(v, "wcShortsPost", "Tell World chat", "They post about their new short in World chat, with a still from it.");
             Slider(v, "wcShortsVolume", "Sound when played", 0.0f, 100.0f, "%.0f%%", true, "How loud a short's sound plays while SkyTube shows it.");
             Slider(v, "wcShortsKept", "SkyTube holds at most", 10.0f, 1000.0f, "%.0f", true,
-                "Shorts kept in all (each about 15 to 25 MB). A new one past it takes the place of the lowest rated (its World post's "
+                "Shorts kept in all (each about 20 to 60 MB; they are twice as wide as before 2.2.0). A new one past it takes the place of the lowest rated (its World post's "
                 "likes, dislikes and boosts, and your own vote on SkyTube), else the oldest.");
             Slider(v, "wcShortsPerNpc", "Each person at most", 1.0f, 20.0f, "%.0f", true,
                 "A person's own shorts kept. Their new one past it takes the place of their lowest rated, else their oldest.");
@@ -2410,6 +2433,7 @@ namespace
                 std::scoped_lock lock(s_mx);
                 said = s_said;
             }
+            FolderButton("The shorts' files", "shorts");
             if (Action("A short now", "Film one", said, "The nearest free person of World chat near you films a short now (for a test).")) {
                 Util::RunOnGameThread([]() {
                     auto note = Shorts::FilmNow();

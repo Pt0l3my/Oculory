@@ -400,6 +400,10 @@ namespace UIState
             } catch (...) {}
             return;
         }
+        if (command == "noticesSeen") {   // 2.2.0: the red number's list, marked as read
+            Notices::Seen(true);
+            return;
+        }
         if (command == "partyAnswer") {   // {id, accept}
             try {
                 const auto j = json::parse(arg);
@@ -538,6 +542,10 @@ namespace UIState
             if (Config::CloseAfterSend()) Close();
         } else if (command == "snap") {
             Snap::Begin();
+        } else if (command == "snapquick") {   // 2.2.0: the buttons under your avatar
+            Snap::Quick();
+        } else if (command == "selfie") {
+            PlayerSelfie::Take();
         } else if (command == "snapcut") {
             Snap::Cut(arg);
         } else if (command == "snapcancel") {

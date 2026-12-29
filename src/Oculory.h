@@ -178,6 +178,7 @@ namespace Shorts
     bool Film(RE::Actor* actor);                     // game thread: this NPC films one (the sandbox)
     bool MayFilm(RE::Actor* actor);                  // game thread: one of World chat in the groups and factions ticked (no guards)
     void Vote(const std::string& id, int vote);      // your vote on SkyTube: 1, -1, 0
+    std::filesystem::path Folder();                  // 2.2.0: the shorts' own
     std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
     void Heard(RE::FormID speaker, const std::string& text);   // any thread: SkyrimNet dialogue
     void Frame();                                    // game thread, every frame
@@ -434,7 +435,7 @@ namespace Hosts
 // "post" (an answer to you, or your name called), "friend" (a request of yours answered).
 namespace Notices
 {
-    void Add(const std::string& kind, const std::string& who, const std::string& text);   // any thread
+    void Add(const std::string& kind, const std::string& who, const std::string& text, std::uint32_t post = 0);   // any thread (post: the post's number)
     void Seen(bool all);                        // any thread: read in the box (all: on SkyBook too)
     json State();                               // {n, whispers, posts, friends, requests, invites, list}
     void Touch();                               // any thread: something it counts changed
@@ -692,6 +693,9 @@ namespace Pictures
     std::string AvatarSource(const std::string& name, const std::string& role = {});   // real, studio, sigil, emblem, none
     bool HasOwnAvatar(const std::string& name);       // a picture of them (taken near them or in the studio)
     bool HasSigil(const std::string& name);           // a god's drawn sigil
+    // 2.2.0: head and shoulders of someone loaded, on a transparent ground (premultiplied in linear light); empty when it
+    // failed. False when it could not be asked for. The answer comes on the game thread.
+    bool Portrait(RE::FormID actor, int w, int h, const std::string& hints, std::function<void(std::vector<std::uint8_t>, int, int)> done);
     bool StudioReady();                               // Phantasm is there
     std::uint32_t PhantasmVersion();
     // The studio (2.0.0): a Portrait of an actor (a copy of the NPC), saved as the name's avatar and marked as from the
@@ -778,7 +782,21 @@ namespace Snap
     std::string Describe(const std::string& file);   // what it shows ("" not yet or never); any thread
     // Game thread: a picture from elsewhere (Photo Mode) put in the box's picture slot and described; false when the
     // picture button is in use.
-    bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from);
+    bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {});
+    void Quick();                                    // 2.2.0, game thread: what you look at, taken at once, whole
+}
+
+// 2.2.0: the menu's buttons for Windows Explorer (Folders.cpp).
+namespace Folders
+{
+    std::string Open(const std::string& kind);       // "selfie", "photo", "eye", "yours", "shorts": what to say beside the button
+}
+
+// 2.2.0: your own selfie (PlayerSelfie.cpp): the button under your avatar.
+namespace PlayerSelfie
+{
+    void Take();                                     // game thread
+    void Frame();                                    // game thread, each camera frame
 }
 
 namespace Eyes
@@ -907,8 +925,18 @@ namespace Poses
     std::string PickSelfieFace();                               // any thread: a face's name, "" if none
     bool SetFace(RE::Actor* actor, const std::string& name, bool toLens);
     void ClearFace(RE::Actor* actor);
+    // 2.2.0: a mood alone ("happy", "sad", "angry", "afraid", "surprised", "puzzled", "disgusted"; "" takes it back), the
+    // lips and eyes left to the game: they go on speaking and looking about.
+    void SetMood(RE::Actor* actor, const std::string& mood);
+    // 2.2.0: their face at rest for this long, before and while Phantasm puts an expression of its own on it (FaceFrames
+    // has why). Any thread.
+    void RestFace(RE::FormID actor, float seconds);
+    void FaceFrames();                                          // game thread, each camera frame
     bool EnaPoser();                                            // any thread: EnaPoser and its pose list found
-    std::vector<std::string> EnaPoses(Use use);                 // any thread: its poses for that use, in the install
+    std::vector<std::string> EnaPoses(Use use, bool all = false);   // any thread: its poses for that use, in the install (2.2.0: not those that show the screen to others, unless all)
+    // 2.2.0: which way a phone pose's screen looked once settled (1 at their own face, 0 past it, -1 away): true when it
+    // is away, a pose for showing something to others. Seen twice, it is not used again (pose_hands.json).
+    bool NoteScreen(const std::string& pose, float toFace);     // game thread
     bool Play(RE::Actor* actor, const std::string& animEvent);
     void Stop(RE::Actor* actor);
     bool PlayIdle(RE::Actor* actor, const std::string& idleOrEvent);   // 2.0.9: an idle by editor id, else an animation event
@@ -947,10 +975,10 @@ namespace Poses
     int SolidScreens(RE::Actor* actor);                         // EnaPoser's phone screen opaque; how many panels changed
     void ApplySnap(RE::Actor* actor, const SnapPlan& plan);     // a drawn frame of a snapped selfie
     // 2.0.9: the device arm over whatever the body is doing (walking, running, sitting, a scene): only the arm, shoulder
-    // to finger tips, set after the game's animation each frame, its hand at a steady point in front of them (their own
-    // place and smoothed heading, chest or head height smoothed), so a walk's or a run's bob does not reach the device.
+    // to finger tips, set after the game's animation each frame, round a device before their chest (2.2.0: by the bones
+    // of the chest themselves, so it turns, runs, sits down and gets up with them).
     // Read: before the chest, the screen to the face; Selfie: at arm's length before the face (a stream of themselves,
-    // or toward a lens set with SetArmLens); Film: held up and ahead. The grip is a phone pose's, where one was seen.
+    // or toward a lens set with SetArmLens); Film: held up and ahead.
     enum class ArmUse { Read, Selfie, Film };
     char HoldArm(RE::Actor* actor, ArmUse use, char hand);      // game thread: eased in; the hand used ('r' / 'l')
     void ReleaseArm(RE::Actor* actor);                          // game thread: eased out, then let go
@@ -970,8 +998,15 @@ namespace Poses
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
     void ArmFrames();                                // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
-    void RecordArm(RE::Actor* actor, const std::string& pose, char hand);   // a settled phone pose's grip (pose_arms.json)
-    std::size_t RecordedArms();                                 // any thread
+    // 2.2.0: the device in the hand of a held arm: the hand's node, and where it is in the world now (the way its screen
+    // looks, its top). None while nobody holds an arm up here.
+    struct HeldDevice
+    {
+        RE::NiAVObject* hand = nullptr;
+        RE::NiPoint3 at, normal, up;
+        float scale = 1.0f;   // theirs
+    };
+    std::optional<HeldDevice> DeviceInHand(RE::Actor* actor);   // game thread, after ArmFrames
     char PropHand(RE::Actor* actor);                            // the hand the pose's prop is in, 0 none
     // A scene (OStim): the hand touching nobody (the others in it, nor their own body), 0 when both are busy.
     char SceneFreeHand(RE::Actor* actor, const std::vector<RE::Actor*>& others);
@@ -1012,6 +1047,7 @@ namespace Slate
     json SaveStill();                                           // the held, when the game is saved...
     void LoadStill(const json& j);                              // ...released once loaded
     void Show(RE::Actor* actor, bool show);
+    std::optional<float> ScreenToFace(RE::Actor* actor);   // 2.2.0: game thread: 1 its screen is to their face, -1 away from it
     std::optional<RE::NiPoint3> Where(RE::Actor* actor);       // game thread: the slate's middle, if it is held
     bool Hover(RE::Actor* actor);                               // game thread: a device in the air in front of them (until Release)
     void HoverAt(RE::Actor* actor, const RE::NiPoint3& at, const RE::NiPoint3& look);   // where it hovers, the face it turns to

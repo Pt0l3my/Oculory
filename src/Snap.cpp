@@ -254,8 +254,11 @@ namespace
 
     int BytesPerPixel(W::DXGI_FORMAT a_fmt) { return a_fmt == W::DXGI_FORMAT_R16G16B16A16_FLOAT ? 8 : 4; }
 
+    std::atomic<bool> g_quick{ false };   // 2.2.0: no aiming and no cut: what you look at, whole (Snap::Quick)
+
     void Fail(const std::string& a_why)
     {
+        g_quick = false;
         {
             std::scoped_lock lock(g_mx);
             g_step = Step::Idle;
@@ -279,6 +282,27 @@ namespace
             std::vector<std::uint8_t> rgba;
             if (!ToRgba(raw, a_w, a_h, a_fmt, rgba)) {
                 Fail(std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(a_fmt)));
+                return;
+            }
+            if (g_quick.exchange(false)) {
+                std::vector<std::string> people;
+                {
+                    std::scoped_lock lock(g_mx);
+                    if (g_serial != a_serial) return;
+                    auto seen = g_onScreen;
+                    std::sort(seen.begin(), seen.end(), [](const OnScreen& a, const OnScreen& b) { return a.x < b.x; });
+                    for (const auto& o : seen) {
+                        if (people.size() < 6) people.push_back(o.name);
+                    }
+                    g_step = Step::Idle;
+                }
+                Pictures::Hold(Pictures::kHoldSnap, false);
+                Util::RunOnGameThread([rgba = std::move(rgba), a_w, a_h, people = std::move(people)]() mutable {
+                    UIState::HideForSnap(false);
+                    Snap::Attach(std::move(rgba), a_w, a_h, "photo", std::move(people));
+                });
+                std::this_thread::sleep_for(450ms);   // (the box may not open again at once)
+                Util::RunOnGameThread([] { UIState::TryOpen(); });
                 return;
             }
             int pw = 0, ph = 0;
@@ -896,10 +920,174 @@ namespace
         return {};
     }
 
+    // ---- 2.2.0: a picture's pixels, read without the game waiting for them --------------------------------------------
+    // Until 2.1.9 the frame's copy was read at once: the game stood still until the graphics card had come to it and
+    // 40 MB and more had been copied, 8 ms on a quiet card and 84 on a busy one. Now the card is asked for the copy, each
+    // later present looks whether it is there (never waiting; half a second at most), and a worker takes the pixels.
+    void PixelsToPicture(std::vector<std::uint8_t> a_raw, const W::D3D11_TEXTURE2D_DESC& a_d, const std::string& a_why, const Screen::Pixels& a_done)
+    {
+        if (!a_why.empty()) {
+            a_done({}, 0, 0, a_why);
+            return;
+        }
+        std::vector<std::uint8_t> rgba;
+        if (!ToRgba(a_raw, static_cast<int>(a_d.width), static_cast<int>(a_d.height), a_d.format, rgba)) {
+            if (g_hopLive.load() && !g_sourceHop.load() && g_uiApart.load() != 1) g_uiUnknown = true;   // 2.1.6: the back buffer next time
+            a_done({}, 0, 0, std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(a_d.format)));
+            return;
+        }
+        a_done(std::move(rgba), static_cast<int>(a_d.width), static_cast<int>(a_d.height), {});
+    }
+    struct Late   // the render thread's, but for state
+    {
+        W::ID3D11Texture2D* staging = nullptr;
+        W::D3D11_TEXTURE2D_DESC desc{};
+        std::atomic<int> state{ 0 };   // 0 free, 1 the card is copying, 2 a worker reads it, 3 read: to be let go of
+        int looked = 0;
+        std::int64_t since = 0, used = 0;
+        Screen::Pixels done;
+    } g_late;
+    bool LateStart(const Kept& a_shot, Screen::Pixels& a_done)
+    {
+        if (g_late.state.load() != 0 || !a_shot.tex || !a_shot.valid) return false;
+        W::ID3D11Device* dev = nullptr;
+        a_shot.tex->GetDevice(&dev);
+        if (!dev) return false;
+        W::ID3D11DeviceContext* ctx = nullptr;
+        dev->GetImmediateContext(&ctx);
+        if (g_late.staging && (g_late.desc.width != a_shot.desc.width || g_late.desc.height != a_shot.desc.height || g_late.desc.format != a_shot.desc.format)) {
+            g_late.staging->Release();
+            g_late.staging = nullptr;
+        }
+        if (!g_late.staging) {
+            auto sd = a_shot.desc;
+            sd.mipLevels = 1;
+            sd.arraySize = 1;
+            sd.sampleDesc = { 1, 0 };
+            sd.usage = W::D3D11_USAGE_STAGING;
+            sd.bindFlags = 0;
+            sd.cpuAccessFlags = W::D3D11_CPU_ACCESS_READ;
+            sd.miscFlags = 0;
+            if (dev->CreateTexture2D(&sd, nullptr, &g_late.staging) < 0) g_late.staging = nullptr;
+            g_late.desc = a_shot.desc;
+        }
+        const bool ok = ctx && g_late.staging;
+        if (ok) {
+            ctx->CopyResource(g_late.staging, a_shot.tex);
+            g_late.done = std::move(a_done);
+            g_late.looked = 0;
+            g_late.since = Clock::now().time_since_epoch().count();
+            g_late.state = 1;
+        }
+        if (ctx) ctx->Release();
+        dev->Release();
+        return ok;
+    }
+    void LateTick(std::int64_t a_now)   // each present
+    {
+        const int state = g_late.state.load();
+        if (state == 2 || !g_late.staging) return;
+        const auto since = [&](std::int64_t a_then) { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::duration(a_now - a_then)).count(); };
+        if (state == 0) {
+            if (since(g_late.used) > 120000) {   // two minutes without a picture: its memory back
+                g_late.staging->Release();
+                g_late.staging = nullptr;
+            }
+            return;
+        }
+        W::ID3D11Device* dev = nullptr;
+        W::ID3D11DeviceContext* ctx = nullptr;
+        g_late.staging->GetDevice(&dev);
+        if (dev) dev->GetImmediateContext(&ctx);
+        if (ctx && state == 3) {
+            ctx->Unmap(g_late.staging, 0);
+            g_late.used = a_now;
+            g_late.state = 0;
+        } else if (ctx) {
+            constexpr std::uint32_t kDontWait = 0x100000;                                   // D3D11_MAP_FLAG_DO_NOT_WAIT
+            constexpr auto kStillDrawing = static_cast<W::HRESULT>(0x887A000A);             // DXGI_ERROR_WAS_STILL_DRAWING
+            ++g_late.looked;
+            const auto waited = since(g_late.since);
+            W::D3D11_MAPPED_SUBRESOURCE m{};
+            const auto hr = ctx->Map(g_late.staging, 0, W::D3D11_MAP_READ, waited > 500 ? 0 : kDontWait, &m);
+            if (hr >= 0 && m.data) {
+                g_late.state = 2;
+                Util::Spawn("Snap.cpp: a picture's pixels", [m, d = g_late.desc, looked = g_late.looked, waited, done = std::move(g_late.done)]() mutable {
+                    std::vector<std::uint8_t> raw;
+                    std::string why;
+                    try {
+                        const std::size_t row = static_cast<std::size_t>(d.width) * BytesPerPixel(d.format);
+                        raw.resize(row * d.height);
+                        for (std::uint32_t y = 0; y < d.height; ++y) std::memcpy(raw.data() + row * y, static_cast<const std::uint8_t*>(m.data) + static_cast<std::size_t>(m.rowPitch) * y, row);
+                    } catch (...) {
+                        why = "no memory for the picture";
+                    }
+                    g_late.state = 3;   // let go of at the next present
+                    logger::info("Pictures: the picture's pixels came {} ms later, at present {} after it (your game did not wait for them)", waited, looked);
+                    PixelsToPicture(std::move(raw), d, why, done);
+                });
+            } else if (hr != kStillDrawing) {
+                auto done = std::move(g_late.done);
+                g_late.used = a_now;
+                g_late.state = 0;
+                Util::Spawn("Snap.cpp: no pixels", [done = std::move(done)] { done({}, 0, 0, "the copy of the screen could not be read"); });
+            }
+        }
+        if (ctx) ctx->Release();
+        if (dev) dev->Release();
+    }
+    void HopOver()
+    {
+        if (g_hopHold.load() || g_sourceHop.load()) {   // set before the hop ends, so no present slips through between
+            g_holdAfter = 2;
+            g_holdUntil = (Clock::now() + std::chrono::milliseconds(250)).time_since_epoch().count();
+            g_waitRestore = true;
+        }
+        g_hopActive = false;
+        if (g_hopDof.exchange(false)) Reshade::DofRestore();
+    }
+    // How long your own view stood still for a picture, for the log: presents, how long in all, and the longest one.
+    struct Still
+    {
+        int frames = 0;
+        std::int64_t from = 0, last = 0, longest = 0;
+    } g_still;   // the render thread's
+    void StillFrame(std::int64_t a_now, bool a_still)
+    {
+        auto& s = g_still;
+        if (a_still) {
+            if (s.frames++ == 0) s.from = s.last = a_now, s.longest = 0;
+            s.longest = std::max(s.longest, a_now - s.last);
+            s.last = a_now;
+        } else if (s.frames > 0) {
+            const auto ms = [](std::int64_t a_t) { return std::chrono::duration<double, std::milli>(Clock::duration(a_t)).count(); };
+            logger::info("Pictures: your view stood still for {} frame(s) for it, {:.0f} ms (the longest frame {:.0f} ms)", s.frames, ms(a_now - s.from), ms(std::max(s.longest, a_now - s.last)));
+            s.frames = 0;
+        }
+    }
+
     void HopFrame(W::IDXGISwapChain* a_sc)
     {
         const int n = ++g_hopSeen;
         if (n < g_hopFrames.load()) return;
+        if (g_sourceHop.load() && g_shotReady) {   // 2.2.0: read later, nothing waits
+            Screen::Pixels done;
+            {
+                std::scoped_lock lock(g_hopMx);
+                done = std::move(g_hopDone);
+                g_hopDone = nullptr;
+            }
+            bool later = false;
+            try {
+                later = done && LateStart(g_shot, done);
+            } catch (...) {}
+            if (later) {
+                HopOver();
+                return;
+            }
+            std::scoped_lock lock(g_hopMx);
+            g_hopDone = std::move(done);
+        }
         std::vector<std::uint8_t> raw;
         W::D3D11_TEXTURE2D_DESC d{};
         std::string why;
@@ -914,26 +1102,10 @@ namespace
             done = std::move(g_hopDone);
             g_hopDone = nullptr;
         }
-        if (g_hopHold.load() || g_sourceHop.load()) {   // set before the hop ends, so no present slips through between
-            g_holdAfter = 2;
-            g_holdUntil = (Clock::now() + std::chrono::milliseconds(250)).time_since_epoch().count();
-            g_waitRestore = true;
-        }
-        g_hopActive = false;
-        if (g_hopDof.exchange(false)) Reshade::DofRestore();
+        HopOver();
         if (!done) return;
         Util::Spawn("Snap.cpp:426 worker", [raw = std::move(raw), d, why, done = std::move(done)]() mutable {
-            if (!why.empty()) {
-                done({}, 0, 0, why);
-                return;
-            }
-            std::vector<std::uint8_t> rgba;
-            if (!ToRgba(raw, static_cast<int>(d.width), static_cast<int>(d.height), d.format, rgba)) {
-                if (g_hopLive.load() && !g_sourceHop.load() && g_uiApart.load() != 1) g_uiUnknown = true;   // 2.1.6: the back buffer next time
-                done({}, 0, 0, std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(d.format)));
-                return;
-            }
-            done(std::move(rgba), static_cast<int>(d.width), static_cast<int>(d.height), {});
+            PixelsToPicture(std::move(raw), d, why, done);
         });
     }
 
@@ -944,6 +1116,8 @@ namespace
             const auto now = Clock::now().time_since_epoch().count();
             // 2.1.8: a frame whose world was covered with yours goes out as it is, its HUD live; one that was not is held
             const bool covered = g_covered.exchange(false);
+            Util::Safely("Pictures: the pixels", [&] { LateTick(now); });   // 2.2.0
+            StillFrame(now, g_hopActive.load() || (g_waitRestore.load() && now < g_holdUntil.load()) || g_holdAfter.load() > 0);
             const auto held = [&] { return covered ? g_present(a_this, a_sync, a_flags) : HeldPresent(a_this, a_sync, a_flags); };
             if (g_hopActive.load()) {
                 const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
@@ -1488,6 +1662,33 @@ namespace Snap
         Watch(serial, Step::Aim, 180s, "nothing was taken for three minutes");
     }
 
+    void Quick()
+    {
+        if (!WorldChat::Enabled()) {
+            Chat::System("Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).");
+            return;
+        }
+        {
+            std::scoped_lock lock(g_mx);
+            Load();
+            if (g_step != Step::Idle) return;
+            g_step = Step::Aim;
+            ++g_serial;
+        }
+        if (!Hook()) {
+            {
+                std::scoped_lock lock(g_mx);
+                g_step = Step::Idle;
+            }
+            Chat::System("Couldn't take a picture: the game's renderer isn't ready.");
+            return;
+        }
+        UIState::Close();
+        Pictures::Hold(Pictures::kHoldSnap, true);
+        g_quick = true;
+        Shoot();
+    }
+
     bool Aiming()
     {
         std::scoped_lock lock(g_mx);
@@ -1613,7 +1814,7 @@ namespace Snap
         });
     }
 
-    bool Attach(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, const std::string& a_from)
+    bool Attach(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, const std::string& a_from, std::vector<std::string> a_people)
     {
         {
             std::scoped_lock lock(g_mx);
@@ -1626,7 +1827,7 @@ namespace Snap
         const auto when = Eyes::When();
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
-        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from]() {
+        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, people = std::move(a_people)]() {
             int ow = 0, oh = 0;
             auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, kKeptMax, ow, oh);   // 2.0.8: 2560 px, 92
             Neural::Process(pic, ow, oh, a_from.c_str());
@@ -1642,7 +1843,7 @@ namespace Snap
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
             Push({ { "state", "attach" }, { "file", file }, { "from", a_from } });
-            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), {}, place, when);
+            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when);
         });
         return true;
     }

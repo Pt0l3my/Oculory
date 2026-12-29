@@ -172,10 +172,10 @@ page.addEventListener('click', e => {
     case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
       shortMuted = !shortMuted;
       const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
-      if (shortMuted) send('tubeStop', ''); else if (player.s) { player.k = 0; if (player.s.audio) send('tubePlay', player.s.id); }
+      if (shortMuted) send('tubeStop', ''); else if (player.s) fromStart();
       break;
     }
-    case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
+    case 'shortRestart': if (player.s) fromStart(); break;
     case 'shortVote': {   // 2.1.0: your vote (again: taken back); the plugin sends the shorts back with it
       const s = S.shorts.find(x => x.id === d.id); if (!s) break;
       const v = +d.v === s.vote ? 0 : +d.v;

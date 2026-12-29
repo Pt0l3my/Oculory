@@ -175,10 +175,28 @@ with sync_playwright() as p:
     pg.evaluate("a => window.cbAsk(a)", json.dumps({'on': False}))
     if pg.evaluate("() => document.getElementById('vcur').className"): problems.append('the cursor stays after the pop-up')
 
+    # 2.2.0: /r answers the last real whisper: not the settings page's sample ("Lydia"), and it switches at the space
+    pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 9001, 'cat': 'whisper', 'speaker': 'Farkas', 'target': 'from', 'text': 'got a minute?', 'time': 1767000000000}))
+    pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 9002, 'cat': 'whisper', 'speaker': 'Ysolda', 'target': 'from', 'text': 'still have that tusk?', 'time': 1767000001000}))
+    pg.evaluate("a => window.cbAdd(a)", json.dumps({'id': 9003, 'cat': 'whisper', 'speaker': 'Belethor', 'target': 'npc:Lydia', 'text': 'psst', 'time': 1767000002000}))
+    pg.evaluate("() => window.cbSettings(JSON.stringify({}))")   # (draws the sample again)
+    pg.evaluate("a => window.cbType(a)", json.dumps({'names': ['Lydia'], 'obKey': 0, 'mouse': 1.0}))
+    pg.wait_for_timeout(200)
+    pg.evaluate("() => { const i = document.getElementById('input'); i.value = ''; i.focus(); }")
+    keys(pg, ch('/'), ch('r'))
+    label = lambda: pg.evaluate("() => document.getElementById('mode').textContent")
+    if label() != 'Tell Ysolda:': problems.append('/r is for %r, not for who whispered last' % label())
+    keys(pg, ch(' '))
+    if val() != '' or label() != 'Tell Ysolda:': problems.append('"/r " did not switch the box to the whisper: %r %r' % (val(), label()))
+    clear(); keys(pg, ch('y'), ch('e'), ch('s'), key('Enter'))
+    if not any('whisper' in x and 'Ysolda' in x and 'yes' in x for x in sent()): problems.append('/r did not whisper the answer: %r' % sent())
+    pg.evaluate("a => window.cbType(a)", json.dumps({'names': ['Lydia'], 'obKey': 0, 'mouse': 1.0}))
+    pg.wait_for_timeout(100)
+
     # what waits, in red on the avatar
     pg.evaluate("a => window.cbNotices(a)", json.dumps({'n': 3, 'whispers': 2, 'posts': 0, 'friends': 0, 'requests': 1, 'invites': 0}))
     nb = pg.evaluate("() => { const b = document.querySelector('#youPanel .nbadge'); return b && [b.textContent, b.title]; }")
-    if nb != ['3', '2 whispers, 1 friend request']: problems.append('the red number on the avatar: %r' % nb)
+    if nb != ['3', '2 whispers, 1 friend request \u00b7 click to see']: problems.append('the red number on the avatar: %r' % nb)
     pg.evaluate("() => window.cbNotices(JSON.stringify({ n: 0 }))")
     if pg.evaluate("() => !!document.querySelector('#youPanel .nbadge')"): problems.append('the red number stays at none')
 

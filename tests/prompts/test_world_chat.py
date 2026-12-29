@@ -559,6 +559,13 @@ check_d("describe selfie, light too strong", dict(SCTX, light=True, light_miss="
 check_d("describe selfie, light too weak", dict(SCTX, light=True, light_miss="weak"), want=["came on too faint"], absent=["flared", "failed to come on"])
 check_d("describe selfie, light misfired", dict(SCTX, light=False, light_miss="off"), want=["failed to come on: the picture may be very dark"], absent=["small light lit"])
 check_d("describe selfie, no light", dict(SCTX, light=False), absent=["It was dark", "flared", "too faint"])
+# 2.2.0: what covers a face is no reason to reject, unless the player refuses it
+check_d("describe selfie, covered faces are kept", SCTX, want=["never something in the way: a blindfold, a mask"], absent=["not wanted in these pictures", "{{", "{%"])
+check_d("describe selfie, refused ones", dict(SCTX, refuse=["a blindfold", "a helmet, a hat or a hood"]),
+        want=["reject it when Lydia wears a blindfold, or a helmet, a hat or a hood."], absent=["{{", "{%"])
+TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")
+check_d("describe photo, covered faces are kept", PCTX, want=["never something in the way: a blindfold"], absent=["not wanted in these photos"])
+check_d("describe photo, refused ones", dict(PCTX, refuse=["a blindfold"]), want=["reject it when the person it is of wears a blindfold."], absent=["{{", "{%"])
 TPL_D = os.path.join(PROMPTS, "oculory_describe_photo.prompt")
 check_d("describe photo, light too strong", dict(PCTX, light_miss="strong"), want=["washed out and glaring", "A photo that is only badly taken is kept"], absent=["small light lit"])
 check_d("describe photo, light misfired", dict(PCTX, light=False, light_miss="off"), want=["the photo may be very dark"])

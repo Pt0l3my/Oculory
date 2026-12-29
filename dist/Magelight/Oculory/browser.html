@@ -670,7 +670,7 @@ img{display:block;max-width:100%}
 .sthumb .cap{padding-bottom:22px}
 .sp{display:flex;gap:22px;justify-content:center;align-items:flex-start;padding:18px}
 .sp .stage{position:relative;height:72vh;width:40.5vh;background:#000;border-radius:16px;overflow:hidden;flex:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
-.sp .stage img.fr{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.sp .stage .fr{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 .sp .tx{position:absolute;left:6%;right:6%;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;line-height:1.15;pointer-events:none}
 .sp .tx.pov{top:7%;text-align:left;font-size:2.4vh;font-weight:800}
 .sp .tx.bold{top:33%;font-size:3.6vh}
@@ -2018,7 +2018,7 @@ function pageTube(r) {
     if (!s) return `<div class="tube ${THEME.tube}">${head}<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tab:skytube">All shorts</button></div></div>`;
     const prev = S.shorts[i - 1], next = S.shorts[i + 1];
     return `<div class="tube ${THEME.tube}">${head}<div class="sp" data-short="${esc(s.id)}">
-      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
+      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
         <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
       <div class="side"><h2>${esc(s.title)}</h2>
         <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
@@ -2036,31 +2036,49 @@ function pageTube(r) {
 // ---- 2.1.0: the short player: the frames at their rate, the words on screen and the captions over them; the plugin
 // plays the sound (the page has none) from the start whenever the short does.
 let shortMuted = false;
-const player = { id: '', k: 0, timer: 0, s: null, el: null, txKey: '', ccKey: '', pre: [] };
+const player = { id: '', k: 0, t0: 0, timer: 0, s: null, el: null, txKey: '', ccKey: '', pre: {}, shown: -1 };
+const AHEAD = 14;   // frames fetched before their time (about a second)
 function stopShort() {
   if (player.timer) clearInterval(player.timer);
   if (player.id) send('tubeStop', '');
-  player.timer = 0; player.id = ''; player.s = null; player.el = null; player.pre = [];
+  player.timer = 0; player.id = ''; player.s = null; player.el = null; player.pre = {}; player.shown = -1;
 }
 function startShort(s, el) {
   stopShort();
-  player.id = s.id; player.s = s; player.el = el; player.k = 0; player.txKey = player.ccKey = '';
-  if (s.audio && !shortMuted) send('tubePlay', s.id);
-  player.timer = setInterval(stepShort, Math.round(1000 / (s.fps || 15)));
+  player.id = s.id; player.s = s; player.el = el; player.txKey = player.ccKey = '';
+  fromStart();
+  player.timer = setInterval(stepShort, 33);
   stepShort();
 }
+function fromStart() {
+  player.t0 = performance.now(); player.k = 0; player.shown = -1;
+  if (player.s.audio && !shortMuted) send('tubePlay', player.s.id);
+}
 function frameUrl(s, k) { return s.base + 'f' + String(k).padStart(4, '0') + '.jpg'; }
+// 2.2.0: by the clock, as the sound runs, and drawn on a canvas only once a frame is there: giving the picture's element a
+// new file fifteen times a second left it empty for a moment now and then, a flicker over the whole short.
 function stepShort() {
   const s = player.s, el = player.el; if (!s || !el || !el.isConnected) { stopShort(); return; }
-  if (player.k >= s.frames) {   // again from the start, the sound too
-    player.k = 0;
-    if (s.audio && !shortMuted) send('tubePlay', s.id);
+  const fps = s.fps || 15;
+  let k = Math.floor((performance.now() - player.t0) / 1000 * fps);
+  if (k >= s.frames) { fromStart(); k = 0; }   // again from the start, the sound too
+  player.k = k;
+  const t = k / fps;
+  for (let n = k; n <= Math.min(s.frames - 1, k + AHEAD); n++) {   // the next frames on their way
+    if (!player.pre[n]) { const im = new Image(); im.src = frameUrl(s, n); player.pre[n] = im; }
   }
-  const k = player.k, t = k / (s.fps || 15);
-  el.querySelector('img.fr').src = frameUrl(s, k);
-  for (let j = 1; j <= 6; j++) {   // the next frames on their way
-    const n = k + j; if (n >= s.frames) break;
-    const im = new Image(); im.src = frameUrl(s, n); player.pre[n % 8] = im;
+  let have = -1;   // the newest frame that is here, never one gone by already
+  for (const n of Object.keys(player.pre)) {
+    const im = player.pre[n];
+    if (+n < k - 6 || +n > k + AHEAD) delete player.pre[n];
+    else if (+n <= k && +n > have && im.complete && im.naturalWidth) have = +n;
+  }
+  if (have >= 0 && have !== player.shown) {
+    const c = el.querySelector('canvas.fr'), im = player.pre[have];
+    if (c.width !== im.naturalWidth || c.height !== im.naturalHeight) { c.width = im.naturalWidth; c.height = im.naturalHeight; }
+    c.getContext('2d').drawImage(im, 0, 0);
+    c.dataset.k = have;
+    player.shown = have;
   }
   const items = (s.text || []).filter(x => t >= (x.from || 0) && t < (x.to || 3));
   const key = items.map(x => x.style + x.text).join('|');
@@ -2068,7 +2086,6 @@ function stepShort() {
   const c = (s.caps || []).find(x => t >= x.from && t < x.to), ck = c ? c.w : '';
   if (ck !== player.ccKey) { player.ccKey = ck; el.querySelector('.cc').textContent = ck; }
   el.querySelector('.bar').style.width = (100 * (k + 1) / s.frames).toFixed(1) + '%';
-  player.k++;
 }
 // After each paint and tab change: the short on the page in front plays (on from where it was when only drawn again).
 function syncShort() {
@@ -2076,7 +2093,7 @@ function syncShort() {
   if (!box || !S.open) { stopShort(); return; }
   const s = S.shorts.find(x => x.id === box.dataset.short); if (!s) { stopShort(); return; }
   const stage = box.querySelector('.stage');
-  if (player.id === s.id && player.timer) { player.el = stage; player.txKey = player.ccKey = ''; return; }
+  if (player.id === s.id && player.timer) { player.el = stage; player.txKey = player.ccKey = ''; player.shown = -1; return; }
   startShort(s, stage);
 }
 
@@ -2414,10 +2431,10 @@ page.addEventListener('click', e => {
     case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
       shortMuted = !shortMuted;
       const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
-      if (shortMuted) send('tubeStop', ''); else if (player.s) { player.k = 0; if (player.s.audio) send('tubePlay', player.s.id); }
+      if (shortMuted) send('tubeStop', ''); else if (player.s) fromStart();
       break;
     }
-    case 'shortRestart': if (player.s) { player.k = 0; if (player.s.audio && !shortMuted) send('tubePlay', player.s.id); } break;
+    case 'shortRestart': if (player.s) fromStart(); break;
     case 'shortVote': {   // 2.1.0: your vote (again: taken back); the plugin sends the shorts back with it
       const s = S.shorts.find(x => x.id === d.id); if (!s) break;
       const v = +d.v === s.vote ? 0 : +d.v;

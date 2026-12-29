@@ -365,6 +365,7 @@ namespace
                 if (g_worldReady.load()) Screen::Prepare();   // 2.1.8
                 // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
                 // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
+                Poses::FaceFrames();   // 2.2.0
                 Poses::ArmFrames();
                 Slate::Frame();
                 LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
@@ -372,6 +373,7 @@ namespace
                 Sandbox::Frame();   // 2.0.9
                 Shorts::Frame();    // 2.1.0
                 PrepFrame();
+                PlayerSelfie::Frame();   // 2.2.0
                 HopFrame(RE::PlayerCamera::GetSingleton());
                 TestFrame();   // 2.1.9
             });
@@ -387,10 +389,6 @@ namespace
             func(a_this, a_delta);
             if (!g_snapOn.load() || !a_this || a_this->GetFormID() != g_snapFid) return;
             Util::Safely("The selfie's arm", [&] {
-                if (auto* root = a_this->Get3D(false)) {
-                    RE::NiUpdateData ud{};
-                    root->Update(ud);   // this frame's animation in the bones' world places, which the arm is worked out from
-                }
                 Poses::ApplySnap(a_this, g_snapPlan);
                 if (!g_snapAfterAnim.exchange(true)) logger::info("Selfies: the arm is set after the NPC's animation update");
             });
@@ -1117,6 +1115,14 @@ namespace
         ctx["light_fix"] = a_shot.lightFix;          // 2.0.0: a retake with the light turned up (1) or down (-1) by hand
         ctx["judge"] = a_shot.canRetake && a_shot.session != 0 && (a_shot.selfie || a_shot.photo);   // 2.0.0: KEEP / RETAKE line
         ctx["fussy"] = Fussy(a_shot.name);           // 2.0.0: "fussy", "careless" or "" (how much they care how a picture looks)
+        if (a_shot.selfie || a_shot.photo) {   // 2.2.0: what covers a face is no reason to throw a picture away, unless asked for here (all off)
+            json refuse = json::array();
+            for (const auto& [key, words] : { std::pair{ "wcRefuseBlindfold", "a blindfold" }, { "wcRefuseMask", "a mask or a veil over the face" }, { "wcRefuseHelmet", "a helmet, a hat or a hood" },
+                     { "wcRefuseOrnament", "another ornament on the face (glasses, a gag, a nose or lip ring, a face chain)" } }) {
+                if (Flag(key, false)) refuse.push_back(words);
+            }
+            ctx["refuse"] = std::move(refuse);
+        }
         ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
         logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
@@ -1706,14 +1712,18 @@ namespace
             return;
         }
         if (g_prep.shot.selfie && g_prep.ena && !g_prep.grip && g_prep.shot.style == "held" && !g_prep.shot.pose.empty()) {
+            // 2.2.0: a pose that shows the screen to others is no selfie: another phone selfie, as with a hand in the way
+            const auto toFace = Slate::ScreenToFace(actor);
+            const bool away = toFace && Poses::NoteScreen(g_prep.shot.pose, *toFace);
+            if (away && !g_prep.reposed) g_prep.blocked = true;
             auto& score = g_heldScore[g_prep.shot.pose];
             (g_prep.blocked ? score.second : score.first) += 1;
             if (g_prep.blocked && !g_prep.reposed) {   // 2.0.5: a hand in front of the face from every angle: another phone selfie
                 g_prep.reposed = true;
                 g_prep.notPose = g_prep.shot.pose;
                 logger::debug("Selfies: {}'s pose {} has a hand in front of the face from every angle; another phone selfie", g_prep.shot.name, g_prep.shot.pose);
-                Activity::Note(g_prep.shot.name, std::format("a hand is in front of the face in {} from every angle ({:.0f} cm in the way): another phone selfie",
-                    g_prep.shot.pose, g_prep.blockedBy * 1.428f));
+                Activity::Note(g_prep.shot.name, away ? std::format("{} shows the screen to others, not to them: another phone selfie", g_prep.shot.pose) :
+                    std::format("a hand is in front of the face in {} from every angle ({:.0f} cm in the way): another phone selfie", g_prep.shot.pose, g_prep.blockedBy * 1.428f));
                 Poses::Stop(actor);
                 g_prep.ena = false;
                 if (!PlayHeld(actor, now)) {
@@ -1728,6 +1738,9 @@ namespace
                 Activity::Note(g_prep.shot.name, g_prep.orbit == 90 ? std::format("a hand was in front of the face in {}: the lens went a little higher", g_prep.shot.pose) :
                     std::format("a hand was in front of the face in {}: the lens went {} degrees round the face", g_prep.shot.pose, std::abs(g_prep.orbit)));
             }
+        }
+        if (g_prep.photo && g_prep.ena && !g_prep.shot.pose.empty()) {   // 2.2.0: a photo's screen is for who takes it, too
+            if (const auto to = Slate::ScreenToFace(actor)) Poses::NoteScreen(g_prep.shot.pose, *to);
         }
         g_prep.shot.deviceSeen = Slate::Describe(actor);   // 2.0.4: before it is hidden for the picture
         Activity::Note(g_prep.shot.name, std::format("takes the {} ({}): device: {}", KindOf(g_prep.shot), g_prep.shot.pose.empty() ? std::string("no pose") : g_prep.shot.pose, g_prep.shot.deviceSeen));

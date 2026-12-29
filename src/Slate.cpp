@@ -31,8 +31,8 @@
 //  - Meshes/Oculory/resonanceslate.nif and its textures are Oculory's own (tools/slate in the source).
 //  - The arm alone (2.0.9, wcArmHold): an NPC who is walking, running or sitting (or, with "always", anyone) writes and
 //    reads without a pose: only their arm comes up with the device in hand (Poses::HoldArm), steady in front of them
-//    while the rest of them goes on as it was, and they are not held where they stand. A settled phone pose's grip is
-//    kept (Poses::RecordArm) for those hands. The other hand taps and slides on the screen (Poses::SetArmTap): quick
+//    while the rest of them goes on as it was, and they are not held where they stand. 2.2.0: the device hangs on that
+//    hand itself (Poses::DeviceInHand), so it goes wherever the hand does. The other hand taps and slides on the screen (Poses::SetArmTap): quick
 //    taps while they write, slides and a tap now and then while they read.
 //  - Oculory Sandbox (2.0.9, Sandbox.cpp): free NPCs spend a while on the device by the arm alone (sandbox users, not
 //    counted among the two above). A post or a reaction of theirs that comes meanwhile is written in the same session.
@@ -87,7 +87,7 @@ namespace
         int replays = 0;              // 2.0.3: times the pose was played again after it ended on its own
         std::string pose, notPose;    // 2.0.5: EnaPoser's phone pose played (and one not to play again for this use)
         bool arm = false;             // 2.0.9: the arm alone (Poses::HoldArm), no pose: they go on walking, running, sitting
-        bool gripKept = false;        // 2.0.9: this pose's grip looked at once (Poses::RecordArm)
+        bool screenChecked = false;   // 2.2.0: the pose's screen was measured: to their own face, or shown to others
         bool leanChecked = false;     // 2.0.5: the pose was measured for a lean with nothing behind
         float after = 1.2f;           // 2.0.3: seconds kept out after the post appears
         int tap = 0;                  // 2.0.9: tapping at it (Slate::Tap): 0 by what they do, 1 scrolling, 2 typing
@@ -386,7 +386,7 @@ namespace
     }
     bool On() { return Flag("wcSlate", true) && Config::Get("worldChat") != json(false); }
     // wcDevicePhone: EnaPoser's smartphone (its poses' own prop) instead of the slate, when EnaPoser is installed.
-    bool PhoneMode() { return Flag("wcDevicePhone", false) && !Poses::EnaPoses(Poses::Use::Typing).empty(); }
+    bool PhoneMode() { return Flag("wcDevicePhone", false) && !Poses::EnaPoses(Poses::Use::Typing, true).empty(); }
 
     float Len(const RE::NiPoint3& a) { return std::sqrt(a.x * a.x + a.y * a.y + a.z * a.z); }
     RE::NiPoint3 Unit(const RE::NiPoint3& a, const RE::NiPoint3& a_else = { 0.0f, 0.0f, 1.0f })
@@ -845,10 +845,10 @@ namespace
     // The model-to-world turn for a hovering device: its screen toward a_look, its top up. The slate's screen faces +Z
     // with its top +Y from its middle; EnaPoser's phone lies at an angle in its mesh (as held in the hand), so its screen's
     // axes are given here (measured from its "Picture" shape: long side, short side, the way its face looks; its middle).
-    RE::NiTransform HoverWorld(bool a_phone, const RE::NiPoint3& a_at, const RE::NiPoint3& a_look, float a_scale)
+    RE::NiTransform HoverWorld(bool a_phone, const RE::NiPoint3& a_at, const RE::NiPoint3& a_look, float a_scale, const RE::NiPoint3& a_up = { 0.0f, 0.0f, 1.0f })
     {
         const auto z = Unit(a_look - a_at);
-        auto y = RE::NiPoint3{ 0.0f, 0.0f, 1.0f } - z * Dot(RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, z);
+        auto y = a_up - z * Dot(a_up, z);
         y = Unit(y, RE::NiPoint3{ 0.0f, 1.0f, 0.0f });
         const auto x = Cross(y, z);
         RE::NiMatrix3 world;   // columns: where the model's screen axes go
@@ -879,13 +879,14 @@ namespace
     }
 
     // A hovering device for a posed selfie: the slate, or EnaPoser's phone with the smartphone as everyone's device.
-    bool AttachHover(User& a_u, RE::Actor* a_actor)
+    // a_hand (2.2.0): hung on that node (a hand), not on the body.
+    bool AttachHover(User& a_u, RE::Actor* a_actor, RE::NiNode* a_hand = nullptr)
     {
         if (!a_u.hoverSet) return false;
         const bool phone = PhoneMode() && Poses::PhoneModel();
         auto* model = phone ? Poses::PhoneModel() : Model();
         auto* root = a_actor->Get3D(false);
-        auto* parent = root ? root->AsNode() : nullptr;
+        auto* parent = a_hand ? a_hand : root ? root->AsNode() : nullptr;
         if (!model || !parent) return false;
         auto* cloned = model->Clone();
         RE::NiPointer<RE::NiAVObject> device(cloned ? cloned->AsNode() : nullptr);
@@ -994,6 +995,7 @@ namespace
                     a_u.phone = phone;   // its smartphone stays; no slate
                     a_u.pose = pose;
                     a_u.leanChecked = false;
+                    a_u.screenChecked = false;
                 }
             }
         }
@@ -1432,23 +1434,38 @@ namespace Slate
             }
             if (u.paused) continue;   // the device is down for a moment
             if (u.how == How::Hover && u.grip) {   // in their hand (2.0.0): on the palm, its screen to their face
-                if (auto* root = actor->Get3D(false)) {
-                    auto* hand = root->GetObjectByName(u.grip == 'l' ? "NPC L Hand [LHnd]" : "NPC R Hand [RHnd]");
-                    auto* headNode = root->GetObjectByName("NPC Head [Head]");
-                    if (hand && headNode) {
-                        const auto h = hand->world.translate, face = headNode->world.translate;
-                        u.hoverAt = h + Unit(face - h) * 5.0f + RE::NiPoint3{ 0.0f, 0.0f, 1.5f };
-                        u.hoverLook = face;
-                        u.hoverCur = u.hoverAt;
-                        u.hoverSet = true;
+                const auto dev = Poses::DeviceInHand(actor);
+                if (dev) {   // 2.2.0: an arm Oculory holds up: in its palm, hung on the hand itself, so it goes wherever the hand does
+                    u.hoverAt = u.hoverCur = dev->at;
+                    u.hoverLook = dev->at + dev->normal * 40.0f;
+                    u.hoverSet = true;
+                    auto* hand = dev->hand->AsNode();
+                    if (u.slate && u.parent.get() != hand) Detach(u);
+                    if (!u.slate) AttachHover(u, actor, hand);
+                    if (u.slate) {
+                        u.slate->local = hand->world.Invert() * HoverWorld(u.phone, dev->at, u.hoverLook, (u.phone ? 1.0f : 0.62f) * dev->scale, dev->up);
+                        RE::NiUpdateData ud{};
+                        u.slate->Update(ud);
                     }
-                }
-                if (!u.slate) {
-                    AttachHover(u, actor);
-                } else if (u.parent && u.hoverSet) {
-                    u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, u.hoverAt, u.hoverLook, u.phone ? 1.0f : 0.62f);
-                    RE::NiUpdateData ud{};
-                    u.slate->Update(ud);
+                } else if (!Poses::ArmHeld(actor)) {   // a pose's own hand (a posed selfie): on the palm, its screen to their face
+                    if (auto* root = actor->Get3D(false)) {
+                        auto* hand = root->GetObjectByName(u.grip == 'l' ? "NPC L Hand [LHnd]" : "NPC R Hand [RHnd]");
+                        auto* headNode = root->GetObjectByName("NPC Head [Head]");
+                        if (hand && headNode) {
+                            const auto h = hand->world.translate, face = headNode->world.translate;
+                            u.hoverAt = h + Unit(face - h) * 5.0f + RE::NiPoint3{ 0.0f, 0.0f, 1.5f };
+                            u.hoverLook = face;
+                            u.hoverCur = u.hoverAt;
+                            u.hoverSet = true;
+                        }
+                    }
+                    if (!u.slate) {
+                        AttachHover(u, actor);
+                    } else if (u.parent && u.hoverSet) {
+                        u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, u.hoverAt, u.hoverLook, u.phone ? 1.0f : 0.62f);
+                        RE::NiUpdateData ud{};
+                        u.slate->Update(ud);
+                    }
                 }
                 // 2.1.6: they look at it, with a glance up now and then (more of them on the move)
                 if (u.sandbox && u.slate) {
@@ -1492,12 +1509,7 @@ namespace Slate
             // 2.0.5: a phone pose that has settled, measured once: leaning back on nothing, another pose (or the book)
             if (u.how == How::Ena && !u.external && !u.pose.empty() && !u.leanChecked && now - u.poseAt > 900ms) {
                 u.leanChecked = true;
-                if (!LeansOnNothing(u, actor)) {
-                    if (!u.gripKept) {   // 2.0.9: its grip, for the device held while moving
-                        u.gripKept = true;
-                        Poses::RecordArm(actor, u.pose, Poses::PropHand(actor));
-                    }
-                } else {
+                if (LeansOnNothing(u, actor)) {
                     u.notPose = u.pose;
                     u.pose.clear();
                     if (!u.phone && u.slate) {
@@ -1507,6 +1519,24 @@ namespace Slate
                     PlayPose(u, actor);
                     u.solid = false;
                     continue;
+                }
+            }
+            // 2.2.0: a pose that shows the screen to others is no pose to type or read in: another
+            if (u.how == How::Ena && !u.external && !u.pose.empty() && u.leanChecked && !u.screenChecked && now - u.poseAt > 1200ms) {
+                if (const auto to = ScreenToFace(actor)) {
+                    u.screenChecked = true;
+                    if (Poses::NoteScreen(u.pose, *to)) {
+                        Activity::Note(u.name, std::format("the phone pose {} shows the screen to others, not to them: another pose", u.pose));
+                        u.notPose = u.pose;
+                        u.pose.clear();
+                        if (!u.phone && u.slate) {
+                            Detach(u);
+                            u.onProp = false;
+                        }
+                        PlayPose(u, actor);
+                        u.solid = false;
+                        continue;
+                    }
                 }
             }
             if (u.phone) {
@@ -1838,6 +1868,21 @@ namespace Slate
             return;
         }
         for (auto* p : Poses::Props(a_actor)) Poses::ShowOnScreen(p, a_texture);   // EnaPoser's own phone
+    }
+
+    std::optional<float> ScreenToFace(RE::Actor* a_actor)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        auto* head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
+        if (!head) return std::nullopt;
+        const auto of = [&](const RE::NiTransform& a_w, const RE::NiPoint3& a_axis) { return Dot(Unit(a_w.rotate * a_axis), Unit(head->world.translate - a_w.translate)); };
+        for (const auto& u : g_users) {
+            if (u.fid == a_actor->GetFormID() && u.slate) return of(u.slate->world, { 0.0f, 0.0f, 1.0f });
+        }
+        for (auto* p : Poses::Props(a_actor)) {   // EnaPoser's phone itself: the way its screen looks in its mesh (HoverWorld)
+            if (p && p->GetObjectByName("Picture")) return of(p->world, { -0.165f, 0.8982f, -0.4074f });
+        }
+        return std::nullopt;
     }
 
     std::optional<RE::NiPoint3> Where(RE::Actor* a_actor)

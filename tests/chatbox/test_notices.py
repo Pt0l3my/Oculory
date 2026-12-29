@@ -1,0 +1,81 @@
+"""The red number on your avatar, clicked (2.2.0): the list of what waits, and answering it there; the photo and selfie buttons.
+
+Run from the repository: python3 tests/chatbox/test_notices.py [--shots DIR]
+Needs: pip install playwright; playwright install chromium.
+"""
+import json, os, pathlib, shutil, sys, tempfile
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
+WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-notices-'))
+shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html', WORK / 'index.html')
+problems, errors = [], []
+
+
+def check(ok, what):
+    print(('ok   ' if ok else 'BAD  ') + what)
+    if not ok: problems.append(what)
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    for floats in (True, False):
+        pg = b.new_page(viewport={'width': 1920, 'height': 1080})
+        pg.on('pageerror', lambda e: errors.append(str(e)))
+        pg.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+        pg.goto((WORK / 'index.html').as_uri())
+        pg.wait_for_timeout(600)
+        call = lambda f, d: (pg.evaluate("([f, a]) => window[f](a)", [f, json.dumps(d)]), pg.wait_for_timeout(80))
+        call('cbInit', {'settings': {'style': {'avatarSize': 300, 'yourAvatarSize': 100}}, 'messages': [], 'player': 'Dragonborn', 'world': True, 'host': 'test', 'sn': True, 'role': 'single'})
+        call('cbWorld', {'enabled': True, 'roster': [{'name': n, 'flare': f} for n, f in (('Lydia', 4), ('Ysolda', 2), ('Belethor', 0))], 'panel': {'show': True, 'float': floats}})
+        label = 'floating' if floats else 'in the box'
+        if floats: check(pg.evaluate("() => getComputedStyle(document.documentElement).getPropertyValue('--avs').trim()") == '3.00', 'an avatar size of 300 % is taken')
+        asks = [{'id': 1, 'name': 'Lydia', 'day': 3}, {'id': 2, 'name': 'Belethor', 'day': 3}]
+        call('cbFriends', {'on': True, 'pop': False, 'incoming': asks, 'friends': [], 'outgoing': []})
+        notices = {'n': 4, 'requests': 2, 'whispers': 1, 'posts': 1, 'friends': 0, 'invites': 0, 'list': [
+            {'kind': 'whisper', 'who': 'Ysolda', 'text': 'Do you still have that mammoth tusk?', 'ms': 1, 'fresh': True, 'id': 0},
+            {'kind': 'post', 'who': 'Belethor', 'text': '@Dragonborn everything is for sale, my friend. Everything!', 'ms': 1, 'fresh': True, 'id': 7},
+            {'kind': 'friend', 'who': 'Lydia', 'text': 'accepted your friend request.', 'ms': 1, 'fresh': False, 'id': 0}]}
+        call('cbNotices', notices)
+        if not pg.evaluate("() => document.body.classList.contains('open')"):
+            pg.evaluate("() => window.cbFocus('{}')")
+            pg.wait_for_timeout(200)
+        check(pg.locator('.nbadge').inner_text() == '4', label + ': the number is 4')
+        for title, cmd in (('Photo', 'snapquick'), ('Selfie', 'selfie')):   # the two buttons under the avatar
+            pg.evaluate("() => { window.__sent.length = 0; }")
+            pg.locator('#youPanel .ract[title^="%s"]' % title).click()
+            check(any(x.startswith(cmd) for x in pg.evaluate("() => window.__sent")), label + ': the %s button asks for one' % title.lower())
+        pg.locator('.nbadge').click()
+        pg.wait_for_timeout(120)
+        on = lambda: pg.evaluate("() => { var c = document.getElementById('noteCard'); return !!(c && c.classList.contains('on')); }")
+        check(on(), label + ': a click opens the list')
+        check(not pg.evaluate("() => { var c = document.getElementById('youCard'); return !!(c && c.classList.contains('on')); }"), label + ': your card stays away')
+        check(pg.locator('#noteCard .nr').count() == 5 and pg.locator('#noteCard .nr.old').count() == 1, label + ': five rows, the read one dimmed')
+        r = pg.evaluate("() => { var c = document.getElementById('noteCard').getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom]; }")
+        check(r[0] >= 0 and r[1] >= 0 and r[2] <= 1920 and r[3] <= 1080, label + ': the list is on the screen')
+        if OUT:
+            os.makedirs(OUT, exist_ok=True)
+            pg.screenshot(path=os.path.join(OUT, 'notices_' + ('float' if floats else 'box') + '.png'))
+        pg.evaluate("() => { window.__sent.length = 0; }")
+        pg.locator('#noteCard .nr', has_text='sent you a friend request').first.locator('button', has_text='Accept').click()
+        sent = ''.join(pg.evaluate("() => window.__sent"))
+        check('friendAnswer' in sent and 'Lydia' in sent and 'true' in sent, label + ': Accept is sent: ' + sent[:90])
+        check(on() and pg.locator('#noteCard .nr').count() == 4, label + ': the answered one goes, the list stays')
+        pg.evaluate("() => { window.__sent.length = 0; }")
+        pg.locator('#noteCard .nr', has_text='sent you a friend request').first.locator('button', has_text='Decline').click()
+        sent = ''.join(pg.evaluate("() => window.__sent"))
+        check('friendAnswer' in sent and 'Belethor' in sent and 'false' in sent, label + ': Decline is sent')
+        pg.locator('#noteCard button', has_text='Mark as read').click()
+        check('noticesSeen' in ''.join(pg.evaluate("() => window.__sent")), label + ': Mark as read is sent')
+        pg.locator('#noteCard .nr', has_text='whispered').locator('button', has_text='Reply').click()
+        pg.wait_for_timeout(80)
+        check(not on() and 'Ysolda' in (pg.locator('#input').get_attribute('placeholder') or ''), label + ': Reply whispers back to them')
+        pg.locator('.nbadge').click()
+        pg.keyboard.press('Escape')
+        check(not on() and pg.evaluate("() => document.body.classList.contains('open')"), label + ': Escape closes the list, not the box')
+        pg.close()
+    b.close()
+for e in errors: print('ERROR', e)
+print('all right' if not problems and not errors else '%d problem(s)' % (len(problems) + len(errors)))
+sys.exit(1 if problems or errors else 0)

@@ -1283,7 +1283,7 @@ namespace
         }
         if (!line.player && !line.who.empty() && line.type != "system") {   // 2.1.6: an answer to you, or your name called
             const auto me = Util::Lower(Util::PlayerName());
-            if (Util::Lower(line.reWho) == me || (!me.empty() && Util::Lower(line.text).find("@" + me) != std::string::npos)) Notices::Add("post", line.who, line.text.empty() ? std::string("posted a picture") : line.text);
+            if (Util::Lower(line.reWho) == me || (!me.empty() && Util::Lower(line.text).find("@" + me) != std::string::npos)) Notices::Add("post", line.who, line.text.empty() ? std::string("posted a picture") : line.text, static_cast<std::uint32_t>(line.id));
         }
         // A picture without words: the page reads kNoCaption as none (an empty line would be dropped as nothing).
         Chat::Add(Chat::kWorld, line.who, line.text.empty() && !line.pic.empty() ? std::string(kNoCaption) : line.text, WorldTarget(line));

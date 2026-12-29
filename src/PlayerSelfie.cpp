@@ -1,0 +1,199 @@
+#include "Oculory.h"
+
+// SNC:PHANTASM-VIEWS Your own selfie (2.2.0), from the button under your avatar beside the chatbox. In first person your body
+// is not drawn in the world and in third person your camera is behind you, so it is put together as the shorts are: the
+// place behind you, one frame from a lens before your face with you hidden (Eyes::Plate, never seen on your screen), and
+// you over it, head and shoulders, drawn by Phantasm with your own outline as you look and are dressed now. It goes in
+// World chat's picture slot, described like any picture of yours, and the box opens again for your words.
+
+namespace
+{
+    using Clock = std::chrono::steady_clock;
+    using namespace std::chrono_literals;
+    using Image = std::vector<std::uint8_t>;   // RGBA8
+    constexpr int kW = 1600, kH = 2000;        // 4:5, as NPCs' selfies
+
+    struct Run
+    {
+        std::uint32_t serial = 0;
+        bool on = false, asked = false;
+        Clock::time_point since{};
+        bool placeIn = false, meIn = false;
+        Image place, me;
+        int pw = 0, ph = 0, mw = 0, mh = 0;
+    };
+    std::mutex g_mx;
+    Run g_run;   // g_mx
+
+    void Reopen()   // the box, once it may open again
+    {
+        Util::Spawn("Your selfie: the box again", [] {
+            std::this_thread::sleep_for(450ms);
+            Util::RunOnGameThread([] { UIState::TryOpen(); });
+        });
+    }
+    void GiveUp(const std::string& a_why)
+    {
+        {
+            std::scoped_lock lock(g_mx);
+            ++g_run.serial;
+            g_run.on = false;
+            g_run.place = {}, g_run.me = {};
+        }
+        logger::info("Your selfie: not taken ({})", a_why);
+        Chat::System("Couldn't take the selfie: " + a_why + ".");
+    }
+
+    float Light(int a_v)   // sRGB to linear
+    {
+        const float s = static_cast<float>(a_v) / 255.0f;
+        return s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+    }
+    std::uint8_t Byte(float a_l)
+    {
+        a_l = std::clamp(a_l, 0.0f, 1.0f);
+        return static_cast<std::uint8_t>((a_l <= 0.0031308f ? a_l * 12.92f : 1.055f * std::pow(a_l, 1.0f / 2.4f) - 0.055f) * 255.0f + 0.5f);
+    }
+    // The figure (premultiplied by its alpha in linear light) before the place, its lowest part at the picture's edge, its
+    // light brought half way to the place's.
+    Image Together(const Run& a_r)
+    {
+        Image out(static_cast<std::size_t>(kW) * kH * 4);
+        const float zoom = std::max(static_cast<float>(kW) / a_r.pw, static_cast<float>(kH) / a_r.ph);
+        const float ox = (a_r.pw - kW / zoom) * 0.5f, oy = (a_r.ph - kH / zoom) * 0.5f;
+        double placeLight = 0.0;
+        for (int y = 0; y < kH; ++y) {
+            const float sy = std::clamp((static_cast<float>(y) + 0.5f) / zoom + oy - 0.5f, 0.0f, static_cast<float>(a_r.ph - 1));
+            const int y0 = static_cast<int>(sy), y1 = std::min(y0 + 1, a_r.ph - 1);
+            for (int x = 0; x < kW; ++x) {
+                const float sx = std::clamp((static_cast<float>(x) + 0.5f) / zoom + ox - 0.5f, 0.0f, static_cast<float>(a_r.pw - 1));
+                const int x0 = static_cast<int>(sx), x1 = std::min(x0 + 1, a_r.pw - 1);
+                const float ax = sx - static_cast<float>(x0), ay = sy - static_cast<float>(y0);
+                auto* d = &out[(static_cast<std::size_t>(y) * kW + x) * 4];
+                const auto at = [&](int a_x, int a_y, int a_c) { return static_cast<float>(a_r.place[(static_cast<std::size_t>(a_y) * a_r.pw + a_x) * 4 + a_c]); };
+                for (int c = 0; c < 3; ++c) {
+                    d[c] = static_cast<std::uint8_t>((at(x0, y0, c) * (1 - ax) + at(x1, y0, c) * ax) * (1 - ay) + (at(x0, y1, c) * (1 - ax) + at(x1, y1, c) * ax) * ay + 0.5f);
+                }
+                d[3] = 255;
+                if ((x & 7) == 0 && (y & 7) == 0) placeLight += d[0] * 0.299 + d[1] * 0.587 + d[2] * 0.114;
+            }
+        }
+        placeLight /= (kW / 8) * (kH / 8) * 255.0;
+        int last = 0;
+        double mine = 0.0;
+        std::size_t n = 0;
+        for (int y = 0; y < a_r.mh; ++y) {
+            int row = 0;
+            for (int x = 0; x < a_r.mw; ++x) {
+                const auto* p = &a_r.me[(static_cast<std::size_t>(y) * a_r.mw + x) * 4];
+                if (p[3] < 200) continue;
+                ++row, ++n;
+                mine += p[0] * 0.299 + p[1] * 0.587 + p[2] * 0.114;
+            }
+            if (row > a_r.mw / 20) last = y;
+        }
+        mine = n ? mine / static_cast<double>(n) / 255.0 : 0.4;
+        const float gain = std::pow(std::clamp(static_cast<float>(0.5 + 0.5 * (placeLight * 1.15) / std::max(0.05, mine)), 0.55f, 1.25f), 2.2f);
+        const int left = (kW - a_r.mw) / 2, top = kH - 1 - last;
+        for (int y = std::max(0, top); y < std::min(kH, top + a_r.mh); ++y) {
+            for (int x = std::max(0, left); x < std::min(kW, left + a_r.mw); ++x) {
+                const auto* p = &a_r.me[(static_cast<std::size_t>(y - top) * a_r.mw + (x - left)) * 4];
+                if (!p[3]) continue;
+                auto* d = &out[(static_cast<std::size_t>(y) * kW + x) * 4];
+                const float a = p[3] / 255.0f;
+                for (int c = 0; c < 3; ++c) d[c] = Byte(std::min(Light(p[c]) * gain, a) + Light(d[c]) * (1.0f - a));
+            }
+        }
+        return out;
+    }
+}
+
+namespace PlayerSelfie
+{
+    void Take()
+    {
+        if (!WorldChat::Enabled()) {
+            Chat::System("Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).");
+            return;
+        }
+        if (!Pictures::StudioReady()) {
+            Chat::System("Your selfie needs Phantasm, which draws you for it.");
+            return;
+        }
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_run.on) return;
+            const auto serial = g_run.serial + 1;
+            g_run = {};
+            g_run.serial = serial;
+            g_run.on = true;
+            g_run.since = Clock::now();
+        }
+        UIState::Close();   // (no picture is taken over an open box)
+    }
+
+    void Frame()
+    {
+        std::uint32_t serial;
+        bool asked;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_run.on) return;
+            serial = g_run.serial;
+            asked = g_run.asked;
+            if (asked && g_run.placeIn && g_run.meIn) {   // both here: put together on a worker
+                g_run.on = false;
+                Util::Spawn("Your selfie", [run = std::move(g_run)]() {
+                    if (run.place.empty() || run.me.empty() || run.pw < 16 || run.ph < 16) {
+                        const std::string why = run.me.empty() ? "Phantasm did not draw you" : "the place behind you could not be read";
+                        Util::RunOnGameThread([why] { GiveUp(why); });
+                        return;
+                    }
+                    auto pic = Together(run);
+                    Util::RunOnGameThread([pic = std::move(pic)]() mutable {
+                        logger::info("Your selfie: taken ({}x{})", kW, kH);
+                        if (Snap::Attach(std::move(pic), kW, kH, "selfie", { Util::PlayerName() })) Reopen();
+                        else GiveUp("the picture button is in use");
+                    });
+                });
+                g_run = {};
+                g_run.serial = serial + 1;
+                return;
+            }
+            if (Clock::now() - g_run.since < 6s) {
+                if (asked) return;
+            } else {
+                Util::RunOnGameThread([asked] { GiveUp(asked ? "it took too long" : "not while a menu is open, in a talk, or while someone else's picture is taken"); });
+                g_run.on = false;
+                return;
+            }
+        }
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || !player->Is3DLoaded()) return;
+        const float yaw = player->GetAngleZ();
+        const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f }, right{ std::cos(yaw), -std::sin(yaw), 0.0f };
+        const auto head = Eyes::Head(player);
+        const auto lens = head + ahead * 44.0f + right * 9.0f + RE::NiPoint3{ 0.0f, 0.0f, 9.0f };
+        auto to = head - lens;
+        to = to / std::max(1.0f, to.Length());
+        if (!Eyes::Plate(player, lens, to, [serial](Image a_rgba, int a_w, int a_h) {
+                std::scoped_lock lock(g_mx);
+                if (g_run.serial != serial) return;
+                g_run.place = std::move(a_rgba), g_run.pw = a_w, g_run.ph = a_h, g_run.placeIn = true;
+            })) return;   // not just now: the next frame
+        const auto* cell = player->GetParentCell();
+        const auto* cal = RE::Calendar::GetSingleton();
+        const float hour = cal ? cal->GetHour() : 12.0f;
+        const std::string light = cell && cell->IsInteriorCell() ? "hearth" : hour > 6.0f && hour < 19.5f ? "daylight" : "moonlight";
+        if (!Pictures::Portrait(player->GetFormID(), kW, kH, "aim=face;turn=8;pitch=6;zoom=1;lighting=" + light, [serial](Image a_rgba, int a_w, int a_h) {
+                std::scoped_lock lock(g_mx);
+                if (g_run.serial != serial) return;
+                g_run.me = std::move(a_rgba), g_run.mw = a_w, g_run.mh = a_h, g_run.meIn = true;
+            })) {
+            GiveUp("Phantasm would not draw you");
+            return;
+        }
+        std::scoped_lock lock(g_mx);
+        g_run.asked = true;
+    }
+}

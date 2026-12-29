@@ -56,6 +56,10 @@ namespace
             { "wcRowNoticeShown", false },    // 2.1.2: the one-time chatbox note about the oculory_network row
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
             { "wcReactVariant", "" },         // 2.1.5: the reactions turn on a row of its own ("" = Oculory's row)
+            { "wcRefuseBlindfold", false },   // 2.2.0: NPCs' pictures not kept when a face in them wears one of these (all off)
+            { "wcRefuseMask", false },
+            { "wcRefuseHelmet", false },
+            { "wcRefuseOrnament", false },
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
@@ -154,6 +158,7 @@ namespace
             { "wcShortsPerNpc", 5 },          // a person's at most (the lowest rated makes room, else the oldest)
             { "wcShortsWalking", true },      // walking shorts, near the player
             { "wcShortsWalkRange", 1500 },    // how near the player they must be to film walking
+            { "wcShortsSoft", 2 },            // 2.2.0: how soft the background is (pixels of 720; 0 sharp)
             { "wcShortsBgEvery", 2.5 },       // seconds between background frames while they walk
             { "wcShortsGroups", json::object() },     // group -> ticked (Shorts.cpp's defaults where missing)
             { "wcShortsFactions", json::object() },   // faction badge -> ticked (missing: ticked)
