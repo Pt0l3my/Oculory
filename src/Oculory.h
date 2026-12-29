@@ -292,6 +292,69 @@ namespace Studio
     std::string WriteReport();                        // Oculory_avatars.txt beside the SKSE logs; its path or ""
 }
 
+// Achievements (Ledger.cpp, 2.3.0): what everyone has done, counted; "" or your name is you. Everything but Tick and Init
+// may be called from any thread and under any lock but the ledger's own.
+namespace Ledger
+{
+    struct Post   // a post, as far as the ledger cares
+    {
+        std::string text;
+        bool reply = false, self = false, emojiOnly = false, meme = false, wanted = false, dungeon = false;
+        int selfies = 0, photos = 0;
+        std::vector<std::string> crabs;   // the mudcrab emojis in it
+    };
+    void Init();                                      // kDataLoaded
+    bool On();
+    void Count(const std::string& who, const std::string& stat, long n = 1);
+    void Reach(const std::string& who, const std::string& stat, long total, bool quiet = false);   // a total known from elsewhere
+    void CountIn(const std::string& who, const std::string& stat, bool hour = false);              // so many in one day (or hour)
+    long Get(const std::string& who, const std::string& stat);
+    void SetTrade(const std::string& who, const std::string& trade);
+    void GameStat(const std::string& name, long value);   // one of the game's own statistics
+    void Posted(const std::string& who, const Post& post);
+    void Took(const std::string& who, int renown, int points, const std::string& why);   // for taking part: renown under the day's limit
+    int WithBonus(const std::string& who, bool renown, int amount);   // with what their achievements add
+    std::vector<std::string> Goals(const std::string& who, std::size_t max);   // what they are close to, for the prompt
+    json TakeBrag(const std::vector<std::string>& can);   // {who, name, what, tier, first} or null, once each
+    std::vector<std::string> Bragging();
+    void Tick();                                      // game thread
+    json Page(const std::string& who);
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
+// Work and trade (Economy.cpp, 2.3.0): what everyone does for a living and since when, the towns' markets, and the jobs
+// SeverActions' Enterprises gives.
+namespace Economy
+{
+    bool On();
+    void Tick();                                      // game thread
+    void Traded(std::uint32_t form, int count);       // sold to a shop (+) or bought from it (-) by you
+    void Hit(const std::string& town, const std::string& why);
+    void Report(std::uint64_t uuid, const std::string& role, const std::string& place, const std::string& kind, const std::string& employer);
+    json AskAbout(const std::vector<std::string>& names);   // uuids a prompt should ask SeverActions about
+    std::vector<std::pair<std::string, std::string>> Retainers();   // who works for you: name, role
+    std::string Line(const std::string& name);        // their work in a line, for prompts
+    json WorkOf(const std::string& name);             // for their profile
+    json Businesses();                                // for SkyBook
+    void SetBrand(const std::string& name);           // your business's name
+    struct Ware
+    {
+        std::string who, role, item;
+        int price = 0;
+        std::string place, town, for_, firm;
+    };
+    std::optional<Ware> PickWare(const std::function<bool(const std::string&)>& can);
+    std::optional<std::pair<std::string, std::string>> PickNeed(const std::function<bool(const std::string&)>& can);
+    void Pay(const std::string& from, const std::string& to, int gold);
+    void LaidUp(const std::string& who, int days);
+    int GoldOf(const std::string& who);               // -1: no purse of theirs is known
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
 // Flare, the points shop (Shop.cpp, 2.0.0): Flare points, the catalogue, purchases, what each person wears, NPC
 // shoppers, faction fame and Tamriel's holiday wares.
 namespace Shop
@@ -551,6 +614,9 @@ namespace WorldChat
         RE::FormID base = 0;
     };
     std::vector<Person> Network();
+    std::unordered_map<RE::FormID, std::string> VendorRoles();   // 2.3.0: merchants and trainers by base: "merchant at ..."
+    void Give(const std::string& who, int renown);               // 2.3.0: renown ("" you); any thread
+    void Announce(const std::vector<std::string>& about, const std::string& text, bool talk);   // 2.3.0: a line of the Network's news; talk: people may take it up at once
     std::string RowNote();                           // a warning about World chat's LLM row ("" = none)
     json FlareStatus();                              // the player's flare and badges, the most renowned (for the menu)
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}

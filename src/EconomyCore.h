@@ -65,7 +65,8 @@ namespace EconomyCore
         float skill = 1.0f;       // 0.6 to 1.5, their own for good
         float luck = 1.0f;        // drifts from week to week
         double gold = 0;
-        double low = 1e9;         // the least they ever had, since it was last 0 or so
+        double low = 1e9, high = 0;   // the least and the most they ever had
+        double earned = 0, told = 0;  // all they ever earned; how much of it the ledger was told
         float left = 0;           // part of a piece of work under way
         int lost = 0;             // days hurt or away: no work
     };
@@ -159,6 +160,9 @@ namespace EconomyCore
             for (const auto& [k, n] : done) {
                 if (n > 0) out.push_back({ k.first, k.second, n });
             }
+            for (auto& [n, p] : m_people) {   // and the gold it brought
+                if (const auto whole = std::floor(p.earned - p.told); whole >= 1) p.told += whole, out.push_back({ n, "gold", static_cast<long>(whole) });
+            }
             return out;
         }
         // Prices that crossed half again or two thirds of the usual since the last call.
@@ -187,7 +191,7 @@ namespace EconomyCore
         {
             json people = json::array(), towns = json::object(), shocks = json::array(), said = json::array();
             const auto r = [](double v) { return std::round(v * 100) / 100; };
-            for (const auto& [n, p] : m_people) people.push_back({ n, p.town, kTrades[static_cast<std::size_t>(p.trade)].id, r(p.gold), r(p.luck), r(p.left), p.lost, r(p.low) });
+            for (const auto& [n, p] : m_people) people.push_back({ n, p.town, kTrades[static_cast<std::size_t>(p.trade)].id, r(p.gold), r(p.luck), r(p.left), p.lost, r(p.low), r(p.high), r(p.earned), r(p.told) });
             for (const auto& [n, m] : m_towns) {
                 json stock = json::array();
                 for (const auto v : m.stock) stock.push_back(r(v));
@@ -213,6 +217,7 @@ namespace EconomyCore
                 const auto n = p[0].get<std::string>();
                 Put(n, p[1].get<std::string>(), TradeIndex(p[2].get<std::string>()));
                 if (auto* q = Find(n)) q->gold = p[3].get<double>(), q->luck = p[4].get<float>(), q->left = p[5].get<float>(), q->lost = p[6].get<int>(), q->low = p[7].get<double>();
+                if (auto* q = Find(n); q && p.size() >= 11) q->high = p[8].get<double>(), q->earned = p[9].get<double>(), q->told = p[10].get<double>();
             }
             for (const auto& s : a_j.value("shocks", json::array())) {
                 if (s.is_array() && s.size() == 5) m_shocks.push_back({ s[0].get<std::string>(), std::clamp(s[1].get<int>(), 0, kGoods - 1), s[2].get<float>(), s[3].get<double>(), s[4].get<std::string>() });
@@ -276,7 +281,7 @@ namespace EconomyCore
                         if (g < 0) break;
                         const double price = m.Price(g);
                         m.stock[g] -= 1;
-                        p.gold += std::min(price, 220.0) * 0.18;
+                        p.gold += std::min(price, 220.0) * 0.18, p.earned += std::min(price, 220.0) * 0.18;
                         ++a_done[{ name, t.stat }];
                         continue;
                     }
@@ -291,16 +296,17 @@ namespace EconomyCore
                         if (g >= 0) cost += m.Price(g), m.stock[g] -= 1;
                     }
                     if (t.makes >= 0) {
-                        p.gold += m.Price(t.makes) * 0.45 - cost;
+                        p.gold += m.Price(t.makes) * 0.45 - cost, p.earned += std::max(0.0, m.Price(t.makes) * 0.45 - cost);
                         m.stock[t.makes] += reach(p.town, t.makes);
                         if (p.trade == TradeIndex("hunter")) m.stock[Meat] += 5 * reach(p.town, Meat);
                     } else {
-                        p.gold += t.fee * Unit(0.6, 1.4) - cost;
+                        const double fee = t.fee * Unit(0.6, 1.4);
+                        p.gold += fee - cost, p.earned += std::max(0.0, fee - cost);
                     }
                     ++a_done[{ name, t.stat }];
                 }
                 p.gold = std::max(0.0, p.gold - (3.0 + p.gold * 0.012) * a_days);   // bread, rent, and the more there is the more goes
-                if (p.gold < p.low) p.low = p.gold;
+                p.low = std::min(p.low, p.gold), p.high = std::max(p.high, p.gold);
             }
             for (auto& [n, m] : m_towns) {   // the town itself eats, burns and wears; carts even things out from the rest of Skyrim
                 for (int g = 0; g < kGoods; ++g) {

@@ -46,6 +46,8 @@ add_library(${PROJECT_NAME} SHARED
     src/WorldChat.cpp
     src/Party.cpp
     src/Shop.cpp
+    src/Ledger.cpp
+    src/Economy.cpp
     src/Studio.cpp
     src/Activity.cpp
     src/Familiarity.cpp
