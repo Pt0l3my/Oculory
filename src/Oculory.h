@@ -334,7 +334,7 @@ namespace Economy
     void Tick();                                      // game thread
     void Traded(std::uint32_t form, int count);       // sold to a shop (+) or bought from it (-) by you
     void Hit(const std::string& town, const std::string& why);
-    void Report(std::uint64_t uuid, const std::string& role, const std::string& place, const std::string& kind, const std::string& employer);
+    void Report(std::uint64_t uuid, const std::string& role, const std::string& place, const std::string& kind, const std::string& employer, int since = -1);
     json AskAbout(const std::vector<std::string>& names);   // uuids a prompt should ask SeverActions about
     std::vector<std::pair<std::string, std::string>> Retainers();   // who works for you: name, role
     std::string Line(const std::string& name);        // their work in a line, for prompts

@@ -47,6 +47,9 @@ namespace
     std::set<RE::FormID> g_retainers;          // SeverActions' roster, as last read
     std::vector<RE::FormID> g_reading;
     std::map<std::string, int> g_since;        // from the save: the day each one's job began
+    std::string g_severName;                   // what SeverActions calls your business, once it tells (ReadSeverName)
+    std::uint32_t g_severStamp = 0;
+    bool g_severRead = false;
     std::map<std::string, std::string> g_brands;   // a business ("e:you" yours) -> its name, given by you or made up
     std::vector<std::string> g_turnedDown;     // names made up that you did not want
     std::string g_naming;                      // the business a name is being made up for now
@@ -165,7 +168,7 @@ namespace
         return a_text;
     }
 
-    // ---- SeverActions' roster (SeverActionsNativeExt2: Venture_Count, Venture_GetAssigneeAt) -----------------------------
+    // ---- SeverActions' roster (SeverActionsNativeExt2: Venture_Count, Venture_GetAssigneeAt; SNC:SA-ENTERPRISES) -----------------------------
     bool HasEnterprises()
     {
         static const bool there = [] {
@@ -219,6 +222,38 @@ namespace
     private:
         int _of;
     };
+
+    // SNC:SA-ENTERPRISES. The name the player gave their enterprise in SeverActions, once its native API offers it (asked for on 29 Dec 2026:
+    // int SAAPI_GetEnterpriseName(char* out, int cap), like its SAAPI_GetPortraitPath: the length, 0 for none, nothing
+    // written when it does not fit; std::uint32_t SAAPI_GetEnterpriseStamp(): another number when it changed). An older
+    // SeverActions has neither, and this finds nothing. When there is one it is the business's name here, whatever it was
+    // called before. Game thread; true when the name changed.
+    bool ReadSeverName()
+    {
+        using NameFn = int (*)(char*, int);
+        using StampFn = std::uint32_t (*)();
+        static HMODULE dll = ::GetModuleHandleW(L"SeverActionsNative.dll");
+        static const auto nameFn = dll ? reinterpret_cast<NameFn>(::GetProcAddress(dll, "SAAPI_GetEnterpriseName")) : nullptr;
+        static const auto stampFn = dll ? reinterpret_cast<StampFn>(::GetProcAddress(dll, "SAAPI_GetEnterpriseStamp")) : nullptr;
+        if (!nameFn) return false;
+        if (stampFn) {
+            const auto stamp = stampFn();
+            std::scoped_lock lock(g_mx);
+            if (g_severRead && stamp == g_severStamp) return false;
+            g_severStamp = stamp;
+        }
+        std::string name(256, '\0');
+        const int n = nameFn(name.data(), static_cast<int>(name.size()));
+        name.resize(n > 0 && n < 256 ? static_cast<std::size_t>(n) : 0);
+        name = Util::Utf8Prefix(Util::Trim(name), 64);
+        std::scoped_lock lock(g_mx);
+        const bool first = !g_severRead;
+        g_severRead = true;
+        if (name == g_severName) return false;
+        logger::info("Work: {}", name.empty() ? "SeverActions has no name for your business any more" : "SeverActions calls your business '" + name + "': so does Oculory" + (first ? "" : " from now on"));
+        g_severName = name;
+        return true;
+    }
 
     // ---- who does what ------------------------------------------------------------------------------------------------
     // Everyone unique with a trade: their class, their part in the channel, the merchant's faction. Game thread.
@@ -384,8 +419,8 @@ namespace Economy
         }
         return place;
     }
-    // Every business and what it is called: yours by the name you gave it (or had made up), any other by its place in the
-    // game, then by a name made up for it once. SeverActions keeps a name for yours too, but lets no other mod read it.
+    // Every business and what it is called: yours by the name SeverActions gives (ReadSeverName), else the one you gave it
+    // here (or had made up), any other by its place in the game, then by a name made up for it once.
     // g_mx held.
     std::map<std::string, Firm> Firms()
     {
@@ -406,7 +441,8 @@ namespace Economy
             if (f.named) continue;
             const auto given = g_brands.find(id);
             const auto place = PlaceOfAll(f.staff);
-            if (f.kind == "yours" && given != g_brands.end()) f.name = given->second;
+            if (f.kind == "yours" && !g_severName.empty()) f.name = g_severName;
+            else if (f.kind == "yours" && given != g_brands.end()) f.name = given->second;
             else if (!place.empty()) f.name = place;
             else if (given != g_brands.end()) f.name = given->second;
             f.named = !f.name.empty();
@@ -506,8 +542,9 @@ namespace Economy
     }
 
     // From SkyrimNet's workers, out of World chat's own prompt ({{ oculory_job(uuid, role, place, kind, employer) }}): what
-    // SeverActions says someone does. An empty role: no job there (any more).
-    void Report(std::uint64_t a_uuid, const std::string& a_role, const std::string& a_place, const std::string& a_kind, const std::string& a_employer)
+    // SeverActions says someone does. An empty role: no job there (any more). a_since: the day it began, when SeverActions
+    // says so (below 0: it does not; its API is asked for that field).
+    void Report(std::uint64_t a_uuid, const std::string& a_role, const std::string& a_place, const std::string& a_kind, const std::string& a_employer, int a_since)
     {
         std::scoped_lock lock(g_mx);
         const auto it = g_byUuid.find(a_uuid);
@@ -519,13 +556,17 @@ namespace Economy
             if (!l.kind.empty()) Change(it->second, l, l.own, {}, {}, {}, true);
             return;
         }
+        const auto began = [&] {
+            if (a_since >= 0 && a_since <= Today()) l.since = a_since, l.seen = true;   // the real date
+        };
         if (l.kind == a_kind && l.role == role && l.employer == a_employer) {
             if (!a_place.empty()) l.place = a_place;
-            return;
+            return began();
         }
         const bool same = l.kind.empty() && l.role == role && a_kind == "labor";   // the trade they have always had, now with an employer's name
         if (same) l.kind = a_kind, l.employer = a_employer, l.place = a_place.empty() ? l.place : a_place;
         else Change(it->second, l, role, a_place, a_kind, a_employer, g_scannedDay >= 0 && l.asked > 0);
+        began();
     }
     // Whom a prompt should ask SeverActions about: those who work for you, then these, each once a game day.
     json AskAbout(const std::vector<std::string>& a_names)
@@ -567,6 +608,7 @@ namespace Economy
             g_nextRoster = now + 2min;
             RosterBack::Ask(-1, 0);
         }
+        if (HasEnterprises() && ReadSeverName()) Browser::PushFirms();
         const double days = Days();
         bool scan = false;
         {
@@ -711,7 +753,7 @@ namespace Economy
             }
             json sells = json::array();
             for (const int g : goods) sells.push_back(Core::kGoodName[g]);
-            out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && SkyNet::Available() }, { "naming", g_naming == id } });
+            out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && g_severName.empty() && SkyNet::Available() }, { "sever", f.kind == "yours" && !g_severName.empty() }, { "naming", g_naming == id } });
         }
         return out;
     }
@@ -895,6 +937,7 @@ namespace Economy
         std::scoped_lock lock(g_mx);
         g_world = Core::World{ std::random_device{}() };
         g_lives.clear(), g_byUuid.clear(), g_retainers.clear(), g_reading.clear(), g_since.clear(), g_brands.clear(), g_turnedDown.clear();
+        g_severName.clear(), g_severRead = false;   // another save, another name: read again
         g_ran = -1, g_nextShock = 0, g_scannedDay = -100, g_scanned = false;
         g_nextLook = Clock::now() + 12s, g_nextRoster = Clock::now() + 20s, g_nextPrice = Clock::now() + 5min, g_nextName = Clock::now() + 3min;
     }

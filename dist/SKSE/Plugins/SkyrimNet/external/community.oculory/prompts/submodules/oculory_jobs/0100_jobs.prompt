@@ -1,4 +1,4 @@
 {# Oculory (2.3.0): asks SeverActions what these characters do for a living (its published sever_employment decorator,
    API/EMPLOYMENT_API.md) and hands it to Oculory.dll. It writes nothing. A file of its own, rendered only when that
-   decorator is there: World chat's 1260_work calls it with ask_jobs [uuid]. #}
-{% for u in default(ask_jobs, []) %}{% set job = sever_employment(u) %}{% if job != "" %}{{ oculory_job(u, default(job.role, ""), default(job.place, ""), default(job.kind, ""), default(job.employer, "")) }}{% else %}{{ oculory_job(u, "", "", "", "") }}{% endif %}{% endfor %}
+   decorator is there: World chat's 1260_work calls it with ask_jobs [uuid]. since (the day the job began) is a field SeverActions may add: -1 without it. #}
+{% for u in default(ask_jobs, []) %}{% set job = sever_employment(u) %}{% if job != "" %}{{ oculory_job(u, default(job.role, ""), default(job.place, ""), default(job.kind, ""), default(job.employer, ""), default(job.since, -1)) }}{% else %}{{ oculory_job(u, "", "", "", "", -1) }}{% endif %}{% endfor %}

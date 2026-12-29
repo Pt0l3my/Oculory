@@ -70,6 +70,11 @@
       "name": "OStim Standalone (NG)",
       "version": "as OStimNet 2.12.1 uses it",
       "where": "OStim's archive (SKSE/Plugins/OStim.dll, Scripts/OThread.pex)."
+    },
+    "severactions": {
+      "name": "SeverActions",
+      "version": "4.9.6",
+      "where": "The SeverActions release archive (SKSE/Plugins/SeverActionsNative.dll, SKSE/Plugins/SeverActions/API/*.md)."
     }
   },
   "touchpoints": [
@@ -816,6 +821,24 @@
             "floor",
             "expression",
             "weapons"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "SA-ENTERPRISES",
+      "upstream": "severactions",
+      "kind": "api",
+      "summary": "who works for you and for others (src/Economy.cpp): sever_employment, Venture_Count and Venture_GetAssigneeAt; SAAPI_GetEnterpriseName, SAAPI_GetEnterpriseStamp and the since field are asked for and used once they exist",
+      "checks": [
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SeverActionsNative.dll",
+          "symbols": [
+            "sever_employment",
+            "Venture_Count",
+            "Venture_GetAssigneeAt",
+            "SAAPI_GetVersion"
           ]
         }
       ]

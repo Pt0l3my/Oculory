@@ -100,9 +100,9 @@ check("work, goals and a brag", ctx(work=[{"who": "Ysolda", "line": "trader in W
       want=["\nWhat they live from, as things stand today:\n- Ysolda: trader in Whiterun, for 6 years; doing well\nThis is their life", "\nClose to an achievement on Oculory", "- Farkas: Show-off (Silver): 21 of 25 selfies posted\nIt may",
             'Hulda has just earned the achievement "Open House" (Gold): 50 guests looked after, the first in all of Skyrim. One of the messages is Hulda\'s, and'])
 check("no work, no goals", ctx(), absent=["What they live from", "Close to an achievement", "has just earned the achievement"])
-json.dump(ctx(ask_jobs=[11, 12], jobs_now={"11": {"kind": "retainer", "role": "blacksmith", "place": "Riverwood", "forPlayer": True}}), open(os.path.join(tmp, "j.json"), "w"))
+json.dump(ctx(ask_jobs=[11, 12, 13], jobs_now={"11": {"kind": "retainer", "role": "blacksmith", "place": "Riverwood", "forPlayer": True}, "13": {"kind": "labor", "role": "miner", "place": "", "employer": "Gerdur", "since": 12}}), open(os.path.join(tmp, "j.json"), "w"))
 r = subprocess.run([H, TPL, os.path.join(tmp, "j.json"), "trim"], capture_output=True, text=True, timeout=10)
-if r.stderr.splitlines()[:2] == ['JOB|11|"blacksmith"|"Riverwood"|"retainer"|""', 'JOB|12|""|""|""|""'] and "blacksmith" not in r.stdout: passed += 1
+if r.stderr.splitlines()[:3] == ['JOB|11|"blacksmith"|"Riverwood"|"retainer"|""|-1', 'JOB|12|""|""|""|""|-1', 'JOB|13|"miner"|""|"labor"|"Gerdur"|12'] and "blacksmith" not in r.stdout: passed += 1
 else: failed += 1; print("FAIL jobs from SeverActions:", r.stderr[:400])
 def ad(**kw):
     base = {"type": "sell", "name": "", "item": "", "price": 0, "skill": "", "tier": "", "place": "", "area": "", "where": "",

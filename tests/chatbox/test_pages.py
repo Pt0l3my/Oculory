@@ -59,6 +59,8 @@ with sync_playwright() as p:
     go('firm:e%3Ayou'); has('3 weeks \u00b7 since 4th of Frostfall, 4E 201', 'business'); has('WTS a load of seasoned planks', 'business'); shot('4_firm')
     pg.click('[data-act=firmsuggest]')
     pg.fill('form[data-form=firmname] input', 'Honest Timber'); pg.keyboard.press('Enter')
+    call('obFirms', dict(firms=[dict(FIRMS[0], name='Pinewatch Trading', sever=True, suggest=False), FIRMS[1]])); has('Pinewatch Trading', 'business'); has('Named in SeverActions', 'business')   # SeverActions tells the name
+    if pg.locator('.view.on form[data-form=firmname]').count(): problems.append('a business SeverActions names can still be renamed here')
     go('lex:'); call('obLexicon', LEX); has('The Lexicon'); has('Conduct', 'lexicon'); shot('5_lexicon')
     go('lex:rules'); has('do not disturb the tone', 'lexicon'); has('Boethiah, in the margin', 'lexicon'); shot('6_rules')
     pg.click('#page .view.on .lxin .lxl >> nth=0'); pg.wait_for_timeout(150); has('The same tone struck without pause', 'a blue word')

@@ -4956,12 +4956,12 @@ namespace
                 }
             });
         // 2.3.0: what SeverActions says someone does for a living, handed on by World chat's prompt (submodules/oculory_world/
-        // 1260_work): {{ oculory_job(uuid, role, place, kind, employer) }} writes nothing
+        // 1260_work): {{ oculory_job(uuid, role, place, kind, employer, since) }} writes nothing
         PublicRegisterDecoratorArgs("oculory_job", "Oculory: takes note of a character's job as SeverActions gives it (writes nothing)", [](const char* a_args) -> std::string {
             try {
                 const auto args = json::parse(a_args ? a_args : "[]");
                 const auto text = [&](std::size_t i) { return args.size() > i && args[i].is_string() ? args[i].get<std::string>() : std::string{}; };
-                if (!args.empty() && args[0].is_number()) Economy::Report(args[0].get<std::uint64_t>(), text(1), text(2), text(3), text(4));
+                if (!args.empty() && args[0].is_number()) Economy::Report(args[0].get<std::uint64_t>(), text(1), text(2), text(3), text(4), args.size() > 5 && args[5].is_number() ? static_cast<int>(args[5].get<double>()) : -1);
             } catch (...) {}
             return {};
         });
