@@ -551,6 +551,7 @@ namespace Friends
             Chat::System(name.empty() ? "Befriend whom? /friend add Name" : name + " isn't on SkyBook.");
             return false;
         }
+        std::string theirs;   // they asked you first: that's an answer
         {
             std::scoped_lock lock(g_mx);
             if (AreLocked({}, exact)) {
@@ -558,21 +559,23 @@ namespace Friends
                 return false;
             }
             if (auto* r = PendingLocked({}, exact)) {
-                if (r->to.empty()) {   // they asked you first: that's an answer
-                    const auto from = r->from;
-                    g_requests.erase(std::remove_if(g_requests.begin(), g_requests.end(), [&](const FriendRequest& x) { return x.id == r->id; }), g_requests.end());
-                    Befriend({}, from);
-                    Chat::System("You and " + from + " are friends now.");
-                    Push();
-                    return true;
+                if (!r->to.empty()) {
+                    Chat::System("You asked " + exact + " already; they haven't answered yet.");
+                    return false;
                 }
-                Chat::System("You asked " + exact + " already; they haven't answered yet.");
-                return false;
-            }
-            if (CountLocked(exact) >= Num("sbFriendMax", 40, 1, 500)) {
+                theirs = r->from;
+                const auto id = r->id;
+                std::erase_if(g_requests, [&](const FriendRequest& x) { return x.id == id; });
+            } else if (CountLocked(exact) >= Num("sbFriendMax", 40, 1, 500)) {
                 Chat::System(exact + " has as many friends as they keep.");
                 return false;
             }
+        }
+        if (!theirs.empty()) {   // (2.6.1: outside the lock: both take it, and the game stopped)
+            Befriend({}, theirs);
+            Chat::System("You and " + theirs + " are friends now.");
+            Push();
+            return true;
         }
         Offer({}, exact, "", "");
         return true;

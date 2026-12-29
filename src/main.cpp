@@ -399,9 +399,10 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     // World chat's lines, recent events, NPCs met and the dead are saved with the game.
     if (auto* serial = SKSE::GetSerializationInterface()) {
         serial->SetUniqueID(0x534E4342);   // 'SNCB', SNChatbox's: kept, so saves made before the rename keep their data
-        serial->SetSaveCallback(WorldChat::OnSave);
-        serial->SetLoadCallback(WorldChat::OnLoad);
-        serial->SetRevertCallback(WorldChat::OnRevert);
+        // 2.6.1: nothing thrown in them reaches SKSE, which stops the game for it
+        serial->SetSaveCallback([](SKSE::SerializationInterface* a_i) { Util::Safely("Saving World chat with the game", [&] { WorldChat::OnSave(a_i); }); });
+        serial->SetLoadCallback([](SKSE::SerializationInterface* a_i) { Util::Safely("Reading World chat from the save", [&] { WorldChat::OnLoad(a_i); }); });
+        serial->SetRevertCallback([](SKSE::SerializationInterface* a_i) { Util::Safely("Clearing World chat before a load", [&] { WorldChat::OnRevert(a_i); }); });
     }
 
     if (auto* messaging = SKSE::GetMessagingInterface()) {

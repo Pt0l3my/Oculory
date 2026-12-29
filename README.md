@@ -105,6 +105,12 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.6.2
+
+- **2.6.1 stopped the game whenever a save was loaded.** Clearing the last game's selfies before a load took a lock its own thread already had. Fixed.
+- The whole plugin was searched for the same mistake (`tools/check/locks.py`, run it before a build), and two older ones are gone: `/friend add` to somebody who had already asked you, and a save whose chat journal is missing or damaged.
+- What goes wrong while Oculory saves, loads or clears its data is written to the log now and no longer stops the game.
+
 ## 2.6.1
 
 **Smooth again**

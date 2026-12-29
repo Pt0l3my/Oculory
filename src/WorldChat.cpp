@@ -8637,20 +8637,20 @@ namespace WorldChat
         }
         const auto path = JournalPath(id);
         json jj;
+        const char* none = nullptr;   // (2.6.1: said once the lock is let go: SyncNote takes it too)
         {
             std::scoped_lock lock(g_journalMx);
             std::ifstream f(path, std::ios::binary);
             if (!f) {
-                SyncNote("SkyrimNet kept what came after this save; Oculory has no journal of it (written from 2.1.4 on).");
-                return;
-            }
-            std::stringstream ss;
-            ss << f.rdbuf();
-            try { jj = json::parse(ss.str()); } catch (...) {
-                SyncNote("SkyrimNet kept what came after this save; Oculory's journal of it could not be read.");
-                return;
+                none = "SkyrimNet kept what came after this save; Oculory has no journal of it (written from 2.1.4 on).";
+            } else {
+                std::stringstream ss;
+                ss << f.rdbuf();
+                try { jj = json::parse(ss.str()); } catch (...) { none = "SkyrimNet kept what came after this save; Oculory's journal of it could not be read."; }
+                if (!none && !jj.is_object()) none = "SkyrimNet kept what came after this save; Oculory's journal of it could not be read.";
             }
         }
+        if (none) return SyncNote(none);
         const double days = jj.value("days", -1.0);
         if (jj.value("playthrough", std::string{}) != id || days < 0.0 || (g_loadedDays >= 0.0 && days <= g_loadedDays + 0.0005)) {
             SyncNote("SkyrimNet kept its history; World chat had nothing newer than the save.");
@@ -8835,23 +8835,28 @@ namespace WorldChat
             g_playthrough = NewPlaythrough();   // a load right after this reads its own
             g_saveSeq = g_saveFrom = g_maxSeq = g_knownSaves = 0;
         }
-        Selfies::Revert();
-        Undress::Revert();
-        Party::Clear();
-        Shop::Clear();
-        Ledger::Clear();
-        Economy::Clear();
-        Deals::Clear();
-        Offers::Clear();
-        Whereabouts::Clear();
-        Curses::Clear(), Moderators::Clear();
-        Contests::Clear(), Hall::Clear(), Walls::Clear();
+        // 2.6.1: each by itself: one that fails is named in the log and does not keep the others from being cleared
+        const auto clear = [](const char* a_what, auto a_do) { Util::Safely(a_what, a_do); };
+        clear("Clearing: selfies", [] { Selfies::Revert(); });
+        clear("Clearing: undressing", [] { Undress::Revert(); });
+        clear("Clearing: the party", [] { Party::Clear(); });
+        clear("Clearing: the shop", [] { Shop::Clear(); });
+        clear("Clearing: the ledger", [] { Ledger::Clear(); });
+        clear("Clearing: work", [] { Economy::Clear(); });
+        clear("Clearing: deals", [] { Deals::Clear(); });
+        clear("Clearing: offers", [] { Offers::Clear(); });
+        clear("Clearing: whereabouts", [] { Whereabouts::Clear(); });
+        clear("Clearing: curses", [] { Curses::Clear(); });
+        clear("Clearing: moderators", [] { Moderators::Clear(); });
+        clear("Clearing: contests", [] { Contests::Clear(); });
+        clear("Clearing: the Hall", [] { Hall::Clear(); });
+        clear("Clearing: walls", [] { Walls::Clear(); });
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();
         }
-        Familiarity::Revert();
-        Friends::Clear();
+        clear("Clearing: who knows whom", [] { Familiarity::Revert(); });
+        clear("Clearing: friends", [] { Friends::Clear(); });
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

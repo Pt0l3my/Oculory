@@ -2085,11 +2085,8 @@ namespace Selfies
         std::scoped_lock lock(g_mx);
         g_memory.clear();
         g_retake.clear();
-        {
-            std::scoped_lock lock(g_mx);
-            g_askedFor.clear();
-            g_choices = {};
-        }
+        g_askedFor.clear();   // 2.6.1 (under the lock above)
+        g_choices = {};
     }
 
     std::vector<Found> Around(RE::Actor* a_actor, const std::unordered_set<std::string>& a_wanted)

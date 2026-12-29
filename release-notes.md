@@ -28,6 +28,12 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.6.2
+
+- **Crash fixed: 2.6.1 stopped the game whenever a save was loaded.** Please update
+- Two rarer crashes of the same kind are gone: sending a friend request to somebody who had already asked you, and loading a save whose chat history file is missing or damaged
+- An error while Oculory's part of a save is loaded or saved is logged now and no longer stops the game
+
 ### New in 2.6.1
 
 - **NPCs' pictures no longer freeze or flicker your screen** with Community Shaders: your view stands still for two frames, about a twentieth of a second, instead of up to 0.9 s. (Pictures > Camera > Quick pictures; the old way gives slightly sharper pictures.)
