@@ -2704,24 +2704,25 @@ namespace
             "Renown comes from what others make of a post, as on Discord: a like (resonance) is +1 for its writer, a dislike "
             "(dissonance) -1, a hype boost its hype / 10. Hover a World post (box open) and click the face to react; click a "
             "reaction under a post to add yours. Every few minutes the model reads the posts written since its last look and a "
-            "dozen people of the channel, and says who likes, loves or dislikes which, each for a reason of their own: most "
-            "posts get nothing, and an ordinary one stays at zero. Their reactions come in one by one over the next "
+            "dozen people of the channel, and says who likes, loves, hypes or dislikes which, each for a reason of their own. Their reactions come in one by one over the next "
             "minutes. Posting alone earns nothing.");
         {
             Dep d(!On(v, "wcReactions"));
+            Choice(v, "wcReactLevel", "How freely", { { "few", "Few: only what stands out" }, { "normal", "Normal: about one a post" }, { "lots", "Lots: about two a post" } },
+                "How many reactions people give in all. They are never spread evenly: a good post, or a stupid one, gathers several, "
+                "a dull one none.");
             if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
                 Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
                     "How often the people of the channel react (one model turn each time; sooner after you post).");
             }
             Toggle(v, "wcReactAttention", "Reactions draw attention",
                 "As on any real feed: a post people react to (a like, a dislike, an emoji, a boost, yours most of all) gets noticed. "
-                "While it is warm (the heat halves every ten minutes) it is shown again in the next reaction turns to readers who "
-                "have not reacted yet, more likely the more it has, and a post that takes off brings the next turn sooner. "
-                "Readers still need a reason of their own to join in.");
+                "While it is warm (the heat halves every ten minutes) it is shown again to readers who have not reacted yet, from its "
+                "first reaction on, within a minute or two: they stack the emoji that is there or add their own.");
             Toggle(v, "wcNpcHype", "They hype posts they like",
                 "Each day (in game) everyone gets hype to boost posts, more for a brighter flare: 50 without a flare, 100 at "
-                "Kindled, up to 1200 at Et'Ada. Someone who loves a post (rarer than a like) usually boosts it, a like now and "
-                "then on a post many like; at most one boost a day each. Boosts, plainest to flashiest: Spark 10, Ember 20, Soul Gem 50, Tonal Bolt 100, Aetherium Star 200, "
+                "Kindled, up to 1200 at Et'Ada. Someone hypes a post that stands out for them, a love usually brings a boost, and a like the "
+                "likelier the more likes are there; at most one boost a day each. Boosts, plainest to flashiest: Spark 10, Ember 20, Soul Gem 50, Tonal Bolt 100, Aetherium Star 200, "
                 "Thu'um 500 hype; 10 hype make 1 renown.");
         }
 

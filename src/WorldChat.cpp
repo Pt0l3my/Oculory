@@ -2357,6 +2357,7 @@ namespace
     {
         float value = 0.0f;
         Clock::time_point at{};
+        int shown = 0;   // 2.2.1: second looks it has had: four at most, so a chain of them ends
     };
     std::map<std::uint32_t, Heat> g_heat;   // g_lock; not saved (it is about the minutes just gone)
     float HeatOf(std::uint32_t a_id)   // g_lock held
@@ -2372,7 +2373,9 @@ namespace
             g_heat.erase(a_id);
             return;
         }
-        g_heat[a_id] = { a_value, Clock::now() };
+        auto& heat = g_heat[a_id];
+        heat.value = a_value;
+        heat.at = Clock::now();
         if (g_heat.size() > 200) {   // the coldest go
             auto coldest = g_heat.begin();
             for (auto it = g_heat.begin(); it != g_heat.end(); ++it) {
@@ -2381,13 +2384,18 @@ namespace
             g_heat.erase(coldest);
         }
     }
+    // 2.2.1: a post is worth a second look from its first reaction on (one adds 1). It was 1.2, so a post with a single
+    // reaction, as nearly all had, never came back to anyone and nothing ever gathered under it.
+    constexpr float kNoticed = 0.7f;
     void ScheduleReactions(float a_seconds);
     void AddHeat(const Line& a_line, float a_amount)   // g_lock held
     {
         if (!a_line.id || !Flag("wcReactAttention")) return;
         const float before = HeatOf(a_line.id), after = before + a_amount;
         SetHeat(a_line.id, after);
-        if (before < 3.0f && after >= 3.0f) ScheduleReactions(Rand(45.0f, 100.0f));   // it is taking off: people notice sooner
+        // it is taking off: people notice sooner. 2.2.1: the first reaction gets it a second look too
+        if (before < 3.0f && after >= 3.0f) ScheduleReactions(Rand(30.0f, 70.0f));
+        else if (before < kNoticed && after >= kNoticed) ScheduleReactions(Rand(60.0f, 120.0f));
     }
 
     // a_name's reaction on a post: a_emoji (its value from kReactEmojis), or "" to take theirs back; the writer's
@@ -4698,7 +4706,7 @@ namespace
         Clock::time_point due;
         std::string who;
         std::uint32_t id = 0;
-        int value = 0;   // +1 like, -1 dislike, 0 neither, +2 love (a ❤️ that may bring hype)
+        int value = 0;   // +1 like, -1 dislike, 0 neither, +2 love (a ❤️ that may bring hype), +3 hype (2.2.1)
         std::string emoji;
         bool device = false;   // 2.0.3: offered to the device once (someone in view reads it on theirs first)
         int hype = -2;         // 2.1.5: a boost decided ahead (for a live screen): -2 not yet, -1 none, else its kind
@@ -4735,12 +4743,12 @@ namespace
             bool found = false;
             std::string emoji;
             std::size_t i = 0;
-            for (const auto& [word, v] : { std::pair{ "dislike", -1 }, std::pair{ "love", 2 }, std::pair{ "like", 1 } }) {
+            for (const auto& [word, v] : { std::pair{ "dislike", -1 }, std::pair{ "love", 2 }, std::pair{ "like", 1 }, std::pair{ "hype", 3 } }) {
                 if (rest.starts_with(word)) {
                     value = v;
                     found = true;
                     i = std::strlen(word);
-                    emoji = std::string(v < 0 ? kDislikeEmoji : v > 1 ? kLoveEmoji : kLikeEmoji);
+                    emoji = v == 3 ? std::string("🔥") : std::string(v < 0 ? kDislikeEmoji : v > 1 ? kLoveEmoji : kLikeEmoji);
                     break;
                 }
             }
@@ -4799,7 +4807,9 @@ namespace
         if (a_r.value <= 0 || !Flag("wcFlare") || !Flag("wcNpcHype")) return -1;
         const int day = GameDay();
         const auto* m = MemberOf(a_r.who);
-        const float chance = a_r.value > 1 ? 0.7f : (a_l.likes >= 3 ? 0.08f : 0.0f) + std::min(0.12f, HeatOf(a_l.id) * 0.015f);
+        // 2.2.1: the reader said so, or for a love mostly, for a like the more people gather under the post (it was one in
+        // fifty likes, and loves are rare: a session had one boost at best)
+        const float chance = a_r.value > 2 ? 1.0f : a_r.value > 1 ? 0.7f : std::min(0.35f, 0.04f + 0.06f * static_cast<float>(std::max(0, a_l.likes)));
         if (!m || Flare::HypeSpent(a_r.who, day) != 0 || Rand(0.0f, 1.0f) >= chance) return -1;
         const int tier = TierOfMember(*m), left = Flare::HypeLeft(a_r.who, tier, day);
         std::vector<int> kinds, weights;
@@ -4904,6 +4914,13 @@ namespace
         PushReacts(states);
     }
 
+    std::string ReactLevel()   // 2.2.1: how freely people react
+    {
+        const auto v = Config::Get("wcReactLevel");
+        const auto level = v.is_string() ? v.get<std::string>() : std::string{};
+        return level == "few" || level == "lots" ? level : std::string("normal");
+    }
+
     void StartReactions()
     {
         json ctx;
@@ -4927,12 +4944,12 @@ namespace
                 for (const auto& l : g_log) {
                     if (!l.id || l.id > g_reactedUpTo || !l.with.empty() || l.type == "system" || l.type == "hardcore") continue;
                     const float h = HeatOf(l.id);
-                    if (h >= 1.2f) warm.emplace_back(&l, h);
+                    if (h >= kNoticed && g_heat[l.id].shown < 4) warm.emplace_back(&l, h);
                 }
                 std::sort(warm.begin(), warm.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
                 for (const auto& [l, h] : warm) {
                     if (trending.size() >= 3) break;
-                    if (Rand(0.0f, 1.0f) < h / (h + 3.0f)) trending.emplace_back(l, h);
+                    if (Rand(0.0f, 1.0f) < (h + 1.0f) / (h + 1.6f)) trending.emplace_back(l, h);
                 }
             }
             if (fresh.empty() && trending.empty()) return;   // nothing new to react to
@@ -4942,7 +4959,8 @@ namespace
             std::reverse(fresh.begin(), fresh.end());
             std::reverse(earlier.begin(), earlier.end());
             if (!fresh.empty()) g_reactedUpTo = fresh.back()->id;
-            for (const auto& [l, h] : trending) SetHeat(l->id, h * 0.65f);   // shown: some of its pull is spent
+            for (const auto& [l, h] : trending) ++g_heat[l->id].shown;
+            for (const auto& [l, h] : trending) SetHeat(l->id, h * 0.6f);   // shown: some of its pull is spent
             const auto catalog = Flare::BadgeCatalog();
             const auto badgeLabel = [&](const std::string& a_name) -> std::string {
                 const auto* m = MemberOf(a_name);
@@ -4958,9 +4976,14 @@ namespace
             std::set<std::string> seen;
             const auto rested = [&](const std::string& a_name) {
                 const auto it = g_reactedAt.find(Util::Lower(a_name));
-                return it != g_reactedAt.end() && Clock::now() - it->second < std::chrono::minutes(5);
+                return it != g_reactedAt.end() && Clock::now() - it->second < std::chrono::minutes(2);   // (5 before 2.2.1)
+            };
+            // 2.2.1: when only posts from before are shown, those who reacted to all of them have nothing left to do
+            const auto done = [&](const std::string& a_name) {
+                return fresh.empty() && std::all_of(trending.begin(), trending.end(), [&](const auto& t) { return ReactOf(*t.first, a_name) || OwnPost(*t.first, a_name); });
             };
             const auto add = [&](const std::string& a_name) {
+                if (done(a_name)) return;
                 const auto* m = MemberOf(a_name);
                 if (!m || m->group == "divine" || g_dead.contains(Util::Lower(m->name)) || !seen.insert(Util::Lower(m->name)).second) return;
                 if (AwayWhy(*m)) return;   // 2.1.4: asleep or out of it: no reactions
@@ -5037,9 +5060,10 @@ namespace
             for (const auto& r : readers) {
                 const auto* m = MemberOf(r);
                 jreaders.push_back({ { "name", r }, { "role", m ? m->role.substr(0, 90) : std::string{} }, { "badge", badgeLabel(r) },
-                    { "flare", Flare::TierName(FlareTierOf(r)) } });
+                    { "flare", Flare::TierName(FlareTierOf(r)) },
+                    { "hype", m && Flag("wcFlare") && Flag("wcNpcHype") && Flare::HypeSpent(r, GameDay()) == 0 } });
             }
-            ctx = { { "player_name", Util::PlayerName() }, { "posts", jposts }, { "earlier", jearlier }, { "readers", jreaders } };
+            ctx = { { "player_name", Util::PlayerName() }, { "posts", jposts }, { "earlier", jearlier }, { "readers", jreaders }, { "level", ReactLevel() } };
         }
         if (readers.empty()) return;
         g_reacting = true;
@@ -5049,7 +5073,7 @@ namespace
             logger::info("World chat: reactions turn ({} new post(s){}, {} readers)", ids.size() - drawing,
                 drawing ? std::format(" and {} drawing attention", drawing) : std::string{}, readers.size());
             const bool queued = PublicSendCustomPromptToLLM(kReactPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
-                [ids, readers](const char* a_response, int a_success) {
+                [ids, readers, level = ReactLevel()](const char* a_response, int a_success) {
                     const std::string text = a_response ? a_response : "";
                     if (!a_success) {
                         logger::warn("World chat: the reactions turn failed: {}", text.substr(0, 300));
@@ -5058,9 +5082,10 @@ namespace
                         return;
                     }
                     const auto parsed = ParseReactions(text, readers);
-                    // At most two per reader and about one per post in all: a model that hands out reactions to
+                    // At most two (three with Lots) per reader and two per post in all: a model that hands out reactions to
                     // everything is cut back. They arrive over the next minutes, in a random order, not at once.
-                    const std::size_t cap = std::max<std::size_t>(2, ids.size() + ids.size() / 2);
+                    const std::size_t cap = level == "few" ? std::max<std::size_t>(2, ids.size()) : level == "lots" ? std::max<std::size_t>(6, ids.size() * 3) : std::max<std::size_t>(4, ids.size() * 2);
+                    const int each = level == "lots" ? 3 : 2;
                     int queuedCount = 0;
                     {
                         std::scoped_lock lock(g_lock);
@@ -5068,7 +5093,7 @@ namespace
                         std::set<std::pair<std::string, int>> pairs;
                         std::vector<QueuedReaction> take;
                         for (const auto& [who, n, value, emoji] : parsed) {
-                            if (take.size() >= cap || n < 1 || n > static_cast<int>(ids.size()) || perReader[who] >= 2) continue;
+                            if (take.size() >= cap || n < 1 || n > static_cast<int>(ids.size()) || perReader[who] >= each) continue;
                             if (!pairs.insert({ Util::Lower(who), n }).second) continue;
                             ++perReader[who];
                             take.push_back({ {}, who, ids[static_cast<std::size_t>(n - 1)], value, emoji });

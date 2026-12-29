@@ -317,10 +317,15 @@ check_r("reactions", RCTX,
               "\n#2 [News] The Network (about Lydia): Lydia slew a frost troll in Bleak Falls Barrow (+5 renown).\n",
               "\n#3 [Trade] Belethor: WTS everything\n",
               "\n- Galmar Stone-Fist, Stormcloak housecarl [Stormcloaks]\n", "\n- Nazeem\n", "Readers (Dragonborn is not among them):",
-              "Name: like N | reason\nName: love N | reason\nName: dislike N | reason\n", "If nobody would react, answer only: none",
-              "Most posts get no reaction at all.", "New posts in World:", "[ system ]", "[ user ]",
+              "Name: like N | reason\nName: love N | reason\nName: dislike N | reason\nName: hype N | reason\n", "If nobody would react, answer only: none",
+              "about every second post gets one or two", "about as many reactions as there are posts, unevenly spread", "a reader reacts to two posts at most", "How reactions gather:", "New posts in World:", "[ system ]", "[ user ]",
               "for a like \U0001F602 (funny)", "Agreeing with a post is never a reason to dislike it"],
         absent=["{{", "{%", "Earlier in World"])
+# 2.2.1: how freely people react (Reactions, How freely), and who has hype left
+check_r("reactions, few", dict(RCTX, level="few"), want=["an ordinary one gets none", "about one reaction for every two or three posts", "Now and then a post earns one."], absent=["{{", "{%", "a whole row"])
+check_r("reactions, lots", dict(RCTX, level="lots"), want=["most posts get one or two", "about two reactions for every post", "a reader reacts to three posts at most"], absent=["{{", "{%"])
+check_r("reactions, hype left", dict(RCTX, readers=[dict(RCTX["readers"][0], hype=True), dict(RCTX["readers"][1], hype=False)]),
+        want=["\n- Galmar Stone-Fist, Stormcloak housecarl [Stormcloaks] (hype)\n- Nazeem\n"])
 # 1.12.0: the posts before the new ones, for context only (no numbers, never reacted to)
 check_r("reactions with earlier posts", dict(RCTX, earlier=[{"n": 0, "who": "Lydia", "about": [], "badge": "", "flare": "", "type": "Chat",
                                                         "text": "anyone seen my sword", "likes": 0, "dislikes": 0},
@@ -516,7 +521,7 @@ check_r("reactions with a post drawing attention", dict(RCTX, posts=RCTX["posts"
         "text": "I am sworn to carry your burdens", "likes": 4, "dislikes": 1, "attention": "drawing a crowd", "reactions": "\U0001F44D3 \U0001F602\u0031",
         "reacted": ["Dragonborn", "Nazeem"]}]),
         want=["\n#4 Lydia: I am sworn to carry your burdens (drawing a crowd: \U0001F44D3 \U0001F602" + "1; already reacted: Dragonborn, Nazeem)\n",
-              "a post marked as drawing attention is one people have been reacting to"],
+              "a post marked as getting noticed, drawing a crowd or talked about is one people are reacting to right now"],
         absent=["{{", "{%", "4 likes, 1 dislikes so far"])
 
 # 1.16.0: whether an NPC would take anything off for their selfies (oculory_undress_decision.prompt)

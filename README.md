@@ -110,6 +110,7 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **DLSS NR as soon as possible** (Pictures > Neural rendering, `nrAsap`, on). An NPC's picture is posted at once as taken, and NR goes over it right after, while you play, the newest first. **Wait between pictures** (`nrCooldown`, 0 to 60 s, 10) leaves the graphics card alone in between; none run during a fight. Off, NR waits until the game is paused or loading, as before. These two take the place of **When** (`nrWhen`).
 - **Posted pictures show NR.** NR writes a picture's file over after it was posted, and the chat and Oculory went on showing the one they had loaded, while the menu showed the new one. They fetch the new one now.
 - **Memes about more than the light.** Nearly every caption was about the lighting: the descriptions had to name each picture's flaws, and the prompt gave "me vs. this fort's lighting" as a sample, which came back word for word. A joke about the light is still fine, once among twelve posts with a picture; after one, the next writers are told it was just made, and a caption that makes it again is left out. The samples are gone, each turn gets another five of 52 ways a caption could go, and the last twelve captions are used up.
+- **Livelier likes, dislikes and hype.** Reactions were rare (about one for every four posts) and never gathered: the prompt asked for few and told readers not to follow the crowd, and a post needed more than one reaction before anyone was shown it again, so one with a single like never came back. A post gets a second look from its first reaction on, within a minute or two and four times at most; people stack the emoji that is there or set their own beside it; the best and the worst post gather several. Readers can **hype** a post outright now (a boost was one like in fifty), rest two minutes after reacting instead of five, and **How freely** (Standing > Likes, dislikes and hype, `wcReactLevel`) sets few, normal or lots.
 - **Modern memes** (World chat > Writing, `wcModernMemes`, on). Six seven, let him cook, -1000 aura, he tryna ignore it, huss huss huss: 42 of them, each with a short guide: what it means, when and what for people use it in a message or a caption, and how they say it out loud. In half of the turns (`wcModernMemesChance`) the writers get four to pick from: none just used, none given lately, and first the ones the last messages call for (someone asks how many). At most one per answer, only where it fits, in Skyrim's terms, by who they are. They are in `SKSE/Plugins/Oculory/modern_memes.json`: add your own, it is read again when it changes.
 - **Modern memes in talks too** (`wcMemeTalk`, off): the one speaking in a SkyrimNet talk has a few in mind in 15 of 100 answers (`wcMemeTalkChance`), and may say one if it fits, never in grief, danger or a tender moment (prompt part `user_final_instructions/0173_oculory_memes`, decorator `oculory_memes`).
 - **No one lying down in memes.** A meme picture without a pose of its own shows the person as they are in the world, so someone asleep came out as a "hero pose" on their back. Only people on their feet are taken, no lying or sleeping idle is played, and the "sleep" meme is gone. Bad ones already taken: **Delete** or **Take theirs again**.
@@ -918,29 +919,27 @@ channel (those the posts name first, then the writers, your party, others at ran
 likes, loves or dislikes which, each with a short reason from who they are, and with which emoji (😂 for funny, 🔥
 impressive, 🫡 respect, 👏 well done, ❤️ a love, 😡 angry, 🤡 ridiculous, 🧢 a lie, 😮 😢 🤔 for a post that strikes
 them without being good or bad for them). Agreeing with a post is never a reason to dislike it, and a warning about a
-danger is not disliked for the danger. Most posts get nothing: greetings, small
-talk, routine trade and ordinary news stay at zero; a like needs a post to be funny, useful, kind, brave or good for that
-reader's side, and a dislike needs a concrete cause (it insults or threatens them or their people, faith, guild or hold,
-is cruel, lies, undercuts their trade, or is spam), never just dullness. A reader reacts to two posts at most, about one
-post in two or three gets anything, and a post is judged once (before 1.12.0 the last ten posts were shown again every
-pass, so ordinary posts kept collecting reactions, all landing at once). The reactions come in one by one over the next
+danger is not disliked for the danger. **How freely** (`wcReactLevel`) sets how many there are in all: few (one for two or
+three posts), normal (about one a post) or lots (about two a post), never evenly: a good post, a shocking one or a stupid one
+gathers a row, small talk and routine trade stay at zero unless the writer matters to the reader. A dislike needs a cause (it
+insults or threatens them or theirs, is cruel, lies, undercuts their trade, is spam, or is a rival being smug), never just
+dullness. The reactions come in one by one over the next
 minutes. Nobody reacts to their own post. Switch: **Likes, dislikes and hype**.
 
 **Attention (1.16.0).** As on a real feed, a post people react to gets noticed. Each reaction (a dislike too, and 😮 😢 🤔),
 more for yours, and more again for a boost, adds to its heat, which halves every ten minutes. A post seen in an earlier
-pass that is still warm comes back in the next reaction turn with a chance that grows with its heat (three at most),
+pass that is still warm comes back in the next reaction turn from its first reaction on, with a chance that grows with its heat (three posts at most, four times each),
 marked "getting noticed", "drawing a crowd" or "everyone is talking about it", with its reactions so far and who gave
-them (they never react twice); being shown spends a third of its heat. A post that heats up brings the next turn on
-within a minute or two, and a reader who likes a hot post is a little likelier to hype it. Readers still need a reason
-of their own. Switch: **Reactions draw attention**.
+them (they never react twice); being shown spends some of its heat. It brings the next turn on within a minute or two, and people stack the
+emoji that is already there or set their own beside it. Switch: **Reactions draw attention**.
 
 **Hype.** Each day (in game) everyone is lent hype to boost posts with, more for a brighter flare: 50 without a flare,
 then 100, 150, 200, 300, 400, 500, 650, 800, 1000 and 1200 at Et'Ada. Unspent hype does not carry over. Ten hype make
 one renown for the post's writer. The boosts, plainest to flashiest, each with its own symbol and an effect that grows
 with it: **Spark** 10 hype (+1), **Ember** 20 (+2, flickers), **Soul Gem** 50 (+5, glints), **Tonal Bolt** 100 (+10,
 crackles), **Aetherium Star** 200 (+20, shines), **Thu'um** 500 (+50, a shout ring). Boosts stack under the post like
-reactions. Someone who loves a post (rarer than a like: a post they would shout about) usually boosts it from their own
-hype, and a plain like does now and then on a post many already like; at most one boost a day each (switch **They hype
+reactions. When a post stands out for someone they hype it from their own hype (2.2.1), a love usually brings a boost
+too, and a like the likelier the more likes there are; at most one boost a day each (switch **They hype
 posts they like**). Your hype left today is in the picker and the menu.
 
 **Deeds.** What you, your followers and the channel's people do near you is told as Network news, with the renown it
@@ -1129,6 +1128,7 @@ switched off.
 | `wcAdFlare` | 1 | The flare an ad needs to go out as a blue broadcast (0 = every ad) |
 | `wcFlareFx` | 1 | Your flare's effect: the 1st, 2nd or 3rd your tier offers |
 | `wcReactions`, `wcReactMinutes` | true, 3 | Likes, dislikes and hype on World posts; how often the channel's people react (minutes) |
+| `wcReactLevel` | "normal" | 2.2.1: how freely people react: `few`, `normal` (about one a post), `lots` (about two) |
 | `wcReactAttention` | true | A post people react to draws attention: shown again in the next reaction turns while warm (1.16.0) |
 | `wcNpcHype` | true | People of the channel boost posts they like from their day's hype |
 | `wcDeeds` | true | Deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news |

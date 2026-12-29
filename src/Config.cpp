@@ -253,6 +253,7 @@ namespace
             { "wcFlareNotices", true },       // the Network says when someone's flare rises
             { "wcFlareFx", 1.0 },             // your flare's effect: the 1st, 2nd or 3rd your tier offers
             { "wcReactions", true },          // likes, dislikes and hype boosts on World posts (renown comes from them)
+            { "wcReactLevel", "normal" },     // 2.2.1: how freely people react: few, normal, lots
             { "wcReactAttention", true },     // a post people react to gets noticed: shown again to other readers while warm (1.16.0)
             { "wcReactMinutes", 3.0 },        // how often people of the channel react (a model turn; sooner after your post)
             { "wcNpcHype", true },            // people of the channel boost posts they like from their day's hype
