@@ -143,7 +143,7 @@ const fillDeals = root => { root.querySelectorAll('[data-dealid]').forEach(x => 
 const lexAt = l => l.lex ? ` data-lex="${esc(l.lex)}"` : '';   // 2.3.0: the Lexicon's entries a line quotes (web/lexpop.js)
 OcLex.init(id => send('lexEntry', id), id => goTo('lex:' + id));
 window.cbLexEntry = guard('cbLexEntry', a => OcLex.set(parse(a)));
-const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : encodeURIComponent(f));
+const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : f.split('/').map(encodeURIComponent).join('/'));   // 2.5.0: the Hall's lie in hall/
 window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
 const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
 

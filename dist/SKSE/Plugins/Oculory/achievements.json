@@ -1,7 +1,8 @@
 {
  "about": [
   "Oculory 2.3.0: achievements. Ladders: a counter (stat) and its steps, Bronze to Aetherium; each step is a small permanent bonus on Flare points or renown (0.1, 0.25, 0.5, 1 %).",
-  "Secrets: found by doing them; until then the page shows only the hint. pct: their bonus. who: all, npc or player (followers who were there count the player's deeds too). trade: only for people of that trade."
+  "Secrets: found by doing them; until then the page shows only the hint. pct: their bonus. who: all, npc or player (followers who were there count the player's deeds too). trade: only for people of that trade.",
+  "2.5.0: quests, challenges and special events (group Contests)."
  ],
  "ladders": [
   {
@@ -871,6 +872,85 @@
     300
    ],
    "who": "player"
+  },
+  {
+   "id": "entries",
+   "name": "Hat in the Ring",
+   "what": "{n} challenges entered",
+   "group": "Contests",
+   "stat": "entries",
+   "steps": [
+    1,
+    10,
+    40,
+    120
+   ]
+  },
+  {
+   "id": "wins",
+   "name": "First Among Equals",
+   "what": "{n} challenges won",
+   "group": "Contests",
+   "stat": "wins",
+   "steps": [
+    1,
+    5,
+    10,
+    25
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "d_quests",
+   "name": "Daily Devotion",
+   "what": "{n} quests of the day finished",
+   "group": "Contests",
+   "stat": "d_quests",
+   "steps": [
+    1,
+    10,
+    40,
+    120
+   ]
+  },
+  {
+   "id": "w_quests",
+   "name": "The Long Task",
+   "what": "{n} quests of the week finished",
+   "group": "Contests",
+   "stat": "w_quests",
+   "steps": [
+    1,
+    5,
+    15,
+    40
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "events",
+   "name": "Out of the Ordinary",
+   "what": "{n} special events won or finished",
+   "group": "Contests",
+   "stat": "events",
+   "steps": [
+    1,
+    3,
+    10
+   ]
+  },
+  {
+   "id": "champion",
+   "name": "Chosen",
+   "what": "{n} times the champion of a god, a Prince or a dragon",
+   "group": "Contests",
+   "stat": "champion",
+   "steps": [
+    1,
+    3,
+    6
+   ],
+   "bonus": "renown"
   }
  ],
  "secrets": [
@@ -1225,6 +1305,31 @@
    "stat": "hour_posts",
    "need": 5,
    "pct": 2.0
+  },
+  {
+   "id": "dragon_win",
+   "name": "Judged by Teeth",
+   "what": "won a dragon's challenge",
+   "hint": "Impress one that has seen everything.",
+   "stat": "dragon_wins",
+   "pct": 3.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "robbed",
+   "name": "Robbed",
+   "what": "the crowd chose you, and the host did not",
+   "hint": "The most liked does not always win.",
+   "stat": "robbed",
+   "pct": 2.5
+  },
+  {
+   "id": "revived",
+   "name": "Back From the Dead",
+   "what": "an old win of yours, dug up again after two weeks",
+   "hint": "The Hall remembers. Somebody has to ask.",
+   "stat": "revived",
+   "pct": 2.5
   }
  ]
 }

@@ -4,7 +4,8 @@
 Each item: id, kind (name, chat, frame, adorn, filter, badge, emoji, bg), name, desc, price (Flare points), tier (the
 flare tier it needs, 0 none), faction (a badge id: its wares; buying raises that faction's fame, members pay less),
 season (a Tamriel holiday: sold only around it), members (a secret guild's wares: sold to its members only, as its badge
-shows only to them), style (how cosmetics.js draws it) and colors.
+shows only to them), unlock (2.5.0: not for sale at any price: the mark that earns it, with how in words), style (how
+cosmetics.js draws it) and colors.
 Run from the repository: python3 tools/flare/make_catalog.py
 """
 import json, pathlib
@@ -122,6 +123,48 @@ add('s_witches_hat', 'adorn', 'Witch\'s Hat', 'Frostfall 13: the Witches\' Festi
 add('s_witches_filter', 'filter', 'Witchlight', 'Green and eerie.', 700, 'witchlight', season='witches')
 add('s_saturalia_frame', 'frame', 'Saturalia Holly', 'Evening Star 25: gifts and candles.', 900, 'holly', ('#2a8a3a', '#c8231b'), season='saturalia')
 add('s_saturalia_badge', 'badge', 'Saturalia Candle', 'Evening Star 25.', 300, 'candle', ('#ffd34a',), season='saturalia')
+
+# ---- only earned (2.5.0) ----------------------------------------------------------------------------------------------
+# ladder:<id> the last step of an achievement, steps:<n> so many steps in all, wins:<n> challenges won, favour:<kind of host>
+# a champion's, event:<id> a special event's winner
+def earn(unlock, id, kind, name, desc, style, colors=(), how=''):
+    add(id, kind, name, desc, 0, style, colors)
+    items[-1].update(unlock=unlock, how=how)
+
+
+ACH = {l['id']: l['name'] for l in json.loads((ROOT / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'achievements.json').read_text(encoding='utf-8'))['ladders']}
+EVENTS = {e['id']: e['name'] for e in json.loads((ROOT / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'games.json').read_text(encoding='utf-8'))['events']}
+for ladder, name, desc, style, color in (
+        ('posts', 'Voice of the Hum', 'A thousand posts, and still not done.', 'quill', '#e8dcc0'), ('likes_got', 'Beloved of Many', 'Three thousand thumbs cannot be wrong.', 'thumb', '#f2cf6a'),
+        ('dislikes_got', 'Thick Shell', 'Three hundred dislikes, and here you are.', 'shell', '#7f9a5a'), ('memes', 'Meme Lord', 'The mask that laughs.', 'mask', '#e0a0ff'),
+        ('selfies', 'Vanity Itself', 'The mirror has had enough.', 'mirror', '#bfe3ff'), ('photos', 'Glass Eye', 'You see more through it than without.', 'lens', '#8fb8d8'),
+        ('shorts', 'Lights, Resonator', 'Forty shorts, and an eye for the light.', 'reel', '#ff6a5a'), ('friends', 'Everyone\'s Friend', 'Fifty of them. Name ten.', 'hands', '#f0b48a'),
+        ('spent', 'Bottomless Purse', 'Seventy-five thousand points, gone.', 'purse', '#c98a3a'), ('forged', 'Master Smith', 'Five hundred pieces, each with a mark.', 'anvil', '#aab2bc'),
+        ('brewed', 'Master Alchemist', 'Do not ask what is in it.', 'flask', '#7ae08a'), ('enchanted', 'Master Enchanter', 'Two hundred souls put to work.', 'soulgem', '#b07aff'),
+        ('cooked', 'Head of the Table', 'Nobody left hungry.', 'pot', '#d07a3a'), ('hunted', 'Master Hunter', 'Hircine nods.', 'bow', '#b48a5a'),
+        ('songs', 'Last Encore', 'Eight hundred songs, one of them good.', 'lute', '#ffd76a'), ('arrests', 'The Long Arm', 'Stop right there, all seventy-five of you.', 'shield', '#d8c46a'),
+        ('thefts', 'Nothing Up the Sleeve', 'Three hundred things nobody can account for.', 'dagger', '#c0c8d0'), ('books', 'Walking Library', 'Three hundred books, and opinions on all.', 'book', '#9a6ad0'),
+        ('dragons', 'Dragon\'s Bane', 'One hundred souls taken.', 'dragon', '#ff8a4a'), ('dungeons', 'Deepest Delver', 'Two hundred and fifty dark places, now quiet.', 'torch', '#ffb84a'),
+        ('places', 'Knows the Way', 'Three hundred places, all of them walked to.', 'compass', '#6ac8c0'), ('machines', 'Scrap Lord', 'Two hundred machines that will not start again.', 'cog', '#d9a441'),
+        ('locks', 'Every Door', 'Three hundred locks, and no key.', 'key', '#e6d27a'), ('entries', 'Always in the Ring', 'A hundred and twenty challenges entered.', 'flag', '#6aa6ff'),
+        ('d_quests', 'Devoted', 'A hundred and twenty days of doing as asked.', 'candle', '#9fe0ff')):
+    earn('ladder:' + ladder, 'e_' + ladder, 'badge', name, desc, style, (color,), ACH[ladder])
+earn('steps:15', 'e_steps_15', 'frame', 'Copper Deeds', 'The first fifteen steps.', 'ring', ('#d08a5a', '#6a3a1e'))
+earn('steps:40', 'e_steps_40', 'frame', 'Quicksilver Deeds', 'Forty steps, and a circle of old words.', 'runes', ('#cfe3ea', '#3a5a6a'))
+earn('steps:90', 'e_steps_90', 'frame', 'Ebony Deeds', 'Ninety steps. The teeth are real.', 'gear', ('#8a7ac0', '#1e1a2e'))
+earn('steps:160', 'e_steps_160', 'frame', 'Aetherium Deeds', 'A hundred and sixty steps, burning blue.', 'flames', ('#a8f0ff', '#3a6ae0'))
+earn('wins:1', 'e_win_1', 'badge', 'Laurel', 'You won one. It counts.', 'laurel', ('#8ac06a',))
+earn('wins:5', 'e_win_5', 'frame', 'Winner\'s Wreath', 'Five wins, woven into a ring.', 'wreath', ('#ffe08a', '#5a8a3a'))
+earn('wins:10', 'e_win_10', 'badge', 'Undisputed', 'Ten wins. They have stopped being happy for you.', 'crown', ('#ffd34a',))
+earn('favour:divine', 'e_favour_divine', 'badge', 'Chosen of the Divines', 'One of the Nine knows your name.', 'star8', ('#fff0b0',))
+earn('favour:prince', 'e_favour_prince', 'badge', 'Chosen of a Prince', 'So does something worse.', 'eye', ('#ff5a4a',))
+earn('favour:dragon', 'e_favour_dragon', 'badge', 'Dragon\'s Favourite', 'It has decided not to eat you.', 'dragon', ('#9fd3ff',))
+for ev, kind, name, desc, style, colors in (
+        ('e_selfie', 'frame', 'The Mirror of Skyrim', 'All of Skyrim looked, and liked it.', 'stars', ('#ffc0e0', '#a04a8a')), ('e_meme', 'badge', 'The Jester\'s Cap', 'You made everyone laugh at once.', 'jester', ('#ff7ad0',)),
+        ('e_dragon', 'frame', 'Wyrm\'s Rib', 'Still warm.', 'bones', ('#ff9a6a', '#7a2a1a')), ('e_guilds', 'frame', 'War of Banners', 'Your side won.', 'ring', ('#e0483a', '#3a6ae0')),
+        ('e_wager', 'adorn', 'The Prince\'s Horns', 'A wager is a wager.', 'horns', ('#8a1a2a', '#ff6a4a')), ('e_hidden', 'badge', 'Seeker', 'You found who did not want to be found.', 'lens', ('#c8ff8a',)),
+        ('e_riddle', 'badge', 'The Answer', 'You knew.', 'riddle', ('#8affd0',)), ('e_crabs', 'badge', 'Mudcrab Moon', 'The most mudcrabs in one night.', 'mudcrab', ('#ffd34a',))):
+    earn('event:' + ev, 'e_ev_' + ev[2:], kind, name, desc, style, colors, EVENTS[ev])
 
 SEASONS = {'newlife': ['New Life Festival', 0, 1], 'hearts': ["Heart's Day", 1, 16], 'planting': ['First Planting', 2, 7],
            'midyear': ['Mid Year Celebration', 5, 16], 'merchants': ["Merchants' Festival", 6, 10], 'harvest': ["Harvest's End", 8, 27],

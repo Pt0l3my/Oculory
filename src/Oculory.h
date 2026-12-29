@@ -567,6 +567,7 @@ namespace Browser
     bool Toggle();                                    // game thread: the key or the chatbox's button
     bool IsOpen();
     void PushFirms();                                 // 2.3.0: SkyBook's businesses, again; any thread
+    void ProfileAgain(const std::string& name);       // 2.5.0: somebody's page changed; any thread
     void OnFocused();                                 // the host: the browser has input
     void OnUnfocused();                               // the host: it lost it (Escape, close, load, the chatbox took it)
     void OnPage(const std::string& command, const std::string& arg);   // game thread
@@ -1514,6 +1515,18 @@ namespace Friends
     json ProfileOf(const std::string& name);         // {list, count, you}
     json State();                                    // yours: {on, friends, incoming, outgoing, today}
     void PushPage();                                 // window.cbFriends(State) on every view
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
+namespace Walls   // 2.5.0: friends write on each other's pages on SkyBook (Wall.cpp)
+{
+    bool On();
+    void Tick();                                     // game thread
+    std::string Write(const std::string& owner, const std::string& text);              // you; "" done, else why not
+    std::string Answer(const std::string& owner, int id, const std::string& text);     // you, under a post
+    json Page(const std::string& owner);             // World chat's lock may be held
     json Save();
     void Load(const json& j);
     void Clear();

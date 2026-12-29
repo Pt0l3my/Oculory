@@ -61,6 +61,8 @@ namespace
             { "mdSounds", true },
             { "mdVolume", 70 },
             { "plOn", true },                 // 2.3.0: SkyBook shows where people are, as openly as each wants
+            { "sbWalls", true },            // 2.5.0: friends write on each other's pages
+            { "sbWallsDay", 6 },            // so many posts a game day at most
             { "plShare", "friends" },         // yours: public, friends or private
             { "plDox", true },                // telling where somebody is who keeps it back: a god speaks up, renown is lost
             { "lxQuote", true },              // 2.3.0: the gods quote the Lexicon in chat (blue words that open the entry)

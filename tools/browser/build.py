@@ -16,12 +16,13 @@ CHATBOX = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html'
 OUT = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html'
 COSMETICS = ROOT / 'web' / 'cosmetics.js'
 DEALS = ROOT / 'web' / 'deals.js'   # 2.3.0: the offer cards, in both pages too
+HALL = ROOT / 'web' / 'halllink.js'   # 2.5.0: codes of the Hall of Echoes as links
 CURSES = ROOT / 'web' / 'curses.js'   # 2.4.0: what a curse does to a face and a name
 LEXPOP = ROOT / 'web' / 'lexpop.js'   # 2.3.0: the Lexicon quoted in chat, and its window
 
 
 def shared():
-    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8')
+    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8') + HALL.read_text(encoding='utf-8')
 
 
 MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)

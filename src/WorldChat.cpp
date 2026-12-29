@@ -4578,6 +4578,12 @@ namespace
         t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
         if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
         if (Moderators::On()) t += " Each day a Divine and a Daedric Prince are on duty in World chat. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
+        if (Contests::On()) {   // 2.5.0
+            t += " The gods, the Daedric Princes and what dragons still live set the network quests: something small each day, something bigger each week, for Flare points and renown.";
+            if (Flag("chOn")) t += " They hold contests too, such as the meme of the day or the worst pickup line: one entry each, the channel likes or dislikes, and the host picks the winner, often rudely and not always the one the crowd wanted. "
+                                   "Winners hang in the Hall of Echoes on Oculory, each with a code such as H27, and people cite those codes, brag about their own and feel robbed.";
+        }
+        if (Walls::On()) t += " Friends write on each other's pages on SkyBook, where everyone can read it.";
         if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
         return t;
     }
@@ -6682,6 +6688,7 @@ namespace
             WorldChat::KeepSessions(now);   // 2.1.4: play sessions in step with SkyrimNet's history
             Party::Tick();
             Friends::Tick();   // 2.1.4: SkyBook friends
+            Walls::Tick();     // 2.5.0
             Shop::Tick();
             Economy::Tick();   // 2.3.0
             Ledger::Tick();
@@ -7535,6 +7542,8 @@ namespace WorldChat
                 if (it->player && it->with.empty()) p["posts"].push_back({ { "type", it->type.empty() ? "chat" : it->type }, { "text", Readable(*it) }, { "id", it->id } });
             }
             if (Friends::On()) p["friends"] = Friends::ProfileOf({});   // 2.1.4
+            if (Walls::On()) p["wall"] = Walls::Page({});   // 2.5.0
+            if (const auto of = Contests::ChampionOf({}); !of.empty()) p["champion"] = of;
             if (Ledger::On()) p["deeds"] = Ledger::Page({});   // 2.3.0
             return p;
         }
@@ -7564,6 +7573,8 @@ namespace WorldChat
         // 2.1.4 (Who knows whom): whom they know and how, closest first [{name, level, how, since, last, notes}]
         if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         if (Friends::On() && p.value("group", std::string{}) != "divine") p["friends"] = Friends::ProfileOf(p.value("name", a_name));   // 2.1.4
+        if (Walls::On() && p.value("group", std::string{}) != "divine") p["wall"] = Walls::Page(p.value("name", a_name));   // 2.5.0
+        if (const auto of = Contests::ChampionOf(p.value("name", a_name)); !of.empty()) p["champion"] = of;   // 2.5.0
         if (auto c = Curses::Mark(p.value("name", a_name)); c.is_object()) p["curse"] = std::move(c);   // 2.4.0
         if (Whereabouts::On() && p.value("group", std::string{}) != "divine" && !p.contains("dead")) p["at"] = Whereabouts::For(p.value("name", a_name));   // 2.3.0
         if (auto work = Economy::WorkOf(p.value("name", a_name)); !work.is_null()) p["work"] = std::move(work);   // 2.3.0
@@ -8344,6 +8355,7 @@ namespace WorldChat
         j["hall"] = Hall::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
+        j["walls"] = Walls::Save();               // 2.5.0
         return j;
     }
 
@@ -8528,6 +8540,7 @@ namespace WorldChat
             Selfies::Load(jj.value("selfieSubjects", json::object()));
             Familiarity::Load(jj.value("familiarity", json::array()));
             Friends::Load(jj.value("friends", json::object()));
+            Walls::Load(jj.value("walls", json::object()));   // 2.5.0
         }
         const auto note = std::format("SkyrimNet kept what came after this save, and so did World chat: {} post(s) written then, who knows whom and SkyBook friends as they were ({:.1f} game day(s) on).",
             newer.size(), days - std::max(0.0, g_loadedDays));
@@ -8670,6 +8683,7 @@ namespace WorldChat
                 Hall::Load(j.value("hall", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
+                Walls::Load(j.value("walls", json::object()));              // 2.5.0
                 g_questAds.clear();
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;
@@ -8701,7 +8715,7 @@ namespace WorldChat
         Offers::Clear();
         Whereabouts::Clear();
         Curses::Clear(), Moderators::Clear();
-        Contests::Clear(), Hall::Clear();
+        Contests::Clear(), Hall::Clear(), Walls::Clear();
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();

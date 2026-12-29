@@ -20,6 +20,7 @@ namespace
     using Clock = std::chrono::steady_clock;
     using LedgerCore::Unlock;
 
+    std::atomic<bool> g_catchUp{ false };   // 2.5.0
     std::mutex g_mx;
     LedgerCore::Book g_book;
     std::map<std::string, std::string> g_names;            // small letters -> as shown
@@ -422,6 +423,15 @@ namespace Ledger
             Reach("", "flare", WorldChat::FlareStatus().value("tier", 0), false);
             if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->GetGoldAmount() == 67) Count("", "sixseven");
         }
+        if (g_catchUp.exchange(false)) {   // 2.5.0: what was reached before the wares for it existed
+            std::vector<std::pair<std::string, std::string>> marks;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& [who, ladder] : g_book.Tops()) marks.emplace_back(who.empty() ? std::string{} : Shown(who), "ladder:" + ladder);
+                for (const auto& [who, n] : g_book.Ranking()) for (const int at : { 15, 40, 90, 160 }) if (n >= at) marks.emplace_back(who.empty() ? std::string{} : Shown(who), std::format("steps:{}", at));
+            }
+            for (const auto& [who, mark] : marks) Shop::Unlock(who, mark);
+        }
         std::deque<Grant> grants;
         std::deque<Unlock> got;
         {
@@ -547,6 +557,7 @@ namespace Ledger
             if (s.is_array() && s.size() == 2) g_streak[k] = { s[0].get<int>(), s[1].get<int>() };
         }
         logger::info("Ledger: {} people read from the save", g_book.Count());
+        g_catchUp = true;
     }
     void Clear()
     {

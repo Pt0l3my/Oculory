@@ -1639,6 +1639,12 @@ namespace
                 Slider(v, "sbFriendChance", "Chance a turn sends one", 0.0f, 100.0f, "%.0f%%", true, "Many turns pass with no request at all.");
             }
             Slider(v, "sbFriendMax", "Friends each keeps at most", 5.0f, 200.0f, "%.0f", true, "A request to someone with this many is turned down.");
+            Toggle(v, "sbWalls", "Friends write on each other's pages",   // 2.5.0
+                "On SkyBook: people on their friends' pages and on yours, and you on theirs. Whoever's page it is answers under it.");
+            {
+                Dep d(!On(v, "sbWalls"));
+                Slider(v, "sbWallsDay", "Posts on pages a game day, at most", 0.0f, 30.0f, "%.0f", true, "One request to the model each, with the answer. What you write always gets an answer.");
+            }
             Toggle(v, "sbFriendToPlayer", "NPCs may send you requests", "Only those with a reason to: they travel with you, met you, whispered or wrote with you.");
             Toggle(v, "sbFriendShowRequests", "Show requests in World chat", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own.");
             Toggle(v, "sbFriendShowAnswers", "Show their answers in World chat", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
@@ -1818,12 +1824,67 @@ namespace
             RowEnd(row, "Who", "Names with commas between them. Children are never taken, whatever is written here.");
         }
     }
+    // 2.5.0
+    void TabGames(const json& v)
+    {
+        const bool ledger = On(v, "lgOn");
+        if (!ledger) Note("Quests and special events are counted by the achievements, which are off (Achievements).");
+        Section("Quests");
+        Toggle(v, "qsOn", "Quests of the day and the week",
+            "Each morning of the game a god, a Prince or a living dragon asks everybody for something, and once a week for something bigger: sell ten things, post three "
+            "photos, make two friends, clear a dungeon. Whoever does it gets Flare points and renown, you and the people of the channel alike; where only you can do a thing, "
+            "for them a good day at their own trade counts. The list is SKSE/Plugins/Oculory/games.json: change it or add your own.");
+        Toggle(v, "qsNotices", "A line in World when something begins", "What is asked, by whom and until when. Off: only what the hosts themselves write.");
+        Toggle(v, "qsNews", "Winners are news", "The Network tells who was first and who won.");
+        Section("Challenges");
+        Toggle(v, "chOn", "Challenges of the day and the week",
+            "Contests with a deadline and one winner: the meme of the day, the ugliest selfie, the worst pickup line, a complaint to a god. People answer the host's post with "
+            "their entry, once each, and so can you (Enter on the post, or /enter for words). The channel votes with likes, dislikes and hype; the three best go to the host, "
+            "who picks one, may overrule the crowd, and says why. With fewer than three entries it goes on once, then is called off, not without a complaint. Needs SkyrimNet.");
+        {
+            Dep d(!On(v, "chOn"));
+            Slider(v, "chEntries", "NPCs who take part, about", 3.0f, 15.0f, "%.0f", true, "Each writes one turn of World chat's LLM row; a picture is taken or drawn as for any other post.");
+            Toggle(v, "chVision", "The host sees the pictures", "The three best pictures go to the model with the verdict (SkyrimNet's vision row). Off, or without one: the host goes by their descriptions.");
+        }
+        Section("Special events");
+        Toggle(v, "evOn", "Something out of the ordinary, now and then",
+            "Ten of them: a day of double Flare points, a sale in the Flare market, two factions against each other, a riddle, someone in hiding, a dragon hunt, the best selfie "
+            "of all Skyrim. Bigger rewards, and for some a thing to wear that cannot be bought.");
+        {
+            Dep d(!On(v, "evOn"));
+            Slider(v, "evMin", "Not sooner than after", 1.0f, 30.0f, "%.0f game days", true, "Since the last one.");
+            Slider(v, "evMax", "Not later than after", 1.0f, 60.0f, "%.0f game days", true, "A day between the two is drawn.");
+        }
+        Section("The hosts");
+        Toggle(v, "qsModel", "They choose and announce in their own words",
+            "One request to the model each time something new is set: the host picks from what can really be done today and writes the announcement. Off: drawn at random, with ready words.");
+        Choice(v, "qsDragons", "Dragons", { { "all", "Every one that lives" }, { "met", "Those you have met" }, { "off", "None" } },
+            "Alduin, Paarthurnax, Odahviing and Durnehviir, as long as they live. They only set quests and challenges: no moderating, no curses.");
+        Note("Win or finish often for the same host and you are their champion, until somebody pleases them more.");
+        Section("The Hall of Echoes");
+        Note("Every winner, with the verdict and the two who came next, at skyrim.net/hall. Each has a code such as H27: write it in World and everyone knows what you mean. "
+             "Kept outside the save, one for each playthrough; an older save hides what came later.");
+        Toggle(v, "hallComments", "People comment there", "Mostly on the newest, and on an old one somebody has just brought up. Two or three people a request.");
+        {
+            Dep d(!On(v, "hallComments"));
+            Slider(v, "hallPerDay", "Comments a game day, at most", 1.0f, 60.0f, "%.0f", true, "");
+            Slider(v, "hallRecent", "A winner is of interest for", 1.0f, 14.0f, "%.0f game days", true, "The winner of a week: three times as long. After that only when somebody cites it, or once in a while.");
+        }
+        Slider(v, "hallKeep", "Winners kept, at most", 0.0f, 1000.0f, "%.0f", true, "0: all of them. The oldest go first, for good.");
+        Section("Now");
+        if (const auto now = Contests::Status(); !now.empty()) Note(now);
+        else Note("Nothing is on.");
+        if (Action("The day's things", "Set new ones now", {}, "As on a new morning: a quest and a challenge of the day, if there is none, and the week's when due."))
+            Util::Task("Quests now", []() { Contests::SetNow(); });
+        if (Action("A special event", "Begin one now", {}, "Ends the one that is on."))
+            Util::Task("Event now", []() { Contests::EventNow(); });
+    }
     // 2.3.0
     void TabDeeds(const json& v)
     {
         Section("Achievements");
         Toggle(v, "lgOn", "Achievements",
-            "62 ladders and 40 secrets, for people of the channel and for you: posts, likes, friends, pictures, things sold, forged and brewed, dungeons, "
+            "68 ladders and 43 secrets, for people of the channel and for you: posts, likes, friends, pictures, things sold, forged and brewed, dungeons, "
             "dragons. Each step gives Flare points, a little renown, and for good 0.1 to 1 % (a secret 1 to 3 %) more of either. On SkyBook, a "
             "page's Achievements.");
         Dep d(!On(v, "lgOn"));
@@ -3022,7 +3083,7 @@ namespace
         g_pageOff = !v.value("worldChat", true);
         TabRow("##wcTabs",
             { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "People", TabPeople },
-                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
+                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Quests", TabGames }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
             v);
     }
 

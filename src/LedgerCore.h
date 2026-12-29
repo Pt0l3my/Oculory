@@ -122,6 +122,14 @@ namespace LedgerCore
             for (const auto& [who, p] : m_people) if (const long n = Fresh(p, a_stat); n > 0) out[who] = n;
             return out;
         }
+        std::vector<std::pair<std::string, std::string>> Tops() const   // 2.5.0: { who, ladder } wherever the last step is reached
+        {
+            std::vector<std::pair<std::string, std::string>> out;
+            for (const auto& [who, p] : m_people)
+                for (const auto& l : m_ladders)
+                    if (const auto it = p.steps.find(l.id); it != p.steps.end() && !l.steps.empty() && it->second >= static_cast<int>(l.steps.size())) out.emplace_back(who, l.id);
+            return out;
+        }
         int Steps(const std::string& a_who) const   // steps and secrets reached, all told
         {
             const auto p = m_people.find(a_who);

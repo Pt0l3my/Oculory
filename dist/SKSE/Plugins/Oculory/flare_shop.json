@@ -1543,6 +1543,746 @@
    "colors": [
     "#ffd34a"
    ]
+  },
+  {
+   "id": "e_posts",
+   "kind": "badge",
+   "name": "Voice of the Hum",
+   "desc": "A thousand posts, and still not done.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "quill",
+   "colors": [
+    "#e8dcc0"
+   ],
+   "unlock": "ladder:posts",
+   "how": "Voice of the Hum"
+  },
+  {
+   "id": "e_likes_got",
+   "kind": "badge",
+   "name": "Beloved of Many",
+   "desc": "Three thousand thumbs cannot be wrong.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "thumb",
+   "colors": [
+    "#f2cf6a"
+   ],
+   "unlock": "ladder:likes_got",
+   "how": "Well Liked"
+  },
+  {
+   "id": "e_dislikes_got",
+   "kind": "badge",
+   "name": "Thick Shell",
+   "desc": "Three hundred dislikes, and here you are.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "shell",
+   "colors": [
+    "#7f9a5a"
+   ],
+   "unlock": "ladder:dislikes_got",
+   "how": "Thick Shell"
+  },
+  {
+   "id": "e_memes",
+   "kind": "badge",
+   "name": "Meme Lord",
+   "desc": "The mask that laughs.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "mask",
+   "colors": [
+    "#e0a0ff"
+   ],
+   "unlock": "ladder:memes",
+   "how": "Meme Lord"
+  },
+  {
+   "id": "e_selfies",
+   "kind": "badge",
+   "name": "Vanity Itself",
+   "desc": "The mirror has had enough.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "mirror",
+   "colors": [
+    "#bfe3ff"
+   ],
+   "unlock": "ladder:selfies",
+   "how": "Vanity"
+  },
+  {
+   "id": "e_photos",
+   "kind": "badge",
+   "name": "Glass Eye",
+   "desc": "You see more through it than without.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "lens",
+   "colors": [
+    "#8fb8d8"
+   ],
+   "unlock": "ladder:photos",
+   "how": "Through the Glass"
+  },
+  {
+   "id": "e_shorts",
+   "kind": "badge",
+   "name": "Lights, Resonator",
+   "desc": "Forty shorts, and an eye for the light.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "reel",
+   "colors": [
+    "#ff6a5a"
+   ],
+   "unlock": "ladder:shorts",
+   "how": "Lights, Resonator, Action"
+  },
+  {
+   "id": "e_friends",
+   "kind": "badge",
+   "name": "Everyone's Friend",
+   "desc": "Fifty of them. Name ten.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "hands",
+   "colors": [
+    "#f0b48a"
+   ],
+   "unlock": "ladder:friends",
+   "how": "Social Climber"
+  },
+  {
+   "id": "e_spent",
+   "kind": "badge",
+   "name": "Bottomless Purse",
+   "desc": "Seventy-five thousand points, gone.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "purse",
+   "colors": [
+    "#c98a3a"
+   ],
+   "unlock": "ladder:spent",
+   "how": "Big Spender"
+  },
+  {
+   "id": "e_forged",
+   "kind": "badge",
+   "name": "Master Smith",
+   "desc": "Five hundred pieces, each with a mark.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "anvil",
+   "colors": [
+    "#aab2bc"
+   ],
+   "unlock": "ladder:forged",
+   "how": "At the Anvil"
+  },
+  {
+   "id": "e_brewed",
+   "kind": "badge",
+   "name": "Master Alchemist",
+   "desc": "Do not ask what is in it.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "flask",
+   "colors": [
+    "#7ae08a"
+   ],
+   "unlock": "ladder:brewed",
+   "how": "Bottled"
+  },
+  {
+   "id": "e_enchanted",
+   "kind": "badge",
+   "name": "Master Enchanter",
+   "desc": "Two hundred souls put to work.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "soulgem",
+   "colors": [
+    "#b07aff"
+   ],
+   "unlock": "ladder:enchanted",
+   "how": "Soul Trapper"
+  },
+  {
+   "id": "e_cooked",
+   "kind": "badge",
+   "name": "Head of the Table",
+   "desc": "Nobody left hungry.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "pot",
+   "colors": [
+    "#d07a3a"
+   ],
+   "unlock": "ladder:cooked",
+   "how": "Pot on the Fire"
+  },
+  {
+   "id": "e_hunted",
+   "kind": "badge",
+   "name": "Master Hunter",
+   "desc": "Hircine nods.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "bow",
+   "colors": [
+    "#b48a5a"
+   ],
+   "unlock": "ladder:hunted",
+   "how": "Clean Kill"
+  },
+  {
+   "id": "e_songs",
+   "kind": "badge",
+   "name": "Last Encore",
+   "desc": "Eight hundred songs, one of them good.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "lute",
+   "colors": [
+    "#ffd76a"
+   ],
+   "unlock": "ladder:songs",
+   "how": "Encore"
+  },
+  {
+   "id": "e_arrests",
+   "kind": "badge",
+   "name": "The Long Arm",
+   "desc": "Stop right there, all seventy-five of you.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "shield",
+   "colors": [
+    "#d8c46a"
+   ],
+   "unlock": "ladder:arrests",
+   "how": "Stop Right There"
+  },
+  {
+   "id": "e_thefts",
+   "kind": "badge",
+   "name": "Nothing Up the Sleeve",
+   "desc": "Three hundred things nobody can account for.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dagger",
+   "colors": [
+    "#c0c8d0"
+   ],
+   "unlock": "ladder:thefts",
+   "how": "Light Fingers"
+  },
+  {
+   "id": "e_books",
+   "kind": "badge",
+   "name": "Walking Library",
+   "desc": "Three hundred books, and opinions on all.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "book",
+   "colors": [
+    "#9a6ad0"
+   ],
+   "unlock": "ladder:books",
+   "how": "Well Read"
+  },
+  {
+   "id": "e_dragons",
+   "kind": "badge",
+   "name": "Dragon's Bane",
+   "desc": "One hundred souls taken.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dragon",
+   "colors": [
+    "#ff8a4a"
+   ],
+   "unlock": "ladder:dragons",
+   "how": "Dragonslayer"
+  },
+  {
+   "id": "e_dungeons",
+   "kind": "badge",
+   "name": "Deepest Delver",
+   "desc": "Two hundred and fifty dark places, now quiet.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "torch",
+   "colors": [
+    "#ffb84a"
+   ],
+   "unlock": "ladder:dungeons",
+   "how": "Delver"
+  },
+  {
+   "id": "e_places",
+   "kind": "badge",
+   "name": "Knows the Way",
+   "desc": "Three hundred places, all of them walked to.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "compass",
+   "colors": [
+    "#6ac8c0"
+   ],
+   "unlock": "ladder:places",
+   "how": "Been Everywhere"
+  },
+  {
+   "id": "e_machines",
+   "kind": "badge",
+   "name": "Scrap Lord",
+   "desc": "Two hundred machines that will not start again.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "cog",
+   "colors": [
+    "#d9a441"
+   ],
+   "unlock": "ladder:machines",
+   "how": "Scrap Metal"
+  },
+  {
+   "id": "e_locks",
+   "kind": "badge",
+   "name": "Every Door",
+   "desc": "Three hundred locks, and no key.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "key",
+   "colors": [
+    "#e6d27a"
+   ],
+   "unlock": "ladder:locks",
+   "how": "Nothing Is Shut"
+  },
+  {
+   "id": "e_entries",
+   "kind": "badge",
+   "name": "Always in the Ring",
+   "desc": "A hundred and twenty challenges entered.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "flag",
+   "colors": [
+    "#6aa6ff"
+   ],
+   "unlock": "ladder:entries",
+   "how": "Hat in the Ring"
+  },
+  {
+   "id": "e_d_quests",
+   "kind": "badge",
+   "name": "Devoted",
+   "desc": "A hundred and twenty days of doing as asked.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "candle",
+   "colors": [
+    "#9fe0ff"
+   ],
+   "unlock": "ladder:d_quests",
+   "how": "Daily Devotion"
+  },
+  {
+   "id": "e_steps_15",
+   "kind": "frame",
+   "name": "Copper Deeds",
+   "desc": "The first fifteen steps.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#d08a5a",
+    "#6a3a1e"
+   ],
+   "unlock": "steps:15",
+   "how": ""
+  },
+  {
+   "id": "e_steps_40",
+   "kind": "frame",
+   "name": "Quicksilver Deeds",
+   "desc": "Forty steps, and a circle of old words.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "runes",
+   "colors": [
+    "#cfe3ea",
+    "#3a5a6a"
+   ],
+   "unlock": "steps:40",
+   "how": ""
+  },
+  {
+   "id": "e_steps_90",
+   "kind": "frame",
+   "name": "Ebony Deeds",
+   "desc": "Ninety steps. The teeth are real.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "gear",
+   "colors": [
+    "#8a7ac0",
+    "#1e1a2e"
+   ],
+   "unlock": "steps:90",
+   "how": ""
+  },
+  {
+   "id": "e_steps_160",
+   "kind": "frame",
+   "name": "Aetherium Deeds",
+   "desc": "A hundred and sixty steps, burning blue.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "flames",
+   "colors": [
+    "#a8f0ff",
+    "#3a6ae0"
+   ],
+   "unlock": "steps:160",
+   "how": ""
+  },
+  {
+   "id": "e_win_1",
+   "kind": "badge",
+   "name": "Laurel",
+   "desc": "You won one. It counts.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "laurel",
+   "colors": [
+    "#8ac06a"
+   ],
+   "unlock": "wins:1",
+   "how": ""
+  },
+  {
+   "id": "e_win_5",
+   "kind": "frame",
+   "name": "Winner's Wreath",
+   "desc": "Five wins, woven into a ring.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "wreath",
+   "colors": [
+    "#ffe08a",
+    "#5a8a3a"
+   ],
+   "unlock": "wins:5",
+   "how": ""
+  },
+  {
+   "id": "e_win_10",
+   "kind": "badge",
+   "name": "Undisputed",
+   "desc": "Ten wins. They have stopped being happy for you.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "crown",
+   "colors": [
+    "#ffd34a"
+   ],
+   "unlock": "wins:10",
+   "how": ""
+  },
+  {
+   "id": "e_favour_divine",
+   "kind": "badge",
+   "name": "Chosen of the Divines",
+   "desc": "One of the Nine knows your name.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "star8",
+   "colors": [
+    "#fff0b0"
+   ],
+   "unlock": "favour:divine",
+   "how": ""
+  },
+  {
+   "id": "e_favour_prince",
+   "kind": "badge",
+   "name": "Chosen of a Prince",
+   "desc": "So does something worse.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "eye",
+   "colors": [
+    "#ff5a4a"
+   ],
+   "unlock": "favour:prince",
+   "how": ""
+  },
+  {
+   "id": "e_favour_dragon",
+   "kind": "badge",
+   "name": "Dragon's Favourite",
+   "desc": "It has decided not to eat you.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "dragon",
+   "colors": [
+    "#9fd3ff"
+   ],
+   "unlock": "favour:dragon",
+   "how": ""
+  },
+  {
+   "id": "e_ev_selfie",
+   "kind": "frame",
+   "name": "The Mirror of Skyrim",
+   "desc": "All of Skyrim looked, and liked it.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "stars",
+   "colors": [
+    "#ffc0e0",
+    "#a04a8a"
+   ],
+   "unlock": "event:e_selfie",
+   "how": "The Mirror of Skyrim"
+  },
+  {
+   "id": "e_ev_meme",
+   "kind": "badge",
+   "name": "The Jester's Cap",
+   "desc": "You made everyone laugh at once.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "jester",
+   "colors": [
+    "#ff7ad0"
+   ],
+   "unlock": "event:e_meme",
+   "how": "The Fool's Crown"
+  },
+  {
+   "id": "e_ev_dragon",
+   "kind": "frame",
+   "name": "Wyrm's Rib",
+   "desc": "Still warm.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "bones",
+   "colors": [
+    "#ff9a6a",
+    "#7a2a1a"
+   ],
+   "unlock": "event:e_dragon",
+   "how": "The Great Hunt"
+  },
+  {
+   "id": "e_ev_guilds",
+   "kind": "frame",
+   "name": "War of Banners",
+   "desc": "Your side won.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "ring",
+   "colors": [
+    "#e0483a",
+    "#3a6ae0"
+   ],
+   "unlock": "event:e_guilds",
+   "how": "The War of Banners"
+  },
+  {
+   "id": "e_ev_wager",
+   "kind": "adorn",
+   "name": "The Prince's Horns",
+   "desc": "A wager is a wager.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "horns",
+   "colors": [
+    "#8a1a2a",
+    "#ff6a4a"
+   ],
+   "unlock": "event:e_wager",
+   "how": "A Prince's Wager"
+  },
+  {
+   "id": "e_ev_hidden",
+   "kind": "badge",
+   "name": "Seeker",
+   "desc": "You found who did not want to be found.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "lens",
+   "colors": [
+    "#c8ff8a"
+   ],
+   "unlock": "event:e_hidden",
+   "how": "Hide and Seek"
+  },
+  {
+   "id": "e_ev_riddle",
+   "kind": "badge",
+   "name": "The Answer",
+   "desc": "You knew.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "riddle",
+   "colors": [
+    "#8affd0"
+   ],
+   "unlock": "event:e_riddle",
+   "how": "The Riddle of the Hum"
+  },
+  {
+   "id": "e_ev_crabs",
+   "kind": "badge",
+   "name": "Mudcrab Moon",
+   "desc": "The most mudcrabs in one night.",
+   "price": 0,
+   "tier": 0,
+   "faction": "",
+   "season": "",
+   "members": false,
+   "style": "mudcrab",
+   "colors": [
+    "#ffd34a"
+   ],
+   "unlock": "event:e_crabs",
+   "how": "The Mudcrab Moon"
   }
  ]
 }

@@ -115,6 +115,15 @@ namespace Browser
 
     bool IsOpen() { return g_open.load(); }
 
+    void ProfileAgain(const std::string& a_name)
+    {
+        auto* host = Hosts::Get();
+        if (!host || !g_open.load() || a_name.empty()) return;
+        json p = WorldChat::Profile(a_name);
+        const auto pics = Pictures();
+        p["pictures"] = pics.contains(a_name) ? pics[a_name] : json::array();
+        host->CallBrowser("obProfile", Util::Dump(p));
+    }
     void PushFirms()
     {
         if (auto* host = Hosts::Get()) host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
@@ -223,10 +232,7 @@ namespace Browser
         } else if (a_command == "noticesSeen") {   // 2.1.6: your own page on SkyBook is open
             Notices::Seen(true);
         } else if (a_command == "profile") {
-            json p = WorldChat::Profile(a_arg);
-            const auto pics = Pictures();
-            p["pictures"] = pics.contains(a_arg) ? pics[a_arg] : json::array();
-            host->CallBrowser("obProfile", Util::Dump(p));
+            ProfileAgain(a_arg);
         } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
             host->CallBrowser("obDeeds", Util::Dump(Ledger::Page(a_arg.size() > 80 ? std::string{} : a_arg)));
         } else if (a_command == "deal") {   // 2.3.0: a button on an offer card
@@ -242,6 +248,14 @@ namespace Browser
                 if (a_command == "hallVote") Hall::Vote(n, std::clamp(j.value("v", 0), -1, 1));
                 else if (const auto why = Hall::Comment(n, Util::JStr(j, "text")); !why.empty()) host->CallBrowser("obTold", Util::Dump(json{ { "text", why } }));
                 host->CallBrowser("obGames", Util::Dump(Contests::Page()));
+            } catch (...) {}
+        } else if (a_command == "wall") {   // 2.5.0: {to, text, id?}: you, on a friend's page, or under a post there
+            try {
+                const auto j = json::parse(a_arg);
+                const auto to = Util::JStr(j, "to");
+                const int id = j.value("id", 0);
+                if (const auto why = id ? Walls::Answer(to, id, Util::JStr(j, "text")) : Walls::Write(to, Util::JStr(j, "text")); !why.empty()) host->CallBrowser("obTold", Util::Dump(json{ { "text", why } }));
+                ProfileAgain(to);
             } catch (...) {}
         } else if (a_command == "mods") {   // 2.4.0: the moderators' page
             host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
@@ -343,6 +357,8 @@ namespace Browser
                 const auto j = json::parse(a_arg);
                 Shop::Equip(j.value("kind", std::string{}), j.value("id", std::string{}));
             } catch (...) {}
+        } else if (a_command == "draft") {   // 2.5.0: input goes to the box, with a post to answer or a code to write about
+            if (UIState::TryOpen()) host->Call("cbDraft", a_arg);
         } else if (a_command == "chatbox") {   // a profile's Whisper button: input goes to the box
             UIState::TryOpen();
         } else if (a_command == "set") {   // its own settings page: {key, value}, these two only

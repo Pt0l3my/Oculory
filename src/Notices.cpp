@@ -66,7 +66,7 @@ namespace Notices
         {
             std::scoped_lock lock(g_mx);
             for (auto it = g_items.rbegin(); it != g_items.rend(); ++it) {
-                if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" ? posts : it->kind == "achievement" ? honours : friends);
+                if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" || it->kind == "wall" ? posts : it->kind == "achievement" ? honours : friends);
                 list.push_back({ { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh }, { "id", it->post } });
             }
         }

@@ -761,6 +761,7 @@ namespace
         const auto who = w.who;
         Ledger::Reward(who, a_t.renown, a_t.points, std::format("winning {} ({})", a_t.name, a_c.host));
         Ledger::Count(who, "wins");
+        if (a_c.event) Ledger::Count(who, "events");
         if (a_c.hostKind == "dragon") Ledger::Count(who, "dragon_wins");
         if (robbed) Ledger::Count(a_c.entries[a_top[0]].who, "robbed");
         for (const auto& e : a_c.entries) Ledger::Count(e.who, "entries");
@@ -1162,8 +1163,7 @@ namespace Contests
             if (t.type == "hidden") q["whom"] = Util::JStr(r.more, "who");
             quests.push_back(std::move(q));
         }
-        json next = nullptr;
-        return { { "on", On() }, { "quests", quests }, { "contests", contests }, { "favour", favour }, { "hall", Hall::Page() }, { "next", next } };
+        return { { "on", On() }, { "quests", quests }, { "contests", contests }, { "favour", favour }, { "hall", Hall::Page() }, { "now", now } };
     }
     std::string Status()   // the menu, /quests
     {

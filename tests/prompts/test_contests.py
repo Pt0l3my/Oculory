@@ -42,6 +42,12 @@ check("comments", "oculory_hall.prompt", dict(entry=ENTRY, people=PEOPLE, cited=
             'It beat Hulda: "and stays"\nIt beat Hod: Hod sighs.\n', "Comments so far:\nYsolda: rigged\n", "Somebody has just pointed at it in World chat. Who looks at it now:\n- Hulda, innkeeper (lost to it)\n- Ysolda (came across it while browsing)\n", "Hulda: <like, dislike or nothing> | <their comment"])
 check("the first comments", "oculory_hall.prompt", dict(entry=dict(ENTRY, comments=[], robbed="", why="", others=[]), people=PEOPLE, cited=False, player_name="Dragonborn", nsfw=False), absent=["Comments so far", "verdict", "The crowd", "It beat", "just pointed"])
 
+# friends on each other's pages
+WALL = dict(owner="Hulda", owner_role="innkeeper", writer="Ysolda", writer_role="trader", tie="friend; last: day 12: friends on SkyBook", why="to tease them", answers="Hulda", thread=None, earlier=[dict(who="Hod", text="Good stew.", under=[dict(who="Hulda", text="It was leek.")])], happened=["It rained."], player_name="Dragonborn", nsfw=False)
+check("a post on a page", "oculory_wall.prompt", WALL, want=["The page of Hulda, innkeeper.\n", "Already on it, oldest first:\nHod: Good stew.\n  Hulda: It was leek.\n", "Lately in Skyrim:\n- It rained.\n", "Ysolda, trader, writes on it now. Hulda to them: friend; last: day 12: friends on SkyBook. They write to tease them.\n", "POST: <what Ysolda writes", "ANSWER: <what Hulda writes under it"])
+check("on yours", "oculory_wall.prompt", dict(WALL, owner="Dragonborn", owner_role="", answers="", earlier=[], happened=[]), want=["The page of Dragonborn.\n", "POST: "], absent=["ANSWER", "Already on it", "Lately"])
+check("you wrote on theirs", "oculory_wall.prompt", dict(WALL, writer="Dragonborn", writer_role="", thread=dict(who="Dragonborn", text="Morning!", under=[dict(who="Hulda", text="Is it?")])), want=["Dragonborn wrote on it now: Morning!\n  Hulda: Is it?\n", "ANSWER: <what Hulda"], absent=["POST:", "They write"])
+
 # the part of World chat's prompt
 Q = dict(name="Well Liked", host="Mara", what="collect 3 likes", week=False, until="until tomorrow, 5 in the morning", first=["Hulda"], done=3, else_work=False)
 C = dict(name="Meme of the Day", host="Sheogorath", what="one meme each", theme="cabbages", week=False, until="until tomorrow", **{"in": ["Nazeem"]})

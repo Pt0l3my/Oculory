@@ -158,8 +158,10 @@ A page for each person: their posts, their [[pictures]], whom they know, their [
 entry('friends', 'Friends', B, ['friend', 'friend request', 'unfriend'], '''
 One asks, the other accepts or does not. The word is used loosely here, but not meaninglessly: friends hear of one another first, and answer one another sooner. The same friends count on [[skytube|SkyTube]].
 
-A request declined is not a declaration of war. Several have been treated as one.''',
-  'A friend request on SkyBook may be accepted or declined; friends count on SkyBook and SkyTube alike.', [('Mephala', 'Do watch who removes whom.')], ['sbFriends'])
+A request declined is not a declaration of war. Several have been treated as one.
+
+A friend may also write on one\'s page, where everyone reads it. That is rather the point.''',
+  'A friend request on SkyBook may be accepted or declined; friends count on SkyBook and SkyTube alike, and may write on each other\'s pages.', [('Mephala', 'Do watch who removes whom.')], ['sbFriends'])
 entry('pictures', 'Selfies and photos', B, ['selfie', 'photo', 'picture', 'camera'], '''
 The near lens takes the one who holds the plate. The far lens takes what they look at. Both take the light as it is, which explains much.
 
@@ -193,8 +195,40 @@ Everything one does here and much of what one does elsewhere is a rung on some l
 
 There are also secrets. This entry is not permitted to say more, and has a list of who asked.''',
   'Achievements are ladders in Bronze, Silver, Gold and Aetherium for what people do on the network and off it (posts, friends, things sold or forged, deeds). Each gives Flare points and a small lasting bonus. Some are secret.', [('Hermaeus Mora', 'I know all of them. Ask me nicely. Bring a book.')], ['lgOn'])
+entry('quests', 'Quests', M, ['quest', 'quests', 'quest of the day', 'quest of the week', 'special event', 'event', 'champion', 'what do the gods want'], '''
+The Architects tested the lattice by asking it for things. The [[keepers]] ask the people on it.
+
+Each morning one of them, a Divine or a Prince, wants something done before the night is over, and once a week something that takes longer. So do dragons, those that are left. It may be a dozen likes, a sword sold, a cave made quiet. Everyone who does it is paid in points and [[flare|renown]], and what one has done before that morning does not count.
+
+Where a thing cannot be asked of a miller, a good day at the mill will do.
+
+Now and then, never twice in the same few days, there is something larger: points that count double, a [[flare-shop|market]] at half its senses, two [[orders]] set against each other, a riddle, somebody hiding. It is announced. It is always announced.
+
+Whoever pleases one host more than anybody else becomes their champion, and wears it until somebody pleases them more.''',
+  'Each day, and for something bigger each week, a god, a Prince or a living dragon sets everyone a quest on the network, for Flare points and renown. Every 3 to 10 days there is a special event. Whoever pleases one host the most is their champion. What is asked now stands on the page Quests and challenges (skyrim.net/quests).',
+  [('Sheogorath', 'I asked for soup once. They brought SWORDS.'), ('Malacath', 'Finish it or do not begin.'), ('Paarthurnax', 'What is asked of you matters less than that you answer.')], ['qsOn', 'lgOn'])
+entry('challenges', 'Challenges', M, ['challenge', 'challenges', 'contest', 'meme of the day', 'meme of the week', 'winner', 'verdict', 'entry', 'robbed'], '''
+A quest has as many winners as it has hands. A challenge has one.
+
+The host says what is wanted: a meme on a theme, a face that ought not to be shown, the worst line ever said to a tavern keeper. One answers the host's own post, once. A second answer takes the place of the first. Until the end the channel does what it always does, and gives [[reactions]].
+
+Then the three best liked are laid before the host, who chooses. The host is not bound by the count, only to say why. This has caused feeling.
+
+With fewer than three entries the time is stretched once. After that it is called off, and the host has something to say about that as well.
+
+Winners hang in the [[hall|Hall of Echoes]].''',
+  'A challenge is a contest of the day or the week held by a god, a Prince or a dragon: one entry each, as an answer to the host\'s post, before the time is up. The channel likes and dislikes; the host picks one of the three best liked, may overrule the crowd, and says why. Fewer than three entries: extended once, then cancelled.',
+  [('Dibella', 'I look at all of them. Someone has to.'), ('Molag Bal', 'I have never been wrong. I have been outnumbered.'), ('Mara', 'You were lovely too, dear. All of you.')], ['chOn'])
+entry('hall', 'The Hall of Echoes', M, ['hall', 'hall of echoes', 'archive', 'past winners', 'old memes', 'code'], '''
+What wins does not fade. It is struck again, once, into the wall of the last hall the Architects cut, and it stays.
+
+Each has a mark, H and a number. Written anywhere in World, the mark leads there, and whoever reads it knows which one is meant. The Hall shows what won, what the host said of it, what came second and third and what was said of those, which is often the better reading.
+
+One may still like it, dislike it, and say something. People do, for a day or three. After that it is quiet, until somebody brings an old one up again.''',
+  'The Hall of Echoes on Oculory keeps every winner of a challenge with the host\'s verdict and the two runners-up. Each has a code like H27; written in World it is a link, and everyone knows which one is meant. People comment there too.',
+  [('Hermaeus Mora', 'At last somebody else keeps things.'), ('Sheogorath', 'H1 was a cheese. H2 should have been.')], ['chOn'])
 entry('flare-shop', 'The Flare market', M, ['flare points', 'flare shop', 'frame', 'badge', 'points'], '''
-Points come with renown, with posts and with [[achievements]], and are spent on finery: frames, adornments, effects on one's name, a mudcrab for one's shoulder. Some wares are sold only to members of an order, some only around a holiday.
+Points come with renown, with posts and with [[achievements]], and are spent on finery: frames, adornments, effects on one's name, a mudcrab for one's shoulder. Some wares are sold only to members of an order, some only around a holiday. A few are not sold at all: they come with the last rung of an [[achievements|achievement]], with a [[challenges|challenge]] won or with a god's favour, and no sum will move them.
 
 None of it makes one brighter. It makes one more decorated, which is not the same, though it is often confused.''',
   'Flare points come with renown, posts and achievements and buy finery in the Flare market: frames, adornments, name effects. They do not raise flare itself.', [('Clavicus Vile', 'I designed the horns.')], ['wcFlare'])

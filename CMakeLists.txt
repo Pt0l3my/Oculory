@@ -35,6 +35,7 @@ add_library(${PROJECT_NAME} SHARED
     src/UIState.cpp
     src/Browser.cpp
     src/Hall.cpp
+    src/Wall.cpp
     src/HostMagelight.cpp
     src/HostPrisma.cpp
     src/Hosts.cpp
