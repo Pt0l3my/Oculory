@@ -696,6 +696,35 @@ namespace
         return lands;
     }
 
+    // 2.6.0: something of the game's in their hands: what an idle or a chair gave them (a flagon, bread, a book, a broom),
+    // or a torch. The device came out with it, and the hand that drank from the flagon held both.
+    bool HandsFull(RE::Actor* a_actor)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return false;
+        if (auto* left = a_actor->GetEquippedObject(true); left && left->Is(RE::FormType::Light)) return true;
+        const auto shown = [](RE::NiAVObject* a_o) {
+            if (!a_o || a_o->GetAppCulled()) return false;
+            bool any = false;
+            RE::BSVisit::TraverseScenegraphGeometries(a_o, [&](RE::BSGeometry* a_geom) {
+                any = a_geom && !a_geom->GetAppCulled();
+                return any ? RE::BSVisit::BSVisitControl::kStop : RE::BSVisit::BSVisitControl::kContinue;
+            });
+            return any;
+        };
+        for (auto* p : Poses::Props(a_actor)) {
+            if (!PhoneOf(p) && shown(p)) return true;   // (a phone pose's own phone is a device)
+        }
+        const auto* state = a_actor->AsActorState();
+        if (state && !state->IsWeaponDrawn()) {   // some of these hang where a weapon would
+            auto* node = root->GetObjectByName("WEAPON");
+            if (auto* ni = node ? node->AsNode() : nullptr) {
+                for (auto& c : ni->GetChildren()) if (shown(c.get())) return true;
+            }
+        }
+        return false;
+    }
+
     // Whether an NPC is free to take the slate out now (a_range: how far from the player at most).
     bool FreeNpc(RE::Actor* a_actor, float a_range)
     {
@@ -711,7 +740,7 @@ namespace
         if (Sandbox::AskedAway(a_actor)) return false;   // 2.1.7
         if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return false;
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return false;
-        return true;
+        return !HandsFull(a_actor);
     }
 
     // 2.0.9: free for the arm alone: as FreeNpc, but walking, running and sitting are fine (only the arm moves).
@@ -749,6 +778,7 @@ namespace
         if (state->IsSprinting()) return soft("they sprinted");
         bool driven = false;   // furniture or an idle marker taking them over (2.1.1: not while seated: a chair keeps it set)
         if (sit != Sit::kIsSitting && a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");
+        if (HandsFull(a_actor)) return soft("their hands are full");   // 2.6.0
         return nullptr;
     }
     bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
@@ -804,7 +834,7 @@ namespace
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
             if (a_stopPose) Poses::Stop(actor);
-            if (!Poses::Props(actor).empty()) {
+            if (!a_u.arm && !Poses::Props(actor).empty()) {   // (2.6.0: with the arm alone, a prop there is the game's: a flagon)
                 Poses::HideProps(actor, true);
                 std::erase_if(g_unhide, [&](const auto& e) { return e.first == a_u.fid; });
                 g_unhide.emplace_back(a_u.fid, Clock::now());

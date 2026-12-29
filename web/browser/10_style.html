@@ -2,6 +2,13 @@
 /* ---- Skyrim.net home --------------------------------------------------------------------------------------------- */
 .home{min-height:100%;background:#0f1820;color:#e9eef2}
 .home .hero{position:relative;padding:40px 28px 30px;min-height:250px;background:linear-gradient(180deg,rgba(9,16,22,0) 40%,#0f1820),var(--bgimg) center 70%/cover;border-bottom:1px solid #20303c}
+.home .today{display:grid;grid-template-columns:2fr 1fr;gap:16px;max-width:1500px;margin:16px auto 0;padding:0 20px;box-sizing:border-box}#page.w1900 .home .today{max-width:2300px}
+.today section{padding:14px 16px;border-radius:12px;background:#2a2013e0;border:1px solid #6b5426;color:#efe3c8}.today .tdm{background:#261c33e0;border-color:#5a4377;color:#e6dcf3}
+.today header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.today h2{margin:0;font:700 20px/1.2 var(--lore)}.today header button{flex:none;padding:7px 14px;border-radius:16px;background:#e3bd63;color:#241803;font:700 13px var(--ui);cursor:pointer}.today .tdm header button{background:#b98cf0;color:#1d1029}
+.tdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px}.tdq{display:flex;align-items:center;gap:11px;min-width:0;padding:9px 11px;border-radius:9px;background:#ffffff12;border:1px solid #ffffff1f;cursor:pointer}.tdq:hover{background:#ffffff24}.tdq>div:last-child{min-width:0}.tdq b{display:block;font-size:15px}.tdq small{display:block;opacity:.8;font-size:12.5px}.tdq .k{opacity:1;font-weight:700;color:#f0c674}.tdm .k{color:#d0adff}.today p{margin:8px 0 0;opacity:.85}
+@media(max-width:1000px){.home .today{grid-template-columns:1fr}}
+.home .sites{display:flex;flex-wrap:wrap;gap:8px;max-width:1500px;margin:14px auto 0;padding:0 20px}#page.w1900 .home .sites{max-width:2300px}.home .sites button{padding:8px 15px;border-radius:18px;background:#ffffff14;border:1px solid #ffffff2b;color:inherit;font:600 14px var(--ui);cursor:pointer}.home .sites button:hover{background:#ffffff2a}
+.lxgo button{padding:9px 16px;border-radius:8px;border:1px solid #c9a35a;background:#c9a35a22;color:#f0d9a0;font:600 15px var(--ui);cursor:pointer}.lxgo button:hover{background:#c9a35a44}
 .home .mast{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .home .logo{font:700 40px/1 var(--lore);letter-spacing:.02em;color:#f4f1e8;text-shadow:0 2px 12px rgba(0,0,0,.6)}
 .home .logo em{font-style:normal;color:#7fe0c4}

@@ -143,6 +143,7 @@ namespace
             for (auto* f : data->GetFormArray<RE::TESObjectSTAT>()) look(f);
         }
         std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first != b.first ? a.first < b.first : a.second->GetFormID() < b.second->GetFormID(); });
+        int refused = 0;
         for (const auto& [rank, form] : found) {
             const auto& b = form->boundData;
             const std::array<float, 3> lo{ static_cast<float>(b.boundMin.x), static_cast<float>(b.boundMin.y), static_cast<float>(b.boundMin.z) }, hi{ static_cast<float>(b.boundMax.x), static_cast<float>(b.boundMax.y), static_cast<float>(b.boundMax.z) };
@@ -153,7 +154,10 @@ namespace
             const bool ok = a_what == "cheese" ? s[1] > s[2] * 0.8f && s[0] < s[2] * 0.75f : a_what == "daggers" ? s[2] > s[1] * 2.2f : a_what == "book" ? s[0] < s[1] * 0.6f : a_what == "note" ? s[0] < s[1] * 0.3f : a_what == "eggs" ? s[2] < 90.0f : size[2] < std::max(size[0], size[1]);
             const auto* model = form->As<RE::TESModel>();
             const auto* path = model ? model->GetModel() : nullptr;
-            if (!ok || !path) continue;
+            if (!ok || !path) {
+                if (refused++ < 6) logger::debug("Curses: for '{}' not {} ({:08X}): {:.0f} x {:.0f} x {:.0f}", a_what, path ? path : "?", form->GetFormID(), size[0], size[1], size[2]);
+                continue;
+            }
             RE::BSModelDB::DBTraits::ArgsType args{};
             RE::BSModelDB::Demand(path, out.model, args);
             if (!out.model) continue;
@@ -200,6 +204,7 @@ namespace
         hold->AttachChild(thing.get(), true);
         return hold;
     }
+    constexpr float kWheel = 21.0f, kWheelFoot = -9.0f;   // the cheese for a head: how wide, and its foot from the head's bone (which sits well above the neck's end)
     int Axis(const Thing& a_t, bool a_longest)
     {
         int best = 0;
@@ -226,7 +231,7 @@ namespace
         };
         const RE::NiPoint3 ahead{ 0, 1, 0 }, up{ 0, 0, 1 };
         if (a_file == "cheese") {
-            put("Wheel", Laid(*t, longest, thinnest, up, ahead, 22.0f / length, 0.5f), { 0, 1.0f, 6.0f });
+            put("Wheel", Laid(*t, longest, thinnest, up, ahead, kWheel / length, 0.5f), { 0, 0.5f, kWheelFoot + kWheel * 0.5f });   // 2.6.0: standing on the neck (it hung six units over it)
         } else if (a_file == "book") {
             put("Book", Laid(*t, longest, thinnest, up, ahead, 15.0f / length, 0.5f), {});
         } else if (a_file == "note") {   // from the ear, by the end its origin is nearer to
@@ -409,7 +414,10 @@ namespace
                 f->local.rotate = Turn(2, a);
             }
         } else if (id == "cheese-head") {
-            if (auto* w = part("Wheel")) w->local.scale = a_p.s.worse ? std::max(0.45f, 1.0f - 0.05f * hour) : 1.0f;   // eaten away
+            if (auto* w = part("Wheel")) {   // eaten away; it stays on the neck
+                w->local.scale = a_p.s.worse ? std::max(0.45f, 1.0f - 0.05f * hour) : 1.0f;
+                w->local.translate.z = kWheelFoot + kWheel * 0.5f * w->local.scale;
+            }
             Hide(a_p, a_actor->GetFaceNodeSkinned());
         } else if (id == "own-weather") {
             if (auto* c = part("Cloud")) c->local.translate = rest("Cloud").translate + RE::NiPoint3{ 1.5f * std::sin(a_t * 0.4f), 0.0f, 0.8f * std::sin(a_t * 0.9f) };

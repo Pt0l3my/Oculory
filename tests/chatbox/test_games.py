@@ -67,7 +67,7 @@ with sync_playwright() as p:
     # ---- Oculory
     pb = page('browser.html', {'width': 1500, 'height': 950})
     call(pb, 'obInit', dict(player='Dragonborn', world=True, sn=True, backlog=LINES)); call(pb, 'obShow', dict(people=[], world=True)); call(pb, 'cbWorld', world); call(pb, 'cbGames', BRIEF)
-    want(sent(pb, 'games') != [], 'the front page asks for nothing'); call(pb, 'obGames', GAMES); pb.wait_for_timeout(200); want(pb.locator('.gmhome button').count() == 4 and pb.locator('.view.on .hl').count() == 3, 'the front page: %d, %d' % (pb.locator('.gmhome button').count(), pb.locator('.view.on .hl').count())); shot(pb, 'home')
+    want(sent(pb, 'games') != [], 'the front page asks for nothing'); call(pb, 'obGames', GAMES); pb.wait_for_timeout(200); want(pb.locator('.today section:first-child .tdq').count() == 6 and pb.locator('.view.on .hl').count() == 3, 'the front page: %d, %d' % (pb.locator('.today section:first-child .tdq').count(), pb.locator('.view.on .hl').count())); shot(pb, 'home')
     call(pb, 'obGo', {'at': 'tab:games'}); t = pb.inner_text('.view.on'); shot(pb, 'games')
     for w in ('Well Liked', '2 of 3', 'Done by Lydia', 'Done', 'the Companions against the Thieves Guild: 12 to 9', 'neck and no head', 'ONE MORE ROUND', 'Champion: Nazeem', 'Just over'): want(w.lower() in t.lower().replace('\n', ' '), 'the page of quests lacks %r' % w)
     if OUT: pb.evaluate("() => { const e = document.querySelector('.view.on .gmf'); e.scrollIntoView() }"); shot(pb, 'games_end')
@@ -89,12 +89,44 @@ with sync_playwright() as p:
     pb.locator('[data-form=wall] input').first.fill('Morning!'); pb.locator('[data-form=wall] input').first.press('Enter'); f = pb.locator('[data-form=wall][data-id="1"] input'); f.fill('Truly.'); f.press('Enter')
     want([json.loads(x) for x in sent(pb, 'wall')] == [{'to': 'Hulda', 'text': 'Morning!', 'id': 0}, {'to': 'Hulda', 'text': 'Truly.', 'id': 1}], 'her page sent %s' % sent(pb, 'wall'))
     want(pb.locator('[data-form=wall][data-id="2"]').count() == 0, 'you can answer in others\' threads')
+    # ---- 2.6.0: in the chatbox nothing is written under a face: notices and other lines begin where the posts' words do
+    pn = page('index.html', {'width': 760, 'height': 700}); call(pn, 'cbWorld', world)
+    call(pn, 'cbMany', {'messages': LINES[:2] + [dict(id=900, cat='world', speaker='', text='Friend request: Farkas > Hulda', target='system', time=now), dict(id=901, cat='party', speaker='', text='Hulda has joined.', target='sys', time=now), dict(id=902, cat='sn_npc', speaker='Hulda', text='What can I get you?', target='', time=now)]})
+    pn.evaluate("() => window.cbFocus('{}')"); pn.evaluate("() => document.querySelector('[data-tab=world]').click()"); pn.wait_for_timeout(150)
+    for avs in (50, 100, 220):
+        at = pn.evaluate("""v => { document.documentElement.style.setProperty('--avs', v / 100); const x = s => { const e = document.querySelector(s); return e ? Math.round(e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft)) : null; };
+          return [x('.msg.cat-world:not(.wt-system)'), x('.msg.wt-system'), x('.msg.ptsys')]; }""", avs)
+        want(None not in at and max(at) - min(at) <= 2, 'lines begin at %s with faces at %d %%' % (at, avs))
+    pad = pn.evaluate("() => ['.msg.cat-world:not(.wt-system)', '.msg.cat-sn_npc'].map(s => getComputedStyle(document.querySelector(s)).paddingLeft)")
+    want(pad[0] == pad[1], 'other lines among posts are padded %s' % pad)
     # ---- Flare: what cannot be bought, a sale
     CAT = json.loads((ROOT / 'dist/SKSE/Plugins/Oculory/flare_shop.json').read_text(encoding='utf-8')); mine = [i for i in CAT['items'] if i.get('unlock')]
     call(pb, 'obFlare', dict(catalog=CAT, state=dict(points=5000, owned=['e_win_1'], worn={}, discount=20, off=30, times=2), you=dict(tier=9, badges=[])))
     call(pb, 'obGo', {'at': 'tab:flare'}); pb.locator('.view.on', has_text='Only earned').get_by_text('Only earned', exact=True).first.click(); pb.wait_for_timeout(200); want(pb.locator('.view.on .flgrid > *').count() == len(mine), 'earned wares: %d of %d' % (pb.locator('.view.on .flgrid > *').count(), len(mine)))
     t = pb.inner_text('.view.on'); want('30% less' in t and 'counts double' in t and 'Only earned' in t, 'the shop: %r' % t[:300]); pb.set_viewport_size({'width': 1500, 'height': 2300}); shot(pb, 'earned')
+    # 2.6.0: the drawings fill their cards (a button's content is laid out at its own width in the game's engine), nothing lies over them
+    call(pb, 'obFlare', dict(catalog=CAT, state=dict(points=1105, owned=[], worn={}, discount=20), you=dict(tier=1, badges=['college'])))
+    for v in ('Featured', 'Backgrounds'):
+        pb.locator('.view.on .flnav').get_by_text(v, exact=True).click(); pb.wait_for_timeout(200)
+        bad = pb.evaluate("""() => [...document.querySelectorAll('.view.on .flcard')].map(c => { const w = c.clientWidth, p = c.querySelector('.flpv'), g = c.querySelector('.pbg'); return [c.tagName, p.offsetWidth, w, g ? g.offsetWidth : 99, !!p.querySelector('.fllock'), c.querySelector('b').textContent]; }).filter(x => x[0] === 'BUTTON' || x[1] !== x[2] || x[3] < 80 || x[4])""")
+        want(not bad, 'the shop, %s: %s' % (v, bad[:4])); pb.set_viewport_size({'width': 1500, 'height': 900}); shot(pb, 'shop_' + v.lower())
     drawn = pb.evaluate("l => l.filter(i => i.kind === 'badge' && !OcCos.badgeHtml({ badge: [i.style, ...i.colors] })).map(i => i.style)", mine); want(not drawn, 'badges without a drawing: %s' % drawn)
+    # ---- 2.6.0: a page drawn again keeps what has not changed, its pictures above all (it blinked at every picture taken)
+    pm = page('browser.html', {'width': 1300, 'height': 900}); call(pm, 'obInit', dict(player='Dragonborn', world=True, sn=True, backlog=[dict(id=600 + i, cat='world', speaker='Hulda', text='Post %d' % i, target='chat|id=%d|pic=hall/p%d.png' % (700 + i, i % 5 + 1), time=now + i) for i in range(6)]))
+    call(pm, 'obShow', dict(people=[], world=True)); call(pm, 'cbWorld', world)
+    for at in ('tab:home', 'tab:world', 'tab:skybook'):
+        call(pm, 'obGo', {'at': at}); pm.wait_for_timeout(250)
+        n = pm.evaluate("() => { window.__was = [...document.querySelectorAll('.view.on img')]; return __was.length; }")
+        call(pm, 'cbAdd', dict(id=800 + len(at), cat='world', speaker='Alvor', text='New one, ' + at, target='chat|id=%d' % (900 + len(at)), time=now + 99)); pm.wait_for_timeout(350)
+        kept, seen = pm.evaluate("t => [__was.filter(i => i.isConnected).length, document.querySelector('.view.on').textContent.includes(t)]", 'New one, ' + at)
+        want(kept >= n - 1 and (seen or at != 'tab:world'), '%s drawn again: %d of %d pictures kept, new post %s' % (at, kept, n, seen))
+    look = "() => document.querySelector('.view.on').innerHTML"
+    call(pm, 'obGo', {'at': 'tab:world'}); patched = pm.evaluate(look); pm.evaluate("() => [...document.querySelectorAll('.tab')].find(t => t.classList.contains('on')).dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }))"); pm.wait_for_timeout(100)
+    call(pm, 'obGo', {'at': 'tab:world'}); fresh = pm.evaluate(look); want(patched == fresh, 'a patched page is not the page drawn afresh: %d and %d letters' % (len(patched), len(fresh)))
+    # ---- 2.6.0: the front page shows what is asked today and who is on duty, with their pages a click away
+    call(pm, 'obGames', GAMES); call(pm, 'obMods', dict(on=True, divine='Mara', prince='Peryite', log=[], silent=[], cursed=[], book=[])); call(pm, 'obGo', {'at': 'tab:home'}); pm.wait_for_timeout(250)
+    t = pm.inner_text('.view.on .today'); want('Mara' in t and 'Peryite' in t and 'Special event' in t and 'This week' in t, 'the front page today: %r' % t[:300]); shot(pm, 'front')
+    pm.locator('.view.on .sites').get_by_text('The moderators').click(); pm.wait_for_timeout(200); want('Mara' in pm.inner_text('.view.on') and 'on duty' in pm.inner_text('.view.on').lower(), 'the button to the moderators')
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 print('\n'.join(problems) if problems else 'quests, challenges, the Hall of Echoes and friends\' pages')

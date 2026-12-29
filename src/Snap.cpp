@@ -666,6 +666,60 @@ namespace
     // 2.1.9: set while the world is drawn a second time in one frame (ExtraView below).
     std::atomic<bool> g_extraOn{ false }, g_extraPost{ false };
     void ExtraScene();
+    // 2.6.0: what is bound to the graphics card where the game itself binds nothing: the pixel shader's constant buffers
+    // from 3 and textures from 16 up (Community Shaders' settings, its table of lights, shadows, cube maps...). It binds
+    // several of them once a frame, and the upscaler and the effects at the end of your view leave others there: the
+    // hidden camera's view, drawn after them in the same frame, had everything that asks for light or shadow black, and
+    // only hair, eyes and flames came out. So they are looked at as your own world is finished, before the effects, and
+    // put there again for the second view. What was there after your view goes back after it.
+    struct Slots
+    {
+        static constexpr std::uint32_t kBufferFrom = 3, kBuffers = 11, kViewFrom = 16, kViews = 112;   // to the ends of 14 and 128
+        std::array<W::ID3D11Buffer*, kBuffers> ps{}, vs{}, cs{};
+        std::array<W::ID3D11ShaderResourceView*, kViews> views{};
+        bool taken = false;
+        void Take(W::ID3D11DeviceContext* a_ctx)
+        {
+            Drop();
+            a_ctx->PSGetConstantBuffers(kBufferFrom, kBuffers, ps.data());
+            a_ctx->VSGetConstantBuffers(kBufferFrom, kBuffers, vs.data());
+            a_ctx->CSGetConstantBuffers(kBufferFrom, kBuffers, cs.data());
+            a_ctx->PSGetShaderResources(kViewFrom, kViews, views.data());
+            taken = true;
+        }
+        void Put(W::ID3D11DeviceContext* a_ctx) const
+        {
+            if (!taken) return;
+            constexpr std::uint32_t kPerFrame = 12 - kBufferFrom;   // the camera's own buffer: the game's to bind
+            for (std::uint32_t i = 0; i < kBuffers; ++i) {
+                if (i == kPerFrame) continue;
+                a_ctx->PSSetConstantBuffers(kBufferFrom + i, 1, &ps[i]);
+                a_ctx->VSSetConstantBuffers(kBufferFrom + i, 1, &vs[i]);
+                a_ctx->CSSetConstantBuffers(kBufferFrom + i, 1, &cs[i]);
+            }
+            a_ctx->PSSetShaderResources(kViewFrom, kViews, views.data());
+        }
+        void Drop()
+        {
+            const auto let = [](auto& a_all) {
+                for (auto*& p : a_all) {
+                    if (p) p->Release();
+                    p = nullptr;
+                }
+            };
+            let(ps), let(vs), let(cs), let(views);
+            taken = false;
+        }
+        std::string Differs(const Slots& a_other) const   // for the log: which were not the same any more
+        {
+            std::string out;
+            for (std::uint32_t i = 0; i < kBuffers; ++i) if (ps[i] != a_other.ps[i]) out += std::format("{}b{}", out.empty() ? "" : " ", kBufferFrom + i);
+            for (std::uint32_t i = 0; i < kViews; ++i) if (views[i] != a_other.views[i]) out += std::format("{}t{}", out.empty() ? "" : " ", kViewFrom + i);
+            return out.empty() ? "none" : out;
+        }
+    };
+    Slots g_worldSlots;   // render thread
+    void WorldSlots();
     struct ScenePost
     {
         static void thunk(void* a_this, std::uint32_t a_2, std::uint32_t a_target, void* a_4, bool a_5)
@@ -675,6 +729,7 @@ namespace
                 Util::Safely("The second camera: its finished scene", [] { ExtraScene(); });
                 return;
             }
+            Util::Safely("The second camera: your world's bindings", [] { WorldSlots(); });   // 2.6.0
             func(a_this, a_2, a_target, a_4, a_5);
             Util::Safely("Pictures: the finished scene", [] { SceneDone(); });
         }
@@ -951,6 +1006,7 @@ namespace
     };
     Late g_late, g_extraLate;          // a hop's picture; the hidden camera's
     bool ToneToRgba(const std::vector<std::uint8_t>& a_raw, int a_w, int a_h, W::DXGI_FORMAT a_fmt, std::vector<std::uint8_t>& a_out);
+    float DarkShare(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, int a_pw, int a_ph);   // 2.6.0
     bool LateStart(Late& a_l, const Kept& a_shot, Screen::Pixels& a_done)
     {
         if (a_l.state.load() != 0 || !a_shot.tex || !a_shot.valid) return false;
@@ -1034,6 +1090,10 @@ namespace
                     std::vector<std::uint8_t> rgba;
                     const int iw = static_cast<int>(d.width), ih = static_cast<int>(d.height);
                     if (why.empty() && !ToneToRgba(raw, iw, ih, d.format, rgba)) why = std::format("a format Oculory can't read ({})", static_cast<int>(d.format));
+                    if (why.empty()) {   // 2.6.0
+                        const float dark = DarkShare(rgba, iw, ih, iw, ih);
+                        if (dark > 0.62f) why = std::format("{} ({:.0f}% of it black)", Screen::kUnlit, dark * 100.0f);
+                    }
                     done(std::move(rgba), why.empty() ? iw : 0, why.empty() ? ih : 0, why);
                 });
             } else if (hr != kStillDrawing) {
@@ -1212,6 +1272,31 @@ namespace
     std::mutex g_extraMx;
     std::optional<ExtraJob> g_extraJob;
     std::atomic<bool> g_extraWanted{ false };
+    void WorldSlots()   // your own world is drawn, its effects to come: only for a frame that a hidden picture follows
+    {
+        if (!g_extraWanted.load()) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (b) g_worldSlots.Take(b.ctx);
+    }
+    // 2.6.0: how the second view is begun: 0 with your world's bindings; 1 the same, as a new frame by the game's own count
+    // (what the game does once a frame is done again); 2 with neither. Eyes.cpp goes on to the next when pictures come
+    // out unlit, and keeps the one that works (hcWay).
+    std::atomic<int> g_way{ 0 };
+    // How much of a picture (its first a_pw x a_ph) is black, 0 to 1. A dark cellar has some 20%, a view without light 75 and more.
+    float DarkShare(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, int a_pw, int a_ph)
+    {
+        const int pw = a_pw > 0 && a_pw < a_w ? a_pw : a_w, ph = a_ph > 0 && a_ph < a_h ? a_ph : a_h;
+        std::size_t n = 0, dark = 0;
+        for (int y = ph / 120; y < ph; y += std::max(1, ph / 60)) {
+            for (int x = pw / 160; x < pw; x += std::max(1, pw / 80)) {
+                const auto* p = &a_rgba[(static_cast<std::size_t>(y) * a_w + x) * 4];
+                ++n;
+                if (std::max({ p[0], p[1], p[2] }) <= 5) ++dark;
+            }
+        }
+        return n ? static_cast<float>(dark) / static_cast<float>(n) : 0.0f;
+    }
     Kept g_extraShot, g_extraOwn, g_extraMain, g_extraDepth, g_extraMotion;
     bool g_extraShotReady = false, g_extraPostInside = false;
     std::int64_t g_extraUsed = 0;                 // render thread: the last picture's time
@@ -1427,10 +1512,21 @@ namespace
                 r.readMs = Ms(Clock::now() - t0);
             }
         }
-        Util::Spawn("The second camera's picture", [raw = std::move(raw), d, post = a.post, read = a.read, r = std::move(r), done = std::move(done)]() mutable {
+        std::vector<std::uint8_t> own;
+        W::D3D11_TEXTURE2D_DESC od{};
+        if (a.read && r.error.empty() && !a.post && g_extraMain.valid && g_extraMain.tex && BytesPerPixel(g_extraMain.desc.format) > 0) {
+            g_extraMain.tex->AddRef();
+            if (!ReadTexture(g_extraMain.tex, own, od).empty()) own.clear();
+        }
+        Util::Spawn("The second camera's picture", [raw = std::move(raw), own = std::move(own), od, d, post = a.post, read = a.read, r = std::move(r), done = std::move(done)]() mutable {
             if (read && r.error.empty()) {
                 r.w = static_cast<int>(d.width), r.h = static_cast<int>(d.height), r.format = static_cast<int>(d.format);
                 if (!(post ? ToRgba(raw, r.w, r.h, d.format, r.rgba) : ToneToRgba(raw, r.w, r.h, d.format, r.rgba))) r.error = std::format("a format that cannot be read ({})", r.format);
+                else r.dark = DarkShare(r.rgba, r.w, r.h, post ? 0 : static_cast<int>(static_cast<float>(r.w) * r.scaleW), post ? 0 : static_cast<int>(static_cast<float>(r.h) * r.scaleH));
+                if (!own.empty() && ToneToRgba(own, static_cast<int>(od.width), static_cast<int>(od.height), od.format, r.own)) {   // 2.6.0: your own world, the same way
+                    r.ownW = static_cast<int>(od.width), r.ownH = static_cast<int>(od.height);
+                    r.ownDark = DarkShare(r.own, r.ownW, r.ownH, static_cast<int>(static_cast<float>(r.ownW) * r.scaleW), static_cast<int>(static_cast<float>(r.ownH) * r.scaleH));
+                }
             }
             if (done) done(std::move(r));
         });
@@ -1475,6 +1571,10 @@ namespace
         static void Again(void* a_main, bool a_2, bool a_3)
         {
             if (g_extraAfter.on || g_extraLate.state.load() != 0 || g_hopActive.load() || NotYours(Clock::now().time_since_epoch().count())) return;   // the next frame
+            // 2.6.0: asked for after your world's bindings could be looked at: the next frame (three at most: the effects may not be in this call)
+            static int s_unseen = 0;
+            if (!g_worldSlots.taken && g_way.load() != 2 && ++s_unseen <= 3) return;
+            s_unseen = 0;
             ExtraJob job;
             {
                 std::scoped_lock lock(g_extraMx);
@@ -1518,9 +1618,18 @@ namespace
             g_extraPost = job.post;
             const bool clocked = !job.pixels && g_extraClock.Begin(b);
             const auto drawing = Clock::now();
+            const int way = g_way.load();   // 2.6.0
+            Slots after;
+            after.Take(b.ctx);
+            if (first) logger::info("Second camera: way {}; bound otherwise than while your world was drawn: {}", way, g_worldSlots.taken ? g_worldSlots.Differs(after) : std::string("not looked at"));
+            if (way != 2) g_worldSlots.Put(b.ctx);
+            if (way == 1) ++RE::BSGraphics::State::GetSingleton()->frameCount;
             g_extraOn = true;
             func(a_main, a_2, a_3);
             g_extraOn = false;
+            after.Put(b.ctx);
+            after.Drop();
+            g_worldSlots.Drop();
             r.cpuMs = Ms(Clock::now() - drawing);
             if (clocked) g_extraClock.End(b);
             r.postInside = g_extraPostInside;
@@ -1981,6 +2090,7 @@ namespace Screen
     bool BeginExtra(bool a_post, bool a_read, std::function<bool()> a_place, std::function<void()> a_back, std::function<void(ExtraResult)> a_done)
     {
         if (!HookView()) return false;
+        HookScene();   // 2.6.0: its bindings
         std::scoped_lock lock(g_extraMx);
         if (g_extraJob) return false;
         g_extraJob = ExtraJob{ a_post, a_read, std::move(a_place), std::move(a_back), std::move(a_done), nullptr, 0 };
@@ -2013,6 +2123,8 @@ namespace Screen
         g_extraJob.reset();
         return true;
     }
+    void SetWay(int a_way) { g_way = std::clamp(a_way, 0, kWays - 1); }   // 2.6.0
+    int Way() { return g_way.load(); }
     std::pair<int, float> HiddenCost() { return { g_extraViews.load(), g_extraCost.load() }; }
     void CancelExtra()
     {

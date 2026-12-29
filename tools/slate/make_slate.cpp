@@ -5,7 +5,8 @@
 // 2.1.3: a phone's proportions (8 x 16.6; it was 12 x 17, wider than the phones it stands in for, so it went through the
 // fingers round it). The screen fills the face to a thin, even border and follows the body's corners. The front camera
 // and its light sit in a dark island at the top of the screen; the rear camera's two lenses, its light and a sensor in
-// a raised island on the back. The bronze is polished metal (an environment map: reflections). The lights' lit faces
+// a raised island on the back. 2.6.0: the metal is dull (no environment map, a wide soft shine): the polished bronze
+// before it, reflections over fine scratches, sparkled in the hand. The lights' lit faces
 // ("...Lit") are hidden until Oculory lights one.
 //
 // Axes: width along X, height along Y, the screen faces +Z, the centre at the origin. Oculory scales and turns the
@@ -185,43 +186,32 @@ namespace
         }
     }
 
-    // Polished metal (2.1.3): an environment map's reflections over the bronze, strongest on what is raised and worn
-    // smooth (the mask), a warm specular on top.
+    // Dull metal (2.6.0; polished, with reflections, before): its colour is its own texture's, under a wide, weak shine.
     void Metal(NifFile& a_nif, NiShape* a_shape)
     {
-        std::string d = "textures\\Oculory\\slate\\slate_d.dds", n = "textures\\Oculory\\slate\\slate_n.dds",
-                    e = "textures\\Oculory\\slate\\slate_env_e.dds", m = "textures\\Oculory\\slate\\slate_m.dds";
+        std::string d = "textures\\Oculory\\slate\\slate_d.dds", n = "textures\\Oculory\\slate\\slate_n.dds";
         a_nif.SetTextureSlot(a_shape, d, 0);
         a_nif.SetTextureSlot(a_shape, n, 1);
-        a_nif.SetTextureSlot(a_shape, e, 4);
-        a_nif.SetTextureSlot(a_shape, m, 5);
         if (auto* sh = dynamic_cast<BSLightingShaderProperty*>(a_nif.GetShader(a_shape))) {
-            sh->SetShaderType(BSLSP_ENVMAP);
-            sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_RECEIVE_SHADOWS | SLSF1_CAST_SHADOWS | SLSF1_ZBUFFER_TEST | SLSF1_ENVIRONMENT_MAPPING;
+            sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_RECEIVE_SHADOWS | SLSF1_CAST_SHADOWS | SLSF1_ZBUFFER_TEST;
             sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE | SLSF2_DOUBLE_SIDED;
-            sh->environmentMapScale = 1.4f;
-            sh->glossiness = 110.0f;
-            sh->specularStrength = 3.0f;
-            sh->specularColor = Vector3(1.0f, 0.8f, 0.55f);
+            sh->glossiness = 22.0f;
+            sh->specularStrength = 0.55f;
+            sh->specularColor = Vector3(0.95f, 0.88f, 0.78f);
         }
     }
 
-    // Dark glass (the camera islands): black, glossy, a faint reflection.
+    // Dark glass (the camera islands): black, a faint shine.
     void SmokedGlass(NifFile& a_nif, NiShape* a_shape)
     {
-        std::string d = "textures\\Oculory\\slate\\slate_island_d.dds", n = "textures\\Oculory\\slate\\slate_screen_n.dds",
-                    e = "textures\\Oculory\\slate\\slate_env_e.dds", m = "textures\\Oculory\\slate\\slate_island_m.dds";
+        std::string d = "textures\\Oculory\\slate\\slate_island_d.dds", n = "textures\\Oculory\\slate\\slate_screen_n.dds";
         a_nif.SetTextureSlot(a_shape, d, 0);
         a_nif.SetTextureSlot(a_shape, n, 1);
-        a_nif.SetTextureSlot(a_shape, e, 4);
-        a_nif.SetTextureSlot(a_shape, m, 5);
         if (auto* sh = dynamic_cast<BSLightingShaderProperty*>(a_nif.GetShader(a_shape))) {
-            sh->SetShaderType(BSLSP_ENVMAP);
-            sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_RECEIVE_SHADOWS | SLSF1_ZBUFFER_TEST | SLSF1_ENVIRONMENT_MAPPING;
+            sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_RECEIVE_SHADOWS | SLSF1_ZBUFFER_TEST;
             sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE;
-            sh->environmentMapScale = 1.0f;
-            sh->glossiness = 300.0f;
-            sh->specularStrength = 2.0f;
+            sh->glossiness = 60.0f;
+            sh->specularStrength = 0.4f;
         }
     }
 
@@ -272,8 +262,8 @@ int main(int argc, char** argv)
         sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE | SLSF2_DOUBLE_SIDED | SLSF2_GLOW_MAP;
         sh->emissiveColor = Vector3(0.55f, 0.9f, 1.0f);
         sh->emissiveMultiple = 1.8f;
-        sh->glossiness = 200.0f;
-        sh->specularStrength = 2.0f;
+        sh->glossiness = 60.0f;
+        sh->specularStrength = 0.25f;   // 2.6.0: 2.0 before: a glare over what is on the screen
     }
 
     // ---- the camera islands: a dark pill in the top of the screen (front), a raised plate on the back (rear)
@@ -308,8 +298,8 @@ int main(int argc, char** argv)
     if (auto* sh = Lighting(nif, lensShape)) {
         sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_ZBUFFER_TEST;
         sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE;
-        sh->glossiness = 300.0f;
-        sh->specularStrength = 3.0f;
+        sh->glossiness = 120.0f;
+        sh->specularStrength = 0.8f;
     }
     auto* flashShape = nif.CreateShapeFromData("SlateFlash", &flash.v, &flash.t, &flash.uv, &flash.n);
     std::string fd = "textures\\Oculory\\slate\\slate_flash_d.dds", fg = "textures\\Oculory\\slate\\slate_flash_g.dds";
@@ -318,8 +308,8 @@ int main(int argc, char** argv)
     if (auto* sh = Lighting(nif, flashShape)) {
         sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_ZBUFFER_TEST;
         sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE;
-        sh->glossiness = 120.0f;
-        sh->specularStrength = 1.5f;
+        sh->glossiness = 60.0f;
+        sh->specularStrength = 0.5f;
     }
     std::vector<NiShape*> lit;
     for (auto* m : { &flashLitFront, &flashLitRear }) {

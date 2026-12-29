@@ -91,11 +91,21 @@ function pageHall(r) {
     ${all.length ? `<div class="hlf">${chip('m', '', 'All')}${ms.map(m => chip('m', m, `${MEDIUM[m] || ''} ${M_NAME[m] || m}`)).join('')}<i></i>${chip('w', '', 'Day and week')}${chip('w', 'day', 'Of the day')}${chip('w', 'week', 'Of the week')}<i></i>${pick('host', 'Any host', hosts)}${pick('who', 'Any winner', whos)}</div>
     <div class="hlwrap"><div class="hlg">${list.map(hallCard).join('') || empty('None like that.')}</div><aside>${hallStandings(all)}</aside></div>` : empty('Empty, for now. The first winner will hang here.')}</div></div>`;
 }
-// the front page: today's quest and the latest winners
+// the front page: what is asked now and who is on duty, right under its head (2.6.0; further down and only the quests before)
+const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
+function todayBox() {
+  const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
+  const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 6);
+  const one = ({ x, k }) => `<div class="tdq" role="button" data-go="tab:games">${av(x.host, 42)}<div><small class="k">${kindOf(x)} \u00b7 ${k}</small><b>${esc(x.name)}${x.theme ? ': ' + esc(x.theme) : ''}</b><small>${esc(x.host)} \u00b7 ${esc(upTo(x.until))}${x.mine ? ' \u00b7 done' : k === 'quest' && x.n > 1 && x.only !== 'npc' ? ` \u00b7 ${x.have} of ${x.n}` : ''}</small></div></div>`;
+  const duty = (n, k) => `<div class="tdq" role="button" data-go="tab:mods">${av(n, 58)}<div><small class="k">${k} on duty</small><b>${esc(n)}</b></div></div>`;
+  return `<div class="today">
+    <section><header><h2>Quests and challenges</h2><button data-go="tab:games">See all of them</button></header>
+      ${list.length ? `<div class="tdg">${list.map(one).join('')}</div>` : `<p>${!G ? 'Asking the gods...' : !G.on ? 'Switched off (the menu: World chat > Quests).' : 'Nothing is asked just now. The day\u2019s quest comes in the morning.'}</p>`}</section>
+    <section class="tdm"><header><h2>The moderators today</h2><button data-go="tab:mods">Who is cursed, and why</button></header>
+      ${M && M.on ? `<div class="tdg">${duty(M.divine, 'The Divine')}${duty(M.prince, 'The Prince')}</div><p>${M.cursed.length ? plural(M.cursed.length, 'person', 'people') + ' cursed now' : 'Nobody is cursed'}${M.silent.length ? ', ' + M.silent.length + ' silenced' : ''}.</p>` : `<p>${M ? 'Switched off (the menu: World chat > Activity).' : 'Asking the gods...'}</p>`}</section></div>`;
+}
+// ...and the latest winners
 function gamesBox() {
-  const G = S.games; if (!G || !G.on) return '';
-  const q = G.quests.filter(x => !x.over), c = G.contests, h = G.hall.slice(0, 3);
-  if (!q.length && !c.length && !h.length) return '';
-  return `<section class="mod"><div class="mh"><h2 style="margin:0">What the gods want <small>quests, challenges and the last winners</small></h2><button class="open" data-go="tab:games">See them all</button></div>
-    <div class="gmhome">${q.concat(c).slice(0, 4).map(x => `<button data-go="tab:games">${av(x.host, 38)}<div><b>${esc(x.name)}${x.theme ? ': ' + esc(x.theme) : ''}</b><small>${esc(x.host)} \u00b7 ${esc(upTo(x.until))}${x.mine ? ' \u00b7 done' : x.n > 1 && x.only !== 'npc' ? ` \u00b7 ${x.have} of ${x.n}` : ''}</small></div></button>`).join('')}</div>${h.length ? `<div class="hlg">${h.map(hallCard).join('')}</div>` : ''}</section>`;
+  const G = S.games, h = G && G.on ? G.hall.slice(0, 3) : [];
+  return h.length ? `<section class="mod"><div class="mh"><h2 style="margin:0">Last winners <small>of the challenges</small></h2><button class="open" data-go="tab:hall">The Hall of Echoes</button></div><div class="hlg">${h.map(hallCard).join('')}</div></section>` : '';
 }

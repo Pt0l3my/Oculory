@@ -319,12 +319,16 @@ body.cs-oculory .msg.cat-world > .memepic, body.cs-oculory .msg.cat-world > .pic
 /* The head line ends here whatever follows: a picture posted without words starts its own row too. */
 body.cs-oculory .msg.cat-world.haspic::after { content: ''; order: 1; flex: 0 0 100%; height: 0; }
 body.cs-oculory .msg .rxrow { order: 4; flex: 0 0 100%; margin: 0.26em 0 0.04em; }
-body.cs-oculory .msg.cat-world.wt-system { padding-left: 2.8em; font-size: 0.9em; }
+/* 2.6.0: notices, and every other line without a face among those that have one, begin where the posts' words do, whatever
+   the faces' size: nothing is written under a face. (0.9em: the notices' own letters are smaller.) */
+body.cs-oculory .msg.cat-world.wt-system, body.cs-oculory .msg.ptsys { padding-left: calc((0.7em + 2.1em * var(--avs, 1)) / 0.9); font-size: 0.9em; }
+body.cs-oculory.wfaces .msg:not(.cat-world):not(.cat-whisper):not(.cat-party):not(.cat-faction) { padding-left: calc(0.7em + 2.1em * var(--avs, 1)); }
 body.cs-oculory .msg.cat-world.wt-system .txt { color: var(--muted); font-style: italic; }
 body.cs-oculory .msg.npcw .wname { font-weight: 600; }
 /* NPCs whispering to each other: a little faded, and hidden unless "See NPCs whisper to each other" is on. */
 .msg.npcw { opacity: 0.6; }
 body.hide-npcw .msg.npcw:not(.shown) { display: none !important; }
+body.hn-friends .msg.nk-friends, body.hn-answers .msg.nk-answers, body.hn-invites .msg.nk-invites, body.hn-left .msg.nk-left, body.hn-flares .msg.nk-flares, body.hn-feats .msg.nk-feats { display: none !important; }
 .cat-whisper { --c: var(--whisper); }
 .msg.cat-whisper .txt, .msg.cat-whisper .wsep { color: var(--whisper); }
 /* Party and faction chat (2.0.0): WoW's party blue and guild green, laid out as World chat's posts. */
@@ -348,7 +352,6 @@ body.cs-oculory .msg.cat-party .wsep, body.cs-oculory .msg.cat-faction .wsep { d
 body.cs-oculory .msg.cat-party:not(.ptsys) .txt, body.cs-oculory .msg.cat-faction .txt { order: 2; flex: 0 0 100%; min-width: 0; font-style: normal; }
 body.cs-oculory .msg.cat-party:not(.ptsys) .txt { color: #cfcfff; }
 body.cs-oculory .msg.cat-faction .txt { color: #c4f7c4; }
-body.cs-oculory .msg.ptsys { padding-left: 2.8em; font-size: 0.9em; }
 .msg.otherpt { opacity: 0.7; }
 .msg .ptag { color: var(--muted); font-size: 0.82em; margin-left: 0.25em; }
 .msg .rank { color: #e7c776; font-size: 0.78em; margin-left: 0.3em; font-style: italic; }
@@ -1259,6 +1262,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
         <div class="row" title="The name over a reply's quote in its writer's flare (the plate behind the brightest tiers dimmed to read)"><span>Name keeps its flare</span><span class="toggle" id="quoteFlareToggle"></span></div>
         <div class="section">Show</div>
         <div id="filterRows"></div>
+        <div id="noticeRows"></div>
         <div class="row"><span>Timestamps</span><span class="toggle" id="timesToggle"></span></div>
         <div class="row"><span>Colours</span><span class="seg" id="palSeg"><button data-pal="wow">WoW</button><button data-pal="classic">SkyrimNet</button></span></div>
         <div class="row" title="World chat and whispers: Oculory shows each post with its writer's face, a chat-type tag, the name and time, and the words below; WoW shows [Chat] [Name]: text"><span>Chat style</span><span class="seg" id="csSeg"><button data-cs="oculory">Oculory</button><button data-cs="wow">WoW</button></span></div>
@@ -2647,7 +2651,57 @@ var OcHall = (function () {
     });
   }
 
+  // 2.6.0: the Network's own notices, each shown or not (the menu's World chat > Activity > Notices has the same switches).
+  // Known by their words, which the plugin alone writes, so the lines already here come and go too.
+  var NOTICE_KINDS = [
+    ['friends', 'Friend requests', 'Friend request: Lydia > Ysolda', /^Friend request: /],
+    ['answers', 'Answers to them', "Ysolda accepted Lydia's friend request.", / (accepted|declined) .+'s friend request\.$/],
+    ['invites', 'Group invites between others', 'Hulda invites Mikael to a group: joined (2 in the party).', / invites .+: (joined \(\d+ in the party\)|declined)\.$/],
+    ['left', 'Who left the channel', 'Nazeem left the channel.', / left the channel\.$/],
+    ['flares', 'Whose flare rises', "Lydia's resonator now burns Burnished (flare 2).", /'s resonator now (burns|carries) /],
+    ['feats', 'Great achievements as news', 'Ysolda has earned Gold: ...', / has earned (Bronze|Silver|Gold|Aetherium|a secret achievement): /],
+    ['begins', 'Quests and challenges beginning', 'What is asked, by whom, until when', null],
+    ['whispers', 'NPCs whispering to each other', 'Shown a little faded', null]
+  ];
+  function noticeKind(text) {
+    for (var i = 0; i < NOTICE_KINDS.length; i++) if (NOTICE_KINDS[i][3] && NOTICE_KINDS[i][3].test(text)) return NOTICE_KINDS[i][0];
+    return '';
+  }
+  function setShows(s) {
+    state.shows = s || {};
+    NOTICE_KINDS.forEach(function (k) { document.body.classList.toggle('hn-' + k[0], state.shows[k[0]] === false); });
+    renderNotices();
+  }
+  function renderNotices() {
+    var host = $('noticeRows');
+    host.innerHTML = '';
+    if (!worldAvailable() || !state.shows) return;
+    var head = document.createElement('div');
+    head.className = 'section';
+    head.textContent = 'Notices in World chat';
+    host.appendChild(head);
+    NOTICE_KINDS.forEach(function (k) {
+      if (!state.shows.hasOwnProperty(k[0])) return;
+      var row = document.createElement('div'), label = document.createElement('span'), t = document.createElement('span');
+      row.className = 'row';
+      row.title = k[2];
+      label.textContent = k[1];
+      t.className = 'toggle' + (state.shows[k[0]] ? ' on' : '');
+      t.setAttribute('data-notice', k[0]);
+      t.addEventListener('click', function () {
+        state.shows[k[0]] = !state.shows[k[0]];
+        send('show', k[0] + ':' + (state.shows[k[0]] ? 1 : 0));
+        setShows(state.shows);
+      });
+      row.appendChild(label);
+      row.appendChild(t);
+      host.appendChild(row);
+    });
+  }
+
   function applyFilters() {
+    // 2.6.0: whether this tab has lines with faces (the others keep to their column)
+    document.body.classList.toggle('wfaces', /^(world|trade|faction|party)$/.test(currentTab()) || (worldAvailable() && ['world', 'whisper', 'party', 'faction'].some(filterOn)));
     var nodes = log.children;
     for (var i = 0; i < nodes.length; i++) {
       nodes[i].style.display = lineVisible(nodes[i].dataset.cat, nodes[i]) ? '' : 'none';
@@ -3131,6 +3185,8 @@ var OcHall = (function () {
       var ntxt = span('txt', '');
       appendWorldText(ntxt, String(m.text));
       el.appendChild(ntxt);
+      var nk = noticeKind(String(m.text || ''));   // 2.6.0
+      if (nk) el.classList.add('nk-' + nk);
       if (kind === 'news') reactable(el, m.target, false);   // news of a deed: reactions credit whom it is about
       if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
@@ -3512,6 +3568,7 @@ var OcHall = (function () {
       var st = span('txt', '');
       appendWorldText(st, String(m.text));
       el.appendChild(st);
+      if (noticeKind(String(m.text || '')) === 'invites') el.classList.add('nk-invites');   // 2.6.0
       if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
     }
@@ -5931,6 +5988,7 @@ var OcHall = (function () {
     if (typeof d.mods === 'boolean') state.mods = d.mods;   // 2.4.0
     if (d.deals) setDealWindow(d.deals);
     if (d.history) setHistory(d.history);
+    if (d.shows) setShows(d.shows);   // 2.6.0
     if (typeof d.npcWhispers === 'boolean') document.body.classList.toggle('hide-npcw', !d.npcWhispers);
     if (d.badges && typeof d.badges === 'object') state.worldBadges = d.badges;
     if (d.you && typeof d.you === 'object') state.worldYou = { flare: d.you.flare || 0, fx: d.you.fx || 0, badges: Array.isArray(d.you.badges) ? d.you.badges : [],

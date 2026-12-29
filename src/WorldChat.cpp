@@ -18,6 +18,14 @@
 // that SkyrimNet reports (a quest starts, moves on or ends, a notable person dies, a dragon soul), now and then on
 // its own, and as a follow-up to keep a conversation going. Everything here is off without SkyrimNet's API v8.
 
+namespace
+{
+    // 2.6.0: the Network's notices, each with its own switch: the menu's Notices in World, and the same on the box's gear
+    // page, where a line already there comes and goes with it (index.html's NOTICE_KINDS knows them by these names).
+    constexpr std::array<std::pair<const char*, const char*>, 8> kShows{ { { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
+        { "left", "wcShowLeft" }, { "flares", "wcFlareNotices" }, { "feats", "lgNews" }, { "begins", "qsNotices" }, { "whispers", "wcNpcWhispersBetween" } } };
+}
+
 namespace WorldChat
 {
     void KeepSessions(std::chrono::steady_clock::time_point a_now);   // 2.1.4: defined with the journal, below
@@ -4812,7 +4820,7 @@ namespace
             logger::info("World chat: {} died{}", name, member ? " (leaves the channel)" : "");
             // A death is a spoiler: unless wcEventDeaths is on, a member only "left the channel" and nobody talks of it.
             if (!Flag("wcEventDeaths")) {
-                if (member) Post(Line{ "", name + " left the channel.", false, "", "", "system" });
+                if (member && Flag("wcShowLeft")) Post(Line{ "", name + " left the channel.", false, "", "", "system" });
                 return;
             }
             Post(Line{ "", HardcoreLine(victim, base, name, killer), false, "", "", "hardcore" });
@@ -6406,7 +6414,7 @@ namespace
     struct Work
     {
         const char* what;
-        std::initializer_list<const char*> spot, by;
+        std::vector<const char*> spot, by;   // vectors: an initializer_list's words would not outlive the table's making (the crash of 2.5.0 in PickAnswer)
         int low, high;
     };
     const std::vector<Work>& Works()
@@ -7148,7 +7156,7 @@ namespace
                 }
             }
             host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
-                                                    { "mods", Moderators::On() }, { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
+                                                    { "mods", Moderators::On() }, { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "shows", WorldChat::Shows() }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
                                                     { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") },
@@ -7871,7 +7879,8 @@ namespace WorldChat
             a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
-            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld" || a_key.starts_with("dc"))
+            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld" || a_key.starts_with("dc") ||
+            std::any_of(kShows.begin(), kShows.end(), [&](const auto& s) { return a_key == s.second; }))
             PushPage();
         // A new timer, but never later than the one already running (only switching one off puts it off): turning the
         // news down to 2 minutes should not wait out what was left of the old 8.
@@ -8021,6 +8030,22 @@ namespace WorldChat
             if (const auto it = g_uniqueByName.find(key); it != g_uniqueByName.end()) out.base = it->second;
         }
         return out;
+    }
+
+    json Shows()
+    {
+        json out = json::object();
+        for (const auto& [id, key] : kShows) out[id] = Flag(key);
+        return out;
+    }
+    void SetShow(const std::string& a_id, bool a_on)
+    {
+        for (const auto& [id, key] : kShows) {
+            if (a_id != id) continue;
+            Config::Set(key, a_on);
+            logger::info("Config: {} set to {} (the box's gear page)", key, a_on);
+            OnSetting(key);
+        }
     }
 
     void Notice(const std::string& a_text)

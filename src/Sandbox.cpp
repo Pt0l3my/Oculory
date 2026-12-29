@@ -1051,7 +1051,8 @@ namespace Sandbox
                 if (!why) s.softSince = {};
                 else if (soft) {
                     if (s.softSince == Clock::time_point{}) s.softSince = now;
-                    if (now - s.softSince < (std::strcmp(why, "an animation had them") == 0 ? kAnimationFor : kSoftFor)) why = nullptr;
+                    // (2.6.0: a flagon or a torch in their hands: away at once, not both in one hand meanwhile)
+                    if (std::strcmp(why, "their hands are full") != 0 && now - s.softSince < (std::strcmp(why, "an animation had them") == 0 ? kAnimationFor : kSoftFor)) why = nullptr;
                 }
                 if (why) {
                     Finish(s, actor, why);

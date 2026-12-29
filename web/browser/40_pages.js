@@ -66,6 +66,8 @@ function pageHome() {
     <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
+  <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:mods', 'The moderators'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
+  ${todayBox()}
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
     ${lead ? `<article class="lead" data-go="lb:${lead.id}:0"><img src="${pic(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || lead.text.slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}

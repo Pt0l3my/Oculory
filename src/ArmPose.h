@@ -359,18 +359,21 @@ namespace ArmPose
         auto A = a_side * -1.0f;   // across it, to the far side
         A = A - N * Dot(A, N);
         A = Unit(A - U * Dot(A, U), Cross(N, U));
-        const auto F = Unit(U * 0.62f + A * 0.78f);
-        const auto wrist = a_d.at - (U * 1.4f + N * 2.0f + F * 4.6f) * a_scale;
+        // 2.6.0: a grip worked out on the skeleton's own hand with flesh on its bones (0.6 to 1.1 units about them): its back
+        // on the palm and the fingers, their last joints round the far edge onto the bezel, the thumb over the near one. The
+        // hold before it had the knuckles behind the device's middle: the fingers curled two units past its edge, round
+        // nothing, the thumb stood up beside it, and the device looked laid at the wrist.
+        const auto F = Unit(A * 0.699f + U * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - A * 0.111f);
+        const auto wrist = a_d.at - (A * 3.819f + U * 5.319f + N * 2.505f) * a_scale;
         const auto pole = a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f;
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
-        Orient(a_arm, F, N);
+        Orient(a_arm, F, palm);
         Unwring(a_arm, a_animHand);
         const auto& hand = a_arm.b[kHand]->world;
         const auto at = a_d.at + (hand.translate - wrist);
-        Fingers(a_arm, { Bend{ 0.0f, 0.2f, 0.35f, 0.10f }, Bend{ 0.02f, 0.75f, 1.1f, 0.02f }, Bend{ 0.04f, 0.8f, 1.1f, -0.06f }, Bend{ 0.06f, 0.9f, 1.1f, -0.14f } }, a_scale);
-        const auto n = A * -1.0f;
-        Thumb(a_arm, { U * 0.6f + n * 0.22f + N * 0.55f, U * 0.9f - n * 0.02f + N * 0.3f, U * 0.95f - n * 0.22f + N * 0.05f });
+        Fingers(a_arm, { Bend{ 0.125f, 0.0f, 0.05f, 0.045f }, Bend{ 0.227f, 0.023f, 0.789f, 0.019f }, Bend{ 0.255f, 0.056f, 0.804f, -0.159f }, Bend{ 0.129f, 0.102f, 0.756f, -0.251f } }, a_scale);
+        Thumb(a_arm, { U * 0.967f - A * 0.19f + N * 0.168f, A * 0.347f + U * 0.706f + N * 0.618f, A * 0.69f + U * 0.051f + N * 0.722f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };

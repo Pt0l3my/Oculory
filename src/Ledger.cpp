@@ -477,7 +477,8 @@ namespace Ledger
                 Chat::System(std::format("Achievement: {} ({}): {}. {}{}", u.name, u.secret ? "secret" : tier, u.what, bonus, u.first ? "; the first in Skyrim" : ""));
                 Notices::Add("achievement", Util::PlayerName(), std::format("{} ({}): {}", u.name, u.secret ? "secret" : tier, u.what));
             }
-            const bool big = u.tier >= 2 || u.secret || (u.first && u.tier >= 1);
+            // 2.6.0: their flare is what it is when a game begins (a jarl's burns at five): no news in it, dozens at a time, unless nobody had it before
+            const bool big = (u.tier >= 2 || u.secret || (u.first && u.tier >= 1)) && (me || u.first || u.id != "flare");
             std::scoped_lock lock(g_mx);
             if (big && Flag("lgNews")) {
                 g_news.push_back({ { me ? Util::PlayerName() : who }, std::format("{} has earned {}: {}, for {}{}.", who, u.secret ? "a secret achievement" : tier, u.name, u.what,

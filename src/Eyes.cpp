@@ -482,7 +482,8 @@ namespace
     struct CameraTest
     {
         int step = 0;                 // 0 off, 1 waiting for the menu to close, 2 measuring, 3 a view on its way, 4 measuring after it
-        int go = 0;                   // 0 before the effects, 1 with them, 2 a run
+        int go = 0;                   // the ways to begin the view (2.6.0), then a run
+        int wayBefore = 0, lit = -1;  // the way in use before the test; the first that gave a lit view
         Clock::time_point at{};
         std::size_t asked = 0;        // your view's frames measured when the view was asked for
         int views = 0;
@@ -582,7 +583,10 @@ namespace
         const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
         const auto eye = head + ahead * 110.0f + RE::NiPoint3{ 0.0f, 0.0f, 8.0f };
         const auto fwd = Unit(head - RE::NiPoint3{ 0.0f, 0.0f, 12.0f } - eye);
-        const bool post = g_test.go == 1, read = g_test.go < 2;
+        const bool post = false, read = g_test.go < Screen::kWays;   // 2.6.0: each way in turn, then a run
+        if (g_test.go == 0) g_test.wayBefore = Screen::Way(), g_test.lit = -1;
+        if (read) Screen::SetWay(g_test.go);
+        else Screen::SetWay(g_test.lit >= 0 ? g_test.lit : g_test.wayBefore);
         auto place = std::make_shared<SecondPlace>();
         g_test.answered = false;
         const int go = g_test.go;
@@ -593,17 +597,27 @@ namespace
                     int ow = 0, oh = 0;
                     const int cw = std::min(a_r.w, a_r.h * 16 / 9);
                     const auto pic = Screen::Fit(a_r.rgba, a_r.w, (a_r.w - cw) / 2, 0, cw, a_r.h, 2560, ow, oh);
-                    const auto file = TestFolder() / (go == 0 ? "second_camera_before_effects.jpg" : "second_camera_with_effects.jpg");
+                    const auto file = TestFolder() / std::format("second_camera_way_{}.jpg", go);
                     std::error_code ec;
                     std::filesystem::create_directories(file.parent_path(), ec);
                     if (Screen::Write(file, Pictures::Jpeg(pic.data(), ow, oh, 92))) saved = file.filename().string();
                 }
-                a_r.rgba.clear();
-                Util::RunOnGameThread([r = std::move(a_r), saved]() {
+                if (read && go == 0 && !a_r.own.empty()) {   // your own world, read the same way: what the others should look like
+                    int ow = 0, oh = 0;
+                    const int cw = std::min(a_r.ownW, a_r.ownH * 16 / 9);
+                    const auto pic = Screen::Fit(a_r.own, a_r.ownW, (a_r.ownW - cw) / 2, 0, cw, a_r.ownH, 2560, ow, oh);
+                    Screen::Write(TestFolder() / "second_camera_your_own_view.jpg", Pictures::Jpeg(pic.data(), ow, oh, 92));
+                }
+                a_r.rgba.clear(), a_r.own.clear();
+                Util::RunOnGameThread([r = std::move(a_r), saved, go, read]() {
                     if (g_test.step != 3) return;
                     g_test.last = r;
                     g_test.answered = true;
                     if (!saved.empty()) g_test.lines.push_back("saved as " + saved);
+                    if (read && r.error.empty()) {
+                        g_test.lines.push_back(std::format("{:.0f}% black (your own view {})", r.dark * 100.0f, r.ownDark < 0.0f ? std::string("not read") : std::format("{:.0f}%", r.ownDark * 100.0f)));
+                        if (g_test.lit < 0 && r.dark <= 0.62f) g_test.lit = go;
+                    }
                 });
             });
         if (ok) g_test.step = 3;
@@ -683,7 +697,7 @@ namespace
             g_test.worst = std::max(g_test.worst, r.allMs);
             if (r.gpuMs >= 0.0f) g_test.gpu += r.gpuMs, ++g_test.gpuCount;
             g_test.at = now + 5s;
-            if (g_test.go == 2 && g_test.views < kTestRun) {
+            if (g_test.go == Screen::kWays && g_test.views < kTestRun) {
                 TestAsk(actor);
                 return;
             }
@@ -692,7 +706,7 @@ namespace
         }
         case 4: {
             if (moved.size() < g_test.asked + static_cast<std::size_t>(kTestAfter)) return;
-            const char* what = g_test.go == 0 ? "before the effects" : g_test.go == 1 ? "with the effects" : "a run of views";
+            const auto what = g_test.go < Screen::kWays ? std::format("way {}", g_test.go) : std::string("a run of views");
             const float usual = mean(1, g_test.asked);
             std::string after;
             for (std::size_t i = g_test.asked; i < moved.size() && i < g_test.asked + 12; ++i) after += (after.empty() ? "" : " ") + std::format("{:.1f}", moved[i]);
@@ -707,9 +721,15 @@ namespace
             spdlog::default_logger()->flush();
             g_test.found.push_back(line);
             g_test.lines.clear();
-            if (++g_test.go > 2) {
+            if (++g_test.go > Screen::kWays) {
+                if (g_test.lit >= 0) {   // 2.6.0: this one is used from here on
+                    Screen::SetWay(g_test.lit);
+                    Config::Set("hcWay", g_test.lit);
+                    Eyes::HiddenAgain();
+                }
+                g_test.found.push_back(g_test.lit >= 0 ? std::format("way {} gives a lit view and is used", g_test.lit) : std::string("no way gives a lit view here"));
                 TestEnd("done, of " + g_test.name + ". The pictures are in the log folder's Oculory folder");
-                Chat::System("Second camera test: done. What it found is in Oculory.log; its two pictures are beside it, in the Oculory folder.");
+                Chat::System("Second camera test: done. What it found is in Oculory.log; its pictures are beside it, in the Oculory folder.");
                 return;
             }
             Screen::WatchOwn(kTestBefore + kTestAfter + 200);
@@ -1368,7 +1388,28 @@ namespace
             s_there = false;
         }
     }
-    bool HiddenOn() { return Flag("hcOn", true) && g_hiddenFails.load() < 3 && Screen::HiddenHere(); }
+    // 2.6.0: a renderer may give the second view no light (Snap.cpp's Slots): such a picture is never used. Two in a row before
+    // one came out well: the next way to begin the view; none left: the way it was before 2.5.0, until the next version or
+    // until the camera is switched on again.
+    std::atomic<bool> g_hiddenUnlit{ false };
+    int g_unlit = 0, g_waysTried = 0;
+    bool g_litOnce = false;
+    void Unlit()   // game thread
+    {
+        if (g_litOnce || ++g_unlit < 2) return;   // (once it has worked, a black picture is a dark place)
+        g_unlit = 0;
+        if (++g_waysTried < Screen::kWays) {
+            Screen::SetWay((Screen::Way() + 1) % Screen::kWays);
+            logger::warn("Hidden camera: its view comes out without light with this renderer: trying way {}", Screen::Way());
+            return;
+        }
+        g_hiddenUnlit = true;
+        Config::Set("hcUnlit", PLUGIN_VERSION);
+        logger::warn("Hidden camera: none of its ways gives a lit view with this renderer; pictures are taken the old way (Pictures > Camera > The second camera's test shows and saves what each gives)");
+    }
+    // Your upscaler's or Community Shaders' effects run once a frame: a second time they give your own view back.
+    bool OnceAFrame() { return GetModuleHandleW(L"CommunityShaders.dll") || GetModuleHandleW(L"SkyrimUpscaler.dll"); }
+    bool HiddenOn() { return Flag("hcOn", true) && g_hiddenFails.load() < 3 && !g_hiddenUnlit.load() && Screen::HiddenHere(); }
     // Every frame: how fast the game runs (not while it is paused).
     void PaceFrame()
     {
@@ -1392,7 +1433,13 @@ namespace
     void HiddenDone(std::uint32_t a_serial, bool a_ok, const std::string& a_why)   // game thread
     {
         Mark(false);
-        if (a_ok) g_hiddenFails = 0;
+        const bool unlit = !a_ok && a_why.starts_with(Screen::kUnlit);
+        if (unlit) Unlit();
+        if (a_ok) {
+            if (!g_litOnce && Num("hcWay", 0, 0, Screen::kWays - 1) != Screen::Way()) Config::Set("hcWay", Screen::Way());
+            g_litOnce = true, g_unlit = 0;
+        }
+        if (a_ok || unlit) g_hiddenFails = 0;
         else if (++g_hiddenFails >= 3) logger::warn("Hidden camera: three failures in a row ({}); pictures are taken the old way until the game is started again", a_why);
         for (auto& st : g_seats) {
             if (!st.prep.on || st.prep.shot.serial != a_serial || !st.prep.taking) continue;
@@ -1408,7 +1455,7 @@ namespace
     std::uint32_t StartHidden(const Shot& a_shot, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::optional<Poses::SnapPlan> a_arm = std::nullopt)
     {
         HookCamera();
-        const bool post = Config::Get("hcFinish") == json("game");
+        const bool post = Config::Get("hcFinish") == json("game") && !OnceAFrame();
         const bool hide = !a_shot.selfie;
         auto place = std::make_shared<SecondPlace>();
         const auto fid = a_shot.fid;
@@ -2242,8 +2289,15 @@ namespace Eyes
     }
     bool Hidden() { return HiddenOn(); }
     float Range(float a_usual) { return HiddenOn() ? static_cast<float>(Num("hcRange", 2100, 500, 5000)) : a_usual; }
+    void HiddenAgain()   // the menu: switched on again, or a test found a way: from the start
+    {
+        g_hiddenUnlit = false, g_hiddenFails = 0, g_unlit = 0, g_waysTried = 0, g_litOnce = false;
+        Config::Set("hcUnlit", "");
+    }
     void HiddenInit()   // kDataLoaded: a marker left behind: the game went down in it
     {
+        Screen::SetWay(Num("hcWay", 0, 0, Screen::kWays - 1));   // 2.6.0
+        g_hiddenUnlit = Config::Get("hcUnlit") == json(PLUGIN_VERSION);
         std::error_code ec;
         if (!std::filesystem::exists(HiddenMarker(), ec)) return;
         std::filesystem::remove(HiddenMarker(), ec);
@@ -2257,6 +2311,7 @@ namespace Eyes
         const auto [n, ms] = Screen::HiddenCost();
         if (!Flag("hcOn", true)) return Flag("hcCrashed", false) ? "Switched off: the game stopped while it was drawing last time. That need not have been its fault: turn it on to try again." : "Off: your own camera jumps to the lens for each picture.";
         if (const auto why = Screen::ExtraWhyNot(); !why.empty()) return "It cannot be used here: " + why + ". Pictures are taken the old way.";
+        if (g_hiddenUnlit.load()) return "Its pictures come out without light with this renderer, whichever way they are begun, so they are taken the old way. Switch it off and on to have it try again; the test below saves what each way gives.";   // 2.6.0
         if (g_hiddenFails.load() >= 3) return "It failed three times in a row this session; pictures are taken the old way until the game is started again.";
         return std::format("{} picture(s) this session{}. The game runs at {:.0f} frames a second{}.", n, n ? std::format(", {:.1f} ms of a frame each", ms) : std::string{}, g_fps, g_slow ? ": too slow, so pictures wait" : "");
     }

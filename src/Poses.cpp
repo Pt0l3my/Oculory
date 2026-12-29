@@ -407,7 +407,61 @@ namespace
         float feetZ = 0.0f;
         bool reached = false;                          // 2.1.8: the arm's bones took the reach
         bool told = false;
+        // 2.6.0: the meshes the arms' bones move (hands, gloves, sleeves): CarryBounds
+        std::vector<RE::NiPointer<RE::BSGeometry>> skins;
+        RE::NiAVObject* skinsOf = nullptr;
+        std::chrono::steady_clock::time_point skinsAt{};
     };
+
+    void Enclose(RE::NiBound& a_bound, const RE::NiPoint3& a_at, float a_radius)   // the least sphere round both
+    {
+        if (!(a_bound.radius > 0.0f)) return;   // nothing known of it: left alone
+        const auto to = a_at - a_bound.center;
+        const float d = Len(to);
+        if (!std::isfinite(d) || d + a_radius <= a_bound.radius) return;
+        if (d + a_bound.radius <= a_radius) {
+            a_bound.center = a_at, a_bound.radius = a_radius;
+            return;
+        }
+        const float radius = (d + a_bound.radius + a_radius) * 0.5f;
+        a_bound.center = a_bound.center + to * ((radius - a_bound.radius) / d);
+        a_bound.radius = radius;
+    }
+    // 2.6.0: a mesh is drawn when the sphere the game keeps round it is in view, and that sphere is worked out with the
+    // animation, before the arms are put elsewhere here. Standing far off that made no difference; close up, with the
+    // hands' own place (on their lap) out of the picture and the device in it, the hands were not drawn at all and the
+    // device hung in the air. So the meshes the arms move get a sphere that takes in the arms where they are now.
+    void CarryBounds(ArmHold& a_h, RE::NiAVObject* a_root, const Arm& a_one, const Arm& a_two, float a_scale, std::chrono::steady_clock::time_point a_now)
+    {
+        if (a_h.skinsOf != a_root || a_now - a_h.skinsAt > std::chrono::seconds(2)) {
+            a_h.skinsOf = a_root, a_h.skinsAt = a_now;
+            a_h.skins.clear();
+            RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_geom) {
+                auto* skin = a_geom ? a_geom->GetGeometryRuntimeData().skinInstance.get() : nullptr;
+                const auto count = skin && skin->bones && skin->skinData ? skin->skinData->GetBoneCount() : 0u;
+                for (std::uint32_t i = 0; i < count && i < 512; ++i) {
+                    const auto* bone = skin->bones[i];
+                    if (!bone) continue;
+                    const auto moved = [&](const Arm& a_arm) { return std::find(a_arm.b.begin() + 1, a_arm.b.end(), bone) != a_arm.b.end(); };
+                    if (!moved(a_one) && !moved(a_two)) continue;
+                    a_h.skins.emplace_back(a_geom);
+                    break;
+                }
+                return RE::BSVisit::BSVisitControl::kContinue;
+            });
+        }
+        std::vector<std::pair<RE::NiPoint3, float>> places;
+        for (const auto* arm : { &a_one, &a_two }) {
+            if (arm->b[kHand]) places.emplace_back(arm->b[kHand]->world.translate, 14.0f * a_scale);   // the hand, fingers and all
+            if (arm->b[4]) places.emplace_back(arm->b[4]->world.translate, 12.0f * a_scale);           // the elbow and the sleeve about it
+        }
+        for (const auto& skin : a_h.skins) {
+            for (RE::NiAVObject* o = skin.get(); o; o = o->parent) {
+                for (const auto& [at, radius] : places) Enclose(o->worldBound, at, radius);
+                if (o == a_root) break;
+            }
+        }
+    }
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
     std::vector<ArmHold> g_arms;
@@ -1245,6 +1299,7 @@ namespace Poses
         }
         otherMem.End(other);
         if (h.tapW > 0.0f && other.Top()) Refresh(other.Top());
+        CarryBounds(h, root, held, other, s, now);   // 2.6.0
     }
 
     std::optional<HeldDevice> DeviceInHand(RE::Actor* a_actor)

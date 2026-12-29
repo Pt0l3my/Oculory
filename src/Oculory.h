@@ -810,6 +810,8 @@ namespace WorldChat
     std::string PlaythroughId();                                 // 2.5.0: this playthrough's name for files
     void SaysNow(const std::string& god, const std::string& text);   // 2.4.0: a god's ready words; game thread
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
+    json Shows();                                                // 2.6.0: which of the Network's notices show: {friends, answers, invites, left, flares, feats, begins, whispers}
+    void SetShow(const std::string& id, bool on);                // ...one of them changed on the box's gear page
     json DealWindow();                                           // 2.3.0: {on, side, pos} of the offer window beside your avatar
     std::vector<std::string> MetNames();                         // 2.3.0: whom you have talked to
     RE::TESObjectREFR* ChestOf(const std::string& merchant);     // 2.3.0: their merchant chest, or null; game thread
@@ -1115,6 +1117,7 @@ namespace Eyes
     float Range(float usual);                                   // how far away someone may take one (units): its own setting, or usual
     void HiddenInit();                                          // kDataLoaded
     std::string HiddenStatus();                                 // the menu
+    void HiddenAgain();                                         // 2.6.0: the hidden camera tried afresh (switched on again)
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
     // 2.0.9: a selfie in a scene (OStim): no pose; the device comes up in the free hand by the arm alone (Poses::HoldArm)
     // over the scene's animation, toward a lens before their face, with the others in it.
@@ -1450,6 +1453,9 @@ namespace Screen
         float cpuMs = 0.0f, allMs = 0.0f, gpuMs = -2.0f, readMs = 0.0f;   // gpuMs below 0: could not be told
         float scaleW = 1.0f, scaleH = 1.0f;          // the game's dynamic resolution then
         bool postInside = false;                     // the effects run inside the view
+        float dark = 0.0f, ownDark = -1.0f;          // 2.6.0: how much of it is black, and of your own world read the same way (below 0: not read)
+        std::vector<std::uint8_t> own;
+        int ownW = 0, ownH = 0;
         std::string error;
     };
     bool BeginExtra(bool post, bool read, std::function<bool()> place, std::function<void()> back, std::function<void(ExtraResult)> done);
@@ -1459,6 +1465,10 @@ namespace Screen
     bool HiddenFree();                               // no picture of it on its way
     std::uint32_t Hidden(bool post, std::function<bool()> place, std::function<void()> back, Pixels done);   // game thread
     bool HiddenCancel(std::uint32_t serial);
+    constexpr int kWays = 3;                         // 2.6.0: ways to begin the second view (Snap.cpp's g_way)
+    constexpr const char* kUnlit = "the view came out without its light";   // how a failed picture's reason then begins
+    void SetWay(int way);
+    int Way();
     std::pair<int, float> HiddenCost();              // pictures drawn, ms each on the processor
     void EndExtra();                                 // game thread, none on its way: its textures given back
     std::string ExtraWhyNot();                       // why there is no second camera here, once tried

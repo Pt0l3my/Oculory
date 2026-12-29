@@ -41,7 +41,7 @@ namespace
     {
         Config::Set(a_key, a_value);
         const std::string key = a_key;
-        if (key == "worldChat" || key.starts_with("wc") || key.starts_with("dc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
+        if (key == "worldChat" || key.starts_with("wc") || key.starts_with("dc") || key.starts_with("sbFriendShow") || key == "ptSeeInvites" || key == "lgNews" || key == "qsNotices" || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
         if (key == "ecOn" || key == "dlOn" || key == "lgOn") WorldChat::OnSetting("wcAware");   // what NPCs are told of it
         if (key == "ecOn" || key == "ecNsfw" || key == "ecCourtesans" || key == "wcNsfw") Economy::LookAgain();   // 2.3.0
         if (key == "historyLines") {   // 2.3.0: the box follows (and its gear page shows it)
@@ -1460,6 +1460,16 @@ namespace
                 "slain by Uthgerd the Unbroken in Whiterun!\") and talked about. A spoiler for deaths you have not seen.");
         }
 
+        Section("Notices in World");   // 2.6.0: together; the box's gear page has them too
+        Toggle(v, "sbFriendShowRequests", "Friend requests between NPCs", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own. Requests to you always reach you.");
+        Toggle(v, "sbFriendShowAnswers", "Their answers", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
+        Toggle(v, "ptSeeInvites", "Group invites between NPCs", "Who invites whom, the answer and how many are in the party. Invites to you always reach you.");
+        Toggle(v, "wcShowLeft", "Who left the channel", "\"Nazeem left the channel.\"");
+        Toggle(v, "wcFlareNotices", "Whose flare rises", "\"Lydia's resonator now burns Burnished (flare 2).\" At most one every 90 seconds.");
+        Toggle(v, "lgNews", "Great achievements as news", "Gold, Aetherium, secrets, and whatever nobody in Skyrim had before.");
+        Toggle(v, "qsNotices", "Quests and challenges beginning", "What is asked, by whom and until when. Off: only what the hosts themselves write.");
+        Note("The same switches are on the chatbox's gear page, and they hide the lines already there. NPCs' whispers to each other: Whispers, above.");
+
         Section("News and the gods");
         Toggle(v, "wcNews", "Network news",
             "Now and then the Network itself posts harmless gossip about people in the channel (Maven got watered-down "
@@ -1646,8 +1656,6 @@ namespace
                 Slider(v, "sbWallsDay", "Posts on pages a game day, at most", 0.0f, 30.0f, "%.0f", true, "One request to the model each, with the answer. What you write always gets an answer.");
             }
             Toggle(v, "sbFriendToPlayer", "NPCs may send you requests", "Only those with a reason to: they travel with you, met you, whispered or wrote with you.");
-            Toggle(v, "sbFriendShowRequests", "Show requests in World chat", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own.");
-            Toggle(v, "sbFriendShowAnswers", "Show their answers in World chat", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
         }
 
         sn.emplace(SnMissing(), false);
@@ -1921,7 +1929,6 @@ namespace
         Slider(v, "ptPlayerInviteMinutes", "You, at most every", 5.0f, 240.0f, "%.0f min", true,
             "An invitation to you comes at most once in this long; the other times, NPCs invite each other.");
         Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
-        Toggle(v, "ptSeeInvites", "See invites between others", "Who invites whom, the answer and how many are in the party, as notices.");
         Slider(v, "ptChatMinutes", "Party chat every", 0.0f, 60.0f, "%.0f min", true, "0: they only answer what you write in party chat.");
         const auto st = Party::State();
         Note(std::format("Your party: {} of {}{}", st.value("size", 1), st.value("max", 5), st.value("over", false) ? " (over the limit)" : ""));
@@ -2292,7 +2299,7 @@ namespace
             "may be open, and several people can take pictures at once. Off, or where it cannot be used: your own camera goes to the lens for a moment, as before. "
             "Each picture draws the world once more, so that one frame takes longer. Not for Skyrim VR.",
             "New, and the boldest thing Oculory does to the game's renderer. If the game stops while it draws, it is off the next time you start.");
-        if (!was && Config::Get("hcOn") == json(true)) Config::Set("hcCrashed", false);
+        if (!was && Config::Get("hcOn") == json(true)) Config::Set("hcCrashed", false), Eyes::HiddenAgain();
         Note(Eyes::HiddenStatus());
         {
             Dep d(!On(v, "hcOn", true));
@@ -2302,13 +2309,13 @@ namespace
             Slider(v, "hcFps", "Wait below", 0.0f, 60.0f, "%.0f frames a second", true, "While the game runs slower than this, pictures wait (over the last second or so). Below 20: never.");
             Choice(v, "hcFinish", "The picture's finish", { { "own", "Oculory's own" }, { "game", "The game's effects" } },
                 "Oculory's own: taken before the game's effects, with a tone curve of its own; your view is left alone. With an upscaler (DLSS, FSR) it is as large as the game really draws. "
-                "The game's effects: they run for it too, upscaler included: truer and larger, but your next frames may show a trace of it.");
+                "The game's effects: they run for it too, upscaler included: truer and larger, but your next frames may show a trace of it. With Community Shaders or an upscaler these run only once a frame, so it is Oculory's own there whatever is set here.");
         }
         Section("The second camera (a test)");
         Note("Draws the world a second time in one frame, from in front of whoever is nearest to you, without moving your camera. If your view stays clean here, "
              "the hidden camera above is safe to use. Save first: it calls the game's renderer in a way it never does itself.");
-        if (Action("Try it", "Try the second camera", {}, "Close the menu and stand still, with someone in view. It takes three goes in about five seconds, writes what they cost and whether your own view changed "
-                                                          "into Oculory.log, and puts two pictures beside the log, in the Oculory folder.")) {
+        if (Action("Try it", "Try the second camera", {}, "Close the menu and stand still, with someone in view. It takes four goes in some eight seconds, writes what they cost and whether your own view changed "
+                                                          "into Oculory.log, and puts pictures beside the log, in the Oculory folder: your own view, and what each of its three ways to begin the second view gives. The first that is lit is used from then on.")) {
             Util::RunOnGameThread([]() { Eyes::TestSecondCamera(); });
         }
         if (const auto found = Eyes::TestText(); !found.empty()) Note(found);
@@ -2979,7 +2986,6 @@ namespace
             "resonator. Jarls start Crowned, the gods and Princes burn at the top. Kept with each save.");
         {
             Dep d(!On(v, "wcFlare"));
-            Toggle(v, "wcFlareNotices", "Say when a flare rises", "A yellow Network line: \"Lydia's resonator now burns Burnished (flare 2).\" At most one every 90 seconds.");
             Toggle(v, "wcDeeds", "Deeds earn renown",
                 "What you, your followers and the channel's people do near you is told as Network news with the renown it earned: "
                 "notable foes slain (trolls, giants, dragon priests, bandit chiefs, named enemies: not dragons), quests finished and "

@@ -652,6 +652,9 @@ namespace UIState
                 Chat::Trim();
                 WorldChat::PushPage();
             } catch (...) {}
+        } else if (command == "show") {   // 2.6.0: one of the Network's notices, on the gear page: "friends:0"
+            const auto at = arg.find(':');
+            if (at != std::string::npos) WorldChat::SetShow(arg.substr(0, at), arg.substr(at + 1) == "1");
         } else if (command == "clear") {
             logger::debug("Log cleared from the page");
             Chat::Clear();

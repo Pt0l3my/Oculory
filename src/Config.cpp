@@ -213,6 +213,8 @@ namespace
             { "hcRange", 2100 },              // units from you (500 to 5000)
             { "hcFps", 30 },                  // pictures wait while the game runs slower (0 never)
             { "hcFinish", "own" },            // own: Oculory's tone curve; game: the game's effects and upscaler run for it too
+            { "hcWay", 0 },                   // 2.6.0: how its view is begun (Snap.cpp's g_way): found by itself
+            { "hcUnlit", "" },               // 2.6.0: the version in which none of them gave a lit view: pictures the old way
             { "hcCrashed", false },           // it switched itself off after a crash
             { "wcHopFrames", 10 },            // frames before an NPC's picture is read (2.1.1: 10, was 3: a temporal upscaler's history settles)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
@@ -289,6 +291,7 @@ namespace
             { "wcAscii", true },
             { "wcTitles", true },
             { "wcFlare", true },              // renown tiers: names flare in the hum (Kindled, Resonant, Aetherium)
+            { "wcShowLeft", true },            // 2.6.0: "X left the channel."
             { "wcFlareNotices", true },       // the Network says when someone's flare rises
             { "wcFlareFx", 1.0 },             // your flare's effect: the 1st, 2nd or 3rd your tier offers
             { "wcReactions", true },          // likes, dislikes and hype boosts on World posts (renown comes from them)

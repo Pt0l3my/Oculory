@@ -81,7 +81,8 @@ function want(r) {
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
   if (r.p === 'mods') { send('mods', ''); return; }
-  if (r.p === 'games' || (r.p === 'hall' && !S.games) || (r.p === 'home' && !S.games)) { send('games', ''); return; }
+  if (r.p === 'home') { send('games', ''); send('mods', ''); return; }   // 2.6.0: fresh each time it opens
+  if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
@@ -91,6 +92,47 @@ function want(r) {
     if (!isYou(r.who)) send('shop', r.who);
   }
 }
+// 2.6.0: a page drawn again changes only what is different in it. It was thrown away and built anew at every change (a picture
+// taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
+// Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
+const OWN = 'a.lexref,a.hcode,.ocd';
+const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.deal && n.classList.contains('ocd') ? 'deal' + n.dataset.deal : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
+function patch(a, b) {
+  if (a.isEqualNode(b)) return a;
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return b; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return a; }
+  if (a.matches(OWN) || b.matches(OWN)) {
+    if (keyOf(a).startsWith('deal') && keyOf(a) === keyOf(b)) return a;
+    a.replaceWith(b); return b;
+  }
+  for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
+  for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { if (a !== document.activeElement && a.value !== b.value) a.value = b.value; if (a.nodeName !== 'SELECT') return a; }
+  const olds = [...a.childNodes], news = [...b.childNodes], used = new Set(), pair = new Map();
+  const byKey = new Map(), byHtml = new Map(), put = (m, k, n) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); };
+  const looks = n => n.nodeType === 1 ? n.outerHTML : n.nodeType + ':' + n.nodeValue;
+  olds.forEach(o => { const k = keyOf(o); if (k) put(byKey, k, o); else put(byHtml, looks(o), o); });
+  const take = (m, k) => { const l = m.get(k); return l && l.length ? l.shift() : null; };
+  news.forEach(n => { const k = keyOf(n), o = k ? take(byKey, k) : take(byHtml, looks(n)); if (o) pair.set(n, o), used.add(o); });   // the same one, wherever it stands now
+  let i = 0;
+  news.forEach(n => {   // the rest in order: one of its kind that nothing else claims
+    if (pair.has(n) || keyOf(n)) return;
+    for (let j = i; j < olds.length; j++) {
+      const o = olds[j];
+      if (used.has(o) || keyOf(o) || o.nodeName !== n.nodeName || (o.nodeType === 1 && o.className !== n.className)) continue;
+      pair.set(n, o); used.add(o); i = j + 1; return;
+    }
+  });
+  olds.forEach(o => { if (!used.has(o)) o.remove(); });
+  let at = a.firstChild;
+  news.forEach(n => {
+    const o = pair.get(n);
+    if (!o) { a.insertBefore(n, at); return; }
+    if (o === at) at = at.nextSibling; else a.insertBefore(o, at);
+    patch(o, n);
+  });
+  return a;
+}
 function paint(t, keep) {
   t.dirty = false;
   const r = t.hist[t.hi];
@@ -98,9 +140,12 @@ function paint(t, keep) {
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
-  t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
-  fillDeals(t.el);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') t.el.querySelectorAll('.body,.cmt span,.nitem .t,.log .txt,.log .tx,.tpost span').forEach(OcHall.link); else t.el.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
+  t.drawn = JSON.stringify(r);
+  into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
+  fillDeals(into);   // 2.3.0
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txt,.log .tx,.tpost span').forEach(OcHall.link); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
   if (keep) sc.scrollTop = top;
   $('#status').textContent = 'res://' + urlOf(r);

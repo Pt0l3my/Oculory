@@ -39,10 +39,11 @@ function flCard(it) {
   const own = flOwned(it.id), worn = own && flWorn(it), locked = (FL.you.tier || 0) < (it.tier || 0), price = flPrice(it);
   const tag = worn ? '<span class="fltag on">Wearing</span>' : own ? '<span class="fltag">Owned</span>' : '';
   const fac = it.faction ? `<span class="flfac" style="--fc:${esc(flFaction(it.faction).color)}">${esc(flFaction(it.faction).label)}</span>` : '';
-  return `<button class="flcard${locked && !own ? ' locked' : ''}" data-act="flitem" data-id="${esc(it.id)}"><div class="flpv k-${it.kind}">${OcCos.preview(it, { name: S.player, avatar: flAvatar() })}${tag}
-      ${locked && !own ? `<span class="fllock">\uD83D\uDD12 ${esc(FLARE_NAMES[it.tier])}</span>` : ''}</div>
+  // 2.6.0: a div, not a button: the game's engine lays a button's content out at its own width, so the drawings sat in a
+  // narrow strip at the left and the backgrounds, which are only as wide as their box, were not there at all
+  return `<div class="flcard${locked && !own ? ' locked' : ''}" role="button" tabindex="0" data-act="flitem" data-id="${esc(it.id)}"><div class="flpv k-${it.kind}">${OcCos.preview(it, { name: S.player, avatar: flAvatar() })}${tag}</div>
     <div class="flmeta"><b>${esc(it.name)}</b><small>${esc(FL_ONE[it.kind] || it.kind)}${it.season ? ' \u00b7 ' + esc((FL.catalog.seasons[it.season] || {}).name || '') : ''}</small>${fac}
-      <span class="flprice">${own ? '<span class="got">\u2713 Yours</span>' : it.unlock ? '<span class="earn">Only earned</span>' : flPts(price)}${!own && !it.unlock && price < it.price ? `<s>${it.price}</s>` : ''}</span></div></button>`;
+      ${locked && !own ? `<span class="fllock">\uD83D\uDD12 Needs ${esc(FLARE_NAMES[it.tier])}</span>` : ''}<span class="flprice">${own ? '<span class="got">\u2713 Yours</span>' : it.unlock ? '<span class="earn">Only earned</span>' : flPts(price)}${!own && !it.unlock && price < it.price ? `<s>${it.price}</s>` : ''}</span></div></div>`;
 }
 function flGrid(list, none) { return list.length ? `<div class="flgrid">${list.map(flCard).join('')}</div>` : empty(none || 'Nothing here.'); }
 function flNav(v) {
