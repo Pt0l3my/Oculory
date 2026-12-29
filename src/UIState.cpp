@@ -462,6 +462,7 @@ namespace UIState
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
             Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
             Notices::Push(true);     // 2.1.6
+            Pictures::PushRewritten();   // 2.3.0
             ApplyVisibility();
             return;
         }

@@ -39,8 +39,8 @@ Where it is of a person, what they wear or have on their face is part of how the
 {% endif %}
 Otherwise describe what you really see, in one or two sentences, under 60 words, and never what should be there but is not:
 - what it is of (by the name given above), and what makes it worth a photo;
-- the light, the weather, anything around it, and anyone listed above by name where you can tell which one is which; never give anyone else a name;
-- what is wrong with it as a photo, plainly, the way a friend would (washed out by the light, too dark to see much, crooked);
+- the weather, anything around it, anything odd or funny in it, and anyone listed above by name where you can tell which one is which; never give anyone else a name;
+- nothing about it as a photo: not its light or darkness (unless that is what it is of: an aurora, a sunset), its angle, sharpness or framing;
 - plain words about a real place: never "screenshot", "image", "game", "character", "NPC", "player", "render" or "mod";
 {% if default(nsfw, false) %}- say plainly what you see, nudity included;
 {% else %}- if it shows nudity or anything sexual, say so in a few neutral words without detail;

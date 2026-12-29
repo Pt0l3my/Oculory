@@ -2637,6 +2637,19 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   // A reply's quote (1.13.0; 2.0.4 a block above the reply): the arrow, a small picture for a selfie, photo or meme, the
   // writer's name (in their flare, with style.quoteFlare) and the post's own words, style.quoteRows lines at most. A
   // click finds the post in the box and lights it up; a click on the picture opens it.
+  // 2.3.0: a picture whose file was written over since (NR): shown under the new name the plugin gives it
+  var picNew = {};
+  function picUrl(file) { return 'pictures/' + (picNew[file] ? 'fresh/' + encodeURIComponent(picNew[file]) : encodeURIComponent(file)); }
+  window.cbPicNew = guarded('cbPicNew', function (arg) {
+    var d = parse(arg) || {};
+    Object.keys(d).forEach(function (f) {
+      if (picNew[f] === d[f]) return;
+      var old = picUrl(f);
+      picNew[f] = d[f];
+      var all = document.querySelectorAll('img');
+      for (var i = 0; i < all.length; i++) if (all[i].getAttribute('src') === old) all[i].src = picUrl(f);
+    });
+  });
   function commentQuote(target) {
     var re = fieldOf(target, 're');
     if (!re) return null;
@@ -2647,12 +2660,12 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       var img = document.createElement('img');
       img.className = 'qthumb';
       img.alt = '';
-      img.src = 'pictures/' + encodeURIComponent(pic);
+      img.src = picUrl(pic);
       img.onerror = function () { img.style.display = 'none'; };
       img.addEventListener('mousedown', function (e) {
         if (e.button !== 0) return;
         e.preventDefault(); e.stopPropagation();
-        openPicture('pictures/' + encodeURIComponent(pic), '', { id: re, who: who, desc: desc });
+        openPicture(picUrl(pic), '', { id: re, who: who, desc: desc });
       });
       q.appendChild(img);
     }
@@ -2701,7 +2714,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var img = document.createElement('img');
     img.alt = '';
     img.onerror = function () { fig.classList.add('missing'); };
-    img.src = 'pictures/' + encodeURIComponent(file);
+    img.src = picUrl(file);
     fig.appendChild(img);
     var text = caption && caption !== NO_CAPTION ? caption : '';
     if (text) {
@@ -2726,7 +2739,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     if (!info || !info.gallery || info.gallery.length < 2) return false;
     var i = ((info.index || 0) + a_step + info.gallery.length) % info.gallery.length;
     var next = Object.assign({}, info, { index: i, desc: info.gallery[i].desc });
-    openPicture('pictures/' + encodeURIComponent(info.gallery[i].file), i === 0 ? (info.cap || '') : '', next);
+    openPicture(picUrl(info.gallery[i].file), i === 0 ? (info.cap || '') : '', next);
     return true;
   }
   function openPicture(src, text, info) {
@@ -3740,7 +3753,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var has = !feed && snapAttached();
     snapChip.style.display = has ? '' : 'none';
     snapChip.className = has ? snap.state + (snap.want ? ' want' : '') : '';
-    var img = snapChip.querySelector('img'), src = snap.file ? 'pictures/' + encodeURIComponent(snap.file) : '';
+    var img = snapChip.querySelector('img'), src = snap.file ? picUrl(snap.file) : '';
     if (img.getAttribute('data-file') !== snap.file) { img.setAttribute('data-file', snap.file); if (src) img.src = src; else img.removeAttribute('src'); }
     snapChip.title = snap.state === 'ready' ? 'Ready: ' + snap.desc
       : snap.state === 'failed' ? 'Not described (' + snap.why + '): it can still be posted, but people only see that it is a picture.'
@@ -3811,7 +3824,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   });
   snapChip.addEventListener('mousedown', function (e) {
     e.preventDefault(); e.stopPropagation();
-    if (snap.file && snap.state !== 'saving') openPicture('pictures/' + encodeURIComponent(snap.file), '');
+    if (snap.file && snap.state !== 'saving') openPicture(picUrl(snap.file), '');
   });
   snapPick.addEventListener('mousedown', function (e) {
     e.preventDefault(); e.stopPropagation();

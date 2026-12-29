@@ -686,6 +686,8 @@ namespace Pictures
     std::string FullOf(const std::string& file);     // the picture itself (game-folder relative), "" if gone
     std::string FolderPath();                        // the pictures folder
     std::filesystem::path FolderFs();                // the same, as a path
+    void Rewritten(const std::string& file);         // 2.3.0, a worker: a picture's file has new pixels (NR): the pages and the copies get them
+    void PushRewritten();                            // game thread: all of this session's, for a page that has just loaded
     std::vector<std::uint8_t> Jpeg(const std::uint8_t* rgba, int w, int h, int quality);   // empty on failure; any thread
     void ForgetPerson(const std::string& name);      // one NPC's pictures are taken again
     void Remove(const std::string& name, const std::string& id);   // one picture out

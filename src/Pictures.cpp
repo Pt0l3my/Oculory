@@ -1219,6 +1219,10 @@ namespace Pictures
 {
     void Init()
     {
+        {
+            std::error_code ec;   // 2.3.0: the last session's
+            std::filesystem::remove_all(Folder() / L"fresh", ec);
+        }
         LoadCatalog();
         LoadIndex();
         LoadAvatars();
@@ -1574,6 +1578,43 @@ namespace Pictures
             SavePosted();
             logger::info("Pictures: {}'s '{}' (post {}) kept in pictures/posted", a_who, id, a_post);
         }).detach();
+    }
+
+    // 2.3.0: NR writes a picture over in a quiet moment, often after it was posted. The pages had loaded it by then and
+    // keep what they loaded, so the chat went on showing the picture without NR while the menu read the new file. A page
+    // only fetches a name it has not seen: the new picture goes beside the others under a name of its own for this
+    // session (pictures/fresh, emptied at the start), and the pages are told to show that one. The library's copies of
+    // posted memes are made again too.
+    std::map<std::string, std::string> g_fresh;   // g_postedMx: the picture's file -> its new name in pictures/fresh
+    void Rewritten(const std::string& a_file)
+    {
+        if (!Util::IsLeafName(a_file)) return;
+        std::error_code ec;
+        {
+            std::scoped_lock lock(g_postedMx);
+            static int n = 0;
+            const auto name = std::format("{}_{}", ++n, a_file);
+            std::filesystem::create_directories(Folder() / L"fresh", ec);
+            std::filesystem::copy_file(Folder() / std::filesystem::path(a_file), Folder() / L"fresh" / std::filesystem::path(name), std::filesystem::copy_options::overwrite_existing, ec);
+            if (ec) return;
+            if (const auto it = g_fresh.find(a_file); it != g_fresh.end()) std::filesystem::remove(Folder() / L"fresh" / std::filesystem::path(it->second), ec);
+            g_fresh[a_file] = name;
+            LoadPosted();
+            for (const auto& p : g_posted) {
+                if (p.source == a_file) std::filesystem::copy_file(Folder() / std::filesystem::path(a_file), Folder() / std::filesystem::path(p.file), std::filesystem::copy_options::overwrite_existing, ec);
+            }
+        }
+        Util::RunOnGameThread([] { PushRewritten(); });
+    }
+    void PushRewritten()
+    {
+        json all = json::object();
+        {
+            std::scoped_lock lock(g_postedMx);
+            for (const auto& [file, name] : g_fresh) all[file] = name;
+        }
+        if (all.empty()) return;
+        if (auto* host = Hosts::Get()) host->Call("cbPicNew", Util::Dump(all));   // (every view, the browser too)
     }
 
     std::vector<Posted> PostedList()

@@ -2707,6 +2707,75 @@ namespace
         std::erase_if(a_lines, [](const Line& l) { return l.text.empty() && l.pic.empty(); });
     }
 
+    // ---- 2.3.0: what memes are about ------------------------------------------------------------------------------------
+    // Left to itself the model captioned nearly every picture with its light: the descriptions spoke of it, and so did
+    // the prompt's own samples ("me vs. this fort's lighting" came back word for word). Each turn it now gets another
+    // handful of these to start from, and the last captions, not to be told again.
+    std::vector<std::string> MemeIdeas()   // g_lock held
+    {
+        static const std::vector<std::string> kIdeas = {
+            "what they said they would do today against what they are doing", "a petty grudge against a neighbour, told as a great war", "the look they give someone who still owes them gold",
+            "their trade's most annoying customer", "an oath they have already broken", "bragging about something nobody asked about", "a complaint to a jarl nobody will read",
+            "how others see them against how they see themselves", "waiting for an apology that will never come", "a guard's advice, taken far too seriously",
+            "their expression on hearing the price of something", "a rumour about them they do not deny", "the family gathering they are trying to leave", "being the only competent person here",
+            "a love letter to a food or a drink", "hearing their own name in the next room", "a very small victory celebrated far too much", "pretending to know what a mage just said",
+            "a rival's name and one unkind comparison", "their plan, which has one flaw", "what being brave looked like against what it was", "a skill they claim to have",
+            "someone they would not follow into a cave", "a rule of their household or guild and who keeps breaking it", "their face when the bard starts that song again",
+            "an adventurer took everything that was not nailed down", "asking a god for one small favour", "the moment they knew they had been tricked", "a warning to whoever borrowed their things",
+            "being asked to fetch something at the other end of Skyrim", "a job offer nobody sane would take", "their opinion of another hold and its people", "what they tell their mother they do for a living",
+            "a chicken, a goat or a skeever that has it in for them", "a compliment that is really an insult", "their type, and why it is a mistake", "the season's fashion, judged harshly",
+            "somebody else's bad decision seen from close by", "surviving a day that was not that hard", "a title they have just given themselves", "acting innocent about something specific",
+            "how a dragon attack ruined a perfectly good plan", "what they would do with ten thousand gold", "a question everyone is too polite to ask", "a reply to someone in this chat, by name",
+            "saying the quiet part of their faction's politics out loud", "an old joke of their people that outsiders do not get", "a review of an inn, a bed or a healer, in a few words",
+            "one thing they will never admit in a tavern", "the last braincell of their party", "a threat so mild it is funny", "being far too old, or too young, for this",
+        };
+        static std::deque<std::size_t> lately;   // not again for a while
+        std::vector<std::size_t> can;
+        for (std::size_t i = 0; i < kIdeas.size(); ++i) {
+            if (std::find(lately.begin(), lately.end(), i) == lately.end()) can.push_back(i);
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        std::shuffle(can.begin(), can.end(), rng);
+        std::vector<std::string> out;
+        for (std::size_t i = 0; i < can.size() && i < 5; ++i) {
+            out.push_back(kIdeas[can[i]]);
+            lately.push_back(can[i]);
+        }
+        while (lately.size() > 30) lately.pop_front();
+        return out;
+    }
+    std::vector<std::string> RecentCaptions()   // g_lock held; newest first
+    {
+        std::vector<std::string> out;
+        for (auto it = g_log.rbegin(); it != g_log.rend() && out.size() < 12; ++it) {
+            if (!it->cap.empty()) out.push_back(it->cap);
+        }
+        return out;
+    }
+    bool AboutTheLight(const std::string& a_text)
+    {
+        const auto low = Util::Lower(a_text);
+        for (const char* w : { "lighting", "good light", "bad light", "the light ", "dim ", "too dark", "darkness", "candlelight", "candle light", "torchlight", "washed out", "overexposed", "blurry", "blurred",
+                 "crooked", "camera angle", "bad angle", "the angle", "well-lit", "badly lit", "poorly lit", "half in shadow", "in shadow", "grainy", "exposure", "good side", "firelight", "glow behind", "underexposed" }) {
+            if (low.find(w) != std::string::npos) return true;
+        }
+        return false;
+    }
+    // What a picture shows, without the sentences about its light and angle (pictures described before 2.3.0 have them).
+    std::string WhatItShows(const std::string& a_description)
+    {
+        std::string out;
+        std::size_t from = 0;
+        while (from < a_description.size()) {
+            auto to = from;
+            while (to < a_description.size() && !((a_description[to] == '.' || a_description[to] == '!' || a_description[to] == '?') && (to + 1 == a_description.size() || a_description[to + 1] == ' '))) ++to;
+            const auto one = Util::Trim(a_description.substr(from, to + 1 - from));
+            if (!one.empty() && !AboutTheLight(one + " ")) out += (out.empty() ? "" : " ") + one;
+            from = to + 1;
+        }
+        return out.empty() ? a_description : out;   // (nothing else in it: as it is)
+    }
+
     // "[pic:id|caption] words" in a message: the writer's own picture of that id becomes the line's picture (one post with
     // pictures a turn, and none its writer posted in the last 40 lines), the caption after "|" goes on it in meme letters
     // and the rest of the message beside it; an unknown id is taken out, and a message left empty dropped. Since 1.15.0
@@ -2836,6 +2905,13 @@ namespace
             l.pic = chosen.front().second;
             l.more.clear();
             for (std::size_t i = 1; i < chosen.size(); ++i) l.more.push_back(chosen[i].second);
+            if (!caption.empty() && AboutTheLight(caption + " ")) {   // 2.3.0: told often enough: no caption rather than that one, while another is still on the page
+                const auto lately = RecentCaptions();
+                if (std::any_of(lately.begin(), lately.end(), [](const std::string& c) { return AboutTheLight(c + " "); })) {
+                    logger::info("World chat: {}'s caption \"{}\" is about the light again: left out", l.who, caption);
+                    caption.clear();
+                }
+            }
             l.cap = caption;
             l.text = words;
             posted = true;
@@ -3399,13 +3475,17 @@ namespace
                     std::shuffle(memes.begin(), memes.end(), rng);
                     const bool follower = party.contains(Util::Lower(name));
                     json items = json::array();
-                    for (std::size_t i = 0; i < memes.size() && i < (follower ? 12u : 8u); ++i) items.push_back({ { "id", memes[i].id }, { "description", memes[i].description } });
-                    for (std::size_t i = 0; i < eyes.size() && i < 3u; ++i) items.push_back({ { "id", eyes[i].id }, { "description", eyes[i].description } });
-                    for (std::size_t i = 0; i < selfies.size() && i < 3u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", selfies[i].description } });
+                    for (std::size_t i = 0; i < memes.size() && i < (follower ? 12u : 8u); ++i) items.push_back({ { "id", memes[i].id }, { "description", WhatItShows(memes[i].description) } });
+                    for (std::size_t i = 0; i < eyes.size() && i < 3u; ++i) items.push_back({ { "id", eyes[i].id }, { "description", WhatItShows(eyes[i].description) } });
+                    for (std::size_t i = 0; i < selfies.size() && i < 3u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", WhatItShows(selfies[i].description) } });
                     offer.push_back({ { "who", name }, { "items", items }, { "follower", follower } });
                 }
             }
             ctx["pictures"] = offer;
+            if (!offer.empty() || a_kind == "selfies") {   // 2.3.0
+                ctx["meme_ideas"] = MemeIdeas();
+                ctx["recent_captions"] = RecentCaptions();
+            }
             ctx["pics_max"] = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, 6);   // their own photos in one post (1.15.0)
             ctx["pics_min"] = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, ctx["pics_max"].get<int>());
             // Flare: whose names burn in the hum this turn (writers, and the player), and who of them have the glyphs.
@@ -6082,7 +6162,7 @@ namespace
             }
             json pics = json::array();
             for (const auto& [file, description] : q.pictures) {
-                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", description },
+                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", WhatItShows(description) },
                     { "photo", file.starts_with("photo_") } });   // 1.17.0: a photo they took, not a selfie
             }
             if (pics.empty() || !Flag("wcPictures")) return;

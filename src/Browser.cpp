@@ -172,6 +172,7 @@ namespace Browser
             WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
             Friends::PushPage();     // 2.1.4: your SkyBook friends and requests (cbFriends)
             Notices::Push(true);     // 2.1.6
+            Pictures::PushRewritten();   // 2.3.0
             return;
         }
         if (a_command == "log") {

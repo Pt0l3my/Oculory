@@ -74,6 +74,12 @@ with sync_playwright() as p:
         pg.locator('.nbadge').click()
         pg.keyboard.press('Escape')
         check(not on() and pg.evaluate("() => document.body.classList.contains('open')"), label + ': Escape closes the list, not the box')
+        # 2.3.0: a posted picture written over by NR: the page takes the new file
+        call('cbAdd', {'id': 77, 'cat': 'world', 'speaker': 'Lydia', 'target': 'chat|id=77|pic=selfie_lydia_1.jpg|cap=sworn|pd=Lydia', 'text': 'look', 'time': 1767000000000})
+        src = lambda: pg.evaluate("() => { var i = document.querySelector('.memepic img'); return i && i.getAttribute('src'); }")
+        before = src()
+        call('cbPicNew', {'selfie_lydia_1.jpg': '1_selfie_lydia_1.jpg'})
+        check(before == 'pictures/selfie_lydia_1.jpg' and src() == 'pictures/fresh/1_selfie_lydia_1.jpg', label + ': a rewritten picture is shown anew: %s' % src())
         pg.close()
     b.close()
 for e in errors: print('ERROR', e)
