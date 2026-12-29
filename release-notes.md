@@ -32,9 +32,12 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 
 - **Achievements** for everyone of the channel and for you: 62 ladders from Bronze to Aetherium and 40 secrets. They give Flare points, a little renown and a small bonus for good; the great ones are news, and people brag about theirs
 - **Everyone has a living**: sixteen trades work, buy and sell by the game's clock, with prices, shortages and good and bad weeks. No shop or purse of the game is touched. SkyBook shows someone's work and since when, and has a page for every business
-- **SeverActions' Enterprises**, when installed: your retainers have their jobs here too, sell for the business in Trade, and the business has a page you can name
+- **SeverActions' Enterprises**, when installed: your retainers have their jobs here too, sell for the business in Trade, and the business has a page of its own
 - **Trade** is a channel of its own (/2 or /trade); World stays the global one
-- **Requests end in deals**, haggled over in a whisper; some go wrong. An offer whispered to you: `/deal` takes it, for real gold and the real thing
+- **Offer cards**: things for sale show the item itself, how many are left and the price, with Buy, Haggle and Refuse on the post. The card updates as people buy and bid, and ends in SOLD OUT. Real gold for the real thing, and no tokens spent
+- **Sell your own things** in Trade or to one person; people buy and haggle. Offers to you also open a window beside your avatar, wherever you like it
+- **The chat window** can't be made smaller than an offer card needs at your text size, and the type box stays attached while you resize it
+- **Requests for work** end in deals, haggled over in a whisper; some go wrong
 - **Grudges and bounties**: someone wronged may hire a sellsword. Only on paper, and never on children, the gods or you
 - **The Lexicon**: a guide to all of it, begun by the Dwemer, with the gods' notes in the margins. NPCs look things up in it too
 - **Longer history**: up to 1,000 lines kept in each channel, with the save; set it in the menu or on the chatbox's gear page. NPCs recall up to 250

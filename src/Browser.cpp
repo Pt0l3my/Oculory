@@ -100,6 +100,11 @@ namespace Browser
 
     bool IsOpen() { return g_open.load(); }
 
+    void PushFirms()
+    {
+        if (auto* host = Hosts::Get()) host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
+    }
+
     bool Open()
     {
         Probe::Start("the browser asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
@@ -204,10 +209,13 @@ namespace Browser
         } else if (a_command == "lexicon") {   // 2.3.0
             host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses
-            host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
+            PushFirms();
+        } else if (a_command == "firmSuggest") {   // the model makes one up
+            Economy::NameIt("e:you");
+            PushFirms();
         } else if (a_command == "firmName") {
             Economy::SetBrand(a_arg);
-            host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
+            PushFirms();
         } else if (a_command == "friend") {   // 2.1.4: SkyBook friends: {act: add | remove | accept | decline, name}
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

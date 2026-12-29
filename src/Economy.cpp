@@ -47,7 +47,10 @@ namespace
     std::set<RE::FormID> g_retainers;          // SeverActions' roster, as last read
     std::vector<RE::FormID> g_reading;
     std::map<std::string, int> g_since;        // from the save: the day each one's job began
-    std::string g_brand;                       // your business's name, as you gave it
+    std::map<std::string, std::string> g_brands;   // a business ("e:you" yours) -> its name, given by you or made up
+    std::vector<std::string> g_turnedDown;     // names made up that you did not want
+    std::string g_naming;                      // the business a name is being made up for now
+    Clock::time_point g_nextName{};
     double g_ran = -1;                         // the game's days the economy has run to
     double g_nextShock = 0;
     int g_scannedDay = -100;
@@ -362,6 +365,108 @@ namespace
 
 namespace Economy
 {
+    struct Firm
+    {
+        std::string name, town, kind, owner;
+        bool named = false;   // by its place, by you or by the model: not only "X's business"
+        std::vector<const Life*> staff;
+    };
+    // The one place with a name of its own that everybody with a place works at (an inn somebody took over), or "": not a
+    // town and not a hold. g_mx held.
+    std::string PlaceOfAll(const std::vector<const Life*>& a_staff)
+    {
+        static const std::set<std::string> kHolds = { "whiterun hold", "the rift", "the reach", "haafingar", "hjaalmarch", "the pale", "winterhold", "eastmarch", "falkreath hold", "skyrim", "solstheim" };
+        std::string place;
+        for (const auto* l : a_staff) {
+            if (l->place.empty() || l->place == l->town || kHolds.contains(Util::Lower(l->place)) || g_world.Towns().contains(l->place)) continue;
+            if (!place.empty() && place != l->place) return {};
+            place = l->place;
+        }
+        return place;
+    }
+    // Every business and what it is called: yours by the name you gave it (or had made up), any other by its place in the
+    // game, then by a name made up for it once. SeverActions keeps a name for yours too, but lets no other mod read it.
+    // g_mx held.
+    std::map<std::string, Firm> Firms()
+    {
+        std::map<std::string, Firm> firms;
+        for (const auto& [k, l] : g_lives) {
+            if (l.role.empty() || l.child) continue;
+            const auto id = l.kind == "retainer" ? std::string("e:you") : !l.employer.empty() ? "e:" + Util::Lower(l.employer) : !l.place.empty() && !LifeTrade(l).empty() ? "w:" + Util::Lower(l.place) : std::string{};
+            if (id.empty()) continue;
+            auto& f = firms[id];
+            f.kind = id == "e:you" ? "yours" : id[0] == 'e' ? "employer" : "place";
+            f.owner = id == "e:you" ? Util::PlayerName() : l.employer;
+            if (f.kind != "yours") f.town = l.town;
+            if (f.kind == "place") f.name = l.place, f.named = true;
+            f.staff.push_back(&l);
+        }
+        for (auto& [id, f] : firms) {
+            std::sort(f.staff.begin(), f.staff.end(), [](const Life* a, const Life* b) { return a->since < b->since; });
+            if (f.named) continue;
+            const auto given = g_brands.find(id);
+            const auto place = PlaceOfAll(f.staff);
+            if (f.kind == "yours" && given != g_brands.end()) f.name = given->second;
+            else if (!place.empty()) f.name = place;
+            else if (given != g_brands.end()) f.name = given->second;
+            f.named = !f.name.empty();
+            if (!f.named) f.name = f.kind == "yours" ? f.owner + "'s Enterprises" : f.owner + "'s business";
+        }
+        return firms;
+    }
+    // A name made up by the model for a business that has none (yours: when you ask). One at a time. Any thread.
+    void NameIt(const std::string& a_id)
+    {
+        if (!SkyNet::Available() || !PublicSendCustomPromptToLLM || !PublicGetVersion || PublicGetVersion() < 8) return;
+        json ctx;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_naming.empty()) return;
+            const auto firms = Firms();
+            const auto it = firms.find(a_id);
+            if (it == firms.end()) return;
+            const auto& f = it->second;
+            json staff = json::array(), names = json::array();
+            std::set<std::string> trades;
+            for (const auto* l : f.staff) {
+                if (staff.size() < 12) staff.push_back({ { "name", l->name }, { "role", Util::Lower(l->role) }, { "place", l->place.empty() ? l->town : l->place } });
+                trades.insert(Util::Lower(l->role));
+            }
+            for (const auto& [id, o] : firms) {
+                if (o.named && names.size() < 40) names.push_back(o.name);
+            }
+            for (const auto& n : g_turnedDown) names.push_back(n);
+            ctx = { { "owner", f.owner }, { "town", f.town }, { "trades", json(trades) }, { "staff", staff }, { "not_these", names } };
+            g_naming = a_id;
+        }
+        const bool queued = PublicSendCustomPromptToLLM("oculory_firm_name", SnLink::Row().c_str(), Util::Dump(ctx).c_str(), [a_id](const char* a_response, int a_success) {
+            std::string text = a_response ? a_response : "";
+            if (!a_success) SnLink::RowFailed(text), text.clear();
+            text = Util::Trim(text);
+            if (const auto end = text.find('\n'); end != std::string::npos) text.resize(end);
+            for (const char* q : { "\"", "*", "\xE2\x80\x9C", "\xE2\x80\x9D" }) {
+                for (std::size_t at; (at = text.find(q)) != std::string::npos;) text.erase(at, std::strlen(q));
+            }
+            text = Util::Trim(text);
+            if (text.ends_with(".") && !text.ends_with("..")) text.pop_back();
+            if (text.size() > 48) text.clear();   // a sentence, not a name
+            {
+                std::scoped_lock lock(g_mx);
+                g_naming.clear();
+                if (!text.empty()) {
+                    if (const auto old = g_brands.find(a_id); old != g_brands.end()) g_turnedDown.push_back(old->second);
+                    while (g_turnedDown.size() > 8) g_turnedDown.erase(g_turnedDown.begin());
+                    g_brands[a_id] = text;
+                }
+            }
+            logger::info("Work: {}", text.empty() ? "no name came for " + a_id : "'" + a_id + "' is called " + text);
+            if (a_id == "e:you") Browser::PushFirms();
+        });
+        if (!queued) {
+            std::scoped_lock lock(g_mx);
+            g_naming.clear();
+        }
+    }
     bool On() { return Flag("ecOn"); }
 
     // Something was bought from or sold to a shop in front of the counter: that town's market has more or less of it.
@@ -469,6 +574,17 @@ namespace Economy
             scan = !g_scanned || Today() - g_scannedDay >= 3 || Today() < g_scannedDay;
         }
         if (scan) return Scan();
+        if (Flag("ecNames") && now >= g_nextName) {   // an NPC's business without a place of its own gets a name, once
+            g_nextName = now + 4min;
+            std::string id;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& [k, f] : Firms()) {
+                    if (id.empty() && f.kind == "employer" && !f.named) id = k;
+                }
+            }
+            if (!id.empty()) NameIt(id);
+        }
         std::vector<Core::Tally> did;
         std::vector<std::pair<std::string, Core::Tally>> known;
         std::string trouble;
@@ -585,31 +701,8 @@ namespace Economy
         json out = json::array();
         if (!On()) return out;
         std::scoped_lock lock(g_mx);
-        struct Firm
-        {
-            std::string name, town, kind, owner;
-            std::vector<const Life*> staff;
-        };
-        std::map<std::string, Firm> firms;
-        for (const auto& [k, l] : g_lives) {
-            if (l.role.empty() || l.child) continue;
-            if (l.kind == "retainer") {
-                auto& f = firms["e:you"];
-                f.kind = "yours", f.owner = Util::PlayerName(), f.name = g_brand.empty() ? Util::PlayerName() + "'s Enterprises" : g_brand;
-                f.staff.push_back(&l);
-            } else if (!l.employer.empty()) {
-                auto& f = firms["e:" + Util::Lower(l.employer)];
-                f.kind = "employer", f.owner = l.employer, f.name = l.employer + "'s business", f.town = l.town;
-                f.staff.push_back(&l);
-            } else if (!l.place.empty() && !LifeTrade(l).empty()) {
-                auto& f = firms["w:" + Util::Lower(l.place)];
-                f.kind = "place", f.name = l.place, f.town = l.town;
-                f.staff.push_back(&l);
-            }
-        }
         const int today = Today();
-        for (auto& [id, f] : firms) {
-            std::sort(f.staff.begin(), f.staff.end(), [](const Life* a, const Life* b) { return a->since < b->since; });
+        for (const auto& [id, f] : Firms()) {
             json staff = json::array();
             std::set<int> goods;
             for (const auto* l : f.staff) {
@@ -618,7 +711,7 @@ namespace Economy
             }
             json sells = json::array();
             for (const int g : goods) sells.push_back(Core::kGoodName[g]);
-            out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells } });
+            out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && SkyNet::Available() }, { "naming", g_naming == id } });
         }
         return out;
     }
@@ -630,7 +723,9 @@ namespace Economy
     void SetBrand(const std::string& a_name)
     {
         std::scoped_lock lock(g_mx);
-        g_brand = Util::Utf8Prefix(Util::Trim(a_name), 48);
+        const auto name = Util::Utf8Prefix(Util::Trim(a_name), 48);
+        if (name.empty()) g_brands.erase("e:you");   // back to its place's name, or none
+        else g_brands["e:you"] = name;
     }
 
     // Everyone with a trade whom a_can lets through. It takes World chat's lock, and World chat asks here while holding that
@@ -656,6 +751,7 @@ namespace Economy
         if (!On() || !Flag("ecAds")) return std::nullopt;
         const auto can = Allowed(a_can);
         std::scoped_lock lock(g_mx);
+        auto firms = Firms();
         std::vector<const Life*> own, others;
         for (const auto& [k, l] : g_lives) {
             const int t = Core::TradeIndex(LifeTrade(l));
@@ -687,7 +783,7 @@ namespace Economy
             const int each = std::max(1, static_cast<int>(std::lround(form->GetGoldValue() * m->second.Price(lot->good) / Core::kPrice[lot->good] * Rand(0.9f, 1.15f))));
             const auto name = Util::GameText(form->GetName());
             Ware w{ l->name, l->role, count > 1 ? std::to_string(count) + " " + name : name, count * each, l->place, l->town,
-                l->kind == "retainer" ? Util::PlayerName() : l->employer, l->kind == "retainer" ? (g_brand.empty() ? Util::PlayerName() + "'s Enterprises" : g_brand) : std::string{}, lot->form, name, count, each };
+                l->kind == "retainer" ? Util::PlayerName() : l->employer, l->kind == "retainer" ? firms["e:you"].name : std::string{}, lot->form, name, count, each };
             return w;
         }
         return std::nullopt;
@@ -768,7 +864,7 @@ namespace Economy
         for (const auto& [k, l] : g_lives) {
             if (!lives.contains(k) && !l.role.empty()) since[k] = l.since;
         }
-        return { { "world", g_world.Save() }, { "lives", lives }, { "since", since }, { "ran", g_ran }, { "shock", g_nextShock }, { "brand", g_brand } };
+        return { { "world", g_world.Save() }, { "lives", lives }, { "since", since }, { "ran", g_ran }, { "shock", g_nextShock }, { "brands", json(g_brands) } };
     }
     void Load(const json& a_j)
     {
@@ -776,7 +872,10 @@ namespace Economy
         if (!a_j.is_object()) return;
         std::scoped_lock lock(g_mx);
         g_world.Load(a_j.value("world", json::object()));
-        g_ran = a_j.value("ran", -1.0), g_nextShock = a_j.value("shock", 0.0), g_brand = a_j.value("brand", std::string{});
+        g_ran = a_j.value("ran", -1.0), g_nextShock = a_j.value("shock", 0.0);
+        for (const auto all = a_j.value("brands", json::object()); const auto& [k, n] : all.items()) {
+            if (n.is_string()) g_brands[k] = n.get<std::string>();
+        }
         for (const auto all = a_j.value("lives", json::object()); const auto& [k, j] : all.items()) {
             if (!j.is_object()) continue;
             Life l;
@@ -795,8 +894,8 @@ namespace Economy
     {
         std::scoped_lock lock(g_mx);
         g_world = Core::World{ std::random_device{}() };
-        g_lives.clear(), g_byUuid.clear(), g_retainers.clear(), g_reading.clear(), g_since.clear(), g_brand.clear();
+        g_lives.clear(), g_byUuid.clear(), g_retainers.clear(), g_reading.clear(), g_since.clear(), g_brands.clear(), g_turnedDown.clear();
         g_ran = -1, g_nextShock = 0, g_scannedDay = -100, g_scanned = false;
-        g_nextLook = Clock::now() + 12s, g_nextRoster = Clock::now() + 20s, g_nextPrice = Clock::now() + 5min;
+        g_nextLook = Clock::now() + 12s, g_nextRoster = Clock::now() + 20s, g_nextPrice = Clock::now() + 5min, g_nextName = Clock::now() + 3min;
     }
 }

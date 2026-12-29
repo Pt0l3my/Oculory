@@ -292,6 +292,7 @@ namespace
             { "ecNews", true },               // shortages and prices are news
             { "ecTroubles", true },           // floods, wolves, blights, lost carts
             { "ecAds", true },                // those who make things sell them, and ask for what they run short of
+            { "ecNames", true },              // an NPC's business that stands in no named place gets a name from the model, once
             { "ecEnterprises", true },        // SeverActions' Enterprises: who works for whom
             { "dlOn", true },                 // 2.3.0: requests end in deals, agreed in whispers
             { "dlBeatings", true },           // a grudge may be put in other hands

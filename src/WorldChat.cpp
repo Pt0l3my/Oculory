@@ -4315,6 +4315,7 @@ namespace
         t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
              "and a merchant who has it in stock may then whisper an offer.";
         if (Flag("wcTradeChannel")) t += " Buying and selling have a channel of their own, Trade: WTS offers a thing, WTB asks for one; World is for everything else.";   // 2.3.0
+        if (Offers::On()) t += " Things for sale come with a card showing the thing, how many are left and the price; one buys, haggles or refuses right there, and it says when all are sold.";
         if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
         if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
         if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";

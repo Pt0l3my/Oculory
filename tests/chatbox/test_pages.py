@@ -27,7 +27,7 @@ def deeds(who):
                 today=dict(renown=6, limit=15, points=430), streak=4)
 WORKS = dict(role='Trader', place='', town='Whiterun', kind='', employer='', time='6 years', since='4E 195', atLeast=False, fortune='doing well', page='',
              before=[dict(role='Farmhand', place='Pelagia Farm', **{'for': ''}, **{'from': '4E 190'}, to='2nd of Last Seed, 4E 195', time='5 years')])
-FIRMS = [dict(id='e:you', name="Dragonborn's Enterprises", town='', kind='yours', owner='Dragonborn', sells=['firewood', 'ore'],
+FIRMS = [dict(id='e:you', name="Dragonborn's Enterprises", town='', kind='yours', owner='Dragonborn', suggest=True, naming=False, sells=['firewood', 'ore'],
               staff=[dict(name='Hod', role='Lumberjack', place='Riverwood', town='Riverwood', time='3 weeks', since='4th of Frostfall, 4E 201', atLeast=False)]),
          dict(id='w:the bannered mare', name='The Bannered Mare', town='Whiterun', kind='place', owner='', sells=[],
               staff=[dict(name='Hulda', role='Innkeeper', place='The Bannered Mare', town='Whiterun', time='21 years', since='4E 180', atLeast=False), dict(name='Mikael', role='Bard', place='The Bannered Mare', town='Whiterun', time='4 years', since='4E 197', atLeast=False)])]
@@ -57,6 +57,7 @@ with sync_playwright() as p:
     if pg.evaluate("() => document.querySelectorAll('#page .view.on .ach').length") != len(ACH['ladders']) + len(ACH['secrets']): problems.append('not every ladder and secret is drawn')
     go('book:firms'); call('obFirms', dict(firms=FIRMS)); has("Dragonborn's Enterprises", 'businesses'); has('The Bannered Mare', 'businesses'); shot('3_firms')
     go('firm:e%3Ayou'); has('3 weeks \u00b7 since 4th of Frostfall, 4E 201', 'business'); has('WTS a load of seasoned planks', 'business'); shot('4_firm')
+    pg.click('[data-act=firmsuggest]')
     pg.fill('form[data-form=firmname] input', 'Honest Timber'); pg.keyboard.press('Enter')
     go('lex:'); call('obLexicon', LEX); has('The Lexicon'); has('Conduct', 'lexicon'); shot('5_lexicon')
     go('lex:rules'); has('do not disturb the tone', 'lexicon'); has('Boethiah, in the margin', 'lexicon'); shot('6_rules')
@@ -69,7 +70,7 @@ with sync_playwright() as p:
     sent = pg.evaluate("() => window.__sent")
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
-for want in ('firms\x1f', 'firmName\x1fHonest Timber', 'lexicon\x1f'):
+for want in ('firms\x1f', 'firmSuggest\x1f', 'firmName\x1fHonest Timber', 'lexicon\x1f'):
     if not any(s.startswith(want) for s in sent): problems.append('never sent ' + want.replace('\x1f', ' '))
 print('\n'.join(problems) if problems else 'pages: work, businesses, achievements and the Lexicon work')
 sys.exit(1 if problems else 0)

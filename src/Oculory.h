@@ -340,7 +340,8 @@ namespace Economy
     std::string Line(const std::string& name);        // their work in a line, for prompts
     json WorkOf(const std::string& name);             // for their profile
     json Businesses();                                // for SkyBook
-    void SetBrand(const std::string& name);           // your business's name
+    void SetBrand(const std::string& name);           // your business's name ("": its place's, or none)
+    void NameIt(const std::string& firm);             // the model makes up a name for it ("e:you": yours)
     void LookAgain();                                 // a setting changed: who does what is read again
     struct Ware
     {
@@ -439,6 +440,7 @@ namespace Browser
     void Close();                                     // game thread
     bool Toggle();                                    // game thread: the key or the chatbox's button
     bool IsOpen();
+    void PushFirms();                                 // 2.3.0: SkyBook's businesses, again; any thread
     void OnFocused();                                 // the host: the browser has input
     void OnUnfocused();                               // the host: it lost it (Escape, close, load, the chatbox took it)
     void OnPage(const std::string& command, const std::string& arg);   // game thread

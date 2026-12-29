@@ -185,6 +185,13 @@ Smiths need ore, inns need meat, everyone needs firewood. When one runs short th
 entry('markets', 'Markets and shortages', A, ['price', 'market', 'shortage', 'expensive', 'economy'], '''
 What a town has much of is cheap there; what it lacks is dear. A flooded mine, a blight, wolves or a cart in a river will make a thing scarce for some days, and the [[news]] usually say why. Then more is brought, and the price goes back to where it was, and everyone says they knew it would.''',
   'Prices follow what a town has. Floods, blights, wolves and lost carts make things scarce for some days; the news say why, and prices come back.', (), ['ecOn'])
+entry('offers', 'Offer cards', A, ['buy', 'haggle', 'offer', 'sold out', 'buy button'], '''
+A thing for sale is shown as it is: the thing, how many remain, the price. Beneath stand three words. The first takes it. The second names another price, and the seller answers in the same place, so that a quarrel over four coins need not be read by the whole province. The third declines.
+
+What is gone is marked as gone. It remains to be looked at, which some find painful.
+
+An offer with a name on it was made with that person in mind. An offer in a [[whisper]] is no one else's concern. Whatever is agreed is a [[deal]].''',
+  'Things for sale come with a card: the thing, how many are left, the price, and Buy, Haggle or Refuse. The seller answers a bid on the card itself. When all are gone it says sold out.', [('Clavicus Vile', 'I would have put the second word first.'), ('Zenithar', 'And I the first.')], ['dcOn'])
 entry('deal', 'Deals', A, ['deal', 'agreement', 'bargain', 'haggle', 'refund'], '''
 Two people agree in a [[whisper]], the gold changes hands, and the thing or the work follows in its own time. Most do as they said.
 

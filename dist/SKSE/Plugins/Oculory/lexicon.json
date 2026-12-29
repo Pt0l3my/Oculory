@@ -680,6 +680,33 @@
    "notes": []
   },
   {
+   "id": "offers",
+   "title": "Offer cards",
+   "chapter": "Work and coin",
+   "keys": [
+    "buy",
+    "haggle",
+    "offer",
+    "sold out",
+    "buy button"
+   ],
+   "needs": [
+    "dcOn"
+   ],
+   "text": "A thing for sale is shown as it is: the thing, how many remain, the price. Beneath stand three words. The first takes it. The second names another price, and the seller answers in the same place, so that a quarrel over four coins need not be read by the whole province. The third declines.\n\nWhat is gone is marked as gone. It remains to be looked at, which some find painful.\n\nAn offer with a name on it was made with that person in mind. An offer in a [[whisper]] is no one else's concern. Whatever is agreed is a [[deal]].",
+   "brief": "Things for sale come with a card: the thing, how many are left, the price, and Buy, Haggle or Refuse. The seller answers a bid on the card itself. When all are gone it says sold out.",
+   "notes": [
+    {
+     "by": "Clavicus Vile",
+     "text": "I would have put the second word first."
+    },
+    {
+     "by": "Zenithar",
+     "text": "And I the first."
+    }
+   ]
+  },
+  {
    "id": "deal",
    "title": "Deals",
    "chapter": "Work and coin",

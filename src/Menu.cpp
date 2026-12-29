@@ -1671,6 +1671,9 @@ namespace
             Toggle(v, "ecAds", "They sell what they make", "Makers offer their goods in Trade at the market's price, and ask for what their trade runs short of.");
             Toggle(v, "ecTroubles", "Things go wrong", "Every 3 to 9 days of the game somewhere a mine floods, wolves drive off the game or a cart goes in a river, and prices follow.");
             Toggle(v, "ecNews", "Shortages and prices are news", "The Network tells of them.");
+            Toggle(v, "ecNames", "Businesses without a name get one",
+                "A business is called what the game calls its place (The Bannered Mare). An NPC's that stands in no such place gets a name from the model, "
+                "once: one short request each. Yours: type one on its SkyBook page, or press Suggest a name there.");
             Toggle(v, "ecEnterprises", "SeverActions: Enterprises",
                 "With SeverActions' Enterprises installed: whoever works for you, or for another NPC, has that job here too, with the date they "
                 "were hired. They join World chat, sell for the business in Trade, and the business has a page on SkyBook, which you can name there.");

@@ -1,0 +1,11 @@
+{# SNC:SN-WORLD-PROMPT Oculory (2.3.0): a name for a business that has none. Oculory.dll sends it through
+   PublicSendCustomPromptToLLM on Oculory's LLM row, once for an NPC's business that stands in no named place, and when the
+   player presses Suggest a name on their own. Variables: owner, town, trades [text], staff [{name, role, place}], not_these
+   [names already used or turned down]. The answer is read as one line, the name. #}
+[ system ]
+You name businesses in Skyrim. The name goes on a signboard: two to four words, at most 32 characters, in the manner of Elder Scrolls shops and companies (The Drunken Huntsman, Warmaiden's, The Black-Briar Meadery). It comes from what they do, where, or whose it is, with some character: a landmark, an animal, a tool, a family name, a dry joke. No modern words, no "Co." or "Ltd", no quotation marks, nothing that is already the name of a known place.
+Answer with the name alone, on one line.
+[ end system ]
+[ user ]
+Owner: {{ owner }}{{ "\n" }}{% if town != "" %}Where: {{ town }}{{ "\n" }}{% endif %}What they do: {{ join(trades, ", ") }}{{ "\n" }}People: {% for s in staff %}{{ s.name }}{{ " (" }}{{ s.role }}{% if s.place != "" %}{{ ", " }}{{ s.place }}{% endif %}{{ ")" }}{% if not loop.is_last %}{{ ", " }}{% endif %}{% endfor %}{{ "\n" }}{% if length(not_these) > 0 %}Not one of these: {{ join(not_these, ", ") }}{{ "\n" }}{% endif %}The name:
+[ end user ]

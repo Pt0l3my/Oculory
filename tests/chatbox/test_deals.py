@@ -47,10 +47,33 @@ with sync_playwright() as p:
     pg.wait_for_timeout(200); shot('1_ads')
     want('12 of 12 left' in text(1) and '5 gold' in text(1) and 'Buy' in text(1), 'the ad is drawn as ' + text(1))
     want(pg.evaluate("() => document.querySelector('#log .ocd img').naturalWidth") == 256, 'no picture of the thing')
+    h = pg.evaluate("() => { const r = [...document.querySelectorAll('#log .ocd')].map(e => { const b = e.getBoundingClientRect(), f = parseFloat(getComputedStyle(e).fontSize); return [b.height / f, b.width / e.closest('.msg').getBoundingClientRect().width]; }); return r; }")
+    want(all(x[0] < 5.2 and x[1] > 0.7 for x in h), 'the cards are not flat and wide: %s' % h)
+    # as narrow and low as it goes, at several text and avatar sizes: the taller card, whole, and one post with it fits
+    def look(fs, avs): pg.evaluate("([f, a]) => { const s = document.getElementById('fontSize'), v = document.getElementById('avSize'); s.value = f; s.dispatchEvent(new Event('input')); v.value = a; v.dispatchEvent(new Event('input')); }", [fs, avs]); pg.wait_for_timeout(80)
+    def box(): r = pg.locator('#box').bounding_box(); return [r['x'], r['y'], r['width'], r['height']]
+    was, least = box(), []
+    for fs, avs in ((5, 100), (11, 200), (18, 200), (24, 300)):
+        look(fs, avs); g = pg.locator('#grip').bounding_box(); x, y = g['x'] + g['width'] / 2, g['y'] + g['height'] / 2
+        pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x - 1500, y - 900, steps=6); pg.mouse.up(); pg.wait_for_timeout(100)
+        n = box(); least.append(n)
+        for step in ('', 'Buy'):
+            if step: click(1, 'Buy')
+            r = pg.evaluate("() => { const e = document.querySelector('#log .ocd'), f = parseFloat(getComputedStyle(e).fontSize), t = e.querySelector('.top').getBoundingClientRect(), c = e.querySelector('.ct').getBoundingClientRect(), l = document.getElementById('log'); return { under: c.top >= t.bottom - 1, cut: [...e.querySelectorAll('button,.sum,.nm')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent), wide: l.scrollWidth - l.clientWidth, msg: e.closest('.msg').offsetHeight, log: l.clientHeight, em: e.getBoundingClientRect().height / f }; }")
+            want((r['under'] or fs < 11) and not r['cut'] and r['wide'] < 2, 'narrowest at text %d, avatar %d%% %s: %s, window %s' % (fs, avs, step, r, n))
+            tabs = pg.evaluate("() => [...document.querySelectorAll('.tab')].filter(t => t.offsetWidth && t.scrollWidth > t.clientWidth + 1).map(t => t.textContent)"); want(not tabs, 'tab names cut at text %d: %s' % (fs, tabs))
+            want(r['msg'] <= r['log'], 'a post with its card does not fit the lowest window at text %d: %s, window %s' % (fs, r, n))
+            shot('0_least_%d%s' % (fs, step))
+        click(1, 'Back')
+    want(all(a[2] <= b[2] and a[3] < b[3] for a, b in zip(least, least[1:])), 'the least size does not follow the text: %s' % least)
+    # left at its smallest with small text, it grows with the text and goes back with it
+    def drag(w, h): g = pg.locator('#grip').bounding_box(); n = box(); x, y = g['x'] + g['width'] / 2, g['y'] + g['height'] / 2; pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + w - n[2], y + h - n[3], steps=6); pg.mouse.up(); pg.mouse.move(5, 5); pg.wait_for_timeout(100)
+    look(5, 100); drag(10, 10); look(24, 300); up = box(); look(5, 100); want(abs(up[2] - least[3][2]) < 3 and abs(box()[2] - least[0][2]) < 3, 'the window does not grow and shrink with the text: %s %s' % (up, box()))
+    look(11, 200); drag(was[2], was[3]); t = pg.locator('#inputRow').bounding_box(); n = box(); want(abs(t['width'] - n[2]) < 3 and abs(t['y'] - n[1] - n[3] - 4) < 3, 'the type box does not follow the window: %s %s' % (t, n))
     # Buy: more than one: how many first, the sum done
     click(1, 'Buy')
     want('How many' in text(1) and '1 \u00d7 5 = 5 gold' in text(1), 'Buy asks: ' + text(1))
-    pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 7; e.dispatchEvent(new Event('input')); }")
+    pg.locator(C(1) + ' .ct input').first.evaluate("e => { e.value = 7; e.dispatchEvent(new Event('input')); }")
     want('7 \u00d7 5 = 35 gold' in text(1), 'the sum: ' + text(1)); shot('2_count')
     click(1, 'Buy'); want(sent('deal')[-1:] == [{'id': 1, 'act': 'take', 'n': 7}], 'Buy sent %s' % sent('deal')[-1:])
     click(2, 'Buy'); want(sent('deal')[-1:] == [{'id': 2, 'act': 'take', 'n': 1}], 'one thing is bought at once: %s' % sent('deal')[-1:])
@@ -58,8 +81,8 @@ with sync_playwright() as p:
     call('cbDeals', {'cards': [card(1, left=5, bought=7, log=[['Dragonborn', 'Bought 7 at 5.']])]})
     want('5 of 12 left' in text(1) and 'You bought 7.' in text(1), 'after buying: ' + text(1))
     click(1, 'Haggle'); want('Price each' in text(1), 'Haggle asks: ' + text(1))
-    pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 3; e.dispatchEvent(new Event('input')); }")
-    click(1, 'Next'); pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 4; e.dispatchEvent(new Event('input')); }")
+    pg.locator(C(1) + ' .ct input').first.evaluate("e => { e.value = 3; e.dispatchEvent(new Event('input')); }")
+    click(1, 'How many?'); pg.locator(C(1) + ' .ct input').first.evaluate("e => { e.value = 4; e.dispatchEvent(new Event('input')); }")
     want('4 \u00d7 3 = 12 gold' in text(1), 'the bid: ' + text(1)); shot('3_haggle')
     click(1, 'Bid'); want(sent('deal')[-1:] == [{'id': 1, 'act': 'haggle', 'n': 4, 'price': 3}], 'Haggle sent %s' % sent('deal')[-1:])
     call('cbDeals', {'cards': [card(1, left=5, yours=4, bid=3, last=True, log=[['Dragonborn', '3?'], ['Ysolda', '4 or it goes back on the shelf.']])]})
@@ -99,7 +122,7 @@ with sync_playwright() as p:
     pg.evaluate("() => document.querySelector('.tab[data-tab=trade]').click()"); pg.wait_for_timeout(80)
     pg.click('#ptBar button'); call('cbDealItems', {'items': [{'form': 9, 'item': 'Steel Sword', 'have': 3, 'worth': 45, 'kind': 'weapon', 'pic': ''}, {'form': 0x71CF3, 'item': 'Iron Ore', 'have': 20, 'worth': 2, 'kind': 'thing', 'pic': 'shop_00071CF3.png'}]})
     shot('6_sell'); pg.locator('#sellBox .sr').first.click(); pg.wait_for_timeout(60)
-    pg.locator('#sellBox .ask input').nth(1).evaluate("e => { e.value = 2; e.dispatchEvent(new Event('input')); }")
+    pg.locator('#sellBox .ct input').nth(1).evaluate("e => { e.value = 2; e.dispatchEvent(new Event('input')); }")
     want('2 \u00d7 45 = 90 gold' in pg.inner_text('#sellBox'), 'the sum of yours: ' + pg.inner_text('#sellBox')); shot('7_sell2')
     pg.locator('#sellBox button', has_text='Offer it').click(); want(sent('dealNew')[-1:] == [{'form': 9, 'n': 2, 'price': 45, 'to': '', 'whisper': False}], 'yours sent %s' % sent('dealNew'))
     call('cbDeals', {'cards': [card(5, seller='Dragonborn', byYou=True, item='Steel Sword', kind='weapon', pic='', qty=2, left=2, price=45, bidder='Ysolda', bid=31, bidQty=1, forYou=True, log=[['Ysolda', '31?']])]})

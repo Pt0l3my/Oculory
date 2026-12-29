@@ -649,5 +649,11 @@ check_d("describe selfie, judged fussy", dict(SCTX, judge=True, fussy="fussy"), 
 check_d("describe selfie, judged", dict(SCTX, judge=True), absent=["fussy about", "hardly care"])
 check_d("describe selfie, light down", dict(SCTX, light=True, light_fix=-1), want=["with the light turned down"])
 TPL_D = TPL_D_SAVE3
+TPL_D_SAVE4 = TPL_D
+TPL_D = os.path.join(PROMPTS, "oculory_firm_name.prompt")
+FIRM = {"owner": "Hod", "town": "", "trades": ["lumberjack", "farmer"], "staff": [{"name": "Gerdur", "role": "lumberjack", "place": "Riverwood"}, {"name": "Frodnar", "role": "farmer", "place": ""}], "not_these": []}
+check_d("a business's name", FIRM, want=["Owner: Hod\nWhat they do: lumberjack, farmer\nPeople: Gerdur (lumberjack, Riverwood), Frodnar (farmer)\nThe name:"], absent=["Where:", "Not one of these"])
+check_d("a business's name, another", dict(FIRM, town="Riverwood", not_these=["The Split Log"]), want=["Where: Riverwood\nWhat", "Not one of these: The Split Log\nThe name:"])
+TPL_D = TPL_D_SAVE4
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)
