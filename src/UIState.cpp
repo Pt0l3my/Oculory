@@ -456,6 +456,13 @@ namespace UIState
             Studio::OnPage(command, arg);
             return;
         }
+        if (command == "report") {   // 2.4.0: somebody reported to the gods on duty: {name, why}
+            try {
+                const auto j = json::parse(arg);
+                Chat::System(Moderators::Report(Util::JStr(j, "name"), Util::JStr(j, "why")));
+            } catch (...) {}
+            return;
+        }
         if (command == "place") {   // 2.3.0: who may see where you are
             Whereabouts::SetYours(arg);
             WorldChat::PushPage();

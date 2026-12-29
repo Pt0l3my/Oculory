@@ -233,6 +233,13 @@ namespace Browser
             try {
                 Util::RunOnGameThread([j = json::parse(a_arg)]() { Offers::Act(j); });
             } catch (...) {}
+        } else if (a_command == "mods") {   // 2.4.0: the moderators' page
+            host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
+        } else if (a_command == "report") {
+            try {
+                const auto j = json::parse(a_arg);
+                host->CallBrowser("obTold", Util::Dump(json{ { "text", Moderators::Report(Util::JStr(j, "name"), Util::JStr(j, "why")) } }));
+            } catch (...) {}
         } else if (a_command == "place") {   // 2.3.0: who may see where you are
             Whereabouts::SetYours(a_arg);
             WorldChat::PushPage();

@@ -37,6 +37,14 @@ namespace
             { "wcEventDragonSouls", true },   // dragon souls the player absorbs
             { "wcNews", true },               // the Network's own gossip about people in the channel
             { "wcNewsMinutes", 8.0 },         // about every so many minutes (0 = never)
+            { "mdOn", true },                 // 2.4.0: the gods on duty moderate World chat
+            { "mdStrict", false },            // sooner than usual
+            { "mdCurses", "all" },            // off, looks (words, pages and looks) or all (they also happen to people)
+            { "mdYou", false },               // you can be cursed and silenced too
+            { "mdHours", 24 },                // how long a curse lasts, game hours
+            { "mdEvery", 3.0 },               // about how many minutes between a curse's falls, pecks and dances
+            { "mdSounds", true },
+            { "mdVolume", 70 },
             { "plOn", true },                 // 2.3.0: SkyBook shows where people are, as openly as each wants
             { "plShare", "friends" },         // yours: public, friends or private
             { "plDox", true },                // telling where somebody is who keeps it back: a god speaks up, renown is lost
@@ -327,6 +335,7 @@ namespace
             { "snEventsShorts", true },      // 2.1.4: SkyTube shorts filmed
             { "snEventsInterrupted", true }, // 2.1.7: their phone use was interrupted, by whom or what
             { "snEventsPutAway", true },     // 2.1.7: they chose to put it away, and why
+            { "snEventsCurses", true },      // 2.4.0: curses, warnings and what a curse does to people
             { "snEventsFriends", true },     // 2.1.4: friend requests and friendships on SkyBook
             { "sbFriends", true },           // 2.1.4: SkyBook friends: requests between NPCs, to and from you
             { "sbFriendMinutes", 5 },        // 2.1.4: minutes between the NPCs' friend request turns (0 none)

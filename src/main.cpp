@@ -86,6 +86,7 @@ namespace
             Shorts::SetWorldReady(false);
             Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
+            CurseShow::SetWorldReady(false);   // 2.4.0
             Chat::Clear();
             break;
         case SKSE::MessagingInterface::kPostLoadGame:
@@ -103,6 +104,7 @@ namespace
             Shorts::SetWorldReady(true);
             Undress::SetWorldReady(true);
             Slate::SetWorldReady(true);
+            CurseShow::SetWorldReady(true);
             SkyNet::Prefill();
             break;
         default:

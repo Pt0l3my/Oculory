@@ -372,6 +372,7 @@ namespace
                 Selfies::Frame();
                 Sandbox::Frame();   // 2.0.9
                 Shorts::Frame();    // 2.1.0
+                CurseShow::Frame();   // 2.4.0
                 PrepFrame();
                 PlayerSelfie::Frame();   // 2.2.0
                 HopFrame(RE::PlayerCamera::GetSingleton());

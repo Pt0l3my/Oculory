@@ -316,6 +316,11 @@ img{display:block;max-width:100%}
 .prof .who{flex:1;padding:16px 0 14px}
 .prof .who h1{margin:0;font:800 32px/1.1 var(--ui)}
 .prof .who .role{color:#65676b;font-size:16px;margin-top:4px}
+.md{min-height:100%;background:#17121d;color:#ddd3e6;font:15px/1.55 var(--ui)}.mdin{max-width:980px;margin:0 auto;padding:26px 28px 60px}.md h1{font:600 30px var(--lore);color:#e8d3ff;margin:0 0 6px}.md h2{font:600 19px var(--lore);color:#d9bdf5;margin:28px 0 10px;border-bottom:1px solid #35284a;padding-bottom:5px}.md h2 small{color:#8f7fa3;font-size:13px}.md p{margin:.3em 0}.mdnone{color:#8f7fa3}
+.mdduties{display:flex;gap:14px;flex-wrap:wrap;margin-top:16px}.mdduty{flex:1 1 280px;display:flex;align-items:center;gap:14px;background:#221a2d;border:1px solid #3a2c4f;border-radius:10px;padding:14px;cursor:pointer}.mdduty small{display:block;color:#9c8bb2}.mdduty b{font:600 21px var(--lore);color:#fff}
+.mdnow{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:10px}.mdc{display:flex;gap:11px;background:#221a2d;border:1px solid #3a2c4f;border-radius:9px;padding:11px;cursor:pointer}.mdc span{display:block}.mdc small,.mdcurse small{color:#9c8bb2}.mdlog>div{display:grid;grid-template-columns:86px 120px 150px 1fr;gap:10px;padding:7px 0;border-bottom:1px solid #2a2038;align-items:baseline}.mdlog b{cursor:pointer;color:#fff}.mdlog small{color:#8f7fa3}.mdlog .v{color:#ffcf8a}.mdlog .v-curse{color:#d79bff}.mdlog .v-silence{color:#ff9f9f}.mdlog .v-nothing,.mdlog .v-apology{color:#a5d6a0}
+.mdgods{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.mdgods button{border:1px solid #453461;background:none;color:#cdbbe0;border-radius:14px;padding:4px 11px;font:600 13px var(--ui);cursor:pointer}.mdgods button.on{background:#6d4a99;color:#fff}.mdbook{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}.mdcurse{display:flex;gap:10px;background:#1f1829;border-radius:8px;padding:11px}.mdcurse i{font-style:normal;font-size:20px}.mdcurse b{display:block;color:#fff}.mdcurse .w{color:#e3b2ff;font-size:13.5px}
+.told{position:fixed;left:50%;bottom:40px;transform:translateX(-50%);background:#2b1f38;color:#f0e2ff;border:1px solid #6d4a99;border-radius:8px;padding:11px 18px;font:600 14px var(--ui);z-index:9100;box-shadow:0 8px 30px #000a}.cucard h5{color:inherit}.cucard{padding-bottom:12px}.cucard>p{margin:0 16px 12px}.cucard .cmt{margin:0 16px 8px}.mdc>*:first-child,.mdduty>*:first-child{flex:none}.prof .cu-line{margin-top:4px;font-weight:600;color:#8a4fc0}.dark .prof .cu-line{color:#d79bff}
 .plc{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:5px;font-weight:600;color:#4b5a70}.plc svg{width:15px;height:15px}.plc.hid{color:#8a8d91;font-weight:400;font-style:italic}.plc small{color:#8a8d91;font-weight:400}.plc .shr{display:inline-flex;margin-left:8px;border-radius:7px;overflow:hidden;border:1px solid rgba(130,140,155,.45);font-style:normal}.plc .shr button{border:0;background:none;color:inherit;font:600 13px var(--ui);padding:4px 10px;cursor:pointer}.plc .shr button.on{background:#1b74e4;color:#fff}.dark .plc{color:#b9c6da}
 .prof .who .fr{color:#65676b;font-weight:700;margin-top:6px}
 .prof .faces{display:flex;margin-top:6px}
@@ -1454,6 +1459,71 @@ var OcLex = (function () {
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && close()) { e.preventDefault(); e.stopPropagation(); } }, true);
   return { init: function (a, g) { ask = a; go = g; }, link: link, open: open, close: close, set: set, forget: function () { known = {}; } };
 })();
+// The gods' curses on the pages (2.4.0): what one does to a face and a name, the line that says so, and the notices it puts on
+// a SkyBook page. Both pages. A curse: {id, name, god, kind, what, why, worse, hours, left} (src/Curses.cpp).
+var OcCurse = (function () {
+  var CSS = '.cu{position:relative}.cu-citizen{filter:grayscale(1) contrast(.9)}.cu-num{position:absolute;left:0;right:0;bottom:10%;pointer-events:none;text-align:center;font:700 clamp(8px,.6em,15px)/1 monospace;color:#fff;text-shadow:0 0 .2em #000}'
+    + '.cu-somebody>*{filter:brightness(0)!important}.cu-somebody{background:#3d4147!important;border-radius:50%}'
+    + '.cu-going-off>img,.cu-going-off>.mono,.cu-going-off>.ini{filter:sepia(var(--ro,.5)) hue-rotate(calc(var(--ro,.5)*62deg)) saturate(calc(1 + var(--ro,.5)*1.4)) brightness(calc(1 - var(--ro,.5)*.3))!important}.cu-rot{position:absolute;inset:4%;border-radius:50%;pointer-events:none;opacity:var(--ro,.5);background:radial-gradient(circle at 28% 62%,#23330f 0 9%,transparent 11%),radial-gradient(circle at 66% 30%,#3b4a16 0 7%,transparent 9%),radial-gradient(circle at 58% 74%,#1d2a10 0 12%,transparent 14%),radial-gradient(circle at 38% 26%,#4a5a1e 0 5%,transparent 7%),radial-gradient(circle at 80% 58%,#2c3a12 0 6%,transparent 8%)}'
+    + '.cu-that-picture{overflow:hidden;border-radius:50%}.cu-that-picture>img,.cu-that-picture>.mono,.cu-that-picture>.ini{transform:scale(1.9,1.5) translateY(-4%) rotate(-9deg);filter:contrast(1.25) brightness(1.15)}'
+    + '.cu-eyeball{position:absolute;left:16%;right:16%;top:32%;height:36%;border-radius:50%;background:radial-gradient(ellipse at 50% 45%,#f4efd8 0 62%,#b9a56a 100%);box-shadow:0 0 0 .12em #1b2410,0 .1em .5em #000a;overflow:hidden;pointer-events:none;animation:cublink 6.5s infinite}.cu-eyeball i{position:absolute;left:50%;top:50%;width:42%;aspect-ratio:1;margin:-21% 0 0 -21%;border-radius:50%;background:radial-gradient(circle,#0a0d05 0 26%,#8fae35 30% 58%,#3d5216 70%);transform:translate(var(--ex,0),var(--ey,0))}@keyframes cublink{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.06)}}'
+    + '.cu-draw{position:absolute;inset:0;width:100%!important;height:100%!important;pointer-events:none}'
+    + '.cu-line{color:#d79bff;font-size:.92em}.cu-line svg{width:1em;height:1em;vertical-align:-.14em;margin-right:.3em}.cu-grey{color:#9a9d a2!important}@media(prefers-reduced-motion:reduce){.cu-eyeball{animation:none}}';
+  CSS = CSS.replace('#9a9d a2', '#9a9da2');
+  var ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1c3.600 0 6 2.500 6 5.800 0 2.200-1.100 3.600-2.500 4.500V13.500c0 .6-.4 1-1 1h-5c-.6 0-1-.4-1-1v-2.200C3.100 10.400 2 9 2 6.800 2 3.500 4.400 1 8 1z" fill="currentColor"/><circle cx="5.700" cy="7" r="1.500" fill="#1b1420"/><circle cx="10.300" cy="7" r="1.500" fill="#1b1420"/><path d="M8 9l-.9 1.700h1.800z" fill="#1b1420"/></svg>'.replace(/(\d\.\d)00/g, '$1');
+  var GOAT = ['a goat', 'a barrel', 'a hagraven', 'a cartwheel', 'the well in the square', 'a stubborn mule', 'a haystack', 'somebody else\u2019s horse'];
+  var MOURN = ['Taken too soon. Or at all.', 'They owed me forty septims.', 'I had only just got used to them.', 'At least the arguing will stop.', 'We were never close, but the funeral bread was good.', 'I saw them this morning. They looked fine.', 'Gone, but not quiet about it.'];
+  var CHEER = ['Finally!', 'You make a lovely couple.', 'I always knew. Well, not this.', 'Does the family know?', 'I wish you both patience.', 'Beautiful. When is the feast?'];
+  function hash(s) { var h = 7, i; for (i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; }
+  function style() { if (document.getElementById('cucss')) return; var s = document.createElement('style'); s.id = 'cucss'; s.textContent = CSS; document.head.appendChild(s); }
+  function look() {   // the eyes turn to the pointer
+    var at = null, busy = false;
+    document.addEventListener('mousemove', function (e) {
+      at = e; if (busy) return; busy = true;
+      setTimeout(function () {
+        busy = false;
+        [].forEach.call(document.querySelectorAll('.cu-eyeball'), function (b) {
+          var r = b.getBoundingClientRect(); if (!r.width) return;
+          var x = at.clientX - r.left - r.width / 2, y = at.clientY - r.top - r.height / 2, d = Math.sqrt(x * x + y * y) || 1, k = Math.min(1, d / 160);
+          b.style.setProperty('--ex', (x / d * k * r.width * 0.2).toFixed(1) + 'px'); b.style.setProperty('--ey', (y / d * k * r.height * 0.24).toFixed(1) + 'px');
+        });
+      }, 50);
+    });
+  }
+  look();
+  // What a curse adds to the element that holds a face: its classes, a style and what lies over it (html).
+  function face(c) {
+    if (!c) return null;
+    style();
+    if (c.id === 'it-looks-back') return { cls: 'cu', css: '', over: '<span class="cu-eyeball"><i></i></span>' };
+    if (c.id === 'going-off') return { cls: 'cu cu-going-off', css: '--ro:' + Math.min(1, 0.15 + (c.hours || 0) / 20).toFixed(2), over: '<span class="cu-rot"></span>' };
+    if (c.id === 'open-season') {   // an arrow for every post, those near the middle later
+      var hit = [[38, 22], [70, 36], [26, 58], [62, 74], [44, 40], [78, 60], [34, 78], [58, 50], [50, 60]], n = Math.min(hit.length, 1 + (c.posts || 0)), a = '';
+      for (var i = 0; i < n; i++) a += '<path d="M' + hit[i][0] + ' ' + hit[i][1] + 'l17 -19" stroke="#3a2412" stroke-width="3"/><path d="M' + (hit[i][0] + 12) + ' ' + (hit[i][1] - 18) + 'l5 -1l1 5M' + (hit[i][0] + 16) + ' ' + (hit[i][1] - 22) + 'l5 -1l1 5" stroke="#f4efe0" stroke-width="2.4"/>';
+      return { cls: 'cu', css: '', over: '<svg class="cu-draw" viewBox="0 0 100 100" fill="none" stroke-linecap="round"><g stroke="#d3261f" stroke-width="7" opacity=".82"><circle cx="50" cy="50" r="42"/><circle cx="50" cy="50" r="25"/></g><circle cx="50" cy="50" r="8" fill="#d3261f" opacity=".9"/>' + a + '</svg>' };
+    }
+    if (c.id === 'tusks') return { cls: 'cu', css: '', over: '<svg class="cu-draw" viewBox="0 0 100 100" fill="#fffbe8" stroke="#1a1a1a" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path d="M38 64c-4 -5 -8 -14 -5 -24c2 8 6 13 12 19z"/><path d="M61 65c5 -4 9 -12 8 -22c-4 7 -8 11 -14 17z"/><path d="M35 66c8 5 22 5 30 0" fill="none"/></svg>' };
+    if (c.id === 'citizen') return { cls: 'cu cu-citizen', css: '', over: '<span class="cu-num">4417</span>' };
+    if (c.id === 'somebody' || c.id === 'that-picture') return { cls: 'cu cu-' + c.id, css: '', over: '' };
+    return null;
+  }
+  function wear(el, c) { var f = face(c); if (!f) return; el.className += ' ' + f.cls; if (f.css) el.style.setProperty('--ro', f.css.slice(5)); if (f.over) el.insertAdjacentHTML('beforeend', f.over); }
+  function name(c, n) { return c && c.id === 'citizen' ? 'Citizen 4,417' : c && c.id === 'somebody' ? 'Somebody' : n; }
+  function grey(c) { return !!c && c.id === 'citizen'; }
+  function swaps(c) { return !!c && c.id === 'not-my-face'; }
+  function text(c) { return 'Cursed by ' + c.god + ': ' + c.name + (c.worse ? ', and it got worse' : '') + '. ' + (c.left > 1 ? c.left + ' hours to go' : 'Nearly over'); }
+  function pick(list, seed, n) { var out = [], i = 0; while (out.length < Math.min(n, list.length) && i < 60) { var x = list[(seed + i * 7919) % list.length]; if (out.indexOf(x) < 0) out.push(x); i++; } return out; }
+  // The notice a curse puts on somebody's SkyBook page: {title, text, lines [[who, words]]}, or null. people: names to sign it.
+  function notice(c, n, people, foe) {
+    if (!c) return null;
+    var h = hash(n + c.id), p = pick(people.filter(function (x) { return x !== n; }), h, 4);
+    if (c.id === 'engaged-again') return { icon: '\uD83D\uDC8D', title: n + ' is engaged to ' + GOAT[(h + Math.floor((c.hours || 0) / 6)) % GOAT.length], text: 'The families have been informed. One of them did not react.', lines: p.map(function (x, i) { return [x, CHEER[(h + i) % CHEER.length]]; }) };
+    if (c.id === 'early-obituary') return { icon: '\u26B0\uFE0F', title: 'In loving memory of ' + n, text: n + ' passed away peacefully in the middle of a sentence. The funeral is tomorrow, and ' + n + ' is expected to attend.', lines: p.map(function (x, i) { return [x, MOURN[(h + i) % MOURN.length]]; }) };
+    if (c.id === 'matchmaker') return { icon: '\uD83D\uDC98', title: n + ' is in a relationship with ' + (foe || p[0] || 'their worst enemy'), text: 'Mara has seen how often the two of them write to each other, and draws her own conclusions.', lines: p.slice(1).map(function (x, i) { return [x, CHEER[(h + i + 2) % CHEER.length]]; }) };
+    return null;
+  }
+  return { style: style, icon: ICON, face: face, wear: wear, name: name, grey: grey, swaps: swaps, text: text, notice: notice, friendless: function (c) { return !!c && c.id === 'friend-of-nobody'; } };
+})();
 </script>
 <script>
 "use strict";
@@ -1976,7 +2046,7 @@ function addLine(m, quiet) {
 const row = name => S.roster.get(lower(name)) || null;
 const isYou = name => lower(name) === lower(S.player) || name === '@you';
 function personOf(name) {
-  if (isYou(name)) return { name: S.player, you: true, flare: S.you.flare || 0, badges: S.you.badges || [], avatar: S.you.avatar || '', score: S.you.score || 0, cos: S.you.cos || null };
+  if (isYou(name)) return { name: S.player, you: true, flare: S.you.flare || 0, badges: S.you.badges || [], avatar: S.you.avatar || '', score: S.you.score || 0, cos: S.you.cos || null, curse: S.you.curse || null };
   const r = row(name) || S.people.find(p => lower(p.name) === lower(name)) || { name };
   return { ...r, badges: r.badge ? [r.badge] : [] };
 }
@@ -1994,14 +2064,15 @@ const flareMark = t => t ? `<span class="fmk" title="Flare ${t}: ${esc(FLARE_NAM
 function nt(name, o = {}) {
   const P = personOf(name), b = (P.badges || []).filter(badgeOk)[0], c = P.cos;
   const cn = OcCos.nameClass(c), cs = OcCos.nameStyle(c);
-  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(P.name || name)}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
+  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(OcCurse.name(P.curse, P.name || name))}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
 }
 // What someone wrote, with their chat effect and emoji pack from Flare (2.0.0): html is already escaped.
 const cosText = (name, html) => { const c = personOf(name).cos, k = OcCos.msgClass(c), h = OcCos.emojiHtml(html, c); return k ? `<span class="${k}">${h}</span>` : h; };
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 // A face: the Phantasm portrait the plugin keeps under avatars/, else initials on their colour.
 function av(name, size = 40, cls = '') {
-  const P = personOf(name), src = P.avatar || '';
+  const P = personOf(name), cu = P.curse || null, faces = OcCurse.swaps(cu) ? [...S.roster.values()].filter(r => r.avatar && r.name !== P.name) : [];   // 2.4.0
+  const src = faces.length ? faces[Math.floor(Math.random() * faces.length)].avatar : P.avatar || '';
   const st = `width:${size}px;height:${size}px`;
   let h;
   if (src) h = `<img class="av ${cls}" src="${esc(src)}" alt="" style="${st};border-radius:50%;object-fit:cover">`;
@@ -2009,6 +2080,8 @@ function av(name, size = 40, cls = '') {
     const col = P.color || '#5a4a2e';
     h = `<span class="av ini ${cls}" style="${st};border-radius:50%;display:inline-grid;place-items:center;flex:none;background:${esc(col)}33;border:1px solid ${esc(col)}88;color:${esc(col)};font:700 ${Math.round(size * 0.38)}px var(--ui)">${esc(initials(P.name || name))}</span>`;
   }
+  const f = OcCurse.face(cu);
+  if (f) h = `<span class="${f.cls}" style="display:inline-grid;flex:none;width:${size}px;height:${size}px;${f.css}">${h}${f.over}</span>`;
   return OcCos.wrap(h, P.cos, size);   // a Flare frame, adornment or tint around it (2.0.0)
 }
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
@@ -2200,7 +2273,7 @@ function pageHome() {
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
     <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
-    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div></div>
+    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div><div class="row" data-go="tab:mods"><span>The moderators</span><span>Who is on duty, and who is cursed</span></div></div>
     <div class="box"><h2>Flare</h2><div class="row" data-go="fl:featured"><span>${FL_SPARK}${(FL.state.points || 0).toLocaleString('en-GB')} points</span><span>Open the market</span></div>${FL.state.season ? `<p style="margin:8px 0 0;color:#ffcf8a">${esc(FL.state.season.name)} wares are on sale.</p>` : ''}</div>
     <div class="box"><h2>Oculory</h2><p style="margin:0;color:#bcd0da">${keyText()} opens and closes this window; Escape closes it too. Pages open as tabs beside this one.</p></div>
   </aside></div></div>`;
@@ -2300,12 +2373,16 @@ function profileHtml(name, sec) {
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
   const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
+  const curse = prof.curse !== undefined ? prof.curse : (you ? S.you.curse : P.curse) || null;   // 2.4.0
+  const foe = (() => { const n = {}; S.lines.forEach(l => { if (lower(l.who) === key && l.reWho) n[l.reWho] = (n[l.reWho] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; })();
+  const nb = OcCurse.notice(curse, name, [...S.roster.values()].filter(r => r.group !== 'divine').map(r => r.name), foe);
+  const cuCard = nb ? `<section class="card cucard"><h5>${nb.icon} ${esc(nb.title)}</h5><p>${esc(nb.text)}</p>${nb.lines.map(([w, t]) => `<div class="cmt">${av(w, 32)}<div><b ${goP(w)}>${esc(w)}</b><span>${esc(t)}</span></div></div>`).join('')}</section>` : '';
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
   const knows = you ? [] : (prof.knows || []);   // 2.1.4 (Who knows whom): whom they know, closest first
   // 2.1.4: SkyBook friends: theirs from their profile, yours from what the plugin keeps pushing
   const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
-  const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
+  const frList = !frOn || OcCurse.friendless(prof.curse || P.curse) ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
   const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
   const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], prof.deeds && prof.deeds.on ? [['deeds', 'Achievements']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
@@ -2317,7 +2394,7 @@ function profileHtml(name, sec) {
   const grid = (list, big) => list.length ? `<div class="pgrid${big ? ' big' : ''}">${list.map(o => `<figure><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lbp:${encodeURIComponent(name)}:${pics.indexOf(o)}" loading="lazy">${big ? `<figcaption><b>${esc(kindLabel(o.k))}</b>${o.at ? ' \u00b7 ' + esc(o.at) : ''}${o.of ? ' \u00b7 of ' + esc(o.of) : ''}<br>${esc((o.d || '').slice(0, 160))}</figcaption>` : ''}</figure>`).join('')}</div>` : '';
   const knowsCard = knows.length ? `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">${knows.length} ${knows.length > 1 ? 'people' : 'person'}</small></h5><div class="knows">${knows.slice(0, 6).map(k => knowsRow(k, prof.today, false)).join('')}</div>${knows.length > 6 ? `<button class="btn kall" data-go="p:${encodeURIComponent(name)}:knows">See all</button>` : ''}</section>` : '';
   const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
-  const frCard = frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
+  const frCard = OcCurse.friendless(prof.curse || P.curse) ? '<section class="card"><h5>Friends</h5><p style="margin:0;color:#8a8d91">None who would admit it.</p></section>' : frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
   let body = '', full = false;
   if (sec === 'notices' && you) {   // 2.1.6: whispers to you, answers and mentions, friend requests answered
     full = true;
@@ -2336,7 +2413,7 @@ function profileHtml(name, sec) {
     body = `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${you ? 'yours on SkyBook: people send you requests, and you them (a profile\u2019s Add friend)' : 'on SkyBook'}</small></h5>
       ${incoming.length ? `<h6 class="kh">Friend requests</h6><div class="knows">${incoming.map(r => reqRow(r, false)).join('')}</div>` : ''}
       ${outgoing.length ? `<h6 class="kh">Sent</h6><div class="knows">${outgoing.map(r => reqRow(r, true)).join('')}</div>` : ''}
-      <h6 class="kh">${you ? 'Your friends' : esc(name) + '\u2019s friends'}</h6>${frList.length ? frGrid(frList, true) : `<div class="knows">${empty(you ? 'No friends on SkyBook yet.' : name + ' has no friends on SkyBook yet.')}</div>`}</section>`;
+      <h6 class="kh">${you ? 'Your friends' : esc(name) + '\u2019s friends'}</h6>${frList.length ? frGrid(frList, true) : `<div class="knows">${empty(you ? 'No friends on SkyBook yet.' : OcCurse.friendless(prof.curse || P.curse) ? 'None who would admit it.' : name + ' has no friends on SkyBook yet.')}</div>`}</section>`;
   } else if (sec === 'knows') {
     full = true;
     const by = l => knows.filter(k => (k.level >= 4 ? 4 : k.level) === l);
@@ -2347,7 +2424,7 @@ function profileHtml(name, sec) {
     body = deedsHtml(name, prof.deeds, you);
   } else if (sec === 'posts') {
     body = `<div>${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
-      <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
+      <div>${cuCard}${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
     full = true;
@@ -2366,8 +2443,8 @@ function profileHtml(name, sec) {
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
-      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
-      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
+      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
+      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button>` : ''}`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
 }
@@ -2861,6 +2938,36 @@ function pageLexicon(r) {
 }
 
 // ===================================================================================================================
+// The moderators' page (2.4.0): who is on duty, who is cursed or silenced, what was done lately, and the book of curses.
+// obMods: {on, divine, prince, log [{ago, god, who, what, why}], silent, cursed, book} (src/Moderators.cpp).
+// ===================================================================================================================
+S.mods = null; let modGod = '';
+window.obMods = guard('obMods', a => { S.mods = parse(a); changed('mods'); });
+window.obTold = guard('obTold', a => { const t = (parse(a) || {}).text; if (t) told(t); });
+function told(text) { const d = document.createElement('div'); d.className = 'told'; d.textContent = text; document.body.appendChild(d); setTimeout(() => d.remove(), 5200); }
+const curseLine = c => c ? `<div class="cu-line" title="${esc(c.what + '. For: ' + c.why)}">${OcCurse.icon}${esc(OcCurse.text(c))}</div>` : '';
+function pageMods() {
+  const M = S.mods;
+  OcCurse.style();
+  if (!M) return `<div class="md"><div class="mdin">${empty('Asking the gods...')}</div></div>`;
+  if (!M.on) return `<div class="md"><div class="mdin"><h1>The moderators</h1><p>The gods look the other way: moderation is switched off (the menu: World chat > The moderators).</p></div></div>`;
+  const when = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  const duty = (n, k) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} on duty</small><b>${esc(n)}</b></div></div>`;
+  const gods = [...new Set(M.book.map(c => c.god))], kinds = { Chat: '\uD83D\uDCAC', Page: '\uD83D\uDCD6', Looks: '\uD83D\uDC41', Sound: '\uD83D\uDD14', Body: '\uD83E\uDD38', Animal: '\uD83D\uDC14' };
+  const book = M.book.filter(c => !modGod || c.god === modGod);
+  return `<div class="md"><div class="mdin"><h1>The moderators</h1>
+    <p>Each day a Divine and a Daedric Prince look after World chat. A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
+    <div class="mdduties">${duty(M.divine, 'The Divine')}${duty(M.prince, 'The Prince')}</div>
+    <h2>Cursed now</h2>${M.cursed.length ? `<div class="mdnow">${M.cursed.map(c => `<div class="mdc" ${goP(c.who)}>${av(c.who, 48)}<div><b>${esc(c.who)}</b><span>${esc(c.name)} <small>by ${esc(c.god)}, ${c.left > 1 ? c.left + ' hours' : 'an hour'} to go</small></span><p>${esc(c.what)}.</p><small>For: ${esc(c.why)}</small></div></div>`).join('')}</div>` : '<p class="mdnone">Nobody. Give it a day.</p>'}
+    ${M.silent.length ? `<h2>Silenced</h2><p>${M.silent.map(s => `${esc(personOf(s.who).name)}, ${plural(s.hours, 'hour')}`).join('; ')}</p>` : ''}
+    <h2>Lately</h2>${M.log.length ? `<div class="mdlog">${M.log.slice(0, 40).map(e => `<div><small>${when(e.ago)}</small><b ${goP(e.god)}>${esc(e.god)}</b><span class="v v-${esc(e.what.split(':')[0])}">${esc(e.what === 'nothing' ? 'found nothing in it' : e.what)}</span><span><b ${goP(e.who)}>${esc(e.who)}</b> ${esc(e.why)}</span></div>`).join('')}</div>` : '<p class="mdnone">Nobody has been told off yet.</p>'}
+    <h2>The book of curses <small>${M.book.length} of them</small></h2>
+    <div class="mdgods"><button class="${modGod ? '' : 'on'}" data-act="modgod" data-g="">All</button>${gods.map(g => `<button class="${modGod === g ? 'on' : ''}" data-act="modgod" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+    <div class="mdbook">${book.map(c => `<div class="mdcurse"><i title="${esc(c.kind)}">${kinds[c.kind] || ''}</i><div><b>${esc(c.name)}</b><small>${esc(c.god)} \u00b7 ${esc(c.kind)}</small><p>${esc(c.what)}.</p>${c.worse ? `<p class="w">Again: ${esc(c.worse)}.</p>` : ''}</div></div>`).join('')}</div>
+  </div></div>`;
+}
+
+// ===================================================================================================================
 // The browser: tabs, history, the address bar, the window (moved, sized, full screen, its text size), and what it keeps
 // between games (the plugin saves it: obPage). Mouse events, not pointer events: the game's web view knows these.
 // ===================================================================================================================
@@ -2872,10 +2979,11 @@ const SITES = {
   skytube: { title: 'SkyTube', fav: `<span class="fav">${tubeLogo(16)}</span>`, start: { p: 'tube' } },
   flare: { title: 'Flare', fav: `<span class="fav" style="background:#2a2036">${FL_SPARK}</span>`, start: { p: 'flare', v: 'featured' } },
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
+  mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -2883,6 +2991,7 @@ function urlOf(r) {
   if (r.p === 'world') return 'skyrim.net/world';
   if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'mods') return 'skyrim.net/moderators';
   if (r.p === 'lexicon') return 'skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
   if (r.p === 'book' && r.v === 'firm') return 'skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
   if (r.p === 'book' && r.v === 'firms') return 'skyrim.net/skybook/businesses';
@@ -2935,6 +3044,7 @@ function want(r) {
   if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
+  if (r.p === 'mods') { send('mods', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
@@ -2950,7 +3060,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'settings' ? pageSettings() : pageAbout();
   t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(t.el);   // 2.3.0
   const sc = t.el.firstChild;
@@ -2966,7 +3076,7 @@ function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;
@@ -2985,6 +3095,7 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
+  if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -3089,6 +3200,8 @@ page.addEventListener('click', e => {
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
+    case 'modgod': modGod = d.g; paint(cur, true); break;   // 2.4.0
+    case 'report': send('report', { name: d.n, why: '' }); break;
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'flitem': flOpen = d.id; paint(cur, true); break;

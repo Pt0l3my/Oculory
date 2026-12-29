@@ -320,6 +320,32 @@
       ]
     },
     {
+      "label": "SN-WORLD-CURSES",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "the gods' curses to be seen where people talk (2.4.0): prompts/submodules/user_final_instructions/0174_oculory_curses.prompt beside SkyrimNet's own final instructions (render_mode full and transform, npc.UUID, decnpc), calling the decorator oculory_curses",
+      "checks": [
+        {
+          "type": "text-symbols",
+          "glob": "**/prompts/submodules/user_final_instructions/8000_recent_state_changes.prompt",
+          "symbols": [
+            "render_mode == \"full\"",
+            "render_mode == \"transform\"",
+            "npc.UUID",
+            "decnpc(npc.UUID)"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SkyrimNet.dll",
+          "symbols": [
+            "PublicRegisterDecoratorArgs",
+            "user_final_instructions"
+          ]
+        }
+      ]
+    },
+    {
       "label": "SN-MEMES",
       "upstream": "skyrimnet",
       "kind": "reads",

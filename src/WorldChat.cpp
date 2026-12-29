@@ -446,6 +446,7 @@ namespace
         std::uint32_t deal = 0;   // 2.3.0: the offer card on it (Offers), 0 none
         std::string lex;          // 2.3.0: the Lexicon's entries it quotes ("id~words;...", Lexicon::Cite)
         std::int64_t ms = 0;   // 2.0.4: when it was posted (unix ms, kept with the save), for the box after a load
+        bool ready = false;    // 2.4.0: its writer's curse has been at it (Ready)
     };
     std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
@@ -1332,14 +1333,13 @@ namespace
 
     // 2.3.0: somebody told World where a person is who keeps that back: it costs renown, whoever it was about hides and holds
     // it against them, and the next god to speak has something to say about it.
-    std::string g_doxBy, g_doxWhom, g_doxShare;   // g_lock: for that god (PickDivine)
     void GiveRenown(const std::string& a_name, int a_points);
     void Doxxed(const Line& a_line, const std::string& a_whom)
     {
         const auto by = a_line.player ? Util::PlayerName() : a_line.who;
         const bool you = Util::Lower(a_whom) == Util::Lower(Util::PlayerName());
+        Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text);   // 2.4.0
         logger::info("World chat: {} told everyone where {} is, who shows it to {}", by, a_whom, Whereabouts::ShareOf(a_whom) == "friends" ? "friends only" : "nobody");
-        const auto share = Whereabouts::ShareOf(a_whom);
         Whereabouts::Hide(a_whom, 10);
         Deals::Wronged(a_whom, by, "told all of World where they were hiding their head");
         Activity::Note(by, "told World where " + a_whom + " is, who keeps it back");
@@ -1348,11 +1348,100 @@ namespace
         const auto* m = a_line.player ? nullptr : MemberOf(a_line.who);
         if (m && m->group == "divine") return;   // who would tell them off?
         GiveRenown(a_line.player ? std::string{} : a_line.who, -12);
-        g_doxBy = by, g_doxWhom = a_whom, g_doxShare = share;
-        if (g_nextDivine != Clock::time_point::max()) g_nextDivine = std::min(g_nextDivine, Clock::now() + Seconds(Rand(15.0f, 40.0f)));
     }
 
+    // 2.4.0: a post on its way out. Whoever is silenced posts nothing; what is written is read by the moderators as it was
+    // meant; then the curse on its writer does its work: held back for a time, or other words. False: not now.
+    struct Held { double day = 0; Clock::time_point at{}; Line line; };
+    std::vector<Held> g_heldPosts;   // g_lock: by the game's day (day > 0) or soon (at)
+    void SayLater(const std::string& a_who, const std::string& a_text, float a_seconds, const std::string& a_group = {});
+    bool Ready(Line& a_line)
+    {
+        a_line.ready = true;
+        const auto name = a_line.player ? std::string{} : a_line.who;
+        if ((!a_line.player && a_line.who.empty()) || a_line.type == "news" || a_line.type == "system" || a_line.type == "hardcore" || a_line.group == "divine") return true;
+        if (Moderators::Silenced(name)) {
+            if (a_line.player) Chat::System("You are silenced in World: nobody hears you until it is over.");
+            else logger::debug("World chat: {} is silenced: not posted", name);
+            return false;
+        }
+        std::string to;
+        if (a_line.re) {
+            std::scoped_lock lock(g_lock);
+            FillComment(a_line);
+            to = a_line.reWho;
+        } else if (!a_line.text.empty() && a_line.text[0] == '@') {
+            const auto low = Util::Lower(a_line.text);
+            std::scoped_lock lock(g_lock);
+            for (const auto& m : g_roster) {
+                if (low.starts_with("@" + Util::Lower(m.name))) to = m.name;
+            }
+            if (to.empty() && low.starts_with("@" + Util::Lower(Util::PlayerName()))) to = Util::PlayerName();
+        }
+        Moderators::Read(name, a_line.text, to);
+        if (!Curses::On()) return true;
+        const auto id = Curses::Id(name);
+        if (const auto mercy = id.empty() ? std::string{} : Curses::Sorry(name, a_line.text); !mercy.empty()) {   // an apology
+            const auto god = Util::JStr(Curses::Mark(name), "god", Moderators::Duty().first);
+            Moderators::Pardoned(name, god, mercy == "over");
+            const auto who = a_line.player ? Util::PlayerName() : a_line.who;
+            SayLater(god, mercy == "over" ? "I heard that, " + who + ". It will do. The curse is lifted." : "I heard that, " + who + ". Half of it is forgiven. The other half you may keep a while.", Rand(9.0f, 20.0f), "divine");
+            if (mercy == "over") return true;
+        }
+        if (const auto wait = a_line.deal ? 0.0 : Curses::HoldFor(name); wait > 0) {
+            if (a_line.player) Chat::System(id == "late" ? "Akatosh lets your post through in an hour." : "Azura keeps your post until the sun has moved.");
+            std::scoped_lock lock(g_lock);
+            if (g_heldPosts.size() < 60) g_heldPosts.push_back({ static_cast<double>(RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0f) + wait, {}, a_line });
+            return false;
+        }
+        const auto said = Curses::Speak(name, a_line.text, a_line.re != 0);
+        if (said != a_line.text) a_line.lex.clear();
+        if (id == "swear-jar" && a_line.player && said.size() > a_line.text.size()) {   // the jar is real
+            const int n = std::max(1, std::atoi(said.substr(said.rfind('[') + 1).c_str()));
+            Util::RunOnGameThread([n]() {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+                if (const int have = player ? player->GetGoldAmount() : 0; coin && have > 0) player->RemoveItem(coin, std::min(n, have), RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            });
+        }
+        a_line.text = said;
+        return true;
+    }
+    void PostNow(const Line& a_line);
     void Post(const Line& a_line)
+    {
+        Line line = a_line;
+        const auto name = line.player ? std::string{} : line.who;
+        const auto id = (line.player || !line.who.empty()) && line.group != "divine" ? Curses::Id(name) : std::string{};
+        if (!line.with.empty()) {   // a whisper
+            if (id == "wrong-recipient" && line.type == "npc" && line.group != "asked") {
+                std::scoped_lock lock(g_lock);
+                if (g_roster.size() > 3) {
+                    for (int i = 0; i < 12; ++i) {
+                        const auto& m = g_roster[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(g_roster.size()) - 0.01f))];
+                        if (m.group == "divine" || Util::Lower(m.name) == Util::Lower(line.who) || Util::Lower(m.name) == Util::Lower(line.with)) continue;
+                        line.with = m.name;
+                        break;
+                    }
+                }
+            }
+            PostNow(line);
+            if (id == "open-conspiracy" && !line.text.empty()) {
+                Line open{ line.player ? Util::PlayerName() : line.who, "SECRET, to " + (line.type == "npc" || line.player ? line.with : Util::PlayerName()) + " only: " + line.text, line.player, "", "", "chat" };
+                open.ready = true;
+                PostNow(open);
+            }
+            return;
+        }
+        if (!line.ready && !Ready(line)) return;
+        PostNow(line);
+        if (id.empty() && !Curses::On()) return;
+        if ((!line.player && line.who.empty()) || line.type == "news" || line.type == "system" || line.type == "hardcore" || line.group == "divine") return;
+        const auto [who, text] = Curses::Posted(name, line.text, line.reWho);
+        if (!who.empty()) SayLater(who, text, Rand(4.0f, 11.0f));
+        CurseShow::OnPost(name, line.text);
+    }
+    void PostNow(const Line& a_line)
     {
         if (!a_line.with.empty()) {
             // 2.0.4; 2.0.7: a whisper to you keeps the NPC's name in 'with' (the conversation it belongs to), so it read
@@ -2386,6 +2475,7 @@ namespace
     const char* AwayWhy(const Member& a_m)
     {
         if (a_m.group == "divine") return nullptr;
+        if (Moderators::Silenced(a_m.name)) return "silenced by the gods";   // 2.4.0
         if (const char* why = Sandbox::Away(a_m.name)) return why;   // 2.1.6: near you, and the device can't be in their hand
         RE::FormID base = a_m.base;
         if (!base) {
@@ -2426,6 +2516,42 @@ namespace
             if (l.id == a_id) return &l;
         }
         return nullptr;
+    }
+    void SayLater(const std::string& a_who, const std::string& a_text, float a_seconds, const std::string& a_group)
+    {
+        Held h{ 0, Clock::now() + Seconds(a_seconds), Line{ a_who, a_text, false, a_group, "", "chat" } };
+        h.line.ready = true;
+        std::scoped_lock lock(g_lock);
+        if (g_heldPosts.size() < 60) g_heldPosts.push_back(std::move(h));
+    }
+    // Game thread: what was held back goes out when its time has come; Again says it again; Haggles gets cheaper.
+    void CursedPosts()
+    {
+        std::vector<Line> out;
+        const double day = RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0;
+        {
+            std::scoped_lock lock(g_lock);
+            std::erase_if(g_heldPosts, [&](Held& h) {
+                if (h.day > 0 ? h.day > day && h.day < day + 2 : h.at > Clock::now()) return false;
+                out.push_back(std::move(h.line));
+                return true;
+            });
+        }
+        for (auto& l : out) {
+            l.ready = true, l.ms = 0;
+            Post(l);
+        }
+        for (const auto& [who, text] : Curses::Again()) {
+            Line l{ who, text, Util::Lower(who) == Util::Lower(Util::PlayerName()), "", "", "chat" };
+            l.ready = true;
+            Post(l);
+        }
+        static Clock::time_point s_cheaper{};
+        if (Clock::now() < s_cheaper) return;
+        s_cheaper = Clock::now() + 60s;
+        for (const auto& c : Curses::All()) {
+            if (c.id == "haggles-against-themselves") Offers::Cheaper(c.you ? Util::PlayerName() : c.name);
+        }
     }
     // Renown to one person: the player (""), a member at their standing, a god never (theirs is fixed), anyone else
     // (a trader) by name. g_lock held.
@@ -2640,6 +2766,7 @@ namespace
         you["avatar"] = Pictures::AvatarOf(Util::PlayerName());
         you["name"] = Util::PlayerName();
         if (Whereabouts::On()) you["at"] = Whereabouts::For({});   // 2.3.0
+        if (auto c = Curses::Mark({}); c.is_object()) you["curse"] = std::move(c);   // 2.4.0
         if (const auto tag = Party::PublicTagOf(Util::PlayerName()); !tag.empty()) you["party"] = tag;   // 2.0.0
         you["ranks"] = Party::PlayerRanks();
         if (auto cos = Shop::Cos(""); !cos.is_null()) you["cos"] = std::move(cos);
@@ -3718,6 +3845,19 @@ namespace
             std::string asked = a_text;   // what the newest lines ask about the network itself, looked up in the Lexicon
             for (std::size_t i = g_log.size() > 3 ? g_log.size() - 3 : 0; i < g_log.size(); ++i) asked += "\n" + g_log[i].text;
             ctx["lexicon"] = a_kind == "ad" || a_kind == "news" || a_kind == "divine" ? json::array() : Lexicon::Look(asked);
+            if (Curses::On()) {   // 2.4.0: who of the writers, and of those who wrote lately, is cursed; who is on duty
+                json cursed = json::array();
+                std::set<std::string> seen;
+                const auto add = [&](const std::string& n, bool a_writes) {
+                    if (cursed.size() >= 8 || !seen.insert(Util::Lower(n)).second) return;
+                    if (const auto m = Curses::Mark(n); m.is_object()) cursed.push_back({ { "name", n.empty() ? Util::PlayerName() : n }, { "god", Util::JStr(m, "god") }, { "what", Util::JStr(m, "what") }, { "why", Util::JStr(m, "why") }, { "chat", Util::JStr(m, "kind") == "Chat" }, { "writes", a_writes } });
+                };
+                for (const auto& n : writers) add(n, true);
+                for (std::size_t i = g_log.size() > 14 ? g_log.size() - 14 : 0; i < g_log.size(); ++i) {
+                    if (g_log[i].player || !g_log[i].who.empty()) add(g_log[i].player ? std::string{} : g_log[i].who, false);
+                }
+                ctx["cursed"] = cursed;
+            }
             // A god among the writers may point at what is written about what just happened: the entries it touches, unless
             // one of the last lines quoted the Lexicon already.
             if (Flag("lxQuote")) {
@@ -4155,6 +4295,7 @@ namespace
                         if (Util::JBool(adInfo["deal"], "sells")) std::swap(who["from"], who["target"]);
                         text = Deals::Settled(who, text);
                     }
+                    if (divine && Util::JBool(adInfo, "reprimand")) Moderators::Decide(adInfo, text);   // 2.4.0: the verdict, off the text
                     auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
                     for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
                         l.re = l.re >= 1 && l.re <= chatIds.size() ? chatIds[l.re - 1] : 0;
@@ -4400,6 +4541,7 @@ namespace
         if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
         t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
         if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
+        if (Moderators::On()) t += " Each day a Divine and a Daedric Prince are on duty in World chat. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
         if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
         return t;
     }
@@ -4955,6 +5097,23 @@ namespace
                     return {};
                 }
             });
+        // 2.4.0: what anybody near can see of a curse on somebody ("A dagger hilt sticks out of their back ..."), "" none:
+        // user_final_instructions/0174_oculory_curses (snEvents and snEventsCurses)
+        PublicRegisterDecoratorArgs("oculory_curses", "Oculory: the gods' curses that can be seen around this character, and their own", [](const char* a_args) -> std::string {
+            try {
+                const auto args = json::parse(a_args ? a_args : "[]");
+                if (args.empty() || !args[0].is_number() || !Flag("snEvents") || !Flag("snEventsCurses") || !Curses::On()) return {};
+                const auto fid = PublicUUIDToFormID(args[0].get<std::uint64_t>());
+                auto* actor = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
+                const char* name = actor && fid != 0x14 ? actor->GetName() : nullptr;
+                if (fid != 0x14 && (!name || !*name)) return {};
+                const auto j = CurseShow::Around(fid, name ? Util::GameText(name) : std::string{});
+                return j.is_object() ? Util::Dump(j) : std::string{};
+            } catch (...) {
+                return {};
+            }
+        });
+        if (PublicSetDecoratorVolatile) PublicSetDecoratorVolatile("oculory_curses");
         // 2.3.0: what SeverActions says someone does for a living, handed on by World chat's prompt (submodules/oculory_world/
         // 1260_work): {{ oculory_job(uuid, role, place, kind, employer, since) }} writes nothing
         PublicRegisterDecoratorArgs("oculory_job", "Oculory: takes note of a character's job as SeverActions gives it (writes nothing)", [](const char* a_args) -> std::string {
@@ -6163,14 +6322,9 @@ namespace
             if (g_dead.contains(Util::Lower(m.name))) continue;
             (m.group == "divine" ? gods : mortals).push_back(&m);
         }
+        if (auto c = Moderators::Next()) return c;   // 2.4.0: a case for whoever is on duty
         if (gods.empty()) return std::nullopt;
         const auto* god = gods[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(gods.size()) - 0.001f))];
-        if (!g_doxBy.empty()) {   // 2.3.0: somebody was given away
-            json out = { { "god", god->name }, { "target", g_doxBy }, { "self", false }, { "reprimand", true },
-                { "deed", g_doxBy + " has just told the whole channel where " + g_doxWhom + " is, though " + g_doxWhom + " shows that to " + (g_doxShare == "friends" ? "friends only" : "nobody") + ". That is doxxing, and those who keep the network do not allow it." } };
-            g_doxBy.clear(), g_doxWhom.clear();
-            return std::optional<json>(std::in_place, std::move(out));
-        }
         const auto player = Util::PlayerName();
         std::vector<std::string> playerDeeds;
         std::vector<std::pair<std::string, std::string>> others;   // name, deed
@@ -6498,6 +6652,13 @@ namespace
             Deals::Tick();
             Offers::Tick();
             if (Whereabouts::Tick()) PushPageNow();
+            Curses::Tick();   // 2.4.0
+            Moderators::Tick(Available() && Flag("wcDivineComments") && Flag("wcDivines") && g_nextDivine != Clock::time_point::max());
+            CursedPosts();
+            if (Moderators::Waiting()) {   // a case does not wait a quarter of an hour
+                std::scoped_lock lock(g_lock);
+                if (g_nextDivine != Clock::time_point::max()) g_nextDivine = std::min(g_nextDivine, Clock::now() + 15s);
+            }
             if (Deals::Waiting()) {   // those who settle something do not wait for the next whisper's turn
                 std::scoped_lock lock(g_lock);
                 if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
@@ -6910,6 +7071,7 @@ namespace
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
                 if (Whereabouts::On() && m.group != "divine") r["at"] = Whereabouts::For(m.name);   // 2.3.0
+                if (auto c = Curses::Mark(m.name); c.is_object()) r["curse"] = std::move(c);   // 2.4.0
                 roster.push_back(std::move(r));
                 seen.insert(Util::Lower(m.name));
             }
@@ -6932,7 +7094,7 @@ namespace
                 }
             }
             host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
-                                                    { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
+                                                    { "mods", Moderators::On() }, { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
                                                     { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") },
@@ -7121,6 +7283,7 @@ namespace WorldChat
             std::scoped_lock lock(g_lock);
             FillComment(line);
         }
+        if (!Ready(line)) return;   // 2.4.0: silenced, or held back by a curse; else its words are the curse's now
         Post(line);
         MaybeTalkAbout(line);
         logger::debug("World chat: you wrote {} chars{}", text.size(), a_pic.empty() ? "" : " with a picture");
@@ -7354,6 +7517,7 @@ namespace WorldChat
         // 2.1.4 (Who knows whom): whom they know and how, closest first [{name, level, how, since, last, notes}]
         if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         if (Friends::On() && p.value("group", std::string{}) != "divine") p["friends"] = Friends::ProfileOf(p.value("name", a_name));   // 2.1.4
+        if (auto c = Curses::Mark(p.value("name", a_name)); c.is_object()) p["curse"] = std::move(c);   // 2.4.0
         if (Whereabouts::On() && p.value("group", std::string{}) != "divine" && !p.contains("dead")) p["at"] = Whereabouts::For(p.value("name", a_name));   // 2.3.0
         if (auto work = Economy::WorkOf(p.value("name", a_name)); !work.is_null()) p["work"] = std::move(work);   // 2.3.0
         if (Ledger::On() && p.value("group", std::string{}) != "divine") p["deeds"] = Ledger::Page(p.value("name", a_name));
@@ -7383,6 +7547,12 @@ namespace WorldChat
             if (const auto* m = MemberOf(a_who); m && Flag("wcAds") && FlareTierOf(a_who) >= static_cast<int>(Num("wcAdFlare")) && !a_re) l.group = "ad";
         }
         ::Post(l);
+    }
+    void SaysNow(const std::string& a_god, const std::string& a_text)   // 2.4.0
+    {
+        Line l{ a_god, a_text, false, "divine", "", "chat" };
+        l.ready = true;
+        Post(l);
     }
     std::vector<Walker> Walkers()
     {
@@ -7485,6 +7655,17 @@ namespace WorldChat
             return;
         }
         to = ResolveName(to);
+        if (Curses::Id({}) == "wrong-recipient") {   // 2.4.0: Mephala's: somebody else gets it
+            std::string other;
+            {
+                std::scoped_lock lock(g_lock);
+                for (int i = 0; i < 12 && other.empty() && !g_roster.empty(); ++i) {
+                    const auto& m = g_roster[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(g_roster.size()) - 0.01f))];
+                    if (m.group != "divine" && Util::Lower(m.name) != Util::Lower(to) && !g_dead.contains(Util::Lower(m.name))) other = m.name;
+                }
+            }
+            if (!other.empty()) Chat::System("Mephala sent it to " + other + " instead of " + to + "."), to = other;
+        }
         const auto key = Util::Lower(to);
         if (key == Util::Lower(Util::PlayerName())) {
             Chat::System("You can't whisper yourself.");
@@ -8070,6 +8251,9 @@ namespace WorldChat
         j["deals"] = Deals::Save();
         j["offers"] = Offers::Save();
         j["places"] = Whereabouts::Save();
+        j["curses"] = Curses::Save();             // 2.4.0
+        j["curseShow"] = CurseShow::Save();
+        j["moderators"] = Moderators::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         return j;
@@ -8385,6 +8569,9 @@ namespace WorldChat
                 Deals::Load(j.value("deals", json::object()));
                 Offers::Load(j.value("offers", json::object()), a_intfc);
                 Whereabouts::Load(j.value("places", json::object()));
+                Curses::Load(j.value("curses", json::array()));   // 2.4.0
+                CurseShow::Load(j.value("curseShow", json::array()));
+                Moderators::Load(j.value("moderators", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 g_questAds.clear();
@@ -8417,6 +8604,11 @@ namespace WorldChat
         Deals::Clear();
         Offers::Clear();
         Whereabouts::Clear();
+        Curses::Clear(), Moderators::Clear();
+        {
+            std::scoped_lock held(g_lock);
+            g_heldPosts.clear();
+        }
         Familiarity::Revert();
         Friends::Clear();
         std::scoped_lock lock(g_lock);

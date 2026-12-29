@@ -10,10 +10,11 @@ const SITES = {
   skytube: { title: 'SkyTube', fav: `<span class="fav">${tubeLogo(16)}</span>`, start: { p: 'tube' } },
   flare: { title: 'Flare', fav: `<span class="fav" style="background:#2a2036">${FL_SPARK}</span>`, start: { p: 'flare', v: 'featured' } },
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
+  mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -21,6 +22,7 @@ function urlOf(r) {
   if (r.p === 'world') return 'skyrim.net/world';
   if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'mods') return 'skyrim.net/moderators';
   if (r.p === 'lexicon') return 'skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
   if (r.p === 'book' && r.v === 'firm') return 'skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
   if (r.p === 'book' && r.v === 'firms') return 'skyrim.net/skybook/businesses';
@@ -73,6 +75,7 @@ function want(r) {
   if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
+  if (r.p === 'mods') { send('mods', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
@@ -88,7 +91,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'settings' ? pageSettings() : pageAbout();
   t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(t.el);   // 2.3.0
   const sc = t.el.firstChild;
@@ -104,7 +107,7 @@ function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;
@@ -123,6 +126,7 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
+  if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -227,6 +231,8 @@ page.addEventListener('click', e => {
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
+    case 'modgod': modGod = d.g; paint(cur, true); break;   // 2.4.0
+    case 'report': send('report', { name: d.n, why: '' }); break;
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'flitem': flOpen = d.id; paint(cur, true); break;

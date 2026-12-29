@@ -1,0 +1,8 @@
+{# Oculory World chat, user block (2.4.0): who of the writers, and of those who wrote lately, is under a god's curse (Curses.cpp).
+   Variables: cursed [{name, god, what, why, chat (it is on their words), writes (one of this turn's writers)}]. A curse on
+   words is laid on the message afterwards, by script: the model writes what they mean to say. #}
+{% if render_mode == "user" and length(default(cursed, [])) > 0 %}
+
+Under a curse right now, laid by the gods who keep the network, for how they behaved in it. It passes within a day:
+{% for c in cursed %}- {{ c.name }}{{ ", by " }}{{ c.god }}{{ ": " }}{{ c.what }}{{ " (for: " }}{{ c.why }}{{ ")." }}{% if c.chat and c.writes %}{{ " Write the message " }}{{ c.name }}{{ " means to send, in plain words as always: the curse is laid on it afterwards." }}{% endif %}{{ "\n" }}{% endfor %}Everyone knows of it and may tease, pity, bet on it or keep out of the way; whoever is cursed is embarrassed, furious, proud of it or pretends that nothing is wrong. Strange words in the lines above are such a curse, not what they meant. It is seldom the subject for long, and nobody else copies the way they write.
+{% endif %}

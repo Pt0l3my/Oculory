@@ -889,6 +889,44 @@ namespace
         }
         RowEnd(row, a_label, a_tip);
     }
+    // 2.4.0: a curse laid by hand, to see it: on whom, which one; and off again.
+    void CurseTest()
+    {
+        static std::string s_who, s_id = "cheese-head", s_said;
+        static const json s_book = Curses::Book();
+        const auto all = Curses::All();
+        ImGuiMCP::TextWrapped("%s", all.empty() ? "Nobody is cursed right now." : (std::to_string(all.size()) + " cursed right now.").c_str());
+        for (const auto& c : all) {
+            const auto text = (c.you ? Util::PlayerName() : c.name) + ": " + Curses::What(c.id) + (c.worse ? " (worse)" : "") + ", " + std::to_string(static_cast<int>(c.left) + 1) + " h left";
+            ImGuiMCP::BulletText("%s", text.c_str());
+            ImGuiMCP::SameLine();
+            if (ImGuiMCP::SmallButton(("Lift###lift" + c.name).c_str())) Curses::Lift(c.you ? std::string{} : c.name, "lifted in the menu");
+        }
+        if (BeginCombo("Try on###mdWho", s_who.empty() ? "Choose someone" : s_who.c_str())) {
+            for (const auto& w : WorldChat::Walkers()) {
+                if (Selectable(w.name.c_str(), s_who == w.name)) s_who = w.name;
+            }
+            EndCombo();
+        }
+        const auto label = [](const json& c) { return c.value("god", std::string{}) + ": " + c.value("name", std::string{}) + " (" + c.value("kind", std::string{}) + ")"; };
+        std::string now = s_id;
+        for (const auto& c : s_book) {
+            if (c.value("id", std::string{}) == s_id) now = label(c);
+        }
+        if (BeginCombo("Curse###mdWhat", now.c_str())) {
+            for (const auto& c : s_book) {
+                if (Selectable(label(c).c_str(), c.value("id", std::string{}) == s_id)) s_id = c.value("id", std::string{});
+            }
+            EndCombo();
+        }
+        if (ImGuiMCP::Button("Lay it on them") && !s_who.empty()) {
+            const auto why = Curses::Lay(s_who, s_id, "you wanted to see it");
+            s_said = why.empty() ? s_who + " is cursed. A second time makes it worse, where there is a worse form." : "Not " + s_who + ": " + why + ".";
+        }
+        ImGuiMCP::SameLine();
+        if (ImGuiMCP::Button("Lift them all")) Curses::LiftAll("lifted in the menu"), s_said = "All lifted.";
+        if (!s_said.empty()) ImGuiMCP::TextWrapped("%s", s_said.c_str());
+    }
     // A choice kept as a number (0, 1, 2...).
     void Pick(const json& a_v, const char* a_key, const char* a_label, std::initializer_list<const char*> a_options, int a_default, const char* a_tip)
     {
@@ -1445,6 +1483,29 @@ namespace
             "who writes may quote it: the words turn blue, and a click opens the entry in a window, with a button to its page. "
             "You can quote it too: [[spam]] or [[spam|your own words]].");
 
+        Section("The moderators");   // 2.4.0
+        Toggle(v, "mdOn", "The gods keep order in World chat",
+            "Each game day a Divine and a Daedric Prince are on duty. They step in when somebody posts the same thing over and over, keeps "
+            "after one person only to hurt them, or tells where somebody is who keeps it back, and when you report someone (the menu on a "
+            "name, or /report Name why). A warning first, then a curse; silence for three hours only the third time in a week. Nobody is banned.");
+        {
+            Dep d(!On(v, "mdOn"));
+            Toggle(v, "mdStrict", "Strict", "They step in sooner. Off: quarrels and insults are what the channel is for.");
+            Choice(v, "mdCurses", "Curses", { { "off", "Off: warnings only" }, { "looks", "Words, pages and looks" }, { "all", "All of them" } },
+                "All: they also happen to people: falls, dances, a chicken that pecks. Never to children, and never to anyone with a part in a "
+                "running quest, or essential or protected (your followers aside): those only get curses on words, pages and looks. Only in a calm "
+                "moment, without damage, and nothing of it is written into your save.");
+            Toggle(v, "mdYou", "You can be cursed too", "And silenced. Off: the gods only warn you.");
+            Slider(v, "mdHours", "A curse lasts", 1.0f, 72.0f, "%.0f game hours", true, "At once for the next one.");
+            Slider(v, "mdEvery", "Falls, pecks and dances about every", 0.5f, 20.0f, "%.1f min", false, "Real minutes, only while you are near.");
+            Toggle(v, "mdSounds", "Curses can be heard", "The bell, the chains, the dogs, the chicken.");
+            {
+                Dep s(!On(v, "mdSounds"));
+                Slider(v, "mdVolume", "How loud", 0.0f, 100.0f, "%.0f%%", true, "");
+            }
+            CurseTest();
+        }
+
         Section("Where people are");
         Toggle(v, "plOn", "Show where people are",
             "SkyBook pages and the card on a name show where somebody is, as openly as each of them wants: everyone, friends only or "
@@ -1876,6 +1937,9 @@ namespace
             Toggle(v, "snEventsInterrupted", "Interrupted on the device",
                 "Something or someone made them stop: a fight and with whom, someone asking them to put it away for a talk, a telling-off at court and by whom, a fall, an alarm. "
                 "It says what they were doing on it, such as a post half written. Also when they were asked to put it away and refused, and why.");
+            Toggle(v, "snEventsCurses", "Curses and warnings",   // 2.4.0
+                "Who was warned, silenced or cursed by a god and why, and what a curse does to them (a fall, a peck). People near also see "
+                "a curse for what it is, and talk about it: the dagger hilt in a back, the wheel of cheese for a head.");
             Toggle(v, "snEventsPutAway", "Put away by choice",
                 "They stopped of their own accord, and why: to sleep, to work and at what, to swim or ride, to sneak, to have a weapon in hand, to give someone their full attention, or because they saw someone else told off.");
         }

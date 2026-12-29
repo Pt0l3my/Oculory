@@ -28,6 +28,16 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.4.0
+
+- **The gods moderate World chat.** Each day a Divine and a Daedric Prince are on duty and step in on spam, cruelty and doxxing: a warning first, then a curse for a day, then three hours of silence. Quarrels stay allowed, nobody is banned, and an apology shortens a curse
+- **80 real curses**, at least three for each of the 26 gods. Posts come out as cheese, backwards or with a bill. A dagger hilt sticks out of a back that everyone can see but them. A wheel of cheese for a head, a private rain cloud, falling over nothing, sudden dances, and one chicken that stalks its victim all day and pecks
+- **NPCs notice.** They stare, laugh and ask about it when they talk near somebody cursed, and tease in the chat
+- **Report** someone from the menu on a name, from their SkyBook page, or with `/report Name why`
+- **The moderators' page** in Oculory: who is on duty, who is cursed and why, and the whole book of curses
+- **Safe for your game**: the curses use Skyrim's own items where there is a thing to show, nothing is written into your save, and children, essential NPCs and anyone in a running quest never fall, dance or get pecked
+- **You** are only warned unless you allow curses on yourself. The menu can try any curse on anyone, and lift it
+
 ### New in 2.3.0
 
 - **Achievements** for everyone of the channel and for you: 62 ladders from Bronze to Aetherium and 40 secrets. They give Flare points, a little renown and a small bonus for good; the great ones are news, and people brag about theirs

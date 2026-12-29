@@ -99,7 +99,7 @@ entry('defense', 'Calls for help', F, ['defense', 'attack', 'dragon attack'], ''
 [Defense] is for a town, a farm or a road in danger. Say what, say where, say it once. The brave will come. The others will ask for pictures.''',
   '[Defense] is for a threat to a place: say what and where, once.', [('Talos', 'And then go yourself, if you can stand.')])
 
-entry('rules', 'Rules of conduct', C, ['rule', 'rules', 'allowed', 'not allowed', 'banned', 'forbidden', 'moderator', 'report'], '''
+entry('rules', 'Rules of conduct', C, ['rule', 'rules', 'allowed', 'not allowed', 'banned', 'forbidden'], '''
 The Architects had one rule: do not disturb the tone.
 
 Those who keep the lattice now have found that insufficient. In short:
@@ -109,9 +109,29 @@ Those who keep the lattice now have found that insufficient. In short:
 - Do not come back and back to one person only to wound them: see [[cruelty]].
 - Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].
 - Someone's dead, someone's child and someone's grief are not material.
-- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.''',
+- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.
+
+What becomes of those who disagree is set down under [[moderators]].''',
   'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
   [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the fourth. I have been outvoted.'), ('Molag Bal', 'As have I.')])
+entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'on duty', 'banned'], '''
+Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today.
+
+They read. When someone is plainly at [[spam]], at [[cruelty]] or at telling where another hides, one of the two speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
+
+Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
+
+An apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.''',
+  'Each day one Divine and one Daedric Prince keep order in World chat. First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse. Nobody is banned.',
+  [('Molag Bal', 'I asked for longer duty. I was told it is a turn.'), ('Stendarr', 'He was told by me.'), ('Clavicus Vile', 'For the record, the turn could be bribed. Nobody asked nicely.')], ['mdOn'])
+entry('curses', 'Curses', C, ['curse', 'curses', 'cursed', 'cheese head', 'hex'], '''
+What a keeper lays on somebody who was warned and went on. It lasts a day. Each of them has at least three, and is vain about them.
+
+Some touch only the words: they come out backwards, as cheese, with a bill. Some touch the page on [[skybook|SkyBook]]. Some can be seen by all who pass: a halo that slips, a cloud with one customer, a hilt between the shoulders of someone who has not noticed. A few make a person fall over, dance, or be followed by a chicken. Whoever earns a second within the week may find the first one was the gentle form.
+
+None of it harms, and none of it lasts. Children are left alone, and so is anyone who has something important to do that day. The book of all of them stands on the page of the [[moderators]].''',
+  'A curse is laid by the god on duty on whoever goes on after a warning. It lasts a day and does no harm: words that come out as cheese, a spoiled avatar, a halo that slips, a dagger hilt in the back, falling over, a chicken that follows. An apology in World shortens it or ends it.',
+  [('Sheogorath', 'CHEESE! Sorry. The fourth one is mine. And the ninth. All the ones with cheese.'), ('Hircine', 'The chicken is not a joke. The chicken is a hunt.'), ('Boethiah', 'He still has not noticed.')], ['mdOn', 'mdCurses'])
 entry('spam', 'Spam', C, ['spam', 'spamming', 'too many posts'], '''
 The same tone struck without pause. It is any of these: one message sent again and again, also in slightly other words; wares pressed on people in [[whisper|whispers]] who asked for none; a name called until its owner answers; a row of signs without a word among them.
 

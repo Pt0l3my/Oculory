@@ -428,6 +428,16 @@ namespace Offers
     }
     // What you could offer: plain things of yours, the dearest first. Not worn, no quest items, nothing you have improved or
     // enchanted (its card could not carry that). Game thread.
+    void Cheaper(const std::string& a_who)   // 2.4.0 (Haggles Against Themselves): a septim less on what they have for sale
+    {
+        const auto who = Util::Lower(a_who), me = Util::Lower(Util::PlayerName());
+        std::scoped_lock lock(g_mx);
+        for (auto& [id, c] : g_cards) {
+            if (c.state != "open" || c.left <= 0 || c.price <= 1 || Util::Lower(c.seller) != who || (c.byYou && who != me)) continue;
+            --c.price, c.floor = std::min(c.floor, c.price);
+            g_dirty.insert(id);
+        }
+    }
     json Yours()
     {
         json out = json::array();

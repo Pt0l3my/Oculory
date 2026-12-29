@@ -37,6 +37,7 @@ namespace
     {
         if (a_kind == "post" || a_kind == "whisper") return "snEventsPosts";
         if (a_kind == "device") return "snEventsDevice";
+        if (a_kind == "curse") return "snEventsCurses";
         if (a_kind == "picture") return "snEventsPictures";
         if (a_kind == "short") return "snEventsShorts";
         if (a_kind == "friends") return "snEventsFriends";

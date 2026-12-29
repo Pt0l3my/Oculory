@@ -97,7 +97,7 @@ function addLine(m, quiet) {
 const row = name => S.roster.get(lower(name)) || null;
 const isYou = name => lower(name) === lower(S.player) || name === '@you';
 function personOf(name) {
-  if (isYou(name)) return { name: S.player, you: true, flare: S.you.flare || 0, badges: S.you.badges || [], avatar: S.you.avatar || '', score: S.you.score || 0, cos: S.you.cos || null };
+  if (isYou(name)) return { name: S.player, you: true, flare: S.you.flare || 0, badges: S.you.badges || [], avatar: S.you.avatar || '', score: S.you.score || 0, cos: S.you.cos || null, curse: S.you.curse || null };
   const r = row(name) || S.people.find(p => lower(p.name) === lower(name)) || { name };
   return { ...r, badges: r.badge ? [r.badge] : [] };
 }
@@ -115,14 +115,15 @@ const flareMark = t => t ? `<span class="fmk" title="Flare ${t}: ${esc(FLARE_NAM
 function nt(name, o = {}) {
   const P = personOf(name), b = (P.badges || []).filter(badgeOk)[0], c = P.cos;
   const cn = OcCos.nameClass(c), cs = OcCos.nameStyle(c);
-  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(P.name || name)}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
+  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(OcCurse.name(P.curse, P.name || name))}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
 }
 // What someone wrote, with their chat effect and emoji pack from Flare (2.0.0): html is already escaped.
 const cosText = (name, html) => { const c = personOf(name).cos, k = OcCos.msgClass(c), h = OcCos.emojiHtml(html, c); return k ? `<span class="${k}">${h}</span>` : h; };
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 // A face: the Phantasm portrait the plugin keeps under avatars/, else initials on their colour.
 function av(name, size = 40, cls = '') {
-  const P = personOf(name), src = P.avatar || '';
+  const P = personOf(name), cu = P.curse || null, faces = OcCurse.swaps(cu) ? [...S.roster.values()].filter(r => r.avatar && r.name !== P.name) : [];   // 2.4.0
+  const src = faces.length ? faces[Math.floor(Math.random() * faces.length)].avatar : P.avatar || '';
   const st = `width:${size}px;height:${size}px`;
   let h;
   if (src) h = `<img class="av ${cls}" src="${esc(src)}" alt="" style="${st};border-radius:50%;object-fit:cover">`;
@@ -130,6 +131,8 @@ function av(name, size = 40, cls = '') {
     const col = P.color || '#5a4a2e';
     h = `<span class="av ini ${cls}" style="${st};border-radius:50%;display:inline-grid;place-items:center;flex:none;background:${esc(col)}33;border:1px solid ${esc(col)}88;color:${esc(col)};font:700 ${Math.round(size * 0.38)}px var(--ui)">${esc(initials(P.name || name))}</span>`;
   }
+  const f = OcCurse.face(cu);
+  if (f) h = `<span class="${f.cls}" style="display:inline-grid;flex:none;width:${size}px;height:${size}px;${f.css}">${h}${f.over}</span>`;
   return OcCos.wrap(h, P.cos, size);   // a Flare frame, adornment or tint around it (2.0.0)
 }
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them

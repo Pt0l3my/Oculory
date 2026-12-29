@@ -1,0 +1,25 @@
+{# SNC:SN-WORLD-CURSES Oculory (2.4.0): the gods' curses that can be seen or heard around the one speaking (a dagger hilt in
+   a back, a head that is a wheel of cheese), and their own, so people notice and talk about them. From Oculory.dll's decorator
+   oculory_curses(actorUUID): empty when nobody here is cursed, or with SkyrimNet events for curses switched off in the menu. #}
+{% if (render_mode == "full" or render_mode == "transform") and exists("npc") and existsIn(npc, "UUID") %}
+{% set oc_cu = oculory_curses(npc.UUID) %}
+{% if oc_cu != "" %}
+{% set oc_me = decnpc(npc.UUID).name %}
+**Curses of the gods, plain to see, for how somebody behaved on the resonance network (they pass within a day):**
+{% if oc_cu.me.what != "" %}
+{% if oc_cu.me.unaware %}
+- {{ oc_me }} has a dagger hilt sticking out of their back and has not noticed: they cannot see or feel it, wonder why people stare, and only learn of it when somebody says so.
+{% elif oc_cu.me.unseen %}
+- {{ oc_me }} is cursed by {{ oc_cu.me.god }}, on the network only, not here: {{ oc_cu.me.what }}. It is on their mind, and they speak normally.
+{% else %}
+- {{ oc_me }} is cursed by {{ oc_cu.me.god }}: {{ oc_cu.me.what }}. {{ oc_me }} knows it and bears it in their own way: ashamed, furious, proud, or pretending that nothing is wrong.
+{% endif %}
+{% endif %}
+{% for o in oc_cu.others %}
+- {{ o.name }}, close by, is cursed by {{ o.god }}: {{ o.what }}.
+{% endfor %}
+{% if length(oc_cu.others) > 0 %}
+- {{ oc_me }} cannot miss it, and reacts as they would: stares, laughs, backs away, asks, offers help or politely looks elsewhere. Once it has been spoken of it need not come up again.
+{% endif %}
+{% endif %}
+{% endif %}

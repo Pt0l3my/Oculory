@@ -105,6 +105,24 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.4.0
+
+- **The gods moderate World chat** (World chat > The moderators, `mdOn`). Each game day one Divine and one Daedric Prince are on duty, all 26 in turn (dragons are not among them). They step in when somebody posts the same thing over and over (four times, three with **Strict**), keeps after one person only to hurt them, or tells where somebody is who keeps it back. Quarrels, insults and boasts stay what the channel is for. The first time ends with a warning; whoever goes on within the week is cursed for a day (`mdHours`); from the third time it can be three hours of silence. Giving somebody's place away can bring a curse at once. The god on duty writes the message and the verdict in one go; the plugin decides how far they may go (`src/ModCore.h`), and settles it with ready words when no model answers.
+- **Reporting** (`/report Name why`, the menu on a name, the button on a SkyBook page). The god reads what that person really wrote lately, and finds something in it or nothing.
+- **An apology** in World halves what is left of a curse, or ends it.
+- **80 curses**, at least three for each god (`src/CurseCore.h` has the book):
+  - 38 on **words**, done by script to the finished message, so they cost no tokens and no model can forget them: cheese, backwards, alphabetical order, three footnotes, a bill, a mudcrab that writes along.
+  - 12 on the **page**: an eye on the avatar that follows the pointer, an avatar that spoils by the hour, a target with an arrow for every post, tusks drawn on by somebody without talent, an engagement to a goat, an obituary.
+  - 17 to be **seen** in the world: a dagger hilt in the back that everyone can see but them, a wheel of cheese for a head, a book that is overdue, a nest, a cloud with rain, a halo that slips.
+  - The rest are **heard** or **happen**: chains, dogs, a bell; falling over nothing, sudden dances, sweeping, kneeling to whoever has more renown, and a chicken that stalks them all day and pecks.
+  - Some have a worse form, for a second offence.
+- **The game's own things.** The cheese, daggers, book, nest, spider eggs and price paper are Skyrim's models, with whatever textures you have installed: found by their file among the loaded forms, no plugin needed. Of Oculory's own are only plain shapes and lights (`tools/curses`).
+- **Safe by design.** What is seen hangs on the loaded 3D alone and is never saved. Children are never cursed. Anyone with a part in a running quest, or essential or protected (your followers aside), only gets curses on words, pages and looks. Falls, dances and pecks wait for a calm moment: no scene, talk, fight, furniture, horse, water, drawn weapon or drop. No damage, no crime, no lasting change. The chicken is a ghost that nothing can hurt, and one left from an earlier session is taken away after loading.
+- **You** are only warned, unless **You can be cursed too** is on (`mdYou`, off).
+- **Everyone notices** (`snEventsCurses`). Warnings, curses and what they do go in SkyrimNet's history, and whoever talks near somebody cursed sees it for what it is: the hilt in the back, the cheese. The one with the hilt does not know until told. In World chat people know who is cursed, and tease.
+- **The moderators' page** in Oculory (from the homepage, or `skyrim.net/moderators`): who is on duty, who is cursed or silenced and for what, what was done lately, and the book of all curses. A curse also stands on the card of a face or name and on SkyBook. The Lexicon has two new entries.
+- **Try a curse** in the menu: on anyone of the channel, whatever they did, and take it off again.
+
 ## 2.3.0
 
 - **Achievements** (World chat > Achievements, `lgOn`). 62 ladders and 40 secrets for everyone of the channel and for you: what people post, how it is taken, friends, pictures, shorts and parties, what they sell, forge, brew, hunt or sing, and your dungeons, dragons, quests and words of power (what the game has counted so far counts). Steps are Bronze, Silver, Gold and Aetherium. Each gives Flare points and a little renown, and for good 0.1 to 1 % more of either (a secret 1 to 3 %), within limits you set. Gold and better, and whatever nobody had before, are news; people bring theirs up; writers know what they are close to. A SkyBook page has an **Achievements** tab with every ladder, the secrets found and Skyrim's most decorated. The catalogue is `SKSE/Plugins/Oculory/achievements.json`.
@@ -1170,6 +1188,10 @@ switched off.
 | `dcOn`, `dcWords`, `dcSell` | true, false, true | 2.3.0: offer cards; the model writes the ads' words; you may sell |
 | `dcPop`, `dcSide`, `dcPos` | true, "drag" | 2.3.0: the window for offers to you, and where: `drag`, `left`, `right`, `top`, `below` |
 | `ecNames` | true | 2.3.0: a business in no named place gets a name from the model, once |
+| `mdOn`, `mdStrict` | true, false | 2.4.0: the gods on duty moderate World chat; sooner than usual |
+| `mdCurses`, `mdYou` | "all", false | 2.4.0: curses: `off` (warnings only), `looks` (words, pages and looks), `all` (they also happen to people); you can be cursed and silenced too |
+| `mdHours`, `mdEvery` | 24, 3 | 2.4.0: how long a curse lasts (game hours); about how many real minutes between falls, dances and pecks |
+| `mdSounds`, `mdVolume` | true, 70 | 2.4.0: curses can be heard, how loud |
 | `lxQuote` | true | 2.3.0: the gods quote the Lexicon in World chat |
 | `plOn`, `plShare`, `plDox` | true, "friends", true | 2.3.0: SkyBook shows where people are; who sees yours (`public`, `friends`, `private`); telling a hidden place is doxxing |
 | `ecNsfw`, `ecCourtesans` | false, [] | 2.3.0: company for coin (needs `wcNsfw`); who, by name |
@@ -1200,7 +1222,7 @@ switched off.
 | `sbFriendShowRequests` | true | 2.1.4: World chat shows "Friend request: Sender > Receiver" |
 | `sbFriendShowAnswers` | true | 2.1.4: World chat shows when one is accepted or declined |
 | `sbFriendMax` | 40 | 2.1.4: friends one person keeps at most |
-| `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends`, `snEventsInterrupted`, `snEventsPutAway` (all true) for each kind |
+| `snEvents` | true | 2.1.4: what people do on Oculory goes in SkyrimNet's history (`oculory_activity`); `snEventsPosts`, `snEventsDevice`, `snEventsPictures`, `snEventsShorts`, `snEventsFriends`, `snEventsCurses`, `snEventsInterrupted`, `snEventsPutAway` (all true) for each kind |
 | `snSync` | true | 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded (the playthrough's journal) |
 | `snJournalMinutes` | 2 | 2.1.4: the journal is written this often, and at each save |
 | `snApplyPlugin` | true | 2.1.4: a switch changed on SkyrimNet's settings page for Oculory is applied |

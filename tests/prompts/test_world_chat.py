@@ -127,8 +127,20 @@ check("places switched off", ctx(writers_info=[W("Hulda", where="Whiterun")]), w
 check("your place shown to all", ctx(places=True, player_share="public", location="Riverwood"), want=["'s page shows everyone where they are: Riverwood."], absent=["Nobody else in the channel knows where"])
 check("your place shown to friends", ctx(places=True, player_share="friends", location="Riverwood"), want=["shows only their friends on SkyBook where they are (Riverwood)"], absent=["Nobody else in the channel knows where"])
 check("your place shown to nobody", ctx(places=True, player_share="private", location="Riverwood", party=[]), want=["Nobody else in the channel knows where", "the party does not say where they are either."])
-check("a god warns", ctx(trigger={"kind": "divine", "text": "", "to": "Hermaeus Mora", "ad": {"god": "Hermaeus Mora", "target": "Nazeem", "deed": "Nazeem has just told the whole channel where Lydia is.", "self": False, "reprimand": True}}, lexicon_god={"who": "Hermaeus Mora", "entries": [{"id": "whereabouts", "title": "Whereabouts", "brief": "People show where they are."}]}),
-      want=["Hermaeus Mora is one of those who keep the network, and speaks up", "Nazeem has just told the whole channel where Lydia is.\nWrite exactly one message, as\n[Chat] Hermaeus Mora: <a warning to Nazeem by name", "it never repeats the place itself", "as [[whereabouts|"], absent=["speaks into the hum"])
+def judge(**kw):   # 2.4.0: a god on duty looks at a case
+    ad = {"god": "Hermaeus Mora", "target": "Nazeem", "deed": "Nazeem has just told the whole channel where Lydia is.", "self": False, "reprimand": True, "kind": "doxxing", "lines": ["Lydia is asleep at Breezehome"], "before": 1,
+          "can": [{"id": "footnotes", "what": "Every claim gets three footnotes"}, {"id": "overdue", "what": "A book floats behind them"}]}
+    ad.update(kw); return ctx(trigger={"kind": "divine", "text": "", "to": "Hermaeus Mora", "ad": ad}, lexicon_god={"who": "Hermaeus Mora", "entries": [{"id": "whereabouts", "title": "Whereabouts", "brief": "People show where they are."}]})
+check("a god judges", judge(),
+      want=["Hermaeus Mora is on duty today as one of the two gods who keep order in World chat, and looks at this: Nazeem has just told the whole channel where Lydia is.\nWhat Nazeem wrote:\n- Lydia is asleep at Breezehome\n",
+            "How often Nazeem was told off in the week before this: 1. Quarrels", "Write exactly two lines, as\n[Chat] Hermaeus Mora: <to Nazeem by name", "VERDICT: <nothing, or warning, or curse and the name of one below>", "- footnotes (Every claim gets three footnotes)\n- overdue (A book floats behind them)\n",
+            "never repeats a place that was given away", "as [[whereabouts|"], absent=["speaks into the hum", "{{", "{%", "A report can be nonsense"])
+check("a god judges, no curses", judge(can=[], lines=[], kind="report"), want=["VERDICT: <nothing, or warning>", "There is no curse yet this time; Hermaeus Mora may say", "A report can be nonsense"], absent=["The curses Hermaeus Mora can lay", "What Nazeem wrote", "{{", "{%"])
+check("a god judges, the third time", judge(before=2), want=["VERDICT: <nothing, or warning, or curse and the name of one below, or silence>", "silence, for three hours, is for the worst"], absent=["{{", "no curse yet"])
+CURSED = [{"name": "Belethor", "god": "Sheogorath", "what": "Whatever they write becomes cheese", "why": "posting the same thing over and over", "chat": True, "writes": True}, {"name": "Hulda", "god": "Boethiah", "what": "A dagger hilt sticks out of their back all day", "why": "a report", "chat": False, "writes": False}]
+check("cursed people", ctx(cursed=CURSED), want=["Under a curse right now, laid by the gods who keep the network", "- Belethor, by Sheogorath: Whatever they write becomes cheese (for: posting the same thing over and over). Write the message Belethor means to send, in plain words as always: the curse is laid on it afterwards.\n",
+      "- Hulda, by Boethiah: A dagger hilt sticks out of their back all day (for: a report).\n", "Everyone knows of it"], absent=["Write the message Hulda", "{{", "{%"])
+check("nobody cursed", ctx(cursed=[]), absent=["Under a curse"])
 check("no god among the writers", ctx(), absent=["keep the network and write in its guide"])
 check("a story", ctx(story={"who": "Nazeem", "text": "was thrown into a trough"}), want=["\nNazeem was thrown into a trough. One of the messages is Nazeem's, about that"])
 check("ad: a need", ctx(trigger={"kind": "ad", "text": "", "to": "Hod", "ad": ad(type="buy", wares=[], works=[], need="ore for their work as blacksmith in Whiterun")}), want=["- ore for their work as blacksmith in Whiterun\nWrite exactly one message"], absent=["or work done by one of these"])
@@ -466,6 +478,19 @@ check_d("memes in a talk", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name
         want=["**Memes Vilkas has seen on the network lately:**\n- \"fairs\": fair enough", "gives in.\nVilkas may let one slip into this answer"], absent=["{{", "{%"])
 check_d("memes in a talk, none", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas"}, absent=["Memes", "ERROR"])
 check_d("memes, other modes", {"render_mode": "thoughts", "npc": {"UUID": 7}, "npc_name": "Vilkas", "memes_text": MEMES_TEXT}, absent=["Memes", "fairs"])
+# 2.4.0: user_final_instructions/0174_oculory_curses: the curses to be seen where they talk
+TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0174_oculory_curses.prompt")
+def cursed(me=None, others=(), **kw):
+    m = {"what": "", "god": "", "unaware": False, "unseen": False}; m.update(me or {})
+    return {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "curses_near": {"me": m, "others": list(others)}, **kw}
+HILT = {"name": "Farkas", "god": "Boethiah", "what": "A dagger hilt sticks out of their back all day, and everyone can see it but them"}
+check_d("a curse near", cursed(others=[HILT]), want=["**Curses of the gods, plain to see", "- Farkas, close by, is cursed by Boethiah: A dagger hilt sticks out of their back all day, and everyone can see it but them.\n", "- Vilkas cannot miss it"], absent=["{{", "{%", "Vilkas is cursed"])
+check_d("cursed, unaware", cursed(dict(HILT, unaware=True)), want=["- Vilkas has a dagger hilt sticking out of their back and has not noticed"], absent=["{{", "is cursed by", "cannot miss it"])
+check_d("cursed, on the network", cursed({"what": "Everything they post is backwards", "god": "Sheogorath", "unseen": True}), want=["on the network only, not here: Everything they post is backwards. It is on their mind, and they speak normally."], absent=["{{", "knows it and bears"])
+check_d("cursed, seen", cursed({"what": "Their head is a wheel of cheese", "god": "Sheogorath"}), want=["- Vilkas is cursed by Sheogorath: Their head is a wheel of cheese. Vilkas knows it and bears it"], absent=["{{", "network only"])
+check_d("no curse near", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas"}, absent=["Curse", "ERROR"])
+check_d("curses, other modes", cursed(others=[HILT], render_mode="dialogue_target"), absent=["Farkas", "ERROR"])
+check_d("curses, no npc", {"render_mode": "full", "npc_name": "Vilkas"}, absent=["Curse", "ERROR"])
 TPL_D = TPL_D_SAVE
 
 # The eye picture prompt (oculory_describe_eye.prompt): what an NPC saw.

@@ -383,6 +383,66 @@ namespace Deals
     void Clear();
 }
 
+// The gods' curses (Curses.cpp, 2.4.0): who has one and what it does to their words. "" or your name is you. Any thread.
+namespace Curses
+{
+    struct State { std::string name, id; bool you = false, worse = false; float hours = 0, left = 0; int posts = 0; };
+    bool On();
+    void Tick();                                      // game thread
+    std::string Refused(const std::string& name, const std::string& id);   // "" when they may have it, else why not
+    std::vector<std::string> ForGod(const std::string& god, const std::string& name);
+    std::string What(const std::string& id);          // "Cheese Speech: Whatever they write becomes cheese"
+    std::string Lay(const std::string& name, const std::string& id, const std::string& why);   // "" done, else why not
+    bool Lift(const std::string& name, const std::string& how);
+    void LiftAll(const std::string& how);
+    std::string Id(const std::string& name);          // the curse on them, "" none
+    std::vector<State> All();
+    json Mark(const std::string& name);               // for the pages, null without one
+    double HoldFor(const std::string& name);          // their posts wait so many days, 0 not
+    std::string Speak(const std::string& name, const std::string& text, bool reply);
+    std::pair<std::string, std::string> Posted(const std::string& name, const std::string& text, const std::string& answers);
+    std::vector<std::pair<std::string, std::string>> Again();   // who says their last post again now
+    std::string Sorry(const std::string& name, const std::string& text);   // "over", "shorter" or ""
+    json Book();
+    json List();
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
+// The curses in the world (CurseShow.cpp, 2.4.0). Game thread unless said.
+namespace CurseShow
+{
+    void Frame();                                     // every drawn frame
+    bool QuestRole(RE::Actor* actor);
+    void StopLater(RE::FormID actor, float seconds);
+    void OnPost(const std::string& name, const std::string& text);   // any thread
+    json Around(RE::FormID actor, const std::string& name);   // any thread: their curse and those plain to see near them, null for none
+    json Save();
+    void Load(const json& j);
+    void SetWorldReady(bool ready);
+}
+
+// The moderators (Moderators.cpp, 2.4.0): the two gods on duty and what they do about whoever goes too far. Any thread.
+namespace Moderators
+{
+    bool On();
+    std::pair<std::string, std::string> Duty();       // the day's Divine and Prince
+    void Read(const std::string& name, const std::string& text, const std::string& to);   // a post, as written; to: whom it answers or calls, ""
+    void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line);
+    std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
+    bool Waiting();                                   // a case no god has yet
+    std::optional<json> Next();                       // the next case, for a god's turn
+    void Decide(const json& ad, std::string& text);   // the god's answer: the verdict taken off it and done
+    bool Silenced(const std::string& name);
+    void Pardoned(const std::string& name, const std::string& god, bool over);
+    void Tick(bool godsSpeak);                        // game thread
+    json Page();
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
 // Whereabouts (Whereabouts.cpp, 2.3.0): where people are, and who may know it. "" or your name is you. Any thread unless said.
 namespace Whereabouts
 {
@@ -421,6 +481,7 @@ namespace Offers
     void Act(const json& act);                        // from a page; game thread
     void TakeLast();                                  // /deal; game thread
     json Yours();                                     // what you could offer; game thread
+    void Cheaper(const std::string& who);             // 2.4.0: their open offers a septim less
     void Offer(const json& offer);                    // yours: {form, n, price, to, whisper}; game thread
     std::string Told(std::uint32_t card);             // for prompts: " [offer: ...]"
     void Flush();
@@ -696,6 +757,7 @@ namespace WorldChat
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
     struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };
     std::vector<Walker> Walkers();                               // 2.3.0: everybody of the channel who is somewhere
+    void SaysNow(const std::string& god, const std::string& text);   // 2.4.0: a god's ready words; game thread
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
     json DealWindow();                                           // 2.3.0: {on, side, pos} of the offer window beside your avatar
     std::vector<std::string> MetNames();                         // 2.3.0: whom you have talked to
