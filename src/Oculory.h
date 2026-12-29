@@ -270,6 +270,7 @@ namespace Party
     bool Command(const std::string& line);            // "/p", "/f", "/invite"...: true when it was one
     json Save();
     void Load(const json& j);
+    void Restore();   // 2.3.0: the save's party and faction chat back in the box
     void Clear();
 }
 
@@ -347,7 +348,7 @@ namespace Config
     bool  HideInMenus();
     bool  PrefillHistory();
     int   PrefillCount();
-    int   MaxMessages();
+    int   HistoryLines();              // 2.3.0: per channel, for the box, Oculory and the save
     bool  CaptureGameSubtitles();
     bool  CaptureNotifications();
 }
@@ -383,6 +384,13 @@ namespace Chat
     void System(std::string_view text);
     void Clear();
     json Backlog();
+    void Trim();   // 2.3.0: historyLines was lowered
+    // 2.3.0: lines added while one of these lives go to the pages together, a hundred at a time (a save's history)
+    struct Batch
+    {
+        Batch();
+        ~Batch();
+    };
 }
 
 class Host
@@ -562,6 +570,7 @@ namespace WorldChat
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
     std::vector<std::string> FollowerNames();        // the followers seen with the player (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
+    json TradeState();                               // 2.3.0: {on, inWorld}: Trade as a channel of its own
     json People();                                   // the browser: everyone it can show, with their standing
     json Stock(const std::string& name);             // game thread: a merchant's best wares [{id, n, price, count}]
     // 2.0.9 (Oculory Sandbox): who of the channel is on their device near the player and doing what ("scrolling World

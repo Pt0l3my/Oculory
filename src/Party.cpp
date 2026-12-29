@@ -248,9 +248,23 @@ namespace Party
         // ---- what the page and others see ---------------------------------------------------------------------------
         int MaxPlayer() { return Num("ptMaxPlayer", 5, 2, 40); }
         int MaxNpc() { return Num("ptMaxNpc", 5, 2, 40); }
+        // 2.3.0: party and faction lines as the page got them, kept with the save and put back after a load (Restore)
+        struct Shown
+        {
+            std::string cat, who, text, target;
+            std::int64_t ms = 0;
+        };
+        std::mutex g_shownMx;
+        std::deque<Shown> g_shown;
         void Line(const char* a_cat, const std::string& a_who, const std::string& a_text, const std::string& a_target)
         {
             Chat::Add(a_cat, a_who, a_text, a_target);
+            if (a_target == "sys") return;
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            std::scoped_lock lock(g_shownMx);
+            g_shown.push_back({ a_cat, a_who, a_text, a_target, ms });
+            const auto keep = static_cast<std::size_t>(Config::HistoryLines()) * 2;   // party and faction together
+            while (g_shown.size() > keep) g_shown.pop_front();
         }
         void Notice(const std::string& a_text) { Line("party", "", a_text, "sys"); }
         void PushNow();
@@ -1494,7 +1508,22 @@ namespace Party
         for (const auto& g : g_npc) npc.push_back(group(g));
         for (const auto& s : g_said) said.push_back({ s.party, s.faction, s.who, s.text });
         return { { "mine", group(g_mine) }, { "npc", npc }, { "next", g_nextId }, { "invited", json(g_invited) }, { "arrive", json(g_arrive) },
-            { "said", said }, { "faction", g_faction } };
+            { "said", said }, { "faction", g_faction }, { "shown", [] {
+                 json out = json::array();
+                 std::scoped_lock l(g_shownMx);
+                 for (const auto& s : g_shown) out.push_back({ s.cat, s.who, s.text, s.target, s.ms });
+                 return out;
+             }() } };
+    }
+
+    void Restore()
+    {
+        std::deque<Shown> back;
+        {
+            std::scoped_lock l(g_shownMx);
+            back = g_shown;
+        }
+        for (const auto& s : back) Chat::Add(s.cat, s.who, s.text, s.target, true, s.ms);
     }
 
     void Load(const json& a_j)
@@ -1505,6 +1534,13 @@ namespace Party
         g_invited.clear();
         g_arrive.clear();
         g_said.clear();
+        {
+            std::scoped_lock l(g_shownMx);
+            g_shown.clear();
+            for (const auto& s : a_j.is_object() ? a_j.value("shown", json::array()) : json::array()) {
+                if (s.is_array() && s.size() == 5 && s[4].is_number()) g_shown.push_back({ s[0].get<std::string>(), s[1].get<std::string>(), s[2].get<std::string>(), s[3].get<std::string>(), s[4].get<std::int64_t>() });
+            }
+        }
         g_staged.clear();       // 2.0.4: lines still to come belong to the old game
         g_channelLast.clear();
         g_pending.reset();

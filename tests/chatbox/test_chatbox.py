@@ -188,6 +188,22 @@ with sync_playwright() as p:
     pg.evaluate("() => window.cbCover('0')"); pg.wait_for_timeout(200)
     if pg.evaluate("() => getComputedStyle(document.getElementById('box')).visibility") == 'hidden': errors.append('an uncovered feed still hides the box')
     if 'painted\x1fidle' not in pg.evaluate("() => window.__sent")[before:]: errors.append('the uncovered feed never said it had drawn again')
+    # 2.3.0: Trade has a tab of its own: World leaves its posts out (yours stay), and each channel keeps its own last lines
+    pg.evaluate("a => window.cbWorld(a)", json.dumps({'enabled': True, 'roster': [], 'trade': {'on': True, 'inWorld': False}, 'history': 100, 'you': {'name': 'Dragonborn'}}))
+    pg.evaluate("a => window.cbMany(a)", json.dumps({'messages': [{'id': 9000 + i, 'cat': 'world', 'speaker': 'Ysolda' if i % 2 else 'Hulda', 'text': 'WTS thing %d' % i, 'target': ('trade%s|id=%d' % (':you' if i == 3 else '', 9000 + i)), 'time': now} for i in range(8)]
+        + [{'id': 9100 + i, 'cat': 'world', 'speaker': 'Farkas', 'text': 'talk %d' % i, 'target': 'chat|id=%d' % (9100 + i), 'time': now} for i in range(140)]}))
+    seen = """() => { const r = {trade: 0, talk: 0}; document.querySelectorAll('#log .msg').forEach(e => { if (e.style.display !== 'none') r[e.classList.contains('wt-trade') ? 'trade' : 'talk']++; }); return r; }"""
+    pg.evaluate("() => document.querySelector('.tab[data-tab=world]').click()"); pg.wait_for_timeout(100)
+    w = pg.evaluate(seen)
+    if w['trade'] != 1 or not 90 <= w['talk'] <= 120: errors.append('World shows %s' % w)
+    pg.evaluate("() => document.querySelector('.tab[data-tab=trade]').click()"); pg.wait_for_timeout(100)
+    w = pg.evaluate(seen); shot(pg, '8_trade.png')
+    if w['trade'] != 8 or w['talk']: errors.append('Trade shows %s' % w)
+    if 'Trade' not in pg.evaluate("() => document.getElementById('input').placeholder"): errors.append('the Trade tab does not write to Trade')
+    pg.evaluate("() => { const h = document.getElementById('histLines'); h.value = 250; h.dispatchEvent(new Event('change')); }")
+    if 'history\x1f250' not in pg.evaluate("() => window.__sent"): errors.append('the history slider told nobody')
+    pg.evaluate("a => window.cbWorld(a)", json.dumps({'enabled': True, 'roster': [], 'trade': {'on': False}, 'you': {'name': 'Dragonborn'}}))
+    if pg.evaluate("() => document.querySelector('.tab[data-tab=trade]').offsetParent !== null"): errors.append('the Trade tab shows with the channel off')
     sent = pg.evaluate("() => window.__sent")
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)

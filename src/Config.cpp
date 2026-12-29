@@ -50,6 +50,8 @@ namespace
             { "wcAds", true },                // merchants and trainers advertise in World
             { "wcAdMinutes", 6.0 },           // about every so many minutes (0 = never)
             { "wcAdFlare", 1.0 },             // the flare an ad needs to go out as a blue broadcast (with wcFlare on)
+            { "wcTradeChannel", true },       // 2.3.0: Trade is a channel of its own (a tab), World stays the global one
+            { "wcTradeInWorld", false },      // and its posts show in World too
             { "wcAdsTrade", true },           // merchants (an item from their stock) and trainers
             { "wcAdsWanted", true },          // 2.2.1: people ask for things and work (WTB), and whoever has it or does it answers
             { "wcAdsServices", true },        // bards, innkeepers, carriages, horses, the ferry, hirelings, houses, weddings, fences, odd jobs
@@ -277,7 +279,8 @@ namespace
             { "wcRemoved", json::array() },   // names taken out from the menu
             { "prefillHistory", true },
             { "prefillCount", 30 },
-            { "maxMessages", 300 },
+            { "historyLines", 1000 },         // 2.3.0: lines kept in the box for each channel (World, Trade, Party, Faction, whispers, the rest); 100 to 1000
+            { "wcPromptLines", 30 },          // 2.3.0: the channel's latest lines a World chat turn reads (10 to 250)
             { "captureGameSubtitles", true },
             { "captureNotifications", true },
             { "wcFamiliarity", true },       // 2.1.4: who knows whom, kept with the save and told to World chat, profiles, whispers, the sandbox
@@ -468,7 +471,7 @@ namespace Config
             const auto tab = page["tab"].get<std::string>();
             // 2.0.5: "faction" and "party" too (since 2.0.0 the page has those tabs; the plugin kept the tab before and
             // sent it back, and the box jumped back to it a moment after the click)
-            if (tab == "general" || tab == "world" || tab == "faction" || tab == "party" || tab == "fmr" || tab == "split") allowed["tab"] = tab;
+            if (tab == "general" || tab == "world" || tab == "trade" || tab == "faction" || tab == "party" || tab == "fmr" || tab == "split") allowed["tab"] = tab;
         }
         if (page.contains("palette") && page["palette"].is_string()) {
             const auto pal = page["palette"].get<std::string>();
@@ -539,7 +542,7 @@ namespace Config
     bool  OthersOnTop() { return Value<bool>("othersOnTop"); }
     bool  PrefillHistory() { return Value<bool>("prefillHistory"); }
     int   PrefillCount() { return Value<int>("prefillCount"); }
-    int   MaxMessages() { return std::clamp(Value<int>("maxMessages"), 20, 2000); }
+    int   HistoryLines() { return std::clamp(Value<int>("historyLines"), 100, 1000); }
     bool  CaptureGameSubtitles() { return Value<bool>("captureGameSubtitles"); }
     bool  CaptureNotifications() { return Value<bool>("captureNotifications"); }
 }

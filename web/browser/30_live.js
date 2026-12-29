@@ -7,6 +7,7 @@ const CH = {}, FILTERS = {};   // the drawn scenery's people and filters: not us
 const S = {
   player: 'You', ready: false, open: false, world: true, sn: true, version: '',
   key: { mod: 1, code: 28 }, pause: false,
+  lids: new Set(), counts: {}, history: 1000,   // 2.3.0
   lines: [],                   // World lines in order: { id, who, you, kind, text, time, post, re }
   posts: new Map(),            // post number -> post
   comments: new Map(),         // post number -> its comments (lines)
@@ -72,10 +73,17 @@ function readGroupLine(m) {
 }
 function addLine(m, quiet) {
   if (!m || (m.cat !== 'world' && m.cat !== 'party' && m.cat !== 'faction')) return false;
-  if (S.lines.some(x => x.lid === m.id && m.id)) return false;
+  if (m.id && S.lids.has(m.id)) return false;
+  if (m.id) S.lids.add(m.id);
   const L = m.cat === 'world' ? readLine(m) : readGroupLine(m);
   S.lines.push(L);
-  if (S.lines.length > 400) S.lines.splice(0, S.lines.length - 400);
+  // 2.3.0: each channel keeps its own last lines (historyLines)
+  const chan = l => l.type === 'trade' || l.type === 'party' || l.type === 'faction' ? l.type : 'world', ch = chan(L);
+  S.counts[ch] = (S.counts[ch] || 0) + 1;
+  while (S.counts[ch] > (S.history || 1000)) {
+    S.lines.splice(S.lines.findIndex(l => chan(l) === ch), 1);
+    S.counts[ch]--;
+  }
   if (L.re) {
     if (!S.comments.has(L.re)) S.comments.set(L.re, []);
     S.comments.get(L.re).push(L);
@@ -144,7 +152,8 @@ window.obInit = guard('obInit', a => {
   S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
   S.key = d.key || S.key; S.pause = !!d.pause; S.quote = d.quote || { rows: 2, flare: true };
   S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || [];
-  S.lines = []; S.posts.clear(); S.comments.clear();
+  S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear();
+  if (d.history) S.history = d.history;
   (d.backlog || []).forEach(m => addLine(m, true));
   S.ready = true;
   if (typeof onInit === 'function') onInit();
@@ -187,10 +196,12 @@ window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
-window.cbClear = guard('cbClear', () => { S.lines = []; S.posts.clear(); S.comments.clear(); changed('all'); });
+window.cbMany = guard('cbMany', a => { (parse(a).messages || []).forEach(m => addLine(m, true)); changed('lines'); });
+window.cbClear = guard('cbClear', () => { S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear(); changed('all'); });
 window.cbWorld = guard('cbWorld', a => {
   const d = parse(a) || {};
   S.world = d.enabled !== false;
+  if (d.history) S.history = d.history;
   S.roster.clear();
   (d.roster || []).forEach(r => S.roster.set(lower(r.name), r));
   if (d.badges) S.badges = d.badges;

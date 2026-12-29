@@ -104,7 +104,7 @@ namespace
     {
         return { { "settings", Config::PageSettings() }, { "messages", Chat::Backlog() }, { "player", Util::PlayerName() },
             { "host", host->Name() }, { "sn", SkyNet::Available() }, { "role", role }, { "fmr", FMR::Detected() }, { "uit", Immersion::Detected() },
-            { "world", WorldChat::Enabled() },
+            { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "history", Config::HistoryLines() },
             { "open", role != "feed" && g_open.load() } };
     }
 }
@@ -586,6 +586,12 @@ namespace UIState
             } catch (const std::exception& e) {
                 logger::warn("Page settings were not JSON: {}", e.what());
             }
+        } else if (command == "history") {   // 2.3.0: the gear page's "Lines kept in each channel", the same as the menu's
+            try {
+                Config::Set("historyLines", std::clamp(std::stoi(arg), 100, 1000));
+                Chat::Trim();
+                WorldChat::PushPage();
+            } catch (...) {}
         } else if (command == "clear") {
             logger::debug("Log cleared from the page");
             Chat::Clear();

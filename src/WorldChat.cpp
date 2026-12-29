@@ -718,7 +718,7 @@ namespace
     std::optional<Clock::time_point> g_knowledgeRecheck;   // a second look at the world knowledge after a load
 
     // Whispers: private, never in g_log or the World chat memories. One pending whisper turn per person.
-    std::deque<Line> g_whispers;                        // both ways, the last 60 (saved)
+    std::deque<Line> g_whispers;                        // both ways, as many as the box keeps (saved)
     struct PendingWhisper
     {
         std::string to;
@@ -1134,9 +1134,27 @@ namespace
     };
     std::unordered_map<std::string, std::deque<Archived>> g_own;   // lower-case name -> their posts, oldest first
     int GameDay();
-    // 2.0.0: up to 100 of each one's own posts and 120 lines of the channel are kept (with the save), so an NPC can be
-    // reminded of up to 100 of each in a talk (wcRecallOwn, wcRecallChannel). 1.x kept 50 and 80.
-    constexpr std::size_t kOwnKept = 100, kLogKept = 120;
+    // 2.3.0: up to 250 of each one's own posts are kept with the save (100 before), and as many lines of World and of Trade
+    // as the box keeps (historyLines, 250 at least; 120 before), so an NPC can be reminded of up to 250 of each in a talk
+    // (wcRecallOwn, wcRecallChannel) and your feed comes back as long as it was.
+    constexpr std::size_t kOwnKept = 250;
+    void TrimLog()   // g_lock held: World and Trade each keep their own (one channel: twice as many together)
+    {
+        const auto keep = static_cast<std::size_t>(std::max(250, Config::HistoryLines()));
+        const auto split = Config::Get("wcTradeChannel");
+        std::size_t trade = 0;
+        for (const auto& l : g_log) trade += l.type == "trade";
+        std::size_t talk = g_log.size() - trade;
+        if (split.is_boolean() && !split.get<bool>()) {
+            while (g_log.size() > keep * 2) g_log.pop_front();
+            return;
+        }
+        for (auto it = g_log.begin(); (trade > keep || talk > keep) && it != g_log.end();) {
+            auto& n = it->type == "trade" ? trade : talk;
+            if (n > keep) --n, it = g_log.erase(it);
+            else ++it;
+        }
+    }
     void Archive(const Line& a_line)   // g_lock held
     {
         if (a_line.who.empty() || a_line.player || !a_line.with.empty()) return;
@@ -1171,7 +1189,7 @@ namespace
         if (Flag("wcFamiliarity")) NoteTouch(a_line);
         if ((!a_line.who.empty() || a_line.player) && a_line.with.empty()) Shop::OnPost(a_line.player ? std::string{} : a_line.who);   // Flare points
         g_log.push_back(a_line);
-        while (g_log.size() > kLogKept) g_log.pop_front();
+        TrimLog();
         g_burst.push_back(a_line);
         g_burstLast = Clock::now();
         Archive(a_line);
@@ -1268,7 +1286,7 @@ namespace
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
             if (!g_whispers.back().ms) g_whispers.back().ms = WallMs();
-            while (g_whispers.size() > 60) g_whispers.pop_front();
+            while (g_whispers.size() > static_cast<std::size_t>(std::max(250, Config::HistoryLines()))) g_whispers.pop_front();   // 2.3.0 (60 before)
             if (!a_line.player && a_line.type != "npc") g_lastWhisperFrom = a_line.with;
             return;
         }
@@ -3595,8 +3613,22 @@ namespace
         for (const auto& [who, n] : busy) talkative.push_back({ { "name", who }, { "count", n } });
         ctx["talkative"] = talkative;
         json chat = json::array();
-        const auto start = g_log.size() > 30 ? g_log.size() - 30 : 0;
-        for (std::size_t i = start; i < g_log.size(); ++i) {
+        // 2.3.0: with Trade a channel of its own, a turn reads mostly the channel it is for: an ad the last trade posts and a
+        // little of World, any other turn World and the last few of Trade (all in the order they were written).
+        const bool split = Flag("wcTradeChannel"), forTrade = a_kind == "ad" || a_text.starts_with("[Trade]");
+        ctx["trade_channel"] = split;
+        ctx["for_trade"] = split && forTrade;
+        std::vector<std::size_t> shown;
+        {
+            std::size_t all = static_cast<std::size_t>(std::clamp(static_cast<int>(Num("wcPromptLines")), 10, 250));
+            std::size_t trade = !split ? all : forTrade ? all / 2 + 1 : all / 8 + 1, talk = !split ? all : forTrade ? all / 4 + 1 : all;
+            for (std::size_t i = g_log.size(); i-- > 0 && all;) {
+                auto& room = g_log[i].type == "trade" ? trade : talk;
+                if (room) --room, --all, shown.push_back(i);
+            }
+            std::reverse(shown.begin(), shown.end());
+        }
+        for (const auto i : shown) {
             chat.push_back({ { "who", g_log[i].who }, { "text", Readable(g_log[i]) }, { "tag", TypeTag(g_log[i].type) }, { "id", g_log[i].id } });
         }
         ctx["chat"] = chat;
@@ -4528,7 +4560,7 @@ namespace
 
     // ---- What an NPC recalls of the world chat in a talk (1.13.0) ------------------------------------------------
     // SkyrimNet's character bio of the speaker gets a part, prompts/submodules/character_bio/7150_oculory_world_recall,
-    // that calls oculory_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 100 kept), what was
+    // that calls oculory_world_recall(actorUUID, render_mode): their own posts (wcRecallOwn of the 250 kept), what was
     // written to or about them, whispers with the player, and the channel's latest lines (wcRecallChannel). In 1.12.0 an
     // NPC who had posted "women are being snatched, come to Bee and Barb" did not know it when asked there: only a
     // memory of mixed lines was stored, and SkyrimNet did not pick it.
@@ -4545,8 +4577,8 @@ namespace
             const auto v = Config::Get(k);
             return std::clamp(v.is_number() ? v.get<int>() : d, lo, hi);
         };
-        const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 100) : std::min(6, num("wcRecallOwn", 20, 0, 100));
-        const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 100) : std::min(5, num("wcRecallChannel", 15, 0, 100));
+        const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 250) : std::min(6, num("wcRecallOwn", 20, 0, 250));
+        const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 250) : std::min(5, num("wcRecallChannel", 15, 0, 250));
         const int aboutMax = a_full ? 10 : 3;
         // 2.1.6 (wcPhysical): someone near you knows the channel as it was when they last had the device in hand
         const auto until = Sandbox::SeenUntil(a_name);
@@ -6549,7 +6581,7 @@ namespace
                     if (l.id && (l.likes || l.dislikes || !l.boostedBy.empty())) reacts.push_back(ReactState(l));
                 }
             }
-            host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
+            host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
                                                     { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
@@ -6674,10 +6706,8 @@ namespace WorldChat
         std::vector<Line> back, whispers;
         {
             std::scoped_lock lock(g_lock);
-            const auto start = g_log.size() > 40 ? g_log.size() - 40 : 0;   // 2.0.4: 40 (20 before)
-            back.assign(g_log.begin() + static_cast<std::ptrdiff_t>(start), g_log.end());
-            const auto wstart = g_whispers.size() > 10 ? g_whispers.size() - 10 : 0;
-            whispers.assign(g_whispers.begin() + static_cast<std::ptrdiff_t>(wstart), g_whispers.end());
+            back.assign(g_log.begin(), g_log.end());   // 2.3.0: all that was kept (40 before)
+            whispers.assign(g_whispers.begin(), g_whispers.end());
             g_nextAmbient = Clock::now() + Seconds(Rand(60.0f, 150.0f));
             g_nextAd = Flag("wcAds") && Num("wcAdMinutes") > 0.0f ? Clock::now() + Seconds(Rand(90.0f, 240.0f)) : Clock::time_point::max();
             g_nextNews = Flag("wcNews") && Num("wcNewsMinutes") > 0.0f ? Clock::now() + Seconds(Rand(100.0f, 240.0f)) : Clock::time_point::max();
@@ -6709,6 +6739,8 @@ namespace WorldChat
             std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.ms < b.ms; });
         }
         if (!items.empty()) Chat::Add(Chat::kWorld, "", "World chat as it was when this game was saved", "system", true, items.front().ms ? items.front().ms - 1 : 0);
+        Chat::Batch batch;
+        Party::Restore();   // 2.3.0: party and faction chat as the save kept it
         for (const auto& i : items) {
             if (i.whisper) Chat::Add(Chat::kWhisper, WhisperSpeaker(*i.line), i.line->text, WhisperTarget(*i.line), true, i.ms);
             else Chat::Add(Chat::kWorld, i.line->who, i.line->text, WorldTarget(*i.line), true, i.ms);
@@ -6754,6 +6786,8 @@ namespace WorldChat
     }
 
     bool Enabled() { return On(); }
+
+    json TradeState() { return { { "on", Flag("wcTradeChannel") }, { "inWorld", Flag("wcTradeInWorld") } }; }
 
     void PushPage() { PushPageNow(); }
 
@@ -7119,10 +7153,10 @@ namespace WorldChat
             return;
         }
         if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
-            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt") EnsureKnowledge();
+            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
-            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions")
+            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld")
             PushPage();
         // A new timer, but never later than the one already running (only switching one off puts it off): turning the
         // news down to 2 minutes should not wait out what was left of the old 8.

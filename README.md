@@ -367,7 +367,7 @@ Without that mod the settings are edited in the file:
 | `hideInMenus` | true | Hide the box in inventory, map, console and similar menus |
 | `othersOnTop` | true | Let other UI draw over the box (see below) |
 | `prefillHistory` | true | After loading a save, show SkyrimNet's last `prefillCount` lines |
-| `maxMessages` | 300 | Lines kept in the log |
+| `historyLines` | 1000 | Lines kept in each channel (World, Trade, Party, Faction, whispers, the rest), 100 to 1000 |
 | `captureGameSubtitles` | true | Log vanilla subtitles (read from the game's subtitle list, not the HUD) |
 | `captureNotifications` | true | Log corner notifications |
 | `logLevel` | info | `info`, or `debug` to also trace every Enter press (and why an open was refused), each send and its target, SkyrimNet's answer, and every captured line |

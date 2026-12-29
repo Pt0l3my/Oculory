@@ -42,6 +42,10 @@ namespace
         Config::Set(a_key, a_value);
         const std::string key = a_key;
         if (key == "worldChat" || key.starts_with("wc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
+        if (key == "historyLines") {   // 2.3.0: the box follows (and its gear page shows it)
+            Chat::Trim();
+            WorldChat::PushPage();
+        }
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
     }
 
@@ -1318,7 +1322,9 @@ namespace
             Dep d(!On(v, "prefillHistory"));
             Slider(v, "prefillCount", "Lines of history", 5.0f, 100.0f, "%.0f", true, "How many recent events fill the box.");
         }
-        Slider(v, "maxMessages", "Lines kept", 20.0f, 2000.0f, "%.0f", true, "Older lines drop off the top.");
+        Slider(v, "historyLines", "Lines kept in each channel", 100.0f, 1000.0f, "%.0f", true,
+            "World, Trade, Party, Faction, whispers and everything else each keep this many of their last lines, in the box, in "
+            "Oculory and with the save. The gear page of the chatbox has the same setting.");
     }
     void TabBoxAdvanced(const json& v)
     {
@@ -1454,6 +1460,13 @@ namespace
             "SkyrimNet's actions on. A whisper you asked for always shows, even with See NPCs whisper to each other off.");
 
         Section("Ads and requests");
+        Toggle(v, "wcTradeChannel", "Trade has a channel of its own",
+            "What is bought, sold and offered goes in the chatbox's Trade tab (/2 or /trade), and World stays for everything else. "
+            "Off: trade posts are part of World, as before.");
+        {
+            Dep d(!On(v, "wcTradeChannel"));
+            Toggle(v, "wcTradeInWorld", "Show trade posts in World too", "Your own always show there.");
+        }
         Toggle(v, "wcAds", "Ads and requests",
             "Skyrim's merchants, trainers, services and quest givers post in World. Anyone ignored or dead is left out; "
             "whisper one of them to talk to them.");
@@ -1579,10 +1592,10 @@ namespace
             "someone who asked for help in World knows it when you come to them.");
         {
             Dep d(!On(v, "wcRecall"));
-            Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 100.0f, "%.0f", true,
-                "How many of their own last posts they are reminded of in a talk (up to 100 are kept). Every one is part of each of their replies' prompt.");
-            Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 100.0f, "%.0f lines", true,
-                "How many of World's latest lines they know in a talk (up to 120 are kept). Every one is part of each of their replies' prompt.");
+            Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 250.0f, "%.0f", true,
+                "How many of their own last posts they are reminded of in a talk (up to 250 are kept). Every one is part of each of their replies' prompt.");
+            Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 250.0f, "%.0f lines", true,
+                "How many of World's latest lines they know in a talk. Every one is part of each of their replies' prompt.");
         }
         Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true,
             "The chance that a post by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: "
@@ -1770,6 +1783,9 @@ namespace
         SnNote("Prompts and LLM rows are SkyrimNet's");
         Dep sn(SnMissing(), false);
         Section("Prompts");
+        Slider(v, "wcPromptLines", "Lines of chat a turn reads", 10.0f, 250.0f, "%.0f", true,
+            "How far back those who write next have read the channel. Each line makes every World chat prompt longer: about 30 to "
+            "50 tokens apiece.");
         Slider(v, "wcPromptRoster", "People named in a prompt", 20.0f, 400.0f, "%.0f", true,
             "A bigger channel is listed to the model by a sample of this many, the same for a quarter of an hour so a "
             "server's prompt cache keeps it; whoever is part of the talk is always named too. More costs more tokens.");

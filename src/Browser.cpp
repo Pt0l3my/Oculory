@@ -67,7 +67,7 @@ namespace Browser
             }
             const auto openKey = Config::OpenKey();
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
-                { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "sn", SkyNet::Available() },
+                { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "history", Config::HistoryLines() }, { "sn", SkyNet::Available() },
                 { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() },
                 { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
                 { "quote", QuoteStyle() } };

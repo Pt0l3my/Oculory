@@ -92,6 +92,9 @@ check("trainer ad", ctx(trigger={"kind": "ad", "text": "", "to": "Faendal", "ad"
       absent=["They sell", "WTS Steel"])
 check("trainer ad, nowhere known", ctx(trigger={"kind": "ad", "text": "", "to": "Faendal", "ad": dict(TRAIN, place="", area="", where="")}),
       want=["They train Archery up to Adept level.", "[Trade] Faendal: Adept level Archery for reasonable fees! <"], absent=[" in !"])
+check("trade channel, World's turn", ctx(trade_channel=True), want=["There are two public channels: World", "told to take it to Trade", "The World channel so far, with the last of Trade between (oldest first"], absent=["Everything is posted in the one World channel"])
+check("trade channel, its own turn", ctx(trade_channel=True, for_trade=True), want=["The Trade channel so far, with the last of World between (oldest first"], absent=["The World channel so far"])
+check("one channel", ctx(), want=["Everything is posted in the one World channel"], absent=["take it to Trade", "Trade channel so far"])
 def ad(**kw):
     base = {"type": "sell", "name": "", "item": "", "price": 0, "skill": "", "tier": "", "place": "", "area": "", "where": "",
             "service": "", "facts": "", "fallback": "", "must": "", "quest": "", "misc": False, "pitch": "", "line": "", "reply": ""}

@@ -80,6 +80,7 @@ body.open #head { display: flex; }
 #tabs { display: none; gap: calc(2px * var(--s)); }
 body.hasfmr #tabs, body.hasworld #tabs { display: flex; }
 body.hasfmr #title, body.hasworld #title { display: none; }
+body:not(.hastrade) .tab[data-tab="trade"] { display: none; }
 body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"], body:not(.hasworld) .tab[data-tab="world"] { display: none; }
 .tab {
   cursor: pointer; padding: calc(1px * var(--s)) calc(7px * var(--s)); border-radius: 3px;
@@ -99,7 +100,7 @@ body:not(.open) #ocBtn { display: none; }
 /* Panes: General (the log) and FMR (the report). The Split tab shows both with a divider between them. */
 #panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .pane { display: none; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0px; }
-body.tab-faction #paneGeneral, body.tab-party #paneGeneral,
+body.tab-faction #paneGeneral, body.tab-party #paneGeneral, body.tab-trade #paneGeneral,
 body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr { display: flex; }
 #splitter { display: none; flex: 0 0 calc(9px * var(--s)); position: relative; cursor: col-resize; order: 1; }
 #paneGeneral { order: 0; }
@@ -1014,7 +1015,7 @@ body.snapaim #snapHint { display: block; }
 #youPanel { display: none; flex: 0 0 calc(12px * var(--s) + 28px * var(--s) * var(--yas, 1)); order: 9; flex-direction: column; align-items: center; min-height: 0; overflow: hidden;
   box-sizing: border-box; padding: calc(8px * var(--s)) 0; border-left: 1px solid rgba(201, 168, 76, 0.18); opacity: var(--o); }
 body.panel-left #youPanel { order: -1; border-left: 0; border-right: 1px solid rgba(201, 168, 76, 0.18); }
-body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel { display: flex; }
+body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel, body.panel.tab-trade #youPanel { display: flex; }
 #youPanel .rail { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--s)); cursor: pointer; padding: calc(2px * var(--s)); border-radius: 6px; }
 body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 168, 76, 0.1); }
 /* 2.0.3: your avatar's size is the gear page's Your avatar (--yas, 0.5 to 3): the whole rail grows with it. */
@@ -1182,7 +1183,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   <div id="box">
     <div id="head">
       <span id="title">Chat</span>
-      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
+      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="trade" title="The Trade channel: wares, work and prices">Trade</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
       <span id="dragHint">drag to move</span>
       <span class="icon" id="ocBtn" title="Oculory: Skyrim.net, SkyBook, SkyTube (2.0.0)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="currentColor"/></svg></span>
       <span class="icon" id="gear" title="Settings">&#9881;</span>
@@ -1215,6 +1216,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
         <div class="row"><span>Colours</span><span class="seg" id="palSeg"><button data-pal="wow">WoW</button><button data-pal="classic">SkyrimNet</button></span></div>
         <div class="row" title="World chat and whispers: Oculory shows each post with its writer's face, a chat-type tag, the name and time, and the words below; WoW shows [Chat] [Name]: text"><span>Chat style</span><span class="seg" id="csSeg"><button data-cs="oculory">Oculory</button><button data-cs="wow">WoW</button></span></div>
         <div class="row"><span>Fade lines after</span><span class="seg" id="fadeSeg"></span></div>
+        <div class="row" title="How many of its last lines each channel keeps: World, Trade, Party, Faction, whispers and the rest (the same as in the SKSE menu)"><span>Lines per channel</span><span class="ctl"><input type="range" min="100" max="1000" step="50" id="histLines"><span class="val" id="histLinesVal"></span></span></div>
         <div class="row"><span>Log</span><button class="btn" id="clearBtn">Clear</button></div>
         <div class="section">Emojis</div>
         <div id="emojiRows"></div>
@@ -1677,7 +1679,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     ['game_dialogue', 'Game'], ['game_floating', 'Ambient'], ['notification', 'Notices'], ['system', 'System'], ['world', 'World chat'], ['whisper', 'Whispers']
   ];
   var FADES = [0, 15, 30, 60, 120];
-  var MAX_LINES = 400;
+  var HISTORY = 1000;   // 2.3.0: lines kept for each channel (historyLines, 100 to 1000)
 
   var state = {
     ready: false,
@@ -1798,7 +1800,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   // ---- tabs, scopes and styles ---------------------------------------------------------------------------------
   var SCOPES = ['general', 'fmr', 'splitGeneral', 'splitFmr'];
   var TABS = ['general', 'fmr', 'split'];               // tabs with their own backdrop
-  var VIEW_TABS = ['general', 'world', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
+  var VIEW_TABS = ['general', 'world', 'trade', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
   function num() {
     for (var i = 0; i < arguments.length; i++) {
       var v = Number(arguments[i]);
@@ -1841,13 +1843,16 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   }
   function fmrAvailable() { return state.fmrDetected && state.settings.fmr && state.settings.fmr.enabled !== false; }
   function worldAvailable() { return state.worldEnabled === true; }
+  // 2.3.0: Trade as a channel of its own (wcTradeChannel): its posts are World posts of the type trade, in their own tab
+  function tradeOn() { return worldAvailable() && !!(state.trade && state.trade.on); }
   function currentTab() {
     var t = state.settings.tab;
+    if (t === 'trade') return worldAvailable() ? (tradeOn() ? t : 'world') : 'general';   // 2.3.0
     if (t === 'world' || t === 'faction' || t === 'party') return worldAvailable() ? t : 'general';
     if (t === 'fmr' || t === 'split') return fmrAvailable() ? t : 'general';
     return 'general';
   }
-  function backdropTab(tab) { return tab === 'world' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
+  function backdropTab(tab) { return tab === 'world' || tab === 'trade' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
   function tabOfScope(scope) { return scope === 'general' ? 'general' : scope === 'fmr' ? 'fmr' : 'split'; }
   function paneScope(pane) {
     var split = currentTab() === 'split';
@@ -1885,6 +1890,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var st = state.settings, tab = currentTab(), body = document.body;
     body.classList.toggle('hasfmr', fmrAvailable());
     body.classList.toggle('hasworld', worldAvailable());
+    body.classList.toggle('hastrade', tradeOn());
     body.classList.toggle('pal-wow', st.palette !== 'classic');
     body.classList.toggle('cs-oculory', st.chatStyle !== 'wow');
     body.classList.toggle('swap', st.splitSwap === true);
@@ -2165,8 +2171,11 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   function filterOn(cat) { return state.settings.filters[cat] !== false; }
   // The World tab shows World chat and whispers only, whatever the filters say; the other tabs follow the filters.
   // World shows everything said on the network (World, whispers, party and faction chat); Faction and Party their own.
-  function lineVisible(cat) {
-    var tab = currentTab();
+  // 2.3.0: Trade shows the trade posts; World leaves them out (yours stay) unless told to show them too.
+  function lineVisible(cat, el) {
+    var tab = currentTab(), trade = cat === 'world' && !!el && el.classList.contains('wt-trade');
+    if (tab === 'trade') return trade;
+    if (tab === 'world' && trade && tradeOn() && !state.trade.inWorld && !el.classList.contains('wyou')) return false;
     if (tab === 'world') return cat === 'world' || cat === 'whisper' || cat === 'party' || cat === 'faction';
     if (tab === 'faction') return cat === 'faction';
     if (tab === 'party') return cat === 'party';
@@ -2199,7 +2208,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   function applyFilters() {
     var nodes = log.children;
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].style.display = lineVisible(nodes[i].dataset.cat) ? '' : 'none';
+      nodes[i].style.display = lineVisible(nodes[i].dataset.cat, nodes[i]) ? '' : 'none';
     }
     scrollToEnd(true);
   }
@@ -2411,7 +2420,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     if (RICH[m.cat]) appendRich(txt, String(m.text));
     else appendTagged(txt, m.text);
     el.appendChild(txt);
-    if (!lineVisible(m.cat)) el.style.display = 'none';
+    if (!lineVisible(m.cat, el)) el.style.display = 'none';
     return el;
   }
 
@@ -2671,13 +2680,14 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       appendWorldText(ntxt, String(m.text));
       el.appendChild(ntxt);
       if (kind === 'news') reactable(el, m.target, false);   // news of a deed: reactions credit whom it is about
-      if (!lineVisible(m.cat)) el.style.display = 'none';
+      if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
     }
     var wt = worldTarget(m.target);
     var pic = picOf(m.target);
     if (m.speaker) state.worldNames[m.speaker] = true;
     el.classList.add('wt-' + wt.type);
+    if (wt.you) el.classList.add('wyou');
     if (wt.ad) el.classList.add('wt-ad');   // an ad or request: the announcement colour
     el.appendChild(postAvatar(who, wt.you));
     el.appendChild(span('chan', WORLD_TYPES[wt.type]));
@@ -2728,7 +2738,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       el.appendChild(txt);
     }
     reactable(el, m.target, wt.you);
-    if (!lineVisible(m.cat)) el.style.display = 'none';
+    if (!lineVisible(m.cat, el)) el.style.display = 'none';
     return el;
   }
 
@@ -3008,7 +3018,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       var ntxt = span('txt', '');
       appendWorldText(ntxt, String(m.text));
       el.appendChild(ntxt);
-      if (!lineVisible(m.cat)) el.style.display = 'none';
+      if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
     }
     // for /r. 2.2.0: only the real ones: the sample in the settings' preview is built here too, and its "Lydia" was
@@ -3023,7 +3033,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var txt = span('txt', '');
     worldText(txt, String(m.text));
     el.appendChild(txt);
-    if (!lineVisible(m.cat)) el.style.display = 'none';
+    if (!lineVisible(m.cat, el)) el.style.display = 'none';
     return el;
   }
   // Party and faction lines (2.0.0): "p:<id>[:you]|n=<party name>[|mine]", "f:<badge>[:you]|n=<faction>", "sys" a notice.
@@ -3037,7 +3047,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       var st = span('txt', '');
       appendWorldText(st, String(m.text));
       el.appendChild(st);
-      if (!lineVisible(m.cat)) el.style.display = 'none';
+      if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
     }
     if (m.cat === 'party' && !mine) el.classList.add('otherpt');   // another party's chat (shown with its setting)
@@ -3052,7 +3062,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     worldText(txt, String(m.text));
     cosText(txt, you ? state.player : who);
     el.appendChild(txt);
-    if (!lineVisible(m.cat)) el.style.display = 'none';
+    if (!lineVisible(m.cat, el)) el.style.display = 'none';
     return el;
   }
   // A clickable name in brackets: left-click puts "@Name " in the input (a public answer in World), Shift+click
@@ -3528,19 +3538,49 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   function scrollToEnd(force) { if (force || state.stick) log.scrollTop = log.scrollHeight; }
 
   // A line added while the backlog was being sent can arrive both in the backlog and on its own.
-  var seen = {}, seenOrder = [];
-  function addLine(m) {
+  var seen = {}, seenOrder = [], chanCount = {};
+  // 2.3.0: each channel keeps its own last lines, so a busy World never pushes your party's words out
+  function chanOf(m) {
+    if (m.cat === 'world') return String(m.target || '').indexOf('trade') === 0 ? 'trade' : 'world';
+    return m.cat === 'whisper' || m.cat === 'party' || m.cat === 'faction' ? m.cat : 'game';
+  }
+  function trimChannel(ch) {
+    for (var n = log.firstChild; n && chanCount[ch] > HISTORY;) {
+      var next = n.nextSibling;
+      if (n.dataset && n.dataset.chan === ch) { log.removeChild(n); chanCount[ch]--; }
+      n = next;
+    }
+  }
+  function setHistory(n) {
+    n = clamp(Math.round(Number(n) || 1000), 100, 1000);
+    if ($('histLines') !== document.activeElement) $('histLines').value = n;
+    $('histLinesVal').textContent = n;
+    if (n === HISTORY) return;
+    HISTORY = n;
+    Object.keys(chanCount).forEach(trimChannel);
+  }
+  function addLine(m, many) {   // many: one of a save's lines (addMany scrolls once, when all are in)
     if (m.id) {
       if (seen[m.id]) return;
       seen[m.id] = true;
       seenOrder.push(m.id);
-      if (seenOrder.length > 2000) delete seen[seenOrder.shift()];
+      if (seenOrder.length > 8000) delete seen[seenOrder.shift()];
     }
-    var stick = !state.open || nearBottom();
+    var stick = many ? true : !state.open || nearBottom();
     var el = lineEl(m), prev = log.lastElementChild;
     if (el.dataset.who && prev && prev.dataset.who !== el.dataset.who) el.classList.add('turn');
     log.appendChild(el);
-    while (log.children.length > MAX_LINES) log.removeChild(log.firstChild);
+    var ch = chanOf(m);
+    el.dataset.chan = ch;
+    chanCount[ch] = (chanCount[ch] || 0) + 1;
+    trimChannel(ch);
+    if (many) return;
+    state.stick = stick;
+    scrollToEnd(false);
+  }
+  function addMany(list) {
+    var stick = !state.open || nearBottom();
+    list.forEach(function (m) { addLine(m, true); });
     state.stick = stick;
     scrollToEnd(false);
   }
@@ -3603,6 +3643,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
     input.placeholder = state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
+      state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
       state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
       state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
     modeEl.title = worldAvailable() ? 'Click: Say / World. /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 Guild' : '';
@@ -4110,6 +4151,15 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   var rzEls = document.querySelectorAll('.rz');
   for (var rzi = 0; rzi < rzEls.length; rzi++) dragger(rzEls[rzi], resizeFrom(rzEls[rzi].getAttribute('data-rz')));
 
+  // 2.3.0: {on, inWorld} from the plugin
+  function setTrade(t) {
+    var was = JSON.stringify(state.trade || {});
+    state.trade = { on: !!t.on, inWorld: !!t.inWorld };
+    if (JSON.stringify(state.trade) === was) return;
+    applyStyle();
+    applyFilters();
+  }
+
   // ---- tabs and divider --------------------------------------------------------------------------------------
   function setTab(tab) {
     if (VIEW_TABS.indexOf(tab) < 0 || tab === state.settings.tab) return;
@@ -4117,7 +4167,11 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     applyStyle();
     applyFilters();
     var ct = currentTab();
-    setChannel(ct === 'world' || ct === 'faction' || ct === 'party' ? ct : 'say');
+    if (ct === 'trade') setChannel('world', '', 'trade');
+    else {
+      if (state.worldType === 'trade' && tradeOn()) state.worldType = 'chat';   // World is for talk again
+      setChannel(ct === 'world' || ct === 'faction' || ct === 'party' ? ct : 'say');
+    }
     renderPartyBar();
     renderFmr();
     scrollToEnd(true);
@@ -4232,6 +4286,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     state.settings.style.quoteFlare = state.settings.style.quoteFlare === false;
     saveStyle();
   });
+  $('histLines').addEventListener('input', function () { $('histLinesVal').textContent = this.value; });
+  $('histLines').addEventListener('change', function () { setHistory(this.value); send('history', String(this.value)); });
   [['avSize', 'avatarSize', 300], ['youSize', 'yourAvatarSize', 300]].forEach(function (a) {
     $(a[0]).addEventListener('input', function () {
       state.settings.style[a[1]] = clamp(Math.round(Number($(a[0]).value) || 100), 50, a[2]);
@@ -4342,9 +4398,11 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     if (d.fmr !== undefined) state.fmrDetected = !!d.fmr;
     if (d.uit !== undefined) state.uitDetected = !!d.uit;
     if (d.world !== undefined) state.worldEnabled = !!d.world;
+    if (d.trade) setTrade(d.trade);
+    if (d.history) setHistory(d.history);
     if (d.player) state.player = d.player;
     window.cbClear();
-    (d.messages || []).forEach(addLine);
+    addMany(d.messages || []);
     renderChips();
     applyStyle();
     applyLayout();
@@ -4357,6 +4415,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   window.cbPing = function () { sendReady(); };
 
   // Layout, filters or style changed in the typing view: the feed view follows.
+  // 2.3.0: a save's history, a hundred lines at a time
+  window.cbMany = guarded('cbMany', function (arg) { addMany(parse(arg).messages || []); });
   window.cbSettings = guarded('cbSettings', function (arg) {
     merge(state.settings, parse(arg));
     renderChips();
@@ -5150,6 +5210,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   window.cbWorld = guarded('cbWorld', function (arg) {
     var d = parse(arg);
     state.worldEnabled = !!d.enabled;
+    if (d.trade) setTrade(d.trade);
+    if (d.history) setHistory(d.history);
     if (typeof d.npcWhispers === 'boolean') document.body.classList.toggle('hide-npcw', !d.npcWhispers);
     if (d.badges && typeof d.badges === 'object') state.worldBadges = d.badges;
     if (d.you && typeof d.you === 'object') state.worldYou = { flare: d.you.flare || 0, fx: d.you.fx || 0, badges: Array.isArray(d.you.badges) ? d.you.badges : [],
@@ -5178,7 +5240,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     applyPanel(d.panel);
   });
 
-  window.cbClear = guarded('cbClear', function () { log.innerHTML = ''; seen = {}; seenOrder = []; });
+  window.cbClear = guarded('cbClear', function () { log.innerHTML = ''; seen = {}; seenOrder = []; chanCount = {}; });
 
   function scanToCode(n) {   // a DirectInput scan code as a KeyboardEvent code (Oculory's own key, 2.0.0)
     var row = function (from, keys) { var i = n - from; return i >= 0 && i < keys.length ? keys[i] : ''; };

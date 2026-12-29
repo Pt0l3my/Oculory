@@ -53,6 +53,26 @@ namespace
             { "text", l.text }, { "time", l.time }, { "old", l.old } };
     }
 
+    // 2.3.0: the channel a line belongs to; each keeps its own last historyLines. g_mutex held for the rest.
+    std::map<std::string, std::size_t> g_count;
+    int g_batch = 0;
+    std::vector<json> g_held;
+    std::string ChannelOf(const Line& l)
+    {
+        if (l.category == Chat::kWorld) return l.target.starts_with("trade") ? "trade" : "world";
+        if (l.category == Chat::kWhisper || l.category == "party" || l.category == "faction") return l.category;
+        return "game";
+    }
+    void TrimLocked(const std::string& a_channel)
+    {
+        const auto max = static_cast<std::size_t>(Config::HistoryLines());
+        auto& n = g_count[a_channel];
+        for (auto it = g_lines.begin(); n > max && it != g_lines.end();) {
+            if (ChannelOf(*it) == a_channel) it = g_lines.erase(it), --n;
+            else ++it;
+        }
+    }
+
     std::int64_t NowMs()
     {
         using namespace std::chrono;
@@ -94,8 +114,12 @@ namespace Chat
 
             line = { g_nextId++, std::string(category), Util::Trim(speaker), Util::Trim(target), std::move(clean), a_timeMs > 0 ? a_timeMs : NowMs(), old };
             g_lines.push_back(line);
-            const auto max = static_cast<std::size_t>(Config::MaxMessages());
-            while (g_lines.size() > max) g_lines.pop_front();
+            ++g_count[ChannelOf(line)];
+            TrimLocked(ChannelOf(line));
+            if (g_batch > 0) {
+                g_held.push_back(ToJson(line));
+                return;
+            }
         }
         if (auto* host = Hosts::Get()) {
             host->Call("cbAdd", Util::Dump(ToJson(line)));
@@ -109,10 +133,40 @@ namespace Chat
         {
             std::lock_guard lk(g_mutex);
             g_lines.clear();
+            g_count.clear();
             g_recent.clear();
         }
         if (auto* host = Hosts::Get()) {
             host->Call("cbClear", "");
+        }
+    }
+
+    void Trim()
+    {
+        std::lock_guard lk(g_mutex);
+        std::vector<std::string> all;
+        for (const auto& [c, n] : g_count) all.push_back(c);
+        for (const auto& c : all) TrimLocked(c);
+    }
+
+    Batch::Batch()
+    {
+        std::lock_guard lk(g_mutex);
+        ++g_batch;
+    }
+    Batch::~Batch()
+    {
+        std::vector<json> held;
+        {
+            std::lock_guard lk(g_mutex);
+            if (--g_batch > 0) return;
+            held.swap(g_held);
+        }
+        auto* host = Hosts::Get();
+        for (std::size_t i = 0; host && i < held.size(); i += 100) {
+            json some = json::array();
+            for (std::size_t k = i; k < std::min(held.size(), i + 100); ++k) some.push_back(std::move(held[k]));
+            host->Call("cbMany", Util::Dump(json{ { "messages", some } }));
         }
     }
 
