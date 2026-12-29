@@ -1324,6 +1324,12 @@ namespace
         Note(std::string("Now drawn by ") + (Hosts::UsePrisma() ? "PrismaUI." : "Magelight UI."));
         Section("The box's look");
         Line("The box's font, colours, filters and tabs are set on its own gear page, in the box itself.");
+
+        Section("This playthrough");   // 2.1.4
+        Line("Oculory tells playthroughs apart (an ID kept with every save of one; a new game makes a new one) and numbers each "
+             "save in it, with the one it goes on from, so an older save loaded and played on is a branch of its own. They are "
+             "listed in SKSE\\Oculory\\sessions, beside the playthrough's journal. SkyrimNet or not.");
+        if (const auto st = WorldChat::PlaythroughStatus(); !st.empty()) Note(st);
     }
 
     // World chat -------------------------------------------------------------------------------------------------------
@@ -1341,8 +1347,18 @@ namespace
             "for more. Needs SkyrimNet.");
         FormClose();
     }
+    // 2.1.4: SkyrimNet is optional. What only works through it (World chat's writers, its talks, its history, its events)
+    // is greyed out until it is found; the rest of Oculory goes on without it.
+    bool SnMissing() { return !SkyNet::Available(); }
+    void SnNote(const char* a_what = "This needs SkyrimNet")
+    {
+        if (SnMissing()) Warn(std::string(a_what) + ", which isn't loaded: greyed out until Oculory finds it (it looks when the game starts).");
+    }
+
     void TabActivity(const json& v)
     {
+        SnNote("World chat's people write through SkyrimNet");
+        Dep sn(SnMissing(), false);
         Section("Conversations");
         Slider(v, "wcAmbientMinutes", "They start a conversation every", 0.0f, 30.0f, "%.1f min", false,
             "About this often, new topics start on their own (0 = never). Their messages come at random intervals that "
@@ -1441,6 +1457,9 @@ namespace
     }
     void TabWriting(const json& v)
     {
+        SnNote("How World chat's people write goes to SkyrimNet");
+        std::optional<Dep> sn;
+        sn.emplace(SnMissing(), false);
         Section("Chat speak");
         Toggle(v, "wcWow", "WoW chat speak",
             "lol, lmao, gg, glhf, brb, afk, wts, lfg, noob... and gamer slang (poggers, sadge, copium, kekw, skill issue...), "
@@ -1451,6 +1470,7 @@ namespace
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
 
+        sn.reset();   // who knows whom and SkyBook friends work without SkyrimNet too
         Section("Who knows whom");
         Toggle(v, "wcFamiliarity", "People know each other only as well as they really do",
             "Oculory keeps, with your save, how each pair of people knows each other, and adds to it as things happen: family and "
@@ -1459,9 +1479,12 @@ namespace
             "moments), and replies, names, reactions, whispers and party chat on the network. World chat's writers know each "
             "other only that well (the famous by reputation, everyone else as strangers) and write from where they are; "
             "SkyBook's profiles show it (Knows); whispers and the Sandbox's profile browsing lean on it.");
-        Toggle(v, "wcTiesInTalks", "Tell it in SkyrimNet's talks",
-            "The one speaking in a SkyrimNet talk also knows whom they know and how (their character bio: "
-            "character_bio/7160_oculory_ties), so a talk agrees with what they write on Oculory.");
+        {
+            Dep d(SnMissing(), false);
+            Toggle(v, "wcTiesInTalks", "Tell it in SkyrimNet's talks",
+                "The one speaking in a SkyrimNet talk also knows whom they know and how (their character bio: "
+                "character_bio/7160_oculory_ties), so a talk agrees with what they write on Oculory.");
+        }
         Note(std::format("{} pair(s) kept in this save.", Familiarity::Count()));
 
         Section("SkyBook friends");   // 2.1.4
@@ -1469,7 +1492,8 @@ namespace
             "NPCs send each other friend requests, and the one asked accepts or declines as they would; NPCs with a reason "
             "(they travel with you, met you, whispered with you) may send you one, and you can send them from SkyBook (a "
             "profile's Add friend), the name menu or /friend add Name. Friends show on SkyBook's profiles, and who knows "
-            "whom counts them. /friends lists yours; /friend accept|decline|remove Name.");
+            "whom counts them. /friends lists yours; /friend accept|decline|remove Name. Without SkyrimNet, who sends whom a "
+            "request and the answer go by who knows whom.");
         if (On(v, "sbFriends")) {
             Slider(v, "sbFriendMinutes", "A turn every (minutes)", 0.0f, 60.0f, "%.0f", true,
                 "How often the NPCs' friend requests are thought about (0: never; your own requests are still answered).");
@@ -1480,6 +1504,7 @@ namespace
             Toggle(v, "sbFriendShowAnswers", "Show their answers in World chat", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
         }
 
+        sn.emplace(SnMissing(), false);
         Section("Replies");
         Toggle(v, "wcReplies", "Reply to posts, not @Name",
             "An NPC answering a post replies to it: the box shows the post they answer above their words (its writer's name, a "
@@ -1496,6 +1521,8 @@ namespace
     }
     void TabNetwork(const json& v)
     {
+        SnNote();
+        Dep sn(SnMissing(), false);
         Section("In SkyrimNet's dialogue");
         Toggle(v, "wcRemember", "They remember the chat",
             "Each conversation becomes a SkyrimNet memory for those who wrote in it and for your followers, and each "
@@ -1572,6 +1599,8 @@ namespace
     }
     void TabParties(const json& v)
     {
+        SnNote("Party and faction chat are written through SkyrimNet");
+        Dep sn(SnMissing(), false);
         Section("Parties");
         Toggle(v, "ptParty", "Parties and faction chat",
             "You and your followers are a party; invite others (right-click a name, /invite) and they tag along with you "
@@ -1614,14 +1643,17 @@ namespace
     {
         const auto st = SnLink::Status();
         Section("SkyrimNet");
-        if (!st.value("detected", false)) {
-            Warn("SkyrimNet isn't loaded: World chat's turns, the events, recall and who knows whom in talks wait for it.");
-            return;
+        const bool found = st.value("detected", false);
+        if (!found) {
+            Warn("SkyrimNet isn't loaded. Oculory looks for it when the game starts and turns all of this on by itself once it "
+                 "is there; until then it is greyed out. Without it Oculory still tells playthroughs and their saves apart "
+                 "(World chat > Advanced shows this one).");
         }
+        Dep sn(!found, false);
         static const char* kTimeline[] = { "nothing came after this save", "its check of this save is under way", "kept what came after this save",
             "cleared what came after this save" };
         const int tl = st.value("timeline", -1);
-        Note(std::format("Found: plugin API {}{}; memory system {}{}.", st.value("version", 0), st.value("version", 0) >= 22 ? "" : " (Oculory uses all of it from 22)",
+        if (found) Note(std::format("Found: plugin API {}{}; memory system {}{}.", st.value("version", 0), st.value("version", 0) >= 22 ? "" : " (Oculory uses all of it from 22)",
             st.value("memory", false) ? "ready" : "not ready yet", tl >= 0 && tl <= 3 ? std::string("; history: ") + kTimeline[tl] : std::string{}));
         if (const auto calls = st.value("calls", json::object()); calls.is_object()) {
             std::string missing;
@@ -1684,6 +1716,8 @@ namespace
 
     void TabWorldAdvanced(const json& v)
     {
+        SnNote("Prompts and LLM rows are SkyrimNet's");
+        Dep sn(SnMissing(), false);
         Section("Prompts");
         Slider(v, "wcPromptRoster", "People named in a prompt", 20.0f, 400.0f, "%.0f", true,
             "A bigger channel is listed to the model by a sample of this many, the same for a quarter of an hour so a "

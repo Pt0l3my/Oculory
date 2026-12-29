@@ -4,12 +4,12 @@ A chat window for SkyrimNet that stays on screen. It shows SkyrimNet's lines, th
 
 Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) and enable it. Disable the old **ChatBox** mod, since it also opens on Enter.
 
-**Coming from SNChatbox (1.x):** disable or remove the SNChatbox mod (both would load). On the first start Oculory copies SNChatbox's settings, pictures, avatars, selfies and shots over once, and saves keep their World chat. Then set World chat's LLM row again in SkyrimNet (**AI > LLMs**): it is now `oculory_world_chat`.
+**Coming from SNChatbox (1.x):** disable or remove the SNChatbox mod (both would load). On the first start Oculory copies SNChatbox's settings, pictures, avatars, selfies and shots over once, and saves keep their World chat. Then set its LLM row in SkyrimNet (**AI > LLMs**): it is now `oculory_network`.
 
 ## Requirements
 
 - SKSE and Address Library
-- SkyrimNet (built against 1.5.0-rc1's plugin API and works with 1.4.2; World chat needs plugin API 8 or later, quest givers 19)
+- SkyrimNet, optional since 2.1.4 (built against its plugin API v22, works with 1.4.2; World chat needs plugin API 8 or later, quest givers 19). Oculory finds it and turns its SkyrimNet parts on by itself; without it they are greyed out and the rest goes on
 - Magelight UI 0.30.1 or later
 - Optional: Phantasm for avatars and pictures; ReShade with add-on support to keep depth of field out of pictures
 
@@ -27,6 +27,18 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - The camera beside the emoji button posts a picture of your game to World: aim, press Enter, cut a part out, post it with or without words (Ctrl on its own does the same)
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
+
+### New in 2.1.4: typing without a menu, who knows whom, SkyBook friends, SkyrimNet optional and in step
+
+- **Typing without a menu.** Enter opens the box without a menu: your HUD stays, nothing redraws, the game goes on. The type box floats on its own (drag it, size it, lock it) and the box draws its own cursor while you type.
+- **Who knows whom.** People know each other only as well as they really do, kept with your save and growing as they meet, talk, travel and chat. SkyBook profiles show it, and SkyrimNet's talks know it.
+- **SkyBook friends.** NPCs befriend each other (and you), you befriend them; requests and answers can show in World chat.
+- **SkyrimNet events** for posts, pictures, shorts and friendships near you, so talks afterwards know them.
+- **In step with SkyrimNet's history.** Load an older save and let SkyrimNet keep what came after: World chat comes back as SkyrimNet remembers it.
+- **Playthroughs and saves told apart**, with or without SkyrimNet.
+- **SkyrimNet is optional**: found and turned on by itself, its settings greyed out until then. Its settings page has Oculory's switches too, and a row with no model falls back to SkyrimNet's default.
+- **Asleep or out of it, off the device**: sleeping, unconscious, downed or fighting NPCs don't post, react, whisper or take selfies.
+- **Quieter devices**: sounds within 3 m, fading, only from real taps; live screens show the feed scrolling under the finger.
 
 ### New in 2.1.3: a new slate, posted memes kept, a mudcrab for the News
 

@@ -523,6 +523,8 @@ namespace WorldChat
     // "whispered with Dragonborn", "wrote to or about Dragonborn in World"), strongest first. Any thread.
     std::vector<std::pair<std::string, std::string>> PlayerTies(std::size_t max);
     std::string SyncStatus();                        // 2.1.4: how the loaded save stands with SkyrimNet's history ("" nothing yet)
+    void NoteSaveName(const std::string& name, bool loading);   // 2.1.4: the game's name of a save being made or loaded
+    std::string PlaythroughStatus();                 // 2.1.4: this playthrough and its save point, for the menu
     // 2.1.4 (Who knows whom): what World chat knows of someone, for the game's tie between two people. Any thread.
     struct WhoInfo
     {

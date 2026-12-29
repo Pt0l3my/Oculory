@@ -164,7 +164,10 @@ namespace
 
     void Ask(json a_ctx, std::function<void(std::string)> a_done)
     {
-        if (!PublicSendCustomPromptToLLM) return;
+        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {   // SkyrimNet is optional: the caller decides by itself
+            Util::RunOnGameThread([a_done]() { Util::Safely("A friends turn without SkyrimNet", [&] { a_done({}); }); });
+            return;
+        }
         g_busy = true;
         const auto kind = a_ctx.value("kind", std::string{});
         a_ctx["player_name"] = Util::PlayerName();
@@ -185,6 +188,35 @@ namespace
             logger::warn("Friends: SkyrimNet did not take the {} turn", kind);
             Util::RunOnGameThread([a_done]() { Util::Safely("A friends turn not taken", [&] { a_done({}); }); });
         }
+    }
+
+    // Without SkyrimNet: one request picked by who knows whom (the closer, the likelier), answered as the tie says (a
+    // rival or an enemy turns it down). Now and then to you, from whoever has the strongest reason. Game thread.
+    void RulePick(const json& a_pairs, const json& a_players)
+    {
+        std::uniform_real_distribution<float> roll(0.0f, 1.0f);
+        if (!a_players.empty() && roll(g_rng) < 0.2f) {
+            Friends::Offer(a_players[0].value("name", std::string{}), {}, "", a_players[0].value("why", std::string{}));
+            return;
+        }
+        if (a_pairs.empty()) return;
+        float total = 0.0f;
+        std::vector<float> weight;
+        for (const auto& p : a_pairs) {
+            const int l = p.value("level", 2);
+            weight.push_back(l >= 4 ? 4.0f : l >= 3 ? 2.5f : 1.0f);
+            total += weight.back();
+        }
+        float at = roll(g_rng) * total;
+        std::size_t i = 0;
+        for (; i + 1 < weight.size() && at > weight[i]; ++i) at -= weight[i];
+        const auto& p = a_pairs[i];
+        const auto how = Util::Lower(p.value("how", std::string{}));
+        const int l = p.value("level", 2);
+        const bool foe = how.find("rival") != std::string::npos || how.find("enemy") != std::string::npos || how.find("archnemesis") != std::string::npos;
+        const float yes = foe ? 0.05f : l >= 4 ? 0.95f : l >= 3 ? 0.8f : 0.55f;
+        const bool flip = roll(g_rng) < 0.5f;
+        Friends::Offer(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : "decline", "");
     }
 
     // The NPCs' turn: who sends whom a request. Game thread.
@@ -210,7 +242,7 @@ namespace
                     if (pairs.size() >= 16) break;
                     if (t.level < Familiarity::kOnline || !inPool(t.other) || AreLocked(n, t.other) || PendingLocked(n, t.other) || CountLocked(t.other) >= cap) continue;
                     if (!seen.insert(PairKey(n, t.other)).second) continue;
-                    pairs.push_back({ { "a", n }, { "b", t.other }, { "how", t.how.empty() ? std::string("know each other") : t.how } });
+                    pairs.push_back({ { "a", n }, { "b", t.other }, { "how", t.how.empty() ? std::string("know each other") : t.how }, { "level", t.level } });
                 }
             }
         }
@@ -229,6 +261,10 @@ namespace
         }
         if (pairs.empty() && players.empty()) {
             logger::debug("Friends: nobody who knows someone is left to befriend");
+            return;
+        }
+        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {   // 2.1.4: without SkyrimNet, by who knows whom
+            RulePick(pairs, players);
             return;
         }
         json ctx = { { "kind", "pick" }, { "pairs", pairs }, { "player_candidates", players }, { "allow_player", toPlayer && !players.empty() } };
@@ -396,7 +432,7 @@ namespace Friends
         for (const auto& r : settle) Settle(r);
         if (!settle.empty()) Push();
         for (const auto& r : ask) AnswerTurn(r);
-        if (Util::GameHalted() || g_busy.load() || !PublicSendCustomPromptToLLM || now < g_nextTurn) return;
+        if (Util::GameHalted() || g_busy.load() || now < g_nextTurn) return;   // 2.1.4: SkyrimNet or not
         const int minutes = Num("sbFriendMinutes", 5, 0, 120);
         if (!minutes) {
             g_nextTurn = now + 1min;

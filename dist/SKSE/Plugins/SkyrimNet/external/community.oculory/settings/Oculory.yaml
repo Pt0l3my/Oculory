@@ -11,7 +11,7 @@
 # hold single-line values.
 plugin:
   name: Oculory
-  version: "2.1.3"
+  version: "2.1.4"
   description: "Oculory: the chatbox and its World chat, where Skyrim's notable people talk like a World of Warcraft world channel. The World chat prompt is on SkyrimNet's Prompts page, in parts under submodules > oculory_world (open a part to edit it; deleting your edit restores the default). Its model, temperature and other LLM settings are Oculory's own row on the AI > LLMs page, oculory_network, which also carries reactions, party and faction chat and invites (a temperature around 0.9 to 1.1 suits chat banter). Everything else is in SKSE Menu Framework > Oculory."
   icon: "\U0001F30D"
 

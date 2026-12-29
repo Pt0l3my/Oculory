@@ -6897,8 +6897,17 @@ namespace WorldChat
     // World chat's people's side is read back from it (its log, the NPCs' own posts, whispers, the NPCs met, who knows
     // whom, SkyBook friends): the chat is again what SkyrimNet remembers. While SkyrimNet's check is under way the
     // journal isn't written over. (snSync, snJournalMinutes)
+    // 2.1.4: playthroughs and their saves, Oculory's own (SkyrimNet or not). A playthrough has an ID kept with every save
+    // of it (a new game makes one; a save from before 2.1.4 gets one from its character, so its saves stay together);
+    // each save is a numbered save point that says which one it continues from, so a playthrough's branches (an older
+    // save loaded and played on) are told apart. Both go in the journal's index (<id>.saves.json, beside the journal),
+    // with the save's name as the game gives it. The journal is by playthrough too.
     namespace
     {
+        std::string g_playthrough;                  // under g_journalMx
+        int g_saveSeq = 0, g_saveFrom = 0, g_maxSeq = 0, g_knownSaves = 0;
+        std::string g_saveName, g_loadName;
+        std::chrono::steady_clock::time_point g_saveNameAt{}, g_savedAt{};
         double g_loadedDays = -1.0;                 // game days when the loaded save was made (-1 not known)
         std::atomic<int> g_syncPhase{ 0 };          // 1: a save was loaded, SkyrimNet's timeline check isn't done yet
         Clock::time_point g_syncSince{}, g_nextJournal{}, g_nextSyncPoll{};
@@ -6921,39 +6930,86 @@ namespace WorldChat
             if (!dir) return {};
             return *dir / "Oculory" / "sessions" / (safe.substr(0, 80) + ".json");
         }
+        std::string NewPlaythrough()
+        {
+            std::random_device rd;
+            const auto t = static_cast<std::uint64_t>(std::chrono::system_clock::now().time_since_epoch().count());
+            const std::uint64_t v = (static_cast<std::uint64_t>(rd()) << 32 ^ rd()) ^ t;
+            return std::format("p{:016x}", v);
+        }
+        // A save from before 2.1.4: an ID from its character (name, race, sex), the same for all of that character's saves
+        std::string LegacyPlaythrough()
+        {
+            std::string key = Util::PlayerName();
+            if (auto* pc = RE::PlayerCharacter::GetSingleton()) {
+                if (auto* base = pc->GetActorBase()) key += std::format("|{:08X}|{}", base->GetRace() ? base->GetRace()->GetFormID() : 0u, static_cast<int>(base->GetSex()));
+            }
+            std::uint64_t h = 1469598103934665603ull;
+            for (const unsigned char c : key) h = (h ^ c) * 1099511628211ull;
+            return std::format("c{:016x}", h);
+        }
+        std::filesystem::path IndexPath(const std::string& a_id)
+        {
+            auto p = JournalPath(a_id);
+            if (p.empty()) return {};
+            p.replace_filename(p.stem().wstring() + L".saves.json");
+            return p;
+        }
+        json ReadIndex(const std::filesystem::path& a_path)   // g_journalMx held
+        {
+            std::ifstream f(a_path, std::ios::binary);
+            if (!f) return json{ { "saves", json::array() } };
+            std::stringstream ss;
+            ss << f.rdbuf();
+            try {
+                auto j = json::parse(ss.str());
+                if (j.is_object() && j.contains("saves") && j["saves"].is_array()) return j;
+            } catch (...) {}
+            return json{ { "saves", json::array() } };
+        }
+        void WriteFile(const std::filesystem::path& a_path, const std::string& a_text)   // g_journalMx held
+        {
+            std::error_code ec;
+            std::filesystem::create_directories(a_path.parent_path(), ec);
+            auto tmp = a_path;
+            tmp += L".tmp";
+            {
+                std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+                if (!f) return;
+                f.write(a_text.data(), static_cast<std::streamsize>(a_text.size()));
+                if (!f) return;
+            }
+            std::filesystem::rename(tmp, a_path, ec);
+            if (ec) {   // a rename onto a file in use: copy over it
+                std::filesystem::copy_file(tmp, a_path, std::filesystem::copy_options::overwrite_existing, ec);
+                std::filesystem::remove(tmp, ec);
+            }
+        }
+
         void SyncNote(const std::string& a_note)
         {
             std::scoped_lock lock(g_journalMx);
             g_syncNote = a_note;
         }
-        // The journal written (on a worker). a_state: StateJson() and its "days".
+        // The journal written (on a worker). a_state: StateJson() and its "days". By Oculory's playthrough; SkyrimNet's save
+        // ID beside it when there is one.
         void WriteJournal(json a_state, bool a_fromSave)
         {
-            if (!Flag("snSync") || g_syncPhase.load() == 1 || !PublicGetSaveUniqueID) return;
-            const auto id = PublicGetSaveUniqueID();
-            if (id.empty()) return;
+            if (!Flag("snSync") || g_syncPhase.load() == 1) return;
+            std::string id;
+            {
+                std::scoped_lock lock(g_journalMx);
+                id = g_playthrough;
+            }
             const auto path = JournalPath(id);
             if (path.empty()) return;
-            a_state["saveId"] = id;
+            a_state["playthrough"] = id;
+            if (PublicGetSaveUniqueID && SkyNet::Available()) a_state["saveId"] = PublicGetSaveUniqueID();
             a_state["written"] = WallMs();
             a_state["fromSave"] = a_fromSave;
             Util::Spawn("Oculory: the play session's journal", [path, text = Util::Dump(a_state)]() {
                 std::scoped_lock lock(g_journalMx);
-                std::error_code ec;
-                std::filesystem::create_directories(path.parent_path(), ec);
-                auto tmp = path;
-                tmp += L".tmp";
-                {
-                    std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
-                    if (!f) return;
-                    f.write(text.data(), static_cast<std::streamsize>(text.size()));
-                    if (!f) return;
-                }
-                std::filesystem::rename(tmp, path, ec);
-                if (ec) {   // a rename onto a file in use: copy over it
-                    std::filesystem::copy_file(tmp, path, std::filesystem::copy_options::overwrite_existing, ec);
-                    std::filesystem::remove(tmp, ec);
-                }
+                WriteFile(path, text);
             });
         }
     }
@@ -7019,6 +7075,30 @@ namespace WorldChat
             std::scoped_lock lock(g_lock);
             j = StateJson();
             j["days"] = GameDaysNow();   // 2.1.4: when it was saved (the play session's journal is newer than this, or not)
+        }
+        {   // 2.1.4: this save's point in its playthrough, numbered after every one known, from the point it continues
+            std::scoped_lock lock(g_journalMx);
+            if (g_playthrough.empty()) g_playthrough = NewPlaythrough();
+            const int seq = std::max(g_saveSeq, g_maxSeq) + 1;
+            // the game's name for the save, when its message came just before (else it is filled in when it comes)
+            const bool named = !g_saveName.empty() && std::chrono::steady_clock::now() - g_saveNameAt < std::chrono::seconds(5);
+            const json point = { { "seq", seq }, { "from", g_saveSeq }, { "days", j["days"] }, { "ms", WallMs() }, { "name", named ? g_saveName : std::string{} } };
+            g_saveName.clear();
+            g_savedAt = std::chrono::steady_clock::now();
+            j["playthrough"] = g_playthrough;
+            j["save"] = point;
+            g_saveFrom = g_saveSeq;
+            g_saveSeq = g_maxSeq = seq;
+            ++g_knownSaves;
+            Util::Spawn("Oculory: the playthrough's saves", [path = IndexPath(g_playthrough), id = g_playthrough, point]() {
+                std::scoped_lock lock(g_journalMx);
+                if (path.empty()) return;
+                auto index = ReadIndex(path);
+                index["playthrough"] = id;
+                index["saves"].push_back(point);
+                while (index["saves"].size() > 500) index["saves"].erase(index["saves"].begin());
+                WriteFile(path, Util::Dump(index, 1));
+            });
         }
         WriteJournal(j, true);   // 2.1.4
         const auto text = Util::Dump(j);
@@ -7125,7 +7205,11 @@ namespace WorldChat
     // it is newer. Game thread.
     void RestoreJournal()
     {
-        const auto id = PublicGetSaveUniqueID ? PublicGetSaveUniqueID() : std::string{};
+        std::string id;
+        {
+            std::scoped_lock lock(g_journalMx);
+            id = g_playthrough;
+        }
         const auto path = JournalPath(id);
         json jj;
         {
@@ -7143,7 +7227,7 @@ namespace WorldChat
             }
         }
         const double days = jj.value("days", -1.0);
-        if (jj.value("saveId", std::string{}) != id || days < 0.0 || (g_loadedDays >= 0.0 && days <= g_loadedDays + 0.0005)) {
+        if (jj.value("playthrough", std::string{}) != id || days < 0.0 || (g_loadedDays >= 0.0 && days <= g_loadedDays + 0.0005)) {
             SyncNote("SkyrimNet kept its history; World chat had nothing newer than the save.");
             return;
         }
@@ -7204,6 +7288,43 @@ namespace WorldChat
         WriteJournal(std::move(st), false);
     }
 
+    void NoteSaveName(const std::string& a_name, bool a_loading)
+    {
+        if (a_name.empty()) return;
+        std::scoped_lock lock(g_journalMx);
+        if (a_loading) {
+            g_loadName = a_name;
+            return;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (g_saveSeq && now - g_savedAt < std::chrono::seconds(5)) {   // the save is written already: its entry gets the name
+            Util::Spawn("Oculory: a save's name", [path = IndexPath(g_playthrough), seq = g_saveSeq, a_name]() {
+                std::scoped_lock lock(g_journalMx);
+                if (path.empty()) return;
+                auto index = ReadIndex(path);
+                for (auto& e : index["saves"]) {
+                    if (e.value("seq", 0) == seq && e.value("name", std::string{}).empty()) e["name"] = a_name;
+                }
+                WriteFile(path, Util::Dump(index, 1));
+            });
+            return;
+        }
+        g_saveName = a_name;
+        g_saveNameAt = now;
+    }
+
+    std::string PlaythroughStatus()
+    {
+        std::scoped_lock lock(g_journalMx);
+        if (g_playthrough.empty()) return {};
+        std::string out = "Playthrough " + g_playthrough.substr(0, 9) + ": ";
+        out += g_saveSeq ? std::format("at save point {}{}", g_saveSeq, g_saveFrom && g_saveFrom != g_saveSeq ? std::format(" (going on from {})", g_saveFrom) : std::string{})
+                         : std::string("not saved yet");
+        out += std::format(", {} save(s) known", g_knownSaves);
+        if (!g_loadName.empty()) out += "; loaded from \"" + g_loadName + "\"";
+        return out + ".";
+    }
+
     std::string SyncStatus()
     {
         std::scoped_lock lock(g_journalMx);
@@ -7225,6 +7346,17 @@ namespace WorldChat
                 std::scoped_lock lock(g_lock);
                 ReadSocial(j, [a_intfc](RE::FormID a_id, RE::FormID& a_out) { return a_intfc->ResolveFormID(a_id, a_out); });
                 g_loadedDays = j.value("days", -1.0);   // 2.1.4: when the save was made
+                {   // 2.1.4: its playthrough and save point (a save from before 2.1.4: its character's playthrough)
+                    std::scoped_lock jlock(g_journalMx);
+                    g_playthrough = j.value("playthrough", std::string{});
+                    if (g_playthrough.empty()) g_playthrough = LegacyPlaythrough();
+                    const auto point = j.value("save", json::object());
+                    g_saveSeq = g_saveFrom = point.is_object() ? point.value("seq", 0) : 0;
+                    const auto index = ReadIndex(IndexPath(g_playthrough));
+                    g_maxSeq = g_saveSeq;
+                    g_knownSaves = static_cast<int>(index["saves"].size());
+                    for (const auto& e : index["saves"]) g_maxSeq = std::max(g_maxSeq, e.value("seq", 0));
+                }
                 g_syncPhase = 1;                         // 2.1.4: SkyrimNet's keep-or-clear check comes next
                 g_syncSince = Clock::now();
                 g_nextSyncPoll = {};
@@ -7255,6 +7387,11 @@ namespace WorldChat
     {
         g_syncPhase = 0;   // 2.1.4: a new game, or a save without World chat in it
         g_loadedDays = -1.0;
+        {
+            std::scoped_lock jlock(g_journalMx);
+            g_playthrough = NewPlaythrough();   // a load right after this reads its own
+            g_saveSeq = g_saveFrom = g_maxSeq = g_knownSaves = 0;
+        }
         Selfies::Revert();
         Undress::Revert();
         Party::Clear();

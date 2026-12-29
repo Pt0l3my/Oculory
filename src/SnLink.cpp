@@ -120,7 +120,15 @@ namespace SnLink
     {
         static auto s_next = std::chrono::steady_clock::time_point{};
         const auto now = std::chrono::steady_clock::now();
-        if (!g_detected || now < s_next) return;
+        if (now < s_next) return;
+        if (!g_detected) {   // SkyrimNet is optional: found later (its API ready after the game started), it is taken up then
+            s_next = now + std::chrono::seconds(30);
+            if (SkyNet::Available()) {
+                Init();
+                OcEvents::Init();
+            }
+            return;
+        }
         s_next = now + std::chrono::seconds(10);
         Util::Spawn("SkyrimNet: its plugin settings for Oculory", []() { Follow(false); });
     }

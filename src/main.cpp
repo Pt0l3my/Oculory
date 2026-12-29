@@ -67,7 +67,11 @@ namespace
             FMR::StartPolling();
             Immersion::StartPolling();
             break;
+        case SKSE::MessagingInterface::kSaveGame:   // 2.1.4: the save's name, for the playthrough's save points
+            if (msg->data && msg->dataLen) WorldChat::NoteSaveName(std::string(static_cast<const char*>(msg->data), strnlen(static_cast<const char*>(msg->data), msg->dataLen)), false);
+            break;
         case SKSE::MessagingInterface::kPreLoadGame:
+            if (msg->data && msg->dataLen) WorldChat::NoteSaveName(std::string(static_cast<const char*>(msg->data), strnlen(static_cast<const char*>(msg->data), msg->dataLen)), true);
             GameCapture::SetWorldReady(false);
             FMR::SetWorldReady(false);
             Immersion::SetWorldReady(false);
