@@ -31,7 +31,7 @@ namespace
             if (a_shorts) {   // each short in a folder of its own: its MP4, else its still
                 if (!e.is_directory(ec)) continue;
                 file /= L"short.mp4";
-                if (!std::filesystem::exists(file, ec)) file.replace_filename(L"thumb.jpg");
+                if (!std::filesystem::exists(file, ec)) file.replace_filename(L"frames") /= L"thumb.jpg";
             } else if (!file.filename().string().starts_with(a_begins)) continue;
             const auto t = std::filesystem::last_write_time(file, ec);
             if (ec) {

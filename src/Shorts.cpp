@@ -23,8 +23,8 @@
 //    those of the moment, as on a real phone. On Windows 10 the capture is refused and the short has captions only.
 //  - The short: frames at 15 a second (the filter and the effects drawn into them), cut to the line they said and a
 //    moment either side, 5 to 30 seconds; the words on screen and word-by-word captions drawn by the page over them.
-//    Each short has a folder beside the page's pictures (shorts/<id>/: the page's frames, thumb.jpg, short.json and
-//    short.mp4, H.264 and AAC with the words drawn in, for watching outside the game) and its sound for the game to
+//    Each short has a folder beside the page's pictures (shorts/<id>/: short.mp4, H.264 and AAC with the words drawn in,
+//    for watching outside the game, and in frames/ the page's pictures, thumb.jpg and short.json) and its sound for the game to
 //    play while SkyTube shows it (Data/Sound/FX/Oculory/shorts/<id>.wav).
 //  - Walking (wcShortsWalking): the plan may have them film it walking (a walk-and-talk), when they are near the player
 //    (wcShortsWalkRange): they walk 10 to 14 m on (Actor.PathToReference to a marker, as selfie sessions walk), the
@@ -144,6 +144,7 @@ namespace
     }
     std::filesystem::path ShortsRoot() { return Hosts::Root() / L"shorts"; }
     std::filesystem::path FolderOf(const std::string& a_id) { return ShortsRoot() / std::filesystem::path(a_id); }
+    std::filesystem::path FramesOf(const std::string& a_id) { return FolderOf(a_id) / L"frames"; }   // 2.6.0: beside the film, not around it
     std::filesystem::path SoundOf(const std::string& a_id) { return Data() / L"Sound" / L"FX" / L"Oculory" / L"shorts" / std::filesystem::path(a_id + ".wav"); }
     std::string SoundGamePath(const std::string& a_id) { return "Sound\\FX\\Oculory\\shorts\\" + a_id + ".wav"; }
 
@@ -161,6 +162,7 @@ namespace
         bool walk = false;
         int vote = 0;                            // your own on SkyTube: 1, -1 or 0
         int likes = 0, dislikes = 0, boosts = 0; // its World post's, as last seen
+        bool loose = false;                      // 2.6.0: made before its pictures had a folder of their own, and not moved yet
     };
     int ViewsOf(const ShortRec& r, double a_minutes) { return r.baseViews + r.views + static_cast<int>(std::sqrt(a_minutes) * (2.0 + r.baseViews * 0.15)); }
     int Rating(const ShortRec& r) { return r.likes - r.dislikes + 2 * r.boosts + 3 * r.vote; }
@@ -206,7 +208,10 @@ namespace
             if (!j.is_array()) return;
             for (const auto& e : j) {
                 auto r = FromJson(e);
-                if (!r.id.empty() && Util::IsLeafName(r.id) && r.frames > 0) g_shorts.push_back(std::move(r));
+                if (r.id.empty() || !Util::IsLeafName(r.id) || r.frames <= 0) continue;
+                std::error_code ec;
+                r.loose = std::filesystem::exists(FolderOf(r.id) / L"f0000.jpg", ec);
+                g_shorts.push_back(std::move(r));
             }
         } catch (...) {}
     }
@@ -230,6 +235,54 @@ namespace
         for (auto& r : g_shorts) {
             if (const auto sc = WorldChat::PictureScore("short_" + r.id + ".jpg")) r.likes = sc->likes, r.dislikes = sc->dislikes, r.boosts = sc->boosts;
         }
+    }
+    // 2.6.0: the pictures of the shorts made before go in frames/ too. All of one short's or none, so the page finds them
+    // in one place; what could not be moved (a file open elsewhere) is tried again the next time. On a worker, once.
+    void Tidy()
+    {
+        std::vector<std::string> ids;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (const auto& r : g_shorts) {
+                if (r.loose) ids.push_back(r.id);
+            }
+        }
+        int done = 0;
+        for (const auto& id : ids) {
+            const auto from = FolderOf(id), to = FramesOf(id);
+            std::error_code ec;
+            std::filesystem::create_directories(to, ec);
+            std::vector<std::filesystem::path> names;
+            for (const auto& e : std::filesystem::directory_iterator(from, ec)) {
+                const auto name = e.path().filename();
+                if (name.extension() == L".jpg" || name == L"short.json") names.push_back(name);
+            }
+            // the first frame last: as long as it is there, the short counts as not moved
+            std::sort(names.begin(), names.end(), std::greater<>());
+            std::stable_partition(names.begin(), names.end(), [](const auto& n) { return n != L"f0000.jpg"; });
+            std::vector<std::filesystem::path> moved;
+            bool ok = !names.empty();
+            for (const auto& n : names) {
+                std::filesystem::rename(from / n, to / n, ec);
+                if (ec) {
+                    logger::warn("Shorts: {} of {} could not be moved into its frames folder: {}", n.string(), id, ec.message());
+                    ok = false;
+                    break;
+                }
+                moved.push_back(n);
+            }
+            if (!ok) {
+                for (const auto& n : moved) std::filesystem::rename(to / n, from / n, ec);
+                continue;
+            }
+            ++done;
+            std::scoped_lock lock(g_idxMx);
+            for (auto& r : g_shorts) {
+                if (r.id == id) r.loose = false;
+            }
+        }
+        if (!ids.empty()) logger::info("Shorts: the pictures of {} of {} short(s) are in a frames folder of their own now", done, ids.size());
     }
     void RemoveFiles(const std::string& a_id)
     {
@@ -1161,7 +1214,8 @@ namespace
         }
         const auto dir = FolderOf(a_w.id);
         std::error_code ec;
-        std::filesystem::create_directories(dir, ec);
+        const auto pictures = FramesOf(a_w.id);   // 2.6.0: the film alone in its folder, everything the page needs in frames/
+        std::filesystem::create_directories(pictures, ec);
         // the sound for the game to play, cut to the same span, faded in and out
         bool hasSound = false;
         Media::Pcm cut;
@@ -1269,12 +1323,12 @@ namespace
         int thumbAt = std::clamp(static_cast<int>(count * 0.4f), 0, count - 1);
         bool thumbDone = false;
         const auto keepPage = [&](int k, const Image& a_frame) {
-            Screen::Write(dir / std::filesystem::path(std::format("f{:04}.jpg", k)), Pictures::Jpeg(a_frame.data(), kW, kH, 84));
+            Screen::Write(pictures / std::filesystem::path(std::format("f{:04}.jpg", k)), Pictures::Jpeg(a_frame.data(), kW, kH, 84));
             if (k == thumbAt && !thumbDone) {
                 thumbDone = true;
                 const auto reduced = Resize(a_frame.data(), kW, kH, 0, 0, kW, kH, kPW, kPH);
                 const auto jpg = Pictures::Jpeg(reduced.data(), kPW, kPH, 88);
-                Screen::Write(dir / L"thumb.jpg", jpg);
+                Screen::Write(pictures / L"thumb.jpg", jpg);
                 Screen::Write(Pictures::FolderFs() / std::filesystem::path("short_" + a_w.id + ".jpg"), jpg);
             }
         };
@@ -1328,7 +1382,7 @@ namespace
             rec.baseViews = std::uniform_int_distribution<int>(3, 25)(rng) * (1 + tier);
         }
         {
-            std::ofstream meta(dir / L"short.json", std::ios::binary | std::ios::trunc);
+            std::ofstream meta(pictures / L"short.json", std::ios::binary | std::ios::trunc);
             json j = ToJson(rec);
             j["sound"] = hasSound ? SoundGamePath(rec.id) : std::string{};
             if (meta) meta << Util::Dump(j, 1);
@@ -1755,6 +1809,7 @@ namespace Shorts
 
     void Init()
     {
+        Util::Spawn("Shorts: their pictures tidied", [] { Tidy(); });
         auto* module = ::GetModuleHandleW(L"Phantasm.dll");
         auto* get = module ? reinterpret_cast<PHANTASM_API::RequestPluginAPIFn>(::GetProcAddress(module, "RequestPluginAPI")) : nullptr;
         const auto* api = get ? static_cast<const PHANTASM_API::Interface1*>(get(PHANTASM_API::kInterface1)) : nullptr;
@@ -2015,7 +2070,8 @@ namespace Shorts
             const auto& r = *it;
             const double minutes = std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0);
             const int views = ViewsOf(r, minutes);
-            out.push_back({ { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", "shorts/" + r.id + "/" }, { "thumb", "shorts/" + r.id + "/thumb.jpg" },
+            const auto base = "shorts/" + r.id + (r.loose ? "/" : "/frames/");
+            out.push_back({ { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", base }, { "thumb", base + "thumb.jpg" },
                 { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
                 { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
                 { "likes", r.likes + (r.vote > 0 ? 1 : 0) }, { "dislikes", r.dislikes + (r.vote < 0 ? 1 : 0) }, { "vote", r.vote }, { "rating", Rating(r) } });
