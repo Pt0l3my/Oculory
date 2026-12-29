@@ -377,6 +377,23 @@ check_d("ties stable split", {"render_mode": "full", "stable_split": True, "acto
 check_d("ties thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, want=["### Whom Vilkas knows"])
 check_d("ties other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, absent=["Whom Vilkas", "Farkas"])
 check_d("ties empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": ""}, absent=["Whom Vilkas"])
+# 2.1.7: user_final_instructions/0172_oculory_device: who is on their device, and who may be asked to put it away
+TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_oculory_device.prompt")
+def dev(**kw):
+    d = {"doing": "", "away_for": "", "own": False, "can_ask": True, "others": []}; d.update(kw)
+    return {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "device": d}
+FARKAS = [{"name": "Farkas", "doing": "writing a post on their resonator"}]
+check_d("device in hand", dev(doing="reading World chat on their resonator"),
+        want=["- Vilkas is reading World chat on their resonator, and can talk without putting it away", "- Asked to put it away, Vilkas does so or refuses"],
+        absent=["{{", "{%", "close by", "Most people"])
+check_d("device near", dev(others=FARKAS), want=["- Farkas is close by, writing a post on their resonator.", "Vilkas may tell them to put it away and listen."],
+        absent=["{{", "{%", "- Vilkas is", "Asked to put it away"])
+check_d("device put away, asked", dev(away_for="Dragonborn"), want=["- Vilkas has put their resonator away for this talk, because Dragonborn asked."], absent=["{{", "full attention", "can talk without"])
+check_d("device put away, own choice", dev(away_for="Aela", own=True), want=["for this talk, to give Aela their full attention."], absent=["asked."])
+check_d("device, nobody may ask", dev(doing="reading World chat on their resonator", others=FARKAS, can_ask=False), want=["Vilkas is reading", "Farkas is close by"], absent=["Asked to", "may tell them"])
+check_d("device none", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "device": ""}, absent=["Resonators"])
+check_d("device other modes", dict(dev(others=FARKAS), render_mode="dialogue_target"), absent=["Resonators", "Farkas"])
+check_d("device no npc", {"render_mode": "full", "npc_name": "Vilkas", "device": ""}, absent=["Resonators", "ERROR"])
 TPL_D = TPL_D_SAVE
 
 # The eye picture prompt (oculory_describe_eye.prompt): what an NPC saw.

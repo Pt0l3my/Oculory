@@ -145,7 +145,7 @@
       "label": "SN-WORLD-ACTION",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "the MessageWorldChat action as an Actions v2 YAML in the bundle's actions/ folder (version 2, category, risk, minConfidence, nativeHandler, parameterMapping with choicesFrom) and the manifest's action_contract_version",
+      "summary": "the MessageWorldChat action (and, since 2.1.7, PutResonatorAway and AskToPutResonatorAway) as an Actions v2 YAML in the bundle's actions/ folder (version 2, category, risk, minConfidence, nativeHandler, parameterMapping with choicesFrom) and the manifest's action_contract_version",
       "checks": [
         {
           "type": "binary-symbols",
@@ -283,6 +283,33 @@
           "symbols": [
             "PublicRegisterDecoratorArgs",
             "render_character_profile"
+          ]
+        }
+      ]
+    },
+    {
+      "label": "SN-WORLD-DEVICE",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "who is on their device in a talk (2.1.7): prompts/submodules/user_final_instructions/0172_oculory_device.prompt beside SkyrimNet's own final instructions (render_mode full and transform, npc.UUID, decnpc), calling the decorator oculory_device; the actions PutResonatorAway and AskToPutResonatorAway (SN-WORLD-ACTION), the second with choices from the decorator oculory_on_device",
+      "checks": [
+        {
+          "type": "text-symbols",
+          "glob": "**/prompts/submodules/user_final_instructions/8000_recent_state_changes.prompt",
+          "symbols": [
+            "render_mode == \"full\"",
+            "render_mode == \"transform\"",
+            "npc.UUID",
+            "decnpc(npc.UUID)"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SkyrimNet.dll",
+          "symbols": [
+            "PublicRegisterDecoratorArgs",
+            "nativeHandler",
+            "user_final_instructions"
           ]
         }
       ]

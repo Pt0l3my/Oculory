@@ -31,6 +31,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 ### New in 2.1.7
 
 - **SkyrimNet events for why someone stopped using their device**: interrupted (by whom or what) and put away by choice (and why), with what they were doing on it. Each has its own switch (World chat > SkyrimNet)
+- **NPCs talk with their device in hand**, in Skyrim's dialogue and in SkyrimNet's. They put it away for a talk only when someone asks them to (you, or an NPC who minds), or when they choose to give someone their full attention, and take it out again when the talk is over
 
 ### New in 2.1.6: people who stay on their phones
 

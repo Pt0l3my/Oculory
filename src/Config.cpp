@@ -133,6 +133,7 @@ namespace
             { "wcSandboxShare", 100 },        // 2.1.6: how much of that time they are on it, in percent (less: breaks)
             { "wcSandboxAlways", false },     // 2.1.6: the old limits lifted once on the upgrade (Load)
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
+            { "wcTalkAway", true },           // 2.1.7: someone may ask them to put it away for a talk (else a talk goes on with it in hand)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
             { "wcCourtScoldChance", 60 },     // % of sessions at court that get a telling-off
             { "wcCourtSmackChance", 20 },     // % of guards told off who get a smack and land on the floor

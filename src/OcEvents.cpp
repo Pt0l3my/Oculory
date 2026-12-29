@@ -13,8 +13,8 @@
 //    speak (World chat's "Posts come up in talk" is that).
 //  - Using the device at most once in three minutes per person, posts once in twenty seconds, so the history isn't
 //    full of them. A whisper is heard only by the two.
-//  - 2.1.7: why someone stopped: "interrupted" (something or someone made them: a fight and with whom, you talking to
-//    them, a telling-off, a fall, an alarm) and "putaway" (their own choice: sleep, work, a swim, a ride, sneaking, a
+//  - 2.1.7: why someone stopped: "interrupted" (something or someone made them: a fight and with whom, being asked
+//    to for a talk, a telling-off, a fall, an alarm) and "putaway" (their own choice: sleep, work, a swim, a ride, sneaking, a
 //    weapon in hand, seeing another told off). Written by Sandbox::NoteStop. The same reason for the same person at most
 //    once in two minutes.
 //  - Settings: snEvents, and one per kind (snEventsPosts, snEventsDevice, snEventsPictures, snEventsShorts,

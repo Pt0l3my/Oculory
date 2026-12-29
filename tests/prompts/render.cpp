@@ -38,6 +38,7 @@ static inja::Environment Env() {
         return g_data.value("recall", std::string{}); });
     env.add_callback("oculory_ties", 1, [](inja::Arguments&) -> json {
         return g_data.value("ties_text", std::string{}); });
+    env.add_callback("oculory_device", 1, [](inja::Arguments&) -> json { return g_data.value("device", json("")); });
     env.add_callback("decnpc", 1, [](inja::Arguments&) -> json {
         return json{ { "name", g_data.value("npc_name", std::string("Someone")) } }; });
     env.add_callback("render_subcomponent", 2, [](inja::Arguments& a) -> json {

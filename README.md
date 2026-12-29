@@ -108,9 +108,14 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 ## 2.1.7
 
 - **SkyrimNet knows why someone stopped.** Two more events of Oculory's own type (`oculory_activity`), each with what they were doing on the device:
-  - **Interrupted**, by whom or what: a fight and with whom (theirs or yours), you starting to talk to them, a telling-off at court and by whom, being knocked down, a fall, an alarm. "Lydia was interrupted while writing a post on their resonator: a fight broke out with a bandit".
-  - **Put away by choice**, and why: to sleep, to work and at what, to swim or ride, to sneak (along with you), to have a weapon in hand, to follow you, for a break, because they were done with it, or after seeing someone else told off. "Farkas was reading World chat on their resonator and decided to put it away to work at the forge".
+  - **Interrupted**, by whom or what: a fight and with whom (theirs or yours), someone asking them to put it away for a talk, a telling-off at court and by whom, being knocked down, a fall, an alarm. "Lydia was interrupted while writing a post on their resonator: a fight broke out with a bandit".
+  - **Put away by choice**, and why: to sleep, to work and at what, to swim or ride, to sneak (along with you), to have a weapon in hand, to give someone their full attention, to follow you, for a break, because they were done with it, or after seeing someone else told off. "Farkas was reading World chat on their resonator and decided to put it away to work at the forge".
   - Also for a selfie, a photo or a short that is cut short. The same reason for the same person at most once in two minutes, and not for a device that had only just come out. Settings (World chat > SkyrimNet): **Interrupted on the device** (`snEventsInterrupted`), **Put away by choice** (`snEventsPutAway`), both on.
+- **They talk with the device in hand.** A talk no longer puts it away: not Skyrim's dialogue menu, not its scripted lines, not SkyrimNet's. They look up at whoever they talk to about half the time. A selfie under way goes on too; they only don't walk off to take one in the middle of a talk from the dialogue menu, or start a short whose sound the talk would be.
+  - **Unless asked.** Tell them to put it away through SkyrimNet, and they do or refuse, whichever is like them (action `PutResonatorAway`). They may also choose to give someone their full attention. An NPC who minds ("look at me when I talk to you") tells another to put theirs away (action `AskToPutResonatorAway`), and they do.
+  - It stays away until that talk is over: both quiet for 45 seconds of play, or 13 m apart.
+  - The one speaking is told who is on their device, and what they are doing on it (prompt part `user_final_instructions/0172_oculory_device`, decorator `oculory_device`).
+  - Setting: **Can be asked to put it away** (`wcTalkAway`, on). Needs SkyrimNet with Actions v2 (plugin API 22); without it a talk just goes on with the device in hand.
 
 ## 2.1.6
 
@@ -1144,6 +1149,7 @@ switched off.
 | `noticeBadges` | true | 2.1.6: the red numbers |
 | `wcKeepHud` | true | 2.1.6: the HUD stays on while an NPC takes a picture |
 | `wcLiveBright` | 120 | 2.1.6: how bright a live screen glows (20 to 300%) |
+| `wcTalkAway` | true | 2.1.7: an NPC may be asked to put their device away for a talk (`PutResonatorAway`, `AskToPutResonatorAway`); off, a talk always goes on with it in hand |
 | `wcSandboxCourt`, `wcCourtScoldChance`, `wcCourtMinutes` | true, 60, 3 | Told off at court; how often; one per hall every so many minutes |
 | `wcCourtSmackChance`, `wcCourtSmackForce`, `wcCourtSmackAnims` | 20, 3, "" | Guards: a smack; PushActorAway's force; animations tried for it |
 | `wcArmHold` | "auto" | The device held by the arm alone: `auto` (walking, running, sitting), `always`, `off` (2.0.9) |

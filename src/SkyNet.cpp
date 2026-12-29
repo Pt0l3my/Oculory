@@ -124,6 +124,9 @@ namespace
         }
         logger::debug("SN {}{}: [{}] {} -> {}: {} chars", old ? "history " : "", type, cat, speaker.empty() ? "-" : speaker,
             target.empty() ? "-" : target, text.size());
+        if (!old && origin && (type == "dialogue" || type.starts_with("dialogue_player"))) {   // 2.1.7: who is in a talk now
+            Sandbox::Spoke(origin, targetUuid && PublicUUIDToFormID ? PublicUUIDToFormID(targetUuid) : 0);
+        }
         if (!old && origin && !fromPlayer && type == "dialogue") Shorts::Heard(origin, text);   // 2.1.0: a short's words
         if (std::string_view(cat) == Chat::kSnNpc && origin && !old) {
             g_lastNpcSpeaker = origin;

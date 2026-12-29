@@ -1,0 +1,26 @@
+# SNC:SN-WORLD-ACTION Oculory (2.1.7): the speaker tells someone near them to put their device away and listen. Run by the
+# plugin's native handler Oculory.AskToPutResonatorAway (SkyrimNet plugin API 22), and offered only while someone within a
+# few steps is on theirs.
+version: 2
+name: AskToPutResonatorAway
+label: ask to put resonator away
+summary: "Tell someone near you who is on their resonator to put it away and look at you while you talk."
+description: >
+  Someone close to you is looking at their resonator while you talk to them, and you will not have it: you tell them, in
+  this line, to put it away, to look at you or to listen ("look at me when I talk to you"). They put it away for the rest
+  of the talk. Use it only when you say so in this line, and only if it is like you: most people do not mind and just talk.
+category: world
+risk: normal
+minConfidence: 0
+nativeHandler: Oculory.AskToPutResonatorAway
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: who
+    slot: person
+    kind: choice
+    choicesFrom: oculory_on_device(npc.UUID)
+    optional: true
+    infer: true
+    description: "Who {{ decnpc(npc.UUID).name }} tells to put their resonator away."

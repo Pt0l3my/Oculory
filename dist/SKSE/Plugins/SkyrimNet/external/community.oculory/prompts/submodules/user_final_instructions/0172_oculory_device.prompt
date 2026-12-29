@@ -1,0 +1,25 @@
+{# SNC:SN-WORLD-DEVICE Oculory (2.1.7): who is on their resonator right now, for the one speaking. A talk goes on with the
+   device in hand; it goes away for a talk only when someone asks for that or its owner chooses to (the actions
+   AskToPutResonatorAway and PutResonatorAway). From Oculory.dll's decorator oculory_device(actorUUID): empty when neither
+   the speaker nor anyone within a few steps is on theirs. #}
+{% if (render_mode == "full" or render_mode == "transform") and exists("npc") and existsIn(npc, "UUID") %}
+{% set oc_dev = oculory_device(npc.UUID) %}
+{% if oc_dev != "" %}
+{% set oc_me = decnpc(npc.UUID).name %}
+**Resonators, right now:**
+{% if oc_dev.away_for != "" %}
+- {{ oc_me }} has put their resonator away for this talk, {% if oc_dev.own %}to give {{ oc_dev.away_for }} their full attention{% else %}because {{ oc_dev.away_for }} asked{% endif %}.
+{% elif oc_dev.doing != "" %}
+- {{ oc_me }} is {{ oc_dev.doing }}, and can talk without putting it away: with a glance up now and then, as attentive or as distracted as {{ oc_me }} is with this person. Do not describe the device unless it matters to what is said.
+{% if oc_dev.can_ask %}
+- Asked to put it away, {{ oc_me }} does so or refuses, whichever is like them.
+{% endif %}
+{% endif %}
+{% for o in oc_dev.others %}
+- {{ o.name }} is close by, {{ o.doing }}.
+{% endfor %}
+{% if length(oc_dev.others) > 0 and oc_dev.can_ask %}
+- Most people do not mind talking to someone who is on their resonator, and say nothing of it. If {{ oc_me }} is proud, strict or impatient, or has something grave to say to them, {{ oc_me }} may tell them to put it away and listen.
+{% endif %}
+{% endif %}
+{% endif %}

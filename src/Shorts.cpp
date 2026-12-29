@@ -1669,12 +1669,13 @@ namespace Shorts
             const char* why = !actor || !actor->Is3DLoaded() || actor->IsDead() ? "they are gone" : actor->IsInCombat() ? "a fight" :
                               (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) ? "a weapon out" : !Flag("wcShorts", true) ? "switched off" : nullptr;
             if (!why) {
-                if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == actor && g_s.step != Step::Recording) why = "a talk";
+                if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == actor && g_s.step != Step::Recording) why = "a talk";   // (its sound would be the talk's: given up, the device stays in hand)
+                else if (Sandbox::AskedAway(actor)) why = "asked to put it away";
             }
             if (why) {
                 if (actor) {   // 2.1.7: a SkyrimNet event: what cut them short
                     const std::string_view w = why;
-                    const char* stop = w == "a fight" ? "they are in a fight" : w == "a weapon out" ? "they drew a weapon" : w == "a talk" ? "you are talking to them" : nullptr;
+                    const char* stop = w == "a fight" ? "they are in a fight" : w == "a weapon out" ? "they drew a weapon" : w == "asked to put it away" ? "asked to put it away" : nullptr;
                     if (stop) Sandbox::NoteStop(actor, "filming a SkyTube short with their resonator", stop);
                 }
                 Abort(why);

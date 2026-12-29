@@ -957,7 +957,7 @@ namespace
         if (actor && a_s.step == Step::Shoot) {   // 2.1.7: a SkyrimNet event: what cut the selfie short
             auto* player = RE::PlayerCharacter::GetSingleton();
             const char* stop = a_why == "a fight" || a_why == "a hit" ? (actor->IsInCombat() || a_why == "a hit" || !player || !player->IsInCombat() ? "they are in a fight" : "you are in a fight") :
-                               a_why == "a weapon out" ? "they drew a weapon" : a_why == "a talk" ? "you are talking to them" : a_why == "the player walked off" ? "you walked off" : nullptr;
+                               a_why == "a weapon out" ? "they drew a weapon" : a_why == "asked to put it away" ? "asked to put it away" : a_why == "the player walked off" ? "you walked off" : nullptr;
             if (stop) Sandbox::NoteStop(actor, "taking a selfie with their resonator", stop);
         }
         if (actor && a_s.step == Step::Walk) actor->EvaluatePackage(true, false);   // off the walk, back to their own business
@@ -1239,7 +1239,8 @@ namespace
         const auto* state = a_actor->AsActorState();
         if (state && state->IsWeaponDrawn()) return "a weapon out";
         if (state && state->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal) return "they sat down";
-        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return "a talk";
+        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor && a_s.step != Step::Shoot) return "a talk";   // 2.1.7: a selfie under way goes on; they do not walk off mid-talk
+        if (Sandbox::AskedAway(a_actor)) return "asked to put it away";
         if (a_s.step != Step::Walk && BusyPackage(a_actor)) return "something to do";   // (the walk itself may change the package)
         if (a_actor->IsPlayerTeammate() && player && player->GetPosition().GetDistance(a_actor->GetPosition()) > 950.0f) return "the player walked off";
         if (player && player->IsSneaking() && a_s.step == Step::Walk) return "the player is sneaking";

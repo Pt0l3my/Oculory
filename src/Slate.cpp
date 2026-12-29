@@ -524,6 +524,7 @@ namespace
         bool driven = false;
         if (a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return false;   // a scene's animation (OStim and the like)
         if (Scenes::In(a_actor)) return false;   // 2.0.9: in an OStim scene (only a scene's selfie takes the device there)
+        if (Sandbox::AskedAway(a_actor)) return false;   // 2.1.7
         if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return false;
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return false;
         return true;
@@ -535,7 +536,7 @@ namespace
 
     // What keeps the arm from holding the device now (2.1.1: named, so the activity log says which); nullptr when free.
     // a_soft (when given) says whether it passes by itself: sitting down or getting up, a sprint, an animation that has
-    // them for a moment. The rest (a fight, a weapon, water, a horse, a scene, you talking to them) ends a hold.
+    // them for a moment. The rest (a fight, a weapon, water, a horse, a scene, being asked to) ends a hold.
     const char* ArmBlock(RE::Actor* a_actor, float a_range, bool* a_soft = nullptr)
     {
         if (a_soft) *a_soft = false;
@@ -555,7 +556,7 @@ namespace
         if (state->IsSwimming()) return "they are swimming";
         if (state->IsBleedingOut()) return "they are bleeding out";
         if (Scenes::In(a_actor)) return "they are in a scene";   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
-        if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker && topics->speaker.get().get() == a_actor) return "you are talking to them";
+        if (Sandbox::AskedAway(a_actor)) return "asked to put it away";   // 2.1.7: a talk alone does not (it did before)
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return "too far from you";
         using Sit = RE::SIT_SLEEP_STATE;
         const auto sit = state->GetSitSleepState();
@@ -1353,7 +1354,8 @@ namespace Slate
                 // 2.1.6: they look at it, with a glance up now and then (more of them on the move)
                 if (u.sandbox && u.slate) {
                     const float t = std::chrono::duration<float>(now - u.started).count() + static_cast<float>(u.fid % 97);
-                    const bool glance = std::fmod(t, actor->IsMoving() ? 5.0f : 13.0f) < (actor->IsMoving() ? 1.8f : 1.6f);
+                    // 2.1.7: in a talk they look up at whoever it is about half the time (the game turns their head there)
+                    const bool glance = Sandbox::InTalk(actor) ? std::fmod(t, 7.0f) < 3.6f : std::fmod(t, actor->IsMoving() ? 5.0f : 13.0f) < (actor->IsMoving() ? 1.8f : 1.6f);
                     if (auto* process = actor->GetActorRuntimeData().currentProcess; process && !glance) {
                         auto at = u.slate->world.translate;
                         process->SetHeadtrackTarget(actor, at);
@@ -1633,8 +1635,6 @@ namespace Slate
             case P::kVampireFeed: return "they are feeding";
             case P::kMountActor:
             case P::kDismountActor: return "they are at a horse";
-            case P::kDialogue:
-            case P::kGreet: return soft("they are talking to someone");
             case P::kUseItemAt:
             case P::kActivate:
             case P::kGetUpFromChairBed: return soft("their hands are busy");

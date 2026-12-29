@@ -4550,6 +4550,7 @@ namespace
     {
         RegisterAction();
         RegisterRecall();
+        Sandbox::RegisterTalk();   // 2.1.7: the device put away for a talk
         RegisterCueEvent();
         Shorts::RegisterCue();   // 2.1.0: a short's words, said out loud while it films
         if (!PublicRegisterEventCallback) return;

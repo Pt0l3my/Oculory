@@ -1704,10 +1704,10 @@ namespace
             Toggle(v, "snEventsShorts", "SkyTube shorts", "Someone filmed a short.");
             Toggle(v, "snEventsFriends", "SkyBook friends", "Friend requests sent and friendships made.");
             Toggle(v, "snEventsInterrupted", "Interrupted on the device",
-                "Something or someone made them stop: a fight and with whom, you starting to talk to them, a telling-off at court and by whom, a fall, an alarm. "
+                "Something or someone made them stop: a fight and with whom, someone asking them to put it away for a talk, a telling-off at court and by whom, a fall, an alarm. "
                 "It says what they were doing on it, such as a post half written.");
             Toggle(v, "snEventsPutAway", "Put away by choice",
-                "They stopped of their own accord, and why: to sleep, to work and at what, to swim or ride, to sneak, to have a weapon in hand, or because they saw someone else told off.");
+                "They stopped of their own accord, and why: to sleep, to work and at what, to swim or ride, to sneak, to have a weapon in hand, to give someone their full attention, or because they saw someone else told off.");
         }
 
         Section("In its talks");
@@ -2207,8 +2207,8 @@ namespace
             "World chat's people near you take their device out whenever nothing needs their hands, and stay on it: standing, "
             "sitting, walking, running, following you, on guard. It is not an AI package: only their arms are Oculory's, so "
             "whatever package they run (a follower mod's too) goes on. They put it away for a fight (theirs or yours), a "
-            "drawn weapon, you talking to them, a scene, sleep, work at a bench or a forge, water, a horse, sneaking, an "
-            "alarm or a picture, and take it out again when that is over. On it they scroll World chat, look through SkyBook "
+            "drawn weapon, a scene, sleep, work at a bench or a forge, water, a horse, sneaking, an alarm or a picture, and "
+            "take it out again when that is over. They talk with it in hand. On it they scroll World chat, look through SkyBook "
             "pages, browse the Flare shop (and buy something now and then), chat (a post of theirs is typed there and then) "
             "and upload a selfie. Needs the arm alone (The device on the move, not Off).");
         {
@@ -2227,6 +2227,11 @@ namespace
         Section("In a jarl's hall");
         {
             Dep d(!On(v, "wcSandbox", true));
+            Toggle(v, "wcTalkAway", "Can be asked to put it away",
+                "People talk with their device in hand: in Skyrim's dialogue menu, in its scripted lines and through SkyrimNet. They put it away for a talk only "
+                "when they are asked to: say so yourself (they may refuse, if that is who they are), or a proud, strict or impatient NPC tells them (\"look at me "
+                "when I talk to you\"). They may also choose to. It stays away until that talk is over. Needs SkyrimNet with Actions v2 (plugin API 22). "
+                "Off: nobody asks, and nobody puts it away for a talk.");
             Toggle(v, "wcSandboxCourt", "Told off at court",
                 "Someone on their device in a jarl's hall (a guard, a courtier, the housecarl) may be told off by the jarl or the "
                 "jarl's housecarl, in a line SkyrimNet voices, and put it away. A jarl on their device gets a word from the "

@@ -1,0 +1,24 @@
+# SNC:SN-WORLD-ACTION Oculory (2.1.7): the speaker puts their own device away for a talk. Run by the plugin's native
+# handler Oculory.PutResonatorAway (SkyrimNet plugin API 22), and offered only while they have it in hand.
+version: 2
+name: PutResonatorAway
+label: put resonator away
+summary: "Put your own resonator away for this talk, because someone asked you to or because you want to give them your full attention."
+description: >
+  Put away the resonator you are holding, for as long as this talk goes on. Use it when someone asks you to put it away,
+  to look at them or to listen, and you go along with it, or when you decide by yourself that this person or matter
+  deserves your full attention. Agreeing out loud ("fine, it's away", "you have my attention") is doing it. Do not use it
+  only because someone talks to you: talking with it in hand is normal. Do not use it when you refuse.
+category: world
+risk: normal
+minConfidence: 0
+nativeHandler: Oculory.PutResonatorAway
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: asked_by
+    slot: person
+    kind: text
+    optional: true
+    description: "The name of the one who asked {{ decnpc(npc.UUID).name }} to put it away. Empty when nobody asked and it is their own choice."

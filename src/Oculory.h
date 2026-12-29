@@ -209,6 +209,13 @@ namespace Sandbox
     // ("taking a selfie"), why (one of Slate::Blocked's reasons, or "told off", "saw it", "knocked down", "a break",
     // "done") and who by, where the reason does not say. Game thread.
     void NoteStop(RE::Actor* actor, const std::string& doing, const char* why, RE::Actor* by = nullptr, RE::Actor* other = nullptr);
+    // 2.1.7: a talk (Skyrim's dialogue menu, its scripted lines, SkyrimNet's) goes on with the device in hand. It goes
+    // away for a talk only when someone asks for that, or they choose to give someone their full attention (SkyrimNet's
+    // actions PutResonatorAway and AskToPutResonatorAway), and stays away until that talk is over.
+    void Spoke(RE::FormID speaker, RE::FormID listener);        // any thread: a line said to someone (SkyrimNet)
+    bool InTalk(RE::Actor* actor);                              // game thread: talking with someone now
+    bool AskedAway(RE::Actor* actor);                           // game thread: put away for a talk that still goes on
+    void RegisterTalk();                                        // SkyrimNet found: the two actions and their decorators
     std::vector<RE::FormID> Lookers();                          // any thread: the loaded people with their device out
     std::string Status();
 }
