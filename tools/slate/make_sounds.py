@@ -1,4 +1,5 @@
-"""The device's sounds (Oculory 2.1.7): typing, the scroll tap, the camera and "sent", four choices each. 16-bit mono
+"""The device's sounds (Oculory 2.1.7): typing, the scroll tap, the camera and "sent", four choices each, and
+single keys of each typing (key_<choice>_1 to 6, one for each key a finger hits; 2.1.8). 16-bit mono
 WAV, 44.1 kHz, written to Sound/FX/Oculory/device/<what>_<choice>.wav.
 
 Made from the Android Open Source Project's interface sounds (frameworks/base/data/sounds/effects, Apache License 2.0:
@@ -13,7 +14,7 @@ from scipy.signal import butter, sosfilt, sosfiltfilt
 SRC, OUT = sys.argv[1], sys.argv[2]
 SR = 44100
 # how much louder than the levels below the files are written (the plugin plays them at 35 to 65%)
-GAIN = {'tap': 2.3, 'typing': 2.7, 'camera': 1.44, 'sent': 3.3}
+GAIN = {'key': 2.3, 'tap': 2.3, 'typing': 2.7, 'camera': 1.44, 'sent': 3.3}
 
 
 def load(name):
@@ -112,8 +113,12 @@ for i, (name, (f0, f1, d, m)) in enumerate(BUBBLES.items()):
         return lambda r: lev(bubble(f0, f1, d, m, k * (1 + r.uniform(-.07, .07)), down), level * r.uniform(.75, 1))
     write('typing', name, typing(61 + i, hit(.10, 1), hit(.105, .78), hit(.085, .92, True)))
     write('tap', name, lev(bubble(f0, f1, d, m, .95), .10))
+    for n, (k, level) in enumerate(((1, .10), (.95, .09), (1.05, .095), (.98, .085), (1.03, .10), (.80, .10)), 1):   # single keys, the last a space bar
+        write('key', f'{name}_{n}', lev(bubble(f0, f1, d, m, k), level))
 def tap(x, level): return lambda r: lev(pitch(x, 1 + r.uniform(-.012, .012)), level * r.uniform(.78, 1))
 write('typing', 'android', typing(31, tap(KEY, .10), tap(SPACE, .11), tap(DELETE, .085)))
+for n, (x, k, level) in enumerate(((KEY, 1, .10), (KEY, .985, .09), (KEY, 1.015, .095), (KEY, .99, .085), (KEY, 1.01, .10), (SPACE, 1, .10)), 1):
+    write('key', f'android_{n}', lev(pitch(x, k), level))
 write('tap', 'android', lev(trim(load('ogg/Effect_Tick.ogg')), .10))
 write('camera', 'soft', lev(shutter(2600, .94), .15))
 write('camera', 'warm', lev(shutter(3600, .96, .55), .15))

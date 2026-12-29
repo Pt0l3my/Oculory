@@ -28,6 +28,13 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.8
+
+- **An NPC's picture never shows on your screen.** With frame generation you saw it, without the HUD, for a moment each time. It is now taken out of the frame before anything can show it, and the HUD stays on. Where that cannot be done, NPCs take no pictures (**Never show NPCs' pictures on your screen**)
+- **NPCs hold the device with their whole arm**, from the shoulder, in front of the chest, the other hand on the screen. On extended skeletons (XPMSSE) the arms had stayed in their idle pose
+- **Live screens are no longer black**
+- **One sound at a time from each device**, a key sound for each key they really hit, and slower typing. The typing had been started a dozen times on top of itself
+
 ### New in 2.1.7
 
 - **SkyrimNet events for why someone stopped using their device**: interrupted (by whom or what) and put away by choice (and why), with what they were doing on it. Each has its own switch (World chat > SkyrimNet)

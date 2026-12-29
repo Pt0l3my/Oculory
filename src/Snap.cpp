@@ -527,6 +527,145 @@ namespace
         return 0;   // S_OK: not shown
     }
 
+    // 2.1.8: the NPC's view never leaves the renderer. Holding the screen at Present (above) is too late where frame
+    // generation runs (DLSS's through Streamline, a mod's): it makes its in-between frames from a copy of the scene taken
+    // before the HUD, and those showed the NPC's picture, without the HUD, for as long as a picture took. Now the frame is
+    // taken where the finished scene comes out of the game's post-processing, and your own last view goes back into the
+    // game's buffer right there: the HUD is drawn over that, live, and whatever copies the scene after it copies that.
+    //  - g_world: your view as it left that place, copied on every frame that is yours.
+    //  - Whether that place really is the last word on the world is looked at first, on your own frames, against the frame
+    //    as the first menu finds it (Check): alike three times, it is good. Not alike, NPCs take no pictures at all
+    //    (wcPictureHidden, on), rather than one that shows.
+    struct Kept
+    {
+        W::ID3D11Texture2D* tex = nullptr;
+        W::D3D11_TEXTURE2D_DESC desc{};
+        bool valid = false;
+    };
+    Kept g_world, g_shot;                      // render thread
+    std::atomic<int> g_source{ -1 };           // -1 not looked at yet, 0 not usable, 1 good
+    std::atomic<bool> g_sourceHooked{ false }, g_sourceHop{ false };
+    std::atomic<bool> g_covered{ false };      // this frame's world was covered with yours
+    std::atomic<bool> g_checking{ false };     // this frame's world was copied to be compared
+    std::atomic<int> g_alike{ 0 }, g_unlike{ 0 }, g_failed{ 0 };   // g_failed: checks that ended badly
+    bool g_shotReady = false;
+    const void* g_sceneTex = nullptr;          // the buffer the scene was in as post-processing ended (compared only)
+
+    // The game's frame buffer as it is now (a reference to release), with its device and context.
+    struct Buffer
+    {
+        W::ID3D11Texture2D* tex = nullptr;
+        W::D3D11_TEXTURE2D_DESC desc{};
+        W::ID3D11Device* dev = nullptr;
+        W::ID3D11DeviceContext* ctx = nullptr;
+        RE::BSGraphics::RendererData* rd = nullptr;
+        ~Buffer() { if (tex) tex->Release(); }
+        explicit operator bool() const { return tex && dev && ctx; }
+    };
+    void FrameBuffer(Buffer& a_out)
+    {
+        auto* rd = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+        if (!rd) return;
+        a_out.rd = rd;
+        a_out.ctx = reinterpret_cast<W::ID3D11DeviceContext*>(rd->context);
+        a_out.dev = reinterpret_cast<W::ID3D11Device*>(rd->forwarder);
+        auto* rtv = reinterpret_cast<W::ID3D11RenderTargetView*>(rd->renderTargets[RE::RENDER_TARGETS::kFRAMEBUFFER].RTV);
+        if (!rtv) return;
+        W::ID3D11Resource* res = nullptr;
+        rtv->GetResource(&res);
+        if (!res) return;
+        if (res->QueryInterface(W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&a_out.tex)) < 0) a_out.tex = nullptr;
+        res->Release();
+        if (a_out.tex) a_out.tex->GetDesc(&a_out.desc);
+        if (a_out.tex && (a_out.desc.sampleDesc.count != 1 || a_out.desc.width < 640 || a_out.desc.height < 360)) {
+            a_out.tex->Release();
+            a_out.tex = nullptr;
+        }
+    }
+    bool Fits(const Kept& a_k, const W::D3D11_TEXTURE2D_DESC& a_d) { return a_k.tex && a_k.desc.width == a_d.width && a_k.desc.height == a_d.height && a_k.desc.format == a_d.format; }
+    bool KeepCopy(Kept& a_k, const Buffer& a_b)
+    {
+        if (a_k.tex && !Fits(a_k, a_b.desc)) {
+            a_k.tex->Release();
+            a_k.tex = nullptr;
+        }
+        a_k.valid = false;
+        if (!a_k.tex) {
+            auto kd = a_b.desc;
+            kd.mipLevels = 1;
+            kd.arraySize = 1;
+            kd.usage = W::D3D11_USAGE_DEFAULT;
+            kd.bindFlags = 0;
+            kd.cpuAccessFlags = 0;
+            kd.miscFlags = 0;
+            if (a_b.dev->CreateTexture2D(&kd, nullptr, &a_k.tex) < 0) a_k.tex = nullptr;
+            if (!a_k.tex) return false;
+            a_k.desc = a_b.desc;
+        }
+        a_b.ctx->CopySubresourceRegion(a_k.tex, 0, 0, 0, 0, a_b.tex, 0, nullptr);
+        a_k.valid = true;
+        return true;
+    }
+    // Frames not to be shown now: a hop's own, and those after it until everything is back (as PresentHook has it).
+    bool NotYours(std::int64_t a_now)
+    {
+        if (g_hopActive.load()) return true;
+        if (g_waitRestore.load()) return a_now < g_holdUntil.load();
+        return g_holdAfter.load() > 0 || a_now < g_holdUntil.load();
+    }
+    // Render thread, as the finished scene comes out of post-processing.
+    void SceneDone()
+    {
+        if (g_source.load() == 0) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (!b) return;
+        if (g_source.load() < 0) {   // not looked at yet: this frame's, for Check
+            if (!g_hopActive.load() && !g_checking.load() && KeepCopy(g_world, b)) g_sceneTex = b.tex, g_checking = true;
+            return;
+        }
+        if (!NotYours(Clock::now().time_since_epoch().count())) {
+            KeepCopy(g_world, b);
+            return;
+        }
+        if (!g_sourceHop.load()) return;
+        if (g_hopActive.load() && g_hopMarked.load() && g_hopSeen.load() + 1 >= g_hopFrames.load()) g_shotReady = KeepCopy(g_shot, b);
+        if (!g_world.valid || !Fits(g_world, b.desc)) return;
+        b.ctx->CopySubresourceRegion(b.tex, 0, 0, 0, 0, g_world.tex, 0, nullptr);
+        // nothing moves in it, whatever the camera's jump says (frame generation goes by this)
+        if (auto* mv = reinterpret_cast<W::ID3D11RenderTargetView*>(b.rd->renderTargets[RE::RENDER_TARGETS::kMOTION_VECTOR].RTV)) {
+            const float still[4]{};
+            b.ctx->ClearRenderTargetView(mv, still);
+        }
+        g_covered = true;
+    }
+    struct ScenePost
+    {
+        static void thunk(void* a_this, std::uint32_t a_2, std::uint32_t a_target, void* a_4, bool a_5)
+        {
+            func(a_this, a_2, a_target, a_4, a_5);
+            Util::Safely("Pictures: the finished scene", [] { SceneDone(); });
+        }
+        static inline REL::Relocation<decltype(thunk)> func;
+    };
+    // Game thread, once: the call to the image space effects that end in the frame buffer (100430, 107148; the place
+    // Community Shaders hooks for its upscaling), as the outermost of whoever hooked it before.
+    void HookScene()
+    {
+        if (g_sourceHooked.exchange(true)) return;
+        if (REL::Module::IsVR()) {
+            g_source = 0;
+            return;
+        }
+        const auto site = RELOCATION_ID(100430, 107148).address() + REL::Relocate(0x1F0, 0x1E7);
+        if (*reinterpret_cast<const std::uint8_t*>(site) != 0xE8) {
+            g_source = 0;
+            logger::warn("Pictures: the end of the game's post-processing is not where it should be; NPCs' pictures cannot be kept off the screen here");
+            return;
+        }
+        ScenePost::func = SKSE::GetTrampoline().write_call<5>(site, ScenePost::thunk);
+    }
+
     // 2.1.6: the world before the HUD. Until 2.1.5 the game's menus were switched off while an NPC's picture was taken
     // (UI::ShowMenus), to keep the HUD out of it. Magelight draws every mod's HUD and pages in the game's UI pass, so all
     // of them went with it, World chat too, and came back late: the blink at each picture. Now nothing is hidden: the
@@ -595,9 +734,76 @@ namespace
         }
         tex->Release();
     }
+    // Three small squares of a frame's middle, one after another.
+    std::vector<std::uint8_t> Squares(const Buffer& a_b, W::ID3D11Texture2D* a_from)
+    {
+        constexpr std::uint32_t kSide = 96;
+        std::vector<std::uint8_t> out;
+        for (const std::uint32_t q : { 1u, 2u, 3u }) {
+            auto d = a_b.desc;
+            d.width = d.height = kSide;
+            d.mipLevels = d.arraySize = 1;
+            d.usage = W::D3D11_USAGE_DEFAULT;
+            d.bindFlags = d.cpuAccessFlags = d.miscFlags = 0;
+            W::ID3D11Texture2D* small_ = nullptr;
+            if (a_b.dev->CreateTexture2D(&d, nullptr, &small_) < 0 || !small_) return {};
+            const std::uint32_t x = a_b.desc.width * q / 4 - kSide / 2, y = a_b.desc.height / 2 - kSide / 2;
+            const W::D3D11_BOX box{ x, y, 0, x + kSide, y + kSide, 1 };
+            a_b.ctx->CopySubresourceRegion(small_, 0, 0, 0, 0, a_from, 0, &box);
+            std::vector<std::uint8_t> raw;
+            W::D3D11_TEXTURE2D_DESC got{};
+            if (!ReadTexture(small_, raw, got).empty()) return {};   // (takes the reference)
+            out.insert(out.end(), raw.begin(), raw.end());
+        }
+        return out;
+    }
+    // Render thread, as the first menu of a frame is about to draw: is the world still as post-processing left it?
+    void Check()
+    {
+        if (!g_checking.exchange(false) || g_source.load() >= 0 || !g_world.valid) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (!b) return;
+        bool same = false;
+        float alike = 0.0f;
+        if (Fits(g_world, b.desc)) {
+            // another buffer by now: the HUD has one of its own here (some frame generation), and the world's is left alone
+            const auto before = Squares(b, g_world.tex), now = b.tex == g_sceneTex ? Squares(b, b.tex) : before;
+            if (before.empty() || before.size() != now.size()) return;
+            const std::size_t bpp = BytesPerPixel(b.desc.format), n = before.size() / bpp;
+            std::size_t eq = 0, lit = 0;
+            for (std::size_t i = 0; i < n; ++i) {
+                eq += std::memcmp(&before[i * bpp], &now[i * bpp], bpp == 4 ? 3 : bpp) == 0;
+                bool any = false;
+                for (std::size_t k = 0; k < (bpp == 4 ? 3 : bpp); ++k) any = any || now[i * bpp + k];
+                lit += any;
+            }
+            if (lit * 20 < n) return;   // a black screen (a fade, a load) says nothing
+            alike = static_cast<float>(eq) / static_cast<float>(n);
+            same = alike > 0.9f;
+        }
+        if (same) {
+            if (++g_alike < 3) return;
+            g_source = 1;
+            std::string gen;   // for a report: who makes frames here
+            for (const auto& [dll, what] : { std::pair{ L"sl.dlss_g.dll", "DLSS frame generation" }, std::pair{ L"nvngx_dlssg.dll", "DLSS frame generation's model" },
+                     std::pair{ L"amd_fidelityfx_framegeneration_dx12.dll", "FSR frame generation" }, std::pair{ L"sl.interposer.dll", "Streamline" } }) {
+                if (::GetModuleHandleW(dll)) gen += (gen.empty() ? "" : ", ") + std::string(what);
+            }
+            logger::info("Pictures: NPCs' pictures are taken out of the frame before it is shown ({}x{}, format {}); your own view stays on the screen (loaded here: {})", b.desc.width, b.desc.height,
+                static_cast<int>(b.desc.format), gen.empty() ? "no frame generation" : gen);
+        } else if (++g_unlike >= 60) {   // (a panel over the middle may be up just now: looked at again later, Prepare)
+            g_unlike = 0, g_alike = 0;
+            g_source = 0;
+            ++g_failed;
+            logger::warn("Pictures: something draws over the world after the game's post-processing here ({:.0f}% alike), so an NPC's picture could show on your screen: none are taken (Never show NPCs' pictures, wcPictureHidden)", alike * 100.0f);
+        }
+    }
+
     void MenuDraws(RE::IMenu* a_menu)
     {
-        if (g_hopLive.load() && g_hopActive.load() && g_hopMarked.load() && g_hopSeen.load() + 1 >= g_hopFrames.load() && !g_uiSeen.exchange(true)) {
+        if (g_checking.load()) Util::Safely("Pictures: the check", [] { Check(); });
+        if (g_hopLive.load() && !g_sourceHop.load() && g_hopActive.load() && g_hopMarked.load() && g_hopSeen.load() + 1 >= g_hopFrames.load() && !g_uiSeen.exchange(true)) {
             Util::Safely("Pictures: the world before the HUD", [] { CopyWorld(); });
         }
         void (*own)(RE::IMenu*) = nullptr;
@@ -650,6 +856,11 @@ namespace
     // buffer of its own. Render thread.
     std::string ReadWorld(W::IDXGISwapChain* a_sc, std::vector<std::uint8_t>& a_raw, W::D3D11_TEXTURE2D_DESC& a_d)
     {
+        if (g_sourceHop.load()) {   // 2.1.8
+            if (!g_shotReady || !g_shot.tex) return "the frame was not there";
+            g_shot.tex->AddRef();
+            return ReadTexture(g_shot.tex, a_raw, a_d);
+        }
         if (g_uiApart.load() == 1) return ReadBack(a_sc, a_raw, a_d);
         if (!g_preUiReady.load() || !g_preUi) {
             g_uiUnknown = true;
@@ -695,7 +906,7 @@ namespace
             done = std::move(g_hopDone);
             g_hopDone = nullptr;
         }
-        if (g_hopHold.load()) {   // set before the hop ends, so no present slips through between
+        if (g_hopHold.load() || g_sourceHop.load()) {   // set before the hop ends, so no present slips through between
             g_holdAfter = 2;
             g_holdUntil = (Clock::now() + std::chrono::milliseconds(250)).time_since_epoch().count();
             g_waitRestore = true;
@@ -710,7 +921,7 @@ namespace
             }
             std::vector<std::uint8_t> rgba;
             if (!ToRgba(raw, static_cast<int>(d.width), static_cast<int>(d.height), d.format, rgba)) {
-                if (g_hopLive.load() && g_uiApart.load() != 1) g_uiUnknown = true;   // 2.1.6: the back buffer next time
+                if (g_hopLive.load() && !g_sourceHop.load() && g_uiApart.load() != 1) g_uiUnknown = true;   // 2.1.6: the back buffer next time
                 done({}, 0, 0, std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(d.format)));
                 return;
             }
@@ -723,28 +934,33 @@ namespace
         if (a_this == g_swap) {
             Poses::ArmDrawn();   // 2.1.6
             const auto now = Clock::now().time_since_epoch().count();
+            // 2.1.8: a frame whose world was covered with yours goes out as it is, its HUD live; one that was not is held
+            const bool covered = g_covered.exchange(false);
+            const auto held = [&] { return covered ? g_present(a_this, a_sync, a_flags) : HeldPresent(a_this, a_sync, a_flags); };
             if (g_hopActive.load()) {
                 const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
-                const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
+                const bool hold = (g_hopHold.load() || g_sourceHop.load()) && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
                 if (g_hopMarked.exchange(false)) HopFrame(a_this);
                 g_uiSeen = false;
                 g_preUiReady = false;
-                if (hold) return HeldPresent(a_this, a_sync, a_flags);
+                g_shotReady = false;
+                if (hold) return held();
             } else if (g_waitRestore.load()) {   // 2.0.4: until the game thread has put everything back (250 ms at most)
-                if (now < g_holdUntil.load()) return HeldPresent(a_this, a_sync, a_flags);
+                if (now < g_holdUntil.load()) return held();
                 g_waitRestore = false;
                 g_holdAfter = 0;
             } else if (g_holdAfter.load() > 0 || now < g_holdUntil.load() || (g_paintWait.load() && now < g_paintCap.load())) {
                 if (g_holdAfter.load() > 0) --g_holdAfter;
                 if (g_heldPresents.fetch_add(1) == 0) g_heldSince = now;
-                return HeldPresent(a_this, a_sync, a_flags);
+                return held();
             }
             if (g_paintWait.exchange(false)) Probe::Note("the screen moved on without the box's word that it had drawn (350 ms)");
             if (const int held = g_heldPresents.exchange(0); held > 0) {
                 const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::duration(now - g_heldSince.load())).count();
                 Probe::Note(std::format("the screen was held after the picture: {} present(s), {} ms", held, ms));
             }
-            if (!g_hopActive.load() && KeepRefresh()) KeepFrame(a_this);   // 2.0.5: the frame a hold would show again
+            if (g_source.load() == 1) g_keptValid = false;   // (never an old one)
+            else if (!g_hopActive.load() && KeepRefresh()) KeepFrame(a_this);   // 2.0.5: the frame a hold would show again
             if (g_armed.load() && Clock::now().time_since_epoch().count() >= g_armAt.load()) {
                 g_armed = false;
                 try {
@@ -1069,9 +1285,14 @@ namespace Screen
 {
     bool Hook() { return ::Hook(); }
 
-    bool BeginHop(bool a_hold, Pixels a_done)
+    bool BeginHop(bool a_hold, Pixels a_done, int a_frames)
     {
         if (!::Hook() || g_hopActive.load() || g_armed.load()) return false;
+        // 2.1.8: only where it can be kept off the screen
+        const bool hidden = g_source.load() == 1 && g_world.valid;
+        if (!hidden && (g_source.load() == 1 || !MayHop())) return false;
+        g_sourceHop = hidden;
+        g_shotReady = false;
         {
             std::scoped_lock lock(g_hopMx);
             g_hopDone = std::move(a_done);
@@ -1083,20 +1304,51 @@ namespace Screen
         g_preUiReady = false;
         {   // 2.1.6: the HUD left on
             const auto live = Config::Get("wcKeepHud");
-            g_hopLive = (!live.is_boolean() || live.get<bool>()) && !g_uiUnknown.load() && WatchMenus();
+            g_hopLive = hidden || ((!live.is_boolean() || live.get<bool>()) && !g_uiUnknown.load() && WatchMenus());
         }
         {
             const auto frames = Config::Get("wcHopFrames");
-            g_hopFrames = std::clamp(frames.is_number() ? frames.get<int>() : 10, 3, 30);   // 2.1.1: 10 by default
+            g_hopFrames = a_frames > 0 ? a_frames : std::clamp(frames.is_number() ? frames.get<int>() : 10, 3, 30);   // 2.1.1: 10 by default
             const auto mode = Config::Get("wcReshadeMode");
             const auto m = mode.is_string() ? mode.get<std::string>() : std::string("dof");
-            g_hopDof = m != "off" && Reshade::DofOff(m == "all") > 0;
+            g_hopDof = !hidden && m != "off" &&   // (2.1.8: the picture is taken before ReShade, which goes on over your own view)
+                        Reshade::DofOff(m == "all") > 0;
         }
         g_hopSince = Clock::now().time_since_epoch().count();
         g_hopActive = true;
         return true;
     }
+    bool MayHop()
+    {
+        if (g_source.load() == 1) return true;
+        const auto never = Config::Get("wcPictureHidden");
+        return never.is_boolean() && !never.get<bool>();
+    }
     void MarkHopFrame() { g_hopMarked = true; }
+    void Prepare()
+    {
+        if (g_source.load() == 1 || !::Hook()) return;
+        if (g_source.load() == 0) {   // looked at again a minute later, a few times
+            static auto s_again = Clock::now() + std::chrono::seconds(60);
+            static int s_seen = 0;
+            if (const int f = g_failed.load(); f == 0 || f > 5) return;
+            else if (f != s_seen) s_seen = f, s_again = Clock::now() + std::chrono::seconds(60);
+            if (Clock::now() < s_again) return;
+            g_source = -1;
+        }
+        HookScene();
+        static auto s_next = Clock::now();
+        if (Clock::now() < s_next) return;
+        s_next = Clock::now() + std::chrono::seconds(1);
+        WatchMenus();
+    }
+    std::string HiddenStatus()
+    {
+        const int is = g_source.load();
+        return is == 1 ? "NPCs' pictures stay off your screen: they are taken out of the frame before it is shown." :
+               is == 0 ? "NPCs' pictures cannot be kept off your screen here (Oculory.log says why): with this on, none are taken." :
+                         "Looked at within a few seconds of play.";
+    }
     bool HudStays() { return g_hopLive.load(); }
     void HopRestored()
     {

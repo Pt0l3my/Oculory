@@ -330,13 +330,44 @@ namespace
 
     RE::NiAVObject* Bone(RE::NiAVObject* a_root, const char* a_name) { return a_root ? a_root->GetObjectByName(a_name) : nullptr; }
 
+    // 2.1.8: a_node hangs somewhere below a_above, however many nodes are in between.
+    bool Below(const RE::NiAVObject* a_node, const RE::NiAVObject* a_above)
+    {
+        for (const RE::NiNode* n = a_node ? a_node->parent : nullptr; n; n = n->parent) {
+            if (n == a_above) return true;
+        }
+        return false;
+    }
+    // A bone that does not hang below the one that carries it (a flattened tree) is carried by hand: its place in the
+    // world after its carrier turned by a_rot about a_pivot.
+    void Carry(RE::NiAVObject* a_node, const RE::NiPoint3& a_pivot, const RE::NiMatrix3& a_rot)
+    {
+        if (!a_node || !a_node->parent) return;
+        auto world = a_node->world;
+        world.translate = a_pivot + a_rot * (world.translate - a_pivot);
+        world.rotate = a_rot * world.rotate;
+        a_node->local = a_node->parent->world.Invert() * world;
+        RE::NiUpdateData ud{};
+        a_node->Update(ud);
+    }
+
     // Two-bone IK: the upper arm and forearm turned so the wrist reaches a_target, the elbow toward a_pole.
+    // 2.1.8: until 2.1.7 it wanted the forearm right under the upper arm and the hand right under the forearm, as in the
+    // game's own skeleton, and gave up without a word when they were not. Extended skeletons (XPMSSE and what builds on
+    // it) put nodes in between, so nobody's arm ever came up there: their idle arms, with a hand turned and fingers
+    // closed round a device at the hip.
     bool ReachArm(RE::NiAVObject* a_root, bool a_right, const RE::NiPoint3& a_target, const RE::NiPoint3& a_pole)
     {
         auto* upper = Bone(a_root, a_right ? "NPC R UpperArm [RUar]" : "NPC L UpperArm [LUar]");
         auto* fore = Bone(a_root, a_right ? "NPC R Forearm [RLar]" : "NPC L Forearm [LLar]");
         auto* hand = Bone(a_root, a_right ? "NPC R Hand [RHnd]" : "NPC L Hand [LHnd]");
-        if (!upper || !fore || !hand || fore->parent != upper->AsNode() || hand->parent != fore->AsNode()) return false;
+        if (!upper || !fore || !hand) return false;
+        const bool foreHangs = Below(fore, upper), handHangs = Below(hand, fore);
+        if (static std::atomic<bool> said{ false }; !said.exchange(true)) {
+            const auto over = [](RE::NiAVObject* a_n) { return a_n->parent ? std::string(a_n->parent->name.c_str()) : std::string("nothing"); };
+            logger::info("Poses: the arm's bones: the forearm hangs from '{}'{}, the hand from '{}'{}", over(fore), foreHangs ? "" : " (not below the upper arm: carried)",
+                over(hand), handHangs ? "" : " (not below the forearm: carried)");
+        }
         const auto S = upper->world.translate, E0 = fore->world.translate, W0 = hand->world.translate;
         const float l1 = Len(E0 - S), l2 = Len(W0 - E0);
         if (l1 < 1.0f || l2 < 1.0f) return false;
@@ -349,9 +380,14 @@ namespace
         auto p = a_pole - n * Dot(a_pole, n);
         p = Unit(p, RE::NiPoint3{ 0.0f, 0.0f, -1.0f });
         const auto E = S + n * a + p * h;
-        TurnWorld(upper, Between(Unit(E0 - S), Unit(E - S)));
+        const auto turnUpper = Between(Unit(E0 - S), Unit(E - S));
+        TurnWorld(upper, turnUpper);
+        if (!foreHangs) Carry(fore, S, turnUpper);
+        if (!handHangs && !Below(hand, upper)) Carry(hand, S, turnUpper);
         const auto E1 = fore->world.translate, W1 = hand->world.translate;
-        TurnWorld(fore, Between(Unit(W1 - E1), Unit(T - E1)));
+        const auto turnFore = Between(Unit(W1 - E1), Unit(T - E1));
+        TurnWorld(fore, turnFore);
+        if (!handHangs) Carry(hand, E1, turnFore);
         return true;
     }
 
@@ -501,6 +537,12 @@ namespace
         return ToMatrix(q);
     }
 
+    void BlendLocal(RE::NiAVObject* a_node, const RE::NiTransform& a_from, float a_t)
+    {
+        a_node->local.rotate = Blend(a_from.rotate, a_node->local.rotate, a_t);
+        a_node->local.translate = a_from.translate + (a_node->local.translate - a_from.translate) * a_t;
+    }
+
     // The arm's bones, shoulder to finger tips, in order (a bone a skeleton lacks is skipped).
     const std::vector<std::string>& ArmChain(bool a_right)
     {
@@ -542,8 +584,9 @@ namespace
         float lastLift = 9.0f;                         // 2.1.4: the fingertip's height over the glass last frame (units)
         int touches = 0;                               // and the times it came down since TakeArmTouches
         RE::NiPointer<RE::NiAVObject> handNode;        // 2.1.6 (ArmDrawn): the device hand, where it was put, their feet
-        RE::NiPoint3 put;
+        RE::NiPoint3 put, goal;
         float feetZ = 0.0f;
+        bool reached = false;                          // 2.1.8: the arm's bones took the reach
         bool told = false;
     };
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
@@ -1188,19 +1231,19 @@ namespace Poses
         const bool right = h.hand != 'l';
         const auto& chain = ArmChain(right);
         std::vector<RE::NiAVObject*> bones(chain.size(), nullptr);
-        std::vector<RE::NiMatrix3> before(chain.size());
+        std::vector<RE::NiTransform> before(chain.size());
         for (std::size_t i = 0; i < chain.size(); ++i) {
             bones[i] = Bone(root, chain[i].c_str());
-            if (bones[i]) before[i] = bones[i]->local.rotate;
+            if (bones[i]) before[i] = bones[i]->local;
         }
         // the other arm, as the animation has it, for the hand that taps and slides on the screen
         const auto& otherChain = ArmChain(!right);
         std::vector<RE::NiAVObject*> other(otherChain.size(), nullptr);
-        std::vector<RE::NiMatrix3> otherBefore(otherChain.size());
+        std::vector<RE::NiTransform> otherBefore(otherChain.size());
         if (h.tapW > 0.0f) {
             for (std::size_t i = 0; i < otherChain.size(); ++i) {
                 other[i] = Bone(root, otherChain[i].c_str());
-                if (other[i]) otherBefore[i] = other[i]->local.rotate;
+                if (other[i]) otherBefore[i] = other[i]->local;
             }
         }
         auto* top = bones[0] ? bones[0] : bones[1];   // the clavicle, else the upper arm
@@ -1232,9 +1275,12 @@ namespace Poses
         } else if (h.use == ArmUse::Selfie) {   // at arm's length before the face, as for a stream of themselves
             target = feet + up * (h.head + 3.0f) + fwd * 38.0f + side * 13.0f;
         } else {   // reading or writing: in front of the chest, the screen to the face
-            target = feet + up * (h.chest + 5.0f) + fwd * 24.0f + side * 7.0f;
+            // 2.1.8: a little higher and nearer the middle, the elbow bent about square, and never quite still: a slow
+            // drift of a centimetre or so, each at their own pace
+            const float t = h.t + h.phase * 3.0f;
+            target = feet + up * (h.chest + 7.0f + 0.5f * std::sin(t * 0.9f)) + fwd * (22.5f + 0.4f * std::sin(t * 0.53f)) + side * (5.0f + 0.4f * std::sin(t * 0.37f));
         }
-        ReachArm(root, right, target, side * 0.7f - up * 0.7f - fwd * 0.2f);   // the elbow down and out
+        const bool reached = ReachArm(root, right, target, side * 0.7f - up * 0.7f - fwd * 0.2f);   // the elbow down and out
         const auto toFace = Unit(face - target);
         OrientHand(root, right, Unit(up * 0.55f + fwd * 0.8f - toFace * 0.2f), toFace);   // fingers up and ahead, the palm to the face
         if (h.grip.size() == 15) {   // a phone pose's own grip
@@ -1246,13 +1292,14 @@ namespace Poses
         }
         // Eased: between the animation's arm and the held one.
         for (std::size_t i = 0; i < chain.size(); ++i) {
-            if (bones[i]) bones[i]->local.rotate = Blend(before[i], bones[i]->local.rotate, h.weight);
+            if (bones[i]) BlendLocal(bones[i], before[i], h.weight);
         }
         top->Update(ud);
         if (!h.told) {
             h.handNode.reset(bones[7]);
             h.put = bones[7]->world.translate;
             h.feetZ = feet.z;
+            h.goal = target, h.reached = reached;
         }
 
         // The other hand on the screen (tapping and sliding): its index finger at the screen's face, the rest curled.
@@ -1270,8 +1317,8 @@ namespace Poses
             // 2.1.1: clearer gestures (2.1.0's slides were a few centimetres over five seconds and read as a frozen hand)
             const auto hash = [&](float a_k, float a_salt) { const float v = std::sin(a_k * 12.9898f + a_salt * 78.233f + h.phase) * 43758.5453f; return v - std::floor(v); };
             const auto ease = [](float a_from, float a_to, float a_u) { const float x = std::clamp((a_u - a_from) / (a_to - a_from), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
-            if (h.tap == 2) {   // typing: about five keys a second, the fingertip lifting clear and landing on the next
-                const float k = std::floor(t * 5.2f), u = t * 5.2f - k;
+            if (h.tap == 2) {   // typing: about three keys a second (2.1.8, was five), the fingertip lifting clear and landing on the next
+                const float k = std::floor(t * 3.2f), u = t * 3.2f - k;
                 const auto key = [&](float a_k) { return screen + across * (hash(a_k, 1.0f) * 5.0f - 2.5f) + screenUp * (hash(a_k, 2.0f) * 2.8f - 3.6f); };
                 const auto a = key(k), b = key(k + 1.0f);
                 const float m = ease(0.15f, 0.85f, u);
@@ -1331,7 +1378,7 @@ namespace Poses
             SetFingers(root, !right, { 0.55f, 0.04f, 1.0f, 1.05f, 1.05f });   // the index out, the rest curled
             const float w = h.tapW * h.weight;
             for (std::size_t i = 0; i < otherChain.size(); ++i) {
-                if (other[i]) other[i]->local.rotate = Blend(otherBefore[i], other[i]->local.rotate, w);
+                if (other[i]) BlendLocal(other[i], otherBefore[i], w);
             }
             otherTop->Update(ud);
         }
@@ -1370,7 +1417,8 @@ namespace Poses
             h.told = true;
             ++s_told;
             const auto at = h.handNode->world.translate;
-            logger::info("Poses: {:08X}'s device arm is up: the hand is {:.0f} units above the feet, {:.1f} from where it was put when the frame is shown", h.fid, at.z - h.feetZ, at.GetDistance(h.put));
+            logger::info("Poses: {:08X}'s device arm is up: the hand is {:.0f} units above the feet, {:.1f} from where it should be{}, {:.1f} from where it was put when the frame is shown", h.fid, at.z - h.feetZ,
+                h.put.GetDistance(h.goal), h.reached ? "" : " (THE ARM'S BONES WERE NOT FOUND)", at.GetDistance(h.put));
             return;
         }
     }

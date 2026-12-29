@@ -1103,7 +1103,12 @@ namespace Screen
     bool Hook();                                     // game thread: Present hooked (once)
     // An eye picture: the frames the camera hook marks (MarkHopFrame) are counted; the third is read and handed to
     // a_done on a worker thread (RGBA8, or an error). With a_hold none of them is shown. False if busy or unhooked.
-    bool BeginHop(bool hold, Pixels done);
+    bool BeginHop(bool hold, Pixels done, int frames = 0);   // 2.1.8: frames 0: wcHopFrames
+    // 2.1.8: game thread, every frame: whether NPCs' pictures can be taken without ever being on the player's screen is
+    // found out on the first frames of play. Until it is, and where they cannot (wcPictureHidden), BeginHop refuses.
+    void Prepare();
+    bool MayHop();                                   // any thread: BeginHop would not refuse for that
+    std::string HiddenStatus();                      // a line for the menu
     void MarkHopFrame();                             // the camera hook: this frame is drawn from the NPC's eyes
     bool HopActive();
     void EndHop();                                   // give up a hop

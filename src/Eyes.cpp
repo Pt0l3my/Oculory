@@ -361,6 +361,7 @@ namespace
                     auto* ui = RE::UI::GetSingleton();
                     Util::PlayClock::Tick(!(ui && ui->GameIsPaused()));
                 }
+                if (g_worldReady.load()) Screen::Prepare();   // 2.1.8
                 // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
                 // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
                 Poses::ArmFrames();
@@ -1002,7 +1003,7 @@ namespace
                 g_cameraDrift = 0;
                 if (a_shot.session) Selfies::Expect(a_shot.session);   // its description is on its way (before Keep can report it)
                 Keep(std::move(a_rgba), a_w, a_h, a_shot);
-            })) {
+            }, a_shot.plate ? 3 : 0)) {   // 2.1.8: a short's background is softened anyway: three frames, not a third of a second of them
             return false;
         }
         // 2.1.6: the HUD and every page stay on: the picture is the frame from before they are drawn (Snap.cpp)
@@ -1667,7 +1668,7 @@ namespace
             g_prep.posed ? std::format("pose-pack pose {} (kind {}, {})", g_prep.shot.pose, g_prep.posed, g_prep.handCheck ? "the device to a free hand" : "the device hovering") :
             g_prep.ena ? "EnaPoser's " + g_prep.shot.pose + (a_selfie && !g_prep.photo ? " (the device held up)" : "") : std::string("arm out, no device"),
             g_prep.shot.face.empty() ? std::string{} : ", face " + g_prep.shot.face,
-            g_prep.shot.subject.empty() ? std::string{} : ", of " + g_prep.shot.subject,
+            g_prep.shot.subject.empty() ? std::string{} : ", " + g_prep.shot.subject,
             g_prep.shot.with.empty() ? std::string{} : ", with " + g_prep.shot.with,
             g_prep.shot.place.empty() ? std::string{} : ", at " + g_prep.shot.place));
         logger::debug("{}: {} strikes a pose ({}{}{}){}", a_selfie ? "Selfies" : "Eye pictures", g_prep.shot.name,
@@ -1739,6 +1740,7 @@ namespace Eyes
     {
         if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || (!a_short && Shorts::Filming()) || Snap::Aiming() || UIState::IsOpen() ||
             g_cameraDrift >= 3) return false;
+        if (!Screen::MayHop()) return false;   // 2.1.8: only where the picture never shows on the player's screen
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
         if (!ui || !camera || ui->GameIsPaused() || camera->IsInFreeCameraMode()) return false;

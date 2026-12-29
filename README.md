@@ -105,6 +105,18 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.8
+
+- **An NPC's picture never shows on your screen.** The game draws it from their lens, and the screen used to be held at the very end of the frame. Frame generation (DLSS's through Streamline, for one) makes its in-between frames from a copy of the scene taken before the HUD, so for a third of a second you saw the picture itself, without the HUD. Now it is taken out where the finished scene leaves the game's post-processing, and your own last view goes back into the frame right there. The HUD and Oculory's box stay on and live; only the world stands still for that moment.
+  - Whether this works with your mods is looked at on the first frames of play (Oculory.log: "NPCs' pictures are taken out of the frame before it is shown"). Where it does not, NPCs take no pictures at all rather than one that shows: **Never show NPCs' pictures on your screen** (`wcPictureHidden`, on).
+  - ReShade's depth of field is no longer switched off for a picture: the picture is taken before ReShade, which goes on over your own view.
+  - A short's background takes three frames instead of ten.
+- **The arms come up.** The arm that holds the device and the hand on its screen are moved from the shoulder: the elbow bent, the device in front of the chest, the screen to the face. The reach gave up without a word when the skeleton has nodes between the arm's bones, as extended skeletons (XPMSSE and what builds on it) do, so NPCs stood in their idle pose with only a hand turned round the device. The device is held a little higher and nearer the middle, and drifts a little, as a held one does.
+- **Live screens are no longer black.** Each live screen has a texture object of its own now, with no file to load; two screens could end up on the engine's one shared black texture. The picture is on the glass as its surface and its glow.
+- **One sound at a time from a device.** The typing was started again on every frame until the engine said it was playing, a dozen on top of each other. Now a device has one voice: a tap or a key is left out while the last sound still plays; the camera and "sent" cut in.
+  - Typing is one key sound for each key the finger really hits (`key_*.wav`, six to each kind), not a clip that runs by itself.
+  - They type slower: at most about four keys a second (six before), three when the hand moves without a live screen.
+
 ## 2.1.7
 
 - **SkyrimNet knows why someone stopped.** Two more events of Oculory's own type (`oculory_activity`), each with what they were doing on the device:
@@ -1156,6 +1168,7 @@ switched off.
 | `wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare` | -1, 3, 100 | At once (-1: no limit); seconds with nothing in the way before it comes out; how much of their free time (%) |
 | `popFriend`, `popParty` | false, false | 2.1.6: pop-ups for friend requests and group invitations |
 | `noticeBadges` | true | 2.1.6: the red numbers |
+| `wcPictureHidden` | true | 2.1.8: NPCs take pictures only where these can be kept off your screen; off, they always do, with the screen held as well as it can be |
 | `wcKeepHud` | true | 2.1.6: the HUD stays on while an NPC takes a picture |
 | `wcLiveBright` | 120 | 2.1.6: how bright a live screen glows (20 to 300%) |
 | `wcTalkAway` | true | 2.1.7: an NPC may be asked to put their device away for a talk (`PutResonatorAway`, `AskToPutResonatorAway`); off, a talk always goes on with it in hand |

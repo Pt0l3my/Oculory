@@ -7,7 +7,8 @@ Licensed under the Apache License, Version 2.0 (below). The files here are chang
 levelled, and some of them filtered, lowered, mixed with a tone of Oculory's own or laid out as a few seconds of typing
 (tools/slate/make_sounds.py in Oculory's repository). Oculory is not made or endorsed by Google or the Android project.
 
-  typing_*  KeypressStandard, KeypressSpacebar, KeypressDelete
+  typing_*, key_*
+            KeypressStandard, KeypressSpacebar, KeypressDelete
   tap_*     Effect_Tick, KeypressStandard
   camera_*  camera_click (the current one and the first)
   sent_*    InCallNotification, NFCSuccess, KeypressStandard

@@ -285,9 +285,9 @@ namespace Live
         const auto ends = CpEnds(a_text);
         if (ends.empty()) return;
         const int n = static_cast<int>(ends.size());
-        // A key tap is quick (the keys are close together): about 0.16 s from one to the next at the fastest. One key a
+        // A key tap is quick (the keys are close together): about 0.27 s from one to the next at the fastest (2.1.8, was 0.16: one finger at six keys a second). One key a
         // character when there is time; when there is not, each tap types a few (the post is due when it is due).
-        constexpr float kFastest = 0.16f;
+        constexpr float kFastest = 0.27f;
         const float per = a_seconds / static_cast<float>(n);
         const int perTap = std::max(1, static_cast<int>(std::ceil(kFastest / std::max(per, 1e-3f))));
         const int taps = (n + perTap - 1) / perTap;

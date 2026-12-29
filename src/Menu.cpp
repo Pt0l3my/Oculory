@@ -1949,6 +1949,11 @@ namespace
             "The camera moves to the NPC's lens and the picture is read this many frames later (10 by default, 3 before 2.1.1). DLSS and "
             "other temporal upscalers build each frame from the ones before, so the first frames after the jump come out soft and low-res; "
             "a depth-of-field effect also focuses over several frames. Raise it if pictures are still soft. The screen keeps its last frame meanwhile.");
+        Toggle(v, "wcPictureHidden", "Never show NPCs' pictures on your screen",
+            "An NPC's picture is drawn by the game from their lens. It is taken out of the frame, and your own last view put back, before the HUD, "
+            "frame generation or anything else gets to see it; the world stands still for that moment, the HUD does not. Where that cannot be done, no "
+            "pictures are taken. Off: they are taken all the same, with the screen held as well as it can be (with frame generation they may show).");
+        Note(Screen::HiddenStatus());
         Toggle(v, "wcKeepHud", "Keep the HUD on",
             "On: nothing on your screen is hidden while an NPC takes a picture; it is the frame from just before the HUD is drawn. "
             "Off: the game's menus are switched off for those frames, as before 2.1.6, which makes the HUD, World chat and every "

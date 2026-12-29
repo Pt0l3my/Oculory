@@ -112,6 +112,7 @@ namespace
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
             { "wcHoldExposure", true },
+            { "wcPictureHidden", true },      // 2.1.8: NPCs take pictures only where these never show on the player's screen
             { "wcKeepHud", true },            // 2.1.6: the HUD and pages stay on while an NPC takes a picture
             // 2.0.9: the device held by the arm alone, over whatever the body does (Poses::HoldArm)
             { "wcArmHold", "auto" },          // "auto" (when they cannot stop for a pose: walking, running, sitting), "always", "off"

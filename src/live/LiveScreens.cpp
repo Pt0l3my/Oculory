@@ -15,9 +15,8 @@
 // (Poses::ArmFrame) and the feed on it read the same screen script (ScreenCore.h), so a swipe drags the posts with it
 // and a tap presses the post under the finger.
 //  - Slots: at most wcLiveMax screens (4; 8 at most) at once, the nearest to the camera within wcLiveRange. Each slot
-//    has its own texture path (textures\Oculory\live\screen<n>.dds, a tiny placeholder in the download) put on the slate's
-//    glass as its glow, the way Poses::ShowOnScreen puts a picture there. Once the game has loaded it, the placeholder's
-//    D3D11 texture is swapped for one of Oculory's own (472 x 1024 with mips), and the frames go into that.
+//    has a D3D11 texture of Oculory's own (472 x 1024 with mips) in a texture object of its own (2.1.8, OwnSource), put on
+//    the slate's glass as its picture and its glow, the way Poses::ShowOnScreen puts a photo there; the frames go into it.
 //  - Frames are drawn on one worker thread (fonts from Windows: Segoe UI, Segoe UI Emoji; Arial if missing), and put in
 //    the textures on the game's main thread between its frames: 30 a second within 2 m, 15 to 6 m, 4 beyond.
 //  - The feed is World chat's newest posts with their writers' avatars and pictures. It is refreshed when a script ends
@@ -163,9 +162,7 @@ namespace
         bool fresh = false;
         W::ID3D11Texture2D* tex = nullptr;
         W::ID3D11ShaderResourceView* srv = nullptr;
-        // 2.1.6: a renderer texture of Oculory's own, which the placeholder is pointed at (Show). Until 2.1.5 the engine's
-        // was changed in place, once: when the engine finished loading (or streamed) the placeholder after that, its own
-        // near-black picture was back in it for good, and the screen stayed black.
+        // 2.1.6: a renderer texture of Oculory's own; 2.1.8: in a texture object of its own as well (OwnSource)
         RE::BSGraphics::Texture own{};
         bool ready = false;                           // a first frame is in it
         int meanCpu = -1;                             // how bright the last frame was, 0 to 255 (the log)
@@ -174,7 +171,7 @@ namespace
     std::mutex g_gpuMx;
     Gpu g_gpu[kSlots];
 
-    // The placeholders' textures, held for good so the engine never frees them (and with them our views). Never freed.
+    // The texture object on each slot's glass (OwnSource). Never freed.
     RE::NiPointer<RE::NiSourceTexture>* g_keep = new RE::NiPointer<RE::NiSourceTexture>[kSlots];
 
     // ---- the game thread's side of a slot -----------------------------------------------------------------------------
@@ -189,7 +186,6 @@ namespace
         bool glowFeature = false;
         bool phone = false;                 // 2.1.5: EnaPoser's phone's panel (its diffuse, not a glow)
         bool waiting = true;                // just bound: nothing checked yet
-        int shown = 0;                      // 2.1.6: times the engine's picture was replaced by ours
         bool told = false;                  // 2.1.6: its two-second line is in the log
         Clock::time_point since{};
     };
@@ -207,9 +203,10 @@ namespace
     std::atomic<int> g_live{ 0 };
     std::atomic<bool> g_workerUp{ false };
     std::atomic<int> g_framesDrawn{ 0 }, g_uploads{ 0 };
-    int g_backs = 0, g_told = 0;        // game thread: lines in the log so far
+    int g_told = 0;                     // game thread: lines in the log so far
     std::atomic<bool> g_fontsMissing{ false };
 
+    constexpr float kGlowShare = 0.8f;
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
 
     RE::BSGeometry* Glass(RE::NiAVObject* a_slate, bool a_phone = false)
@@ -229,8 +226,10 @@ namespace
 
     // A new material on the glass alone with these textures (as Poses::ShowOnScreen does). Returns the glow texture it
     // took (null for a material without a glow map).
+    // 2.1.8: a_slot 0 or more: that slot's own live texture (OwnSource) goes on it, over the files named here.
+    RE::NiSourceTexture* OwnSource(int a_i, RE::NiSourceTexture* a_like);
     RE::NiSourceTexture* Retexture(RE::BSGeometry* a_geom, const std::string& a_diffuse, const std::string& a_glow, float a_mult, float a_spec,
-        const RE::NiColor& a_color)
+        const RE::NiColor& a_color, int a_slot = -1)
     {
         auto* lighting = a_geom ? a_geom->lightingShaderProp_cast() : nullptr;
         auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
@@ -248,6 +247,9 @@ namespace
             if (glow) set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_glow.c_str());
             fresh->OnLoadTextureSet(0, set);
         }
+        // a hair's difference a slot (the glass does not shine, so nobody sees it): the engine may share one material
+        // between two shapes whose materials are alike
+        if (a_slot >= 0) fresh->specularPower = 200.0f + 0.25f * static_cast<float>(a_slot + 1);
         lighting->SetMaterial(fresh, true);
         lighting->SetupGeometry(a_geom);
         lighting->FinishSetupGeometry(a_geom);
@@ -258,8 +260,41 @@ namespace
         fresh->~BSLightingShaderMaterialBase();
         RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
         if (!lighting->material) return nullptr;
-        if (!glow) return static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material)->diffuseTexture.get();   // 2.1.5: the phone's panel
-        return static_cast<RE::BSLightingShaderMaterialGlowmap*>(lighting->material)->glowTexture.get();
+        auto* now = static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material);
+        auto* lit = glow ? static_cast<RE::BSLightingShaderMaterialGlowmap*>(now) : nullptr;
+        if (a_slot >= 0) {   // 2.1.8: ours, as the picture itself and as its glow
+            auto* own = OwnSource(a_slot, lit && lit->glowTexture ? lit->glowTexture.get() : now->diffuseTexture.get());
+            if (!own) return nullptr;
+            now->diffuseTexture.reset(own);
+            if (lit) lit->glowTexture.reset(own);
+            return own;
+        }
+        return lit ? lit->glowTexture.get() : now->diffuseTexture.get();   // 2.1.5: without a glow map, the phone's panel
+    }
+
+    // 2.1.8: the live texture of a slot as the engine sees one: a texture object of Oculory's own, a copy of a loaded one
+    // with our renderer texture in it, never freed and in none of the engine's lists. Until 2.1.7 a small placeholder file
+    // was loaded for each slot and its renderer texture swapped; the log of a session with black screens shows two people's
+    // screens fighting over one and the same texture, which is what the engine gives for a file it does not take: its
+    // shared black one. Now no file has to load for a screen to show.
+    bool ReadySlot(int a_i);
+    RE::NiSourceTexture* OwnSource(int a_i, RE::NiSourceTexture* a_like)
+    {
+        static std::array<RE::NiSourceTexture*, kSlots> s_own{};
+        auto& own = s_own[static_cast<std::size_t>(a_i)];
+        if (own) return own;
+        if (!a_like || !ReadySlot(a_i)) return nullptr;
+        auto* mem = static_cast<std::byte*>(RE::malloc(sizeof(RE::NiSourceTexture)));
+        if (!mem) return nullptr;
+        std::memcpy(mem, reinterpret_cast<const std::byte*>(a_like), sizeof(RE::NiSourceTexture));
+        auto* tex = reinterpret_cast<RE::NiSourceTexture*>(mem);
+        tex->_refCount = 1;   // ours, for good
+        ::new (static_cast<void*>(&tex->name)) RE::BSFixedString(SlotPath(a_i).c_str());
+        tex->prev = tex->next = nullptr;
+        tex->resourceStream = nullptr;
+        tex->rendererTexture = &g_gpu[a_i].own;
+        own = tex;
+        return own;
     }
 
     // 2.1.5: the texture a live screen is in on this shape (the glow map, or the diffuse of the phone's panel)
@@ -384,8 +419,14 @@ namespace
         b.glowFeature = true;
         b.since = Clock::now();
         const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
-        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(a_i), bright, 0.0f, { 1.0f, 1.0f, 1.0f });
-        if (tex) g_keep[a_i].reset(tex);
+        // 2.1.8: the picture is lit as any surface and glows as well (its glow a little less for that), so it is there
+        // whichever of the two a lighting mod leaves
+        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
+        if (!tex) {
+            b = {};
+            return false;
+        }
+        g_keep[a_i].reset(tex);
         b.waiting = true;
         {
             std::scoped_lock lock(g_mx);
@@ -437,7 +478,12 @@ namespace
         if (a_lighting->emissiveColor) b.color = *a_lighting->emissiveColor;
         b.glowFeature = false;
         b.since = Clock::now();
-        if (auto* tex = Retexture(a_glass, SlotPath(a_i), {}, b.mult, 0.0f, b.color)) g_keep[a_i].reset(tex);
+        auto* tex = Retexture(a_glass, "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, a_i);
+        if (!tex) {
+            b = {};
+            return false;
+        }
+        g_keep[a_i].reset(tex);
         b.waiting = true;
         {
             std::scoped_lock lock(g_mx);
@@ -994,8 +1040,31 @@ namespace
         }
         return true;
     }
+    // Main thread, before a slot's texture goes on a glass: made, and the dark of a screen just waking until the first frame.
+    bool ReadySlot(int a_i)
+    {
+        auto* rd = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+        auto* dev = rd ? rd->forwarder : nullptr;
+        auto* ctx = rd ? rd->context : nullptr;
+        if (!dev || !ctx) return false;
+        std::scoped_lock lock(g_gpuMx);
+        auto& g = g_gpu[a_i];
+        if (g.own.resourceView) return true;
+        if (!MakeTexture(dev, g)) return false;
+        std::vector<std::uint8_t> dark(static_cast<std::size_t>(kW) * kH * 4, 255);
+        for (std::size_t k = 0; k + 3 < dark.size(); k += 4) dark[k] = 14, dark[k + 1] = 24, dark[k + 2] = 32;
+        ctx->UpdateSubresource(g.tex, 0, nullptr, dark.data(), kW * 4, 0);
+        ctx->GenerateMips(g.srv);
+        g.own = {};
+        g.own.texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
+        g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
+        g.own.width = static_cast<std::uint16_t>(kW), g.own.height = static_cast<std::uint16_t>(kH);
+        g.own.mips = 11, g.own.format = 28;   // DXGI_FORMAT_R8G8B8A8_UNORM
+        g.own.refCount = 1 << 20;             // never the engine's to free
+        return true;
+    }
     // The fresh frames into the screens' textures, on the game's main thread between its frames (where it uses the
-    // device context itself), at most three a call; a placeholder shows ours from its first frame on.
+    // device context itself), at most three a call; each has its own picture from its first frame on.
     void Upload()
     {
         auto* rd = RE::BSGraphics::Renderer::GetRendererDataSingleton();
@@ -1014,15 +1083,7 @@ namespace
             ctx->GenerateMips(g.srv);
             g.fresh = false;
             ++uploads;
-            if (!g.ready) {
-                g.own = {};
-                g.own.texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
-                g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
-                g.own.width = static_cast<std::uint16_t>(kW), g.own.height = static_cast<std::uint16_t>(kH);
-                g.own.mips = 11, g.own.format = 28;   // DXGI_FORMAT_R8G8B8A8_UNORM
-                g.own.refCount = 1 << 20;             // never the engine's to free
-                g.ready = true;
-            }
+            g.ready = true;
         }
         g_uploads += uploads;
     }
@@ -1034,10 +1095,7 @@ namespace
         std::scoped_lock lock(g_gpuMx);
         auto& g = g_gpu[a_i];
         const double since = std::chrono::duration<double>(Clock::now() - b.since).count();
-        if (src && g.ready && src->rendererTexture != &g.own) {
-            // the engine's record is left as it is (a few hundred bytes a slot, once or twice): it may still be writing to it
-            if (b.shown++ && g_backs++ < 20) logger::info("Live screens: the engine put its own picture back on {}'s screen; ours again", a_name);
-            src->rendererTexture = &g.own;
+        if (src && src->rendererTexture == &g.own && g.ready) {
             if (static bool said = false; !said) {
                 said = true;
                 logger::info("Live screens: a screen shows Oculory's frames");
@@ -1049,8 +1107,13 @@ namespace
             if (g_told++ < 12) {
                 auto* lighting = b.glass ? b.glass->lightingShaderProp_cast() : nullptr;
                 auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-                logger::info("Live screens: {}'s after 2 s: texture {}, ours {}, first frame {}, the last frame's brightness {}, glow x{:.2f} ({}), {} frame(s) drawn, {} sent, the glass {}",
-                    a_name, src ? "there" : "MISSING", src && src->rendererTexture == &g.own ? "on it" : "NOT ON IT", g.ready ? "in" : "NOT IN", g.meanCpu,
+                int alike = 0;   // other screens on the same material: there should be none
+                for (int k = 0; k < kSlots; ++k) {
+                    auto* l = k != a_i && g_bound[k].glass ? g_bound[k].glass->lightingShaderProp_cast() : nullptr;
+                    if (l && lighting && l->material == lighting->material) ++alike;
+                }
+                logger::info("Live screens: {}'s after 2 s ({} sharing its material): texture {}, ours {}, first frame {}, the last frame's brightness {}, glow x{:.2f} ({}), {} frame(s) drawn, {} sent, the glass {}",
+                    a_name, alike, src ? "there" : "MISSING", src && src->rendererTexture == &g.own ? "on it" : "NOT ON IT", g.ready ? "in" : "NOT IN", g.meanCpu,
                     lighting ? lighting->emissiveMult : -1.0f,
                     material ? (material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap ? "a glow map" : "no glow map") : "no material", g_framesDrawn.load(), g_uploads.load(),
                     b.glass && b.glass->GetAppCulled() ? "HIDDEN" : "shown");
@@ -1272,8 +1335,8 @@ namespace LiveScreens
             // something else put its own texture on the glass (a picture): ours again
             if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
                 const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
-                auto* tex = b.phone ? Retexture(b.glass.get(), SlotPath(slot), {}, b.mult, 0.0f, b.color) :
-                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(slot), bright, 0.0f, { 1.0f, 1.0f, 1.0f });
+                auto* tex = b.phone ? Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, slot) :
+                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
                 if (tex) {
                     g_keep[slot].reset(tex);
                     b.waiting = true;
