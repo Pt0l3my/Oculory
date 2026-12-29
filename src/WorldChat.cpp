@@ -2079,6 +2079,8 @@ namespace
         struct Cand { std::size_t i; int priority; };
         std::vector<Cand> cands;
         std::size_t talk = 0;
+        std::set<std::size_t> done;   // settled already
+        bool big = false;
         for (std::size_t i = 0; i < a_lines.size(); ++i) {
             auto& l = a_lines[i];
             if (l.type == "news" || l.type == "system" || l.type == "hardcore") {   // the Network writes plainly
@@ -2088,6 +2090,17 @@ namespace
             ++talk;
             const auto emos = FindEmojis(l.text);
             if (emos.empty()) continue;
+            if (l.re && Util::Trim(StripEmojis(l.text)).empty()) {   // 2.2.1: a reply of an emoji alone (shown big): one now and then, up to three emojis
+                const auto alone = [](const Line& a_l) { return !a_l.text.empty() && Util::Trim(StripEmojis(a_l.text)).empty(); };
+                bool lately = big;
+                for (std::size_t k = a_log.size(), n = 0; k > 0 && n < 6 && !lately; --k, ++n) lately = alone(a_log[k - 1]);
+                if (lately) l.text.clear();   // (an empty message goes out of the turn)
+                else l.text = emos[0].text + (emos.size() > 1 ? emos[1].text : "") + (emos.size() > 2 ? emos[2].text : "");
+                big = true;
+                done.insert(i);
+                --talk;
+                continue;
+            }
             const auto t = EmojiTail(l.text);
             const auto words = std::count(l.text.begin(), l.text.end(), ' ');
             const bool inside = static_cast<int>(emos.size()) > t.count;
@@ -2102,7 +2115,7 @@ namespace
         bool bigMoment = false;
         for (std::size_t i = 0; i < a_lines.size(); ++i) {
             auto& l = a_lines[i];
-            if (l.type == "news" || l.type == "system" || l.type == "hardcore") continue;
+            if (l.type == "news" || l.type == "system" || l.type == "hardcore" || done.contains(i)) continue;
             auto emos = FindEmojis(l.text);
             if (emos.empty() || !keep.contains(i)) {
                 if (!emos.empty()) l.text = Squeeze(StripEmojis(l.text));

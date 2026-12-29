@@ -1,5 +1,8 @@
 #include "Oculory.h"
 
+#include <algorithm>
+#include <random>
+
 // Open/close bookkeeping. Everything here runs on the game thread (input sink, SKSE tasks, Magelight GameThread
 // events), so plain flags would do; atomics keep a stray read from another thread harmless.
 //
@@ -492,7 +495,7 @@ namespace UIState
                     type = j.value("type", std::string("chat"));
                     text = j.value("text", std::string{});
                     pic = j.value("pic", std::string{});
-                    if (!pic.empty() && !Snap::Owns(pic)) pic.clear();
+                    if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic)) pic.clear();   // 2.2.1: or anyone's meme picture (the emoji panel)
                     if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
                 } catch (...) {
                     logger::warn("page sent a World line that is not JSON");
@@ -553,6 +556,18 @@ namespace UIState
             Snap::Cancel("the page");
         } else if (command == "snapdrop") {
             Snap::Drop(arg);
+        } else if (command == "memes") {   // 2.2.1: the emoji panel's Memes tab
+            Util::Spawn("UIState memes", [] {
+                json out = json::array();
+                for (const auto& [who, pics] : Pictures::All()) {
+                    for (const auto& p : pics) out.push_back({ { "f", p.file }, { "d", p.description }, { "w", who }, { "i", p.id } });
+                }
+                static std::mt19937 rng{ std::random_device{}() };
+                std::shuffle(out.begin(), out.end(), rng);   // not the same dozen on top every time
+                Util::RunOnGameThread([text = Util::Dump(out)] {
+                    if (auto* host = Hosts::Get()) host->Call("cbMemes", text);
+                });
+            });
         } else if (command == "wcreact") {
             WorldChat::PlayerReacts(arg);
         } else if (command == "wcignore") {

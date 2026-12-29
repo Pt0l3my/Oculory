@@ -113,6 +113,17 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     if pg.evaluate("() => document.querySelectorAll('.view.on .sthumb').length") != 2: problems.append('Lydia\'s SkyBook page has no Shorts with her two shorts')
     if OUT: pg.screenshot(path=os.path.join(OUT, 'skybook_shorts.png'))
+    # 2.2.1: World in the browser: an emoji alone is big, the salt shaker the size of a letter's line, and a reply goes out as one
+    for d in ({'id': 11, 'target': 'chat|id=11', 'speaker': 'Belethor', 'text': 'so salty \U0001F9C2 today'}, {'id': 12, 'target': 'chat|id=12|re=11|rew=Belethor|rwd=so%20salty', 'speaker': 'Lydia', 'text': '\U0001F480'}):
+        pg.evaluate("a => window.cbAdd(a)", json.dumps(dict(d, cat='world', time=1767000000000)))
+    pg.fill('#url', 'world'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300)
+    salt = pg.evaluate("() => { const e = document.querySelector('.view.on .oemo'); return e ? e.getBoundingClientRect().width : 0; }")
+    if not 10 < salt < 40: problems.append('the salt shaker is %s wide in World' % salt)
+    if pg.evaluate("() => [...document.querySelectorAll('.view.on .jumbo')].map(e => e.textContent).join()") != '\U0001F480': problems.append('an emoji alone is not big in World')
+    pg.evaluate("() => document.querySelector('.view.on [data-act=wcre]').click()")
+    pg.fill('#wcIn', '\U0001F602'); pg.press('#wcIn', 'Enter'); pg.wait_for_timeout(150)
+    if 'world\x1f{"type":"chat","text":"\U0001F602","re":11}' not in pg.evaluate("() => window.__sent"): problems.append('a reply from World did not go out as one')
+    if OUT: pg.screenshot(path=os.path.join(OUT, 'world.png'))
     b.close()
 problems += ['script error: ' + e for e in errors]
 print('\n'.join(problems) if problems else 'SkyTube: the grid, the player (frames, words, captions, sound asked of the plugin) and SkyBook\'s shorts work')

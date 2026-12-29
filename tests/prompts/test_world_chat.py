@@ -504,6 +504,10 @@ for what, extra in (("pictures", dict(pictures=PICS)), ("selfies", dict(trigger=
           absent=["{{", "{%", "ignore the lighting", "this fort's lighting", "still cute"])
     check(what + ": no ideas given", ctx(**extra), want=["A joke about the light or the photo itself is fine"], absent=["as a start and not as words", "used up", "somebody just made that joke"])
     check(what + ": the light was just joked about", ctx(**extra, light_ok=False), want=["Not about the light, the angle or how the picture was taken this time"], absent=["is fine when that is the funniest"])
+# 2.2.1: a reply may be an emoji alone, or a meme alone
+check("replies, an emoji alone", ctx(replies=True, styles={"emoji": True}), want=["Now and then the whole reply is one emoji, or up to three, when that says it all: re #4 \U0001F480 (it shows big). Everyone sees"])
+check("replies, no emojis", ctx(replies=True, styles={"emoji": False}), want=['as in "re #4 not a chance". Everyone sees'], absent=["it shows big"])
+check("replies, a meme alone", ctx(replies=True, pictures=PICS), want=["The best use of a meme is often as the answer to someone: re #N [pic:id|caption], with no words after it."])
 # 2.2.1: modern memes: how to use them in the system part, the turn's handful with a guide each near the end
 MEMES_ALL = json.load(open(os.path.join(ROOT, "dist", "SKSE", "Plugins", "Oculory", "modern_memes.json"), encoding="utf-8"))["memes"]
 assert len({m["id"] for m in MEMES_ALL}) == len(MEMES_ALL) and all(m["line"] and m["means"] and m["post"] and m["spot"] for m in MEMES_ALL)

@@ -522,11 +522,25 @@ namespace Live
         }
     }
 
+    namespace
+    {
+        bool OnlyEmojis(const std::string& a_text)   // 2.2.1: such a post is drawn big, as in the chat
+        {
+            int n = 0;
+            for (std::size_t i = 0; i < a_text.size();) {
+                const auto cp = NextCp(a_text, i);
+                if (cp == ' ' || Invisible(cp)) continue;
+                if (!EmojiRange(cp) || ++n > 6) return false;
+            }
+            return n > 0;
+        }
+    }
+
     void Feed::Set(std::vector<Post> a_posts) { m_posts = std::move(a_posts); }
 
     Image Feed::DrawCard(Fonts& a_fonts, const Post& a_p, int a_width, float a_s, const Theme& a_theme, bool a_pressed)
     {
-        const float pad = 14 * a_s, av = 54 * a_s, nameSize = 24 * a_s, textSize = 25 * a_s, smallPx = 17 * a_s;
+        const float pad = 14 * a_s, av = 54 * a_s, nameSize = 24 * a_s, textSize = (OnlyEmojis(a_p.text) ? 56 : 25) * a_s, smallPx = 17 * a_s;
         const float tx = pad + av + 12 * a_s, textW = a_width - tx - pad;
         const auto text = Glyphs(a_p.text);
         const auto lines = a_fonts.Wrap(text, textSize, false, textW, 9);

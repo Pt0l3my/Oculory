@@ -1451,6 +1451,14 @@ namespace Pictures
         return Eyes::Describe(a_file);   // what an NPC saw (1.13.0)
     }
 
+    bool HasMeme(const std::string& a_file)
+    {
+        std::scoped_lock lock(g_mx);
+        return std::any_of(g_index.begin(), g_index.end(), [&](const auto& p) {
+            return std::any_of(p.second.pictures.begin(), p.second.pictures.end(), [&](const Entry& e) { return e.file == a_file; });
+        });
+    }
+
     std::vector<std::pair<std::string, std::vector<Pic>>> All()
     {
         std::vector<std::pair<std::string, std::vector<Pic>>> out;

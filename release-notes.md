@@ -35,6 +35,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **Memes about more than the lighting**: more varied ideas, no caption told twice, and the lighting joke only once in a while
 - **Livelier likes, dislikes and hype**: more of them, they gather and stack under the posts that earn them, and people hype what stands out. How freely: few, normal or lots
 - **Whispers only with a reason**, and merchants whisper an offer only when someone asked in World for something they have in stock
+- **Replies as on Discord**: the arrow on a post, then words, an emoji, a picture or a meme from the new **Memes** tab with search. A message of only emojis shows big. NPCs do the same
 - **SkyTube is a real video site now**: a menu, search, filters, trending, creators' channels, and a player with what to watch next
 - **The salt shaker emoji pours salt now**, and is a new dislike reaction (salty)
 - NPCs know about reactions, hype, friends, pictures, memes and whisper manners (SkyrimNet world knowledge)

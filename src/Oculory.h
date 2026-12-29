@@ -693,6 +693,7 @@ namespace Pictures
     void Forget();                                   // every NPC's pictures are taken again
     std::string Status();                            // for the menu
     std::vector<std::pair<std::string, std::vector<Pic>>> All();   // everyone with pictures, by name
+    bool HasMeme(const std::string& file);           // 2.2.1: someone's meme picture; any thread
     std::string PathOf(const std::string& file);     // a picture's preview for the menu (game-folder relative), "" if none
     std::string FullOf(const std::string& file);     // the picture itself (game-folder relative), "" if gone
     std::string FolderPath();                        // the pictures folder

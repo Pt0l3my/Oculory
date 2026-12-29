@@ -660,6 +660,22 @@ body.hide-badges .msg .badge { display: none; }
   border-radius: 0.4em; background: rgba(16, 13, 9, 0.92); border: 1px solid rgba(201, 168, 76, 0.45); cursor: pointer; }
 .msg .rxadd svg { width: 1.05em; height: 1.05em; display: block; }
 body.open.reacting .msg[data-wid]:hover > .rxadd { display: inline-flex; }
+.msg .rxadd.rxreply { right: 2.15em; }
+body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
+/* a message of nothing but emojis, as on Discord: big */
+.txt.jumbo { display: inline-block; font-size: 2.5em; line-height: 1.2; vertical-align: middle; }
+#replyChip { flex: 0 0 auto; max-width: 38%; display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1em 0.5em; border-radius: 3px; background: rgba(201, 168, 76, 0.14);
+  color: var(--text); font-size: 0.9em; white-space: nowrap; overflow: hidden; }
+#replyChip i { font-style: normal; color: var(--accent); }
+#replyChip span { overflow: hidden; text-overflow: ellipsis; }
+#replyChip b { cursor: pointer; color: var(--muted); font-weight: 400; }
+#replyChip b:hover { color: var(--text); }
+#emoGrid.memes { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(4px * var(--s)); }
+#emoGrid.memes input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; padding: calc(4px * var(--s)) calc(8px * var(--s)); border: 1px solid rgba(201, 168, 76, 0.35); border-radius: 3px;
+  background: rgba(0, 0, 0, 0.35); color: var(--text); font: calc(12px * var(--s)) var(--font-ui); outline: none; user-select: text; }
+#emoGrid.memes .mm { width: auto; height: calc(66px * var(--s)); padding: 0; overflow: hidden; background: rgba(0, 0, 0, 0.3); }
+#emoGrid.memes .mm img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+#emoGrid.memes .mnote { grid-column: 1 / -1; width: auto; height: auto; font: calc(12px * var(--s))/1.35 var(--font-ui); color: var(--muted); padding: calc(6px * var(--s)); cursor: default; background: none; }
 #rxPick { display: none; position: absolute; z-index: 12; width: calc(270px * var(--s)); padding: calc(6px * var(--s));
   background: rgba(16, 13, 9, 0.97); border: 1px solid rgba(201, 168, 76, 0.4); border-radius: 4px; font: calc(12px * var(--s))/1.3 var(--font-ui);
   color: #d8cfb8; user-select: none; }
@@ -1221,6 +1237,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
       <span id="mode">Say</span>
       <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
+      <span id="replyChip" style="display:none"><i>&#x21AA;</i><span></span><b title="Not a reply after all">&times;</b></span>
       <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
       <span id="emoBtn" title="Emojis">&#x263A;&#xFE0E;</span>
       <span id="snapBtn" title="Post a picture to World: aim the camera, take the screen, cut a part out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg></span>
@@ -2365,6 +2382,33 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     dislike: '<svg viewBox="0 0 16 16"><g transform="rotate(180 8 8)"><path d="M5.2 7.3V14H2.6a.9.9 0 01-.9-.9V8.2a.9.9 0 01.9-.9z" fill="#7a3a32"/><path d="M6.3 7.1L8.9 2.1c.3-.6 1-.8 1.6-.5.9.4 1.3 1.4 1 2.3L10.9 6h2.8c1 0 1.8 1 1.5 2l-1.3 4.8c-.2.7-.8 1.2-1.5 1.2H6.3z" fill="#c2604f"/></g></svg>',
     add: '<svg viewBox="0 0 16 16"><circle cx="7" cy="8.6" r="5.6" fill="none" stroke="#c9a84c" stroke-width="1.2"/><circle cx="5.1" cy="7.4" r=".8" fill="#c9a84c"/><circle cx="8.9" cy="7.4" r=".8" fill="#c9a84c"/><path d="M4.6 10a3 3 0 004.8 0" fill="none" stroke="#c9a84c" stroke-width="1.1" stroke-linecap="round"/><path d="M13.2 1v4.4M11 3.2h4.4" stroke="#e6c35c" stroke-width="1.3" stroke-linecap="round"/></svg>'
   };
+  RX_ICON.reply = '<svg viewBox="0 0 16 16"><path d="M6.4 3L2 7.2l4.4 4.2V8.9c3.6 0 5.8 1 7.6 3.6-.3-4-2.7-6.8-7.6-7z" fill="#c9a84c"/></svg>';
+  // ---- replying to a post (2.2.1): the arrow on a post under the pointer. What goes to World next, words, an emoji alone,
+  // a meme from the emoji panel or a picture you took, answers it, with its quote above.
+  var replyTo = null;   // { id, who, text }
+  function startReply(el) {
+    var n = el.querySelector('.name'), t = el.querySelector('.txt'), pic = el.querySelector('.memepic');
+    replyTo = { id: Number(el.dataset.wid), who: el.dataset.name || el.dataset.who || (n ? n.textContent : ''), text: (t && t.textContent.trim()) || (pic ? 'a picture' : '') };
+    if (n && n.dataset.name) replyTo.who = n.dataset.name;
+    setChannel('world', '', el.dataset.type);
+    drawReply();
+    setTimeout(function () { input.focus(); }, 0);
+  }
+  function endReply() { if (!replyTo) return; replyTo = null; drawReply(); }
+  function drawReply() {
+    var c = $('replyChip');
+    c.style.display = replyTo ? '' : 'none';
+    if (!replyTo) return;
+    c.querySelector('span').textContent = replyTo.who || 'the Network';
+    c.title = 'Replying to ' + (replyTo.who || 'the Network') + (replyTo.text ? ': ' + replyTo.text : '') + '\nEsc: not a reply after all';
+  }
+  $('replyChip').querySelector('b').addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); endReply(); input.focus(); });
+  // a post to World: as a reply when one is being written
+  function sayWorld(d) {
+    if (replyTo) d.re = replyTo.id;
+    send('world', JSON.stringify(d));
+    endReply();
+  }
   var BOOST_ICON = {
     spark: '<svg viewBox="0 0 16 16"><path d="M8 1l1.5 5.5L15 8l-5.5 1.5L8 15l-1.5-5.5L1 8l5.5-1.5z" fill="#e6c35c"/></svg>',
     ember: '<svg viewBox="0 0 16 16"><path d="M8 15c-2.8 0-4.6-1.9-4.6-4.4 0-2.8 2.6-3.8 2.6-7.1 1.8 1 2.5 2.7 2.3 4.2.9-.8 1.4-1.9 1.3-3.1 1.8 1.4 2.9 3.6 2.9 6 0 2.6-1.8 4.4-4.5 4.4z" fill="#ff7a3a"/><path d="M8 14c-1.4 0-2.4-.9-2.4-2.2 0-1.5 1.4-2.2 1.7-3.7 1.4.9 3.1 2.2 3.1 3.7 0 1.3-1 2.2-2.4 2.2z" fill="#ffd08a"/></svg>',
@@ -2498,7 +2542,14 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var wid = idOf(target);
     if (!wid) return;
     el.dataset.wid = wid;
+    el.dataset.type = worldTarget(target).type;
     if (!own) el.appendChild(rxAdd(wid));
+    var rp = span('rxadd rxreply', '');
+    rp.innerHTML = RX_ICON.reply;   // fixed drawing
+    rp.title = 'Reply: with words, an emoji, a meme or a picture';
+    rp.addEventListener('mousedown', function (e) { e.stopPropagation(); e.preventDefault(); });
+    rp.addEventListener('click', function (e) { e.stopPropagation(); startReply(el); });
+    el.appendChild(rp);
     if (state.reacts[wid]) renderReacts(el);
   }
   window.cbReact = guarded('cbReact', function (arg) {
@@ -2604,13 +2655,13 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       }
       if (words && words !== NO_CAPTION) {
         var beside = span('txt picwords', '');
-        appendWorldText(beside, words);
+        worldText(beside, words);
         cosText(beside, wt.you ? state.player : who);
         el.appendChild(beside);
       }
     } else {
       var txt = span('txt', '');
-      appendWorldText(txt, String(m.text));
+      worldText(txt, String(m.text));
       cosText(txt, wt.you ? state.player : who);
       el.appendChild(txt);
     }
@@ -2650,7 +2701,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   // A reply's quote (1.13.0; 2.0.4 a block above the reply): the arrow, a small picture for a selfie, photo or meme, the
   // writer's name (in their flare, with style.quoteFlare) and the post's own words, style.quoteRows lines at most. A
   // click finds the post in the box and lights it up; a click on the picture opens it.
-  // 2.3.0: a picture whose file was written over since (NR): shown under the new name the plugin gives it
+  // 2.2.1: a picture whose file was written over since (NR): shown under the new name the plugin gives it
   var picNew = {};
   function picUrl(file) { return 'pictures/' + (picNew[file] ? 'fresh/' + encodeURIComponent(picNew[file]) : encodeURIComponent(file)); }
   window.cbPicNew = guarded('cbPicNew', function (arg) {
@@ -2908,7 +2959,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
     el.appendChild(span('wsep', mine ? ':' : ' whispers:'));
     var txt = span('txt', '');
-    appendWorldText(txt, String(m.text));
+    worldText(txt, String(m.text));
     el.appendChild(txt);
     if (!lineVisible(m.cat)) el.style.display = 'none';
     return el;
@@ -2936,7 +2987,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
     el.appendChild(span('wsep', ':'));
     var txt = span('txt', '');
-    appendWorldText(txt, String(m.text));
+    worldText(txt, String(m.text));
     cosText(txt, you ? state.player : who);
     el.appendChild(txt);
     if (!lineVisible(m.cat)) el.style.display = 'none';
@@ -3428,6 +3479,22 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     appendRichText(parent, text.slice(last));
   }
 
+  // 2.2.1: nothing but emojis (12 at most, Skyrim's and the flare glyphs too): drawn big, as on Discord.
+  function onlyEmojis(text) {
+    var n = 0, t = String(text).replace(/:([a-z_\-]{3,20}):/gi, function (all, c) {
+      var code = c.toLowerCase().replace(/[_\-]/g, '');
+      if (!SKYRIM_EMOJI.hasOwnProperty(code) && !FLARE_EMOJI.hasOwnProperty(code)) return all;
+      n += 1;
+      return '';
+    });
+    if (EMOJI_RX) { EMOJI_RX.lastIndex = 0; t = t.replace(EMOJI_RX, function () { n += 1; return ''; }); }
+    return n > 0 && n <= 12 && !/\S/.test(t);
+  }
+  function worldText(el, text) {
+    appendWorldText(el, text);
+    if (onlyEmojis(text)) el.classList.add('jumbo');
+  }
+
   function nearBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 24; }
   function scrollToEnd(force) { if (force || state.stick) log.scrollTop = log.scrollHeight; }
 
@@ -3504,6 +3571,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   function setChannel(ch, to, type) {
     state.channel = worldAvailable() && (ch === 'world' || ch === 'party' || ch === 'faction' || (ch === 'whisper' && to)) ? ch : 'say';
     state.whisperTo = state.channel === 'whisper' ? to : '';
+    if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
     input.placeholder = state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
       state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
@@ -3641,7 +3709,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
         setChannel('whisper', c.to);   // WoW keeps the edit box on the whisper
       } else {
         updateMode();
-        if (c.ch === 'world') send('world', JSON.stringify({ type: c.type || state.worldType, text: c.text.trim() }));
+        if (c.ch === 'world') sayWorld({ type: c.type || state.worldType, text: c.text.trim() });
         else if (c.ch === 'party') send('party', JSON.stringify({ text: c.text.trim() }));
         else if (c.ch === 'faction') send('faction', JSON.stringify({ text: c.text.trim(), faction: state.partyFaction || '' }));
         else if (c.ch === 'partycmd') send('partycmd', c.text.trim());
@@ -3649,7 +3717,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       }
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } if (replyTo) { endReply(); return; } close(); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       if (!state.history.length) return;
       e.preventDefault();
@@ -3664,6 +3732,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   // keeps the panel open for more). Skyrim's own go in as :code:, drawn when the line is shown.
   var EMOJI_PICK = [
     ['Skyrim', null],
+    ['Memes', null, 'memes'],   // 2.2.1: everyone's meme pictures, to post or to reply with
     ['Flare \u2726', null, 'flare'],
     ['Faces', '❤️ 🫡 😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😙 😚 🤩 🤗 🤭 🫢 🫣 🤫 🤐 😋 😛 😜 🤪 😝 🤑 ' +
               '😎 🤓 🧐 🤔 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 😵‍💫 🤯 🫠 🫨 🤠 🥳 ' +
@@ -3696,6 +3765,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     });
     emoGrid.innerHTML = '';
     emoGrid.scrollTop = 0;
+    emoGrid.classList.toggle('memes', EMOJI_PICK[emoTab][2] === 'memes');
+    if (EMOJI_PICK[emoTab][2] === 'memes') { emoGrid.classList.remove('locked'); fillMemes(); return; }
     var list = EMOJI_PICK[emoTab][1], flareTab = EMOJI_PICK[emoTab][2] === 'flare';
     var unlocked = !flareTab || ((state.worldYou && state.worldYou.flare) || 0) >= GLYPH_TIER;
     emoGrid.classList.toggle('locked', !unlocked);
@@ -3725,6 +3796,54 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       });
       emoGrid.appendChild(cell);
     });
+  }
+  var memes = null, memeQuery = '';   // [{ f file, d what it shows, w whose, i the meme's id }], asked of the plugin when the tab opens
+  window.cbMemes = guarded('cbMemes', function (arg) {
+    var d = parse(arg);
+    memes = Array.isArray(d) ? d : [];
+    if (emoOpen() && EMOJI_PICK[emoTab][2] === 'memes') drawMemes();
+  });
+  function fillMemes() {
+    var q = document.createElement('input');
+    q.type = 'text'; q.value = memeQuery; q.placeholder = 'Search: smug, rage, laughing, a name\u2026'; q.autocomplete = 'off'; q.spellcheck = false;
+    q.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    q.addEventListener('input', function () { memeQuery = q.value; drawMemes(); });
+    q.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Escape') { e.preventDefault(); closeEmoji(); input.focus(); }
+      if (e.key === 'Enter') { var first = emoGrid.querySelector('.mm'); e.preventDefault(); if (first) first.click(); }
+    });
+    emoGrid.appendChild(q);
+    drawMemes();
+    if (worldAvailable()) send('memes', '');
+    setTimeout(function () { q.focus(); }, 0);
+  }
+  function drawMemes() {
+    Array.prototype.slice.call(emoGrid.children, 1).forEach(function (n) { emoGrid.removeChild(n); });
+    var words = memeQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    var list = (memes || []).filter(function (m) { var all = (m.d + ' ' + m.w + ' ' + m.i.replace(/_/g, ' ')).toLowerCase(); return words.every(function (w) { return all.indexOf(w) >= 0; }); });
+    if (!list.length) {
+      emoGrid.appendChild(span('mnote', !worldAvailable() ? 'Memes go to World chat, which is off.' : memes === null ? 'Looking for memes\u2026'
+        : memes.length ? 'No meme like that.' : 'No memes yet: Oculory takes meme pictures of the people of the channel while they are near (Pictures > Meme pictures).'));
+      return;
+    }
+    list.slice(0, 60).forEach(function (m) {
+      var c = span('mm', ''), img = document.createElement('img');
+      img.alt = ''; img.src = picUrl(m.f);
+      img.onerror = function () { c.style.display = 'none'; };
+      c.title = m.d;
+      c.appendChild(img);
+      c.addEventListener('click', function () {   // posted at once, with whatever is typed beside it
+        var typed = input.value.trim(), ch = channelOf(typed);
+        sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '', pic: m.f });
+        input.value = '';
+        updateMode();
+        closeEmoji();
+        input.focus();
+      });
+      emoGrid.appendChild(c);
+    });
+    if (list.length > 60) emoGrid.appendChild(span('mnote', (list.length - 60) + ' more: search to find them.'));
   }
   emoBtn.addEventListener('mousedown', function (ev) {
     ev.preventDefault();
@@ -3778,7 +3897,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   }
   function postSnap(text, type) {
     if (text === undefined) { text = snap.wantText; type = snap.wantType; }
-    send('world', JSON.stringify({ type: type || state.worldType, text: String(text || '').trim(), pic: snap.file }));
+    sayWorld({ type: type || state.worldType, text: String(text || '').trim(), pic: snap.file });
     resetSnap();
     renderSnap();
   }

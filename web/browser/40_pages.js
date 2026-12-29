@@ -103,12 +103,15 @@ function quoteHtml(l) {
   const img = l.rePic ? `<img src="${pic(l.rePic)}" alt=""${S.posts.has(l.re) ? ` data-go="lb:${l.re}:0"` : ''}>` : '';
   return `<div class="quote" data-act="hlpost" data-id="${l.re}" style="--qr:${rows}" title="${esc((l.rePic ? l.reText : l.reWords || l.reText) || '')}">${img}<div class="qb"><div class="qh">\u21AA ${name}</div><div class="qt">${words}</div></div></div>`;
 }
+// 2.2.1: nothing but emojis: drawn big, as on Discord
+const onlyEmojis = t => { const s = String(t), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
+let wcRe = 0;   // the post the next message answers
 function lineHtml(l) {
   const quote = l.re ? quoteHtml(l) : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
   return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : netMark(l.type)}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
-    ${quote}${l.text ? `<div${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
+    ${l.id && S.world ? `<button class="wre" data-act="wcre" data-id="${l.id}" title="Reply">\u21AA</button>` : ''}${quote}${l.text ? `<div${onlyEmojis(l.text) ? ' class="jumbo"' : ''}${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
   const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);
@@ -117,7 +120,7 @@ function pageWorld() {
   return `<div class="wc"><nav class="chan"><h4>Channels</h4>${CHANS.map(([c, n]) => `<button class="${c === wcChan ? 'on' : ''}" data-act="chan" data-c="${c}"># ${n}${count(c) ? `<small>${count(c)}</small>` : ''}</button>`).join('')}
       <h4 style="margin-top:18px">About</h4><p style="font-size:13px;color:#8a7a5a;margin:0 6px">The chatbox's World chat in a big window. Hover a name's mark for its flare; click a name for their SkyBook page.</p></nav>
     <section class="main"><div class="log">${list.length ? list.map(lineHtml).join('') : empty(S.world ? 'Nothing in this channel yet.' : 'World chat is off (Oculory > World chat in the SKSE menu).')}</div>
-      ${S.world ? `<form data-form="world"><select name="ty" aria-label="Chat type">${CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news').map(([c, n]) => `<option value="${c}"${c === wcType ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="wcIn" name="t" aria-label="Message" placeholder="Say something in World..." autocomplete="off"><button>Send</button></form>` : ''}</section>
+      ${S.world ? `<form data-form="world">${wcRe && S.posts.get(wcRe) ? `<button type="button" class="wrec" data-act="wcre" data-id="0" title="Not a reply after all">\u21AA ${esc(S.posts.get(wcRe).who || 'the Network')} \u00d7</button>` : ''}<select name="ty" aria-label="Chat type">${CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news').map(([c, n]) => `<option value="${c}"${c === wcType ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="wcIn" name="t" aria-label="Message" placeholder="Say something in World..." autocomplete="off"><button>Send</button></form>` : ''}</section>
     <aside class="online"><h4>In the channel (${S.roster.size})</h4>${online.map(r => `<div ${goP(r.name)}>${av(r.name, 28)}${nt(r.name, { badge: false })}</div>`).join('')}</aside></div>`;
 }
 

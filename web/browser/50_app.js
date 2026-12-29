@@ -193,6 +193,7 @@ page.addEventListener('click', e => {
       break;
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
+    case 'wcre': { const i = cur.el.querySelector('#wcIn'), v = i ? i.value : ''; wcRe = +d.id; paint(cur, true); const j = cur.el.querySelector('#wcIn'); if (j) { j.value = v; j.focus(); } break; }   // 2.2.1: a reply
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);
@@ -235,8 +236,9 @@ page.addEventListener('submit', e => {
     case 'world':
       if (!val) break;
       if (wcType === 'party' || wcType === 'faction') send(wcType, { text: val });   // 2.0.0: party and faction chat
-      else send('world', { type: wcType, text: val });
+      else send('world', wcRe ? { type: wcType, text: val, re: wcRe } : { type: wcType, text: val });
       f.elements.t.value = '';
+      if (wcRe) { wcRe = 0; setTimeout(() => paint(cur, true), 0); }
       break;
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
