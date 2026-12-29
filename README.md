@@ -105,6 +105,13 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.2.1
+
+- **DLSS NR as soon as possible** (Pictures > Neural rendering, `nrAsap`, on). An NPC's picture is posted at once as taken, and NR goes over it right after, while you play, the newest first. **Wait between pictures** (`nrCooldown`, 0 to 60 s, 10) leaves the graphics card alone in between; none run during a fight. Off, NR waits until the game is paused or loading, as before. These two take the place of **When** (`nrWhen`).
+- **Posted pictures show NR.** NR writes a picture's file over after it was posted, and the chat and Oculory went on showing the one they had loaded, while the menu showed the new one. They fetch the new one now.
+- **Memes about more than the light.** Nearly every caption was about the lighting: the descriptions had to name each picture's flaws, and the prompt gave "me vs. this fort's lighting" as a sample, which came back word for word. The descriptions leave light, angle and sharpness out now (and such sentences are kept from the writer in older ones), the samples are gone, each turn gets another five of 52 ways a caption could go, and the last twelve captions are used up.
+- **No one lying down in memes.** A meme picture without a pose of its own shows the person as they are in the world, so someone asleep came out as a "hero pose" on their back. Only people on their feet are taken, no lying or sleeping idle is played, and the "sleep" meme is gone. Bad ones already taken: **Delete** or **Take theirs again**.
+
 ## 2.2.0
 
 - **Arms, hair and capes no longer break into lines.** While an NPC held a device up, their arm was worked out from the arm of the frame before whenever the game had not animated them in between: in a paused game (the SKSE menu, for one), or out of view. Each turn multiplied the last one's rounding, and within a second or so the arm was no number at all. Physics (HDT-SMP) keeps hair and capes off the arms, so they went with it, and stayed broken. Now every frame starts from the animation's own arm, nothing is touched while the game is paused, a broken result is never used, and only the arms are refreshed, not the whole body. The selfie's arm has the same care.
@@ -1207,6 +1214,7 @@ switched off.
 | `wcArmHold` | "auto" | The device held by the arm alone: `auto` (walking, running, sitting), `always`, `off` (2.0.9) |
 | `wcSceneSelfies` | false | Selfies in OStim scenes, by a free hand (2.0.9; NSFW only) |
 | `wcSceneSelfieMinutes`, `wcSceneSelfieAfter` | 4, 25 | At most one per scene every so many minutes; not before the scene has gone on so many seconds |
+| `nrAsap`, `nrCooldown` | true, 10 | 2.2.1: NR over a saved picture as soon as it can, in play too; seconds between two (0 to 60) |
 | `nrEnabled` | false | Oculory's own DLSS neural rendering over the pictures it takes (2.0.8, experimental; needs `OculoryNR.dll` and a neural rendering mod's `nvngx_dlssnr.dll`) |
 | `nrModel`, `nrIntensity`, `nrTone`, `nrStructure`, `nrSkin`, `nrPasses` | 1, 100, 100, 100, 100, 4 | NR's model (0 to 2: A, B, C), strengths (%) and passes (1 to 8) |
 | `nrLibrary` | "auto" | Where `nvngx_dlssnr.dll` comes from: `auto`, a folder, or the file |

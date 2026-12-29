@@ -60,9 +60,9 @@ namespace
     std::mutex g_mx;
     std::condition_variable g_cv;
     std::deque<std::shared_ptr<Job>> g_jobs;
-    // 2.1.1: saved pictures waiting for a quiet moment (nrWhen 1): their files, NR'd and written over while the game is
-    // paused or loading (g_quiet, set by Tick on the game thread). A picture taken in play took a second or so of the
-    // GPU at once (two passes over 2560 x 1440), a stutter each time someone took one.
+    // Saved pictures waiting for NR: their files, written over. In a quiet moment (2.1.1: the game paused or loading;
+    // g_quiet, set by Tick on the game thread) one after another. 2.2.1: in play too (nrAsap), the newest first, with
+    // nrCooldown seconds between two and none during a fight: each takes the graphics card for a second or so.
     struct LaterJob
     {
         std::filesystem::path file;
@@ -71,6 +71,8 @@ namespace
     };
     std::deque<LaterJob> g_later;   // under g_mx
     std::atomic<bool> g_quiet{ false };
+    std::atomic<bool> g_fight{ false };
+    Clock::time_point g_lastRun{};   // the worker's: when NR last finished a picture
     constexpr std::size_t kLaterMax = 400;
     bool g_startWanted = false;
     bool g_threadUp = false;
@@ -84,6 +86,19 @@ namespace
     {
         const auto v = Config::Get(a_key);
         return std::clamp(v.is_number() ? static_cast<int>(v.get<double>()) : a_default, a_min, a_max);
+    }
+
+    bool Asap()
+    {
+        const auto v = Config::Get("nrAsap");
+        return !v.is_boolean() || v.get<bool>();
+    }
+    // A saved picture may be worked on now. Worker, g_mx held.
+    bool LaterNow()
+    {
+        if (g_later.empty() || g_state.load() != State::Running) return false;
+        if (g_quiet.load()) return true;
+        return Asap() && !g_fight.load() && Clock::now() - g_lastRun >= std::chrono::seconds(Int("nrCooldown", 10, 0, 60));
     }
 
     void SetStatus(std::string a_text)
@@ -251,8 +266,8 @@ namespace
             std::filesystem::remove(tmp, ec);
             return;
         }
-        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes, in a quiet moment ({})", a_job.what, w, h, ms, settings.passes,
-            a_job.file.filename().string());
+        logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes, {} ({})", a_job.what, w, h, ms, settings.passes,
+            g_quiet.load() ? "in a quiet moment" : "in play", a_job.file.filename().string());
         Pictures::Rewritten(a_job.file.filename().string());   // 2.3.0
     }
 
@@ -268,24 +283,24 @@ namespace
             {
                 std::unique_lock lock(g_mx);
                 // (2.1.8: a saved picture wakes it only when NR runs: with NR failed it was never taken, and this went round and round)
-                g_cv.wait_for(lock, 1s, [] { return g_startWanted || !g_jobs.empty() || (g_quiet.load() && !g_later.empty() && g_state.load() == State::Running); });
+                g_cv.wait_for(lock, 1s, [] { return g_startWanted || !g_jobs.empty() || LaterNow(); });
                 if (g_startWanted) {
                     g_startWanted = false;
                     start = true;
                 } else if (!g_jobs.empty()) {
                     job = std::move(g_jobs.front());
                     g_jobs.pop_front();
-                } else if (g_quiet.load() && !g_later.empty() && g_state.load() == State::Running) {
-                    later = std::move(g_later.front());
-                    g_later.pop_front();
+                } else if (LaterNow()) {
+                    later = std::move(g_later.back());   // the newest first: it is the one people are looking at
+                    g_later.pop_back();
                     hasLater = true;
                 }
             }
-            if (hasLater) {   // 2.1.1: a saved picture, read, through NR and written over in this quiet moment
+            if (hasLater) {   // 2.1.1: a saved picture, read, through NR and written over
                 hasLater = false;
                 if (Enabled()) RunLater(later);
                 holding = true;
-                lastJob = Clock::now();
+                lastJob = g_lastRun = Clock::now();
             }
             if (start && g_state.load() == State::Off) Start();
             if (job) {
@@ -389,11 +404,11 @@ namespace Neural
     {
         if (!Enabled() && g_state.load() != State::Running) return "Off.";
         std::scoped_lock lock(g_mx);
-        if (!g_later.empty()) return g_status + std::format(" {} picture(s) wait for a quiet moment.", g_later.size());
+        if (!g_later.empty()) return g_status + std::format(" {} picture(s) wait for {}.", g_later.size(), Asap() ? "their turn" : "a quiet moment");
         return g_status;
     }
 
-    bool Deferred() { return Enabled() && Int("nrWhen", 1, 0, 1) == 1; }
+    bool Deferred() { return Enabled(); }
 
     void Later(const std::filesystem::path& a_jpg, int a_quality, const char* a_what)
     {
@@ -413,5 +428,7 @@ namespace Neural
         auto* ui = RE::UI::GetSingleton();
         const bool quiet = ui && (ui->GameIsPaused() || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME) || Menu::WindowOpen());
         if (quiet != g_quiet.exchange(quiet) && quiet) g_cv.notify_one();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        g_fight = player && player->IsInCombat();
     }
 }

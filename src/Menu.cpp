@@ -2031,10 +2031,15 @@ namespace
         Slider(v, "nrStructure", "Structure", 0.0f, 100.0f, "%.0f%%", true, "NR's structure strength.");
         Slider(v, "nrSkin", "Skin", 0.0f, 100.0f, "%.0f%%", true, "NR's strength on skin (through its own skin mask).");
         Slider(v, "nrPasses", "Passes", 1.0f, 8.0f, "%.0f", true, "How many times NR runs over a picture: more is stronger and slower.");
-        Pick(v, "nrWhen", "When", { "At once (a stutter as each picture is taken)", "In a quiet moment (the game paused or loading)" }, 1,
-            "NR takes the GPU for a second or so per picture. In a quiet moment (2.1.1, the default), an NPC's picture is saved as taken and "
-            "NR goes over it the next time the game is paused (a menu, the map, the inventory) or loading, so taking one is no stutter in play; "
-            "the picture you see right after is the one before NR. At once is how it was before. Your own pictures go through at once either way.");
+        Toggle(v, "nrAsap", "As soon as possible",
+            "On, an NPC's picture goes through NR right after it is taken, while you play: it is posted at once, and the chat and Oculory show the better one a moment "
+            "later. Each takes your graphics card for a second or so, which may be felt as a stutter. Off, NR waits until the game is paused or loading. Your own "
+            "pictures always go through it before they are posted.");
+        {
+            Dep d(!On(v, "nrAsap", true));
+            Slider(v, "nrCooldown", "Wait between pictures", 0.0f, 60.0f, "%.0f s", true,
+                "In play: how long NR leaves your graphics card alone after a picture. 0: one right after another. Never during a fight, and no wait while the game is paused.");
+        }
         TextField(v, "nrLibrary", "Library", "auto",
             "Where nvngx_dlssnr.dll comes from: auto (the copy a neural rendering mod installed: the one loaded in the game, else "
             "the first under Data/SKSE/Plugins, Data/Shaders or the game's folder), a folder that holds one, or the library file "

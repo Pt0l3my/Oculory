@@ -168,7 +168,8 @@ namespace
             { "nrLibrary", "auto" },          // "auto" (the copy a neural rendering mod installed), a folder or a library file
             { "nrUnsigned", true },           // an unsigned copy (a community or pre-release build) may be loaded directly
             { "nrModel", 1 },                 // NVIDIA's model 0, 1, 2 (A, B, C)
-            { "nrWhen", 1 },                  // 2.1.1: 0 at once, 1 in a quiet moment (NPCs' pictures NR'd while the game is paused or loading)
+            { "nrAsap", true },               // 2.2.1: NR over a saved picture as soon as it can, in play too (off: only while the game is paused or loading)
+            { "nrCooldown", 10 },             // 2.2.1: seconds between two pictures in play (0 to 60)
             { "nrIntensity", 100 },           // % (0 to 100)
             { "nrTone", 100 },
             { "nrStructure", 100 },

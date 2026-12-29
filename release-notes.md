@@ -28,6 +28,13 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.2.1
+
+- **DLSS NR as soon as possible**, while you play, with a wait of 0 to 60 seconds between pictures (10 by default). If you feel a stutter, raise the wait or turn it off: NR then waits until the game is paused or loading
+- **Posted pictures show NR** in the chat and in Oculory, once it has run
+- **Memes about more than the lighting**: more varied ideas, and no caption told twice
+- **No one lying down in meme pictures**
+
 ### New in 2.2.0
 
 - **Arms, hair and capes no longer break into lines** while an NPC holds a device. Already broken in your game: `smp reset` in the console, or a reload

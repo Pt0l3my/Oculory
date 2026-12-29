@@ -229,9 +229,10 @@ namespace Neural
     // is off, not running, busy past its wait or fails. Blocks while NR works on it (its passes; a second or so).
     bool Process(std::vector<std::uint8_t>& rgba, int w, int h, const char* what);
     std::string Status();  // a line for the menu
-    // 2.1.1: NR in a quiet moment (nrWhen 1, the default): an NPC's picture is saved as taken and NR runs over its file
-    // later, while the game is paused or loading, so its second or so of GPU work is not a stutter in play.
-    bool Deferred();       // NR is on and waits for a quiet moment
+    // An NPC's picture is saved, described and posted as taken, and NR runs over its file after: as soon as it can, with a
+    // wait between two of them (nrAsap, nrCooldown; 2.2.1), or only while the game is paused or loading (2.1.1). The pages
+    // show the new file once it is there (Pictures::Rewritten).
+    bool Deferred();       // NR is on: the saved file is for Later
     void Later(const std::filesystem::path& jpg, int quality, const char* what);   // any thread: the saved file, done later
     void Tick();           // game thread, about once a second: whether the game is paused (menus, loading) now
 }
