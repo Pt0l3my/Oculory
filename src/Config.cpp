@@ -59,6 +59,8 @@ namespace
             { "mdHours", 24 },                // how long a curse lasts, game hours
             { "mdEvery", 3.0 },               // about how many minutes between a curse's falls, pecks and dances
             { "mdSounds", true },
+            { "mdMotd", true },               // 2.6.0: a message of the day from the two on duty
+            { "mdMotdSay", true },            // 2.6.0: ...as lines in World chat too
             { "mdVolume", 70 },
             { "plOn", true },                 // 2.3.0: SkyBook shows where people are, as openly as each wants
             { "sbWalls", true },            // 2.5.0: friends write on each other's pages

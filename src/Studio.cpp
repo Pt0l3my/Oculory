@@ -166,6 +166,42 @@ namespace Studio
             static const std::set<std::string> kHarmless{ "wideadbodycleanupscript", "rentroomscript", "trainergoldscript" };
             return kHarmless.contains(Util::Lower(a_name));
         }
+        // 2.6.0: whether a script does anything by itself: Papyrus knows its events, and one with none that come when an actor
+        // is made, loaded, dressed or moved (it answers a hit, a death, a dialogue line, somebody using it) does nothing on a
+        // copy that stands still for three seconds. Until now any script not on the short list above kept its owner out:
+        // some 120 people of a big setup. Game thread; a script whose type cannot be had counts as acting.
+        bool ActsAlone(const std::string& a_name)
+        {
+            static std::map<std::string, bool> s_known;
+            const auto key = Util::Lower(a_name);
+            if (const auto it = s_known.find(key); it != s_known.end()) return it->second;
+            static const std::set<std::string> kAlone{ "oninit", "onload", "onunload", "oncellload", "oncellattach", "oncelldetach", "onattachedtocell", "ondetachedfromcell", "onreset", "onupdate", "onupdategametime",
+                "onobjectequipped", "onobjectunequipped", "onequipped", "onunequipped", "onitemadded", "onitemremoved", "oncontainerchanged", "onpackagestart", "onpackagechange", "onpackageend", "onlocationchange",
+                "oncombatstatechanged", "onraceswitchcomplete", "onanimationevent", "onanimationeventunregistered", "ontranslationcomplete", "ontranslationalmostcomplete", "ontranslationfailed", "onmagiceffectapply",
+                "onplayerloadgame", "ongainlos", "onlostlos", "onsit", "ongetup", "onspellcast", "oneffectstart" };
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            RE::BSTSmartPointer<RE::BSScript::ObjectTypeInfo> type;
+            bool acts = true;
+            if (vm && vm->GetScriptObjectType1(RE::BSFixedString(a_name.c_str()), type) && type) {
+                acts = false;
+                const auto look = [&](const RE::BSScript::IFunction* a_f) {
+                    if (a_f && kAlone.contains(Util::Lower(a_f->GetName().c_str()))) acts = true;
+                };
+                int deep = 0;
+                for (const auto* t = type.get(); t && !acts && deep < 12; t = t->GetParent(), ++deep) {
+                    const auto name = Util::Lower(t->GetName() ? t->GetName() : "");
+                    if (name == "actor" || name == "objectreference" || name == "form") break;   // the game's own: every event is there, empty
+                    if (const auto* f = t->GetMemberFuncIter()) for (std::uint32_t i = 0; i < t->GetNumMemberFuncs(); ++i) look(f[i].func.get());
+                    if (const auto* s = t->GetNamedStateIter()) {
+                        for (std::uint32_t i = 0; i < t->GetNumNamedStates(); ++i) {
+                            if (const auto* f = s[i].GetFuncIter()) for (std::uint32_t k = 0; k < s[i].GetNumFuncs(); ++k) look(f[k].func.get());
+                        }
+                    }
+                }
+                if (deep >= 12) acts = true;
+            }
+            return s_known[key] = acts;
+        }
         // What a copy of this base would run, as read from its plugin record: "" none; nullopt not known (with why).
         std::optional<std::string> CopyScripts(RE::FormID a_base, std::string* a_why = nullptr)   // any thread
         {
@@ -498,11 +534,35 @@ namespace Studio
                 for (const auto& [base, r] : results) {
                     if (!r.known) logger::debug("Studio: the scripts of {} are not known: {}", Hex(base), r.why);
                 }
-                {
-                    std::scoped_lock lock(g_mx);
-                    g_baseScripts = std::move(results);
-                }
-                g_basesRead = true;
+                // 2.6.0: a script that never acts by itself keeps nobody out (Papyrus is asked on the game's thread)
+                Util::RunOnGameThread([results = std::move(results)]() mutable {
+                    int freed = 0;
+                    std::map<std::string, int> left;
+                    for (auto& [base, r] : results) {
+                        if (!r.known || r.scripts.empty()) continue;
+                        std::string acting, name;
+                        std::stringstream names(r.scripts);
+                        while (std::getline(names, name, ',')) {
+                            name = Util::Trim(name);
+                            if (name.empty() || !ActsAlone(name)) continue;
+                            acting += (acting.empty() ? "" : ", ") + name;
+                            ++left[name];
+                        }
+                        if (acting.empty()) ++freed;
+                        r.scripts = acting;
+                    }
+                    std::vector<std::pair<int, std::string>> most;
+                    for (const auto& [n, c] : left) most.emplace_back(c, n);
+                    std::sort(most.rbegin(), most.rend());
+                    std::string said;
+                    for (std::size_t i = 0; i < most.size() && i < 8; ++i) said += (said.empty() ? "" : ", ") + std::format("{} ({})", most[i].second, most[i].first);
+                    logger::info("Studio: {} more can be copied: none of their scripts does anything by itself. Scripts that still keep people out: {}", freed, said.empty() ? "none" : said);
+                    {
+                        std::scoped_lock lock(g_mx);
+                        g_baseScripts = std::move(results);
+                    }
+                    g_basesRead = true;
+                });
             }).detach();
         }
 

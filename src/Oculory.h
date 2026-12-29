@@ -443,6 +443,7 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     json TakeStory(const std::vector<std::string>& can);
     std::string ChampionOf(const std::string& who);
     json Brief();
+    json Asked(std::size_t max);                      // 2.6.0: what is asked of people now, a line each
     json Page();
     std::string Status();
     void SetNow();
@@ -567,6 +568,7 @@ namespace Browser
     bool Toggle();                                    // game thread: the key or the chatbox's button
     bool IsOpen();
     void PushFirms();                                 // 2.3.0: SkyBook's businesses, again; any thread
+    void ModsAgain();                                 // 2.6.0: the moderators' data, again; any thread
     void ProfileAgain(const std::string& name);       // 2.5.0: somebody's page changed; any thread
     void OnFocused();                                 // the host: the browser has input
     void OnUnfocused();                               // the host: it lost it (Escape, close, load, the chatbox took it)

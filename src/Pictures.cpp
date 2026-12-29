@@ -24,6 +24,7 @@
 #define STB_IMAGE_WRITE_STATIC
 #define STBI_WRITE_NO_STDIO
 #include "stb_image_write.h"
+#include "stb_image.h"   // 2.6.0: a portrait read back (its implementation is PhotoMode.cpp's)
 #pragma warning(pop)
 
 namespace
@@ -949,6 +950,69 @@ namespace
             std::ofstream(AvatarFolder() / L"studio.json", std::ios::trunc) << json(g_studio).dump();
         } catch (...) {}
     }
+    // 2.6.0: a portrait with nobody in it: no figure at all, no ground left clear about them, or all of it burnt out to
+    // white. A few came like that and were kept, so those people showed a white disc and were never scanned again.
+    const char* BlankPortrait(const std::uint8_t* a_px, int a_w, int a_h)
+    {
+        std::size_t n = 0, there = 0, white = 0;
+        for (int y = 0; y < a_h; y += 3) {
+            for (int x = 0; x < a_w; x += 3) {
+                const auto* p = a_px + (static_cast<std::size_t>(y) * a_w + x) * 4;
+                ++n;
+                if (p[3] < 128) continue;
+                ++there;
+                if (p[0] >= 249 && p[1] >= 249 && p[2] >= 249) ++white;
+            }
+        }
+        if (!n || there * 100 < n * 3) return "nobody in it";
+        if (white * 100 > there * 55) return "burnt out to white";
+        return there * 1000 > n * 995 ? "no clear ground around them" : nullptr;
+    }
+    // Once for each file (avatars/looked.json keeps their sizes): the blank ones go to avatars/blank and may be taken again.
+    void LookAtAvatars()   // a worker
+    {
+        std::map<std::string, std::uintmax_t> looked;
+        try {
+            std::ifstream in(AvatarFolder() / L"looked.json");
+            if (in) looked = json::parse(in).get<std::map<std::string, std::uintmax_t>>();
+        } catch (...) {}
+        std::set<std::string> all;
+        {
+            std::scoped_lock lock(g_mx);
+            all = g_avatars;
+        }
+        int seen = 0, blank = 0;
+        for (const auto& slug : all) {
+            std::error_code ec;
+            const auto path = AvatarFolder() / std::filesystem::path(slug + ".png");
+            const auto size = std::filesystem::file_size(path, ec);
+            if (ec || (looked.contains(slug) && looked[slug] == size)) continue;
+            int w = 0, h = 0, c = 0;
+            std::vector<std::uint8_t> bytes(static_cast<std::size_t>(size));
+            std::ifstream(path, std::ios::binary).read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &c, 4);
+            const char* why = px ? c == 4 ? BlankPortrait(px, w, h) : nullptr : "not a picture";   // (one of your own without a clear ground stays)
+            if (px) stbi_image_free(px);
+            ++seen;
+            if (!why) {
+                looked[slug] = size;
+                continue;
+            }
+            std::filesystem::create_directories(AvatarFolder() / L"blank", ec);
+            std::filesystem::rename(path, AvatarFolder() / L"blank" / std::filesystem::path(slug + ".png"), ec);
+            if (ec) continue;
+            ++blank;
+            logger::info("Pictures: the portrait '{}' has {}: put aside (avatars/blank), to be taken again", slug, why);
+            std::scoped_lock lock(g_mx);
+            g_avatars.erase(slug);
+            if (g_studio.erase(slug)) SaveStudioList();
+        }
+        if (seen) {
+            std::ofstream(AvatarFolder() / L"looked.json", std::ios::trunc) << json(looked).dump();
+            logger::info("Pictures: {} portrait(s) looked at, {} blank", seen, blank);
+        }
+        if (blank) WorldChat::PushPage();
+    }
     void LoadAvatars()
     {
         std::error_code ec;
@@ -967,6 +1031,7 @@ namespace
             }
         } catch (...) {}
         logger::info("Pictures: {} avatar(s) ({} from the studio), {} drawn sigil(s) and emblem(s)", g_avatars.size(), g_studio.size(), g_sigils.size());
+        Util::Spawn("Pictures: blank portraits", [] { LookAtAvatars(); });   // 2.6.0
     }
     float ToLinear(std::uint8_t a_c)
     {
@@ -1052,6 +1117,10 @@ namespace
                     for (int k = 0; k < 3; ++k) o[k] = a > 0.001f ? ToSrgb(c[k] / 4.0f / a) : 0;
                     o[3] = static_cast<std::uint8_t>(std::lround(std::clamp(a, 0.0f, 1.0f) * 255.0f));
                 }
+            }
+            if (const char* blank = BlankPortrait(out.data(), ow, oh)) {   // 2.6.0
+                logger::info("Pictures: the portrait of {} has {}: not kept", name, blank);
+                return 0;
             }
             std::vector<std::uint8_t> png;
             const auto put = [](void* ctx, void* data, int size) {

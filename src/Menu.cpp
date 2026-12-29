@@ -1461,6 +1461,7 @@ namespace
         }
 
         Section("Notices in World");   // 2.6.0: together; the box's gear page has them too
+        Toggle(v, "mdMotdSay", "The message of the day", "From the Divine and the Daedric Prince on duty, each morning of the game.");
         Toggle(v, "sbFriendShowRequests", "Friend requests between NPCs", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own. Requests to you always reach you.");
         Toggle(v, "sbFriendShowAnswers", "Their answers", "\"Mjoll the Lioness accepted (declined) Lydia's friend request.\"");
         Toggle(v, "ptSeeInvites", "Group invites between NPCs", "Who invites whom, the answer and how many are in the party. Invites to you always reach you.");
@@ -1500,6 +1501,7 @@ namespace
             "name, or /report Name why). A warning first, then a curse; silence for three hours only the third time in a week. Nobody is banned.");
         {
             Dep d(!On(v, "mdOn"));
+            Toggle(v, "mdMotd", "Message of the day", "Each morning of the game the Divine and the Prince on duty each have a word for everybody: on Skyrim.net's front page, on the moderators' page and as lines in World. One request to the model a game day; without one, they say something of their own.");
             Toggle(v, "mdStrict", "Strict", "They step in sooner. Off: quarrels and insults are what the channel is for.");
             Choice(v, "mdCurses", "Curses", { { "off", "Off: warnings only" }, { "looks", "Words, pages and looks" }, { "all", "All of them" } },
                 "All: they also happen to people: falls, dances, a chicken that pecks. Never to children, and never to anyone with a part in a "

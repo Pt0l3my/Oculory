@@ -400,6 +400,7 @@ namespace
         float liveW = 0.0f;                            // 2.1.4: how far the fingertip follows the live screen's script
         std::optional<LiveScreens::Tip> lastTip;       // its last place (eased out from there when the screen goes)
         float lastLift = 9.0f;                         // 2.1.4: the fingertip's height over the glass last frame (units)
+        bool up = false, falling = false;              // 2.6.0: it has been up since it last came down; it was on its way down last frame
         int touches = 0;                               // and the times it came down since TakeArmTouches
         RE::NiPointer<RE::NiAVObject> handNode;        // 2.1.6 (ArmDrawn): the device hand, where it was put, their feet
         RE::NiPoint3 put;
@@ -1284,10 +1285,15 @@ namespace Poses
             }
             // 2.1.4: each time the fingertip lands on the glass (the sound of it, Slate's TakeArmTouches)
             if (h.tapW * h.weight > 0.6f && !h.leaving) {
-                if (h.lastLift >= 0.35f && lift < 0.2f) ++h.touches;
+                // 2.6.0: once it was up, the moment it is down, or has turned back from the glass between two frames. It had
+                // to be up in one frame and down in the very next: at 60 a second it is on its way in between, at 25 the
+                // landing falls between two, and most keys made no sound.
+                if (h.up && (lift < 0.2f || (h.falling && lift > h.lastLift && h.lastLift < 0.95f))) ++h.touches, h.up = false;
+                else if (lift >= 0.35f && lift >= h.lastLift) h.up = true;
+                h.falling = lift < h.lastLift;
                 h.lastLift = lift;
             } else {
-                h.lastLift = 9.0f;
+                h.lastLift = 9.0f, h.up = h.falling = false;
             }
             Refresh(other.Top());
             if (Tap(other, otherMem.anim[kHand], dev, touch + nrm * ((lift + 0.15f) * s), side, s)) {

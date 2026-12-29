@@ -484,7 +484,7 @@ namespace
     {
         const float nearD = std::min(35.0f, a_reach * 0.25f);
         const float t = std::clamp((a_d - nearD) / std::max(a_reach - nearD, 1.0f), 0.0f, 1.0f);
-        return 0.05f + 0.95f * (1.0f - t) * (1.0f - t);
+        return 0.18f + 0.82f * std::pow(1.0f - t, 1.4f);   // 2.6.0: half as loud half way (a quarter before, on top of the game's own fading)
     }
     RE::NiAVObject* SoundNode(RE::Actor* a_actor)
     {
@@ -639,7 +639,9 @@ namespace
         v.handle = RE::BSSoundHandle{};
         v.cuts = a_cuts, v.clip = a_clip;
         const bool played = PlayAt(v.handle, a_file, a_actor, a_volume, &v.base);
-        v.until = played ? now + std::chrono::milliseconds(static_cast<int>(SecondsOf(a_file) * 1000.0f)) : now;
+        float seconds = SecondsOf(a_file);
+        if (a_file.find("key_") != std::string::npos) seconds = std::min(seconds, 0.1f);   // 2.6.0: a key's tail gives way to the next key, which was left out before
+        v.until = played ? now + std::chrono::milliseconds(static_cast<int>(seconds * 1000.0f)) : now;
         return played;
     }
     // One key press of the typing sound rolled for a post ("device\\typing_round.wav": key_round_1 to 6), never the same

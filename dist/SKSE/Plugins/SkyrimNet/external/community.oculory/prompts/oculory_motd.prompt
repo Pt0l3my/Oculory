@@ -1,0 +1,23 @@
+{# SNC:SN-WORLD-PROMPT Oculory's message of the day (2.6.0): each morning the Divine and the Daedric Prince on duty over World chat each say
+   something to the whole channel. Oculory.dll (Moderators.cpp) sends it through PublicSendCustomPromptToLLM on World chat's row, once a game
+   day. Variables: divine, prince, cursed [{who, curse, god}], happened [lines], asked [what is asked of people today], before [the last days'
+   messages], player_name, nsfw. Answer: a "DIVINE: ..." and a "PRINCE: ..." line. #}
+[ system ]
+You write the message of the day on World chat, the resonance network's public channel in Skyrim. Two who keep the network are on duty today, a Divine and a Daedric Prince, and each has one message for everybody, pinned above the channel until tomorrow: a thought, a warning, a dare, a small complaint, a word on what happened. Each is true to who they are in Elder Scrolls lore, in their own voice, and the two are never alike. Short, plain and worth reading twice; no greeting, no signing off, no hashtags, no quotation marks. Only people, places and things of Tamriel.
+{% if not default(nsfw, false) %}Nothing sexual.
+{% endif %}[ end system ]
+[ user ]
+{{ "On duty today: " }}{{ divine }}{{ " for the Divines, " }}{{ prince }}{{ " for the Daedric Princes." }}
+{% if length(happened) > 0 %}{{ "\n" }}Lately in Skyrim:
+{% for h in happened %}{{ "- " }}{{ h }}
+{% endfor %}{% endif %}{% if length(cursed) > 0 %}{{ "\n" }}Cursed now, for how they behaved in the channel:
+{% for c in cursed %}{{ "- " }}{{ c.who }}{{ ": " }}{{ c.curse }}{{ ", by " }}{{ c.god }}
+{% endfor %}{% endif %}{% if length(asked) > 0 %}{{ "\n" }}Asked of people today:
+{% for a in asked %}{{ "- " }}{{ a }}
+{% endfor %}{% endif %}{% if length(before) > 0 %}{{ "\n" }}The last messages, not to be said again:
+{% for b in before %}{{ "- " }}{{ b }}
+{% endfor %}{% endif %}
+Write exactly these two lines, and nothing else:
+DIVINE: <{{ divine }}'s message to everybody, under 30 words>
+PRINCE: <{{ prince }}'s message to everybody, under 30 words>
+[ end user ]

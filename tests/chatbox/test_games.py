@@ -67,7 +67,7 @@ with sync_playwright() as p:
     # ---- Oculory
     pb = page('browser.html', {'width': 1500, 'height': 950})
     call(pb, 'obInit', dict(player='Dragonborn', world=True, sn=True, backlog=LINES)); call(pb, 'obShow', dict(people=[], world=True)); call(pb, 'cbWorld', world); call(pb, 'cbGames', BRIEF)
-    want(sent(pb, 'games') != [], 'the front page asks for nothing'); call(pb, 'obGames', GAMES); pb.wait_for_timeout(200); want(pb.locator('.today section:first-child .tdq').count() == 6 and pb.locator('.view.on .hl').count() == 3, 'the front page: %d, %d' % (pb.locator('.today section:first-child .tdq').count(), pb.locator('.view.on .hl').count())); shot(pb, 'home')
+    want(sent(pb, 'games') != [], 'the front page asks for nothing'); call(pb, 'obGames', GAMES); pb.wait_for_timeout(200); want(pb.locator('.today .ask').count() == 6 and pb.locator('.view.on .hl').count() == 3, 'the front page: %d, %d' % (pb.locator('.today .ask').count(), pb.locator('.view.on .hl').count())); shot(pb, 'home')
     call(pb, 'obGo', {'at': 'tab:games'}); t = pb.inner_text('.view.on'); shot(pb, 'games')
     for w in ('Well Liked', '2 of 3', 'Done by Lydia', 'Done', 'the Companions against the Thieves Guild: 12 to 9', 'neck and no head', 'ONE MORE ROUND', 'Champion: Nazeem', 'Just over'): want(w.lower() in t.lower().replace('\n', ' '), 'the page of quests lacks %r' % w)
     if OUT: pb.evaluate("() => { const e = document.querySelector('.view.on .gmf'); e.scrollIntoView() }"); shot(pb, 'games_end')
@@ -124,8 +124,8 @@ with sync_playwright() as p:
     call(pm, 'obGo', {'at': 'tab:world'}); patched = pm.evaluate(look); pm.evaluate("() => [...document.querySelectorAll('.tab')].find(t => t.classList.contains('on')).dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }))"); pm.wait_for_timeout(100)
     call(pm, 'obGo', {'at': 'tab:world'}); fresh = pm.evaluate(look); want(patched == fresh, 'a patched page is not the page drawn afresh: %d and %d letters' % (len(patched), len(fresh)))
     # ---- 2.6.0: the front page shows what is asked today and who is on duty, with their pages a click away
-    call(pm, 'obGames', GAMES); call(pm, 'obMods', dict(on=True, divine='Mara', prince='Peryite', log=[], silent=[], cursed=[], book=[])); call(pm, 'obGo', {'at': 'tab:home'}); pm.wait_for_timeout(250)
-    t = pm.inner_text('.view.on .today'); want('Mara' in t and 'Peryite' in t and 'Special event' in t and 'This week' in t, 'the front page today: %r' % t[:300]); shot(pm, 'front')
+    call(pm, 'obGames', GAMES); call(pm, 'obMods', dict(on=True, divine='Mara', prince='Peryite', motd=dict(divine='Somebody is waiting for a word from you. You know who. Write it.', prince='Everything in its place. And wash your hands.'), log=[], silent=[], cursed=[], book=[])); call(pm, 'obGo', {'at': 'tab:home'}); pm.wait_for_timeout(250)
+    t = pm.inner_text('.view.on .today'); want('wash your hands' in t and 'You have 2 of 3' in t and 'Mara' in t and 'Peryite' in t and 'Special event' in t and 'This week' in t, 'the front page today: %r' % t[:300]); shot(pm, 'front')
     pm.locator('.view.on .sites').get_by_text('The moderators').click(); pm.wait_for_timeout(200); want('Mara' in pm.inner_text('.view.on') and 'on duty' in pm.inner_text('.view.on').lower(), 'the button to the moderators')
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)

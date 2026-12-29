@@ -22,7 +22,7 @@ namespace
 {
     // 2.6.0: the Network's notices, each with its own switch: the menu's Notices in World, and the same on the box's gear
     // page, where a line already there comes and goes with it (index.html's NOTICE_KINDS knows them by these names).
-    constexpr std::array<std::pair<const char*, const char*>, 8> kShows{ { { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
+    constexpr std::array<std::pair<const char*, const char*>, 9> kShows{ { { "motd", "mdMotdSay" }, { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
         { "left", "wcShowLeft" }, { "flares", "wcFlareNotices" }, { "feats", "lgNews" }, { "begins", "qsNotices" }, { "whispers", "wcNpcWhispersBetween" } } };
 }
 

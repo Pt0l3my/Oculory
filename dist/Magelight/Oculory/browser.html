@@ -92,11 +92,15 @@ img{display:block;max-width:100%}
 /* ---- Skyrim.net home --------------------------------------------------------------------------------------------- */
 .home{min-height:100%;background:#0f1820;color:#e9eef2}
 .home .hero{position:relative;padding:40px 28px 30px;min-height:250px;background:linear-gradient(180deg,rgba(9,16,22,0) 40%,#0f1820),var(--bgimg) center 70%/cover;border-bottom:1px solid #20303c}
-.home .today{display:grid;grid-template-columns:2fr 1fr;gap:16px;max-width:1500px;margin:16px auto 0;padding:0 20px;box-sizing:border-box}#page.w1900 .home .today{max-width:2300px}
-.today section{padding:14px 16px;border-radius:12px;background:#2a2013e0;border:1px solid #6b5426;color:#efe3c8}.today .tdm{background:#261c33e0;border-color:#5a4377;color:#e6dcf3}
-.today header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}.today h2{margin:0;font:700 20px/1.2 var(--lore)}.today header button{flex:none;padding:7px 14px;border-radius:16px;background:#e3bd63;color:#241803;font:700 13px var(--ui);cursor:pointer}.today .tdm header button{background:#b98cf0;color:#1d1029}
-.tdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:9px}.tdq{display:flex;align-items:center;gap:11px;min-width:0;padding:9px 11px;border-radius:9px;background:#ffffff12;border:1px solid #ffffff1f;cursor:pointer}.tdq:hover{background:#ffffff24}.tdq>div:last-child{min-width:0}.tdq b{display:block;font-size:15px}.tdq small{display:block;opacity:.8;font-size:12.5px}.tdq .k{opacity:1;font-weight:700;color:#f0c674}.tdm .k{color:#d0adff}.today p{margin:8px 0 0;opacity:.85}
-@media(max-width:1000px){.home .today{grid-template-columns:1fr}}
+.home .today{display:flex;flex-direction:column;gap:18px;max-width:1500px;margin:18px auto 0;padding:0 20px;box-sizing:border-box}#page.w1900 .home .today{max-width:2300px}
+.today>section{padding:18px 20px 20px;border-radius:14px;background:linear-gradient(160deg,#4a3512,#221809 62%);border:1px solid #c9a35a;color:#f3e8cf;box-shadow:0 0 28px rgba(227,189,99,.16)}.today>.tdm{background:linear-gradient(160deg,#4b2f6e,#1d1429 62%);border-color:#a884dc;color:#ece2f8;box-shadow:0 0 28px rgba(168,132,220,.2)}
+.today header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.today h2{margin:0;font:700 26px/1.2 var(--lore)}.today h2 small{font:400 14px var(--ui);opacity:.75;margin-left:6px}.today header button{flex:none;padding:9px 18px;border-radius:18px;background:#e3bd63;color:#241803;font:700 14px var(--ui);cursor:pointer}.today .tdm header button{background:#c39bf5;color:#1d1029}.today header button:hover{filter:brightness(1.12)}
+.today .k{display:block;font:700 12.5px var(--ui);color:#f0c674}.tdm .k{color:#d9bcff}.today h3{margin:2px 0;font:700 19px/1.25 var(--ui)}.today h3 em{font-style:italic;font-weight:600;color:#ffdf9a}.today blockquote{margin:9px 0 0;padding:0 0 0 11px;border-left:3px solid #e3bd63;font:italic 400 16px/1.45 var(--lore)}.tdm blockquote{border-color:#c39bf5;font-size:18px}
+.gods{display:grid;grid-template-columns:1fr 1fr;gap:14px}.god{display:flex;gap:17px;align-items:center;min-width:0;padding:16px 18px;border-radius:12px;background:rgba(255,255,255,.07);cursor:pointer}.god:hover{background:rgba(255,255,255,.12)}.god>div:last-child{min-width:0;flex:1}.god h3{font-size:24px}
+.asks{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:14px}.ask{display:flex;flex-direction:column;min-width:0;padding:15px 17px 13px;border-radius:12px;background:rgba(0,0,0,.28);border:1px solid rgba(227,189,99,.32);cursor:pointer}.ask:hover{border-color:#ffdf9a;background:rgba(0,0,0,.18)}.ask.ev{border-color:#ff8f5a;background:rgba(120,40,10,.36)}.ask.ev .k{color:#ffab80}.ask.wk .k{color:#9fd8ff}
+.ask .ah{display:flex;gap:14px;align-items:center}.ask .ah>div:last-child{min-width:0}.ask .by{font-size:13px;opacity:.9}.ask p{margin:10px 0 0;font-size:15px;line-height:1.45}.ask .gmbar{margin:11px 0 0}.ask footer{display:flex;justify-content:space-between;gap:10px;margin-top:auto;padding-top:12px;font-size:13px}.ask footer span{opacity:.8}.ask footer b{color:#ffdf9a}
+.today .ld{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin-top:11px;font-size:13.5px}
+@media(max-width:900px){.gods{grid-template-columns:1fr}}
 .home .sites{display:flex;flex-wrap:wrap;gap:8px;max-width:1500px;margin:14px auto 0;padding:0 20px}#page.w1900 .home .sites{max-width:2300px}.home .sites button{padding:8px 15px;border-radius:18px;background:#ffffff14;border:1px solid #ffffff2b;color:inherit;font:600 14px var(--ui);cursor:pointer}.home .sites button:hover{background:#ffffff2a}
 .lxgo button{padding:9px 16px;border-radius:8px;border:1px solid #c9a35a;background:#c9a35a22;color:#f0d9a0;font:600 15px var(--ui);cursor:pointer}.lxgo button:hover{background:#c9a35a44}
 .home .mast{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
@@ -3068,12 +3072,12 @@ function pageMods() {
   if (!M) return `<div class="md"><div class="mdin">${empty('Asking the gods...')}</div></div>`;
   if (!M.on) return `<div class="md"><div class="mdin"><h1>The moderators</h1><p>The gods look the other way: moderation is switched off (the menu: World chat > The moderators).</p></div></div>`;
   const when = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
-  const duty = (n, k) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} on duty</small><b>${esc(n)}</b></div></div>`;
+  const duty = (n, k, w) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} on duty</small><b>${nt(n)}</b>${w ? `<p class="mdsay">\u201C${esc(w)}\u201D</p>` : ''}</div></div>`;
   const gods = [...new Set(M.book.map(c => c.god))], kinds = { Chat: '\uD83D\uDCAC', Page: '\uD83D\uDCD6', Looks: '\uD83D\uDC41', Sound: '\uD83D\uDD14', Body: '\uD83E\uDD38', Animal: '\uD83D\uDC14' };
   const book = M.book.filter(c => !modGod || c.god === modGod);
   return `<div class="md"><div class="mdin"><h1>The moderators</h1>
     <p>Each day a Divine and a Daedric Prince look after World chat. A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
-    <div class="mdduties">${duty(M.divine, 'The Divine')}${duty(M.prince, 'The Prince')}</div>
+    <div class="mdduties">${duty(M.divine, 'The Divine', (M.motd || {}).divine)}${duty(M.prince, 'The Prince', (M.motd || {}).prince)}</div>
     <h2>Cursed now</h2>${M.cursed.length ? `<div class="mdnow">${M.cursed.map(c => `<div class="mdc" ${goP(c.who)}>${av(c.who, 48)}<div><b>${esc(c.who)}</b><span>${esc(c.name)} <small>by ${esc(c.god)}, ${c.left > 1 ? c.left + ' hours' : 'an hour'} to go</small></span><p>${esc(c.what)}.</p><small>For: ${esc(c.why)}</small></div></div>`).join('')}</div>` : '<p class="mdnone">Nobody. Give it a day.</p>'}
     ${M.silent.length ? `<h2>Silenced</h2><p>${M.silent.map(s => `${esc(personOf(s.who).name)}, ${plural(s.hours, 'hour')}`).join('; ')}</p>` : ''}
     <h2>Lately</h2>${M.log.length ? `<div class="mdlog">${M.log.slice(0, 40).map(e => `<div><small>${when(e.ago)}</small><b ${goP(e.god)}>${esc(e.god)}</b><span class="v v-${esc(e.what.split(':')[0])}">${esc(e.what === 'nothing' ? 'found nothing in it' : e.what)}</span><span><b ${goP(e.who)}>${esc(e.who)}</b> ${esc(e.why)}</span></div>`).join('')}</div>` : '<p class="mdnone">Nobody has been told off yet.</p>'}
@@ -3176,18 +3180,28 @@ function pageHall(r) {
     ${all.length ? `<div class="hlf">${chip('m', '', 'All')}${ms.map(m => chip('m', m, `${MEDIUM[m] || ''} ${M_NAME[m] || m}`)).join('')}<i></i>${chip('w', '', 'Day and week')}${chip('w', 'day', 'Of the day')}${chip('w', 'week', 'Of the week')}<i></i>${pick('host', 'Any host', hosts)}${pick('who', 'Any winner', whos)}</div>
     <div class="hlwrap"><div class="hlg">${list.map(hallCard).join('') || empty('None like that.')}</div><aside>${hallStandings(all)}</aside></div>` : empty('Empty, for now. The first winner will hang here.')}</div></div>`;
 }
-// the front page: what is asked now and who is on duty, right under its head (2.6.0; further down and only the quests before)
+// the front page: what is asked now and who is on duty, right under its head (2.6.0; further down, and only the quests, before)
 const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
+function askCard({ x, k }) {
+  const n = +x.n || 0, bar = k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1;
+  const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" role="button" data-go="tab:games">
+    <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">set by ${nt(x.host)}</span></div></div>
+    ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
+    ${bar >= 0 ? `<div class="gmbar"><i style="width:${bar}%"></i><span>${x.mine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
+    ${lead ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads, ${plural(x.entries.length, 'entry', 'entries')}</span></div>` : (x.done || []).length ? `<div class="ld">${x.done.slice(0, 5).map(w => av(w, 26)).join('')}<span>${plural(x.count || x.done.length, 'person', 'people')} did it</span></div>` : ''}
+    <footer><span>${esc(upTo(x.until))}</span><b>+${x.points || 0} points${x.renown ? `, +${x.renown} renown` : ''}</b></footer></article>`;
+}
 function todayBox() {
   const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
   const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 6);
-  const one = ({ x, k }) => `<div class="tdq" role="button" data-go="tab:games">${av(x.host, 42)}<div><small class="k">${kindOf(x)} \u00b7 ${k}</small><b>${esc(x.name)}${x.theme ? ': ' + esc(x.theme) : ''}</b><small>${esc(x.host)} \u00b7 ${esc(upTo(x.until))}${x.mine ? ' \u00b7 done' : k === 'quest' && x.n > 1 && x.only !== 'npc' ? ` \u00b7 ${x.have} of ${x.n}` : ''}</small></div></div>`;
-  const duty = (n, k) => `<div class="tdq" role="button" data-go="tab:mods">${av(n, 58)}<div><small class="k">${k} on duty</small><b>${esc(n)}</b></div></div>`;
+  const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} on duty</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
+  const D = M && M.motd || {};
   return `<div class="today">
+    <section class="tdm"><header><h2>The moderators today${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>
+      ${M && M.on ? `<div class="gods">${duty(M.divine, 'The Divine', D.divine)}${duty(M.prince, 'The Prince', D.prince)}</div>${M.cursed.length ? `<div class="ld">${M.cursed.slice(0, 6).map(x => `<span ${goP(x.who)}>${av(x.who, 30)}</span>`).join('')}<span>${plural(M.cursed.length, 'person', 'people')} cursed now: ${M.cursed.slice(0, 3).map(x => `<b>${esc(x.who)}</b> (${esc(x.name)})`).join(', ')}</span></div>` : ''}` : `<p>${M ? 'Switched off (the menu: World chat > Activity).' : 'Asking the gods...'}</p>`}</section>
     <section><header><h2>Quests and challenges</h2><button data-go="tab:games">See all of them</button></header>
-      ${list.length ? `<div class="tdg">${list.map(one).join('')}</div>` : `<p>${!G ? 'Asking the gods...' : !G.on ? 'Switched off (the menu: World chat > Quests).' : 'Nothing is asked just now. The day\u2019s quest comes in the morning.'}</p>`}</section>
-    <section class="tdm"><header><h2>The moderators today</h2><button data-go="tab:mods">Who is cursed, and why</button></header>
-      ${M && M.on ? `<div class="tdg">${duty(M.divine, 'The Divine')}${duty(M.prince, 'The Prince')}</div><p>${M.cursed.length ? plural(M.cursed.length, 'person', 'people') + ' cursed now' : 'Nobody is cursed'}${M.silent.length ? ', ' + M.silent.length + ' silenced' : ''}.</p>` : `<p>${M ? 'Switched off (the menu: World chat > Activity).' : 'Asking the gods...'}</p>`}</section></div>`;
+      ${list.length ? `<div class="asks">${list.map(askCard).join('')}</div>` : `<p>${!G ? 'Asking the gods...' : !G.on ? 'Switched off (the menu: World chat > Quests).' : 'Nothing is asked just now. The day\u2019s quest comes in the morning.'}</p>`}</section></div>`;
 }
 // ...and the latest winners
 function gamesBox() {

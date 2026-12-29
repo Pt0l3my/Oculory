@@ -1111,6 +1111,18 @@ namespace Contests
         }
         return { { "on", On() }, { "open", open }, { "codes", Hall::Codes() } };
     }
+    json Asked(std::size_t a_max)   // 2.6.0: for the gods' message of the day
+    {
+        json out = json::array();
+        if (!On()) return out;
+        const auto page = Page();
+        for (const char* k : { "quests", "contests" }) {
+            for (const auto& q : page.value(k, json::array())) {
+                if (out.size() < a_max && !Util::JBool(q, "over")) out.push_back(Util::JStr(q, "name", "") + ", for " + Util::JStr(q, "host", "") + ": " + Util::JStr(q, "what", ""));
+            }
+        }
+        return out;
+    }
     json Page()   // Oculory's page
     {
         const double now = Now();

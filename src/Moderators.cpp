@@ -1,5 +1,7 @@
 #include "Oculory.h"
+#include "ContestCore.h"
 #include "ModCore.h"
+#include "PublicAPI.h"
 
 // The moderators (2.4.0): the gods who keep the network look after World chat: each game day a Divine and a Daedric Prince
 // are on duty. ModCore.h says what is taken up (the same post over and over, one person hounded); Whereabouts finds
@@ -31,6 +33,32 @@ namespace
     std::map<std::string, double> g_silent;              // until
     std::map<std::string, Clock::time_point> g_last;     // when a case about them was last opened
     std::mt19937 g_rng{ std::random_device{}() };
+    // 2.6.0: the message of the day: one from each of the two on duty (oculory_motd.prompt on World chat's row, once a game
+    // day; without a model, or when it does not answer, a line of theirs that is always ready). Kept with the save.
+    struct Motd
+    {
+        int day = -1;
+        std::string divine, prince;
+    };
+    Motd g_motd;                         // under g_mx, with the last days' messages
+    std::deque<std::string> g_motdBefore;
+    std::atomic<bool> g_motdBusy{ false };
+    Clock::time_point g_motdSince{};
+    std::string ReadyWords(const std::string& a_god)
+    {
+        static const std::map<std::string, const char*> kWords{ { "Akatosh", "You have been given this day once. Spend it as if you knew that." }, { "Arkay", "Everyone who reads this will meet me. Be kind to each other on the way." },
+            { "Dibella", "Look up from the lattice once today. Something beautiful is standing near you." }, { "Julianos", "Before you write that you are certain, look it up. Before you look it up, think." },
+            { "Kynareth", "The wind carries whatever you send it. Send something it can be proud of." }, { "Mara", "Somebody is waiting for a word from you. You know who. Write it." },
+            { "Stendarr", "Mercy costs nothing here, and still so few of you spend it." }, { "Talos", "Stand up for somebody today. It is easier than you think, and harder than you say." }, { "Zenithar", "An honest price needs no exclamation marks." },
+            { "Azura", "I have seen how tonight ends. Some of you should go to bed early." }, { "Boethiah", "If nobody disagrees with you, you have said nothing. Try again." }, { "Clavicus Vile", "Ask me for anything today. Read what you asked for afterwards." },
+            { "Hermaeus Mora", "I keep everything you have ever written here. Everything. Good morning." }, { "Hircine", "Run. It does not matter from what. You will feel better, and so shall I." }, { "Jyggalag", "Your posts are in no order. I have counted them. All of them." },
+            { "Malacath", "They laughed at you. Good. Now work, and let them watch." }, { "Mehrunes Dagon", "Change something today, before I do." }, { "Mephala", "One of you has told a secret this week. The other knows it by now." },
+            { "Meridia", "Clean your resonators. I can see the smudges from here." }, { "Molag Bal", "Go on and argue. Each of you believes to be the one who is winning." }, { "Namira", "Someone unwashed was kinder than you today. Remember who." },
+            { "Nocturnal", "I know who has been out at night. So do your boots." }, { "Peryite", "Everything in its place, everyone at their task. And wash your hands." }, { "Sanguine", "Whatever you were going to do today, the tavern was a better idea." },
+            { "Sheogorath", "Today is Fredas. Unless it is not. In that case, cheese." }, { "Vaermina", "You dreamt of me. You will remember it around noon." } };
+        const auto it = kWords.find(a_god);
+        return it == kWords.end() ? "Behave. We are reading along." : it->second;
+    }
 
     double Days()
     {
@@ -99,6 +127,63 @@ namespace
         if (a_c.kind == "spam") return a_c.who + " keeps posting the same thing over and over";
         if (a_c.kind == "cruelty") return a_c.who + " keeps coming back to " + Spelt(a_c.about) + " only to hurt them";
         return a_c.text;
+    }
+    void Pin(int a_day, std::string a_divine, std::string a_prince)   // game thread
+    {
+        g_motdBusy = false;
+        const auto [divine, prince] = ModCore::Duty(a_day);
+        if (a_divine.empty()) a_divine = ReadyWords(divine);
+        if (a_prince.empty()) a_prince = ReadyWords(prince);
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_motd.day == a_day) return;
+            for (const auto* old : { &g_motd.divine, &g_motd.prince }) if (!old->empty()) g_motdBefore.push_back(*old);
+            while (g_motdBefore.size() > 6) g_motdBefore.pop_front();
+            g_motd = { a_day, a_divine, a_prince };
+        }
+        logger::info("Moderators: the message of the day: {}: {} / {}: {}", divine, a_divine, prince, a_prince);
+        if (Flag("mdMotdSay", true)) {
+            WorldChat::Notice("Message of the day, from " + divine + ": " + a_divine);
+            WorldChat::Notice("Message of the day, from " + prince + ": " + a_prince);
+        }
+        Browser::ModsAgain();
+    }
+    void Morning()   // game thread, about once a second
+    {
+        const int day = static_cast<int>(Days());
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_motd.day == day) return;
+        }
+        if (g_motdBusy.load()) {
+            if (Clock::now() - g_motdSince > std::chrono::minutes(3)) Pin(day, {}, {});   // no answer came
+            return;
+        }
+        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) return Pin(day, {}, {});
+        const auto [divine, prince] = ModCore::Duty(day);
+        json cursed = json::array(), before = json::array();
+        for (const auto& c : Curses::List()) {
+            if (cursed.size() < 4) cursed.push_back({ { "who", Util::JStr(c, "who", "") }, { "curse", Util::JStr(c, "name", "") }, { "god", Util::JStr(c, "god", "") } });
+        }
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& b : g_motdBefore) before.push_back(b);
+            for (const auto* old : { &g_motd.divine, &g_motd.prince }) if (!old->empty()) before.push_back(*old);
+        }
+        const json ctx = { { "divine", divine }, { "prince", prince }, { "cursed", cursed }, { "happened", WorldChat::Happenings(4) }, { "asked", Contests::Asked(3) }, { "before", before }, { "player_name", Util::PlayerName() }, { "nsfw", Flag("wcNsfw", false) } };
+        g_motdBusy = true, g_motdSince = Clock::now();
+        const bool queued = PublicSendCustomPromptToLLM("oculory_motd", SnLink::Row().c_str(), Util::Dump(ctx).c_str(), [day](const char* a_response, int a_success) {
+            const std::string text = a_response ? a_response : "";
+            if (!a_success) logger::warn("Moderators: the message of the day failed: {}", text.substr(0, 200));
+            const auto said = a_success ? ContestCore::Labelled(text, { "DIVINE", "PRINCE" }) : std::map<std::string, std::string>{};
+            const auto words = [&](const char* a_key) {
+                const auto it = said.find(a_key);
+                auto t = it == said.end() ? std::string{} : WorldChat::CleanText(it->second);
+                return t.size() < 4 || t.size() > 400 ? std::string{} : t;
+            };
+            Util::RunOnGameThread([day, d = words("DIVINE"), p = words("PRINCE")]() { Pin(day, d, p); });
+        });
+        if (!queued) Pin(day, {}, {});
     }
     void Open(Case a_c)
     {
@@ -220,6 +305,7 @@ namespace Moderators
     // Game thread, about once a second: cases nobody spoke about (no model, the gods' remarks off): settled with ready words.
     void Tick(bool a_godsSpeak)
     {
+        if (On() && Flag("mdMotd", true)) Morning();   // 2.6.0
         std::optional<Case> c;
         {
             std::scoped_lock lock(g_mx);
@@ -265,19 +351,25 @@ namespace Moderators
                 if (u > Days()) silent.push_back({ { "who", k.empty() ? Util::PlayerName() : k }, { "hours", static_cast<int>(std::ceil((u - Days()) * 24)) } });
             }
         }
-        return { { "on", On() }, { "divine", divine }, { "prince", prince }, { "log", log }, { "silent", silent }, { "cursed", Curses::List() }, { "book", Curses::Book() } };
+        json motd = nullptr;   // 2.6.0
+        if (Flag("mdMotd", true)) {
+            std::scoped_lock lock(g_mx);
+            if (g_motd.day == today) motd = { { "divine", g_motd.divine }, { "prince", g_motd.prince } };
+        }
+        return { { "on", On() }, { "divine", divine }, { "prince", prince }, { "motd", motd }, { "log", log }, { "silent", silent }, { "cursed", Curses::List() }, { "book", Curses::Book() } };
     }
     json Save()
     {
         std::scoped_lock lock(g_mx);
         json log = json::array();
         for (const auto& e : g_log) log.push_back({ { "d", e.day }, { "g", e.god }, { "w", e.who }, { "v", e.what }, { "y", e.why } });
-        return { { "log", log }, { "before", g_before }, { "silent", g_silent } };
+        return { { "log", log }, { "before", g_before }, { "silent", g_silent }, { "motd", { { "day", g_motd.day }, { "divine", g_motd.divine }, { "prince", g_motd.prince }, { "before", g_motdBefore } } } };
     }
     void Clear()
     {
         std::scoped_lock lock(g_mx);
         g_watch.Clear(), g_cases.clear(), g_log.clear(), g_before.clear(), g_silent.clear(), g_last.clear();
+        g_motd = {}, g_motdBefore.clear();
     }
     void Load(const json& a_j)
     {
@@ -288,6 +380,9 @@ namespace Moderators
         try {
             g_before = a_j.value("before", json::object()).get<std::map<std::string, std::vector<int>>>();
             g_silent = a_j.value("silent", json::object()).get<std::map<std::string, double>>();
+            const auto m = a_j.value("motd", json::object());
+            g_motd = { m.value("day", -1), m.value("divine", std::string{}), m.value("prince", std::string{}) };
+            g_motdBefore = m.value("before", json::array()).get<std::deque<std::string>>();
         } catch (...) {}
     }
 }

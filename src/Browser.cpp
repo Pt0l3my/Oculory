@@ -124,6 +124,10 @@ namespace Browser
         p["pictures"] = pics.contains(a_name) ? pics[a_name] : json::array();
         host->CallBrowser("obProfile", Util::Dump(p));
     }
+    void ModsAgain()
+    {
+        if (auto* host = Hosts::Get(); host && g_open.load()) host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
+    }
     void PushFirms()
     {
         if (auto* host = Hosts::Get()) host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));

@@ -328,7 +328,8 @@ body.cs-oculory .msg.npcw .wname { font-weight: 600; }
 /* NPCs whispering to each other: a little faded, and hidden unless "See NPCs whisper to each other" is on. */
 .msg.npcw { opacity: 0.6; }
 body.hide-npcw .msg.npcw:not(.shown) { display: none !important; }
-body.hn-friends .msg.nk-friends, body.hn-answers .msg.nk-answers, body.hn-invites .msg.nk-invites, body.hn-left .msg.nk-left, body.hn-flares .msg.nk-flares, body.hn-feats .msg.nk-feats { display: none !important; }
+body.cs-oculory .msg.cat-world.nk-motd .txt, .msg.cat-world.nk-motd .txt { color: #ffd98a; font-style: normal; }
+body.hn-motd .msg.nk-motd, body.hn-friends .msg.nk-friends, body.hn-answers .msg.nk-answers, body.hn-invites .msg.nk-invites, body.hn-left .msg.nk-left, body.hn-flares .msg.nk-flares, body.hn-feats .msg.nk-feats { display: none !important; }
 .cat-whisper { --c: var(--whisper); }
 .msg.cat-whisper .txt, .msg.cat-whisper .wsep { color: var(--whisper); }
 /* Party and faction chat (2.0.0): WoW's party blue and guild green, laid out as World chat's posts. */
@@ -2654,6 +2655,7 @@ var OcHall = (function () {
   // 2.6.0: the Network's own notices, each shown or not (the menu's World chat > Activity > Notices has the same switches).
   // Known by their words, which the plugin alone writes, so the lines already here come and go too.
   var NOTICE_KINDS = [
+    ['motd', 'The message of the day', 'From the Divine and the Prince on duty', /^Message of the day, from /],
     ['friends', 'Friend requests', 'Friend request: Lydia > Ysolda', /^Friend request: /],
     ['answers', 'Answers to them', "Ysolda accepted Lydia's friend request.", / (accepted|declined) .+'s friend request\.$/],
     ['invites', 'Group invites between others', 'Hulda invites Mikael to a group: joined (2 in the party).', / invites .+: (joined \(\d+ in the party\)|declined)\.$/],
