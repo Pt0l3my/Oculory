@@ -32,7 +32,8 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 
 - **DLSS NR as soon as possible**, while you play, with a wait of 0 to 60 seconds between pictures (10 by default). If you feel a stutter, raise the wait or turn it off: NR then waits until the game is paused or loading
 - **Posted pictures show NR** in the chat and in Oculory, once it has run
-- **Memes about more than the lighting**: more varied ideas, and no caption told twice
+- **Memes about more than the lighting**: more varied ideas, no caption told twice, and the lighting joke only once in a while
+- **Modern memes** (World chat > Writing): six seven, let him cook, -1000 aura, he tryna ignore it and 38 more, each with a guide to when and what for people use it. On in World chat; **in talks too** is a toggle of its own, off by default. Add your own in `SKSE/Plugins/Oculory/modern_memes.json`
 - **No one lying down in meme pictures**
 
 ### New in 2.2.0

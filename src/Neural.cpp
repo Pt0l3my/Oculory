@@ -268,7 +268,7 @@ namespace
         }
         logger::info("Neural rendering: {} ({}x{}) in {} ms, {} passes, {} ({})", a_job.what, w, h, ms, settings.passes,
             g_quiet.load() ? "in a quiet moment" : "in play", a_job.file.filename().string());
-        Pictures::Rewritten(a_job.file.filename().string());   // 2.3.0
+        Pictures::Rewritten(a_job.file.filename().string());   // 2.2.1
     }
 
     void Worker()

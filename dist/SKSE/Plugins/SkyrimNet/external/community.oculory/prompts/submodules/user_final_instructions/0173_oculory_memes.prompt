@@ -1,0 +1,11 @@
+{# SNC:SN-MEMES Oculory (2.2.1): a few modern memes the one speaking might quote out loud, each with what it means and how people say
+   it (World chat > Writing > Modern memes in talks too, off by default). From Oculory.dll's decorator oculory_memes(actorUUID):
+   empty most of the time, by How often (talks). #}
+{% if render_mode == "full" and exists("npc") and existsIn(npc, "UUID") %}
+{% set oc_memes = oculory_memes(npc.UUID) %}
+{% if oc_memes != "" %}
+{% set oc_me = decnpc(npc.UUID).name %}
+**Memes {{ oc_me }} has seen on the network lately:**
+{{ oc_memes }}{{ oc_me }} may let one slip into this answer, only if it truly fits what was just said and someone like {{ oc_me }} would: in passing, as people quote a joke they read, in spoken words, with the details of their own life in it, not explained. At most one, and none is usual. Never in grief, danger, anger that is meant, or a tender moment.
+{% endif %}
+{% endif %}

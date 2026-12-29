@@ -1,4 +1,5 @@
-{# Oculory World chat: how they type (the WoW chat speak and Brainrot settings). #}
+{# Oculory World chat: how they type (the WoW chat speak and Brainrot settings; since 2.2.1 Modern memes, whose memes for
+   the turn, each with its guide, are in 1355_memes). #}
 {% if render_mode == "system" %}
 {% if styles.wow %}
 
@@ -21,7 +22,18 @@ Now and then, not in every message, a hashtag meme at the end, made up for the m
 {% endif %}{% if not styles.wow and not styles.brainrot %}
 
 ## Chat language
-They write as they speak, in plain words fitting Skyrim. No modern slang.
+They write as they speak, in plain words fitting Skyrim. No modern slang{% if default(styles.memes, false) %}{{ " apart from the memes below" }}{% endif %}.
+{% endif %}{% if default(styles.memes, false) %}
+
+## Modern memes
+People here know the memes of the day. Some turns, a few are listed near the end with what each means and when people use it. How people use a meme:
+- As the reaction itself: the whole of a short message, or a picture's caption. Never tacked onto the end of an ordinary sentence.
+- Only where its meaning fits what was just said, done or shown. One that fits nothing is left alone, and most messages have none.
+- At most one in a whole answer, and none that is already in the last messages.
+- In their own terms: the meme keeps its shape, and what fills it comes from Skyrim and their life (their hold, trade, rivals, bad luck).
+- Without explaining it, quotation marks or a wink. Others may get it, top it, miss it entirely or groan.
+- By who they are: the young, the idle, bards, thieves and mercenaries with ease; the old, the proud and the learned seldom, and they may get it a little wrong.
+- Never under news somebody is grieving over.
 {% endif %}{% if default(styles.nsfw, false) %}
 
 ## An adults' channel

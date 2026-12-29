@@ -1,0 +1,8 @@
+{# SNC:SN-WORLD-PROMPT Oculory World chat, user block (2.2.1): a few memes of the day for this turn, each with what it means and when people use it (Modern
+   memes; the list is SKSE/Plugins/Oculory/modern_memes.json). Not every turn has them. How to use a meme at all is in
+   0600_language. #}
+{% if render_mode == "user" and length(default(modern_memes, [])) > 0 %}
+
+Modern memes for this turn, if one truly fits (in a message or as a picture's caption; at most one in the whole answer, and none is fine):
+{% for m in modern_memes %}{{ "- " }}{{ m.line }}{{ ": " }}{{ m.means }}{{ ". When: " }}{{ m.how }}{{ ".\n" }}{% endfor %}
+{% endif %}

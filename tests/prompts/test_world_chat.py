@@ -407,6 +407,13 @@ TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_ocu
 check_d("device none", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "device": ""}, absent=["Resonators"])
 check_d("device other modes", dict(dev(others=FARKAS), render_mode="dialogue_target"), absent=["Resonators", "Farkas"])
 check_d("device no npc", {"render_mode": "full", "npc_name": "Vilkas", "device": ""}, absent=["Resonators", "ERROR"])
+# 2.2.1: user_final_instructions/0173_oculory_memes: a few memes the speaker may quote out loud
+TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0173_oculory_memes.prompt")
+MEMES_TEXT = "- \"fairs\": fair enough; I give you that. When: as a one-word answer that gives in.\n"
+check_d("memes in a talk", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "memes_text": MEMES_TEXT},
+        want=["**Memes Vilkas has seen on the network lately:**\n- \"fairs\": fair enough", "gives in.\nVilkas may let one slip into this answer"], absent=["{{", "{%"])
+check_d("memes in a talk, none", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas"}, absent=["Memes", "ERROR"])
+check_d("memes, other modes", {"render_mode": "thoughts", "npc": {"UUID": 7}, "npc_name": "Vilkas", "memes_text": MEMES_TEXT}, absent=["Memes", "fairs"])
 TPL_D = TPL_D_SAVE
 
 # The eye picture prompt (oculory_describe_eye.prompt): what an NPC saw.
@@ -478,14 +485,27 @@ check("selfies turn, one each, from the Soul Cairn", ctx(trigger={"kind": "selfi
       want=["Serana just took 1 picture on their resonator (selfies, and photos of what caught their eye) in Soul Cairn, where the resonance does not reach, and posts them now that they are back in Tamriel", "<ids> are 1 of the ids above"],
       absent=["1 pictures", "1 to 1", "a photo they took"])
 PICS = [{"who": "Lydia", "follower": True, "items": [{"id": "selfie1", "description": "a selfie"}, {"id": "selfie2", "description": "another"}]}]
-# 2.3.0: another handful of ways a caption could go, the last ones not to be told again, and never about the light
+# 2.2.1: another handful of ways a caption could go, the last ones not to be told again, and the light joked about only now and then
 IDEAS = dict(meme_ideas=["a petty grudge against a neighbour, told as a great war", "a very small victory celebrated far too much"], recent_captions=["sworn to carry THIS", "my thane did what"])
 for what, extra in (("pictures", dict(pictures=PICS)), ("selfies", dict(trigger={"kind": "selfies", "text": "", "to": "Lydia", "ad": {"who": "Lydia", "pictures": SHOTS, "min": 1, "max": 3, "taken_in": ""}}))):
     check(what + ": ideas for the caption", ctx(**extra, **IDEAS),
           want=["as a start and not as words to copy: a petty grudge against a neighbour, told as a great war; a very small victory celebrated far too much. Take the one",
-                'used up: "sworn to carry THIS", "my thane did what".', "It is never about the picture itself as a picture: not its light"],
+                'used up: "sworn to carry THIS", "my thane did what".', "A joke about the light or the photo itself is fine when that is the funniest thing about it"],
           absent=["{{", "{%", "ignore the lighting", "this fort's lighting", "still cute"])
-    check(what + ": no ideas given", ctx(**extra), want=["It is never about the picture itself as a picture"], absent=["as a start and not as words", "used up"])
+    check(what + ": no ideas given", ctx(**extra), want=["A joke about the light or the photo itself is fine"], absent=["as a start and not as words", "used up", "somebody just made that joke"])
+    check(what + ": the light was just joked about", ctx(**extra, light_ok=False), want=["Not about the light, the angle or how the picture was taken this time"], absent=["is fine when that is the funniest"])
+# 2.2.1: modern memes: how to use them in the system part, the turn's handful with a guide each near the end
+MEMES_ALL = json.load(open(os.path.join(ROOT, "dist", "SKSE", "Plugins", "Oculory", "modern_memes.json"), encoding="utf-8"))["memes"]
+assert len({m["id"] for m in MEMES_ALL}) == len(MEMES_ALL) and all(m["line"] and m["means"] and m["post"] and m["spot"] for m in MEMES_ALL)
+assert all(w == w.lower() for m in MEMES_ALL for w in m["spot"] + m.get("cue", []))
+for m in MEMES_ALL:
+    assert not any(m[k].endswith(".") for k in ("means", "post", "say") if k in m), m["id"]
+SOME = [{"line": m["line"], "means": m["means"], "how": m["post"]} for m in MEMES_ALL[:4]]
+check("modern memes", ctx(styles={"wow": True, "memes": True}, modern_memes=SOME),
+      want=["\n## Modern memes\nPeople here know the memes of the day.", "Modern memes for this turn, if one truly fits", "- six seven: means nothing at all", "- fairs: fair enough"], absent=["{{", "{%"])
+check("modern memes, none this turn", ctx(styles={"wow": True, "memes": True}), want=["## Modern memes"], absent=["Modern memes for this turn"])
+check("modern memes, plain otherwise", ctx(styles={"wow": False, "brainrot": False, "memes": True}, modern_memes=SOME), want=["No modern slang apart from the memes below."])
+check("modern memes off", ctx(styles={"wow": False, "brainrot": False}), want=["No modern slang."], absent=["## Modern memes", "memes below"])
 check("several own pictures in a post", ctx(pictures=PICS, pics_min=1, pics_max=3),
       want=["at most one post with pictures this turn", "Their own photos (eye pictures and selfies) may go several in one post, as a photo dump: [pic:selfie1,selfie2|caption], 1 to 3 of them that go together; a meme picture always goes alone."])
 check("one picture a post", ctx(pictures=PICS, pics_min=1, pics_max=1), absent=["photo dump"])
@@ -563,7 +583,7 @@ TPL_D = os.path.join(PROMPTS, "oculory_describe_selfie.prompt")
 check_d("describe selfie, light", dict(SCTX, light=True), want=["It was dark: their resonator's small light lit their face."])
 # 2.0.0: the device meters its light and misjudges it now and then; flawed pictures are described, not rejected
 check_d("describe selfie, light too strong", dict(SCTX, light=True, light_miss="strong"),
-        want=["flared far too bright", "A picture that is only badly taken is kept", "nothing about it as a picture: not its light or darkness"], absent=["small light lit their face", "the light blew"])
+        want=["flared far too bright", "A picture that is only badly taken is kept", "its light, angle or sharpness only when that is the striking or funny thing about it"], absent=["small light lit their face", "the light blew"])
 check_d("describe selfie, light too weak", dict(SCTX, light=True, light_miss="weak"), want=["came on too faint"], absent=["flared", "failed to come on"])
 check_d("describe selfie, light misfired", dict(SCTX, light=False, light_miss="off"), want=["failed to come on: the picture may be very dark"], absent=["small light lit"])
 check_d("describe selfie, no light", dict(SCTX, light=False), absent=["It was dark", "flared", "too faint"])

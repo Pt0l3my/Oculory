@@ -230,6 +230,10 @@ namespace
             { "wcPhotoMode", true },          // Photo Mode's photos go to World chat's picture slot when it closes
             { "wcWow", true },
             { "wcBrainrot", false },
+            { "wcModernMemes", true },        // 2.2.1: the memes of the day (modern_memes.json) in posts and captions
+            { "wcModernMemesChance", 50 },    // 2.2.1: in how many of a hundred turns the writers get some
+            { "wcMemeTalk", false },          // 2.2.1: in SkyrimNet's talks too, said out loud
+            { "wcMemeTalkChance", 15 },       // 2.2.1: in how many of a hundred answers the speaker gets some
             { "wcEmoji", true },
             { "wcRemember", true },           // SkyrimNet memories of the chat for those who wrote and followers
             { "wcAware", true },              // world knowledge: the network exists

@@ -1,0 +1,443 @@
+{
+ "about": [
+  "Oculory 2.2.1: modern memes for World chat's people (Modern memes in the menu) and, if you like, for SkyrimNet's talks (Also in talks).",
+  "Each turn a few of these go to the writers, those not used lately. Add your own or take some out: the file is read again as soon as it changes.",
+  "id: any short name. line: the meme. means: what it means. post: when and what for people use it in a message or a caption. say: the same out loud (left out: never said out loud). spot: pieces of text that show it was just used (small letters). cue: words in the last messages that make it one of the turn's (left out: by chance)."
+ ],
+ "memes": [
+  {
+   "id": "six_seven",
+   "line": "six seven",
+   "means": "means nothing at all, and that is the joke; both palms up, weighing the air like a scale",
+   "post": "whenever a 6 and a 7 turn up (a price, a count, an hour), or as a useless answer to how many, how much, how tall or what time; \"67\" or \"6 7\" alone is enough, never explained",
+   "say": "as a deadpan, useless answer to a question that wants a number, or when somebody says six or seven; then straight back to business",
+   "spot": [
+    "six seven",
+    "six-seven",
+    "67",
+    "6 7",
+    "6-7"
+   ],
+   "cue": [
+    "six",
+    "seven",
+    "6",
+    "7",
+    "how many",
+    "how much",
+    "how tall",
+    "what time"
+   ]
+  },
+  {
+   "id": "cortisol",
+   "line": "cortisol spike",
+   "means": "something small that stressed you far too much",
+   "post": "over something awkward, alarming or badly done: my cortisol levels, <what caused it>",
+   "say": "complaining about a fright, a bill or an awkward talk",
+   "spot": [
+    "cortisol"
+   ]
+  },
+  {
+   "id": "fairs",
+   "line": "fairs",
+   "means": "fair enough; I give you that",
+   "post": "as a whole answer, when someone made a good point or a poor excuse that still counts",
+   "say": "as a one-word answer that gives in",
+   "spot": [
+    "fairs"
+   ]
+  },
+  {
+   "id": "huss",
+   "line": "huss huss huss",
+   "means": "the hard, quick breath of someone running for their life or training alone",
+   "post": "about running from something big, or carrying a load uphill; \"hussing\" is doing it",
+   "say": "panting it, or saying one was hussing all the way here",
+   "spot": [
+    "huss"
+   ]
+  },
+  {
+   "id": "in_this_town",
+   "line": "in this town everybody goes out partying, except me",
+   "means": "the lonely hard worker, proud and sorry for themselves at once",
+   "post": "by someone at work while others are at the inn, with their own town and their own work in it",
+   "spot": [
+    "except me",
+    "everybody goes out"
+   ]
+  },
+  {
+   "id": "ignore_it",
+   "line": "he tryna ignore it",
+   "means": "someone sitting very calmly beside a disaster and pretending not to notice",
+   "post": "about someone here, or oneself (me tryna ignore it), who acts as if all were well",
+   "say": "said of a third person who is pretending not to hear",
+   "spot": [
+    "tryna ignore"
+   ]
+  },
+  {
+   "id": "just_born",
+   "line": "hi, i was just born",
+   "means": "an absurd opening line, to see how kindly strangers answer it",
+   "post": "out of nowhere as a first message, or to get out of knowing about something",
+   "say": "pleading complete ignorance of something they plainly did",
+   "spot": [
+    "just born"
+   ]
+  },
+  {
+   "id": "penguin",
+   "line": "the penguin that walks off to the mountains",
+   "means": "one who turns from everyone and marches off alone, for no reason, unstoppable",
+   "post": "about leaving a job, a wedding or a party for the wilds: no explanation given",
+   "spot": [
+    "penguin"
+   ]
+  },
+  {
+   "id": "larp",
+   "line": "larping",
+   "means": "pretending to be something one is not: a poser",
+   "post": "about someone whose title, gear or courage is for show",
+   "say": "an accusation: they are only larping as a warrior, a noble, a scholar",
+   "spot": [
+    "larp"
+   ]
+  },
+  {
+   "id": "aura",
+   "line": "aura points",
+   "means": "an imaginary score of how cool someone is, gained and mostly lost",
+   "post": "judging a deed: +500 aura, or -10,000 aura for tripping on the stairs",
+   "say": "telling someone what a thing just cost them, or won them, in aura",
+   "spot": [
+    "aura"
+   ]
+  },
+  {
+   "id": "aura_farming",
+   "line": "aura farming",
+   "means": "standing about looking mysterious on purpose",
+   "post": "about anyone brooding on a cliff, a wall or a throne",
+   "say": "teasing someone who is posing",
+   "spot": [
+    "aura farm"
+   ]
+  },
+  {
+   "id": "cooked",
+   "line": "we're cooked",
+   "means": "doomed, finished, beyond saving",
+   "post": "on bad news or a plan falling apart; also \"am I cooked?\" when asking for a verdict",
+   "say": "as the odds turn bad, half joking",
+   "spot": [
+    "cooked"
+   ]
+  },
+  {
+   "id": "let_cook",
+   "line": "let him cook",
+   "means": "do not interrupt, this may turn out brilliant",
+   "post": "about someone in the middle of a strange plan; \"who let him cook\" once it failed",
+   "say": "holding others back from interrupting",
+   "spot": [
+    "him cook",
+    "her cook",
+    "them cook"
+   ]
+  },
+  {
+   "id": "crash_out",
+   "line": "crashing out",
+   "means": "losing one's temper past all sense",
+   "post": "announcing it (about to crash out over <something tiny>), or watching someone else do it",
+   "say": "as a warning that they are close to it",
+   "spot": [
+    "crash out",
+    "crashing out",
+    "crashout"
+   ]
+  },
+  {
+   "id": "tuff",
+   "line": "tuff",
+   "means": "cool, impressive",
+   "post": "one word under someone's gear, deed or picture; it can be mockery",
+   "say": "short praise for a weapon, a scar or an entrance",
+   "spot": [
+    "tuff"
+   ]
+  },
+  {
+   "id": "crine",
+   "line": "i'm crine",
+   "means": "laughing so hard one weeps",
+   "post": "in answer to something ridiculous",
+   "spot": [
+    "crine"
+   ]
+  },
+  {
+   "id": "lowkenuinely",
+   "line": "lowkenuinely",
+   "means": "honestly, to one's own surprise",
+   "post": "before a quiet confession or an unpopular opinion",
+   "spot": [
+    "lowkenuinely"
+   ]
+  },
+  {
+   "id": "solulu",
+   "line": "delulu is the solulu",
+   "means": "deluding oneself is the solution",
+   "post": "when there is no sane reason to hope, and one does",
+   "say": "cheerfully, about a hopeless love, debt or plan",
+   "spot": [
+    "delulu",
+    "solulu"
+   ]
+  },
+  {
+   "id": "not_that_deep",
+   "line": "it's not that deep",
+   "means": "you are making far too much of this",
+   "post": "in answer to a long, solemn or furious post",
+   "say": "cutting off a sermon or a grievance",
+   "spot": [
+    "that deep"
+   ]
+  },
+  {
+   "id": "literally_me",
+   "line": "literally me",
+   "means": "I see myself in this one completely",
+   "post": "about a creature, a thing or a doomed figure: a wet skeever, a cracked pot",
+   "say": "pointing at something sorry-looking",
+   "spot": [
+    "literally me"
+   ]
+  },
+  {
+   "id": "no_crumbs",
+   "line": "ate and left no crumbs",
+   "means": "did it perfectly",
+   "post": "praise for an outfit, a speech, a song or a duel",
+   "say": "praise for something done with style",
+   "spot": [
+    "no crumbs"
+   ]
+  },
+  {
+   "id": "main_character",
+   "line": "main character energy",
+   "means": "acting as if the whole tale were about them",
+   "post": "about someone making an entrance, or oneself on a good day",
+   "say": "about someone who thinks the world turns round them",
+   "spot": [
+    "main character"
+   ]
+  },
+  {
+   "id": "rage_bait",
+   "line": "rage bait",
+   "means": "something said only to make others angry",
+   "post": "calling out a post like that (nice rage bait), or refusing to bite",
+   "say": "refusing to be provoked",
+   "spot": [
+    "rage bait",
+    "ragebait"
+   ]
+  },
+  {
+   "id": "roman_empire",
+   "line": "my Roman Empire",
+   "means": "the odd thing one thinks about every single day",
+   "post": "naming it: a fight lost years ago, a pie; an empire of Tamriel's own fits as well",
+   "say": "confessing what they keep thinking about",
+   "spot": [
+    "roman empire"
+   ]
+  },
+  {
+   "id": "nobody",
+   "line": "nobody:",
+   "means": "two lines: nobody asked, and yet here is someone doing it",
+   "post": "\"nobody:\" then \"<someone>:\" and what they do unasked",
+   "spot": [
+    "nobody:"
+   ]
+  },
+  {
+   "id": "pov",
+   "line": "POV:",
+   "means": "the reader is put in someone's place",
+   "post": "on a picture or alone: POV: you <asked the wrong person the wrong thing>",
+   "spot": [
+    "pov:"
+   ]
+  },
+  {
+   "id": "without_telling",
+   "line": "tell me you're <something> without telling me",
+   "means": "giving oneself away",
+   "post": "in answer to a post that says more than its writer meant",
+   "say": "to someone who just gave themselves away",
+   "spot": [
+    "without telling me"
+   ]
+  },
+  {
+   "id": "demure",
+   "line": "very demure, very mindful",
+   "means": "mock praise for modest, proper conduct",
+   "post": "about one's own behaviour just after the opposite",
+   "say": "primly, about something not at all modest",
+   "spot": [
+    "demure"
+   ]
+  },
+  {
+   "id": "lion",
+   "line": "the lion does not concern himself with <something small>",
+   "means": "grand words for ignoring an ordinary duty",
+   "post": "about a chore, a debt or a helmet, by someone who should concern themselves; the beast may be a bear, a wolf or a horker",
+   "say": "as a lofty excuse",
+   "spot": [
+    "does not concern"
+   ]
+  },
+  {
+   "id": "so_back",
+   "line": "we are so back",
+   "means": "all is well again, after \"it's so over\"",
+   "post": "on the smallest good news; \"it's so over\" on the smallest bad news",
+   "say": "on a small turn of luck, either way",
+   "spot": [
+    "so back",
+    "so over"
+   ]
+  },
+  {
+   "id": "this_is_fine",
+   "line": "this is fine",
+   "means": "calm in a burning room",
+   "post": "under news of a dragon, a siege or a leaking roof",
+   "say": "in the middle of things going wrong",
+   "spot": [
+    "this is fine"
+   ]
+  },
+  {
+   "id": "caught_4k",
+   "line": "caught in 4K",
+   "means": "seen doing it, with proof",
+   "post": "when someone's secret came out or a picture shows it",
+   "say": "to someone found red-handed",
+   "spot": [
+    "in 4k"
+   ]
+  },
+  {
+   "id": "canon_event",
+   "line": "it's a canon event, we can't interfere",
+   "means": "a mistake everybody has to make for themselves",
+   "post": "watching someone walk into a bad romance, bargain or haircut",
+   "say": "holding a friend back from warning someone",
+   "spot": [
+    "canon event"
+   ]
+  },
+  {
+   "id": "they_dont_know",
+   "line": "they don't know",
+   "means": "standing in the corner of a feast with a secret no one cares about",
+   "post": "\"they don't know I <something nobody asked about>\"",
+   "spot": [
+    "they don't know"
+   ]
+  },
+  {
+   "id": "side_eye",
+   "line": "bombastic side eye",
+   "means": "a look of deep disapproval",
+   "post": "in answer to something shameless",
+   "spot": [
+    "side eye"
+   ]
+  },
+  {
+   "id": "unc",
+   "line": "unc status",
+   "means": "too old for this now",
+   "post": "about oneself after a sore back or an early night, or an elder trying to keep up",
+   "say": "teasing someone about their age",
+   "spot": [
+    "unc "
+   ]
+  },
+  {
+   "id": "lock_in",
+   "line": "lock in",
+   "means": "stop fooling about and concentrate",
+   "post": "before a fight, an exam at the College or a day's work",
+   "say": "rallying someone, or oneself",
+   "spot": [
+    "lock in",
+    "locked in"
+   ]
+  },
+  {
+   "id": "trust_me",
+   "line": "source: trust me",
+   "means": "there is no proof whatever",
+   "post": "after a wild claim, one's own or someone else's",
+   "say": "as the only proof offered",
+   "spot": [
+    "trust me"
+   ]
+  },
+  {
+   "id": "side_quest",
+   "line": "side quest",
+   "means": "a pointless errand taken up instead of the thing that mattered",
+   "post": "explaining what became of the day",
+   "say": "explaining why they are late or here at all",
+   "spot": [
+    "side quest"
+   ]
+  },
+  {
+   "id": "cinema",
+   "line": "absolute cinema",
+   "means": "magnificent to watch, for better or worse",
+   "post": "about a tavern brawl, a public quarrel or a fall down the steps",
+   "say": "after watching something dramatic",
+   "spot": [
+    "cinema"
+   ]
+  },
+  {
+   "id": "starter_pack",
+   "line": "starter pack",
+   "means": "a type of person summed up in three or four things",
+   "post": "\"<kind of person> starter pack:\" and the things",
+   "spot": [
+    "starter pack"
+   ]
+  },
+  {
+   "id": "how_it_started",
+   "line": "how it started / how it's going",
+   "means": "then and now, in two short lines",
+   "post": "about a plan, a marriage or an expedition",
+   "spot": [
+    "how it started",
+    "how it's going"
+   ]
+  }
+ ]
+}

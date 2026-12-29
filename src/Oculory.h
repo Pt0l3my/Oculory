@@ -603,6 +603,16 @@ namespace WorldChat
     WhoInfo Who(const std::string& name);
 }
 
+namespace ModernMemes
+{
+    // 2.2.1: the memes of the day with a short guide to each (SKSE/Plugins/Oculory/modern_memes.json, read again when it
+    // changes): what it means, when people use it in a message, how they say it. Any thread; it calls nothing else.
+    // a_talk: those said out loud. a_recent: the latest messages (one just used is left out, one they call for comes
+    // first). Each {line, means, how}; none offered twice within a few turns.
+    nlohmann::json Offer(bool a_talk, std::size_t a_count, const std::string& a_recent);
+    std::string ForTalk(std::uint32_t a_actor, int a_chance);   // some as lines for a SkyrimNet talk; "" when the dice (a_chance in a hundred) say none this time
+    std::size_t Count();
+}
 namespace Familiarity
 {
     // 2.1.4 (Who knows whom): how the people of Skyrim know each other, kept with the save and updated as it happens
@@ -687,7 +697,7 @@ namespace Pictures
     std::string FullOf(const std::string& file);     // the picture itself (game-folder relative), "" if gone
     std::string FolderPath();                        // the pictures folder
     std::filesystem::path FolderFs();                // the same, as a path
-    void Rewritten(const std::string& file);         // 2.3.0, a worker: a picture's file has new pixels (NR): the pages and the copies get them
+    void Rewritten(const std::string& file);         // 2.2.1, a worker: a picture's file has new pixels (NR): the pages and the copies get them
     void PushRewritten();                            // game thread: all of this session's, for a page that has just loaded
     std::vector<std::uint8_t> Jpeg(const std::uint8_t* rgba, int w, int h, int quality);   // empty on failure; any thread
     void ForgetPerson(const std::string& name);      // one NPC's pictures are taken again

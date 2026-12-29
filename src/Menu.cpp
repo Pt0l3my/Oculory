@@ -1488,6 +1488,21 @@ namespace
             "lol, lmao, gg, glhf, brb, afk, wts, lfg, noob... and gamer slang (poggers, sadge, copium, kekw, skill issue...), "
             "typos, caps and !!!1. Used for emphasis, not in every line.");
         Toggle(v, "wcBrainrot", "Brainrot", "skibidi, rizz, gigachad, sigma, no cap, fr fr, bussin, aura, cooked, rent free... Both can be on.");
+        Toggle(v, "wcModernMemes", "Modern memes",
+            "The memes of the day: six seven, let him cook, -1000 aura, delulu is the solulu, he tryna ignore it, huss huss huss... "
+            "Some turns the writers get four of them, each with a short guide: what it means, and when and what for people "
+            "post it. At most one per answer, only where it fits, in Skyrim's terms, and not one just used. The list is "
+            "SKSE/Plugins/Oculory/modern_memes.json: add your own, it is read again when it changes.");
+        if (On(v, "wcModernMemes"))
+            Slider(v, "wcModernMemesChance", "How often (posts)", 5.0f, 100.0f, "%.0f%%", true,
+                "In how many of a hundred World chat turns the writers get some memes to pick from. They need not use one.");
+        Toggle(v, "wcMemeTalk", "Modern memes in talks too",
+            "People may say one out loud in SkyrimNet's talks, as you would quote a joke you read, with a guide to how each is "
+            "said. Never in grief, danger or a tender moment. Off: only in writing.");
+        if (On(v, "wcMemeTalk"))
+            Slider(v, "wcMemeTalkChance", "How often (talks)", 5.0f, 100.0f, "%.0f%%", true,
+                "In how many of a hundred spoken answers the speaker has some memes in mind. They need not say one.");
+        if (On(v, "wcModernMemes") || On(v, "wcMemeTalk")) Note(std::format("{} memes in modern_memes.json.", ModernMemes::Count()));
         Toggle(v, "wcEmoji", "Emojis",
             "Ordinary emojis and 32 Skyrim ones (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");

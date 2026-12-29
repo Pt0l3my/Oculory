@@ -204,7 +204,7 @@ namespace
                         return e.file.empty() || !std::filesystem::exists(Folder() / std::filesystem::path(e.file), ec);
                     }));
                 }
-                for (auto& [key, person] : g_index) {   // 2.3.0: no one asleep any more
+                for (auto& [key, person] : g_index) {   // 2.2.1: no one asleep any more
                     if (std::erase_if(person.pictures, [](const Entry& e) { return e.id == "sleep" || e.id == "sleep_nsfw"; })) ++missing;
                 }
                 if (missing > 0) {
@@ -757,7 +757,7 @@ namespace
         if (added_n) logger::info("Pictures: {} pose-pack poses added to the pictures", added_n);
     }
 
-    // 2.3.0: on their own two feet: not in bed, on a chair, knocked down or bleeding out, nor lying some other way (a
+    // 2.2.1: on their own two feet: not in bed, on a chair, knocked down or bleeding out, nor lying some other way (a
     // mod's furniture or idle). A picture without a pose of its own shows them as they are in the world, and someone
     // asleep in bed came out as a "hero pose" curled up in mid-air, seen from the feet.
     bool Upright(RE::Actor* a_actor)
@@ -1202,7 +1202,7 @@ namespace
                 if (full) continue;
             }
             const float d = here.GetDistance(actor->GetPosition());
-            if (d > 3500.0f || !Upright(actor.get())) continue;   // 2.3.0
+            if (d > 3500.0f || !Upright(actor.get())) continue;   // 2.2.1
             const float score = d - (actor->IsPlayerTeammate() ? 100000.0f : 0.0f);
             if (score < bestScore) {
                 bestScore = score;
@@ -1220,7 +1220,7 @@ namespace Pictures
     void Init()
     {
         {
-            std::error_code ec;   // 2.3.0: the last session's
+            std::error_code ec;   // 2.2.1: the last session's
             std::filesystem::remove_all(Folder() / L"fresh", ec);
         }
         LoadCatalog();
@@ -1308,7 +1308,7 @@ namespace Pictures
             }
             return;
         case Step::Shooting:
-            if (g_s.next < g_s.jobs.size() && g_s.jobs[g_s.next].idle.empty() && !Upright(RE::TESForm::LookupByID<RE::Actor>(g_s.fid))) {   // 2.3.0
+            if (g_s.next < g_s.jobs.size() && g_s.jobs[g_s.next].idle.empty() && !Upright(RE::TESForm::LookupByID<RE::Actor>(g_s.fid))) {   // 2.2.1
                 Abort("they sat or lay down");
                 return;
             }
@@ -1580,7 +1580,7 @@ namespace Pictures
         }).detach();
     }
 
-    // 2.3.0: NR writes a picture over in a quiet moment, often after it was posted. The pages had loaded it by then and
+    // 2.2.1: NR writes a picture over in a quiet moment, often after it was posted. The pages had loaded it by then and
     // keep what they loaded, so the chat went on showing the picture without NR while the menu read the new file. A page
     // only fetches a name it has not seen: the new picture goes beside the others under a name of its own for this
     // session (pictures/fresh, emptied at the start), and the pages are told to show that one. The library's copies of

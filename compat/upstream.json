@@ -315,6 +315,23 @@
       ]
     },
     {
+      "label": "SN-MEMES",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "a few modern memes in a talk (2.2.1, off by default): prompts/submodules/user_final_instructions/0173_oculory_memes.prompt beside SkyrimNet's own final instructions (render_mode full, npc.UUID, decnpc), calling the decorator oculory_memes registered with PublicRegisterDecoratorArgs",
+      "checks": [
+        {
+          "type": "text-symbols",
+          "glob": "**/prompts/submodules/user_final_instructions/8000_recent_state_changes.prompt",
+          "symbols": [
+            "render_mode == \"full\"",
+            "npc.UUID",
+            "decnpc(npc.UUID)"
+          ]
+        }
+      ]
+    },
+    {
       "label": "SN-TIES",
       "upstream": "skyrimnet",
       "kind": "reads",

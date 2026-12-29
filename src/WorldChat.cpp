@@ -2707,7 +2707,7 @@ namespace
         std::erase_if(a_lines, [](const Line& l) { return l.text.empty() && l.pic.empty(); });
     }
 
-    // ---- 2.3.0: what memes are about ------------------------------------------------------------------------------------
+    // ---- 2.2.1: what memes are about ------------------------------------------------------------------------------------
     // Left to itself the model captioned nearly every picture with its light: the descriptions spoke of it, and so did
     // the prompt's own samples ("me vs. this fort's lighting" came back word for word). Each turn it now gets another
     // handful of these to start from, and the last captions, not to be told again.
@@ -2761,9 +2761,23 @@ namespace
         }
         return false;
     }
-    // What a picture shows, without the sentences about its light and angle (pictures described before 2.3.0 have them).
-    std::string WhatItShows(const std::string& a_description)
+    // One joke about the light or the photo itself is fine, one after another was the trouble: again once none of the
+    // last twelve posts with a picture had one. g_lock held.
+    bool LightOk()
     {
+        int seen = 0;
+        for (auto it = g_log.rbegin(); it != g_log.rend() && seen < 12; ++it) {
+            if (it->pic.empty()) continue;
+            ++seen;
+            if (AboutTheLight(it->cap + " " + it->text + " ")) return false;
+        }
+        return true;
+    }
+    // What a picture shows, without the sentences about its light and angle (pictures described before 2.2.1 all have them);
+    // with a_light, as it was described.
+    std::string WhatItShows(const std::string& a_description, bool a_light)
+    {
+        if (a_light) return a_description;
         std::string out;
         std::size_t from = 0;
         while (from < a_description.size()) {
@@ -2905,12 +2919,9 @@ namespace
             l.pic = chosen.front().second;
             l.more.clear();
             for (std::size_t i = 1; i < chosen.size(); ++i) l.more.push_back(chosen[i].second);
-            if (!caption.empty() && AboutTheLight(caption + " ")) {   // 2.3.0: told often enough: no caption rather than that one, while another is still on the page
-                const auto lately = RecentCaptions();
-                if (std::any_of(lately.begin(), lately.end(), [](const std::string& c) { return AboutTheLight(c + " "); })) {
-                    logger::info("World chat: {}'s caption \"{}\" is about the light again: left out", l.who, caption);
-                    caption.clear();
-                }
+            if (!caption.empty() && AboutTheLight(caption + " ") && !LightOk()) {   // 2.2.1: no caption rather than that joke again so soon
+                logger::info("World chat: {}'s caption \"{}\" is about the light again: left out", l.who, caption);
+                caption.clear();
             }
             l.cap = caption;
             l.text = words;
@@ -3397,7 +3408,7 @@ namespace
         ctx["max_lines"] = std::clamp(static_cast<int>(Num("wcMaxLines")), 1, 6);
         ctx["replies"] = Flag("wcReplies");   // 2.0.4: answers to a message reply to it ("re #N"); @Name is for talking to someone
         ctx["styles"] = { { "wow", Flag("wcWow") }, { "brainrot", Flag("wcBrainrot") }, { "emoji", Flag("wcEmoji") }, { "ascii", Flag("wcAscii") },
-                           { "hashtags", Flag("wcHashtags") }, { "nsfw", Flag("wcNsfw") } };
+                           { "hashtags", Flag("wcHashtags") }, { "nsfw", Flag("wcNsfw") }, { "memes", Flag("wcModernMemes") } };
         ctx["network"] = { { "aware", Flag("wcAware") }, { "lore", Flag("wcLore") } };
         ctx["lore_text"] = kLore;
         json emojis = json::array();
@@ -3473,18 +3484,27 @@ namespace
                     std::vector<Pictures::Pic> memes, eyes, selfies;
                     for (auto& p : pics) (p.id.starts_with("eye") ? eyes : p.id.starts_with("selfie") ? selfies : memes).push_back(std::move(p));
                     std::shuffle(memes.begin(), memes.end(), rng);
-                    const bool follower = party.contains(Util::Lower(name));
+                    const bool follower = party.contains(Util::Lower(name)), light = LightOk();
                     json items = json::array();
-                    for (std::size_t i = 0; i < memes.size() && i < (follower ? 12u : 8u); ++i) items.push_back({ { "id", memes[i].id }, { "description", WhatItShows(memes[i].description) } });
-                    for (std::size_t i = 0; i < eyes.size() && i < 3u; ++i) items.push_back({ { "id", eyes[i].id }, { "description", WhatItShows(eyes[i].description) } });
-                    for (std::size_t i = 0; i < selfies.size() && i < 3u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", WhatItShows(selfies[i].description) } });
+                    for (std::size_t i = 0; i < memes.size() && i < (follower ? 12u : 8u); ++i) items.push_back({ { "id", memes[i].id }, { "description", WhatItShows(memes[i].description, light) } });
+                    for (std::size_t i = 0; i < eyes.size() && i < 3u; ++i) items.push_back({ { "id", eyes[i].id }, { "description", WhatItShows(eyes[i].description, light) } });
+                    for (std::size_t i = 0; i < selfies.size() && i < 3u; ++i) items.push_back({ { "id", selfies[i].id }, { "description", WhatItShows(selfies[i].description, light) } });
                     offer.push_back({ { "who", name }, { "items", items }, { "follower", follower } });
                 }
             }
             ctx["pictures"] = offer;
-            if (!offer.empty() || a_kind == "selfies") {   // 2.3.0
+            if (!offer.empty() || a_kind == "selfies") {   // 2.2.1
                 ctx["meme_ideas"] = MemeIdeas();
                 ctx["recent_captions"] = RecentCaptions();
+                ctx["light_ok"] = LightOk();
+            }
+            // 2.2.1: a few memes of the day with how to use each, now and then, for people's own messages (not ads, news, gods)
+            if (Flag("wcModernMemes") && a_kind != "news" && a_kind != "divine" && a_kind != "ad" &&
+                Rand(0.0f, 100.0f) < std::clamp(static_cast<float>(Num("wcModernMemesChance")), 0.0f, 100.0f)) {
+                std::string recent = a_text;
+                int n = 0;
+                for (auto it = g_log.rbegin(); it != g_log.rend() && n < 20; ++it, ++n) recent += "\n" + it->text + "\n" + it->cap;
+                ctx["modern_memes"] = ModernMemes::Offer(false, 4, recent);
             }
             ctx["pics_max"] = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, 6);   // their own photos in one post (1.15.0)
             ctx["pics_min"] = std::clamp(static_cast<int>(Num("wcPostPicsMin")), 1, ctx["pics_max"].get<int>());
@@ -4555,6 +4575,19 @@ namespace
                     auto text = Familiarity::Text(name, 16);
                     if (Friends::On() && Friends::Are({}, name)) text += "- Friends with " + Util::PlayerName() + " on SkyBook\n";   // 2.1.4
                     return text;
+                } catch (...) {
+                    return {};
+                }
+            });
+        // 2.2.1 (Modern memes, Also in talks): a few memes with how they are said, for user_final_instructions/0173_oculory_memes
+        PublicRegisterDecoratorArgs("oculory_memes", "Oculory: a few modern memes this character might quote in a talk, with how each is used (empty most of the time)",
+            [](const char* a_args) -> std::string {
+                try {
+                    const auto args = json::parse(a_args ? a_args : "[]");
+                    if (args.empty() || !args[0].is_number() || !On() || !Flag("wcMemeTalk")) return {};
+                    const auto fid = PublicUUIDToFormID(args[0].get<std::uint64_t>());
+                    if (!fid || fid == 0x14) return {};
+                    return ModernMemes::ForTalk(fid, std::clamp(static_cast<int>(Num("wcMemeTalkChance")), 0, 100));
                 } catch (...) {
                     return {};
                 }
@@ -6161,8 +6194,9 @@ namespace
                 g_selfiePosts.pop_front();
             }
             json pics = json::array();
+            const bool light = [] { std::scoped_lock lock(g_lock); return LightOk(); }();
             for (const auto& [file, description] : q.pictures) {
-                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", WhatItShows(description) },
+                pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", WhatItShows(description, light) },
                     { "photo", file.starts_with("photo_") } });   // 1.17.0: a photo they took, not a selfie
             }
             if (pics.empty() || !Flag("wcPictures")) return;
