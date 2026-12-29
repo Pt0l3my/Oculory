@@ -17,6 +17,11 @@
 // that SkyrimNet reports (a quest starts, moves on or ends, a notable person dies, a dragon soul), now and then on
 // its own, and as a follow-up to keep a conversation going. Everything here is off without SkyrimNet's API v8.
 
+namespace WorldChat
+{
+    void KeepSessions(std::chrono::steady_clock::time_point a_now);   // 2.1.4: defined with the journal, below
+}
+
 namespace
 {
     using namespace std::chrono_literals;
@@ -5578,8 +5583,6 @@ namespace
     }
 
     // Game thread, once a second.
-    void KeepSessions(Clock::time_point a_now);   // 2.1.4: play sessions in step with SkyrimNet's history
-
     // 2.1.4 (Who knows whom), game thread, every few seconds: the followers travel together; the game's tie of pairs due a
     // look; every five minutes, SkyrimNet's memory of who of the followers and those near the player have been in the
     // same events (on a worker: SkyrimNet's call may take a while).
@@ -5684,7 +5687,7 @@ namespace
         PhotoMode::Tick();
         SnLink::Tick();   // 2.1.4
         if (On() && g_worldReady.load()) {   // 2.0.0
-            KeepSessions(now);   // 2.1.4
+            WorldChat::KeepSessions(now);   // 2.1.4: play sessions in step with SkyrimNet's history
             Party::Tick();
             Friends::Tick();   // 2.1.4: SkyBook friends
             Shop::Tick();
