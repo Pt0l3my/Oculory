@@ -181,20 +181,25 @@ check("on device", ctx(nearby=["Hulda"], on_device=["Hulda (scrolling World chat
       want=["Also close to Dragonborn at Whiterun: Hulda.\nOn their resonators right now: Hulda (scrolling World chat), Ysolda (in the Flare shop). "
             "They have the channel open in front of them, so they are the likeliest to write, answer or react next.\nNobody else"])
 check("on device empty", ctx(on_device=[]), absent=["On their resonators"])
-check("npc whisper to you", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Dragonborn", "between": False, "why": "has met Dragonborn"}},
+OVER = 'Ysolda wrote in World: "Dragonborn still owes me a mammoth tusk"'
+check("npc whisper to you", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Dragonborn", "between": False, "why": OVER}},
       speakers=["Klimmek"], whispers=[{"who": "Ysolda", "text": "psst"}]),
-      want=["This is a whisper, not World: Ysolda whispers privately to Dragonborn, unasked, and nobody else sees it.\nTheir whispers so far (newest last):\n[Ysolda]: psst\n",
-            "It comes from what Ysolda actually knows of Dragonborn and wants (Ysolda has met Dragonborn), never from where Dragonborn is or what Dragonborn is doing right now, which only those travelling with Dragonborn or close by know: a tip,", "Write exactly one short message, as\nYsolda: message\n"],
-      absent=["This time the messages come from", "Ysolda whispers privately to Dragonborn, and"])
-check("npc whisper, no reason", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Dragonborn", "between": False, "why": ""}}),
-      want=["It comes from what Ysolda actually knows of Dragonborn and wants, never from where Dragonborn is"])
-check("npc whisper between", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Klimmek", "between": True, "why": ""}}),
-      want=["Ysolda whispers privately to Klimmek, and nobody else sees it.\n", "Klimmek whispers back in their own way. Write exactly two short messages, as\nYsolda: message\nKlimmek: answer\n"],
-      absent=["unasked"])
+      want=["This is a whisper, not World: Ysolda whispers privately to Dragonborn, unasked, and nobody else sees it.\nTheir whispers so far (newest last):\n[Ysolda]: psst\nWhat it is about: " + OVER + "\n",
+            "Ysolda has something to say about that to Dragonborn alone", "never from where Dragonborn is or what Dragonborn is doing right now", "Never an offer of wares or services",
+            "Write exactly one short message, as\nYsolda: message\n", "or could as well say it in World, write only: none", "Ysolda: message, or none. This replaces"],
+      absent=["{{", "{%", "This time the messages come from", "has just that to sell"])
+check("npc whisper, a merchant asked", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Belethor", "ad": {"from": "Belethor", "target": "Dragonborn", "between": False,
+      "why": 'Dragonborn wrote in World: "WTB ebony ingot"', "item": "Ebony Ingot", "price": 150, "where": "Belethor's General Goods, Whiterun"}}),
+      want=['Dragonborn wrote in World: "WTB ebony ingot"\nBelethor has just that to sell: Ebony Ingot for 150 gold, at Belethor\'s General Goods, Whiterun. They offer it', "Belethor: message. This replaces"],
+      absent=["{{", "{%", "write only: none", ", or none", "Never an offer"])
+check("npc whisper between", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": {"from": "Ysolda", "target": "Klimmek", "between": True, "why": 'Klimmek wrote in World: "Ysolda overcharges"'}}),
+      want=["Ysolda whispers privately to Klimmek, and nobody else sees it.\n", 'What it is about: Klimmek wrote in World: "Ysolda overcharges"\nYsolda has something to say about that to Klimmek alone',
+            "Klimmek whispers back in their own way. Write exactly two short messages, as\nYsolda: message\nKlimmek: answer\n", "write only: none", "each as Name: message, or none."],
+      absent=["{{", "{%", "unasked"])
 check("npc whisper answer", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Valerica", "ad": {"from": "Valerica", "target": "Serana", "between": True, "answer": True, "why": ""}},
       whispers=[{"who": "Serana", "text": "Mother, how is the Soul Cairn treating you?"}]),
       want=["Serana whispered privately to Valerica, and nobody else sees it.\nTheir whispers so far (newest last):\n[Serana]: Mother, how is the Soul Cairn treating you?\n",
-            "Valerica answers privately", "Write exactly one short message, as\nValerica: message\n"], absent=["Write exactly two"])
+            "Valerica answers privately", "Write exactly one short message, as\nValerica: message\n", "Valerica: message. This replaces"], absent=["Write exactly two", "message, or none", "write only: none"])
 check("pictures offered", ctx(pictures=[{"who": "Nazeem", "items": [{"id": "smug", "description": "Nazeem with a smug little grin, close up (gloating)"},
                                                                       {"id": "slow_clap", "description": "Nazeem slow-clapping (sarcastic approval)"}]},
                                        {"who": "Lydia", "follower": True, "items": [{"id": "rage_closeup", "description": "Lydia's face twisted in pure rage (rage)"}]}]),

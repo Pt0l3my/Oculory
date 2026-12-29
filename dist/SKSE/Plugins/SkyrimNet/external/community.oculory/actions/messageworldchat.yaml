@@ -11,7 +11,8 @@ description: >
   your face or pose, or a picture you took of something you saw) with or without words, or whisper a message privately to
   one person anywhere in Skyrim,
   however far away. Use it when {{ player.name }} asks you to message someone, post something or send a picture, or
-  when you want to tell someone who is not here. Saying you will send it or agreeing to ("fine, I'll post it",
+  when there is something someone who is not here has to know now. A whisper needs a real reason: never one to sell or
+  advertise, to greet or for small talk. Saying you will send it or agreeing to ("fine, I'll post it",
   "sending it now", "consider it done") is sending it: it goes out at once.
 category: world
 risk: normal

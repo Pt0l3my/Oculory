@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "Requests.h"
 
 #include "PublicAPI.h"
 
@@ -373,6 +374,7 @@ namespace
         "members-only faction chat where ranks and the leader are known.";
     constexpr auto kAwareName = "Oculory: World chat";
     constexpr auto kLoreName = "Oculory: World chat lore";
+    constexpr auto kHabitsName = "Oculory: how people use it";   // 2.2.1: a third entry, HabitsText below
     constexpr auto kPrompt = "oculory_world_chat";
     // SNC:SN-WORLD-VARIANT: Oculory's own LLM row on SkyrimNet's AI > LLMs page, declared in the bundle's
     // settings/Oculory.yaml, so its model, provider and samplers can be set apart from everything else. Every text
@@ -431,7 +433,7 @@ namespace
     // neither. ❤️ is a love when an NPC gives it (it may bring hype).
     constexpr std::pair<std::string_view, int> kReactEmojis[] = { { "\U0001F44D", 1 }, { "\u2764\uFE0F", 1 }, { "\U0001F602", 1 },
         { "\U0001F525", 1 }, { "\U0001FAE1", 1 }, { "\U0001F44F", 1 }, { "\U0001F62E", 0 }, { "\U0001F622", 0 }, { "\U0001F914", 0 },
-        { "\U0001F44E", -1 }, { "\U0001F621", -1 }, { "\U0001F921", -1 }, { "\U0001F9E2", -1 } };
+        { "\U0001F44E", -1 }, { "\U0001F621", -1 }, { "\U0001F921", -1 }, { "\U0001F9E2", -1 }, { "\U0001F9C2", -1 } };
     constexpr std::string_view kLikeEmoji = "\U0001F44D", kDislikeEmoji = "\U0001F44E", kLoveEmoji = "\u2764\uFE0F";
     // An emoji's value, or nothing for one that is not a reaction. "❤" without its variation selector counts as ❤️.
     std::optional<int> EmojiValue(std::string_view a_emoji)
@@ -3843,6 +3845,11 @@ namespace
                         Finish(false);
                         return;
                     }
+                    if (npcWhisper && !answer && Util::Lower(Util::Trim(text)).starts_with("none")) {   // 2.2.1: nothing worth a whisper
+                        logger::info("World chat: {} has nothing to whisper about it", to);
+                        Finish(true);
+                        return;
+                    }
                     if (SameAnswerAgain(text, kind)) {
                         Finish(true);
                         return;
@@ -3940,6 +3947,11 @@ namespace
                         PlaceEmojis(lines, g_log, queued);
                         ResolvePictures(lines, g_log, selfies ? json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } } : json::object());
                         StripFlareEmojis(lines);
+                        // 2.2.1: nobody is whispered an ad they did not ask for
+                        if (npcWhisper && !answer && Util::JStr(adInfo, "item").empty()) {
+                            const auto ads = std::erase_if(lines, [](const Line& l) { return Requests::Offers(l.text) || TypeFromText(l.text) == "trade"; });
+                            if (ads) logger::info("World chat: {}'s whisper was an ad nobody asked for: dropped", to);
+                        }
                     }
                     if (selfies && std::none_of(lines.begin(), lines.end(), [](const Line& l) { return !l.pic.empty(); })) {
                         // The pictures go out even when the words came without them (or not at all): the first ones as a post.
@@ -4039,6 +4051,29 @@ namespace
         });
     }
 
+    // 2.2.1: how people behave on the network, for a talk that touches on it (not always in the prompt), by what is
+    // switched on: nobody knows of friends, memes or shorts that this game does not have.
+    std::string HabitsText()
+    {
+        std::string t = "How people use their resonators and Oculory in Skyrim:";
+        if (Flag("wcFlare") && Flag("wcReactions")) {
+            t += " Whoever reads a post in the world chat can answer it with a small picture. A thumbs-up, a heart, laughter, fire, a salute or applause resonates with it and "
+                 "raises its writer's renown; a thumbs-down, a red face, a clown, a cap (it is a lie) or a pouring salt shaker (the writer is salty: bitter, whining, a sore loser) strikes it "
+                 "with dissonance and lowers it. People stack the same picture under a post or set another against it, so a good joke or a stupid boast gathers a crowd.";
+            if (Flag("wcNpcHype")) t += " Once a day most people also hype a post they really favour, which pushes it up for everyone.";
+        }
+        if (Flag("sbFriends")) t += " On SkyBook people send each other friend requests, which may be accepted or declined.";
+        if (Flag("wcPictures")) t += " They post pictures: selfies, photos of what they saw, and memes, a picture of a face or a pose with a few words on it.";
+        if (Flag("wcModernMemes") || Flag("wcMemeTalk")) {
+            t += " Sayings go round as memes too, such as \"six seven\" (it means nothing, which is the joke), \"let him cook\", or losing aura points for something embarrassing; "
+                 "the young and the idle quote them, and the old often miss the joke.";
+        }
+        t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
+             "and a merchant who has it in stock may then whisper an offer.";
+        if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
+        return t;
+    }
+
     // wcAware / wcLore as SkyrimNet world knowledge, found again by display name. Worker thread.
     std::mutex g_knowledgeLock;   // one sync at a time: two at once would both add
 
@@ -4066,7 +4101,7 @@ namespace
                 int count = 0;
                 if (!PublicGetWorldKnowledgeForActor) return count;
                 std::set<std::string> seen;
-                for (const char* query : { "", "world chat Dwemer resonators" }) {
+                for (const char* query : { "", "world chat Dwemer resonators", "how people use their resonators and Oculory: reactions, friends, memes, whispers" }) {
                     try {
                         const auto got = json::parse(PublicGetWorldKnowledgeForActor(0x14, 500, query));
                         if (!got.is_array()) continue;
@@ -4114,11 +4149,14 @@ namespace
             };
             int ourCount = 0;
             for (const auto& e : list) {
-                if (e.is_object() && (e.value("display_name", std::string{}) == kAwareName || e.value("display_name", std::string{}) == kLoreName)) ++ourCount;
+                if (e.is_object() && (e.value("display_name", std::string{}) == kAwareName || e.value("display_name", std::string{}) == kLoreName ||
+                                          e.value("display_name", std::string{}) == kHabitsName)) ++ourCount;
             }
             logger::debug("World chat: SkyrimNet lists {} world knowledge entries, {} of them World chat's", list.size(), ourCount);
             sync(kAwareName, kAware, true, aware, { "Across Skyrim, its notable people", "Skyrim's notable people (jarls", "Skyrim has a world chat" });
             sync(kLoreName, kLore, false, lore, { "The world chat runs" });
+            const auto habits = HabitsText();
+            sync(kHabitsName, habits.c_str(), false, aware, { "How people use their resonators and Oculory in Skyrim:" });
         });
     }
 
@@ -5359,6 +5397,25 @@ namespace
             { "pitch", "" }, { "line", "" }, { "reply", "" } };
     }
 
+    // What a merchant has in their chest right now: value, name. Game thread.
+    std::vector<std::pair<std::int32_t, std::string>> StockOf(const Vendor& a_v)
+    {
+        std::vector<std::pair<std::int32_t, std::string>> stock;
+        auto* chest = a_v.faction ? a_v.faction->vendorData.merchantContainer : nullptr;
+        if (!chest) return stock;
+        auto inv = chest->GetInventory([](RE::TESBoundObject& a_obj) {
+            const char* n = a_obj.GetName();
+            return n && *n && a_obj.GetFormID() != 0xF && !a_obj.Is(RE::FormType::LeveledItem) && !a_obj.Is(RE::FormType::KeyMaster);
+        });
+        for (auto& [obj, data] : inv) {
+            const auto& [count, entry] = data;
+            if (count <= 0 || (entry && entry->IsQuestObject())) continue;
+            const auto value = entry ? entry->GetValue() : obj->GetGoldValue();
+            if (value > 0) stock.emplace_back(value, ItemName(entry && entry->GetDisplayName() ? entry->GetDisplayName() : obj->GetName()));
+        }
+        return stock;
+    }
+
     // A merchant offers one item from their merchant chest (the most valuable ten, one at random) at its value; a
     // trainer their skill and level.
     std::optional<json> PickTrade()
@@ -5369,20 +5426,7 @@ namespace
             json ad = BaseAd("sell", v->name, place, area);
             bool sell = v->faction && !v->fence && (v->skill < 0 || Rand(0.0f, 1.0f) < 0.6f);
             if (sell) {
-                auto* chest = v->faction->vendorData.merchantContainer;
-                std::vector<std::pair<std::int32_t, std::string>> stock;
-                if (chest) {
-                    auto inv = chest->GetInventory([](RE::TESBoundObject& a_obj) {
-                        const char* n = a_obj.GetName();
-                        return n && *n && a_obj.GetFormID() != 0xF && !a_obj.Is(RE::FormType::LeveledItem) && !a_obj.Is(RE::FormType::KeyMaster);
-                    });
-                    for (auto& [obj, data] : inv) {
-                        const auto& [count, entry] = data;
-                        if (count <= 0 || (entry && entry->IsQuestObject())) continue;
-                        const auto value = entry ? entry->GetValue() : obj->GetGoldValue();
-                        if (value > 0) stock.emplace_back(value, ItemName(entry && entry->GetDisplayName() ? entry->GetDisplayName() : obj->GetName()));
-                    }
-                }
+                auto stock = StockOf(*v);
                 if (stock.empty()) {
                     if (v->skill < 0) continue;   // nothing in stock right now: someone else
                     sell = false;
@@ -5592,16 +5636,74 @@ namespace
     // A Prince or a Divine of the channel and the mortal they speak of: the player for a deed of theirs (a quest, a
     // dragon soul), else someone the last news or happenings named, else anyone in the channel, by what they are
     // known for. Game thread.
-    // Who whispers to whom. To you (wcNpcWhispers): only someone with a reason (travels with you, whispered with you
-    // before, was written to or about by you in World lately, talked about you, has met you); nobody else knows you
-    // enough to whisper unasked, so with no such person the whisper goes between two NPCs or not at all. Between two
-    // NPCs (wcNpcWhispersBetween): one of the last to write in World, to someone they named or who named them, else
-    // another recent writer. Half and half when both are on.
-    std::optional<json> PickNpcWhisper()
+    // Who whispers to whom, and about what (2.2.1: only with something to say). Knowing someone was reason enough, so
+    // whispers came out of nowhere ("keep your eyes sharp on the trail ahead") and went between people with nothing to
+    // do with each other. Now there is an occasion, a post of the last quarter of an hour, used once:
+    //  - to you (wcNpcWhispers): the one you wrote to or about; or, when you were written about, someone who really
+    //    knows you (travels with you, a SkyBook friend, met in person);
+    //  - between two NPCs (wcNpcWhispersBetween): one answered or named the other, and they know each other;
+    //  - a merchant whispers an offer only to someone who just asked for a thing they have in stock.
+    // Nobody whispers unasked twice in half an hour, and the one picked may still have nothing to say ("none").
+    std::set<std::uint32_t> g_whisperedOver;                       // posts a whisper was about (g_lock)
+    std::set<std::uint32_t> g_offeredOver;                         // requests a merchant answered (g_lock)
+    std::unordered_map<std::string, Clock::time_point> g_whisperedAt;   // lower-case name -> their last unasked whisper (g_lock)
+    constexpr std::int64_t kOccasionMs = 15 * 60 * 1000;
+
+    std::optional<json> PickOffer(bool a_toYou, bool a_between)   // game thread
+    {
+        struct Request
+        {
+            std::uint32_t id;
+            std::string who, text;   // who "" the player
+        };
+        std::vector<Request> asked;
+        std::set<std::string> out;
+        {
+            std::scoped_lock lock(g_lock);
+            for (auto it = g_log.rbegin(); it != g_log.rend() && WallMs() - it->ms < kOccasionMs; ++it) {
+                if (!it->id || g_offeredOver.contains(it->id) || (it->player ? !a_toYou : !a_between || it->who.empty())) continue;
+                if (!Requests::Wanted(it->text).empty()) asked.push_back({ it->id, it->player ? std::string{} : it->who, it->text });
+            }
+            out = std::set<std::string>(g_dead.begin(), g_dead.end());
+        }
+        if (asked.empty()) return std::nullopt;
+        for (const auto& n : NameSet("wcRemoved")) out.insert(n);
+        if (!g_vendorRefsBuilt) FindVendorRefs();
+        std::vector<const Vendor*> pool;
+        for (const auto& v : g_vendors) {
+            if (v.faction && !v.fence && g_vendorRefs.contains(v.base) && !out.contains(Util::Lower(v.name))) pool.push_back(&v);
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        std::shuffle(pool.begin(), pool.end(), rng);
+        if (pool.size() > 40) pool.resize(40);
+        std::vector<std::pair<const Vendor*, std::vector<std::pair<std::int32_t, std::string>>>> shops;
+        for (const auto* v : pool) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_vendorRefs[v->base]);
+            if (actor && !actor->IsDead() && !actor->IsDisabled()) shops.emplace_back(v, StockOf(*v));
+        }
+        for (const auto& r : asked) {
+            const auto want = Requests::Wanted(r.text);
+            for (const auto& [v, stock] : shops) {
+                if (Util::Lower(v->name) == Util::Lower(r.who)) continue;
+                const auto item = std::find_if(stock.begin(), stock.end(), [&](const auto& i) { return Requests::Fits(want, i.second); });
+                if (item == stock.end()) continue;
+                const auto [place, area] = PlaceOf(RE::TESForm::LookupByID<RE::Actor>(g_vendorRefs[v->base]));
+                NoteTrader(v->name, VendorRole(*v, place, area));
+                std::scoped_lock lock(g_lock);
+                g_offeredOver.insert(r.id);
+                const auto target = r.who.empty() ? Util::PlayerName() : r.who;
+                return json{ { "from", v->name }, { "target", target }, { "between", !r.who.empty() }, { "why", target + " wrote in World: \"" + Util::Utf8Prefix(r.text, 240) + "\"" },
+                    { "item", item->second }, { "price", item->first }, { "where", place + (place.empty() || area.empty() ? "" : ", ") + area } };
+            }
+        }
+        return std::nullopt;
+    }
+
+    std::optional<json> PickNpcWhisper()   // game thread
     {
         const bool toYou = Flag("wcNpcWhispers"), betweenOn = Flag("wcNpcWhispersBetween");
         if (!toYou && !betweenOn) return std::nullopt;
-        const bool between = betweenOn && (!toYou || Rand(0.0f, 1.0f) < 0.5f);
+        if (auto offer = PickOffer(toYou, betweenOn)) return offer;
         const auto playerName = Util::PlayerName();
         const auto player = Util::Lower(playerName);
         std::scoped_lock lock(g_lock);
@@ -5610,93 +5712,66 @@ namespace
             const auto key = Util::Lower(m.name);
             if (m.group != "divine" && key != player && !g_dead.contains(key)) byName.emplace(key, &m);
         }
-        if (byName.size() < 2) return std::nullopt;
-        const auto start = g_log.size() > 30 ? g_log.size() - 30 : 0;
-        if (!between) {
-            // A strong reason: they travel with you, you whispered to them, you wrote to or about them in World lately.
-            // A weak one (talked about you, have met you) only now and then. Their own unasked whispers are none: before
-            // 1.12.0 one random whisper made its writer a "whispered with you before" for good.
-            std::vector<std::pair<const Member*, std::string>> cands, weak;
-            const auto add = [&](const std::string& a_name, const std::string& a_why) {
-                if (const auto it = byName.find(Util::Lower(a_name)); it != byName.end()) cands.emplace_back(it->second, a_why);
+        const auto now = Clock::now();
+        const auto free = [&](const std::string& a_key) {   // in the channel, and has not whispered unasked for a while
+            const auto it = g_whisperedAt.find(a_key);
+            return byName.contains(a_key) && (it == g_whisperedAt.end() || now - it->second > 30min);
+        };
+        std::vector<std::string> knowYou;   // those who really know you, lower case
+        {
+            const auto add = [&](const std::string& a_name) {
+                const auto key = Util::Lower(a_name);
+                if (free(key) && std::find(knowYou.begin(), knowYou.end(), key) == knowYou.end()) knowYou.push_back(key);
             };
-            const auto addWeak = [&](const std::string& a_name, const std::string& a_why) {
-                if (const auto it = byName.find(Util::Lower(a_name)); it != byName.end()) weak.emplace_back(it->second, a_why);
-            };
-            for (const auto& f : g_followers) add(f.name, "travels with " + playerName);
-            for (const auto& w : g_whispers) {
-                if (w.player && w.type != "npc") add(w.with, playerName + " whispered to them before");
+            for (const auto& f : g_followers) add(f.name);
+            if (Friends::On()) {
+                for (const auto& f : Friends::Of({})) add(f);
             }
-            for (std::size_t i = start; i < g_log.size(); ++i) {
-                const auto& l = g_log[i];
-                const auto text = Util::Lower(l.text);
-                if (l.player) {
-                    for (const auto& [key, m] : byName) {
-                        if (Names(text, m->name)) cands.emplace_back(m, playerName + " wrote to or about them in World lately");
-                    }
-                } else if (!l.who.empty() && Names(text, playerName)) {
-                    addWeak(l.who, "talked about " + playerName + " in World lately");
-                }
-            }
-            for (const auto& m : g_met) addWeak(m.name, "has met " + playerName);
-            if (Friends::On()) {   // 2.1.4: SkyBook friends whisper to you as friends do
-                for (const auto& f : Friends::Of({})) add(f, "is friends with " + playerName + " on SkyBook");
-            }
-            if (cands.empty() && !weak.empty() && Rand(0.0f, 1.0f) < 0.3f) cands = std::move(weak);
-            if (!cands.empty()) {
-                const auto& c = cands[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(cands.size()) - 0.001f))];
-                return json{ { "from", c.first->name }, { "target", playerName }, { "between", false }, { "why", c.second } };
-            }
-            if (!betweenOn) return std::nullopt;
+            for (const auto& m : g_met) add(m.name);
         }
-        // Between two NPCs.
-        std::vector<const Member*> writers;
-        for (std::size_t i = g_log.size(); i > start; --i) {
-            const auto& l = g_log[i - 1];
-            if (l.player || l.who.empty()) continue;
-            if (const auto it = byName.find(Util::Lower(l.who)); it != byName.end() &&
-                std::find(writers.begin(), writers.end(), it->second) == writers.end()) writers.push_back(it->second);
-        }
-        if (writers.empty()) {
-            auto it = byName.begin();
-            std::advance(it, static_cast<std::ptrdiff_t>(Rand(0.0f, static_cast<float>(byName.size()) - 0.001f)));
-            writers.push_back(it->second);
-        }
-        const Member* a = writers[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(std::min<std::size_t>(writers.size(), 8)) - 0.001f))];
-        std::vector<const Member*> partners;
-        for (std::size_t i = start; i < g_log.size(); ++i) {   // whom A named, and who named A
-            const auto& l = g_log[i];
-            if (l.player || l.who.empty()) continue;
-            const auto text = Util::Lower(l.text);
-            if (Util::Lower(l.who) == Util::Lower(a->name)) {
+        struct Pick
+        {
+            std::string from, target;
+            bool between;
+            const Line* over;
+        };
+        std::vector<Pick> yours, theirs;   // newest first
+        for (auto it = g_log.rbegin(); it != g_log.rend() && WallMs() - it->ms < kOccasionMs; ++it) {
+            const auto& l = *it;
+            if (!l.id || g_whisperedOver.contains(l.id) || l.type == "system" || l.type == "hardcore") continue;
+            const auto text = Util::Lower(l.text + " " + l.cap);
+            const auto writer = Util::Lower(l.who), re = Util::Lower(l.reWho);
+            if (l.player) {
                 for (const auto& [key, m] : byName) {
-                    if (m != a && Names(text, m->name)) partners.push_back(m);
+                    if ((key == re || Names(text, m->name)) && free(key)) yours.push_back({ m->name, playerName, false, &l });
                 }
-            } else if (Names(text, a->name)) {
-                if (const auto it = byName.find(Util::Lower(l.who)); it != byName.end() && it->second != a) partners.push_back(it->second);
+                continue;
             }
-        }
-        if (Flag("wcFamiliarity")) {   // 2.1.4 (Who knows whom): whispers go to people they know, those met in person more often
-            for (const auto& t : Familiarity::Of(a->name, 12)) {
-                if (const auto it = byName.find(Util::Lower(t.other)); it != byName.end() && it->second != a) {
-                    partners.push_back(it->second);
-                    if (t.level >= Familiarity::kInPerson) partners.push_back(it->second);
+            const bool aboutYou = Names(text, playerName) || std::any_of(l.subjects.begin(), l.subjects.end(), [&](const std::string& n) { return Util::Lower(n) == player; });
+            if (aboutYou) {
+                int n = 0;   // the closest first (followers, friends, those met); three of them may come
+                for (const auto& key : knowYou) {
+                    if (key == writer || n >= 3) continue;
+                    yours.push_back({ byName[key]->name, playerName, false, &l });
+                    ++n;
                 }
             }
-        }
-        if (partners.empty()) {
-            for (const auto* w : writers) {
-                if (w != a) partners.push_back(w);
-            }
-        }
-        if (partners.empty()) {
+            if (!betweenOn || writer.empty() || !byName.contains(writer)) continue;
             for (const auto& [key, m] : byName) {
-                if (m != a) { partners.push_back(m); break; }
+                if (key == writer || (key != re && !Names(text, m->name)) || !free(key)) continue;
+                if (Flag("wcFamiliarity") && Familiarity::Get(m->name, l.who).level < Familiarity::kOnline) continue;
+                theirs.push_back({ m->name, l.who, true, &l });   // the one spoken to or of, to the one who wrote it
             }
         }
-        if (partners.empty()) return std::nullopt;
-        const Member* b = partners[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(partners.size()) - 0.001f))];
-        return json{ { "from", a->name }, { "target", b->name }, { "between", true }, { "why", "" } };
+        if (!toYou) yours.clear();
+        auto& from = theirs.empty() || (!yours.empty() && Rand(0.0f, 1.0f) < 0.5f) ? yours : theirs;
+        if (from.empty()) return std::nullopt;
+        const auto& p = from[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(std::min<std::size_t>(from.size(), 4)) - 0.001f))];
+        g_whisperedOver.insert(p.over->id);
+        g_whisperedAt[Util::Lower(p.from)] = now;
+        const auto who = p.over->player ? playerName : p.over->who.empty() ? std::string("The Network") : p.over->who;
+        return json{ { "from", p.from }, { "target", p.target }, { "between", p.between },
+            { "why", who + " wrote in World: \"" + Util::Utf8Prefix(p.over->text.empty() ? p.over->cap : p.over->text, 300) + "\"" } };
     }
 
     std::optional<json> PickDivine()
@@ -6532,6 +6607,9 @@ namespace WorldChat
         g_playerText += (g_playerText.empty() ? "" : "\n") + std::string("[") + TypeTag(type) + "] " + Readable(line);
         g_playerTurnAt = Clock::now() + 2s;
         if (Flag("wcReactions")) ScheduleReactions(Rand(40.0f, 80.0f));   // people react to what you post
+        if (Flag("wcNpcWhispers") && Num("wcNpcWhisperMinutes") > 0.0f && !Requests::Wanted(text).empty()) {   // 2.2.1: you asked for something: whoever has it writes soon
+            g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + Seconds(Rand(20.0f, 50.0f)));
+        }
     }
 
     bool Enabled() { return On(); }
@@ -6899,7 +6977,8 @@ namespace WorldChat
             });
             return;
         }
-        if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore") EnsureKnowledge();
+        if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
+            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt") EnsureKnowledge();
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
             a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions")

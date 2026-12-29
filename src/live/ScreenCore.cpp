@@ -1,5 +1,6 @@
 // Live device screens (2.1.4, phase 1): the game-free part. See ScreenCore.h.
 #include "ScreenCore.h"
+#include "OwnEmoji.h"
 
 #include <algorithm>
 #include <cmath>
@@ -225,6 +226,10 @@ namespace Live
             std::ifstream in(a_path, std::ios::binary);
             if (!in) return false;
             data.assign(std::istreambuf_iterator<char>(in), {});
+            return Read();
+        }
+        bool Read()   // data: the file
+        {
             if (data.size() < 64) return false;
             const int offset = stbtt_GetFontOffsetForIndex(data.data(), 0);
             if (offset < 0 || !stbtt_InitFont(&info, data.data(), offset)) return false;
@@ -291,19 +296,22 @@ namespace Live
         if (!m_bold->Load(a_bold)) m_bold.reset();
         m_emoji = std::make_unique<Face>();
         if (!m_emoji->Load(a_emoji)) m_emoji.reset();
+        m_own = std::make_unique<Face>();
+        m_own->data.assign(std::begin(OwnEmoji::kFont), std::end(OwnEmoji::kFont));
+        if (!m_own->Read()) m_own.reset();
         return Ready();
     }
     bool Fonts::Ready() const { return m_reg != nullptr; }
 
-    Fonts::Glyph Fonts::MakeEmoji(int a_glyph, float a_px, Rgba a_fg)
+    Fonts::Glyph Fonts::MakeEmoji(const Face& a_face, int a_glyph, float a_px, Rgba a_fg)
     {
         Glyph g;
-        const auto& info = m_emoji->info;
+        const auto& info = a_face.info;
         const float scale = stbtt_ScaleForMappingEmToPixels(&info, a_px);
         int adv = 0, lsb = 0;
         stbtt_GetGlyphHMetrics(&info, a_glyph, &adv, &lsb);
         g.advance = adv * scale;
-        auto layers = m_emoji->Layers(a_glyph);
+        auto layers = a_face.Layers(a_glyph);
         if (layers.empty()) layers.emplace_back(a_glyph, 0xFFFF);
         int bx0 = 1 << 20, by0 = 1 << 20, bx1 = -(1 << 20), by1 = -(1 << 20);
         for (const auto& [lg, pi] : layers) {
@@ -324,8 +332,8 @@ namespace Live
             std::fill(a.begin(), a.end(), 0);
             stbtt_MakeGlyphBitmap(&info, a.data() + (y0 - by0) * g.w + (x0 - bx0), x1 - x0, y1 - y0, g.w, scale, scale, lg);
             Rgba c = a_fg;
-            if (pi != 0xFFFF && pi < static_cast<int>(m_emoji->palette.size())) {
-                const auto v = m_emoji->palette[pi];
+            if (pi != 0xFFFF && pi < static_cast<int>(a_face.palette.size())) {
+                const auto v = a_face.palette[pi];
                 c = { static_cast<std::uint8_t>(v >> 16), static_cast<std::uint8_t>(v >> 8), static_cast<std::uint8_t>(v), static_cast<std::uint8_t>(v >> 24) };
             }
             for (std::size_t i = 0; i < a.size(); ++i) {   // "over" in straight alpha
@@ -348,9 +356,12 @@ namespace Live
         Face* text = a_bold && m_bold ? m_bold.get() : m_reg.get();
         const int tg = stbtt_FindGlyphIndex(&text->info, static_cast<int>(a_cp));
         const int eg = m_emoji ? stbtt_FindGlyphIndex(&m_emoji->info, static_cast<int>(a_cp)) : 0;
+        const int own = m_own ? stbtt_FindGlyphIndex(&m_own->info, static_cast<int>(a_cp)) : 0;
         Glyph g;
-        if (eg && (EmojiRange(a_cp) || !tg)) {
-            g = MakeEmoji(eg, a_px * 1.05f, { 216, 230, 238, 255 });
+        if (own) {
+            g = MakeEmoji(*m_own, own, a_px * 1.05f, { 216, 230, 238, 255 });
+        } else if (eg && (EmojiRange(a_cp) || !tg)) {
+            g = MakeEmoji(*m_emoji, eg, a_px * 1.05f, { 216, 230, 238, 255 });
         } else {
             const auto& info = text->info;
             const float scale = stbtt_ScaleForPixelHeight(&info, a_px);

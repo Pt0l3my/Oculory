@@ -14,7 +14,7 @@ function ago(ms) {
   if (s < 86400) return Math.floor(s / 3600) + ' h';
   return Math.floor(s / 86400) + ' d';
 }
-const textHtml = t => esc(t).replace(/(^|\s)@([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)/g, '$1<b class="at">@$2</b>').replace(/(^|\s)(#[\w]+)/g, '$1<span class="htag">$2</span>');
+const textHtml = t => OcCos.artHtml(esc(t)).replace(/(^|\s)@([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)/g, '$1<b class="at">@$2</b>').replace(/(^|\s)(#[\w]+)/g, '$1<span class="htag">$2</span>');
 const postsOf = name => [...S.posts.values()].filter(p => lower(p.who) === lower(name)).reverse();
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo', eye: 'Eye picture' }[k] || 'Picture');
@@ -22,13 +22,13 @@ const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo',
 // ---- reactions and comments under a post -----------------------------------------------------------------------------
 function reactsHtml(id, compact) {
   const R = reactRow(id);
-  const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${x.e} ${x.n}</button>`).join('');
+  const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${OcCos.artHtml(x.e)} ${x.n}</button>`).join('');
   const mine = (S.posts.get(+id) || {}).you;
   const add = S.reactions && !R.own && !mine ? `<span class="rxadd"><button class="rx plus" data-act="rxpick" data-id="${id}" title="React">\u263A+</button></span>` : '';
   return compact ? (chips || add ? `<div class="re">${chips}${add}</div>` : '') : `<div class="stats"><span class="emo">${chips || '<span class="none">No reactions yet</span>'}${add}</span><span>${plural((S.comments.get(id) || []).length, 'comment')}</span></div>`;
 }
 function pickerHtml(id) {
-  return `<div class="rxpick" data-for="${id}">${REACT_PICK.map(e => `<button data-act="react" data-id="${id}" data-e="${e}">${e}</button>`).join('')}${S.boosts.length ? `<span class="sep"></span>${S.boosts.map((b, k) => `<button data-act="hype" data-id="${id}" data-k="${k}" title="${esc(b.name)}: ${b.cost} hype">\u2728${esc(b.name)}</button>`).join('')}` : ''}</div>`;
+  return `<div class="rxpick" data-for="${id}">${REACT_PICK.map(e => `<button data-act="react" data-id="${id}" data-e="${e}">${OcCos.artHtml(e)}</button>`).join('')}${S.boosts.length ? `<span class="sep"></span>${S.boosts.map((b, k) => `<button data-act="hype" data-id="${id}" data-k="${k}" title="${esc(b.name)}: ${b.cost} hype">\u2728${esc(b.name)}</button>`).join('')}` : ''}</div>`;
 }
 function commentsHtml(id) {
   const list = S.comments.get(id) || [];

@@ -1435,16 +1435,18 @@ namespace
 
         Section("Whispers");
         Toggle(v, "wcNpcWhispers", "NPCs whisper to you",
-            "Now and then someone whispers to you, unasked: a tip, a warning, an offer, gossip, a favour. Mostly someone "
-            "with a reason (travels with you, whispered with you before, you wrote to them, they talked about you, you "
-            "met them). Answer with Shift+click on the name or /r.");
+            "Someone whispers to you unasked only when there is a reason: you wrote to or about them in World, or someone wrote "
+            "about you and a person who knows you (travels with you, a friend, someone you met) has something to say about it "
+            "in private. Often nobody does. A merchant whispers you an offer only when you asked in World for something they "
+            "have in stock (\"WTB ebony ingot\", \"anyone selling a healing potion?\"). Answer with Shift+click on the name or /r.");
         Toggle(v, "wcNpcWhispersBetween", "See NPCs whisper to each other",
-            "Now and then two NPCs whisper to each other, one of the last to write in World and someone they spoke of: "
+            "Two NPCs who know each other whisper about what one just wrote to or about the other in World, or a merchant "
+            "answers someone who asked for something they have: "
             "\"[A] whispers to [B]: ...\", shown a little faded.");
         {
             Dep d(!On(v, "wcNpcWhispers") && !On(v, "wcNpcWhispersBetween", false));
-            Slider(v, "wcNpcWhisperMinutes", "A whisper about every", 0.0f, 30.0f, "%.1f min", false,
-                "About this often (0 = never); with both on, half to you and half between NPCs. Waits while the game is paused.", true);
+            Slider(v, "wcNpcWhisperMinutes", "Whispers at most every", 0.0f, 30.0f, "%.1f min", false,
+                "How often someone may (0 = never), if there is a reason; the same person waits half an hour. Waits while the game is paused.", true);
         }
         Toggle(v, "wcAsked", "They message the chat when asked",
             "Ask someone in a talk to message someone through the world chat (\"tell your mother how you are\") or to post in "

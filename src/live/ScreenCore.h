@@ -95,8 +95,8 @@ namespace Live
             Image color;                       // emoji: colour
         };
         const Glyph* Get(std::uint32_t a_cp, float a_px, bool a_bold);
-        Glyph MakeEmoji(int a_glyph, float a_px, Rgba a_fg);
-        std::unique_ptr<Face> m_reg, m_bold, m_emoji;
+        Glyph MakeEmoji(const Face& a_face, int a_glyph, float a_px, Rgba a_fg);
+        std::unique_ptr<Face> m_reg, m_bold, m_emoji, m_own;   // m_own: Oculory's own emojis (OwnEmoji.h), before the system's
         std::map<std::uint64_t, Glyph> m_cache;
     };
 

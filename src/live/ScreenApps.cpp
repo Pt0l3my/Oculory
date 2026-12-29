@@ -34,7 +34,7 @@ namespace Live
         const std::vector<std::string>& BarEmojis()
         {
             static const std::vector<std::string> v = { "\U0001F44D", "\u2764\uFE0F", "\U0001F602", "\U0001F525", "\U0001FAE1", "\U0001F44F", "\U0001F62E", "\U0001F622",
-                "\U0001F621", "\u2728" };
+                "\U0001F44E", "\U0001F621", "\U0001F9C2", "\u2728" };
             return v;
         }
 
@@ -1546,7 +1546,7 @@ namespace Live
             const auto& emojis = BarEmojis();
             const float cell = r.w / static_cast<float>(emojis.size());
             for (std::size_t i = 0; i < emojis.size(); ++i) {
-                const float px = 34 * s * (0.6f + 0.4f * k);
+                const float px = std::min(34 * s, cell * 0.8f) * (0.6f + 0.4f * k);
                 const float ew = a_fonts.Width(emojis[i], px, false);
                 a_fonts.Draw(m_canvas, r.x + cell * (i + 0.5f) - ew / 2, r.y + r.h / 2 + px * 0.36f, emojis[i], px, Alpha(m_theme.text, k), false);
             }

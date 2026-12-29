@@ -3,6 +3,7 @@
 Run from the repository: python3 tests/chatbox/test_notices.py [--shots DIR]
 Needs: pip install playwright; playwright install chromium.
 """
+import os
 import json, os, pathlib, shutil, sys, tempfile
 from playwright.sync_api import sync_playwright
 
@@ -74,6 +75,13 @@ with sync_playwright() as p:
         pg.locator('.nbadge').click()
         pg.keyboard.press('Escape')
         check(not on() and pg.evaluate("() => document.body.classList.contains('open')"), label + ': Escape closes the list, not the box')
+        # 2.2.1: the salt shaker is Oculory's own drawing (pouring), in a message, as a reaction and in the reaction menu
+        call('cbAdd', {'id': 901, 'cat': 'world', 'speaker': 'Belethor', 'target': 'chat|id=901', 'text': 'so salty \U0001F9C2 lol \U0001F602', 'time': 1})
+        call('cbReact', {'id': 901, 'likes': [], 'dislikes': ['Nazeem', 'Lydia'], 'boosts': [], 'boostedBy': [], 'mine': 0, 'myEmoji': '', 'own': False,
+                         'emojis': [{'e': '\U0001F9C2', 'who': ['Nazeem', 'Lydia']}], 'myBoosts': []})
+        salt = pg.evaluate("() => { var m = document.querySelector('[data-wid=\"901\"]'); return m ? [m.querySelectorAll('.txt .emo > svg').length, m.querySelectorAll('.rx.dislike .re > svg').length, m.querySelector('.txt').textContent] : null; }")
+        check(salt and salt[0] == 1 and salt[1] == 1 and '\U0001F602' in salt[2], 'the salt shaker is drawn in the message and the reaction, counted a dislike: %r' % (salt,))
+        if os.environ.get('SHOT'): pg.locator('[data-wid="901"]').screenshot(path=os.environ['SHOT'])
         # 2.2.1: a posted picture written over by NR: the page takes the new file
         call('cbAdd', {'id': 77, 'cat': 'world', 'speaker': 'Lydia', 'target': 'chat|id=77|pic=selfie_lydia_1.jpg|cap=sworn|pd=Lydia', 'text': 'look', 'time': 1767000000000})
         src = lambda: pg.evaluate("() => { var i = document.querySelector('.memepic img'); return i && i.getAttribute('src'); }")

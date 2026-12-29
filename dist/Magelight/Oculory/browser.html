@@ -759,6 +759,7 @@ img{display:block;max-width:100%}
 //   avatar(av, cos) / wrap(html, cos, size)          a frame, an adornment and a filter on a portrait
 //   badgeHtml(cos)                                   a bought badge, after the faction badge
 //   emojify(el, cos) / emojiHtml(html, cos)          an emoji pack's :tokens: drawn in a message
+//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker)
 //   bgCss(cos)                                       a background for a card or a cover
 //   preview(item, opts)                              a ware drawn for the shop's card
 (function () {
@@ -767,6 +768,9 @@ img{display:block;max-width:100%}
   var uid = 0;
   function nid(p) { uid += 1; return p + uid; }
   function col(v, d) { return /^#[0-9a-f]{3,8}$/i.test(String(v || '')) ? v : d; }
+  // The salt shaker tipped over and pouring (the system's stands idle); written by tools/emoji/make_emoji.py.
+  var SALT = '<svg viewBox="0 0 16 16"><path d="M10.7 8.9C9.4 10.5 7.9 10.4 6.9 9.5C5.8 8.5 5.6 7.1 7.1 5.6L10.4 0.7C10.9 -0.1 11.8 -0.1 12.4 0.4L15.3 3C15.9 3.6 15.9 4.4 15.3 5L10.7 8.9z" fill="#33414d"/><path d="M10.6 8.3L7.6 5.6L10.7 1C11.2 0.4 11.6 0.4 12.1 0.9L14.9 3.3C15.4 3.8 15.4 4.3 14.9 4.7L10.6 8.3z" fill="#a9d3e6"/><path d="M10.6 8.3L7.6 5.6L9.4 2.9C11 2.9 11.6 5.4 13.9 5.6L10.6 8.3z" fill="#ffffff"/><path d="M8.6 5.7L8.2 5.4L11.1 1.4L11.7 1.6L8.6 5.7z" fill="#dff3fb"/><path d="M10.4 8.6C9.2 9.9 8.1 9.9 7.2 9.1C6.3 8.3 6.2 7.2 7.4 5.9L10.4 8.6z" fill="#aab4be"/><path d="M10.5 9.1L6.9 5.8L7.4 5.1L11.1 8.4L10.5 9.1z" fill="#dfe5ea"/><path d="M8.8 9.1C8.7 9.2 8.5 9.2 8.4 9.1C8.3 9 8.3 8.8 8.4 8.7C8.5 8.5 8.7 8.5 8.8 8.6C8.9 8.8 8.9 9 8.8 9.1zM7.8 8.8C7.7 9 7.5 9 7.4 8.9C7.3 8.7 7.3 8.6 7.4 8.4C7.5 8.3 7.7 8.3 7.8 8.4C8 8.5 8 8.7 7.8 8.8zM7.5 7.9C7.4 8 7.2 8 7.1 7.9C7 7.8 6.9 7.6 7.1 7.5C7.2 7.4 7.4 7.4 7.5 7.5C7.6 7.6 7.6 7.8 7.5 7.9z" fill="#33414d"/><path d="M6.8 9.8L5.4 10.8L4.4 9.4L5.8 8.4L6.8 9.8zM4.2 9.4L2.6 9.6L2.4 8L4 7.8L4.2 9.4zM7.1 13.2L5.6 12.5L6.3 11L7.8 11.7L7.1 13.2zM5.2 11.9L3.5 12.6L2.8 10.9L4.5 10.2L5.2 11.9zM2 11.9L0.6 11.5L1 10.1L2.4 10.5L2 11.9zM3.7 14.9L2 14.8L2.1 13.1L3.8 13.2L3.7 14.9zM6.7 14.7L5.5 15.7L4.5 14.5L5.7 13.5L6.7 14.7z" fill="#7f94a3"/><path d="M6.5 9.8L5.4 10.5L4.7 9.4L5.8 8.7L6.5 9.8zM4 9.2L2.8 9.3L2.6 8.2L3.9 8.1L4 9.2zM7 12.9L5.8 12.4L6.4 11.2L7.5 11.8L7 12.9zM4.9 11.8L3.6 12.3L3.1 11L4.4 10.5L4.9 11.8zM1.9 11.7L0.8 11.4L1.1 10.3L2.2 10.6L1.9 11.7zM3.5 14.7L2.2 14.6L2.3 13.3L3.6 13.4L3.5 14.7zM6.4 14.7L5.5 15.4L4.8 14.5L5.7 13.8L6.4 14.7z" fill="#ffffff"/></svg>';
+  var SALT_RX = /\uD83E\uDDC2\uFE0F?/g;
   function get(cos, kind) { var v = cos && cos[kind]; return v && v.length && v[0] ? v : null; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -1044,6 +1048,8 @@ img{display:block;max-width:100%}
       if (!b || !BADGES[b[0]]) return '';
       return '<span class="cbadge" title="' + esc(b[3] || '') + '">' + svg16(BADGES[b[0]](col(b[1], '#c9a35a'))) + '</span>';
     },
+    emojiArt: function (e) { return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : ''; },
+    artHtml: function (html) { return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>'); },
     emojiHtml: function (html, cos) {
       var p = get(cos, 'emoji'), list = p && PACKS[p[0]];
       if (!list) return html;
@@ -1732,7 +1738,7 @@ function reactRow(id) {
   const list = st.emojis.map(e => ({ e: e.e, n: (e.who || []).length, who: e.who || [] })).filter(x => x.n);
   return { list, total: list.reduce((a, b) => a + b.n, 0), mine: st.myEmoji || '', own: !!st.own };
 }
-const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21'];
+const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21', '\uD83E\uDDC2'];
 function react(id, e) { send('react', { id: +id, r: 'emoji', e }); }
 function hype(id, k) { send('react', { id: +id, r: 'boost', b: +k }); }
 
@@ -1752,7 +1758,7 @@ function ago(ms) {
   if (s < 86400) return Math.floor(s / 3600) + ' h';
   return Math.floor(s / 86400) + ' d';
 }
-const textHtml = t => esc(t).replace(/(^|\s)@([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)/g, '$1<b class="at">@$2</b>').replace(/(^|\s)(#[\w]+)/g, '$1<span class="htag">$2</span>');
+const textHtml = t => OcCos.artHtml(esc(t)).replace(/(^|\s)@([A-Z][\w'-]*(?: [A-Z][\w'-]*)?)/g, '$1<b class="at">@$2</b>').replace(/(^|\s)(#[\w]+)/g, '$1<span class="htag">$2</span>');
 const postsOf = name => [...S.posts.values()].filter(p => lower(p.who) === lower(name)).reverse();
 const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo', eye: 'Eye picture' }[k] || 'Picture');
@@ -1760,13 +1766,13 @@ const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo',
 // ---- reactions and comments under a post -----------------------------------------------------------------------------
 function reactsHtml(id, compact) {
   const R = reactRow(id);
-  const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${x.e} ${x.n}</button>`).join('');
+  const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${OcCos.artHtml(x.e)} ${x.n}</button>`).join('');
   const mine = (S.posts.get(+id) || {}).you;
   const add = S.reactions && !R.own && !mine ? `<span class="rxadd"><button class="rx plus" data-act="rxpick" data-id="${id}" title="React">\u263A+</button></span>` : '';
   return compact ? (chips || add ? `<div class="re">${chips}${add}</div>` : '') : `<div class="stats"><span class="emo">${chips || '<span class="none">No reactions yet</span>'}${add}</span><span>${plural((S.comments.get(id) || []).length, 'comment')}</span></div>`;
 }
 function pickerHtml(id) {
-  return `<div class="rxpick" data-for="${id}">${REACT_PICK.map(e => `<button data-act="react" data-id="${id}" data-e="${e}">${e}</button>`).join('')}${S.boosts.length ? `<span class="sep"></span>${S.boosts.map((b, k) => `<button data-act="hype" data-id="${id}" data-k="${k}" title="${esc(b.name)}: ${b.cost} hype">\u2728${esc(b.name)}</button>`).join('')}` : ''}</div>`;
+  return `<div class="rxpick" data-for="${id}">${REACT_PICK.map(e => `<button data-act="react" data-id="${id}" data-e="${e}">${OcCos.artHtml(e)}</button>`).join('')}${S.boosts.length ? `<span class="sep"></span>${S.boosts.map((b, k) => `<button data-act="hype" data-id="${id}" data-k="${k}" title="${esc(b.name)}: ${b.cost} hype">\u2728${esc(b.name)}</button>`).join('')}` : ''}</div>`;
 }
 function commentsHtml(id) {
   const list = S.comments.get(id) || [];

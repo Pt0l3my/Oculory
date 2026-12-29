@@ -111,6 +111,9 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Posted pictures show NR.** NR writes a picture's file over after it was posted, and the chat and Oculory went on showing the one they had loaded, while the menu showed the new one. They fetch the new one now.
 - **Memes about more than the light.** Nearly every caption was about the lighting: the descriptions had to name each picture's flaws, and the prompt gave "me vs. this fort's lighting" as a sample, which came back word for word. A joke about the light is still fine, once among twelve posts with a picture; after one, the next writers are told it was just made, and a caption that makes it again is left out. The samples are gone, each turn gets another five of 52 ways a caption could go, and the last twelve captions are used up.
 - **Livelier likes, dislikes and hype.** Reactions were rare (about one for every four posts) and never gathered: the prompt asked for few and told readers not to follow the crowd, and a post needed more than one reaction before anyone was shown it again, so one with a single like never came back. A post gets a second look from its first reaction on, within a minute or two and four times at most; people stack the emoji that is there or set their own beside it; the best and the worst post gather several. Readers can **hype** a post outright now (a boost was one like in fifty), rest two minutes after reacting instead of five, and **How freely** (Standing > Likes, dislikes and hype, `wcReactLevel`) sets few, normal or lots.
+- **Whispers only with a reason.** Having met you, or living in the same town, was reason enough for a whisper, so they came out of nowhere and went between people with nothing to do with each other. Now there has to be an occasion from the last quarter of an hour: you wrote to or about them; someone wrote about you, and a person who knows you has something to say about it; or, between two NPCs, one named or answered the other and they know each other. Each occasion counts once, the same person waits half an hour, and the one picked may have nothing to say. **Merchants** never whisper an ad: only whoever just asked for a thing in World ("WTB ebony ingot", "anyone selling a healing potion?") hears from one who really has it in stock, with its real price, usually within a minute.
+- **The salt shaker pours.** 🧂 is Oculory's own drawing now, tipped over with the salt flying, in the chat, Oculory and on live device screens (`tools/emoji/make_emoji.py`). It is a reaction too, a dislike: salty.
+- **World knowledge.** A third SkyrimNet entry, "Oculory: how people use it", tells NPCs in a talk what the reactions mean, about hype, SkyBook friends, pictures and memes, and what is good manners in whispers. It says only what is switched on here.
 - **Modern memes** (World chat > Writing, `wcModernMemes`, on). Six seven, let him cook, -1000 aura, he tryna ignore it, huss huss huss: 42 of them, each with a short guide: what it means, when and what for people use it in a message or a caption, and how they say it out loud. In half of the turns (`wcModernMemesChance`) the writers get four to pick from: none just used, none given lately, and first the ones the last messages call for (someone asks how many). At most one per answer, only where it fits, in Skyrim's terms, by who they are. They are in `SKSE/Plugins/Oculory/modern_memes.json`: add your own, it is read again when it changes.
 - **Modern memes in talks too** (`wcMemeTalk`, off): the one speaking in a SkyrimNet talk has a few in mind in 15 of 100 answers (`wcMemeTalkChance`), and may say one if it fits, never in grief, danger or a tender moment (prompt part `user_final_instructions/0173_oculory_memes`, decorator `oculory_memes`).
 - **No one lying down in memes.** A meme picture without a pose of its own shows the person as they are in the world, so someone asleep came out as a "hero pose" on their back. Only people on their feet are taken, no lying or sleeping idle is played, and the "sleep" meme is gone. Bad ones already taken: **Delete** or **Take theirs again**.
@@ -328,7 +331,7 @@ People of World chat near you film shorts on their device and post them to SkyTu
 | Close Photo Mode | Your newest Photo Mode photo goes to the picture slot by the input, described; open the box to post it |
 | Rest the pointer on a picture in World | Shows what it shows (its description) |
 | Click a picture in World | Opens it large with who posted it, its description, its reactions and a box to comment on it; Enter posts the comment to World, tied to the picture |
-| Hover a World post, click the face | React with an emoji (👍 ❤️ 😂 🔥 🫡 👏 count as likes, 👎 😡 🤡 🧢 as dislikes, 😮 😢 🤔 neither) or hype it |
+| Hover a World post, click the face | React with an emoji (👍 ❤️ 😂 🔥 🫡 👏 count as likes, 👎 😡 🤡 🧢 🧂 as dislikes, 😮 😢 🤔 neither) or hype it |
 
 A plain line goes to the NPC under your crosshair. With nobody there, it goes to the last NPC who spoke to you within the last 3 minutes, if they are still close. Otherwise SkyrimNet picks who answers.
 
@@ -521,15 +524,17 @@ flare 6 to 10 dimmed 30% to read), and the post's own words, as many lines as **
 A reply's leading @ of the one it answers is taken off, and a message that starts with @Name right after that person's post
 (among the last eight) becomes a reply to it. Any other @Name stays: it is for talking to someone in public.
 
-**NPC whispers.** With **NPCs whisper to you** on (the default), now and then someone whispers to you unasked: a tip,
-a warning, an offer, gossip, a favour. Only someone with a reason: a follower, someone you whispered to before,
-someone you wrote to or about in World, and now and then (with nobody like that) someone who talked about you or whom you
-met; with nobody at all, no whisper comes. Since 1.12.0 an NPC's own earlier whisper is no reason (one merchant who once
-whispered you kept being picked again), and never about where you are, which only your followers and those close by know. Answer with Shift+click on the
-name or `/r`. With **See NPCs whisper to each other** on (off by default), two NPCs now and then whisper to each other,
-one of the last to write in World and someone they spoke of: `[Galmar Stone-Fist] whispers to [Ulfric Stormcloak]: ...`
-and the answer, shown a little faded. **A whisper about every** (6 minutes) sets how often; with both on, half go to
-you. Whispers become memories of those who whispered (with **Memories** on).
+**NPC whispers.** With **NPCs whisper to you** on (the default), someone whispers to you unasked only when there is an
+occasion from the last quarter of an hour (2.2.1): you wrote to or about them in World, or someone wrote about you and a
+person who knows you (a follower, a SkyBook friend, someone you met) has something to say about it that does not belong in
+public. Each post is an occasion once, the same person whispers unasked at most every half hour, and the one picked may
+have nothing to say. It is never about where you are, which only your followers and those close by know. **Merchants**
+whisper an offer only to someone who just asked in World for a thing they really have in stock ("WTB ebony ingot", "anyone
+selling a healing potion?"), with its name and price; any other whispered ad is dropped. Answer with Shift+click on the
+name or `/r`. With **See NPCs whisper to each other** on (off by default), two NPCs who know each other whisper about what
+one just wrote to or about the other: `[Galmar Stone-Fist] whispers to [Ulfric Stormcloak]: ...` and the answer, shown a
+little faded. **Whispers at most every** (6 minutes) sets how often. Whispers become memories of those who whispered (with
+**Memories** on).
 
 **Asking someone to message the chat.** With **They message the chat when asked** on (the default), SkyrimNet's
 action list gets **message world chat** (`MessageWorldChat`, offered on dialogue like SkyrimNet's own "deliver message"):
@@ -909,7 +914,7 @@ from posting alone: it comes from reactions, hype and deeds (below), the same fo
 faster than the NPCs. Mortals stop at Mythic; the gods keep theirs.
 
 **Reactions.** Like Discord, World posts carry emoji reactions under them, stacked with counts, and hype boosts. Since
-1.13.0 the reaction is an emoji: 👍 ❤️ 😂 🔥 🫡 👏 count as likes (**resonance**, +1 renown to the writer), 👎 😡 🤡 🧢 as
+1.13.0 the reaction is an emoji: 👍 ❤️ 😂 🔥 🫡 👏 count as likes (**resonance**, +1 renown to the writer), 👎 😡 🤡 🧢 🧂 as
 dislikes (**dissonance**, -1), and 😮 😢 🤔 as neither (no renown either way). Each person gives one reaction to a post.
 Hover a post with the box open and click the face at its right to react, or click a reaction under a post to give the
 same (a second click on yours takes it back); hover a reaction to see who gave it. Yours are outlined in gold. The people of the channel react too: every few minutes
@@ -917,7 +922,7 @@ same (a second click on yours takes it back); hover a reaction to see who gave i
 page) reads the posts written since its last look (with a few before them, for context only) and a dozen people of the
 channel (those the posts name first, then the writers, your party, others at random, now and then a god) and says who
 likes, loves or dislikes which, each with a short reason from who they are, and with which emoji (😂 for funny, 🔥
-impressive, 🫡 respect, 👏 well done, ❤️ a love, 😡 angry, 🤡 ridiculous, 🧢 a lie, 😮 😢 🤔 for a post that strikes
+impressive, 🫡 respect, 👏 well done, ❤️ a love, 😡 angry, 🤡 ridiculous, 🧢 a lie, 🧂 salty, 😮 😢 🤔 for a post that strikes
 them without being good or bad for them). Agreeing with a post is never a reason to dislike it, and a warning about a
 danger is not disliked for the danger. **How freely** (`wcReactLevel`) sets how many there are in all: few (one for two or
 three posts), normal (about one a post) or lots (about two a post), never evenly: a good post, a shocking one or a stupid one
@@ -1090,7 +1095,7 @@ own 8-bit encoding (Windows-1252), so apostrophes, accents and umlauts show as t
   for other NPCs it is a world knowledge entry that comes up when a talk touches on it (not in every prompt).
   (Resonators and the hum are this mod's invention, built from Skyrim's Dwemer lore.)
 
-The world knowledge entries are named "Oculory: World chat" and "Oculory: World chat lore" and are removed when
+The world knowledge entries are named "Oculory: World chat", "Oculory: World chat lore" and "Oculory: how people use it" (2.2.1) and are removed when
 switched off.
 
 **Settings** are in SKSE Menu Framework's menu under **Oculory > World chat**, or in the file:

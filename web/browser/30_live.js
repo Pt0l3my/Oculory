@@ -217,6 +217,6 @@ function reactRow(id) {
   const list = st.emojis.map(e => ({ e: e.e, n: (e.who || []).length, who: e.who || [] })).filter(x => x.n);
   return { list, total: list.reduce((a, b) => a + b.n, 0), mine: st.myEmoji || '', own: !!st.own };
 }
-const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21'];
+const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21', '\uD83E\uDDC2'];
 function react(id, e) { send('react', { id: +id, r: 'emoji', e }); }
 function hype(id, k) { send('react', { id: +id, r: 'boost', b: +k }); }

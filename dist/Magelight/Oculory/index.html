@@ -448,6 +448,7 @@ body.open .msg .name:hover { text-decoration: underline; }
 #nameMenu .nmItem { padding: calc(2px * var(--s)) calc(12px * var(--s)) calc(2px * var(--s)) calc(16px * var(--s)); color: #ffffff; cursor: pointer; }
 #nameMenu .nmItem:hover { background: linear-gradient(90deg, rgba(80, 130, 255, 0.45), rgba(80, 130, 255, 0.1)); }
 #nameMenu .nmItem:last-child { color: #ffd100; }
+.emo > svg { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -0.3em; }   /* an emoji of Oculory's own drawing (2.2.1) */
 .semo { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin: 0 0.05em; }
 /* Badges: a guild's, court's or order's sigil beside a member's name (Discord server tags). */
 .msg .badge { display: inline-flex; align-items: center; height: 1.9em; box-sizing: border-box; font: 700 0.62em/1 var(--font-ui);
@@ -1249,6 +1250,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
 //   avatar(av, cos) / wrap(html, cos, size)          a frame, an adornment and a filter on a portrait
 //   badgeHtml(cos)                                   a bought badge, after the faction badge
 //   emojify(el, cos) / emojiHtml(html, cos)          an emoji pack's :tokens: drawn in a message
+//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker)
 //   bgCss(cos)                                       a background for a card or a cover
 //   preview(item, opts)                              a ware drawn for the shop's card
 (function () {
@@ -1257,6 +1259,9 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   var uid = 0;
   function nid(p) { uid += 1; return p + uid; }
   function col(v, d) { return /^#[0-9a-f]{3,8}$/i.test(String(v || '')) ? v : d; }
+  // The salt shaker tipped over and pouring (the system's stands idle); written by tools/emoji/make_emoji.py.
+  var SALT = '<svg viewBox="0 0 16 16"><path d="M10.7 8.9C9.4 10.5 7.9 10.4 6.9 9.5C5.8 8.5 5.6 7.1 7.1 5.6L10.4 0.7C10.9 -0.1 11.8 -0.1 12.4 0.4L15.3 3C15.9 3.6 15.9 4.4 15.3 5L10.7 8.9z" fill="#33414d"/><path d="M10.6 8.3L7.6 5.6L10.7 1C11.2 0.4 11.6 0.4 12.1 0.9L14.9 3.3C15.4 3.8 15.4 4.3 14.9 4.7L10.6 8.3z" fill="#a9d3e6"/><path d="M10.6 8.3L7.6 5.6L9.4 2.9C11 2.9 11.6 5.4 13.9 5.6L10.6 8.3z" fill="#ffffff"/><path d="M8.6 5.7L8.2 5.4L11.1 1.4L11.7 1.6L8.6 5.7z" fill="#dff3fb"/><path d="M10.4 8.6C9.2 9.9 8.1 9.9 7.2 9.1C6.3 8.3 6.2 7.2 7.4 5.9L10.4 8.6z" fill="#aab4be"/><path d="M10.5 9.1L6.9 5.8L7.4 5.1L11.1 8.4L10.5 9.1z" fill="#dfe5ea"/><path d="M8.8 9.1C8.7 9.2 8.5 9.2 8.4 9.1C8.3 9 8.3 8.8 8.4 8.7C8.5 8.5 8.7 8.5 8.8 8.6C8.9 8.8 8.9 9 8.8 9.1zM7.8 8.8C7.7 9 7.5 9 7.4 8.9C7.3 8.7 7.3 8.6 7.4 8.4C7.5 8.3 7.7 8.3 7.8 8.4C8 8.5 8 8.7 7.8 8.8zM7.5 7.9C7.4 8 7.2 8 7.1 7.9C7 7.8 6.9 7.6 7.1 7.5C7.2 7.4 7.4 7.4 7.5 7.5C7.6 7.6 7.6 7.8 7.5 7.9z" fill="#33414d"/><path d="M6.8 9.8L5.4 10.8L4.4 9.4L5.8 8.4L6.8 9.8zM4.2 9.4L2.6 9.6L2.4 8L4 7.8L4.2 9.4zM7.1 13.2L5.6 12.5L6.3 11L7.8 11.7L7.1 13.2zM5.2 11.9L3.5 12.6L2.8 10.9L4.5 10.2L5.2 11.9zM2 11.9L0.6 11.5L1 10.1L2.4 10.5L2 11.9zM3.7 14.9L2 14.8L2.1 13.1L3.8 13.2L3.7 14.9zM6.7 14.7L5.5 15.7L4.5 14.5L5.7 13.5L6.7 14.7z" fill="#7f94a3"/><path d="M6.5 9.8L5.4 10.5L4.7 9.4L5.8 8.7L6.5 9.8zM4 9.2L2.8 9.3L2.6 8.2L3.9 8.1L4 9.2zM7 12.9L5.8 12.4L6.4 11.2L7.5 11.8L7 12.9zM4.9 11.8L3.6 12.3L3.1 11L4.4 10.5L4.9 11.8zM1.9 11.7L0.8 11.4L1.1 10.3L2.2 10.6L1.9 11.7zM3.5 14.7L2.2 14.6L2.3 13.3L3.6 13.4L3.5 14.7zM6.4 14.7L5.5 15.4L4.8 14.5L5.7 13.8L6.4 14.7z" fill="#ffffff"/></svg>';
+  var SALT_RX = /\uD83E\uDDC2\uFE0F?/g;
   function get(cos, kind) { var v = cos && cos[kind]; return v && v.length && v[0] ? v : null; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
@@ -1534,6 +1539,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       if (!b || !BADGES[b[0]]) return '';
       return '<span class="cbadge" title="' + esc(b[3] || '') + '">' + svg16(BADGES[b[0]](col(b[1], '#c9a35a'))) + '</span>';
     },
+    emojiArt: function (e) { return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : ''; },
+    artHtml: function (html) { return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>'); },
     emojiHtml: function (html, cos) {
       var p = get(cos, 'emoji'), list = p && PACKS[p[0]];
       if (!list) return html;
@@ -2243,6 +2250,12 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   };
   var TAG_RX = /<\|\s*(emotion|style|sfx)\s*:\s*([a-z_]+)\s*\|>|\[\s*(?:(emotion|style|sfx)[\s_\-]*([a-z_]+)|([a-z][a-z ]{0,20}?))\s*\]/gi;
 
+  // An ordinary emoji in el: the system's, or Oculory's own drawing of it (the salt shaker).
+  function setEmoji(el, e) {
+    var art = window.OcCos && OcCos.emojiArt(e);
+    if (art) el.innerHTML = art; else el.textContent = e;   // the fixed drawing, never chat text
+    return el;
+  }
   function emoSpan(cls, emoji, title) {
     var s = span('emo' + (cls ? ' ' + cls : ''), emoji);
     if (title) s.title = title;
@@ -2382,11 +2395,11 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   var RX_EMOJIS = [['\uD83D\uDC4D', 1, 'Like'], ['\u2764\uFE0F', 1, 'Love'], ['\uD83D\uDE02', 1, 'Funny'], ['\uD83D\uDD25', 1, 'Impressive'],
     ['\uD83E\uDEE1', 1, 'Respect'], ['\uD83D\uDC4F', 1, 'Well done'], ['\uD83D\uDE2E', 0, 'Surprised'], ['\uD83D\uDE22', 0, 'Sad'],
     ['\uD83E\uDD14', 0, 'Doubtful'], ['\uD83D\uDC4E', -1, 'Dislike'], ['\uD83D\uDE21', -1, 'Angry'], ['\uD83E\uDD21', -1, 'Ridiculous'],
-    ['\uD83E\uDDE2', -1, 'Cap (a lie)']];
+    ['\uD83E\uDDE2', -1, 'Cap (a lie)'], ['\uD83E\uDDC2', -1, 'Salty']];
   function rxValue(e) { for (var i = 0; i < RX_EMOJIS.length; i++) if (RX_EMOJIS[i][0] === e) return RX_EMOJIS[i][1]; return 0; }
   function emojiPill(cls, e, count, title, onClick) {
     var p = span('rx emo ' + cls, '');
-    p.appendChild(span('re', e));
+    p.appendChild(setEmoji(span('re', ''), e));
     p.appendChild(document.createTextNode(String(count)));
     p.title = title;
     p.addEventListener('mousedown', function (ev) { ev.stopPropagation(); ev.preventDefault(); });
@@ -2440,7 +2453,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     RX_EMOJIS.forEach(function (o) {
       var opt = document.createElement('span');
       opt.className = 'emo' + (d.myEmoji === o[0] ? ' on' : '') + (o[1] > 0 ? ' pos' : o[1] < 0 ? ' neg' : '');
-      opt.textContent = o[0];
+      setEmoji(opt, o[0]);
       opt.title = o[2] + (o[1] > 0 ? ': +1 renown to the writer' : o[1] < 0 ? ': -1 renown to the writer' : ': no renown either way') +
         (d.myEmoji === o[0] ? ' (click again to take it back)' : '');
       opt.addEventListener('click', function () { react(rxFor, 'emoji', 0, o[0]); closeRxPick(); });
@@ -3363,7 +3376,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     EMOJI_RX.lastIndex = 0;
     while ((m = EMOJI_RX.exec(text)) !== null) {
       if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
-      parent.appendChild(span('emo', m[0]));
+      parent.appendChild(setEmoji(span('emo', ''), m[0]));
       last = EMOJI_RX.lastIndex;
     }
     if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
@@ -3696,7 +3709,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       var cell = document.createElement('span');
       if (list) {
         cell.className = 'emo';
-        cell.textContent = it;
+        setEmoji(cell, it);
       } else {
         var d = document.createElement('span');
         d.className = 'semo';
