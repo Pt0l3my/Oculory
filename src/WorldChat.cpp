@@ -2836,7 +2836,8 @@ namespace
     {
         auto* host = Hosts::Get();
         if (!host || a_states.empty()) return;
-        for (const auto& st : a_states) host->Call("cbReact", Util::Dump(st));
+        if (a_states.size() == 1) return host->Call("cbReact", Util::Dump(a_states.front()));
+        host->Call("cbReact", Util::Dump(json{ { "all", a_states } }));   // 2.6.1: together: a call each was hundreds as a save loaded
     }
 
     // ---- Deeds ---------------------------------------------------------------------------------------------------

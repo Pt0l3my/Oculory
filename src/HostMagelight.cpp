@@ -92,22 +92,22 @@ namespace
 
         void Call(const char* fn, const std::string& arg) override
         {
-            if (_feed) _api->InteropCall(_feed, fn, arg.c_str());
-            if (_input) _api->InteropCall(_input, fn, arg.c_str());
-            if (_browser) _api->InteropCall(_browser, fn, arg.c_str());
+            if (_feed && Hosts::Ready("feed")) _api->InteropCall(_feed, fn, arg.c_str());
+            if (_input && Hosts::Ready("input")) _api->InteropCall(_input, fn, arg.c_str());
+            if (_browser && Hosts::Ready("browser")) _api->InteropCall(_browser, fn, arg.c_str());
         }
 
         void CallRole(const std::string& role, const char* fn, const std::string& arg) override
         {
             const ViewId v = role == "feed" ? _feed : role == "input" ? _input : role == "browser" ? _browser : 0;
-            if (v) _api->InteropCall(v, fn, arg.c_str());
+            if (v && Hosts::Ready(role)) _api->InteropCall(v, fn, arg.c_str());
         }
 
         bool HasBrowser() const override { return _browser != 0; }
 
         void CallBrowser(const char* fn, const std::string& arg) override
         {
-            if (_browser) _api->InteropCall(_browser, fn, arg.c_str());
+            if (_browser && Hosts::Ready("browser")) _api->InteropCall(_browser, fn, arg.c_str());
         }
 
         void BrowserFocus(bool pauseGame) override

@@ -479,4 +479,5 @@ function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb
 
 openSite('home');
 drawHint();
-send('ready', '');
+// 2.6.1: asked again until the plugin has started the page (obInit): an answer can get lost
+(function ready(n) { if (S.ready || n > 60) return; send('ready', ''); setTimeout(() => ready(n + 1), 3000); })(0);

@@ -19,6 +19,27 @@ namespace Hosts
     }
 
     Host* Get() { return g_host; }
+
+    // 2.6.1: what was sent to a page still loading waited in the UI framework's queue, 256 calls a page. A save with more
+    // posts reacted to than that filled it as the pages loaded, and what came next was dropped: among it the call that
+    // starts the page and shows the box. It stayed invisible for the whole game, though it could be typed into.
+    namespace
+    {
+        std::atomic<bool> g_readyFeed{ false }, g_readyInput{ false }, g_readyBrowser{ false };
+        std::atomic<bool>* Flag(std::string_view a_role)
+        {
+            return a_role == "feed" ? &g_readyFeed : a_role == "input" ? &g_readyInput : a_role == "browser" ? &g_readyBrowser : nullptr;
+        }
+    }
+    bool Ready(std::string_view a_role)
+    {
+        const auto* f = Flag(a_role);
+        return f && f->load();
+    }
+    void SetReady(std::string_view a_role)
+    {
+        if (auto* f = Flag(a_role)) f->store(true);
+    }
     void Set(Host* host) { g_host = host; }
 
     // 2.0.5: uiHost "prismaui" or "magelight" chooses; "auto" (the default) takes the one whose page is installed (the

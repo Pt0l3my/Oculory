@@ -369,6 +369,7 @@ namespace UIState
     {
         auto* host = Hosts::Get();
         if (!host) return;
+        if (command == "ready") Hosts::SetReady(role);   // 2.6.1: from here on it can be told things (before what it is told is put together)
         if (role == "browser") {
             Browser::OnPage(command, arg);
             return;

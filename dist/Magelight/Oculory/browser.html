@@ -2343,8 +2343,10 @@ window.cbWorld = guard('cbWorld', a => {
 });
 window.cbYou = guard('cbYou', a => { const y = parse(a); if (y) { S.you = y; changed('you'); } });
 window.cbReact = guard('cbReact', a => {
-  const d = parse(a); if (!d || !d.id) return;
-  S.reacts[d.id] = d;
+  const d = parse(a); if (!d) return;
+  if (d.all) d.all.forEach(x => { S.reacts[x.id] = x; });   // 2.6.1: a save's, together
+  else if (d.id) S.reacts[d.id] = d;
+  else return;
   if (d.hype) S.you.hype = d.hype;
   changed('reacts');
 });
@@ -3769,7 +3771,8 @@ function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb
 
 openSite('home');
 drawHint();
-send('ready', '');
+// 2.6.1: asked again until the plugin has started the page (obInit): an answer can get lost
+(function ready(n) { if (S.ready || n > 60) return; send('ready', ''); setTimeout(() => ready(n + 1), 3000); })(0);
 
 }
 </script>

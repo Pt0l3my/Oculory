@@ -60,8 +60,8 @@ namespace
         {
             Util::RunOnGameThread([name = std::string(fn), arg]() {
                 if (!g_self) return;
-                for (const auto v : { g_self->_feed, g_self->_input, g_self->_browser }) {
-                    if (v) g_self->_api->InteropCall(v, name.c_str(), arg.c_str());
+                for (const auto& [v, role] : { std::pair{ g_self->_feed, "feed" }, { g_self->_input, "input" }, { g_self->_browser, "browser" } }) {
+                    if (v && Hosts::Ready(role)) g_self->_api->InteropCall(v, name.c_str(), arg.c_str());
                 }
             });
         }
@@ -71,7 +71,7 @@ namespace
             Util::RunOnGameThread([role, name = std::string(fn), arg]() {
                 if (!g_self) return;
                 const auto v = role == "feed" ? g_self->_feed : role == "input" ? g_self->_input : role == "browser" ? g_self->_browser : 0;
-                if (v) g_self->_api->InteropCall(v, name.c_str(), arg.c_str());
+                if (v && Hosts::Ready(role)) g_self->_api->InteropCall(v, name.c_str(), arg.c_str());
             });
         }
 

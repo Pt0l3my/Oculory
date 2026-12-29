@@ -724,6 +724,9 @@ namespace Hosts
     Host* CreatePrisma();      // 2.0.5: nullptr when PrismaUI is absent
     Host* Get();
     void Set(Host* host);
+    // 2.6.1: a page is called only once it has said it is there ("ready"); it is told everything then. Any thread.
+    bool Ready(std::string_view role);   // "feed", "input", "browser"
+    void SetReady(std::string_view role);
     // 2.0.5: which UI framework draws Oculory: PrismaUI (its page in Data/PrismaUI/views/Oculory) or Magelight UI (in
     // Data/Magelight/Oculory). Decided once: the uiHost setting, else the one whose page is installed.
     bool UsePrisma();

@@ -250,8 +250,10 @@ window.cbWorld = guard('cbWorld', a => {
 });
 window.cbYou = guard('cbYou', a => { const y = parse(a); if (y) { S.you = y; changed('you'); } });
 window.cbReact = guard('cbReact', a => {
-  const d = parse(a); if (!d || !d.id) return;
-  S.reacts[d.id] = d;
+  const d = parse(a); if (!d) return;
+  if (d.all) d.all.forEach(x => { S.reacts[x.id] = x; });   // 2.6.1: a save's, together
+  else if (d.id) S.reacts[d.id] = d;
+  else return;
   if (d.hype) S.you.hype = d.hype;
   changed('reacts');
 });

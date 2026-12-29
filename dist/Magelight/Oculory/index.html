@@ -2232,11 +2232,13 @@ var OcHall = (function () {
     };
   }
 
-  var readyTries = 0;
+  var readyTries = 0, readyTimer = 0;
   function sendReady() {
     if (state.ready) return;
-    if (send('ready', '')) return;
-    if (++readyTries < 100) setTimeout(sendReady, 100);   // the host may add the listener after our first script
+    // 2.6.1: asked again until the plugin has started the page (cbInit): it stays hidden before that, and an answer can get lost
+    var heard = send('ready', '');
+    clearTimeout(readyTimer);
+    if (++readyTries < 200) readyTimer = setTimeout(sendReady, heard ? 3000 : 100);   // (the host may add the listener after our first script)
   }
 
   // ---- layout / style -----------------------------------------------------------------------------------------
@@ -3187,6 +3189,7 @@ var OcHall = (function () {
   }
   window.cbReact = guarded('cbReact', function (arg) {
     var d = typeof arg === 'string' ? JSON.parse(arg) : arg;
+    if (d && d.all) { d.all.forEach(function (x) { window.cbReact(x); }); return; }   // 2.6.1
     if (!d || !d.id) return;
     state.reacts[d.id] = d;
     if (d.hype) state.worldYou.hype = d.hype;

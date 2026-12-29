@@ -38,6 +38,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **NPCs understand your pictures better**: they know who is in them, also when the face is not, and stop talking about the light
 - **Whoever you speak to answers**, also when an older post of theirs is still waiting
 - **The avatar scanner takes nearly everybody**, Valerica included
+- **Fixed: the chatbox could stay invisible** for a whole session after loading a save with a long chat history
 - **Right-click a name or a face** in the chatbox for the menu: whisper, invite, ignore and more. It never opened while typing in the game
 - **Type @ and two letters** and pick from the names that match, with the arrow keys or the mouse
 - **Up and down keys** bring back the last 25 messages you sent, also in your next game

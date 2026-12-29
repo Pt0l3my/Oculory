@@ -38,7 +38,13 @@ with sync_playwright() as p:
     call = lambda fn, d='': (pg.evaluate("([f,a]) => window[f](a)", [fn, d if isinstance(d, str) else json.dumps(d)]), pg.wait_for_timeout(40))
     sent = lambda k: [s.split('\x1f', 1)[1] for s in pg.evaluate("() => window.__sent.slice()") if s.startswith(k + '\x1f')]
     val = lambda: pg.evaluate("() => document.getElementById('input').value")
+    # the plugin's answer got lost (a page still loading): the page asks again until it is started, and shows itself then
+    want(len(sent('ready')) == 1 and pg.evaluate("() => document.getElementById('box').offsetHeight") == 0, 'the page did not ask to be started')
+    pg.wait_for_timeout(3300); want(len(sent('ready')) == 2, 'the page asked %d time(s) to be started' % len(sent('ready')))
     call('cbInit', dict(settings={'tab': 'world', 'layout': {'x': .3, 'y': .2, 'w': .35, 'h': .5}}, messages=LINES, player='Dragonborn', world=True, host='test', sn=True, role='feed'))
+    want(pg.evaluate("() => document.getElementById('box').offsetHeight") > 100, 'the box does not show')
+    call('cbReact', dict(all=[dict(id=490 + i, likes=['Hulda'], dislikes=[], boosts=[0] * 6, boostedBy=[[]] * 6, emojis=[dict(e='\U0001F44D', who=['Hulda'])], mine=0, myEmoji='', myBoosts=[0] * 6) for i in range(5)]))
+    want(pg.locator('#log .rx.emo').count() >= 5, 'the reactions sent together do not show')
     call('cbWorld', WORLD)
     laid = lambda: pg.evaluate("() => [...document.querySelectorAll('#log > .msg')].filter(e => e.offsetHeight).length")
     want(60 <= laid() <= 120, 'lines laid out: %d of 400' % laid())
