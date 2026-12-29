@@ -298,10 +298,23 @@ namespace Deals
         std::vector<Deal> due;
         std::optional<Grudge> grudge;
         bool job = false;
+        std::set<std::string> close_;   // whoever is due a beating and in front of you: asked outside our lock (World chat's own)
+        {
+            std::vector<std::string> victims;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& d : g_deals) {
+                    if (d.kind == "beating" && d.due <= days) victims.push_back(d.victim);
+                }
+            }
+            for (auto& v : victims) {
+                if (Near(v)) close_.insert(std::move(v));
+            }
+        }
         {
             std::scoped_lock lock(g_mx);
             for (auto it = g_deals.begin(); it != g_deals.end();) {
-                if (it->due > days || (it->kind == "beating" && Near(it->victim))) ++it;
+                if (it->due > days || (it->kind == "beating" && close_.contains(it->victim))) ++it;
                 else due.push_back(std::move(*it)), it = g_deals.erase(it);
             }
             std::erase_if(g_grudges, [&](const Grudge& g) { return days - g.day > 12; });
