@@ -1294,7 +1294,8 @@ namespace Poses
             // 2.1.4: a live screen (LiveScreens.cpp): the fingertip where the screen's script has it, so the feed moves
             // with it; eased in and out over a third of a second when the screen comes on or goes
             auto nrm = toFaceH, sup = screenUp;
-            const auto live = h.tap != 2 ? LiveScreens::Fingertip(a_actor) : std::nullopt;
+            // 2.1.5: typing too: the keys the screen's composer has under the fingertip (the screen follows what they do)
+            const auto live = LiveScreens::Fingertip(a_actor);
             h.liveW = std::clamp(h.liveW + (live ? dt : -dt) / 0.3f, 0.0f, 1.0f);
             if (live) h.lastTip = live;
             if (h.liveW <= 0.0f) h.lastTip.reset();

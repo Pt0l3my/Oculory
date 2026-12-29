@@ -28,7 +28,8 @@
 // scan runs on the main thread about every 0.75 s and adds each actor it finds as an entity with a UUID row, with
 // its AI and events switched off and the blacklist faction on the copy. No event is involved, so no sink stops it.
 // The only actor it skipped was one with no name at all; a copy cannot have none (an empty display name falls back
-// to the NPC's own name), so each copy leaves one row: Name ' ', BioTemplate '__<id>'. 2.0.2: while copies are out (a scan, or the
+// to the NPC's own name), so each copy leaves one row: Name ' ', BioTemplate '__<id>'. 2.1.5: the base's own name is
+// empty while a copy of it is out, so the copy has none either and the scan leaves it out (Blank; stNoRows). 2.0.2: while copies are out (a scan, or the
 // background's one now and then, which is therefore off by default), SkyrimNet is switched off: its master switch (Game general.globalAIEnabled, the setting its
 // toggle hotkey flips: "all AI systems are disabled regardless of their individual settings") and its event
 // processing (Events global.enabled, the "SkyrimNet Enabled" switch of its own config menu). Both are read first with
@@ -74,6 +75,7 @@ namespace Studio
             RE::ObjectRefHandle copy;
             RE::FormID copyId = 0;
             Clock::time_point placed{}, loaded{}, asked{};
+            RE::FormID blank = 0;   // 2.1.5: its base's name made blank while the copy is out (Blank)
             int phase = 0;        // 0 to place, 1 waiting for its 3D, 2 shot asked, 3 answered
             int tries = 0;        // shots asked (a classic-pose answer is asked again)
             bool ok = false;
@@ -123,11 +125,14 @@ namespace Studio
             RE::FormID id = 0;
             std::string name;
             Clock::time_point placed{}, disabled{};
+            RE::FormID blank = 0;   // 2.1.5: the base whose name is blank while this copy is about (Unblank once it is gone)
         };
         std::vector<Grave> g_graves;
         std::mutex g_copyMx;                                   // g_copies and g_hidden, read from other threads (IsCopy, the shield)
         std::unordered_map<RE::FormID, Clock::time_point> g_hidden;   // 2.0.3: deleted copies, still shielded until then
         std::atomic<RE::FormID> g_placingBase{ 0 };            // 2.0.3: the base being placed, while PlaceObjectAtMe runs
+        std::mutex g_blankMx;                                  // 2.1.5: g_blankIds, for the shield on other threads
+        std::unordered_set<RE::FormID> g_blankIds;             // the bases whose name is blank right now (Blank)
         Clock::time_point g_settledAt{};                       // when the last loading screen closed; {} while loading
         bool g_swept = false;                                  // copies left in a save looked for since the load
         constexpr auto kSettle = 15s;                          // nothing is placed sooner after a load
@@ -250,6 +255,10 @@ namespace Studio
             if (a_ref->GetFormType() == RE::FormType::ActorCharacter) {
                 const char* name = const_cast<RE::TESObjectREFR*>(a_ref)->GetDisplayFullName();
                 if (name && name[0] == ' ' && name[1] == '\0') return true;   // nameless: only the studio's copies are
+                if (name && name[0] == '\0' && base && g_placingBase.load() == 0) {   // 2.1.5: a copy of a blanked base
+                    std::scoped_lock lock(g_blankMx);
+                    if (g_blankIds.contains(base->GetFormID())) return true;
+                }
             }
             return false;
         }
@@ -646,21 +655,97 @@ namespace Studio
             if (events || ai) Unhush(events, ai, "left switched off by an earlier session or load");
         }
 
+        // ---- No SkyrimNet row for a copy (2.1.5) ----------------------------------------------------------------------
+        // SkyrimNet's nearby-actor scan adds a row for every named actor it finds, and the only one it ever left out was
+        // an actor with no name at all. A copy renamed " " still has one (an empty display name falls back to the base's
+        // name), so each copy left a row (Name ' ', BioTemplate '__<id>'). Now, with SkyrimNet there, the base's own
+        // name is made empty while a copy of it is out, and put back once the copy is deleted; the copy gets no name
+        // of its own. Never when an actor of that base is loaded anywhere (the real NPC would lose their name for those
+        // seconds): then the copy is named " " as before. The base's name is not marked changed, so a save made
+        // meanwhile keeps the plugin's name. Game thread.
+        struct Blanked
+        {
+            RE::BSFixedString name;
+            int refs = 0;
+        };
+        std::unordered_map<RE::FormID, Blanked> g_blanked;
+        RE::TESFaction* SnBlacklist()
+        {
+            static RE::TESFaction* const s_faction = RE::TESDataHandler::GetSingleton()->LookupForm<RE::TESFaction>(0x12DB, "SkyrimNet.esp");
+            return s_faction;
+        }
+        bool LoadedElsewhere(const RE::TESNPC* a_npc)
+        {
+            auto* lists = RE::ProcessLists::GetSingleton();
+            if (!lists) return true;
+            for (auto* list : { &lists->highActorHandles, &lists->middleHighActorHandles, &lists->middleLowActorHandles, &lists->lowActorHandles }) {
+                for (auto& h : *list) {
+                    auto a = h.get();
+                    if (a && a->GetActorBase() == a_npc && !IsCopyId(a->GetFormID())) return true;
+                }
+            }
+            return false;
+        }
+        bool Blank(RE::TESNPC* a_npc)
+        {
+            if (!a_npc || !SnBlacklist() || !Flag("stNoRows", true)) return false;   // no SkyrimNet: no row to keep out
+            const auto id = a_npc->GetFormID();
+            if (auto it = g_blanked.find(id); it != g_blanked.end()) {
+                ++it->second.refs;
+                return true;
+            }
+            if (LoadedElsewhere(a_npc)) return false;
+            auto& b = g_blanked[id];
+            b.name = a_npc->fullName;
+            b.refs = 1;
+            {
+                std::scoped_lock lock(g_blankMx);
+                g_blankIds.insert(id);
+            }
+            a_npc->fullName = "";
+            return true;
+        }
+        void Unblank(RE::FormID a_base)
+        {
+            const auto it = g_blanked.find(a_base);
+            if (it == g_blanked.end() || --it->second.refs > 0) return;
+            if (auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(a_base)) npc->fullName = it->second.name;
+            g_blanked.erase(it);
+            std::scoped_lock lock(g_blankMx);
+            g_blankIds.erase(a_base);
+        }
+        void UnblankAll()
+        {
+            for (auto& [id, b] : g_blanked) {
+                if (auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(id)) npc->fullName = b.name;
+            }
+            if (!g_blanked.empty()) logger::info("Studio: {} name(s) put back", g_blanked.size());
+            g_blanked.clear();
+            std::scoped_lock lock(g_blankMx);
+            g_blankIds.clear();
+        }
+
         // A copy let go: disabled now, deleted kGrace later (Bury). Deleting an actor in the frame it was placed left
         // the game's own queued work for it running on a deleted actor (2.0.1's crash).
         void Remove(Slot& a_s)
         {
-            if (!a_s.copyId) return;
+            if (!a_s.copyId) {
+                if (a_s.blank) Unblank(a_s.blank);
+                a_s.blank = 0;
+                return;
+            }
             if (auto ref = a_s.copy.get()) {
                 if (!ref->IsDisabled()) ref->Disable();
                 logger::info("Studio: copy {} of {} disabled", Hex(a_s.copyId), a_s.t.name);
-                g_graves.push_back({ a_s.copy, a_s.copyId, a_s.t.name, a_s.placed, Clock::now() });
+                g_graves.push_back({ a_s.copy, a_s.copyId, a_s.t.name, a_s.placed, Clock::now(), a_s.blank });
             } else {
                 std::scoped_lock lock(g_copyMx);
                 Forget(a_s.copyId);
+                if (a_s.blank) Unblank(a_s.blank);
             }
             a_s.copy = {};
             a_s.copyId = 0;
+            a_s.blank = 0;
         }
         // Game thread: the copies whose time has come are deleted.
         void Bury()
@@ -681,6 +766,7 @@ namespace Studio
                     std::scoped_lock lock(g_copyMx);
                     Forget(it->id);
                 }
+                if (it->blank) Unblank(it->blank);
                 it = g_graves.erase(it);
             }
             if (g_graves.empty()) {
@@ -712,7 +798,11 @@ namespace Studio
                         auto* actor = static_cast<RE::Actor*>(form);
                         auto* base = actor->GetActorBase();
                         const char* name = actor->GetDisplayFullName();
-                        if (base && bases.contains(base->GetFormID()) && name && std::string_view(name) == " ") found.push_back(actor);
+                        // " ": named so by the studio; 2.1.5: a copy of a blanked base kept its own name when the save loaded
+                        // again, so a created actor of a network base in SkyrimNet's blacklist faction counts too
+                        const bool marked = name && std::string_view(name) == " ";
+                        const bool listed = SnBlacklist() && actor->IsInFaction(SnBlacklist());
+                        if (base && bases.contains(base->GetFormID()) && (marked || listed)) found.push_back(actor);
                     }
                 }
             }
@@ -876,9 +966,12 @@ namespace Studio
                         g_mode == Mode::Scanner ? "scanner" : "background");
                     Shield::Get()->Install();             // 2.0.3: still first, in case a sink was put in front since
                     g_placingBase = npc->GetFormID();     // its first events come before PlaceObjectAtMe returns
+                    s.blank = Blank(npc) ? npc->GetFormID() : 0;   // 2.1.5: nameless while it is out (no SkyrimNet row)
                     auto ref = player->PlaceObjectAtMe(npc, false);
                     if (!ref) {
                         g_placingBase = 0;
+                        if (s.blank) Unblank(s.blank);
+                        s.blank = 0;
                         Note(s.t, "fail", "could not place a copy", 0);
                         done = true;
                     } else {
@@ -895,7 +988,7 @@ namespace Studio
                         auto pos = player->GetPosition();
                         pos.z -= 6000.0f;
                         ref->SetPosition(pos);
-                        ref->SetDisplayName(" ", true);   // a blank name: no search by name finds the copy
+                        if (!s.blank) ref->SetDisplayName(" ", true);   // a blank name: no search by name finds the copy (2.1.5: unless its base's is empty)
                         if (auto* a = ref->As<RE::Actor>()) {
                             a->EnableAI(false);
                             // 2.0.3: into SkyrimNet's own blacklist faction (SkyrimNet_ActorBlacklistFaction, what its
@@ -1011,6 +1104,7 @@ namespace Studio
         g_slots.clear();
         g_queue.clear();
         g_graves.clear();
+        UnblankAll();   // 2.1.5: every name blanked for a copy is put back before the next world
         g_mode = Mode::Off;
         g_settledAt = {};
         g_swept = false;
@@ -1151,12 +1245,24 @@ namespace Studio
         if (g_mode != Mode::Off || g_asked || g_shown || !g_want.empty()) return;
         // The ask waits for a quiet moment after the load (the load's message boxes pause the game; 1.17.0-style
         // startup notices often do), up to a minute and a half, instead of being dropped when the first check fails.
-        if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
+        // 2.1.5: the base records are read on a worker started in the very tick the ask falls due (15 s after the load), so
+        // the ask found them not read yet and was dropped without a word: no ask after a load, ever. It waits for them now
+        // (up to two minutes), and says in the log why it does not ask.
+        const bool basesReady = g_swept && g_basesRead.load();
+        if (g_askAt != Clock::time_point{} && now >= g_askAt && !basesReady && now - g_askAt < 120s) {
+            // waiting for the records
+        } else if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
             g_askAt = {};
             const int over = std::clamp(Setting("stAskOver", 10), 1, 500);
-            if (Flag("stAsk", true) && Quiet() && g_swept && g_basesRead && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
+            if (!Flag("stAsk", true)) logger::debug("Studio: no ask after the load (the ask is off)");
+            else if (!Quiet()) logger::info("Studio: no ask after the load (not a quiet moment in time: a fight, a talk or a menu)");
+            else if (!basesReady) logger::info("Studio: no ask after the load (the plugins' records could not be read in time)");
+            else if (g_lastAsk != Clock::time_point{} && now - g_lastAsk <= 30min) logger::debug("Studio: no ask after the load (asked less than 30 minutes ago)");
+            if (Flag("stAsk", true) && Quiet() && basesReady && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
                 int skipped = 0;
                 const auto missing = Missing(&skipped);
+                if (static_cast<int>(missing.size()) <= over)
+                    logger::info("Studio: {} portrait(s) can be taken ({} cannot); the window asks when more than {} can", missing.size(), skipped, over);
                 if (static_cast<int>(missing.size()) > over) {
                     g_lastAsk = now;
                     {

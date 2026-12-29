@@ -121,6 +121,24 @@ namespace
         const int mode = a_u.tap ? a_u.tap : (a_u.why == Why::Typing && !a_u.sent) ? 2 : 1;
         return mode == 1;
     }
+    bool Flag(const char* a_key, bool a_default);
+    // 2.1.5: a live screen on whatever they hold out, whatever they do on it (the screen follows: LiveScreens' apps); with
+    // the apps off, as 2.1.4 (scrolling only)
+    void WantLive(const User& a_u, RE::Actor* a_actor)
+    {
+        if (!Flag("wcLiveApps", true)) {
+            if (Scrolls(a_u)) LiveScreens::Want(a_actor, a_u.slate.get(), 99.0f, false);
+            return;
+        }
+        if (a_u.paused || !DeviceOut(a_u, a_actor)) return;
+        const float outFor = std::chrono::duration<float>(Clock::now() - a_u.started).count();
+        if (a_u.phone) {
+            const auto props = Poses::Props(a_actor);
+            if (!props.empty()) LiveScreens::Want(a_actor, props.front(), outFor, true);
+            return;
+        }
+        if (a_u.slate) LiveScreens::Want(a_actor, a_u.slate.get(), outFor, false);
+    }
 
     // ---- Held still (2.0.0) -----------------------------------------------------------------------------------------
     // A phone pose is a full-body idle: an NPC whose AI walks or turns them while it plays slides along the ground or
@@ -1070,7 +1088,8 @@ namespace Slate
     // 2.0.3 (wcPostsWait): a post that is due, by a writer near the player and free to use the device: the slate comes
     // out now and the post waits until they finish typing. nullopt: post it now (the setting is off, the writer is not
     // in view or busy, two others hold theirs, or they used it less than a minute ago). Game thread.
-    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& a_name, const std::string& a_text, int a_pics, const std::string& a_answers)
+    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& a_name, const std::string& a_text, int a_pics, const std::string& a_answers,
+        const std::string& a_where, const std::string& a_picture)
     {
         if (!On() || !Flag("wcPostsWait", true) || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return std::nullopt;
         float lead = 0.0f, after = 0.0f;
@@ -1086,10 +1105,12 @@ namespace Slate
             u.until = std::max(u.until, now + secs(lead + after + 2.0f));
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 2);
             Activity::Note(u.name, std::format("writes a post on the {} ({:.1f} s)", PhoneMode() ? "phone" : "slate", lead));
+            LiveScreens::Writes(a_name, a_where, a_text, lead, a_picture);   // 2.1.5: typed key by key on its screen
             return now + secs(lead);
         }
         // the post goes out at now + lead; the slate stays out a little past it in case the post is late a tick
         if (!Start({ Util::Lower(a_name), now, now + secs(lead + after + 2.0f), Why::Typing, after })) return std::nullopt;
+        LiveScreens::Writes(a_name, a_where, a_text, lead, a_picture);   // 2.1.5
         return now + secs(lead);
     }
 
@@ -1348,7 +1369,7 @@ namespace Slate
                     u.slate->Update(ud);
                 }
                 Tend(u);
-                if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass, with the finger
+                WantLive(u, actor);   // 2.1.4: the feed on its glass, with the finger; 2.1.5: whatever they do on it
                 // 2.1.4: the sounds of what the other hand really does on the screen, in the sandbox and out of it: a soft
                 // tap each time the fingertip lands on the glass (a tap, the start of a swipe; with a live screen, the
                 // very moment the feed takes the touch), the typing clip only while it types. 2.1.2 played a tap every
@@ -1441,7 +1462,7 @@ namespace Slate
                 Poses::HideProps(actor, true);   // the pose may bring its prop back (its shapes, which the game leaves alone)
             }
             Tend(u);
-            if (Scrolls(u)) LiveScreens::Want(actor, u.slate.get());   // 2.1.4: the feed on its glass (a pose's own hand scrolls)
+            WantLive(u, actor);   // 2.1.4: the feed on its glass (a pose's own hand scrolls); 2.1.5: whatever they do on it
             // a pose's own hands: the typing clip while they write a post with the device out (2.1.4: only then; no taps
             // while they read, since the pose's fingers don't follow the screen)
             const bool writes = u.why == Why::Typing && !u.sent && !u.external && DeviceOut(u, actor);

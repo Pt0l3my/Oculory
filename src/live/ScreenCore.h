@@ -204,6 +204,9 @@ namespace Live
         int unread = 0;
     };
 
+    class Program;     // the apps (2.1.5), below
+    struct Keyboard;
+
     class Device
     {
     public:
@@ -218,15 +221,184 @@ namespace Live
         Script MakeScrolling(Fonts& a_fonts, Feed& a_feed, std::uint32_t a_seed, float a_seconds, float a_hx = -1, float a_hy = -1, float a_scroll0 = 0) const;
         // the frame at a_t seconds into a_script, showing a_feed (null script: the feed at rest at its top)
         const Image& Render(Fonts& a_fonts, Feed& a_feed, const Script* a_script, float a_t);
+        // 2.1.5: the frame at a_t seconds into a program
+        const Image& Render(Fonts& a_fonts, const Program& a_program, float a_t);
         Rect View() const { return m_view; }
         float Scale() const { return m_s; }
+        const Theme& Colors() const { return m_theme; }
+        std::string date;          // the lock screen's date ("Morndas, 17th of Last Seed")
+        std::string owner;         // whose device it is (their own SkyBook page, the lock screen)
 
     private:
+        void DrawStatusBar(Fonts& a_fonts);
+        void DrawPage(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawFeedPage(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawCompose(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawKeyboard(Fonts& a_fonts, const Keyboard& a_kb, int a_lit, float a_ox, float a_oy);
+        void DrawShop(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawItem(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawProfile(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawPicture(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy);
+        void DrawCamera(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawReview(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawEditor(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawHome(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawLock(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawOverlays(Fonts& a_fonts, const Program& a_p, float a_t);
+
         Canvas m_canvas;
         StatusBar m_status;
         Theme m_theme;
         Rect m_view;
         float m_s = 1.0f;
+    };
+
+    // ---- the apps (2.1.5: phases 2 to 4) -----------------------------------------------------------------------------
+    // What the NPC does on the device becomes a Program: one timeline of pages (the feed, the composer, SkyBook, the
+    // Flare shop, the camera, the SkyTube editor, home and lock), the fingertip's taps, swipes and key presses, and what
+    // each touch changes (a key lit and its letter in the field, a reaction bar, a count going up, a toast). The finger
+    // and the picture read the same Program, as they read the Script in phase 1.
+    enum class Page : std::uint8_t { Lock, Home, Feed, Compose, Shop, Item, Profile, Picture, Camera, Review, Editor };
+
+    struct Person   // a SkyBook page
+    {
+        std::string name, role, badge, tier;
+        std::uint32_t color = 0xD8E6EE;
+        std::shared_ptr<const Image> avatar;
+        std::vector<std::shared_ptr<const Image>> pictures;   // newest first
+        std::vector<Post> posts;                              // their own, newest first
+        int friends = 0, renown = 0;
+    };
+
+    struct ShopItem
+    {
+        std::string name, kind, desc;
+        int price = 0;
+        std::uint32_t color = 0x5AD8FF;
+    };
+
+    struct Activity
+    {
+        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit };
+        Kind kind = Kind::Scroll;
+        float seconds = 30.0f;    // how long: Write until the post is out, React until it lands, Camera until the shutter
+        bool intro = false;       // the device just came out: the lock screen, home, then the app
+        std::string where = "World", text;   // Write: the channel and the post; Edit: the short's title
+        std::shared_ptr<const Image> picture;   // Write: attached; Review: the photo just taken
+        std::uint32_t post = 0;   // React: the post
+        std::string emoji;        // React: the reaction ("" for a boost)
+        std::string boost;        // React: the boost's name ("" none)
+        Post target;              // React: the post itself (put on top when the feed does not have it)
+        std::vector<ShopItem> items;   // Shop: the catalogue
+        int bought = -1;          // Shop: what they buy (an index into items), -1 nothing
+        int points = 0;           // Shop: their points before
+        Person person;            // Profile
+        bool selfie = true;       // Camera, Review
+        std::string filter;       // Edit: the short's filter
+        std::vector<std::string> tags;   // Edit
+    };
+
+    struct Notice   // a whisper or party line coming in: a banner sliding down
+    {
+        float at = 0;
+        std::string from, text, kind;
+        std::shared_ptr<const Image> avatar;
+    };
+
+    class Program
+    {
+    public:
+        enum class Mark : std::uint8_t { Press, Key, Bar, BarEnd, Pop, Bump, Toast, Flash, Sent, Pick, Owned, Upload, Uploaded, Shutter };
+        struct Beat
+        {
+            enum class Kind : std::uint8_t { Hover, Tap, Swipe } kind = Kind::Hover;
+            float t0 = 0, t1 = 0, hx = 0, hy = 0, x0 = 0, y0 = 0, x1 = 0, y1 = 0, touch0 = 0, touch1 = 0;
+            int span = -1;                 // a swipe: the page it scrolls
+            float scroll0 = 0, scrollLift = 0, scrollEnd = 0;
+        };
+        struct Span
+        {
+            float t0 = 0;
+            Page page = Page::Feed;
+            int arg = 0;                   // Item: the item; Picture: the picture
+            Rect view;                     // where it scrolls
+            float scroll0 = 0, max = 0;
+            float enter = 0.28f;           // the slide in (0: a cut)
+            int dir = 1;                   // 1 from the right, -1 from the left, 2 up from below
+        };
+        struct Event
+        {
+            float t = 0;
+            Mark mark = Mark::Press;
+            Rect r;
+            std::string s;
+            int n = 0;
+        };
+
+        // Builds the program for a_act over a_feed (laid out for a_dev), the fingertip starting to hover at (a_hx, a_hy)
+        // when given, the feed scrolled to a_scroll0.
+        static Program Build(Fonts& a_fonts, const class Device& a_dev, std::shared_ptr<Feed> a_feed, const Activity& a_act, std::uint32_t a_seed,
+            float a_hx = -1, float a_hy = -1, float a_scroll0 = 0);
+
+        Finger FingerAt(float a_t) const;
+        float Length() const { return m_length; }
+        float ScrollEnd() const;           // the feed's scroll at the end (the next program carries on from it)
+        int SpanAt(float a_t) const;
+        float ScrollAt(int a_span, float a_t) const;
+        int CharsAt(float a_t) const;      // how much of the text being typed shows
+        int KeyAt(float a_t) const;        // the key lit (-1 none)
+        const std::vector<Span>& Spans() const { return m_spans; }
+        const std::vector<Event>& Events() const { return m_events; }
+        const Activity& Act() const { return m_act; }
+        std::vector<Notice>& Notices() { return m_notices; }
+        const std::vector<Notice>& Notices() const { return m_notices; }
+        Feed* FeedOf(float a_t) const;     // the feed to draw at a_t (with the sent post or the new reaction from their time)
+        std::uint32_t PressedAt(float a_t) const;
+
+        std::shared_ptr<Feed> feed, feedSent, feedBumped;
+        Post sent;                         // the post they wrote, on top once it is out
+        std::string typing;                // the text being typed (the post, a title)
+
+        // building (Build's helpers)
+        float t = 0, hx = 0, hy = 0;
+        std::uint32_t seed = 1;
+        float Rnd();
+        float Range(float a, float b) { return a + (b - a) * Rnd(); }
+        int Show(Page a_page, int a_arg, const Rect& a_view, float a_content, float a_enter, int a_dir, float a_scroll0 = 0);
+        void Hover(float a_secs, const Rect& a_area);
+        void HoverTo(float a_x, float a_y, float a_secs);
+        float Tap(float a_x, float a_y, float a_hold = 0.11f);
+        void Swipe(int a_span, bool a_down, float a_travel);
+        void ScrollTo(int a_span, float a_target);
+        void Type(const std::string& a_text, const Rect& a_keys, float a_s, float a_seconds);
+        void Add(Mark a_mark, float a_at, const Rect& a_r = {}, std::string a_s = {}, int a_n = 0);
+
+    private:
+        float SpanScroll(const Span& a_sp, int a_index, float a_t) const;
+        std::vector<Beat> m_beats;
+        std::vector<Span> m_spans;
+        std::vector<Event> m_events;
+        std::vector<std::pair<float, int>> m_typed, m_keys;
+        std::vector<Notice> m_notices;
+        Activity m_act;
+        float m_length = 0, m_s = 1.0f;
+        static constexpr float kTau = 0.33f;
+        friend class Device;
+    };
+
+    // The keyboard of the composer and the editor's title: its keys for a 472-wide screen at scale s.
+    struct Keyboard
+    {
+        struct Key
+        {
+            std::string label;
+            Rect r;
+            std::string chars;   // the characters it types (lower case for letters)
+        };
+        std::vector<Key> keys;
+        Rect area;
+        static Keyboard Make(const Rect& a_area, float a_s);
+        int For(std::uint32_t a_cp) const;   // the key for a character (letters, space, punctuation; others: a letter key)
     };
 
     // Screen pixels <-> the slate's glass, in its model (tools/slate/make_slate.cpp: 7.28 x 15.88 units, centred)

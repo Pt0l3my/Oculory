@@ -1530,6 +1530,8 @@ namespace
             Poses::HoldArm(a_actor, Poses::ArmUse::Read, g_s.hand);
             Slate::Tap(a_actor, 2);
         }
+        // 2.1.5: on a live screen of theirs, the SkyTube editor: the filter picked, the title typed, the upload
+        LiveScreens::Edits(g_s.name, g_s.plan.title, g_s.plan.filter, g_s.plan.tags, std::chrono::duration<float>(g_s.postUntil - Clock::now()).count());
         g_nextShort = Clock::now() + std::chrono::minutes(Num("wcShortsMinutes", 10, 1, 240));
     }
 

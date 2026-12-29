@@ -1727,6 +1727,10 @@ namespace
             "Oculory has its own row on SkyrimNet's AI > LLMs page, oculory_network: World chat, reactions, party and "
             "faction chat and invites all go on it. Set its model, provider, temperature and other settings there. Type "
             "another row's name here to use that one instead; empty uses Oculory's own.");
+        TextField(v, "wcReactVariant", "Row for reactions", "",
+            "2.1.5: the reactions turn (who of the channel likes, dislikes or reacts to which new posts) on a row of its own. "
+            "Its answer is a few short lines, so a fast model without thinking does it well; a thinking model spends 20 to 50 "
+            "seconds on it. Empty uses Oculory's row above.");
         TextField(v, "wcVisionRow", "Row for pictures", "vision",
             "Pictures (your snips, NPCs' eye pictures, selfies and photos) are described by this SkyrimNet LLM row, and that "
             "description is what people in World chat read. It needs a model that sees images: SkyrimNet's own vision row "
@@ -1834,6 +1838,11 @@ namespace
             "one is gone: its master switch (the one its toggle hotkey flips) and its event processing, quietly, without the "
             "hotkey's notices. Only what was on is turned off, and it is put back as it was; a crash or a load in between is put "
             "right after the next load.");
+        Toggle(v, "stNoRows", "No SkyrimNet row for a copy",
+            "2.1.5: SkyrimNet keeps a row in its database for every named actor near you, and a studio copy got one too "
+            "(an empty name with an id), one per portrait. On, the NPC's own name is empty for the few seconds a copy of them "
+            "is out, and put back once it is deleted, because SkyrimNet leaves out an actor with no name. Never while that NPC "
+            "is loaded somewhere: that copy is named as before. Rows that earlier scans left stay in SkyrimNet's database.");
         const int missing = st.value("missing", 0), skipped = st.value("skipped", 0);
         const auto state = st.value("state", std::string("idle"));
         {
@@ -2417,6 +2426,22 @@ namespace
                 Slider(v, "wcLiveRange", "Live within", 140.0f, 3000.0f, "%.0f units", true,
                     "How far from you a slate's screen stays live (about 70 units to 1 m). Within 2 m it gets 30 frames a second, to 6 m "
                     "15, beyond that 4.");
+                Toggle(v, "wcLiveApps", "The screen follows what they do",
+                    "2.1.5: the screen shows what the NPC is doing on it, in time with their fingers: the post they write typed key by key "
+                    "on its keyboard and sent as it goes out, a reaction or a boost tapped on its post as it lands in World chat, the "
+                    "SkyBook page they look through with its pictures, the Flare shop and what they buy, the camera and a look at the "
+                    "photo just taken, the SkyTube editor for a short, and whispers and party lines sliding in as banners. Off: the World "
+                    "feed only, while they scroll it (2.1.4).");
+                {
+                    Dep ap(!On(v, "wcLiveApps", true));
+                    Toggle(v, "wcLiveIntro", "Lock and home screens",
+                        "2.1.5: a device that has just come out opens from its lock screen (the time, the date, what came in) with a swipe "
+                        "up, then its home screen, and the app they want is tapped.");
+                    Toggle(v, "wcLivePhone", "On EnaPoser's phone too",
+                        "2.1.5: with EnaPoser's smartphone as everyone's device, its screen panel gets the live screen too. The panel is "
+                        "measured once from its mesh (the log says how), so the picture fits it and the fingertip lands where the screen "
+                        "has it.");
+                }
                 Note(LiveScreens::Status());
             }
             Dep e(!Poses::EnaPoser(), false);

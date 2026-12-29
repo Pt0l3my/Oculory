@@ -171,6 +171,9 @@ check("familiarity is in the user block", ctx(writers_info=FAM), want=["[ user ]
 check("party and nearby", ctx(party=["Lydia", "Mjoll the Lioness"], nearby=["Hulda", "Ysolda"]),
       want=["Travelling with Dragonborn right now, together in the same place (Whiterun): Lydia, Mjoll the Lioness. They are side by side on the road",
             "no asking where the other is. Nobody else in the channel is with them.\nAlso close to Dragonborn: Hulda, Ysolda.\nNobody else in the channel knows where Dragonborn is"])
+# 2.1.5: the scene under its own heading, never read as the last speaker's
+check("scene heading", ctx(party=["Lydia"]), want=["## Where Dragonborn is\nTravelling with Dragonborn right now"])
+check("scene heading alone", ctx(), want=["## Where Dragonborn is\nNobody else in the channel knows where Dragonborn is"])
 check("nearby only", ctx(nearby=["Hulda"]), want=["Also close to Dragonborn at Whiterun: Hulda.\nNobody else in the channel knows where Dragonborn is"])
 check("no party, nobody near", ctx(), absent=["Travelling with", "Also close to", "Whiterun.", "On their resonators"])
 # 2.0.9: who is on their device (Oculory Sandbox)

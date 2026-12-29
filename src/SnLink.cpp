@@ -1,4 +1,6 @@
 #include "Oculory.h"
+
+#include <set>
 #include "PublicAPI.h"
 
 #include <map>
@@ -140,6 +142,37 @@ namespace SnLink
         if (!row.empty()) return row;                                   // the row chosen in the menu
         if (g_fallback.load() && Flag("snRowFallback", true)) return {};   // SkyrimNet's default model
         return "oculory_network";
+    }
+
+    // 2.1.5: a row of its own for one kind of turn (wcReactVariant: the reactions), else Oculory's row. A row of its own
+    // that turns out to have no model is left for the rest of the game.
+    std::set<std::string> g_ownDead;   // g_mx
+    std::string Row(const char* a_own)
+    {
+        const auto v = a_own ? Config::Get(a_own) : json{};
+        auto row = v.is_string() ? Util::Trim(v.get<std::string>()) : std::string{};
+        if (!row.empty()) {
+            std::scoped_lock lock(g_mx);
+            if (!g_ownDead.contains(row)) return row;
+        }
+        return Row();
+    }
+
+    void RowFailed(const std::string& a_error, const char* a_own)
+    {
+        const auto v = a_own ? Config::Get(a_own) : json{};
+        const auto row = v.is_string() ? Util::Trim(v.get<std::string>()) : std::string{};
+        const auto low = Util::Lower(a_error);
+        if (!row.empty() && (low.find("model name is required") != std::string::npos || low.find("no model") != std::string::npos)) {
+            {
+                std::scoped_lock lock(g_mx);
+                if (!g_ownDead.insert(row).second) return;
+            }
+            logger::warn("SkyrimNet: the row '{}' ({}) has no model; those turns go on Oculory's row for the rest of the game", row, a_own);
+            Chat::System("The LLM row '" + row + "' set for Oculory's reactions has no model in SkyrimNet, so they go on Oculory's own row for now.");
+            return;
+        }
+        RowFailed(a_error);
     }
 
     void RowFailed(const std::string& a_error)

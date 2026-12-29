@@ -328,6 +328,14 @@ namespace Shop
         return {};
     }
 
+    int PointsOf(const std::string& a_name)
+    {
+        const auto key = Key(a_name);
+        std::scoped_lock lock(g_mx);
+        const auto it = g_points.find(key);
+        return it == g_points.end() ? 0 : it->second;
+    }
+
     json Save()
     {
         std::scoped_lock lock(g_mx);

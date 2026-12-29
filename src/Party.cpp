@@ -324,6 +324,13 @@ namespace Party
                 if (a_s.kind == 0) g = g_mine;
                 Keep({ a_s.kind == 2 ? 0u : g.id, a_s.kind == 2 ? a_s.faction : std::string{}, a_s.who, a_s.text });
             }
+            // 2.1.5: the line as a banner on the live screens of the party's others
+            if (a_s.kind != 2) {
+                const auto where = g.name.empty() ? std::string("party") : g.name;
+                for (const auto& m : g.members) {
+                    if (Key(m) != Key(a_s.who)) LiveScreens::Notify(m, a_s.who, a_s.text, where);
+                }
+            }
             if (a_s.kind == 0) ShowParty(g, a_s.who, a_s.text, true);
             else if (a_s.kind == 1) {
                 if (Flag("ptSeeOtherParties", false)) ShowParty(g, a_s.who, a_s.text, false);
@@ -377,7 +384,8 @@ namespace Party
             for (auto& d : due) {
                 if (!d.waited && !d.quick && (d.kind != 1 || Flag("ptSeeOtherParties", false)) && !Slate::Typing(d.who)) {
                     d.waited = true;
-                    if (const auto at = Slate::BeginPost(d.who, d.text, 0, {}); at && *at > now) {
+                    const auto where = d.kind == 2 ? d.faction : d.g.name.empty() ? std::string("Party") : "Party: " + d.g.name;   // 2.1.5
+                    if (const auto at = Slate::BeginPost(d.who, d.text, 0, {}, where); at && *at > now) {
                         const auto shift = *at - d.at;
                         std::scoped_lock lock(g_mx);
                         const auto key = Channel(d.kind, d.g, d.faction);

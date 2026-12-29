@@ -55,6 +55,7 @@ namespace
             { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)              // messages per turn, at most
             { "wcRowNoticeShown", false },    // 2.1.2: the one-time chatbox note about the oculory_network row
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
+            { "wcReactVariant", "" },         // 2.1.5: the reactions turn on a row of its own ("" = Oculory's row)
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
@@ -103,6 +104,7 @@ namespace
             { "stBackgroundReset", false },   // 2.0.2: stBackground turned off once on the upgrade (Load)
             { "stCopies", 4 },                // copies the scanner works on at once
             { "stPauseSkyrimNet", true },     // 2.0.2: SkyrimNet's own on/off switch is turned off while copies are out
+            { "stNoRows", true },             // 2.1.5: a copy's base is nameless while it is out, so SkyrimNet makes no row for it
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
             { "wcHoldExposure", true },
@@ -193,6 +195,9 @@ namespace
             { "wcDevicePhone", false },       // with EnaPoser: its smartphone is the device instead of the Dwemer slate
             { "wcScreenBright", 45 },         // 2.0.5: how bright the picture on the slate's screen glows (10 to 150%)
             { "wcLiveScreens", true },        // 2.1.4: the World feed live on the slate while an NPC scrolls it, with their finger
+            { "wcLiveApps", true },           // 2.1.5: the screen follows what they do: writing, reacting, SkyBook, the Flare shop, the camera, SkyTube, banners
+            { "wcLiveIntro", true },          // 2.1.5: a device just taken out opens from its lock screen and home screen
+            { "wcLivePhone", true },          // 2.1.5: EnaPoser's phone (wcDevicePhone) gets the live screen on its panel too
             { "wcLiveMax", 4 },               // 2.1.4: live screens at once at most (1 to 8), the nearest first
             { "wcLiveRange", 840 },           // 2.1.4: within this distance of the camera (game units; about 12 m)
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)

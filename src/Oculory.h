@@ -257,6 +257,7 @@ namespace Shop
     std::string Season();                             // the holiday now ("" none)
     void Tick();                                      // game thread: NPC shoppers
     std::string Visit(const std::string& name);       // game thread, 2.0.9: they browse the shop on their device: what they bought ("" nothing)
+    int PointsOf(const std::string& name);            // 2.1.5: an NPC's Flare points now (a live screen's shop)
     json Save();
     void Load(const json& j);
     void Clear();
@@ -517,6 +518,7 @@ namespace WorldChat
         std::vector<std::pair<std::string, int>> emoji;   // the other reactions: emoji, how many
     };
     std::vector<FeedPost> Recent(std::size_t max);
+    std::optional<FeedPost> PostById(std::uint32_t id);   // 2.1.5: one of them by its number, while it is in the log
     // 2.1.4: a line of the Network's own in World ("Friend request: Lydia > Mjoll"), with World chat on. Any thread.
     void Notice(const std::string& text);
     // 2.1.4: who has a reason to know the player, and the reason ("travels with Dragonborn", "has met Dragonborn",
@@ -796,7 +798,7 @@ namespace Selfies
     void ForgetMemory();
     std::string Status();                                       // any thread
     std::string TakeNow(const std::unordered_set<std::string>& wanted);   // the nearest free NPC of the channel starts a session
-    bool TakeFor(RE::Actor* actor, int count, const std::unordered_set<std::string>& wanted);   // 2.0.9: this NPC, where they are (the sandbox's upload)
+    bool TakeFor(RE::Actor* actor, int count, const std::unordered_set<std::string>& wanted, std::string* why = nullptr);   // 2.0.9: this NPC, where they are (the sandbox's upload); 2.1.5: why not
     std::string Retake(const std::string& name, int count, const std::unordered_set<std::string>& wanted);   // 2.1.1: the menu's Retake all (their selfies deleted first)
 }
 
@@ -923,7 +925,8 @@ namespace Slate
     // post it now); someone in view reacting to a post (when the reaction lands); buying a Flare item; a picture's
     // framing and review (seconds). Game thread, except Browses.
     bool Typing(const std::string& name);   // game thread: they hold the device to write a post that is not out yet
-    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& name, const std::string& text, int pictures, const std::string& answers);
+    std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& name, const std::string& text, int pictures, const std::string& answers,
+        const std::string& where = "World", const std::string& picture = {});   // 2.1.5: where it goes and its picture, for a live screen
     std::optional<std::chrono::steady_clock::time_point> Reacts(const std::string& name, const std::string& text, int pictures, int seen, int kind);   // kind 0 like, 1 emoji, 2 boost
     void Browses(const std::string& name, int tier);
     float FrameSeconds(int people, bool dark);
@@ -976,7 +979,19 @@ namespace LiveScreens
 {
     // Live device screens (2.1.4, src/live): the World feed on the slate's glass while an NPC scrolls it, moving with
     // their fingertip. Settings wcLiveScreens, wcLiveMax, wcLiveRange (and wcScreenBright for its glow).
-    void Want(RE::Actor* actor, RE::NiAVObject* slate);   // game thread, each frame: they scroll World chat on this slate
+    // 2.1.5: phases 2 to 4: the screen follows what they do (wcLiveApps), opens from the lock screen when the device has
+    // just come out (wcLiveIntro), and is on EnaPoser's phone's panel too (wcLivePhone).
+    void Want(RE::Actor* actor, RE::NiAVObject* device, float outFor, bool phone);   // game thread, each frame: their device is out (seconds since it came out)
+    // 2.1.5: what they do on it (any thread; nothing happens when no screen of theirs is live)
+    void Writes(const std::string& name, const std::string& where, const std::string& text, float seconds, const std::string& picture);   // the post goes out in 'seconds'
+    void Reacts(const std::string& name, std::uint32_t post, const std::string& emoji, const std::string& boost, float seconds);       // the reaction lands in 'seconds'
+    void Shops(const std::string& name, const std::string& bought, float seconds);   // the Flare shop ("" buys nothing)
+    void Visits(const std::string& name, const std::string& whose, float seconds);   // a SkyBook page
+    void Scrolls(const std::string& name, float seconds);                            // World chat
+    void Camera(const std::string& name, bool selfie, float seconds);                // the camera, the shutter in 'seconds'
+    void Shot(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool selfie, float seconds);   // the photo just taken: the look at it
+    void Edits(const std::string& name, const std::string& title, const std::string& filter, const std::vector<std::string>& tags, float seconds);   // a short posted
+    void Notify(const std::string& name, const std::string& from, const std::string& text, const std::string& kind);   // a whisper or party line comes in
     void Frame();                                          // game thread, every frame, after Slate::Frame (frames go up here)
     struct Tip
     {
@@ -1037,7 +1052,9 @@ namespace SnLink
     void Init();                                     // kDataLoaded, after SkyNet::Init
     void Tick();                                     // game thread: SkyrimNet's settings page looked at every 10 s
     std::string Row();                               // the row to send on ("" SkyrimNet's default model)
+    std::string Row(const char* ownSetting);         // 2.1.5: that setting's row when one is set (wcReactVariant), else Row()
     void RowFailed(const std::string& error);        // a request failed: a row with no model falls back
+    void RowFailed(const std::string& error, const char* ownSetting);   // 2.1.5: the same for a turn with a row of its own
     bool Fallback();
     json Status();                                   // for the menu
 }

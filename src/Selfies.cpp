@@ -273,6 +273,7 @@ namespace
         int planned = 8, taken = 0, fails = 0, skips = 0;
         Step step = Step::Choose;
         Clock::time_point stepAt{}, startedAt{}, progressAt{};
+        Clock::time_point shotAt{};   // 2.1.5: when the shot was asked (Step::Shoot's guard counts from it)
         // 2.0.0: they turn to face what the picture is of before the pose, over half a second (not in one jump, and
         // never during the pose, where they are held facing one way)
         float turnFrom = std::numeric_limits<float>::quiet_NaN(), turnTo = 0.0f;
@@ -946,8 +947,11 @@ namespace
         Cooldown();
         g_active.reset();
     }
+    std::string g_lastPark;   // 2.1.5: why the last session paused (TakeFor tells the sandbox)
+
     void Park(Session& a_s, const std::string& a_why)
     {
+        g_lastPark = a_why;
         DropMarker(a_s);
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid);
         if (actor && a_s.step == Step::Walk) actor->EvaluatePackage(true, false);   // off the walk, back to their own business
@@ -1198,6 +1202,7 @@ namespace
             SetStatus(a_s.name + ": " + (a_s.cur.photo ? "photo " : "selfie ") + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ", " + order.phrase);
             a_s.step = Step::Shoot;
             a_s.stepAt = Clock::now() + 15s;
+            a_s.shotAt = Clock::now();
             a_s.progressAt = Clock::now();
             return;
         }
@@ -1589,6 +1594,13 @@ namespace Selfies
             break;
         case Step::Shoot:
             if (now > s.stepAt) {   // Eyes ends every pose itself; this is only a last guard
+                // 2.1.5: a shot is the taps before it (3 to 5 s), the pose and the picture, then about 10 s of tapping to post
+                // it (2.0.9), so 15 s ran out before Eyes was done (four of four retakes in one session "never came back"),
+                // and a menu that paused the game meanwhile used it up too. While Eyes still has them, it is not over.
+                if (Eyes::Busy(actor) && now - s.shotAt < 90s) {
+                    s.stepAt = now + 2s;
+                    break;
+                }
                 logger::info("Selfies: {}'s shot never came back; the session pauses", s.name);
                 Park(s, "the shot never came back");
             }
@@ -1857,22 +1869,38 @@ namespace Selfies
                 }
             }
         }
-        if (here && TakeFor(here, count, a_wanted)) {
+        if (here && TakeFor(here, count, a_wanted, nullptr)) {
             g_retake.erase(key);
             return std::format("{} takes {} new selfie(s) now.", a_name, count);
         }
         return std::format("{} takes {} new selfie(s) the next time they are free near you (before anyone else).", a_name, count);
     }
 
-    bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted)
+    bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted, std::string* a_why)
     {
-        if (!a_actor || g_active || !Flag("wcSelfies", true) || !Eyes::CanShoot() || !FreeNow(a_actor)) return false;
+        // 2.1.5: why not, for the activity log ("could not take one here" said nothing)
+        const auto no = [&](std::string a_reason) {
+            if (a_why) *a_why = std::move(a_reason);
+            return false;
+        };
+        if (!a_actor) return no("they are gone");
+        if (g_active) return no(g_active->name + " is taking selfies already");
+        if (!Flag("wcSelfies", true)) return no("selfies are off");
+        if (!Eyes::CanShoot()) return no("another picture is being taken");
+        if (!FreeNow(a_actor)) {
+            if (Slate::Holds(a_actor)) return no("the device was still in their hand");
+            if (Eyes::Busy(a_actor)) return no("they were posing for another picture");
+            if (BusyPackage(a_actor)) return no("they had something to do");
+            return no("they were not free");
+        }
         const char* raw = a_actor->GetDisplayFullName();
-        if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) return false;
+        if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw)))) return no("not one of the channel's people");
         g_parked.erase(a_actor->GetFormID());
+        g_lastPark.clear();
         Begin(a_actor, std::clamp(a_count, 1, 25), g_nextId++, 0, {}, false);
         Choose(a_actor, *g_active, a_wanted);
-        return g_active.has_value();
+        if (!g_active) return no(g_lastPark.empty() ? std::string("nothing to take a picture of") : g_lastPark);
+        return true;
     }
 
     std::string TakeNow(const std::unordered_set<std::string>& a_wanted)

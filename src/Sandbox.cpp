@@ -44,6 +44,7 @@ namespace
         std::vector<Step> steps;
         std::size_t i = 0;
         Clock::time_point started{}, stepEnd{};
+        std::string bought;    // 2.1.5: what this step's shop visit bought (decided as it begins, for the live screen)
         // court (wcSandboxCourt)
         RE::FormID scolder = 0;
         bool offenderJarl = false, guard = false, scolded = false, smack = false;
@@ -299,12 +300,17 @@ namespace
         const auto& step = a_s.steps[a_s.i];
         const auto now = Clock::now();
         a_s.stepEnd = now + Secs(step.secs);
-        Slate::SandboxDoing(a_actor, step.kind == Kind::Chat ? 2 : 1);
+        // 2.1.5: with live screens they read the channel until a post of theirs is asked for (Slate::BeginPost turns the
+        // hand to typing with the real text); without them, the hand types as before
+        const bool live = Flag("wcLiveScreens", true) && Flag("wcLiveApps", true);
+        Slate::SandboxDoing(a_actor, step.kind == Kind::Chat && !live ? 2 : 1);
+        a_s.bought.clear();
         if (a_s.member) WorldChat::OnDevice(a_s.name, Doing(step.kind), step.secs + 2.0f);
         std::string note;
         switch (step.kind) {
         case Kind::World:
             note = "scrolls World chat";
+            LiveScreens::Scrolls(a_s.name, step.secs);   // 2.1.5
             break;
         case Kind::Book:
             {
@@ -320,10 +326,18 @@ namespace
                 }
                 if (whose.empty()) note = "looks through SkyBook";
                 else note = Util::Lower(whose) == Util::Lower(a_s.name) ? "looks over their own SkyBook page" : "looks through " + whose + "'s SkyBook page";
+                LiveScreens::Visits(a_s.name, whose.empty() ? a_s.name : whose, step.secs);   // 2.1.5
             }
             break;
-        case Kind::Flare: note = "browses the Flare shop"; break;
-        case Kind::Chat: note = "chats in World chat"; break;
+        case Kind::Flare:
+            note = "browses the Flare shop";
+            a_s.bought = Shop::Visit(a_s.name);   // 2.1.5: decided now, so their screen shows the purchase
+            LiveScreens::Shops(a_s.name, a_s.bought, step.secs);
+            break;
+        case Kind::Chat:
+            note = "chats in World chat";
+            LiveScreens::Scrolls(a_s.name, step.secs);   // 2.1.5: reading until a post of theirs is asked for
+            break;
         case Kind::Upload: note = "lines up a selfie to upload"; break;
         case Kind::Short: note = "gets a short ready"; break;
         }
@@ -335,9 +349,7 @@ namespace
     void EndStep(Session& a_s, RE::Actor* a_actor)
     {
         const auto& step = a_s.steps[a_s.i];
-        if (step.kind == Kind::Flare) {
-            if (const auto bought = Shop::Visit(a_s.name); !bought.empty()) Activity::Note(a_s.name, "bought " + bought + " in the Flare shop (Oculory Sandbox)");
-        }
+        if (step.kind == Kind::Flare && !a_s.bought.empty()) Activity::Note(a_s.name, "bought " + a_s.bought + " in the Flare shop (Oculory Sandbox)");
         (void)a_actor;
     }
 
@@ -488,8 +500,9 @@ namespace Sandbox
                 const auto name = s.name;
                 Finish(s, actor, "to take a selfie to upload");
                 const int count = std::uniform_int_distribution<int>(1, 2)(g_rng);
-                Activity::Note(name, Selfies::TakeFor(actor, count, WorldChat::Wanted()) ? std::string("goes to take a selfie to upload (Oculory Sandbox)") :
-                                                                                           std::string("wanted to upload a selfie, but could not take one here (Oculory Sandbox)"));
+                std::string why;
+                Activity::Note(name, Selfies::TakeFor(actor, count, WorldChat::Wanted(), &why) ? std::string("goes to take a selfie to upload (Oculory Sandbox)") :
+                                                                                                std::format("wanted to upload a selfie, but could not take one here: {} (Oculory Sandbox)", why));
                 continue;
             }
             BeginStep(s, actor);

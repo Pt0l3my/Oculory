@@ -801,6 +801,10 @@ namespace
         // 2.0.0: selfies and photos are kept as the camera took them, its light metered by the device (Slate::Meter),
         // mistakes and all; only eye pictures (what an NPC saw, eyes used to the dark) are brightened.
         if (!a_shot.selfie && !a_shot.photo && Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
+        if (a_shot.device && a_shot.fid && (a_shot.selfie || a_shot.photo)) {   // 2.1.5: the look at it on a live screen of theirs
+            const float after = a_shot.selfie && !a_shot.photo ? static_cast<float>(Num("wcShotAfter", 10, 0, 60)) : 3.0f;
+            LiveScreens::Shot(a_shot.name, pic, ow, oh, a_shot.selfie && !a_shot.photo, std::max(2.5f, after));
+        }
         if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
             if (const auto tex = ScreenTexture(pic, ow, oh, a_shot.phone, a_shot.serial, a_shot.fid); !tex.empty()) {
                 Util::RunOnGameThread([fid = a_shot.fid, tex]() {
@@ -1752,6 +1756,7 @@ namespace Eyes
             g_lead.until = Clock::now() + Secs(lead);
             g_lead.name = Util::GameText(a_actor->GetDisplayFullName());
             Activity::Note(g_lead.name, std::format("takes the {} out and taps through it for {:.1f} s before the {}", Slate::Device(), lead, a_order.photo ? "photo" : "selfie"));
+            LiveScreens::Camera(g_lead.name, !a_order.photo, lead);   // 2.1.5: the camera open on their screen until the shot
             return true;
         }
         return BeginPrep(a_actor, true, &a_order);

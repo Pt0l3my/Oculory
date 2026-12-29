@@ -512,17 +512,17 @@ namespace
         return word ? out : std::string{};
     }
 
-    std::string CommentContext(const Line& a_line)
+    std::string CommentContext(const Line& a_line, std::size_t a_quote = 140)
     {
         if (!a_line.re) return {};
         auto text = CleanTextImpl(a_line.reText);   // 2.1.1: an old post that looped is not quoted as it was
-        if (text.size() > 140) text = Util::Utf8Prefix(text, 140) + "...";
+        if (text.size() > a_quote) text = Util::Utf8Prefix(text, a_quote) + "...";
         return "(" + std::string(a_line.rePic.empty() ? "replying to " : "on ") + (a_line.reWho.empty() ? std::string("the Network") : a_line.reWho) +
                (a_line.rePic.empty() ? "" : "'s picture") + (text.empty() ? "" : ": " + text) + ") ";
     }
-    std::string Readable(const Line& a_line)
+    std::string Readable(const Line& a_line, std::size_t a_quote = 140)
     {
-        const auto context = CommentContext(a_line);
+        const auto context = CommentContext(a_line, a_quote);
         const auto clean = CleanTextImpl(a_line.text);   // 2.1.1: posts already in the log go into prompts cleaned as new ones are
         if (a_line.pic.empty()) return context + clean;
         const auto what = PictureText(a_line.pic);
@@ -1241,6 +1241,9 @@ namespace
             if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.type != "npc" ? Util::PlayerName() + " (you)" : a_line.with, a_line.text));
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
             if (a_line.type == "npc" && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_line.who, a_line.with, "a whisper");   // 2.1.4
+            // 2.1.5: a whisper to an NPC comes in as a banner on a live screen of theirs (yours, and between NPCs)
+            if (a_line.player) LiveScreens::Notify(a_line.with, Util::PlayerName(), a_line.text, "whisper");
+            else if (a_line.type == "npc") LiveScreens::Notify(a_line.with, a_line.who, a_line.text, "whisper");
             if (a_line.type != "npc") {   // 2.1.4: SkyrimNet events: a whisper between you and someone, heard by the two
                 const auto other = a_line.with.empty() ? a_line.who : a_line.with;
                 const auto text = Util::Utf8Prefix(a_line.text, 240);
@@ -4561,8 +4564,10 @@ namespace
         int value = 0;   // +1 like, -1 dislike, 0 neither, +2 love (a ❤️ that may bring hype)
         std::string emoji;
         bool device = false;   // 2.0.3: offered to the device once (someone in view reads it on theirs first)
+        int hype = -2;         // 2.1.5: a boost decided ahead (for a live screen): -2 not yet, -1 none, else its kind
     };
     std::vector<QueuedReaction> g_reactQueue;   // g_lock
+    std::unordered_map<std::string, Clock::time_point> g_reactedAt;   // 2.1.5: lower-case name -> their last reaction (g_lock)
 
     void ScheduleReactions(float a_seconds)   // g_lock held
     {
@@ -4648,37 +4653,45 @@ namespace
         return out;
     }
 
+    // g_lock held. Whether a reaction comes with a boost, and which (-1 none): a love mostly does, a like on a post many
+    // like or that is going around now and then. 2.1.5: decided once, ahead when a live screen shows it.
+    int DecideHype(const Line& a_l, const QueuedReaction& a_r)
+    {
+        if (a_r.value <= 0 || !Flag("wcFlare") || !Flag("wcNpcHype")) return -1;
+        const int day = GameDay();
+        const auto* m = MemberOf(a_r.who);
+        const float chance = a_r.value > 1 ? 0.7f : (a_l.likes >= 3 ? 0.08f : 0.0f) + std::min(0.12f, HeatOf(a_l.id) * 0.015f);
+        if (!m || Flare::HypeSpent(a_r.who, day) != 0 || Rand(0.0f, 1.0f) >= chance) return -1;
+        const int tier = TierOfMember(*m), left = Flare::HypeLeft(a_r.who, tier, day);
+        std::vector<int> kinds, weights;
+        for (int k = 0; k < Flare::BoostCount(); ++k) {
+            if (Flare::BoostCost(k) > left) break;
+            kinds.push_back(k);
+            weights.push_back(Flare::BoostCount() - k);   // the plainer, the likelier
+        }
+        if (kinds.empty()) return -1;
+        static std::mt19937 rng{ std::random_device{}() };
+        std::discrete_distribution<int> pick(weights.begin(), weights.end());
+        return kinds[static_cast<std::size_t>(pick(rng))];
+    }
+
     // g_lock held. A reaction that has come due: the like or dislike, and perhaps a boost. The page is told.
     void ApplyReaction(const QueuedReaction& a_r, std::vector<json>& a_states)
     {
         auto* l = LineById(a_r.id);
         if (!l || OwnPost(*l, a_r.who) || ReactOf(*l, a_r.who)) return;
         if (!SetReaction(*l, a_r.who, a_r.emoji)) return;
+        g_reactedAt[Util::Lower(a_r.who)] = Clock::now();   // 2.1.5: they rest a few passes
         logger::debug("World chat: {} reacts {} to post {}", a_r.who, a_r.emoji, a_r.id);
         if (!l->player && !l->who.empty() && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_r.who, l->who, "a reaction");   // 2.1.4
         Activity::Note(a_r.who, std::format("reacted {} to #{} by {}: \"{}\"", a_r.emoji, a_r.id, l->who.empty() ? std::string("the Network") : l->who,
             l->text.size() > 120 ? l->text.substr(0, 120) + "..." : l->text));
-        if (a_r.value > 0 && Flag("wcFlare") && Flag("wcNpcHype")) {
-            const int day = GameDay();
+        const int kind = a_r.hype == -2 ? DecideHype(*l, a_r) : a_r.hype;   // 2.1.5: decided ahead when a live screen showed it
+        if (kind >= 0 && Flag("wcFlare") && Flag("wcNpcHype")) {
             const auto* m = MemberOf(a_r.who);
-            const float chance = a_r.value > 1 ? 0.7f : (l->likes >= 3 ? 0.08f : 0.0f) + std::min(0.12f, HeatOf(l->id) * 0.015f);
-            if (m && Flare::HypeSpent(a_r.who, day) == 0 && Rand(0.0f, 1.0f) < chance) {
-                const int tier = TierOfMember(*m), left = Flare::HypeLeft(a_r.who, tier, day);
-                std::vector<int> kinds, weights;
-                for (int k = 0; k < Flare::BoostCount(); ++k) {
-                    if (Flare::BoostCost(k) > left) break;
-                    kinds.push_back(k);
-                    weights.push_back(Flare::BoostCount() - k);   // the plainer, the likelier
-                }
-                if (!kinds.empty()) {
-                    static std::mt19937 rng{ std::random_device{}() };
-                    std::discrete_distribution<int> pick(weights.begin(), weights.end());
-                    const int kind = kinds[static_cast<std::size_t>(pick(rng))];
-                    if (BoostPost(*l, a_r.who, tier, kind)) {
-                        logger::info("World chat: {} hyped post {} with a {} ({} hype)", a_r.who, a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind));
-                        Activity::Note(a_r.who, std::format("boosted #{} with a {} ({} hype)", a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind)));
-                    }
-                }
+            if (m && BoostPost(*l, a_r.who, TierOfMember(*m), kind)) {
+                logger::info("World chat: {} hyped post {} with a {} ({} hype)", a_r.who, a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind));
+                Activity::Note(a_r.who, std::format("boosted #{} with a {} ({} hype)", a_r.id, Flare::BoostName(kind), Flare::BoostCost(kind)));
             }
         }
         a_states.push_back(ReactState(*l));
@@ -4715,7 +4728,18 @@ namespace
                 seen = static_cast<int>(l->reacts.size());
             }
             const int kind = (r.emoji == "👍" || r.emoji == "👎" || r.emoji.empty()) ? 0 : 1;
-            if (const auto at = Slate::Reacts(r.who, text, pics, seen, kind); at && *at > now) r.due = *at;
+            if (const auto at = Slate::Reacts(r.who, text, pics, seen, kind); at && *at > now) {
+                r.due = *at;
+                // 2.1.5: on a live screen of theirs, the post found and the reaction tapped as it lands (a boost decided
+                // now is tapped too, and is what ApplyReaction sends)
+                std::string boost;
+                {
+                    std::scoped_lock lock(g_lock);
+                    if (const auto* l = LineById(r.id)) r.hype = DecideHype(*l, r);
+                    if (r.hype >= 0) boost = Flare::BoostName(r.hype);
+                }
+                LiveScreens::Reacts(r.who, r.id, r.emoji, boost, std::chrono::duration<float>(*at - now).count());
+            }
         }
         {
             std::scoped_lock lock(g_lock);
@@ -4759,6 +4783,9 @@ namespace
                 }
             }
             if (fresh.empty() && trending.empty()) return;   // nothing new to react to
+            // 2.1.5: a post drawing attention is one to react to, so it is not also among the earlier ones ("never react
+            // to these"): it was shown both ways
+            std::erase_if(earlier, [&](const Line* e) { return std::any_of(trending.begin(), trending.end(), [&](const auto& t) { return t.first == e; }); });
             std::reverse(fresh.begin(), fresh.end());
             std::reverse(earlier.begin(), earlier.end());
             if (!fresh.empty()) g_reactedUpTo = fresh.back()->id;
@@ -4772,12 +4799,23 @@ namespace
             };
             // Who reads: people the new posts name, the posts' writers, the party, then others at random; now and
             // then a god. Those named come first: a post about someone is what they have a reason to react to.
+            // 2.1.5: the party was in every pass, so in one session three followers gave half of all reactions (one of
+            // them in four passes of five): each follower now reads about every other pass, and anyone who reacted in
+            // the last few minutes rests unless a new post names them.
             std::set<std::string> seen;
+            const auto rested = [&](const std::string& a_name) {
+                const auto it = g_reactedAt.find(Util::Lower(a_name));
+                return it != g_reactedAt.end() && Clock::now() - it->second < std::chrono::minutes(5);
+            };
             const auto add = [&](const std::string& a_name) {
                 const auto* m = MemberOf(a_name);
                 if (!m || m->group == "divine" || g_dead.contains(Util::Lower(m->name)) || !seen.insert(Util::Lower(m->name)).second) return;
                 if (AwayWhy(*m)) return;   // 2.1.4: asleep or out of it: no reactions
                 readers.push_back(m->name);
+            };
+            const auto addRested = [&](const std::string& a_name, float a_chance) {   // not named: may rest or skip a pass
+                if (rested(a_name) || Rand(0.0f, 1.0f) >= a_chance) return;
+                add(a_name);
             };
             for (const auto* p : fresh) {
                 const auto low = Util::Lower(p->text + " " + p->cap);
@@ -4793,14 +4831,14 @@ namespace
             for (const auto& [l, h] : trending) {   // those a hot post names have a reason to look
                 for (const auto& subject : l->subjects) add(subject);
             }
-            for (const auto& name : PartyNames()) add(name);
+            for (const auto& name : PartyNames()) addRested(name, 0.5f);
             std::vector<const Member*> rest;
             for (const auto& m : g_roster) rest.push_back(&m);
             static std::mt19937 rng{ std::random_device{}() };
             std::shuffle(rest.begin(), rest.end(), rng);
             for (const auto* m : rest) {
                 if (readers.size() >= 12) break;
-                add(m->name);
+                addRested(m->name, 1.0f);
             }
             if (Rand(0.0f, 1.0f) < 0.15f) {
                 for (const auto* m : rest) {
@@ -4811,8 +4849,10 @@ namespace
                 }
             }
             const auto postJson = [&](const Line* p, int n) {
-                std::string text = Readable(*p);
-                if (text.size() > 220) text = text.substr(0, 220) + "...";
+                // 2.1.5: the quote of what it answers kept short, the post itself whole: 220 characters in all cut the
+                // answers ("lmao imagine getting caught selling fake ebony. A..."), and readers judged half a post
+                std::string text = Readable(*p, 70);
+                if (text.size() > 480) text = Util::Utf8Prefix(text, 480) + "...";
                 const auto who = p->player ? Util::PlayerName() : p->who.empty() ? std::string("The Network") : p->who;
                 return json{ { "n", n }, { "who", who }, { "about", p->subjects }, { "badge", p->player ? std::string{} : badgeLabel(p->who) },
                     { "flare", Flare::TierName(FlareTierOf(p->player ? std::string{} : who)) }, { "type", TypeTag(p->type.empty() ? "chat" : p->type) },
@@ -4851,7 +4891,7 @@ namespace
         if (readers.empty()) return;
         g_reacting = true;
         Util::Spawn("WorldChat.cpp:3967 worker", [ctx = std::move(ctx), ids = std::move(ids), readers = std::move(readers)]() {
-            const auto variant = SnLink::Row();   // 2.1.4
+            const auto variant = SnLink::Row("wcReactVariant");   // 2.1.4; 2.1.5: a row of its own when one is set
             const auto drawing = static_cast<std::size_t>(std::count_if(ctx["posts"].begin(), ctx["posts"].end(), [](const json& p) { return p.contains("attention"); }));
             logger::info("World chat: reactions turn ({} new post(s){}, {} readers)", ids.size() - drawing,
                 drawing ? std::format(" and {} drawing attention", drawing) : std::string{}, readers.size());
@@ -4860,7 +4900,7 @@ namespace
                     const std::string text = a_response ? a_response : "";
                     if (!a_success) {
                         logger::warn("World chat: the reactions turn failed: {}", text.substr(0, 300));
-                        SnLink::RowFailed(text);
+                        SnLink::RowFailed(text, "wcReactVariant");
                         g_reacting = false;
                         return;
                     }
@@ -5769,7 +5809,7 @@ namespace
                 ++it;
                 continue;
             }
-            const auto at = Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {});
+            const auto at = Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {}, "World", it->line.pic);
             it->waited = true;
             if (!at || *at <= now) {
                 ++it;
@@ -6711,6 +6751,31 @@ namespace WorldChat
             out.push_back(std::move(p));
         }
         return out;
+    }
+
+    // 2.1.5: one post of the log by its number, as Recent gives them (a reaction's post on a live screen)
+    std::optional<FeedPost> PostById(std::uint32_t a_id)
+    {
+        if (!a_id) return std::nullopt;
+        std::scoped_lock lock(g_lock);
+        for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
+            const auto& l = *it;
+            if (l.id != a_id) continue;
+            FeedPost p;
+            p.id = l.id, p.who = l.who, p.player = l.player, p.type = l.type.empty() ? std::string("chat") : l.type;
+            p.text = l.text.empty() ? l.cap : l.text;
+            p.pic = l.pic.empty() && !l.more.empty() ? l.more.front() : l.pic;
+            p.ms = l.ms, p.likes = l.likes, p.dislikes = l.dislikes;
+            for (const int b : l.boosts) p.boosts += b;
+            for (const auto& r : l.reacts) {
+                if (r.emoji.empty() || r.emoji == "👍" || r.emoji == "👎") continue;
+                const auto e = std::find_if(p.emoji.begin(), p.emoji.end(), [&](const auto& x) { return x.first == r.emoji; });
+                if (e != p.emoji.end()) ++e->second;
+                else p.emoji.emplace_back(r.emoji, 1);
+            }
+            return p;
+        }
+        return std::nullopt;
     }
 
     void OnDevice(const std::string& a_name, const std::string& a_doing, float a_seconds)

@@ -28,6 +28,16 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.5: live screens that follow what NPCs do, steadier reactions, selfie retakes, the scanner's ask
+
+- **Live screens follow what the NPC does.** Writing a post: the keyboard, the text typed key by key, sent as it appears in World chat. Reacting: the post scrolled to, the reaction bar, the emoji tapped as it lands (and a boost from the hype sheet). SkyBook pages with their pictures, the Flare shop and what they buy, the camera and the photo just taken, the SkyTube editor, whispers and party lines as banners, and the lock and home screens when the device comes out.
+- **On EnaPoser's phone too**: its screen panel is measured from the mesh so the picture fits and the finger lands right.
+- **Reactions read whole posts** (replies were cut in half), followers no longer react in every pass, and the reactions turn can have a row of its own.
+- **World chat writers no longer place themselves in your camp** (the player's whereabouts have a heading of their own in the prompt).
+- **Selfie retakes come back** instead of "the shot never came back".
+- **The avatar scanner asks after a load again**, and says in the log why when it doesn't.
+- **No SkyrimNet database row for each studio copy** any more.
+
 ### New in 2.1.4: typing without a menu, who knows whom, SkyBook friends, SkyrimNet optional and in step
 
 - **Typing without a menu.** Enter opens the box without a menu: your HUD stays, nothing redraws, the game goes on. The type box floats on its own (drag it, size it, lock it) and the box draws its own cursor while you type.

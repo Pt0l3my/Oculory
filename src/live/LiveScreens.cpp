@@ -4,6 +4,7 @@
 #include "stb_image.h"   // its implementation is PhotoMode.cpp's
 
 #include <condition_variable>
+#include <cstring>
 #include <format>
 #include <fstream>
 #include <list>
@@ -21,6 +22,13 @@
 //  - The feed is World chat's newest posts with their writers' avatars and pictures. It is refreshed when a script ends
 //    (about every 30 s), the posts in view kept in place when new ones come in on top.
 //  - The slot's clock stands still while the game is paused, as the finger does.
+// 2.1.5 (phases 2 to 4): the screen follows what they do on it (ScreenApps.cpp). Slate, Sandbox, World chat, Party, Eyes
+// and Shorts tell it (Writes, Reacts, Shops, Visits, Camera, Shot, Edits, Notify): the post typed key by key and sent as
+// it goes out, a reaction tapped on its post as it lands, the Flare shop and what they buy, a SkyBook page with its
+// pictures, the camera and the photo just taken, the SkyTube editor, whispers and party lines as banners, and the lock
+// and home screens when the device has just come out. The device is the slate, or EnaPoser's phone when it is everyone's
+// (wcDevicePhone): its "Picture" panel is measured once (its vertices: where on the panel each part of the picture goes,
+// and where the fingertip touches) and shows the same screen.
 
 namespace
 {
@@ -70,11 +78,20 @@ namespace
     }
 
     // ---- what the slots share ---------------------------------------------------------------------------------------------
-    // A script and the feed it was made over. The game thread reads the script (const); the worker draws the feed.
+    // 2.1.5: a program (the feed it was made over is in it). The game thread reads the fingertip from it (const); the
+    // worker draws it and adds the banners that come in meanwhile.
     struct Episode
     {
-        Live::Script script;
-        Live::Feed feed;
+        Live::Program program;
+    };
+
+    // 2.1.5: EnaPoser's phone's screen panel, measured from its vertices: the panel's point for a texture spot
+    // (pos = a + u * b + v * c, in the shape's own space), its face, and the part of the texture it shows.
+    struct Panel
+    {
+        bool ok = false;
+        RE::NiPoint3 a, b, c, normal{ 0.0f, 0.0f, 1.0f };
+        float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
     };
 
     struct Shared   // g_mx
@@ -87,26 +104,56 @@ namespace
         double epoch = 0.0;               // the slot clock's start (ClockNow)
         std::shared_ptr<Episode> cur, next;
         float curStart = 0.0f;            // seconds since epoch where cur began
+        std::string key, name;            // 2.1.5: whose (lower case; as written), for what they do on it
+        bool intro = false;               // 2.1.5: the device just came out: the first program opens from the lock screen
+        bool phone = false;               // 2.1.5: EnaPoser's phone's panel, not the slate's glass
+        Panel panel;                      // its measure (phone)
+        RE::NiPointer<RE::NiAVObject> glass;   // the shape the screen is on (the phone's panel: the fingertip)
+        std::uint64_t taken = 0;          // the last activity made into a program
     };
     std::mutex g_mx;
     Shared g_shared[kSlots];
     std::condition_variable g_wake;
     std::string g_statusTime = "12:00";   // g_mx: the game's clock for the status bar
+    std::string g_statusDate;             // g_mx: 2.1.5: the game's date, for the lock and home screens
     std::string g_player;                 // g_mx: the player's name, for their posts
 
     // The episode at a_t seconds since the slot began, and how far into it; the next takes over when the current ends
-    // (the finger waits at the end of a script until the next one is there). g_mx held.
+    // (the finger waits at the end of a program until the next one is there). g_mx held.
     std::shared_ptr<Episode> At(Shared& a_s, float a_t, float& a_local)
     {
-        while (a_s.cur && a_s.next && a_t >= a_s.curStart + a_s.cur->script.Length()) {
-            a_s.curStart += a_s.cur->script.Length();
+        while (a_s.cur && a_s.next && a_t >= a_s.curStart + a_s.cur->program.Length()) {
+            a_s.curStart += a_s.cur->program.Length();
             a_s.cur = std::move(a_s.next);
             a_s.next.reset();
         }
         if (!a_s.cur) return nullptr;
-        a_local = std::clamp(a_t - a_s.curStart, 0.0f, a_s.cur->script.Length());
+        a_local = std::clamp(a_t - a_s.curStart, 0.0f, a_s.cur->program.Length());
         return a_s.cur;
     }
+
+    // ---- what they do on it (2.1.5): from the game's threads to the worker --------------------------------------------
+    struct Pending
+    {
+        std::uint64_t serial = 0;
+        std::string key;              // whose (lower case)
+        double at = 0.0;              // when (ClockNow)
+        Live::Activity act;
+        std::string picture;          // Write: the attached picture's file (under the pictures folder)
+        std::string whose;            // Profile: whose page
+        std::string bought;           // Shop: the item's name ("" nothing)
+    };
+    struct NoticeIn
+    {
+        std::string key;
+        double at = 0.0;
+        Live::Notice n;
+    };
+    std::mutex g_pendMx;
+    std::vector<Pending> g_pending;      // g_pendMx
+    std::vector<NoticeIn> g_noticesIn;   // g_pendMx
+    std::uint64_t g_serial = 0;          // g_pendMx
+    std::atomic<int> g_programs{ 0 };    // made from an activity (the menu's status)
 
     // ---- the GPU side (g_gpuMx: the worker hands frames over, the main thread puts them up) ----------------------------
     struct Gpu
@@ -135,6 +182,7 @@ namespace
         float mult = 1.0f, spec = 1.0f;
         RE::NiColor color{ 1.0f, 1.0f, 1.0f };
         bool glowFeature = false;
+        bool phone = false;                 // 2.1.5: EnaPoser's phone's panel (its diffuse, not a glow)
         bool waiting = true;                // for the engine to load the placeholder
         Clock::time_point since{};
     };
@@ -144,6 +192,9 @@ namespace
         RE::FormID fid = 0;
         RE::NiPointer<RE::NiAVObject> slate;
         float dist = 0.0f, score = 0.0f;
+        std::string key, name;      // 2.1.5
+        float outFor = 99.0f;       // 2.1.5: seconds since the device came out
+        bool phone = false;         // 2.1.5: EnaPoser's phone
     };
     std::vector<Candidate> g_wants;   // game thread, this frame's
     std::atomic<int> g_live{ 0 };
@@ -153,12 +204,13 @@ namespace
 
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
 
-    RE::BSGeometry* Glass(RE::NiAVObject* a_slate)
+    RE::BSGeometry* Glass(RE::NiAVObject* a_slate, bool a_phone = false)
     {
         RE::BSGeometry* found = nullptr;
         if (!a_slate) return nullptr;
+        const char* want = a_phone ? "picture" : "slatescreen";   // 2.1.5: EnaPoser's phone's screen panel
         RE::BSVisit::TraverseScenegraphGeometries(a_slate, [&](RE::BSGeometry* a_geom) {
-            if (a_geom && Util::Lower(a_geom->name.c_str()) == "slatescreen") {
+            if (a_geom && Util::Lower(a_geom->name.c_str()) == want) {
                 found = a_geom;
                 return RE::BSVisit::BSVisitControl::kStop;
             }
@@ -197,25 +249,114 @@ namespace
         }
         fresh->~BSLightingShaderMaterialBase();
         RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
-        if (!glow || !lighting->material) return nullptr;
+        if (!lighting->material) return nullptr;
+        if (!glow) return static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material)->diffuseTexture.get();   // 2.1.5: the phone's panel
         return static_cast<RE::BSLightingShaderMaterialGlowmap*>(lighting->material)->glowTexture.get();
     }
 
-    RE::NiSourceTexture* GlowOf(RE::BSGeometry* a_geom)
+    // 2.1.5: the texture a live screen is in on this shape (the glow map, or the diffuse of the phone's panel)
+    RE::NiSourceTexture* ScreenTex(RE::BSGeometry* a_geom, bool a_phone)
     {
         auto* lighting = a_geom ? a_geom->lightingShaderProp_cast() : nullptr;
         auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-        if (!material || material->GetFeature() != RE::BSShaderMaterial::Feature::kGlowMap) return nullptr;
+        if (!material) return nullptr;
+        if (a_phone) return material->diffuseTexture.get();
+        if (material->GetFeature() != RE::BSShaderMaterial::Feature::kGlowMap) return nullptr;
         return static_cast<RE::BSLightingShaderMaterialGlowmap*>(material)->glowTexture.get();
     }
+
+    // 2.1.5: EnaPoser's phone's panel measured from its vertices (positions and texture spots), once a shape: a plane
+    // fitted to them, pos = a + u * b + v * c, and the part of the texture the panel shows. Game thread.
+    Panel MeasurePanel(RE::BSGeometry* a_geom)
+    {
+        Panel p;
+        auto* tri = a_geom ? a_geom->AsTriShape() : nullptr;
+        if (!tri) return p;
+        auto& rt = a_geom->GetGeometryRuntimeData();
+        auto* rd = rt.rendererData;
+        const std::uint32_t count = tri->GetTrishapeRuntimeData().vertexCount;
+        if (!rd || !rd->rawVertexData || count < 3) return p;
+        auto desc = rt.vertexDesc;
+        if (!desc.HasFlag(RE::BSGraphics::Vertex::VF_VERTEX) || !desc.HasFlag(RE::BSGraphics::Vertex::VF_UV)) return p;
+        const std::uint32_t size = desc.GetSize();
+        const std::uint32_t uvAt = desc.GetAttributeOffset(RE::BSGraphics::Vertex::VA_TEXCOORD0);
+        const bool full = desc.HasFlag(RE::BSGraphics::Vertex::VF_FULLPREC);
+        const auto half = [](std::uint16_t a_h) {
+            const std::uint32_t sign = (a_h & 0x8000u) << 16, exp = (a_h >> 10) & 0x1Fu, man = a_h & 0x3FFu;
+            std::uint32_t bits;
+            if (exp == 0) bits = sign;   // tiny values as zero
+            else if (exp == 31) bits = sign | 0x7F800000u | (man << 13);
+            else bits = sign | ((exp + 112) << 23) | (man << 13);
+            float f;
+            std::memcpy(&f, &bits, 4);
+            return f;
+        };
+        // least squares: x = a + b u + c v for each coordinate
+        double su = 0, sv = 0, suu = 0, svv = 0, suv = 0, n = 0;
+        double sx[3]{}, sux[3]{}, svx[3]{};
+        float u0 = 9, v0 = 9, u1 = -9, v1 = -9;
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const std::uint8_t* vtx = rd->rawVertexData + static_cast<std::size_t>(i) * size;
+            float pos[3];
+            if (full) std::memcpy(pos, vtx, 12);
+            else {
+                std::uint16_t h[3];
+                std::memcpy(h, vtx, 6);
+                for (int k = 0; k < 3; ++k) pos[k] = half(h[k]);
+            }
+            std::uint16_t uv[2];
+            std::memcpy(uv, vtx + uvAt, 4);
+            const float u = half(uv[0]), v = half(uv[1]);
+            u0 = std::min(u0, u), u1 = std::max(u1, u), v0 = std::min(v0, v), v1 = std::max(v1, v);
+            su += u, sv += v, suu += u * u, svv += v * v, suv += u * v, n += 1;
+            for (int k = 0; k < 3; ++k) sx[k] += pos[k], sux[k] += u * pos[k], svx[k] += v * pos[k];
+        }
+        // solve [n su sv; su suu suv; sv suv svv] [a b c] = [sx sux svx]
+        const double m[3][3] = { { n, su, sv }, { su, suu, suv }, { sv, suv, svv } };
+        const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+        if (std::fabs(det) < 1e-9 || u1 - u0 < 0.05f || v1 - v0 < 0.05f) return p;
+        float out[3][3];
+        for (int k = 0; k < 3; ++k) {
+            const double r[3] = { sx[k], sux[k], svx[k] };
+            for (int col = 0; col < 3; ++col) {
+                double mm[3][3];
+                for (int i = 0; i < 3; ++i) {
+                    for (int j = 0; j < 3; ++j) mm[i][j] = j == col ? r[i] : m[i][j];
+                }
+                const double d = mm[0][0] * (mm[1][1] * mm[2][2] - mm[1][2] * mm[2][1]) - mm[0][1] * (mm[1][0] * mm[2][2] - mm[1][2] * mm[2][0]) +
+                                 mm[0][2] * (mm[1][0] * mm[2][1] - mm[1][1] * mm[2][0]);
+                out[col][k] = static_cast<float>(d / det);
+            }
+        }
+        p.a = { out[0][0], out[0][1], out[0][2] }, p.b = { out[1][0], out[1][1], out[1][2] }, p.c = { out[2][0], out[2][1], out[2][2] };
+        p.u0 = std::clamp(u0, 0.0f, 1.0f), p.v0 = std::clamp(v0, 0.0f, 1.0f), p.u1 = std::clamp(u1, 0.0f, 1.0f), p.v1 = std::clamp(v1, 0.0f, 1.0f);
+        // its face: across the panel, toward the side away from the phone's middle (the screen is on the outside)
+        auto nrm = p.b.Cross(p.c);
+        const float len = nrm.Length();
+        if (len < 1e-6f) return p;
+        nrm = nrm / len;
+        const auto mid = p.a + p.b * ((p.u0 + p.u1) * 0.5f) + p.c * ((p.v0 + p.v1) * 0.5f);
+        const auto& centre = a_geom->GetModelData().modelBound.center;
+        if (nrm.Dot(mid - RE::NiPoint3{ centre.x, centre.y, centre.z }) < -0.01f) nrm = nrm * -1.0f;
+        p.normal = nrm;
+        p.ok = true;
+        const float wl = (p.b * (p.u1 - p.u0)).Length(), hl = (p.c * (p.v1 - p.v0)).Length();
+        logger::info("Live screens: EnaPoser's phone panel: {} vertices, its texture u {:.2f}-{:.2f} v {:.2f}-{:.2f}, {:.2f} x {:.2f} units ({:.2f} wide to high; the screen is {:.2f})",
+            count, p.u0, p.u1, p.v0, p.v1, wl, hl, hl > 0.0f ? wl / hl : 0.0f, 472.0f / 1024.0f);
+        return p;
+    }
+
+    bool BindPhone(int a_i, const Candidate& a_w, RE::BSGeometry* a_glass, RE::BSLightingShaderProperty* a_lighting, RE::BSLightingShaderMaterialBase* a_material);
 
     // The slot's screen on this slate. Game thread.
     bool Bind(int a_i, const Candidate& a_w)
     {
-        auto* glass = Glass(a_w.slate.get());
+        auto* glass = Glass(a_w.slate.get(), a_w.phone);
         auto* lighting = glass ? glass->lightingShaderProp_cast() : nullptr;
         auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-        if (!material || material->GetFeature() != RE::BSShaderMaterial::Feature::kGlowMap) return false;
+        if (!material) return false;
+        if (a_w.phone) return BindPhone(a_i, a_w, glass, lighting, material);
+        if (material->GetFeature() != RE::BSShaderMaterial::Feature::kGlowMap) return false;
         auto& b = g_bound[a_i];
         b = {};
         b.fid = a_w.fid;
@@ -249,6 +390,64 @@ namespace
             s.cur.reset();
             s.next.reset();
             s.curStart = 0.0f;
+            s.key = a_w.key, s.name = a_w.name;
+            s.intro = a_w.outFor < 1.2f && Flag("wcLiveIntro", true);
+            s.phone = false;
+            s.panel = {};
+            s.glass.reset(glass);
+            s.taken = 0;
+        }
+        g_wake.notify_all();
+        return true;
+    }
+
+    // 2.1.5: the slot's screen on EnaPoser's phone: its "Picture" panel takes the frames as its colour (it has no glow
+    // map), measured from its vertices so the picture fits it and the fingertip lands where the screen has it.
+    bool BindPhone(int a_i, const Candidate& a_w, RE::BSGeometry* a_glass, RE::BSLightingShaderProperty* a_lighting, RE::BSLightingShaderMaterialBase* a_material)
+    {
+        auto panel = MeasurePanel(a_glass);
+        if (!panel.ok) {
+            static bool said = false;
+            if (!said) {
+                said = true;
+                logger::info("Live screens: EnaPoser's phone panel could not be measured (its vertices are not readable); the phone keeps its picture");
+            }
+            return false;
+        }
+        auto& b = g_bound[a_i];
+        b = {};
+        b.fid = a_w.fid;
+        b.slate = a_w.slate;
+        b.glass.reset(a_glass);
+        b.phone = true;
+        if (auto* set = a_material->textureSet.get()) {
+            const char* d = set->GetTexturePath(RE::BSTextureSet::Texture::kDiffuse);
+            b.diffuse = d ? d : "";
+        }
+        b.mult = a_lighting->emissiveMult;
+        b.spec = a_material->specularColorScale;
+        if (a_lighting->emissiveColor) b.color = *a_lighting->emissiveColor;
+        b.glowFeature = false;
+        b.since = Clock::now();
+        if (auto* tex = Retexture(a_glass, SlotPath(a_i), {}, b.mult, 0.0f, b.color)) g_keep[a_i].reset(tex);
+        b.waiting = true;
+        {
+            std::scoped_lock lock(g_mx);
+            auto& s = g_shared[a_i];
+            s.active = true;
+            ++s.gen;
+            s.fid = a_w.fid;
+            s.slate = a_w.slate;
+            s.epoch = ClockNow();
+            s.cur.reset();
+            s.next.reset();
+            s.curStart = 0.0f;
+            s.key = a_w.key, s.name = a_w.name;
+            s.intro = a_w.outFor < 1.2f && Flag("wcLiveIntro", true);
+            s.phone = true;
+            s.panel = panel;
+            s.glass.reset(a_glass);
+            s.taken = 0;
         }
         g_wake.notify_all();
         return true;
@@ -259,6 +458,7 @@ namespace
     {
         auto& b = g_bound[a_i];
         if (b.glass && b.glowFeature) Retexture(b.glass.get(), b.diffuse, b.glow, b.mult, b.spec, b.color);
+        else if (b.glass && b.phone && !b.diffuse.empty()) Retexture(b.glass.get(), b.diffuse, {}, b.mult, b.spec, b.color);   // 2.1.5
         b = {};
         std::scoped_lock lock(g_mx);
         auto& s = g_shared[a_i];
@@ -266,6 +466,7 @@ namespace
         ++s.gen;
         s.fid = 0;
         s.slate.reset();
+        s.glass.reset();
         s.cur.reset();
         s.next.reset();
     }
@@ -433,8 +634,111 @@ namespace
     {
         std::uint32_t gen = ~0u;
         double nextFrame = 0.0;
+        std::uint64_t noticesSeen = 0;
     };
 
+    // ---- 2.1.5: an activity's data, gathered on the worker -----------------------------------------------------------
+    Live::Post PostOf(const WorldChat::FeedPost& a_f, Images& a_images, const std::string& a_player)
+    {
+        Live::Post p;
+        p.id = a_f.id;
+        p.who = a_f.player ? (a_player.empty() ? std::string("You") : a_player) : a_f.who;
+        p.type = a_f.type;
+        p.text = a_f.text;
+        p.time = Age(a_f.ms);
+        p.likes = a_f.likes, p.dislikes = a_f.dislikes;
+        p.reactions = a_f.emoji;
+        if (a_f.boosts > 0) p.reactions.emplace_back("\u2728", a_f.boosts);
+        const auto root = Hosts::Root();
+        if (a_f.who.empty() && !a_f.player) {
+            p.nameColor = a_f.type == "hardcore" ? 0xE0483C : 0xC9A35A;
+            if (a_f.type == "news") p.avatar = a_images.Get(root / L"avatars" / L"emblem_news.png", 128);
+        } else {
+            p.nameColor = ParseColor(Flare::ColorOf(p.who));
+            const auto av = Pictures::AvatarOf(p.who);
+            if (!av.empty()) p.avatar = a_images.Get(root / std::filesystem::path(av), 128);
+        }
+        if (!a_f.pic.empty()) p.picture = a_images.Get(Pictures::FolderFs() / std::filesystem::path(a_f.pic), 480);
+        return p;
+    }
+
+    std::uint32_t KindColor(const std::string& a_kind, const std::string& a_style)
+    {
+        static const std::pair<const char*, std::uint32_t> styles[] = { { "ember", 0xFF8A3C }, { "frost", 0x8AD8FF }, { "verdant", 0x7BE07B }, { "gold", 0xF0C060 },
+            { "blood", 0xE0483C }, { "void", 0xB39DFF }, { "royal", 0x6A8CFF }, { "rose", 0xF2A6C8 } };
+        for (const auto& [k, c] : styles) {
+            if (a_style.find(k) != std::string::npos) return c;
+        }
+        if (a_kind == "frame") return 0xF0C060;
+        if (a_kind == "badge") return 0xF2A6C8;
+        if (a_kind == "adorn") return 0xD8A050;
+        if (a_kind == "filter") return 0xC0A080;
+        if (a_kind == "emoji") return 0xF5D76E;
+        return 0x5AD8FF;
+    }
+
+    // The shop as their device shows it: a dozen of the catalogue (what they buy among them), their points.
+    void FillShop(Live::Activity& a_act, const std::string& a_name, const std::string& a_bought)
+    {
+        const auto cat = Shop::Catalog();
+        const auto items = cat.is_object() ? cat.value("items", json::array()) : json::array();
+        std::vector<Live::ShopItem> all;
+        int bought = -1;
+        for (const auto& it : items) {
+            if (!it.is_object()) continue;
+            Live::ShopItem si;
+            si.name = it.value("name", std::string{});
+            si.kind = it.value("kind", std::string{});
+            si.desc = it.value("desc", std::string{});
+            si.price = it.value("price", 0);
+            si.color = KindColor(si.kind, it.value("style", std::string{}));
+            if (si.name.empty()) continue;
+            if (!a_bought.empty() && si.name == a_bought) bought = static_cast<int>(all.size());
+            all.push_back(std::move(si));
+        }
+        static std::mt19937 rng{ std::random_device{}() };
+        std::vector<int> order(all.size());
+        for (std::size_t i = 0; i < order.size(); ++i) order[i] = static_cast<int>(i);
+        std::shuffle(order.begin(), order.end(), rng);
+        if (order.size() > 12) order.resize(12);
+        if (bought >= 0 && std::find(order.begin(), order.end(), bought) == order.end()) order[std::uniform_int_distribution<std::size_t>(0, order.size() - 1)(rng)] = bought;
+        for (const int i : order) {
+            if (i == bought) a_act.bought = static_cast<int>(a_act.items.size());
+            a_act.items.push_back(all[static_cast<std::size_t>(i)]);
+        }
+        a_act.points = Shop::PointsOf(a_name);
+        if (a_act.bought >= 0) a_act.points += a_act.items[static_cast<std::size_t>(a_act.bought)].price;   // what they had before it
+    }
+
+    // A SkyBook page: who they are, their pictures (newest first, a dozen at most), their posts.
+    void FillPerson(Live::Activity& a_act, const std::string& a_whose, Images& a_images)
+    {
+        auto& per = a_act.person;
+        const auto j = WorldChat::Profile(a_whose);
+        per.name = j.value("name", a_whose);
+        per.role = j.value("title", j.value("role", std::string{}));
+        per.color = ParseColor(j.value("color", std::string{}));
+        per.tier = j.value("tierName", std::string{});
+        per.renown = j.value("renown", 0);
+        if (const auto b = j.value("badge", std::string{}); !b.empty()) {
+            const auto cat = Flare::BadgeCatalog();
+            per.badge = cat.contains(b) ? cat[b].value("label", b) : b;
+        }
+        if (const auto av = j.value("avatar", std::string{}); !av.empty()) per.avatar = a_images.Get(Hosts::Root() / std::filesystem::path(av), 200);
+        if (const auto fr = j.value("friends", json{}); fr.is_object()) per.friends = fr.value("count", 0);
+        for (const auto& p : j.value("posts", json::array())) {
+            if (per.posts.size() >= 4 || !p.is_object()) break;
+            Live::Post q;
+            q.id = 0xFF000000u + static_cast<std::uint32_t>(per.posts.size());
+            q.who = per.name, q.type = p.value("type", std::string("chat")), q.text = p.value("text", std::string{});
+            q.nameColor = per.color, q.avatar = per.avatar;
+            if (!q.text.empty()) per.posts.push_back(std::move(q));
+        }
+        for (const auto& pic : Eyes::Of(per.name)) {
+            if (per.pictures.size() >= 12) break;
+            if (auto img = a_images.Get(Pictures::FolderFs() / std::filesystem::path(pic.file), 320)) per.pictures.push_back(img);
+        }
+    }
     void Worker()
     {
         Live::Fonts fonts;
@@ -443,28 +747,36 @@ namespace
         dev.Size(kW, kH);
         Images images;
         Work work[kSlots];
+        Live::Canvas placed(kW, kH);   // a frame put where the phone's panel shows it
         std::uint32_t seed = static_cast<std::uint32_t>(Clock::now().time_since_epoch().count());
         const auto nextSeed = [&]() {
             seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
             return seed;
         };
-        const auto make = [&](const Episode* a_prev) {
-            auto ep = std::make_shared<Episode>();
-            ep->feed.Set(BuildPosts(images));
+        // a program for an activity, from where the finger and the feed of the one before are at a_local
+        const auto make = [&](const Episode* a_prev, float a_local, Live::Activity a_act) {
+            auto feed = std::make_shared<Live::Feed>();
+            feed->Set(BuildPosts(images));
             float hx = -1, hy = -1, scroll0 = 0;
             if (a_prev) {
-                const auto f = a_prev->script.FingerAt(a_prev->script.Length());
+                const auto& pp = a_prev->program;
+                const float at = std::clamp(a_local, 0.0f, pp.Length());
+                const auto f = pp.FingerAt(at);
                 hx = f.x, hy = f.y;
-                scroll0 = a_prev->script.ScrollEnd();
-                // new posts on top: the posts that were in view stay where they were
-                dev.Lay(fonts, ep->feed);
-                if (!a_prev->feed.Posts().empty()) {
-                    Live::Rect was, now;
-                    const auto id = a_prev->feed.Posts().front().id;
-                    if (a_prev->feed.CardOf(id, was) && ep->feed.CardOf(id, now)) scroll0 += now.y - was.y;
+                const int span = pp.SpanAt(at);
+                if (!pp.Spans().empty() && pp.Spans()[static_cast<std::size_t>(span)].page == Live::Page::Feed) {
+                    scroll0 = pp.ScrollAt(span, at);
+                    // new posts on top: the posts that were in view stay where they were
+                    dev.Lay(fonts, *feed);
+                    if (auto* was = pp.FeedOf(at); was && !was->Posts().empty()) {
+                        Live::Rect r0, r1;
+                        const auto id = was->Posts().front().id;
+                        if (was->CardOf(id, r0) && feed->CardOf(id, r1)) scroll0 += r1.y - r0.y;
+                    }
                 }
             }
-            ep->script = dev.MakeScrolling(fonts, ep->feed, nextSeed(), kScriptSeconds, hx, hy, scroll0);
+            auto ep = std::make_shared<Episode>();
+            ep->program = Live::Program::Build(fonts, dev, feed, a_act, nextSeed(), hx, hy, scroll0);
             return ep;
         };
         for (;;) {
@@ -472,18 +784,22 @@ namespace
             Util::Safely("Live screens: the worker", [&] {
                 for (int i = 0; i < kSlots; ++i) {
                     std::uint32_t gen;
-                    bool active, needFirst, needNext;
+                    bool active, needFirst, needNext, intro, phone;
                     int fps;
                     double epoch;
                     std::shared_ptr<Episode> cur;
+                    std::string key, name;
+                    std::uint64_t taken;
+                    Panel panel;
+                    float curStart;
                     {
                         std::scoped_lock lock(g_mx);
                         auto& s = g_shared[i];
                         active = s.active, gen = s.gen, fps = s.fps, epoch = s.epoch;
                         needFirst = active && !s.cur;
                         const float t = static_cast<float>(ClockNow() - epoch);
-                        needNext = active && s.cur && !s.next && t > s.curStart + s.cur->script.Length() - 4.0f;
-                        cur = s.cur;
+                        needNext = active && s.cur && !s.next && t > s.curStart + s.cur->program.Length() - 4.0f;
+                        cur = s.cur, key = s.key, name = s.name, taken = s.taken, intro = s.intro, phone = s.phone, panel = s.panel, curStart = s.curStart;
                     }
                     if (!active) continue;
                     any = true;
@@ -494,17 +810,86 @@ namespace
                     }
                     if (!fontsOk) continue;
                     auto& w = work[i];
-                    if (w.gen != gen) w = { gen, 0.0 };
-                    if (needFirst || needNext) {
-                        auto ep = make(needFirst ? nullptr : cur.get());
+                    if (w.gen != gen) w = { gen, 0.0, 0 };
+                    dev.owner = name;
+                    // 2.1.5: what they do now: the newest activity of theirs not made into a program yet
+                    std::optional<Pending> pend;
+                    std::vector<Live::Notice> notices;
+                    {
+                        std::scoped_lock lock(g_pendMx);
+                        const double now = ClockNow();
+                        std::erase_if(g_pending, [&](const Pending& p) { return now - p.at > 20.0; });
+                        std::erase_if(g_noticesIn, [&](const NoticeIn& n) { return now - n.at > 10.0; });
+                        // one still under way (a screen that came on after it began shows the rest of it)
+                        for (const auto& p : g_pending) {
+                            if (p.key == key && p.serial > taken && now - p.at < std::max(1.0, static_cast<double>(p.act.seconds) - 0.5)) pend = p;
+                        }
+                        for (const auto& n : g_noticesIn) {
+                            if (n.key == key && static_cast<std::uint64_t>(n.at * 1000.0) > w.noticesSeen) notices.push_back(n.n), w.noticesSeen = static_cast<std::uint64_t>(n.at * 1000.0);
+                        }
+                    }
+                    if (pend) {
+                        auto act = pend->act;
+                        std::string player;
+                        {
+                            std::scoped_lock lock(g_mx);
+                            player = g_player;
+                        }
+                        switch (act.kind) {
+                        case Live::Activity::Kind::Write:
+                            if (!pend->picture.empty()) act.picture = images.Get(Pictures::FolderFs() / std::filesystem::path(pend->picture), 480);
+                            break;
+                        case Live::Activity::Kind::React:
+                            if (const auto fp = WorldChat::PostById(act.post)) act.target = PostOf(*fp, images, player);
+                            break;
+                        case Live::Activity::Kind::Shop: FillShop(act, name, pend->bought); break;
+                        case Live::Activity::Kind::Profile: FillPerson(act, pend->whose.empty() ? name : pend->whose, images); break;
+                        default: break;
+                        }
+                        act.intro = intro && !cur;
+                        // the age of the activity is taken off its time (the post goes out when it was asked to)
+                        act.seconds = std::max(0.8f, act.seconds - static_cast<float>(ClockNow() - pend->at));
+                        const float local = cur ? static_cast<float>(ClockNow() - epoch) - curStart : 0.0f;
+                        auto ep = make(cur.get(), local, act);
+                        ++g_programs;
+                        std::scoped_lock lock(g_mx);
+                        auto& s = g_shared[i];
+                        if (s.gen == gen) {
+                            s.cur = std::move(ep);
+                            s.curStart = static_cast<float>(ClockNow() - s.epoch);
+                            s.next.reset();
+                            s.taken = pend->serial;
+                            s.intro = false;
+                            cur = s.cur;
+                        }
+                    } else if (needFirst || needNext) {
+                        Live::Activity act;
+                        act.kind = Live::Activity::Kind::Scroll;
+                        act.seconds = kScriptSeconds;
+                        act.intro = needFirst && intro;
+                        const float local = cur ? cur->program.Length() : 0.0f;
+                        auto ep = make(needFirst ? nullptr : cur.get(), local, act);
                         std::scoped_lock lock(g_mx);
                         auto& s = g_shared[i];
                         if (s.gen == gen) {
                             if (!s.cur) {
                                 s.cur = std::move(ep);
                                 s.curStart = static_cast<float>(ClockNow() - s.epoch);
+                                s.intro = false;
                             } else if (!s.next) {
                                 s.next = std::move(ep);
+                            }
+                        }
+                    }
+                    // banners: on the program showing now, from now (the worker alone reads them)
+                    if (!notices.empty()) {
+                        std::scoped_lock lock(g_mx);
+                        auto& s = g_shared[i];
+                        if (s.gen == gen && s.cur) {
+                            const float local = static_cast<float>(ClockNow() - s.epoch) - s.curStart;
+                            for (auto& n : notices) {
+                                n.at = local + 0.15f;
+                                s.cur->program.Notices().push_back(std::move(n));
                             }
                         }
                     }
@@ -512,21 +897,30 @@ namespace
                     if (now < w.nextFrame) continue;
                     float local = 0.0f;
                     std::shared_ptr<Episode> ep;
-                    std::string time;
+                    std::string time, date;
                     {
                         std::scoped_lock lock(g_mx);
                         auto& s = g_shared[i];
                         if (s.gen != gen) continue;
                         ep = At(s, static_cast<float>(now - s.epoch) + kLead, local);
                         time = g_statusTime;
+                        date = g_statusDate;
                     }
                     if (!ep) continue;
                     dev.Status().time = time;
-                    const auto& img = dev.Render(fonts, ep->feed, &ep->script, local);
+                    dev.date = date;
+                    const auto* img = &dev.Render(fonts, ep->program, local);
+                    // the phone's panel shows part of its texture: the frame goes into that part
+                    if (phone && panel.ok && (panel.u0 > 0.01f || panel.v0 > 0.01f || panel.u1 < 0.99f || panel.v1 < 0.99f)) {
+                        placed.NoClip();
+                        placed.Clear(Live::Hex(0x000000));
+                        placed.Draw(*img, { panel.u0 * kW, panel.v0 * kH, (panel.u1 - panel.u0) * kW, (panel.v1 - panel.v0) * kH });
+                        img = &placed.Img();
+                    }
                     w.nextFrame = now + 1.0 / std::max(1, fps);
                     std::scoped_lock lock(g_gpuMx);
                     auto& g = g_gpu[i];
-                    g.frame.assign(img.px.begin(), img.px.end());
+                    g.frame.assign(img->px.begin(), img->px.end());
                     g.fresh = true;
                     ++g_framesDrawn;
                 }
@@ -614,11 +1008,33 @@ namespace
     }
 }
 
+namespace
+{
+    // 2.1.5: an activity for a screen of theirs (any thread); kept a few seconds for a screen that comes on meanwhile
+    void Queue(const std::string& a_name, Live::Activity a_act, std::string a_picture = {}, std::string a_whose = {}, std::string a_bought = {})
+    {
+        if (a_name.empty() || !Flag("wcLiveScreens", true) || !Flag("wcLiveApps", true)) return;
+        Pending p;
+        p.key = Util::Lower(a_name);
+        p.at = ClockNow();
+        p.act = std::move(a_act);
+        p.picture = std::move(a_picture), p.whose = std::move(a_whose), p.bought = std::move(a_bought);
+        {
+            std::scoped_lock lock(g_pendMx);
+            p.serial = ++g_serial;
+            std::erase_if(g_pending, [&](const Pending& q) { return q.key == p.key; });   // the newest only
+            g_pending.push_back(std::move(p));
+        }
+        g_wake.notify_all();
+    }
+}
+
 namespace LiveScreens
 {
-    void Want(RE::Actor* a_actor, RE::NiAVObject* a_slate)
+    void Want(RE::Actor* a_actor, RE::NiAVObject* a_slate, float a_outFor, bool a_phone)
     {
         if (!a_actor || !a_slate || !Flag("wcLiveScreens", true)) return;
+        if (a_phone && !Flag("wcLivePhone", true)) return;
         auto* pc = RE::PlayerCamera::GetSingleton();
         auto* cam = pc ? pc->cameraRoot.get() : nullptr;
         const auto from = cam ? cam->world.translate : a_actor->GetPosition();
@@ -626,7 +1042,128 @@ namespace LiveScreens
         w.fid = a_actor->GetFormID();
         w.slate.reset(a_slate);
         w.dist = from.GetDistance(a_slate->world.translate);
+        w.name = Util::GameText(a_actor->GetDisplayFullName());
+        w.key = Util::Lower(w.name);
+        w.outFor = a_outFor;
+        w.phone = a_phone;
         g_wants.push_back(std::move(w));
+    }
+
+    void Writes(const std::string& a_name, const std::string& a_where, const std::string& a_text, float a_seconds, const std::string& a_picture)
+    {
+        if (a_text.empty()) return;
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Write;
+        a.where = a_where.empty() ? std::string("World") : a_where;
+        a.text = a_text;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a), a_picture);
+    }
+
+    void Reacts(const std::string& a_name, std::uint32_t a_post, const std::string& a_emoji, const std::string& a_boost, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::React;
+        a.post = a_post;
+        a.emoji = a_emoji.empty() ? std::string("\U0001F44D") : a_emoji;
+        a.boost = a_boost;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a));
+    }
+
+    void Shops(const std::string& a_name, const std::string& a_bought, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Shop;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a), {}, {}, a_bought);
+    }
+
+    void Visits(const std::string& a_name, const std::string& a_whose, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Profile;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a), {}, a_whose);
+    }
+
+    void Scrolls(const std::string& a_name, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Scroll;
+        a.seconds = std::max(6.0f, a_seconds);
+        Queue(a_name, std::move(a));
+    }
+
+    void Camera(const std::string& a_name, bool a_selfie, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Camera;
+        a.selfie = a_selfie;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a));
+    }
+
+    void Shot(const std::string& a_name, const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, bool a_selfie, float a_seconds)
+    {
+        if (a_name.empty() || a_w <= 0 || a_h <= 0 || a_rgba.size() < static_cast<std::size_t>(a_w) * a_h * 4) return;
+        if (!Flag("wcLiveScreens", true) || !Flag("wcLiveApps", true)) return;
+        // only for a screen that is live (or about to be): a copy at most 480 wide, by averaging
+        const int ow = std::min(a_w, 480), oh = std::max(1, a_h * ow / a_w);
+        auto img = std::make_shared<Live::Image>();
+        img->w = ow, img->h = oh;
+        img->px.assign(static_cast<std::size_t>(ow) * oh * 4, 0);
+        for (int y = 0; y < oh; ++y) {
+            const int sy0 = y * a_h / oh, sy1 = std::max(sy0 + 1, (y + 1) * a_h / oh);
+            for (int x = 0; x < ow; ++x) {
+                const int sx0 = x * a_w / ow, sx1 = std::max(sx0 + 1, (x + 1) * a_w / ow);
+                std::uint32_t acc[4]{};
+                int n = 0;
+                for (int sy = sy0; sy < sy1; sy += std::max(1, (sy1 - sy0) / 3)) {
+                    for (int sx = sx0; sx < sx1; sx += std::max(1, (sx1 - sx0) / 3)) {
+                        const auto* px = &a_rgba[(static_cast<std::size_t>(sy) * a_w + sx) * 4];
+                        for (int c = 0; c < 4; ++c) acc[c] += px[c];
+                        ++n;
+                    }
+                }
+                auto* o = &img->px[(static_cast<std::size_t>(y) * ow + x) * 4];
+                for (int c = 0; c < 3; ++c) o[c] = static_cast<std::uint8_t>(acc[c] / std::max(1, n));
+                o[3] = 255;
+            }
+        }
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Review;
+        a.selfie = a_selfie;
+        a.picture = img;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a));
+    }
+
+    void Edits(const std::string& a_name, const std::string& a_title, const std::string& a_filter, const std::vector<std::string>& a_tags, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Edit;
+        a.text = a_title;
+        a.filter = a_filter;
+        a.tags = a_tags;
+        a.seconds = a_seconds;
+        Queue(a_name, std::move(a));
+    }
+
+    void Notify(const std::string& a_name, const std::string& a_from, const std::string& a_text, const std::string& a_kind)
+    {
+        if (a_name.empty() || a_text.empty() || !Flag("wcLiveScreens", true) || !Flag("wcLiveApps", true) || g_live.load() == 0) return;
+        NoticeIn n;
+        n.key = Util::Lower(a_name);
+        n.at = ClockNow();
+        n.n.from = a_from.empty() ? std::string("the Network") : a_from;
+        n.n.text = a_text;
+        n.n.kind = a_kind;
+        {
+            std::scoped_lock lock(g_pendMx);
+            g_noticesIn.push_back(std::move(n));
+        }
+        g_wake.notify_all();
     }
 
     void Frame()
@@ -681,9 +1218,11 @@ namespace LiveScreens
             ++live;
             auto& b = g_bound[slot];
             // something else put its own texture on the glass (a picture): ours again
-            if (!b.waiting && b.glass && GlowOf(b.glass.get()) != g_keep[slot].get()) {
+            if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
                 const float bright = Setting("wcScreenBright", 45.0f, 10.0f, 150.0f) / 100.0f;
-                if (auto* tex = Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(slot), bright, 0.0f, { 1.0f, 1.0f, 1.0f })) {
+                auto* tex = b.phone ? Retexture(b.glass.get(), SlotPath(slot), {}, b.mult, 0.0f, b.color) :
+                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(slot), bright, 0.0f, { 1.0f, 1.0f, 1.0f });
+                if (tex) {
                     g_keep[slot].reset(tex);
                     b.waiting = true;
                 }
@@ -718,9 +1257,16 @@ namespace LiveScreens
                     const int hh = static_cast<int>(h) % 24, mm = static_cast<int>((h - std::floor(h)) * 60.0f) % 60;
                     time = std::format("{:02}:{:02}", hh, mm);
                 }
+                std::string date;
+                if (auto* cal = RE::Calendar::GetSingleton()) {   // 2.1.5: "Morndas, 17th of Last Seed"
+                    const int day = static_cast<int>(cal->GetDay());
+                    const char* th = (day % 100 >= 11 && day % 100 <= 13) ? "th" : day % 10 == 1 ? "st" : day % 10 == 2 ? "nd" : day % 10 == 3 ? "rd" : "th";
+                    date = std::format("{}, {}{} of {}", cal->GetDayName(), day, th, cal->GetMonthName());
+                }
                 const auto player = Util::PlayerName();
                 std::scoped_lock lock(g_mx);
                 g_statusTime = time;
+                g_statusDate = date;
                 g_player = player;
             }
         }
@@ -736,14 +1282,25 @@ namespace LiveScreens
             float local = 0.0f;
             const auto ep = At(s, static_cast<float>(ClockNow() - s.epoch), local);
             if (!ep) return std::nullopt;
-            const auto f = ep->script.FingerAt(local);
-            // screen pixels to the glass in the slate's model (tools/slate: u = 0.5 + x / W, v = 0.5 - y / H), then the world
-            const float x = (f.x / kW - 0.5f) * Live::kGlassW, y = (0.5f - f.y / kH) * Live::kGlassH;
-            const auto& wt = s.slate->world;
+            const auto f = ep->program.FingerAt(local);
             Tip t;
-            t.at = wt * RE::NiPoint3{ x, y, Live::kGlassZ + 0.05f };
-            auto n = wt.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
-            auto u = wt.rotate * RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
+            RE::NiPoint3 n, u;
+            if (s.phone) {   // 2.1.5: EnaPoser's phone: screen pixels to the panel's texture spot, then by its measure
+                if (!s.panel.ok || !s.glass) return std::nullopt;
+                const auto& p = s.panel;
+                const float tu = p.u0 + (f.x / kW) * (p.u1 - p.u0), tv = p.v0 + (f.y / kH) * (p.v1 - p.v0);
+                const auto& wt = s.glass->world;
+                t.at = wt * (p.a + p.b * tu + p.c * tv + p.normal * 0.05f);
+                n = wt.rotate * p.normal;
+                u = wt.rotate * (p.c * -1.0f);   // up the screen: against the texture's v
+            } else {
+                // screen pixels to the glass in the slate's model (tools/slate: u = 0.5 + x / W, v = 0.5 - y / H), then the world
+                const float x = (f.x / kW - 0.5f) * Live::kGlassW, y = (0.5f - f.y / kH) * Live::kGlassH;
+                const auto& wt = s.slate->world;
+                t.at = wt * RE::NiPoint3{ x, y, Live::kGlassZ + 0.05f };
+                n = wt.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
+                u = wt.rotate * RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
+            }
             const float nl = n.Length(), ul = u.Length();
             if (nl < 1e-4f || ul < 1e-4f) return std::nullopt;
             t.normal = n / nl, t.up = u / ul;
@@ -761,7 +1318,7 @@ namespace LiveScreens
         if (!Flag("wcLiveScreens", true)) return "Off.";
         if (g_fontsMissing.load()) return "Windows' fonts could not be read, so the screens stay as they are.";
         const int live = g_live.load();
-        if (live == 0) return g_framesDrawn.load() ? "None live right now." : "None yet: they come on when an NPC near you scrolls World chat on the slate.";
-        return std::format("{} live now ({} frames drawn so far).", live, g_framesDrawn.load());
+        if (live == 0) return g_framesDrawn.load() ? "None live right now." : "None yet: they come on when an NPC near you takes the device out.";
+        return std::format("{} live now ({} frames drawn so far; {} of what people did on them shown).", live, g_framesDrawn.load(), g_programs.load());
     }
 }
