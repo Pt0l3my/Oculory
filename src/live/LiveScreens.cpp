@@ -92,6 +92,7 @@ namespace
         bool ok = false;
         RE::NiPoint3 a, b, c, normal{ 0.0f, 0.0f, 1.0f };
         float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
+        RE::NiPoint2 scale{ 1.0f, 1.0f }, offset{ 0.0f, 0.0f };   // 2.5.1: the material's, for the texture to fill it
     };
 
     struct Shared   // g_mx
@@ -229,7 +230,7 @@ namespace
     // 2.1.8: a_slot 0 or more: that slot's own live texture (OwnSource) goes on it, over the files named here.
     RE::NiSourceTexture* OwnSource(int a_i, RE::NiSourceTexture* a_like);
     RE::NiSourceTexture* Retexture(RE::BSGeometry* a_geom, const std::string& a_diffuse, const std::string& a_glow, float a_mult, float a_spec,
-        const RE::NiColor& a_color, int a_slot = -1)
+        const RE::NiColor& a_color, int a_slot = -1, const Panel* a_fit = nullptr)
     {
         auto* lighting = a_geom ? a_geom->lightingShaderProp_cast() : nullptr;
         auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
@@ -240,6 +241,7 @@ namespace
         fresh->ClearTextures();
         fresh->materialAlpha = 1.0f;
         fresh->specularColorScale = a_spec;
+        if (a_fit) for (int i = 0; i < 2; ++i) fresh->texCoordScale[i] = a_fit->scale, fresh->texCoordOffset[i] = a_fit->offset;
         const bool glow = material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap;
         if (auto* set = RE::BSShaderTextureSet::Create()) {
             set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, a_diffuse.c_str());
@@ -372,15 +374,17 @@ namespace
             }
         }
         p.a = { out[0][0], out[0][1], out[0][2] }, p.b = { out[1][0], out[1][1], out[1][2] }, p.c = { out[2][0], out[2][1], out[2][2] };
-        p.u0 = std::clamp(u0, 0.0f, 1.0f), p.v0 = std::clamp(v0, 0.0f, 1.0f), p.u1 = std::clamp(u1, 0.0f, 1.0f), p.v1 = std::clamp(v1, 0.0f, 1.0f);
-        // its face: across the panel, toward the side away from the phone's middle (the screen is on the outside)
-        auto nrm = p.b.Cross(p.c);
+        // 2.5.1: EnaPoser's panel shows 92% of a texture's width and goes round to its top again at the bottom: the material's
+        // own offset and scale (Retexture) fit the picture to it, and from here on the panel is the whole texture.
+        p.a = p.a + p.b * u0 + p.c * v0;
+        p.b = p.b * (u1 - u0), p.c = p.c * (v1 - v0);
+        p.scale = { 1.0f / (u1 - u0), 1.0f / (v1 - v0) }, p.offset = { -u0 * p.scale.x, -v0 * p.scale.y };
+        // its face: u goes right and v down, so whoever reads it is on the side of v x u. (Until 2.5.0 this came out on the
+        // back of the phone, and the finger worked from behind.)
+        auto nrm = p.c.Cross(p.b);
         const float len = nrm.Length();
         if (len < 1e-6f) return p;
         nrm = nrm / len;
-        const auto mid = p.a + p.b * ((p.u0 + p.u1) * 0.5f) + p.c * ((p.v0 + p.v1) * 0.5f);
-        const auto& centre = a_geom->GetModelData().modelBound.center;
-        if (nrm.Dot(mid - RE::NiPoint3{ centre.x, centre.y, centre.z }) < -0.01f) nrm = nrm * -1.0f;
         p.normal = nrm;
         p.ok = true;
         const float wl = (p.b * (p.u1 - p.u0)).Length(), hl = (p.c * (p.v1 - p.v0)).Length();
@@ -478,7 +482,7 @@ namespace
         if (a_lighting->emissiveColor) b.color = *a_lighting->emissiveColor;
         b.glowFeature = false;
         b.since = Clock::now();
-        auto* tex = Retexture(a_glass, "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, a_i);
+        auto* tex = Retexture(a_glass, "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, a_i, &panel);
         if (!tex) {
             b = {};
             return false;

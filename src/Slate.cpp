@@ -273,6 +273,52 @@ namespace
     // On the slate: on the top edge of its face for the screen side (its halo shows over the edge from behind too), on
     // the back near the top for a photo. On EnaPoser's phone: on its back for a photo; on the screen side the screen is
     // the light, as on a real phone.
+    // EnaPoser's phones (2.0.0): each mesh holds its screen at its own angle in its model (the vertices are authored that
+    // way), so the slate takes the angle of the one the pose carries. Which one it is shows by where its screen's middle
+    // sits in the model (the "Picture" shape's stored bound). Measured from each mesh's "Picture" shape: its short side
+    // (across), long side toward the end away from the grip (up), the way it faces, and its middle. 1.17.0 turned the
+    // slate's screen to the face once, as the prop appeared, while the pose was still blending in: it came out edge-on.
+    struct PhoneAxes
+    {
+        const char* mesh;
+        RE::NiPoint3 across, up, face, middle;
+    };
+    constexpr PhoneAxes kPhones[] = {
+        { "DovaPhoneCamera", { -0.8931f, -0.3114f, -0.3248f }, { -0.4186f, 0.3103f, 0.8535f }, { -0.1650f, 0.8982f, -0.4074f }, { -4.6502f, 4.6341f, 6.9548f } },
+        { "DovaPhoneCameraL", { 0.9028f, -0.3875f, -0.1865f }, { 0.3315f, 0.9034f, -0.2720f }, { 0.2739f, 0.1837f, 0.9440f }, { 2.2661f, 3.9901f, -0.8654f } },
+        { "DovaPhoneCameraL2", { 0.8462f, -0.4862f, -0.2181f }, { 0.4218f, 0.8612f, -0.2835f }, { 0.3257f, 0.1479f, 0.9338f }, { 4.2735f, 4.5803f, -1.3085f } },
+        { "DovaPhoneLine", { 0.9011f, -0.3315f, -0.2795f }, { 0.2312f, 0.9126f, -0.3371f }, { 0.3668f, 0.2392f, 0.8990f }, { 1.4782f, 2.4040f, 0.1689f } },
+        { "DovaPhoneLine2", { 0.4819f, -0.3145f, -0.8179f }, { 0.3952f, 0.9110f, -0.1174f }, { 0.7820f, -0.2667f, 0.5633f }, { 0.3324f, 1.9148f, 2.3998f } },
+        { "DovaPhoneTalk/Suika/X", { 0.8868f, -0.3772f, -0.2671f }, { 0.2981f, 0.9084f, -0.2933f }, { 0.3533f, 0.1805f, 0.9179f }, { 1.9196f, 2.4106f, 0.0912f } },
+    };
+    const PhoneAxes* PhoneOf(RE::NiAVObject* a_prop)
+    {
+        auto* node = a_prop ? a_prop->AsNode() : nullptr;
+        auto* picture = node ? node->GetObjectByName("Picture") : nullptr;
+        if (!picture || picture->worldBound.radius <= 0.0f) return nullptr;
+        const auto local = a_prop->world.Invert() * picture->worldBound.center;   // the screen's middle in the model
+        const PhoneAxes* best = nullptr;
+        float bestD = 1.5f;
+        for (const auto& p : kPhones) {
+            const float d = local.GetDistance(p.middle);
+            if (d < bestD) bestD = d, best = &p;
+        }
+        return best;
+    }
+
+    // 2.5.1: its screen in the world: the middle and the way it looks. Until 2.5.0 the right-hand phone's angle stood for
+    // every one of them, and the mesh's own middle (the grip in the hand) for the screen's.
+    struct PhoneScreen { RE::NiPoint3 at, normal; };
+    std::optional<PhoneScreen> ScreenOf(RE::NiAVObject* a_prop)
+    {
+        const auto* p = PhoneOf(a_prop);
+        if (!p) return std::nullopt;
+        const auto n = a_prop->world.rotate * p->face;
+        return PhoneScreen{ a_prop->world * p->middle, n / std::max(1e-4f, n.Length()) };
+    }
+    // Its cameras (2.5.1, measured from the same meshes): the rear one's light under the lens, the front one above the screen.
+    RE::NiPoint3 PhoneFlash(const PhoneAxes& a_p, bool a_rear) { return a_rear ? a_p.middle + a_p.across * 1.6f + a_p.up * 3.0f - a_p.face * 0.6f : a_p.middle + a_p.up * 6.3f + a_p.face * 0.1f; }
+
     RE::NiPointer<RE::NiNode> g_lampModel;
     bool g_lampTried = false;
     RE::NiNode* LampModel()
@@ -296,7 +342,7 @@ namespace
         lamp->name = "OculoryLamp";
         RE::NiTransform t;
         if (a_u.phone) {   // its measured screen normal; the lamp faces out of the back
-            const RE::NiPoint3 z = RE::NiPoint3{ 0.165f, -0.8982f, 0.4074f };
+            const RE::NiPoint3 z = kPhones[0].face * -1.0f;   // (a hovering phone is always that mesh)
             const auto x = Unit(Cross(RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, z), RE::NiPoint3{ 1.0f, 0.0f, 0.0f });
             const auto y = Cross(z, x);
             for (int r = 0; r < 3; ++r) {
@@ -304,7 +350,7 @@ namespace
                 t.rotate.entry[r][1] = r == 0 ? y.x : r == 1 ? y.y : y.z;
                 t.rotate.entry[r][2] = r == 0 ? z.x : r == 1 ? z.y : z.z;
             }
-            t.translate = z * 0.8f;
+            t.translate = PhoneFlash(kPhones[0], true);
             t.scale = 0.55f;
         } else if (a_u.lightOut) {   // the rear camera's light, facing away
             t.rotate.entry[0][0] = -1.0f;
@@ -351,9 +397,9 @@ namespace
         d.fade = kFill * a_u.lightK;
         light->SetLightAttenuation(520.0f);
         // the slate's screen faces its +Z, EnaPoser's phone's its measured normal
-        const RE::NiPoint3 n = a_u.phone ? RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f } : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
+        const RE::NiPoint3 n = a_u.phone ? kPhones[0].face : RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
         light->local.translate = n * (a_u.lightOut ? -18.0f : 18.0f);
-        if (!a_u.phone) light->local.translate += a_u.lightOut ? kFlashRear : kFlashFront;   // 2.1.3: from that camera's light
+        light->local.translate += a_u.phone ? PhoneFlash(kPhones[0], a_u.lightOut) : a_u.lightOut ? kFlashRear : kFlashFront;   // 2.1.3: from that camera's light
         FlashGlow(node, a_u.phone ? 0 : a_u.lightOut ? 2 : 1);
         node->AttachChild(light, true);
         RE::NiUpdateData ud{};
@@ -624,9 +670,10 @@ namespace
         } else {   // EnaPoser's phone itself (ScreenToFace)
             bool found = false;
             for (auto* p : Poses::Props(a_actor)) {
-                if (!p || !p->GetObjectByName("Picture")) continue;
-                at = p->world.translate;
-                normal = Unit(p->world.rotate * RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f });
+                const auto sc = ScreenOf(p);
+                if (!sc) continue;
+                at = sc->at;
+                normal = sc->normal;
                 found = true;
                 break;
             }
@@ -772,39 +819,6 @@ namespace
     }
 
     // Puts the slate where the pose's prop is (its screen to the face, its size), or in the right hand.
-    // EnaPoser's phones (2.0.0): each mesh holds its screen at its own angle in its model (the vertices are authored that
-    // way), so the slate takes the angle of the one the pose carries. Which one it is shows by where its screen's middle
-    // sits in the model (the "Picture" shape's stored bound). Measured from each mesh's "Picture" shape: its short side
-    // (across), long side toward the end away from the grip (up), the way it faces, and its middle. 1.17.0 turned the
-    // slate's screen to the face once, as the prop appeared, while the pose was still blending in: it came out edge-on.
-    struct PhoneAxes
-    {
-        const char* mesh;
-        RE::NiPoint3 across, up, face, middle;
-    };
-    constexpr PhoneAxes kPhones[] = {
-        { "DovaPhoneCamera", { -0.8931f, -0.3114f, -0.3248f }, { -0.4186f, 0.3103f, 0.8535f }, { -0.1650f, 0.8982f, -0.4074f }, { -4.6502f, 4.6341f, 6.9548f } },
-        { "DovaPhoneCameraL", { 0.9028f, -0.3875f, -0.1865f }, { 0.3315f, 0.9034f, -0.2720f }, { 0.2739f, 0.1837f, 0.9440f }, { 2.2661f, 3.9901f, -0.8654f } },
-        { "DovaPhoneCameraL2", { 0.8462f, -0.4862f, -0.2181f }, { 0.4218f, 0.8612f, -0.2835f }, { 0.3257f, 0.1479f, 0.9338f }, { 4.2735f, 4.5803f, -1.3085f } },
-        { "DovaPhoneLine", { 0.9011f, -0.3315f, -0.2795f }, { 0.2312f, 0.9126f, -0.3371f }, { 0.3668f, 0.2392f, 0.8990f }, { 1.4782f, 2.4040f, 0.1689f } },
-        { "DovaPhoneLine2", { 0.4819f, -0.3145f, -0.8179f }, { 0.3952f, 0.9110f, -0.1174f }, { 0.7820f, -0.2667f, 0.5633f }, { 0.3324f, 1.9148f, 2.3998f } },
-        { "DovaPhoneTalk/Suika/X", { 0.8868f, -0.3772f, -0.2671f }, { 0.2981f, 0.9084f, -0.2933f }, { 0.3533f, 0.1805f, 0.9179f }, { 1.9196f, 2.4106f, 0.0912f } },
-    };
-    const PhoneAxes* PhoneOf(RE::NiAVObject* a_prop)
-    {
-        auto* node = a_prop ? a_prop->AsNode() : nullptr;
-        auto* picture = node ? node->GetObjectByName("Picture") : nullptr;
-        if (!picture || picture->worldBound.radius <= 0.0f) return nullptr;
-        const auto local = a_prop->world.Invert() * picture->worldBound.center;   // the screen's middle in the model
-        const PhoneAxes* best = nullptr;
-        float bestD = 1.5f;
-        for (const auto& p : kPhones) {
-            const float d = local.GetDistance(p.middle);
-            if (d < bestD) bestD = d, best = &p;
-        }
-        return best;
-    }
-
     bool Attach(User& a_u, RE::Actor* a_actor)
     {
         auto* model = Model();
@@ -907,7 +921,7 @@ namespace
             t.translate = a_at;
             return t;
         }
-        const RE::NiPoint3 across{ -0.8931f, -0.3114f, -0.3248f }, up{ -0.4186f, 0.3103f, 0.8535f }, face{ -0.165f, 0.8982f, -0.4074f };
+        const auto &across = kPhones[0].across, &up = kPhones[0].up, &face = kPhones[0].face;
         const RE::NiPoint3 middle{ -4.65f, 4.634f, 6.955f };
         RE::NiMatrix3 model;   // rows: the model's screen axes (its transpose turns them onto x, y, z)
         model.entry[0][0] = across.x, model.entry[0][1] = across.y, model.entry[0][2] = across.z;
@@ -1914,8 +1928,8 @@ namespace Slate
         for (const auto& u : g_users) {
             if (u.fid == a_actor->GetFormID() && u.slate) return of(u.slate->world, { 0.0f, 0.0f, 1.0f });
         }
-        for (auto* p : Poses::Props(a_actor)) {   // EnaPoser's phone itself: the way its screen looks in its mesh (HoverWorld)
-            if (p && p->GetObjectByName("Picture")) return of(p->world, { -0.165f, 0.8982f, -0.4074f });
+        for (auto* p : Poses::Props(a_actor)) {   // EnaPoser's phone itself: the way its screen looks, by which of its meshes it is
+            if (const auto sc = ScreenOf(p)) return Dot(sc->normal, Unit(head->world.translate - sc->at));
         }
         return std::nullopt;
     }

@@ -28,6 +28,10 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.5.1
+
+- **EnaPoser's smartphone as the device**: left-hand phones are read at their own angle, so good poses are no longer put aside; the finger on a live screen is in front of the glass; pictures fill the phone's screen; its light sits at the camera
+
 ### New in 2.5.0
 
 - **Quests of the day and the week** set by gods, Princes and living dragons, for you and everyone in the channel: sell ten things, make two friends, clear a dungeon. Flare points and renown for whoever does it, news for whoever is first

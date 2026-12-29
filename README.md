@@ -105,6 +105,15 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.5.1
+
+EnaPoser's smartphone as everyone's device (**Use EnaPoser's smartphone instead of the slate**), checked against its meshes. The slate was right already.
+
+- **Left-hand phones were judged by the right-hand one's angle**: whether a pose shows its screen to the one who holds it, and when a fingertip lands on it. Good left-hand poses could be put aside as "shows the screen to others". Each phone goes by its own angle and its screen's middle now, and what was noted about screens before (`pose_hands.json`) is looked at anew.
+- **The live screen's finger** worked from behind the phone. It is in front of the glass now.
+- **The picture on its screen** lost 7% at the right and began again in a thin strip at the bottom. It fills the screen exactly now.
+- **Its light** hung up to 10 units (14 cm) beside a hovering phone. It is under the rear lens now, and the front one above the screen.
+
 ## 2.5.0
 
 - **Quests** (World chat > Quests, `qsOn`). Each morning of the game a god, a Prince or a living dragon asks everybody for something, once a week for something bigger: 35 of the day, 15 of the week. The host picks from what can really be done that day (settings on, a trade for it around, not one just used) and announces it. You and the people of the channel race for it; whoever does it is paid 100 to 200 Flare points and 2 renown (500 to 1,000 and 10 for a week's). What you did before it was set does not count. Where only you can do a thing, a good day at their trade does for the others.
