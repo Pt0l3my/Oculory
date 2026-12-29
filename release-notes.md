@@ -35,7 +35,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **NPCs notice.** They stare, laugh and ask about it when they talk near somebody cursed, and tease in the chat
 - **Report** someone from the menu on a name, from their SkyBook page, or with `/report Name why`
 - **The moderators' page** in Oculory: who is on duty, who is cursed and why, and the whole book of curses
-- **Safe for your game**: the curses use Skyrim's own items where there is a thing to show, nothing is written into your save, and children, essential NPCs and anyone in a running quest never fall, dance or get pecked
+- **Safe for your game**: the curses use Skyrim's own items where there is a thing to show, what you see on people is never saved, the chicken is taken away again after a load, and children, essential NPCs and anyone in a running quest never fall, dance or get pecked
 - **You** are only warned unless you allow curses on yourself. The menu can try any curse on anyone, and lift it
 
 ### New in 2.3.0

@@ -1494,7 +1494,7 @@ namespace
             Choice(v, "mdCurses", "Curses", { { "off", "Off: warnings only" }, { "looks", "Words, pages and looks" }, { "all", "All of them" } },
                 "All: they also happen to people: falls, dances, a chicken that pecks. Never to children, and never to anyone with a part in a "
                 "running quest, or essential or protected (your followers aside): those only get curses on words, pages and looks. Only in a calm "
-                "moment, without damage, and nothing of it is written into your save.");
+                "moment, without damage. What is seen on people is never saved, and a chicken left in a save is taken away after loading.");
             Toggle(v, "mdYou", "You can be cursed too", "And silenced. Off: the gods only warn you.");
             Slider(v, "mdHours", "A curse lasts", 1.0f, 72.0f, "%.0f game hours", true, "At once for the next one.");
             Slider(v, "mdEvery", "Falls, pecks and dances about every", 0.5f, 20.0f, "%.1f min", false, "Real minutes, only while you are near.");
