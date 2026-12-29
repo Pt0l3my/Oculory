@@ -1,0 +1,37 @@
+{# SNC:SN-WORLD-PROMPT Oculory (2.1.7): whether an NPC does as another NPC just asked: put their resonator away for the talk.
+   Oculory.dll sends it through PublicSendCustomPromptToLLM on Oculory's LLM row, once each time someone is asked
+   (the action AskToPutResonatorAway). Asked by the player, their own reply decides instead (the action
+   PutResonatorAway). Variables: npc_name, npc_uuid, asker, asker_uuid, tie (what the asker is to them, "brother", "" none
+   known), said (the asker's words, "" unknown), reply (what they have already answered, "" nothing yet), doing ("writing a
+   post on their resonator"), place, time, player_name, player_near. The answer is read as one JSON object:
+   {"puts_away": true or false, "why": "..."}; anything unreadable counts as yes. #}
+[ system ]
+You decide what one person in Skyrim does, from who they are. They have their resonator in hand, the device that Skyrim's people read and write the world chat on, and someone just asked them to put it away and listen. They may do it, or refuse and keep it in hand.
+
+Weigh these, for this person:
+- Their character. Polite, dutiful, shy or fond people usually comply. Stubborn, proud, rude, bored, rebellious or self-important ones often do not.
+- Who asks. A jarl, a commander, an elder, a parent, a lover or someone they fear is hard to refuse. A stranger, a rival, a beggar or someone they look down on is easy to refuse.
+- How it was asked, and whether the matter sounds important.
+- What they are in the middle of. A half-written post or urgent news is harder to put down than idle scrolling.
+{% if default(reply, "") != "" %}
+They have already answered. Decide what fits their own words: if they agreed, they put it away; if they refused, brushed it off or carried on, they keep it.
+{% endif %}
+Both answers are ordinary. Do not favour one: pick what this person would really do.
+
+Give the reason in a few words, in the third person, as a plain statement (for example: she takes orders from nobody but the Jarl).
+
+Answer with one JSON object and nothing else:
+{{ "{" }}"puts_away": true, "why": ""{{ "}" }}
+[ end system ]
+[ user ]
+## {{ npc_name }}
+{{ render_character_profile("full", npc_uuid) }}
+
+## Right now
+{{ npc_name }} is{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% else %}{{ " out in Skyrim" }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{% if default(doing, "") != "" %}{{ ", " }}{{ doing }}{% endif %}{{ "." }}
+{{ asker }}{% if default(tie, "") != "" %}{{ " (" }}{{ tie }}{{ ")" }}{% endif %}{{ " just asked " }}{{ npc_name }} to put the resonator away{% if default(said, "") != "" %}{{ ", saying: \"" }}{{ said }}{{ "\"" }}{% else %}{{ "." }}{% endif %}{{ "" }}
+{% if default(reply, "") != "" %}{{ npc_name }} answered: "{{ reply }}"
+{% endif %}{% if default(player_near, false) %}{{ player_name }} is close enough to see it.
+{% endif %}
+Does {{ npc_name }} put it away?
+[ end user ]

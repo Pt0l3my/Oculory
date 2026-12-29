@@ -1705,7 +1705,7 @@ namespace
             Toggle(v, "snEventsFriends", "SkyBook friends", "Friend requests sent and friendships made.");
             Toggle(v, "snEventsInterrupted", "Interrupted on the device",
                 "Something or someone made them stop: a fight and with whom, someone asking them to put it away for a talk, a telling-off at court and by whom, a fall, an alarm. "
-                "It says what they were doing on it, such as a post half written.");
+                "It says what they were doing on it, such as a post half written. Also when they were asked to put it away and refused, and why.");
             Toggle(v, "snEventsPutAway", "Put away by choice",
                 "They stopped of their own accord, and why: to sleep, to work and at what, to swim or ride, to sneak, to have a weapon in hand, to give someone their full attention, or because they saw someone else told off.");
         }
@@ -2230,7 +2230,7 @@ namespace
             Toggle(v, "wcTalkAway", "Can be asked to put it away",
                 "People talk with their device in hand: in Skyrim's dialogue menu, in its scripted lines and through SkyrimNet. They put it away for a talk only "
                 "when they are asked to: say so yourself (they may refuse, if that is who they are), or a proud, strict or impatient NPC tells them (\"look at me "
-                "when I talk to you\"). They may also choose to. It stays away until that talk is over. Needs SkyrimNet with Actions v2 (plugin API 22). "
+                "when I talk to you\") and they comply or refuse too: the LLM decides, from who they are, who asks, how, and what they are in the middle of. They may also choose to. It stays away until that talk is over. Needs SkyrimNet with Actions v2 (plugin API 22). "
                 "Off: nobody asks, and nobody puts it away for a talk.");
             Toggle(v, "wcSandboxCourt", "Told off at court",
                 "Someone on their device in a jarl's hall (a guard, a courtier, the housecarl) may be told off by the jarl or the "
@@ -2437,14 +2437,46 @@ namespace
             Dep d(!On(v, "wcSlate"));
             Toggle(v, "wcSlateSound", "Typing sounds",
                 "The device's sounds at the NPC, only for what they really do: a soft tap each time their finger lands on the screen, the "
-                "typing while they type, a short chime when the post goes out, the shutter. Off, the shutter is silent too.");
+                "typing while they type, a short sound when the post goes out, the camera. Off, the shutter is silent too.");
             {
                 Dep sv(!On(v, "wcSlateSound", true));
                 Slider(v, "wcSoundReach", "Heard within", 70.0f, 1400.0f, "%.0f units", true,
                     "How far from you a device's sounds carry (about 70 units to 1 m; 210 is 3 m). They fade with distance and are "
                     "barely heard at the edge; farther away, not at all.");
-                Slider(v, "wcSlateVolume", "Device sounds volume", 10.0f, 100.0f, "%.0f%%", true,
-                    "How loud the typing, the chime and the shutter are. They play at the NPC, so they fade with distance like any sound in the world.");
+                // 2.1.7: a phone's sounds, four of each, rolled by these shares
+                struct Kind
+                {
+                    const char* title;
+                    const char* when;
+                    std::array<std::array<const char*, 3>, 4> each;   // setting, label, what it is
+                };
+                static const std::array<Kind, 4> s_kinds{ {
+                    { "Typing", "rolled for each post", { { { "wcTypingRound", "Typing: round bubbles", "Each key a small round pop that glides up." },
+                        { "wcTypingLight", "Typing: light bubbles", "Higher and quicker." }, { "wcTypingDeep", "Typing: deep bubbles", "Lower and slower." },
+                        { "wcTypingAndroid", "Typing: Android keyboard", "As on an Android phone." } } } },
+                    { "Scroll taps", "rolled each time a device comes out", { { { "wcTapRound", "Tap: round bubble", "Each time their finger lands on the screen while they read." },
+                        { "wcTapLight", "Tap: light bubble", "Higher and quicker." }, { "wcTapDeep", "Tap: deep bubble", "Lower and slower." },
+                        { "wcTapAndroid", "Tap: Android tick", "As on an Android phone." } } } },
+                    { "Camera", "rolled for each picture", { { { "wcCameraWarm", "Camera: warm shutter", "A recorded shutter with some body under it." },
+                        { "wcCameraSoft", "Camera: soft shutter", "The most muffled." }, { "wcCameraClear", "Camera: clear shutter", "The most detail." },
+                        { "wcCameraAndroid", "Camera: Android camera", "As on an Android phone." } } } },
+                    { "Sent", "rolled for each post", { { { "wcSentMuted", "Sent: two warm notes", "When the post goes out." }, { "wcSentAndroid", "Sent: one soft note", "Short." },
+                        { "wcSentVelvet", "Sent: one soft note, lower", "Short and rounder." }, { "wcSentBubbles", "Sent: two bubbles", "Goes with the bubbles of the typing." } } } },
+                } };
+                Note("Each sound comes in four, picked at random by these shares. Only how they compare counts: 25 each is a quarter each, 0 never comes up, and all four at 0 is silence.");
+                for (const auto& k : s_kinds) {
+                    int all = 0;
+                    std::string now;
+                    for (const auto& c : k.each) all += std::clamp(v.value(c[0], 25), 0, 100);
+                    for (const auto& c : k.each) {
+                        const int share = std::clamp(v.value(c[0], 25), 0, 100);
+                        Slider(v, c[0], c[1], 0.0f, 100.0f, "%.0f%%", true, c[2]);
+                        if (all > 0 && share > 0) now += std::format("{}{} {:.0f}%", now.empty() ? "" : ", ", std::string_view(c[1]).substr(std::string_view(c[1]).find(": ") + 2), 100.0f * share / all);
+                    }
+                    if (all != 100) Note(std::format("{} ({}): {}.", k.title, k.when, all ? "comes to " + now : std::string("silent")));
+                }
+                Slider(v, "wcSlateVolume", "Device sounds volume", 10.0f, 200.0f, "%.0f%%", true,
+                    "How loud the typing, the taps, the sent sound and the camera are. They play at the NPC, so they fade with distance like any sound in the world.");
                 static std::mutex s_soundsMx;
                 static std::string s_sounds;
                 std::string said;
@@ -2453,8 +2485,8 @@ namespace
                     said = s_sounds;
                 }
                 if (Action("Hear them", "Play them at me", said,
-                        "Plays the shutter and a few seconds of typing at you, to check that they play at all. Close this menu to hear them "
-                        "(the game is paused while it is open).")) {
+                        "Plays one of each at you, picked by the shares above: two taps, a few seconds of typing, sent, the camera. Again for others. They start when "
+                        "you close this menu (the game is paused while it is open).")) {
                     Util::Task("Sound test", []() {
                         auto r = Slate::TestSounds();
                         std::scoped_lock lock(s_soundsMx);
@@ -2547,7 +2579,7 @@ namespace
         Section("Pictures on the device");
         {
             Dep d(!On(v, "wcSelfies"), false);
-            Toggle(v, "wcShutterSound", "Shutter sound", "The device clicks when it takes a picture (heard at the NPC).");
+            Toggle(v, "wcShutterSound", "Shutter sound", "The device clicks when it takes a picture (heard at the NPC). Which click: the Camera shares, with the device's sounds.");
             Toggle(v, "wcKeepPhoto", "Last picture stays on the screen",
                 "Each NPC's last picture stays on their slate's screen whenever they take it out, until the next one (kept with the save).");
         }

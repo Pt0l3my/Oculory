@@ -40,7 +40,7 @@ namespace
         if (a_kind == "picture") return "snEventsPictures";
         if (a_kind == "short") return "snEventsShorts";
         if (a_kind == "friends") return "snEventsFriends";
-        if (a_kind == "interrupted") return "snEventsInterrupted";
+        if (a_kind == "interrupted" || a_kind == "refused") return "snEventsInterrupted";
         if (a_kind == "putaway") return "snEventsPutAway";
         return nullptr;
     }
@@ -59,7 +59,7 @@ namespace OcEvents
         if (g_ready.load() || !PublicRegisterEventSchema) return;
         g_ready = PublicRegisterEventSchema(kType, "Oculory activity",
             "Something a character did on their resonator (Oculory): posted in World chat, read the channel, took a selfie or a photo, filmed a "
-            "SkyTube short, made friends on SkyBook, was interrupted on it and by whom, or chose to put it away and why",
+            "SkyTube short, made friends on SkyBook, was interrupted on it and by whom, chose to put it away and why, or refused to",
             R"json([{"name":"data","type":0,"required":true,"description":"What they did"}])json",
             R"json({"recent_events":"{{data}} ({{time_desc}})","raw":"{{data}}","compact":"{{data}}","verbose":"{{data}}"})json",
             R"json({"allowReaction":false})json");

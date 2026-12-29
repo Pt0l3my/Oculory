@@ -212,7 +212,7 @@ namespace Sandbox
     // 2.1.7: a talk (Skyrim's dialogue menu, its scripted lines, SkyrimNet's) goes on with the device in hand. It goes
     // away for a talk only when someone asks for that, or they choose to give someone their full attention (SkyrimNet's
     // actions PutResonatorAway and AskToPutResonatorAway), and stays away until that talk is over.
-    void Spoke(RE::FormID speaker, RE::FormID listener);        // any thread: a line said to someone (SkyrimNet)
+    void Spoke(RE::FormID speaker, RE::FormID listener, const std::string& text);   // any thread: a line said to someone (SkyrimNet)
     bool InTalk(RE::Actor* actor);                              // game thread: talking with someone now
     bool AskedAway(RE::Actor* actor);                           // game thread: put away for a talk that still goes on
     void RegisterTalk();                                        // SkyrimNet found: the two actions and their decorators

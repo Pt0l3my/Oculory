@@ -183,7 +183,7 @@ namespace
             { "wcKeepPhoto", true },          // each NPC's last picture stays on their device's screen until the next one
             { "wcDeviceLight", true },
             { "wcDeviceLamp", true },
-            { "wcSlateVolume", 100 },         // 2.0.5: the device's sounds (typing, sent, shutter), 10 to 100%         // 2.0.5: a small glowing lamp on the device while its light is on        // the device's light comes on for a picture in the dark
+            { "wcSlateVolume", 100 },         // 2.0.5: the device's sounds (typing, sent, shutter), 10 to 200%         // 2.0.5: a small glowing lamp on the device while its light is on        // the device's light comes on for a picture in the dark
             { "wcDeviceLightLevel", 30 },     // below this light level (where the NPC stands) it is dark
             { "wcDeviceLightStrength", 100 }, // 2.0.0: how strong the device's soft light is (10 to 200%; 1.17.0's was about 300-400%)
             { "wcDeviceLightAuto", true },    // 2.0.0: the device meters the dark: the darker, the stronger (a faint glow just under Dark below)
@@ -197,6 +197,11 @@ namespace
             { "wcUndressSeconds", 60 },       // seconds for each undressed selfie; then everything goes back on
             { "wcSlate", true },              // NPCs near you hold the resonance slate while they write or read in World
             { "wcSlateSound", true },         // typing taps and the sent chime at the NPC
+            // 2.1.7: how often each of the device's sounds comes up, against the others of its kind (0 to 100)
+            { "wcTypingRound", 25 }, { "wcTypingLight", 25 }, { "wcTypingDeep", 25 }, { "wcTypingAndroid", 25 },
+            { "wcTapRound", 25 }, { "wcTapLight", 25 }, { "wcTapDeep", 25 }, { "wcTapAndroid", 25 },
+            { "wcCameraWarm", 25 }, { "wcCameraSoft", 25 }, { "wcCameraClear", 25 }, { "wcCameraAndroid", 25 },
+            { "wcSentMuted", 25 }, { "wcSentAndroid", 25 }, { "wcSentVelvet", 25 }, { "wcSentBubbles", 25 },
             { "wcSoundReach", 210 },          // 2.1.4: device sounds heard within this distance (game units; 3 m), fading out
             { "wcSlateRange", 2000 },         // how far from you (game units) NPCs take the slate out
             { "wcSlatePoses", true },         // with EnaPoser: its phone poses for writing instead of the book-reading pose (on 1.16.0)

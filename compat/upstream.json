@@ -291,7 +291,7 @@
       "label": "SN-WORLD-DEVICE",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "who is on their device in a talk (2.1.7): prompts/submodules/user_final_instructions/0172_oculory_device.prompt beside SkyrimNet's own final instructions (render_mode full and transform, npc.UUID, decnpc), calling the decorator oculory_device; the actions PutResonatorAway and AskToPutResonatorAway (SN-WORLD-ACTION), the second with choices from the decorator oculory_on_device",
+      "summary": "who is on their device in a talk (2.1.7): prompts/submodules/user_final_instructions/0172_oculory_device.prompt beside SkyrimNet's own final instructions (render_mode full and transform, npc.UUID, decnpc), calling the decorator oculory_device; the actions PutResonatorAway and AskToPutResonatorAway (SN-WORLD-ACTION), the second with choices from the decorator oculory_on_device and decided for the one asked by oculory_put_away.prompt",
       "checks": [
         {
           "type": "text-symbols",

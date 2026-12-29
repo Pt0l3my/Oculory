@@ -29,8 +29,8 @@
 //    three minutes is not written. What they know of the channel ends where they last looked (SeenUntil).
 //  - A talk goes on with the device in hand (2.1.7; before, you talking to them put it away). Who is near someone on their
 //    device is told so in SkyrimNet's prompt (oculory_device, submodules/user_final_instructions/0172) and may ask them to
-//    put it away (AskToPutResonatorAway); someone asked, or who wants to give a person their full attention, does it
-//    themselves (PutResonatorAway). It stays away until that talk is over: both quiet for a while, or gone apart.
+//    put it away (AskToPutResonatorAway); someone you ask, or who wants to give a person their full attention, does it
+//    themselves (PutResonatorAway), or does not. Asked by an NPC, they may refuse too: the LLM decides (oculory_put_away). It stays away until that talk is over: both quiet for a while, or gone apart.
 //  - A jarl's hall (wcSandboxCourt): someone on their device at court may be told off by the jarl or the jarl's
 //    housecarl (a line SkyrimNet voices, from a direct narration aimed at them; SNC:SN-WORLD-API), and put it away. Now and then a guard
 //    gets a smack for it and lands on the floor (an animation from wcCourtSmackAnims, then PushActorAway). A jarl on
@@ -116,9 +116,20 @@ namespace
     {
         RE::FormID with = 0;
         Clock::time_point at{};
+        std::string said;          // their own last line to that person ("" none yet)
     };
-    struct Ask                     // the device put away for a talk
+    // Asked to put the device away. By you: they answer, and their reply itself decides (the action PutResonatorAway, or
+    // not). By an NPC: Pending until the LLM has decided for them (oculory_put_away), from their own answer when they
+    // gave one.
+    enum class Asked { Pending, Away, Refused };
+    struct Ask
     {
+        Asked state = Asked::Away;
+        int serial = 0;            // which asking the LLM's answer belongs to
+        bool sent = false;         // Pending: the LLM is at it
+        Clock::time_point at{}, replied{};
+        std::string reply, why;    // what they answered; why they refused
+
         RE::FormID by = 0;         // who asked, or whom they give their attention (0: nobody known)
         bool own = false;          // their own choice
         Clock::time_point from{};  // after the words are said
@@ -127,6 +138,9 @@ namespace
     std::mutex g_talkMx;
     std::map<RE::FormID, Talk> g_talks;
     std::map<RE::FormID, Ask> g_asks;
+    constexpr auto kReplyFor = 9s;        // asked by an NPC: this long for an answer of their own before the LLM decides without one
+    constexpr auto kReplyDone = 3s;       // ...and after one, for the action that may come with it
+    constexpr auto kDecideFor = 45s;      // no answer from the LLM: they go along with it
     constexpr auto kTalkNow = 15s;        // in a talk: a line of it this recently (voices lag behind the text)
     constexpr auto kTalkOver = 45s;       // over: both quiet this long
     constexpr float kTalkApart = 900.0f;  // ...or this far apart (13 m)
@@ -671,12 +685,14 @@ namespace
         return speaker ? speaker->GetFormID() : 0;
     }
 
+    void Decide(RE::FormID a_fid);
+
     // Game thread: the talks that are over; a device put away for one may come out again.
     void TendTalks()
     {
         const auto now = Clock::now();
         const auto menu = MenuPartner();
-        std::vector<RE::FormID> over;
+        std::vector<RE::FormID> over, decide;
         {
             std::scoped_lock lock(g_talkMx);
             std::erase_if(g_talks, [&](const auto& e) { return now - e.second.at > 2min; });
@@ -686,17 +702,23 @@ namespace
                 auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid);
                 auto* by = a.by ? RE::TESForm::LookupByID<RE::Actor>(a.by) : nullptr;
                 const bool gone = !actor || !actor->Is3DLoaded() || (a.by && (!by || by->IsDead() || !by->Is3DLoaded() || by->GetPosition().GetDistance(actor->GetPosition()) > kTalkApart));
-                if (gone || now - a.last > kTalkOver) {
-                    over.push_back(fid);
+                if (gone || now - a.last > kTalkOver || (a.state == Asked::Pending && !Slate::Holds(actor))) {
+                    if (a.state == Asked::Away) over.push_back(fid);
                     it = g_asks.erase(it);
-                } else {
-                    ++it;
+                    continue;
                 }
+                if (a.state == Asked::Pending) {
+                    a.last = now;   // (the talk is not over while they make up their mind)
+                    if (!a.sent && (a.reply.empty() ? now - a.at > kReplyFor : now - a.replied > kReplyDone)) a.sent = true, a.at = now, decide.push_back(fid);
+                    else if (a.sent && now - a.at > kDecideFor) a.state = Asked::Away, a.from = now;
+                }
+                ++it;
             }
         }
         for (const auto fid : over) {
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid)) logger::debug("Sandbox: {}'s talk is over; the device may come out again", NameOf(actor));
         }
+        for (const auto fid : decide) Decide(fid);
     }
 
     // Any thread: someone near by name (part of one will do), 0 for nobody.
@@ -746,7 +768,9 @@ namespace
         const auto now = Clock::now();
         {
             std::scoped_lock lock(g_talkMx);
-            g_asks[a_actor->GetFormID()] = { a_by, a_own, now + Secs(a_after), now };
+            Ask a;
+            a.by = a_by, a.own = a_own, a.from = now + Secs(a_after), a.last = a.at = now;
+            g_asks[a_actor->GetFormID()] = std::move(a);
         }
         auto* by = a_by ? RE::TESForm::LookupByID<RE::Actor>(a_by) : nullptr;
         logger::info("Sandbox: {} {} {}", NameOf(a_actor), a_own ? "puts the device away for" : "was asked to put the device away by",
@@ -754,20 +778,120 @@ namespace
     }
 }
 
+namespace
+{
+    // Any thread: those near a_fid on their device whom they have not asked yet in this talk (or who turned them down).
+    std::vector<Near> Askable(RE::FormID a_fid)
+    {
+        auto out = OnDeviceNear(a_fid);
+        std::scoped_lock lock(g_talkMx);
+        std::erase_if(out, [&](const Near& c) { const auto it = g_asks.find(c.fid); return it != g_asks.end() && it->second.by == a_fid; });
+        return out;
+    }
+    std::string NameNow(RE::FormID a_fid)   // any thread, someone near
+    {
+        if (a_fid == 0x14) return Util::PlayerName();
+        std::scoped_lock lock(g_statusMx);
+        for (const auto& c : g_close) if (c.fid == a_fid) return c.name;
+        return {};
+    }
+
+    // Game thread: the LLM has decided for someone an NPC asked (or could not: they go along with it).
+    void Decided(RE::FormID a_fid, int a_serial, bool a_away, const std::string& a_why)
+    {
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_fid);
+        RE::FormID by = 0;
+        bool answered = false;
+        {
+            std::scoped_lock lock(g_talkMx);
+            const auto it = g_asks.find(a_fid);
+            if (it == g_asks.end() || it->second.serial != a_serial || it->second.state != Asked::Pending) return;   // put away or over meanwhile
+            auto& a = it->second;
+            by = a.by;
+            answered = !a.reply.empty();
+            a.last = Clock::now();
+            if (a_away) a.state = Asked::Away, a.from = Clock::now() + 500ms;
+            else a.state = Asked::Refused, a.why = a_why;
+        }
+        if (!actor) return;
+        const auto name = NameOf(actor), asker = NameNow(by).empty() ? std::string("someone") : NameNow(by);
+        logger::info("Sandbox: {} {} the device away, asked by {}{}", name, a_away ? "puts" : "refuses to put", asker, a_why.empty() ? std::string{} : " (" + a_why + ")");
+        if (a_away) return;   // the event comes as the device goes (NoteStop)
+        const auto because = a_why.empty() ? std::string{} : ": " + a_why;
+        Activity::Note(name, "refused to put the device away for " + asker + because);
+        if (!answered && by && PublicRegisterEvent && SkyNet::Available()) {   // not a word yet: they say it now
+            const auto text = std::format("{} asked {} to put their resonator away for their talk. {} refuses and keeps it in hand{}", asker, name, name, because);
+            PublicRegisterEvent("direct_narration", text.c_str(), a_fid, by, nullptr, 0);
+        } else {
+            OcEvents::Note(a_fid, "refused", std::format("{} was asked by {} to put their resonator away and refused{}", name, asker, because), by);
+        }
+    }
+
+    // Game thread: asks the LLM whether they do what an NPC asked of them.
+    void Decide(RE::FormID a_fid)
+    {
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_fid);
+        Ask ask;
+        {
+            std::scoped_lock lock(g_talkMx);
+            const auto it = g_asks.find(a_fid);
+            if (it == g_asks.end()) return;
+            ask = it->second;
+        }
+        std::string said;
+        {
+            std::scoped_lock lock(g_talkMx);
+            if (const auto it = g_talks.find(ask.by); it != g_talks.end() && it->second.with == a_fid) said = it->second.said;
+        }
+        const auto serial = ask.serial;
+        if (!actor || !SkyNet::Available() || !PublicSendCustomPromptToLLM) return Decided(a_fid, serial, true, {});
+        auto* by = RE::TESForm::LookupByID<RE::Actor>(ask.by);
+        const auto name = NameOf(actor), asker = by ? NameOf(by) : NameNow(ask.by);
+        const auto tie = Familiarity::Get(name, asker);
+        auto* loc = actor->GetCurrentLocation();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const json ctx = { { "npc_name", name }, { "npc_uuid", PublicFormIDToUUID ? PublicFormIDToUUID(a_fid) : 0 }, { "asker", asker },
+            { "asker_uuid", PublicFormIDToUUID ? PublicFormIDToUUID(ask.by) : 0 }, { "tie", tie.how }, { "said", said }, { "reply", ask.reply },
+            { "doing", DoingOf(a_fid) }, { "place", loc && loc->GetName() ? Util::GameText(loc->GetName()) : std::string{} }, { "time", Eyes::When() },
+            { "player_name", Util::PlayerName() }, { "player_near", player && player->GetPosition().GetDistance(actor->GetPosition()) < 1000.0f } };
+        logger::debug("Sandbox: asking whether {} puts the device away for {}", name, asker);
+        const bool queued = PublicSendCustomPromptToLLM("oculory_put_away", SnLink::Row().c_str(), Util::Dump(ctx).c_str(), [a_fid, serial](const char* a_response, int a_success) {
+            bool away = true;
+            std::string why;
+            if (a_success && a_response) {
+                const std::string text = a_response;
+                const auto open = text.find('{'), close = text.rfind('}');
+                if (open != std::string::npos && close != std::string::npos && close > open) {
+                    try {
+                        const auto j = json::parse(text.substr(open, close - open + 1));
+                        if (const auto it = j.find("puts_away"); it != j.end() && it->is_boolean()) away = it->get<bool>();
+                        why = Util::Trim(Util::JStr(j, "why")).substr(0, 200);
+                    } catch (...) {}
+                }
+            }
+            Util::RunOnGameThread([a_fid, serial, away, why]() { Util::Safely("Put away: the answer", [&] { Decided(a_fid, serial, away, why); }); });
+        });
+        if (!queued) Decided(a_fid, serial, true, {});
+    }
+}
+
 namespace Sandbox
 {
-    void Spoke(RE::FormID a_speaker, RE::FormID a_listener)
+    void Spoke(RE::FormID a_speaker, RE::FormID a_listener, const std::string& a_text)
     {
         if (!a_speaker || a_speaker == a_listener) return;
         const auto now = Clock::now();
         std::scoped_lock lock(g_talkMx);
         if (a_listener) {
-            g_talks[a_speaker] = { a_listener, now };
-            g_talks[a_listener] = { a_speaker, now };
+            g_talks[a_speaker] = { a_listener, now, a_text };
+            auto& other = g_talks[a_listener];
+            if (other.with != a_speaker) other.said.clear();
+            other.with = a_speaker, other.at = now;
         }
         for (auto& [fid, a] : g_asks) {
             // (your own line often names nobody: it keeps every talk of yours going)
             if ((fid == a_speaker && (!a_listener || !a.by || a.by == a_listener)) || (a.by == a_speaker && (!a_listener || a_listener == fid))) a.last = now;
+            if (a.state == Asked::Pending && fid == a_speaker && a.reply.empty() && (!a_listener || a_listener == a.by) && now - a.at > 500ms) a.reply = a_text, a.replied = now;
         }
     }
 
@@ -785,7 +909,7 @@ namespace Sandbox
         if (!a_actor) return false;
         std::scoped_lock lock(g_talkMx);
         const auto it = g_asks.find(a_actor->GetFormID());
-        return it != g_asks.end() && Clock::now() >= it->second.from;
+        return it != g_asks.end() && it->second.state == Asked::Away && Clock::now() >= it->second.from;
     }
 
     void RegisterTalk()
@@ -802,23 +926,26 @@ namespace Sandbox
                 try {
                     const auto fid = fidOf(a_args);
                     if (!fid || fid == 0x14) return {};
-                    json out = { { "doing", DoingOf(fid) }, { "away_for", "" }, { "own", false }, { "can_ask", Flag("wcTalkAway", true) }, { "others", json::array() } };
-                    RE::FormID by = 0;
-                    bool away = false;
+                    json out = { { "doing", DoingOf(fid) }, { "away_for", "" }, { "own", false }, { "asked_by", "" }, { "refused", "" }, { "why", "" }, { "can_ask", Flag("wcTalkAway", true) }, { "can_tell", Flag("wcTalkAway", true) }, { "others", json::array() } };
+                    std::optional<Ask> ask;
+                    std::map<RE::FormID, std::string> turned;   // those who turned this one down
                     {
                         std::scoped_lock lock(g_talkMx);
-                        if (const auto it = g_asks.find(fid); it != g_asks.end()) away = true, by = it->second.by, out["own"] = it->second.own;
+                        if (const auto it = g_asks.find(fid); it != g_asks.end()) ask = it->second;
+                        for (const auto& [f, a] : g_asks) if (a.by == fid && a.state == Asked::Refused) turned[f] = a.why;
                     }
-                    if (away) {
-                        std::string name = by == 0x14 ? Util::PlayerName() : std::string{};
-                        if (by && name.empty()) {
-                            std::scoped_lock lock(g_statusMx);
-                            for (const auto& c : g_close) if (c.fid == by) name = c.name;
+                    if (ask) {
+                        auto name = NameNow(ask->by);
+                        if (name.empty()) name = "someone";
+                        switch (ask->state) {
+                        case Asked::Away: out["away_for"] = name, out["own"] = ask->own, out["doing"] = ""; break;
+                        case Asked::Pending: out["asked_by"] = name; break;
+                        case Asked::Refused: out["refused"] = name, out["why"] = ask->why; break;
                         }
-                        out["away_for"] = name.empty() ? "someone" : name;
-                        out["doing"] = "";
                     }
-                    for (const auto& c : OnDeviceNear(fid)) out["others"].push_back({ { "name", c.name }, { "doing", c.doing } });
+                    const bool away = ask && ask->state == Asked::Away;
+                    if (Askable(fid).empty()) out["can_tell"] = false;
+                    for (const auto& c : OnDeviceNear(fid)) out["others"].push_back({ { "name", c.name }, { "doing", c.doing }, { "refused", turned.contains(c.fid) }, { "why", turned.contains(c.fid) ? turned[c.fid] : std::string{} } });
                     if (out["doing"].get<std::string>().empty() && !away && out["others"].empty()) return {};
                     return Util::Dump(out);
                 } catch (...) {
@@ -830,7 +957,7 @@ namespace Sandbox
             [fidOf](const char* a_args) -> std::string {
                 json out = json::array();
                 try {
-                    for (const auto& c : OnDeviceNear(fidOf(a_args))) out.push_back({ { "value", c.name }, { "label", c.name + ", " + c.doing } });
+                    for (const auto& c : Askable(fidOf(a_args))) out.push_back({ { "value", c.name }, { "label", c.name + ", " + c.doing } });
                 } catch (...) {}
                 return Util::Dump(out);
             });
@@ -865,18 +992,25 @@ namespace Sandbox
                     });
                 });
             ask = PublicRegisterNativeActionHandler("Oculory.AskToPutResonatorAway",
-                [](std::uint64_t a_uuid) { const auto fid = PublicUUIDToFormID(a_uuid); return fid && fid != 0x14 && Flag("wcTalkAway", true) && !OnDeviceNear(fid).empty(); },
+                [](std::uint64_t a_uuid) { const auto fid = PublicUUIDToFormID(a_uuid); return fid && fid != 0x14 && Flag("wcTalkAway", true) && !Askable(fid).empty(); },
                 [run, word](std::uint64_t a_uuid, const char* a_params) {
                     return run(a_uuid, a_params, "The AskToPutResonatorAway action", [&](RE::Actor* a_actor, const json& a_p) {
                         const auto fid = a_actor->GetFormID();
-                        const auto on = OnDeviceNear(fid);
+                        const auto on = Askable(fid);
                         auto whom = NearByName(word(a_p, "who"), fid);
                         if (!whom) whom = PartnerOf(fid);
                         const auto it = std::find_if(on.begin(), on.end(), [&](const Near& c) { return c.fid == whom; });
                         const auto target = it != on.end() ? it->fid : on.size() == 1 && !whom ? on.front().fid : 0;
                         auto* them = target ? RE::TESForm::LookupByID<RE::Actor>(target) : nullptr;
                         if (!them || !Slate::Holds(them)) return false;
-                        PutAwayFor(them, fid, false, Rand(2.0f, 4.0f));   // once the words are out
+                        {   // whether they do is theirs to say: their own answer, then the LLM (Decide)
+                            static int s_serial = 0;
+                            std::scoped_lock lock(g_talkMx);
+                            Ask a;
+                            a.state = Asked::Pending, a.serial = ++s_serial, a.by = fid, a.at = a.last = Clock::now();
+                            g_asks[target] = std::move(a);
+                        }
+                        logger::info("Sandbox: {} asks {} to put the device away", NameOf(a_actor), NameOf(them));
                         Activity::Note(NameOf(a_actor), "asked " + NameOf(them) + " to put the device away");
                         return true;
                     });

@@ -1,5 +1,5 @@
 {# SNC:SN-WORLD-DEVICE Oculory (2.1.7): who is on their resonator right now, for the one speaking. A talk goes on with the
-   device in hand; it goes away for a talk only when someone asks for that or its owner chooses to (the actions
+   device in hand; it goes away for a talk only when someone asks for that and its owner agrees, or its owner chooses to (the actions
    AskToPutResonatorAway and PutResonatorAway). From Oculory.dll's decorator oculory_device(actorUUID): empty when neither
    the speaker nor anyone within a few steps is on theirs. #}
 {% if (render_mode == "full" or render_mode == "transform") and exists("npc") and existsIn(npc, "UUID") %}
@@ -11,15 +11,19 @@
 - {{ oc_me }} has put their resonator away for this talk, {% if oc_dev.own %}to give {{ oc_dev.away_for }} their full attention{% else %}because {{ oc_dev.away_for }} asked{% endif %}.
 {% elif oc_dev.doing != "" %}
 - {{ oc_me }} is {{ oc_dev.doing }}, and can talk without putting it away: with a glance up now and then, as attentive or as distracted as {{ oc_me }} is with this person. Do not describe the device unless it matters to what is said.
-{% if oc_dev.can_ask %}
-- Asked to put it away, {{ oc_me }} does so or refuses, whichever is like them.
+{% if oc_dev.asked_by != "" %}
+- {{ oc_dev.asked_by }} just asked {{ oc_me }} to put it away. {{ oc_me }} complies or refuses, whichever is like them, and says so.
+{% elif oc_dev.refused != "" %}
+- {{ oc_dev.refused }} asked {{ oc_me }} to put it away, and {{ oc_me }} refused{% if oc_dev.why != "" %}: {{ oc_dev.why }}{% endif %}. It stays in hand.
+{% elif oc_dev.can_ask %}
+- If someone asks {{ oc_me }} to put it away, that is a request and not an order: {{ oc_me }} complies or refuses, from who they are, who asks and how, and what they are in the middle of. Refusing is fine: they say so and keep it in hand.
 {% endif %}
 {% endif %}
 {% for o in oc_dev.others %}
-- {{ o.name }} is close by, {{ o.doing }}.
+- {{ o.name }} is close by, {{ o.doing }}.{% if o.refused %}{{ " " }}{{ oc_me }} asked them to put it away, and they refused{% if o.why != "" %}: {{ o.why }}{% endif %}.{% endif %}{{ "" }}
 {% endfor %}
-{% if length(oc_dev.others) > 0 and oc_dev.can_ask %}
-- Most people do not mind talking to someone who is on their resonator, and say nothing of it. If {{ oc_me }} is proud, strict or impatient, or has something grave to say to them, {{ oc_me }} may tell them to put it away and listen.
+{% if length(oc_dev.others) > 0 and oc_dev.can_tell %}
+- Most people do not mind talking to someone who is on their resonator, and say nothing of it. If {{ oc_me }} is proud, strict or impatient, or has something grave to say to them, {{ oc_me }} may tell them to put it away and listen. They may refuse.
 {% endif %}
 {% endif %}
 {% endif %}

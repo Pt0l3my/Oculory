@@ -112,10 +112,18 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
   - **Put away by choice**, and why: to sleep, to work and at what, to swim or ride, to sneak (along with you), to have a weapon in hand, to give someone their full attention, to follow you, for a break, because they were done with it, or after seeing someone else told off. "Farkas was reading World chat on their resonator and decided to put it away to work at the forge".
   - Also for a selfie, a photo or a short that is cut short. The same reason for the same person at most once in two minutes, and not for a device that had only just come out. Settings (World chat > SkyrimNet): **Interrupted on the device** (`snEventsInterrupted`), **Put away by choice** (`snEventsPutAway`), both on.
 - **They talk with the device in hand.** A talk no longer puts it away: not Skyrim's dialogue menu, not its scripted lines, not SkyrimNet's. They look up at whoever they talk to about half the time. A selfie under way goes on too; they only don't walk off to take one in the middle of a talk from the dialogue menu, or start a short whose sound the talk would be.
-  - **Unless asked.** Tell them to put it away through SkyrimNet, and they do or refuse, whichever is like them (action `PutResonatorAway`). They may also choose to give someone their full attention. An NPC who minds ("look at me when I talk to you") tells another to put theirs away (action `AskToPutResonatorAway`), and they do.
+  - **Unless asked.** Tell them to put it away through SkyrimNet, and they do or refuse, whichever is like them (action `PutResonatorAway`). They may also choose to give someone their full attention. An NPC who minds ("look at me when I talk to you") tells another to put theirs away (action `AskToPutResonatorAway`).
+  - **They may refuse.** Asked by you, their own reply decides. Asked by an NPC, the LLM decides from their character, who asks and what that person is to them, how it was asked, what they are in the middle of and what they have already answered (prompt `oculory_put_away`, on Oculory's LLM row). Someone who refuses keeps it in hand, says so if they had not answered yet, and it goes in SkyrimNet's history with the reason (`refused`, under **Interrupted on the device**); they are not asked again by the same person in that talk. With no answer from the LLM they go along with it.
   - It stays away until that talk is over: both quiet for 45 seconds of play, or 13 m apart.
   - The one speaking is told who is on their device, and what they are doing on it (prompt part `user_final_instructions/0172_oculory_device`, decorator `oculory_device`).
   - Setting: **Can be asked to put it away** (`wcTalkAway`, on). Needs SkyrimNet with Actions v2 (plugin API 22); without it a talk just goes on with the device in hand.
+- **A phone's sounds.** Typing, the scroll tap, the camera and "sent" are new and softer. Each comes in four, picked at random; every one has its share in the menu, 25% by default (the device's sounds):
+  - **Typing** (`wcTyping*`, rolled for each post) and **scroll taps** (`wcTap*`, rolled each time a device comes out): round, light or deep bubbles, or Android's keyboard.
+  - **Camera** (`wcCamera*`, rolled for each picture): a recorded shutter, warm, soft or clear, or Android's camera.
+  - **Sent** (`wcSent*`, rolled for each post): two warm notes, one soft note, the same lower, or two bubbles.
+  - Only how the shares of one kind compare counts: 0 never comes up, 100 for one and 0 for the rest is always that one, and all four at 0 is silence.
+  - **Hear them** plays one of each once the menu is closed. **Device sounds volume** now goes to 200%.
+  - They are made from the Android Open Source Project's interface sounds (Apache License 2.0; `SKSE/Plugins/Oculory/Licenses/AOSP-sounds.txt`), in `Data/Sound/FX/Oculory/device`.
 
 ## 2.1.6
 
@@ -1123,7 +1131,8 @@ switched off.
 | `wcDevicePhone` | false | With EnaPoser: its smartphone is the device instead of the Dwemer slate (its phone poses for writing and reading, its phone kept in selfies) |
 | `wcPhoneScreen` | true | With the smartphone as the device: its see-through screen made opaque on NPCs' phones |
 | `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.6) |
-| `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.6) |
+| `wcSlateVolume` | 100 | The device's sounds: typing, taps, sent and the camera (10 to 200%; 2.0.6) |
+| `wcTypingRound`, `Light`, `Deep`, `Android`; `wcTapRound`, `Light`, `Deep`, `Android`; `wcCameraWarm`, `Soft`, `Clear`, `Android`; `wcSentMuted`, `Android`, `Velvet`, `Bubbles` | 25 each | 2.1.7: how often each sound comes up against the other three of its kind (0 to 100) |
 | `wcSoundReach` | 210 | How far a device's sounds carry (game units; 3 m), fading to barely heard at the edge (2.1.4). They follow what the NPC does: a tap when the finger lands on the screen, typing while they type |
 | `wcScreenBright` | 45 | How bright the slate's screen glows, by its own light only: the picture just taken (10 to 150%; 2.0.6; the live screens: `wcLiveBright`) |
 | `wcLiveScreens` | true | Live screens: while an NPC scrolls World chat on the slate, its glass shows the World feed scrolling with their fingertip (2.1.4) |

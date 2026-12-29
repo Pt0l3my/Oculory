@@ -74,6 +74,8 @@ namespace
         RE::BSSoundHandle sound;
         RE::BSSoundHandle typing;      // 2.1.4: the typing clip, apart from the taps (it plays only while they type)
         Clock::time_point soundAt{};   // the next try at the typing sound
+        std::string tapFile, typingFile;   // 2.1.7: the sounds rolled for this time out, and for this post
+        bool rolled = false, rolledTyping = false, posting = false;
         // 1.17.0: a small light at the device for pictures in the dark: wanted (Eyes.cpp), and on which side (the
         // screen's, toward their face for a selfie, or the back, toward what a photo is of)
         bool lightWanted = false, lightOut = false;
@@ -235,6 +237,13 @@ namespace
     constexpr RE::NiPoint3 kFlashRear{ 3.0f, 6.95f, -0.66f };
     std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
     RE::BSSoundHandle g_shutterSound;                // game thread
+    struct TestSound   // 2.1.7: the menu's "Hear them" (game thread)
+    {
+        Clock::time_point at;
+        const char* what;
+        float volume;
+    };
+    std::vector<TestSound> g_test;
 
     // The device's light (1.17.0): a point light under the device, so it goes where the device goes, added to the
     // scene the way light mods add theirs (no shadows, never faded out). Game thread.
@@ -463,10 +472,52 @@ namespace
         std::erase_if(g_heard, [](const Heard& h) { return h.fid == 0; });
     }
 
-    bool PlayAt(RE::BSSoundHandle& a_handle, const char* a_file, RE::Actor* a_actor, float a_volume)
+    // 2.1.7: each of the device's sounds comes in four (Sound/FX/Oculory/device, tools/slate/make_sounds.py), rolled by the
+    // shares set in the menu (25 each by default; only how they compare counts, and one kind all at 0 is silent). Taps are
+    // rolled once each time a device comes out, typing once a post, the camera and "sent" each time.
+    struct SoundKind
+    {
+        const char* what;
+        std::array<std::pair<const char*, const char*>, 4> choices;   // its name, its share's setting
+    };
+    constexpr std::array<SoundKind, 4> kSounds{ {
+        { "typing", { { { "round", "wcTypingRound" }, { "light", "wcTypingLight" }, { "deep", "wcTypingDeep" }, { "android", "wcTypingAndroid" } } } },
+        { "tap", { { { "round", "wcTapRound" }, { "light", "wcTapLight" }, { "deep", "wcTapDeep" }, { "android", "wcTapAndroid" } } } },
+        { "camera", { { { "warm", "wcCameraWarm" }, { "soft", "wcCameraSoft" }, { "clear", "wcCameraClear" }, { "android", "wcCameraAndroid" } } } },
+        { "sent", { { { "muted", "wcSentMuted" }, { "android", "wcSentAndroid" }, { "velvet", "wcSentVelvet" }, { "bubbles", "wcSentBubbles" } } } },
+    } };
+    constexpr float kTypingAt = 0.43f, kTapAt = 0.55f, kCameraAt = 0.65f, kSentAt = 0.35f;   // the files are written loud
+    std::string RollSound(std::string_view a_what)   // game thread; "" for silence
+    {
+        static std::mt19937 s_rng{ std::random_device{}() };
+        for (const auto& k : kSounds) {
+            if (a_what != k.what) continue;
+            std::array<int, 4> share{};
+            int all = 0;
+            for (std::size_t i = 0; i < share.size(); ++i) all += share[i] = Num(k.choices[i].second, 25, 0, 100);
+            if (all <= 0) return {};
+            int at = std::uniform_int_distribution<int>(0, all - 1)(s_rng);
+            for (std::size_t i = 0; i < share.size(); ++i) {
+                if (at < share[i]) return std::format("device\\{}_{}.wav", k.what, k.choices[i].first);
+                at -= share[i];
+            }
+        }
+        return {};
+    }
+
+    void RollFor(User& a_u)   // the taps' sound once a time out, the typing's once a post
+    {
+        if (!a_u.rolled) a_u.rolled = true, a_u.tapFile = RollSound("tap");
+        const bool post = a_u.why == Why::Typing && !a_u.sent;
+        if (!a_u.rolledTyping) a_u.rolledTyping = true, a_u.typingFile = RollSound("typing");
+        else if (!post && a_u.posting) a_u.rolledTyping = false;   // that post is out: the next has its own
+        a_u.posting = post;
+    }
+
+    bool PlayAt(RE::BSSoundHandle& a_handle, const std::string& a_file, RE::Actor* a_actor, float a_volume)
     {
         if (!Flag("wcSlateSound", true)) return false;
-        if (!a_actor) return false;
+        if (!a_actor || a_file.empty()) return false;
         // 2.1.1: Util::SoundFromFile (data-relative, priority 128): 2.1.0's "Data\\Sound\\..." at priority 0 gave a
         // valid handle that never sounded
         const bool ok = Util::SoundFromFile(a_handle, std::string("Sound\\FX\\Oculory\\") + a_file);
@@ -491,7 +542,7 @@ namespace
         }
         // 2.0.5: Device sounds volume (wcSlateVolume), and the first plays of each sound in the log ("never hear typing
         // or the shutter": the files were also made louder, about 8 to 11 dB)
-        const float base = std::clamp(a_volume * static_cast<float>(Num("wcSlateVolume", 100, 10, 100)) / 100.0f, 0.0f, 1.0f);
+        const float base = std::clamp(a_volume * static_cast<float>(Num("wcSlateVolume", 100, 10, 200)) / 100.0f, 0.0f, 1.0f);
         const float volume = std::clamp(base * distanceGain, 0.0f, 1.0f);
         a_handle.SetVolume(volume);
         const bool played = a_handle.Play();
@@ -501,7 +552,7 @@ namespace
             logger::info("Slate: {} at {} ({:.0f}% volume): {}", a_file, Util::GameText(a_actor->GetDisplayFullName()), volume * 100.0f,
                 played ? "playing" : "the audio manager would not play it");
             if (played) {   // 2.1.1: and whether it is still sounding a moment later (a file that never loaded is not)
-                Util::Spawn("Slate sound check", [handle = a_handle, file = std::string(a_file)]() {
+                Util::Spawn("Slate sound check", [handle = a_handle, file = a_file]() {
                     std::this_thread::sleep_for(std::chrono::milliseconds(150));
                     Util::RunOnGameThread([handle, file]() {
                         logger::info("Slate: {} {} 150 ms later", file, handle.IsPlaying() ? "is sounding" : "is not sounding (its file did not load)");
@@ -1059,6 +1110,7 @@ namespace
 
 namespace Slate
 {
+    void TendTest();
     void SetWorldReady(bool a_ready)
     {
         g_worldReady = a_ready;
@@ -1179,7 +1231,7 @@ namespace Slate
                 }
                 Hush(u, 100);
                 // 2.1.4: the chime only from a device they really hold out
-                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid); actor && DeviceOut(u, actor)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid); actor && DeviceOut(u, actor)) PlayAt(u.sound, RollSound("sent"), actor, kSentAt);
             }
             if (Physical()) return;   // 2.1.6: people read it on the device they have in hand (Sandbox.cpp)
             // Someone near who is named reads it; now and then someone near checks the hum anyway.
@@ -1262,6 +1314,7 @@ namespace Slate
         if (!g_worldReady.load()) return;
         TendStill();
         TendHeard();   // 2.1.4: device sounds follow the distance while they play
+        if (!g_test.empty()) TendTest();   // 2.1.7
         const auto now = Clock::now();
         TendUnhide(now);
         std::vector<Plan> due;
@@ -1367,13 +1420,14 @@ namespace Slate
                 // tap each time the fingertip lands on the glass (a tap, the start of a swipe; with a live screen, the
                 // very moment the feed takes the touch), the typing clip only while it types. 2.1.2 played a tap every
                 // few seconds whatever the hand did.
+                RollFor(u);
                 if (u.arm && DeviceOut(u, actor)) {
                     const auto t = Poses::TakeArmTouches(actor);
                     if (t.typing) {
-                        if (!u.typing.IsPlaying()) PlayAt(u.typing, "slate_typing.wav", actor, 0.6f);
+                        if (!u.typing.IsPlaying()) PlayAt(u.typing, u.typingFile, actor, kTypingAt);
                     } else {
                         if (u.typing.IsPlaying()) u.typing.FadeOutAndRelease(150);
-                        if (t.tapping && t.touches > 0) PlayAt(u.sound, "slate_tap.wav", actor, 0.4f);
+                        if (t.tapping && t.touches > 0) PlayAt(u.sound, u.tapFile, actor, kTapAt);
                     }
                 } else if (u.typing.IsPlaying()) {
                     u.typing.FadeOutAndRelease(150);
@@ -1458,9 +1512,10 @@ namespace Slate
             WantLive(u, actor);   // 2.1.4: the feed on its glass (a pose's own hand scrolls); 2.1.5: whatever they do on it
             // a pose's own hands: the typing clip while they write a post with the device out (2.1.4: only then; no taps
             // while they read, since the pose's fingers don't follow the screen)
+            RollFor(u);
             const bool writes = u.why == Why::Typing && !u.sent && !u.external && DeviceOut(u, actor);
             if (writes && now >= u.soundAt && !u.typing.IsPlaying()) {
-                PlayAt(u.typing, "slate_typing.wav", actor, 0.6f);
+                PlayAt(u.typing, u.typingFile, actor, kTypingAt);
                 u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
             } else if (!writes && u.typing.IsPlaying()) {
                 u.typing.FadeOutAndRelease(150);
@@ -1800,22 +1855,41 @@ namespace Slate
     }
 
     // 2.0.5: the SKSE menu's test: the shutter and the typing at the player, to hear whether the sounds play at all
+    void TendTest()
+    {
+        const auto now = Clock::now();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        for (auto& t : g_test) {
+            if (now < t.at) continue;
+            static std::array<RE::BSSoundHandle, 4> s_handles;
+            static std::size_t s_next = 0;
+            if (player && player->Is3DLoaded()) PlayAt(s_handles[s_next++ % s_handles.size()], RollSound(t.what), player, t.volume);
+            t.what = nullptr;
+        }
+        std::erase_if(g_test, [](const TestSound& t) { return !t.what; });
+    }
+
     std::string TestSounds()
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || !player->Is3DLoaded()) return "Load a game first.";
         if (!Flag("wcSlateSound", true)) return "Typing sounds is off: no device sound plays.";
-        static RE::BSSoundHandle s_a, s_b;
-        const bool a = PlayAt(s_a, "shutter.wav", player, 1.0f);
-        const bool b = PlayAt(s_b, "slate_typing.wav", player, 0.8f);
-        return a && b ? "Both are playing at you now: the shutter, then about three seconds of typing." :
-               a || b ? std::string(a ? "The shutter plays, the typing would not." : "The typing plays, the shutter would not.") :
-                        "Neither would play: the files under Data/Sound/FX/Oculory may be missing or overwritten (Oculory.log says more).";
+        // 2.1.7: one roll of each sound, one after another as they come in play; the clock waits for the menu to close
+        for (const auto& k : kSounds) {
+            for (const auto& c : k.choices) {
+                std::error_code ec;
+                const auto file = std::format("Data\\Sound\\FX\\Oculory\\device\\{}_{}.wav", k.what, c.first);
+                if (!std::filesystem::exists(file, ec)) return "Missing: " + file + ". Install Oculory's download again.";
+            }
+        }
+        const auto now = Clock::now();
+        g_test = { { now + 300ms, "tap", kTapAt }, { now + 1100ms, "tap", kTapAt }, { now + 1900ms, "typing", kTypingAt }, { now + 5400ms, "sent", kSentAt }, { now + 6700ms, "camera", kCameraAt } };
+        return "Close this menu to hear them: two taps, about three seconds of typing, sent, the camera.";
     }
 
     void Shutter(RE::Actor* a_actor)
     {
-        if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, "shutter.wav", a_actor, 1.0f);
+        if (a_actor && Flag("wcShutterSound", true)) PlayAt(g_shutterSound, RollSound("camera"), a_actor, kCameraAt);
     }
 
     float Darkness(RE::Actor* a_actor);

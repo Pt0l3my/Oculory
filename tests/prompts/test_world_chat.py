@@ -380,17 +380,30 @@ check_d("ties empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilka
 # 2.1.7: user_final_instructions/0172_oculory_device: who is on their device, and who may be asked to put it away
 TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_oculory_device.prompt")
 def dev(**kw):
-    d = {"doing": "", "away_for": "", "own": False, "can_ask": True, "others": []}; d.update(kw)
+    d = {"doing": "", "away_for": "", "own": False, "asked_by": "", "refused": "", "why": "", "can_ask": True, "can_tell": True, "others": []}; d.update(kw)
     return {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "device": d}
-FARKAS = [{"name": "Farkas", "doing": "writing a post on their resonator"}]
+FARKAS = [{"name": "Farkas", "doing": "writing a post on their resonator", "refused": False, "why": ""}]
 check_d("device in hand", dev(doing="reading World chat on their resonator"),
-        want=["- Vilkas is reading World chat on their resonator, and can talk without putting it away", "- Asked to put it away, Vilkas does so or refuses"],
+        want=["- Vilkas is reading World chat on their resonator, and can talk without putting it away", "- If someone asks Vilkas to put it away, that is a request and not an order: Vilkas complies or refuses"],
         absent=["{{", "{%", "close by", "Most people"])
 check_d("device near", dev(others=FARKAS), want=["- Farkas is close by, writing a post on their resonator.", "Vilkas may tell them to put it away and listen."],
-        absent=["{{", "{%", "- Vilkas is", "Asked to put it away"])
+        absent=["{{", "{%", "- Vilkas is", "a request and not an order", "asked them to"])
 check_d("device put away, asked", dev(away_for="Dragonborn"), want=["- Vilkas has put their resonator away for this talk, because Dragonborn asked."], absent=["{{", "full attention", "can talk without"])
 check_d("device put away, own choice", dev(away_for="Aela", own=True), want=["for this talk, to give Aela their full attention."], absent=["asked."])
-check_d("device, nobody may ask", dev(doing="reading World chat on their resonator", others=FARKAS, can_ask=False), want=["Vilkas is reading", "Farkas is close by"], absent=["Asked to", "may tell them"])
+check_d("device, nobody may ask", dev(doing="reading World chat on their resonator", others=FARKAS, can_ask=False, can_tell=False), want=["Vilkas is reading", "Farkas is close by"], absent=["If someone asks", "may tell them"])
+check_d("device, just asked", dev(doing="reading World chat on their resonator", asked_by="Aela"), want=["- Aela just asked Vilkas to put it away. Vilkas complies or refuses"], absent=["{{", "If someone asks", "refused"])
+check_d("device, refused", dev(doing="reading World chat on their resonator", refused="Aela", why="he is not done reading"), want=["- Aela asked Vilkas to put it away, and Vilkas refused: he is not done reading. It stays in hand."], absent=["{{", "If someone asks"])
+check_d("device, turned down", dev(others=[dict(FARKAS[0], refused=True, why="he is busy")], can_tell=False), want=["- Farkas is close by, writing a post on their resonator. Vilkas asked them to put it away, and they refused: he is busy."], absent=["{{", "may tell them"])
+# and whether someone an NPC asked does it (oculory_put_away.prompt)
+TPL_D = os.path.join(PROMPTS, "oculory_put_away.prompt")
+PCTX = {"npc_name": "Farkas", "npc_uuid": 42, "asker": "Vilkas", "asker_uuid": 7, "tie": "brother", "said": "Look at me when I talk to you.", "reply": "",
+        "doing": "writing a post on their resonator", "place": "Jorrvaskr", "time": "in the evening", "player_name": "Dragonborn", "player_near": False}
+check_d("put away", PCTX, want=["## Farkas\n<full profile of 42>", "Farkas is at Jorrvaskr in the evening, writing a post on their resonator.",
+        'Vilkas (brother) just asked Farkas to put the resonator away, saying: "Look at me when I talk to you."', '{"puts_away": true, "why": ""}', "Does Farkas put it away?", "[ system ]", "[ end user ]"],
+        absent=["{{", "{%", "answered", "close enough"])
+check_d("put away, answered", dict(PCTX, reply="In a moment.", player_near=True), want=['Farkas answered: "In a moment."', "They have already answered.", "Dragonborn is close enough to see it."], absent=["{{"])
+check_d("put away, bare", dict(PCTX, tie="", said="", place="", time="", doing=""), want=["Farkas is out in Skyrim.", "Vilkas just asked Farkas to put the resonator away.\n"], absent=["{{", "()", "saying"])
+TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_oculory_device.prompt")
 check_d("device none", {"render_mode": "full", "npc": {"UUID": 7}, "npc_name": "Vilkas", "device": ""}, absent=["Resonators"])
 check_d("device other modes", dict(dev(others=FARKAS), render_mode="dialogue_target"), absent=["Resonators", "Farkas"])
 check_d("device no npc", {"render_mode": "full", "npc_name": "Vilkas", "device": ""}, absent=["Resonators", "ERROR"])
