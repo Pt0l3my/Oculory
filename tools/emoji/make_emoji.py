@@ -33,20 +33,21 @@ LID = "M-2.4 -2.6C-2.4 -4.7 -1.4 -5.6 0 -5.6C1.4 -5.6 2.4 -4.7 2.4 -2.6Z"
 RIM = "M-2.9 -3L2.9 -3L2.95 -1.9L-2.95 -1.9Z"
 HOLES = [dot(-1.05, -4.3, 0.36), dot(0, -4.85, 0.36), dot(1.05, -4.3, 0.36)]
 TILT, AT, GROW = 222, (10.35, 5.6), 0.84
-GRAINS = [(5.6, 9.6, .95, 10), (3.3, 8.7, .85, 40), (6.7, 12.1, .9, 70), (4.0, 11.4, 1.0, 25), (1.5, 11.0, .8, 60), (2.9, 14.0, .9, 50), (5.6, 14.6, .8, 5)]
+GRAINS = [(5.7, 9.3, .36, 10), (4.4, 8.7, .3, 40), (6.3, 10.9, .34, 70), (4.7, 10.4, .38, 25), (3.0, 9.4, .32, 60), (5.3, 12.2, .34, 5), (3.6, 11.6, .38, 50),
+          (1.7, 10.6, .3, 20), (6.7, 12.9, .3, 35), (4.3, 13.5, .34, 65), (2.4, 13.0, .36, 15), (.9, 12.1, .3, 45), (5.7, 14.6, .3, 30), (3.2, 14.9, .32, 55), (1.4, 14.4, .3, 10)]
 
 c, s = math.cos(math.radians(TILT)) * GROW, math.sin(math.radians(TILT)) * GROW
 SHAKER = (c, s, -s, c, AT[0], AT[1])
 STILL = (1, 0, 0, 1, 0, 0)
 LAYERS = [("#33414d", [OUTLINE], SHAKER), ("#a9d3e6", [GLASS], SHAKER), ("#ffffff", [SALT], SHAKER), ("#dff3fb", [SHINE], SHAKER), ("#aab4be", [LID], SHAKER),
-          ("#dfe5ea", [RIM], SHAKER), ("#33414d", HOLES, SHAKER), ("#7f94a3", [grain(x, y, r + .28, t) for x, y, r, t in GRAINS], STILL),
+          ("#dfe5ea", [RIM], SHAKER), ("#33414d", HOLES, SHAKER), ("#7f94a3", [grain(x, y, r + .14, t) for x, y, r, t in GRAINS], STILL),
           ("#ffffff", [grain(*g) for g in GRAINS], STILL)]
 
 
 class SvgPen:
     """A path's commands with every point moved, as short text."""
     def __init__(self): self.out = []
-    def _p(self, *pts): return " ".join(f"{round(x, 1):g} {round(y, 1):g}" for x, y in pts)
+    def _p(self, *pts): return " ".join(f"{round(x, 2):g} {round(y, 2):g}" for x, y in pts)
     def moveTo(self, p): self.out.append("M" + self._p(p))
     def lineTo(self, p): self.out.append("L" + self._p(p))
     def curveTo(self, *p): self.out.append("C" + self._p(*p))
