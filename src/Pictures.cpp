@@ -204,6 +204,9 @@ namespace
                         return e.file.empty() || !std::filesystem::exists(Folder() / std::filesystem::path(e.file), ec);
                     }));
                 }
+                for (auto& [key, person] : g_index) {   // 2.3.0: no one asleep any more
+                    if (std::erase_if(person.pictures, [](const Entry& e) { return e.id == "sleep" || e.id == "sleep_nsfw"; })) ++missing;
+                }
                 if (missing > 0) {
                     logger::info("Pictures: {} picture(s) in the index have no file; dropped, they are taken again", missing);
                     if (!sweep) SaveIndex();
@@ -754,6 +757,31 @@ namespace
         if (added_n) logger::info("Pictures: {} pose-pack poses added to the pictures", added_n);
     }
 
+    // 2.3.0: on their own two feet: not in bed, on a chair, knocked down or bleeding out, nor lying some other way (a
+    // mod's furniture or idle). A picture without a pose of its own shows them as they are in the world, and someone
+    // asleep in bed came out as a "hero pose" curled up in mid-air, seen from the feet.
+    bool Upright(RE::Actor* a_actor)
+    {
+        const auto* st = a_actor ? a_actor->AsActorState() : nullptr;
+        if (!st || st->GetSitSleepState() != RE::SIT_SLEEP_STATE::kNormal || st->IsBleedingOut() || st->IsSwimming() || st->GetKnockState() != RE::KNOCK_STATE_ENUM::kNormal ||
+            a_actor->IsOnMount()) return false;
+        auto* root = a_actor->Get3D(false);
+        const auto* head = root ? root->GetObjectByName("NPC Head [Head]") : nullptr;
+        const auto* hips = root ? root->GetObjectByName("NPC Pelvis [Pelv]") : nullptr;
+        if (!head || !hips) return true;   // (another skeleton: the game's word for it)
+        const auto up = head->world.translate - hips->world.translate;
+        return up.z > 0.6f * std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
+    }
+    // An idle of theirs that has them lying down, by its name (in lower case).
+    bool LyingIdle(const std::string& a_text)
+    {
+        for (const char* w : { "sleep", "laydown", "lay_down", "lay down", "layingdown", "idlelay", "bedroll", "inbed", "bedidle", "prone", "bleedout", "unconscious", "knockout", "coffin", "corpse", "death", "dead" }) {
+            if (a_text.find(w) != std::string::npos) return true;
+        }
+        const auto at = a_text.find("lying");
+        return at != std::string::npos && (at == 0 || a_text[at - 1] != 'f');   // (not flying)
+    }
+
     // g_mx held: the NPC's idles are known; pick the pictures they can play.
     void Plan(const json& a_reply)
     {
@@ -761,7 +789,8 @@ namespace
         std::vector<std::pair<std::string, std::string>> idles;   // id, its id and label in lower case
         for (const auto& i : a_reply.value("idles", json::array())) {
             const auto id = i.value("id", std::string{});
-            if (!id.empty()) idles.emplace_back(id, Util::Lower(id + " " + i.value("label", std::string{})));
+            const auto text = Util::Lower(id + " " + i.value("label", std::string{}));
+            if (!id.empty() && !LyingIdle(text)) idles.emplace_back(id, text);
         }
         std::set<std::string> have;
         if (const auto it = g_index.find(g_s.key); it != g_index.end()) {
@@ -1173,7 +1202,7 @@ namespace
                 if (full) continue;
             }
             const float d = here.GetDistance(actor->GetPosition());
-            if (d > 3500.0f) continue;
+            if (d > 3500.0f || !Upright(actor.get())) continue;   // 2.3.0
             const float score = d - (actor->IsPlayerTeammate() ? 100000.0f : 0.0f);
             if (score < bestScore) {
                 bestScore = score;
@@ -1275,6 +1304,10 @@ namespace Pictures
             }
             return;
         case Step::Shooting:
+            if (g_s.next < g_s.jobs.size() && g_s.jobs[g_s.next].idle.empty() && !Upright(RE::TESForm::LookupByID<RE::Actor>(g_s.fid))) {   // 2.3.0
+                Abort("they sat or lay down");
+                return;
+            }
             if (g_s.stripPhase == 1 && now >= g_s.stripAt) {
                 auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_s.fid);
                 if (actor && TakeOff(actor)) {

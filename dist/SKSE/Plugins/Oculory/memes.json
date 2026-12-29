@@ -721,19 +721,6 @@
    "use": "loneliness, rejection"
   },
   {
-   "id": "sleep",
-   "framing": "figure",
-   "expression": "neutral",
-   "lighting": "moonlight",
-   "idle": [
-    "sleep",
-    "lay",
-    "bed"
-   ],
-   "say": "{name} asleep",
-   "use": "boredom, 'wake me when...'"
-  },
-  {
    "id": "shrug",
    "framing": "figure",
    "expression": "puzzled",
