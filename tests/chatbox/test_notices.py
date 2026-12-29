@@ -88,6 +88,9 @@ with sync_playwright() as p:
         call('cbAdd', {'id': 903, 'cat': 'world', 'speaker': 'Lydia', 'target': 'trade|id=903', 'text': 'my sword \U0001F525', 'time': 1})
         big = pg.evaluate("() => ['902', '903'].map(i => document.querySelector('[data-wid=\"' + i + '\"] .txt').classList.contains('jumbo'))")
         check(big == [True, False], label + ': only a message of nothing but emojis is big: %r' % big)
+        call('cbAdd', {'id': 904, 'cat': 'world', 'speaker': 'Farkas', 'target': 'chat|id=904', 'text': ':crabsmug:', 'time': 1})
+        crab = pg.evaluate("() => { var t = document.querySelector('[data-wid=\"904\"] .txt'); return [t.classList.contains('jumbo'), !!t.querySelector('.semo svg path')]; }")
+        check(crab == [True, True], label + ': a mudcrab alone is drawn, and big: %r' % crab)
         chip = lambda: pg.evaluate("() => { var c = document.getElementById('replyChip'); return c.style.display === 'none' ? '' : c.textContent; }")
         said = lambda: [json.loads(x.split('\x1f', 1)[1]) for x in pg.evaluate("() => window.__sent") if x.startswith('world\x1f')]
         reply = lambda: (pg.evaluate("() => document.querySelector('[data-wid=\"903\"] .rxreply').click()"), pg.wait_for_timeout(80))

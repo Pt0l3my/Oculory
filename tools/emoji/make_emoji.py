@@ -1,5 +1,5 @@
-"""Oculory's own drawing of an ordinary emoji (2.2.1): the salt shaker, tipped over and pouring, where the system's one
-stands idle. The one drawing goes to the pages as an SVG (OcCos.emojiArt in web/cosmetics.js) and to the live device
+"""Oculory's own emojis (2.2.1): the salt shaker, tipped over and pouring, where the system's one stands idle, and the
+mudcrab's moods (crabs.py). Each drawing goes to the pages as an SVG (OcCos.emojiArt in web/cosmetics.js) and to the live device
 screens as a small colour font (src/live/OwnEmoji.h). Run it from the repository's root; needs fontTools.
 """
 import io, math, random, re
@@ -9,6 +9,7 @@ from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.svgLib.path import parse_path
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
+from crabs import CRABS
 
 SIZE = 16   # the drawing's box
 
@@ -62,40 +63,46 @@ class SvgPen:
     def endPath(self): pass
 
 
-def svg():
+def svg(layers):
     parts = []
-    for color, paths, m in LAYERS:
+    for color, paths, m in layers:
         pen = SvgPen()
         for p in paths: parse_path(p, TransformPen(pen, m))
         parts.append(f'<path d="{"".join(pen.out)}" fill="{color}"/>')
     return f'<svg viewBox="0 0 {SIZE} {SIZE}">' + "".join(parts) + "</svg>"
 
 
-def font():
+FIRST_CRAB = 0xE110   # private use: ":crabsad:" and the others on the device screens, in CRABS' order
+
+
+def font(drawings):
+    """One colour font (COLR 0) of all the drawings: {code point: layers}."""
     em, up = 1024, 820
     k = 1.16 * em / SIZE   # as big as the system font's emojis
-    names, glyphs = [".notdef", "salt"], {".notdef": TTGlyphPen(None).glyph()}
-    layers = []
-    for i, (color, paths, m) in enumerate(LAYERS):
-        pen = TTGlyphPen(None)
-        quads = Cu2QuPen(pen, 1.0)
-        for p in paths: parse_path(p, TransformPen(TransformPen(quads, (k, 0, 0, -k, 60, up + 40)), m))
-        name = f"salt{i}"
-        names.append(name)
-        glyphs[name] = pen.glyph()
-        layers.append((name, i))
-    glyphs["salt"] = glyphs["salt0"]
+    names, glyphs, cmap, colr, colors = [".notdef"], {".notdef": TTGlyphPen(None).glyph()}, {}, {}, []
+    for cp, layers in drawings.items():
+        base = f"e{cp:x}"
+        names.append(base); cmap[cp] = base; colr[base] = []
+        for i, (color, paths, m) in enumerate(layers):
+            pen = TTGlyphPen(None)
+            quads = Cu2QuPen(pen, 1.0)
+            for p in paths: parse_path(p, TransformPen(TransformPen(quads, (k, 0, 0, -k, 60, up + 40)), m))
+            name = f"{base}_{i}"
+            names.append(name); glyphs[name] = pen.glyph()
+            if color not in colors: colors.append(color)
+            colr[base].append((name, colors.index(color)))
+        glyphs[base] = glyphs[f"{base}_0"]
     fb = FontBuilder(em, isTTF=True)
     fb.setupGlyphOrder(names)
-    fb.setupCharacterMap({0x1F9C2: "salt"})
+    fb.setupCharacterMap(cmap)
     fb.setupGlyf(glyphs)
     fb.setupHorizontalMetrics({n: (1290, 0) for n in names})
     fb.setupHorizontalHeader(ascent=1100, descent=-260)
     fb.setupNameTable({"familyName": "Oculory Emoji", "styleName": "Regular"})
     fb.setupOS2()
     fb.setupPost(keepGlyphNames=False)
-    fb.font["COLR"] = buildCOLR({"salt": layers}, version=0)
-    fb.font["CPAL"] = buildCPAL([[tuple(int(c[j:j + 2], 16) / 255 for j in (1, 3, 5)) + (1.0,) for c, _, _ in LAYERS]])
+    fb.font["COLR"] = buildCOLR(colr, version=0)
+    fb.font["CPAL"] = buildCPAL([[tuple(int(c[j:j + 2], 16) / 255 for j in (1, 3, 5)) + (1.0,) for c in colors]])
     for t in ("created", "modified"): setattr(fb.font["head"], t, 0)   # the same bytes every time
     fb.font.recalcTimestamp = False
     out = io.BytesIO()
@@ -104,15 +111,20 @@ def font():
 
 
 if __name__ == "__main__":
-    art = svg()
+    crabs = {code: [(c, [p], STILL) for c, p in shapes] for code, (_, shapes) in CRABS.items()}
     path = "web/cosmetics.js"
     text = open(path, encoding="utf-8").read()
-    new, n = re.subn(r"(var SALT = ')[^']*(';)", lambda m: m.group(1) + art + m.group(2), text)
+    art = svg(LAYERS)
+    text, n = re.subn(r"(var SALT = ')[^']*(';)", lambda m: m.group(1) + art + m.group(2), text)
     assert n == 1, "web/cosmetics.js: no SALT"
-    open(path, "w", encoding="utf-8").write(new)
-    data = font()
-    rows = "\n".join("        " + " ".join(f"0x{b:02X}," for b in data[i:i + 24]) for i in range(0, len(data), 24))
+    rows = "".join(f"    {code}: '{svg(layers)}',\n" for code, layers in crabs.items())
+    text, n = re.subn(r"(  // crabs:.*?\n).*?(  // :crabs\n)", lambda m: m.group(1) + rows + m.group(2), text, flags=re.S)
+    assert n == 1, "web/cosmetics.js: no crabs"
+    open(path, "w", encoding="utf-8").write(text)
+    data = font({0x1F9C2: LAYERS} | {FIRST_CRAB + i: layers for i, layers in enumerate(crabs.values())})
+    hexes = "\n".join("        " + " ".join(f"0x{b:02X}," for b in data[i:i + 24]) for i in range(0, len(data), 24))
+    codes = "\n".join(f'        {{ "{code}", 0x{FIRST_CRAB + i:X} }},' for i, code in enumerate(crabs))
     open("src/live/OwnEmoji.h", "w").write(
-        "#pragma once\n\n// Made by tools/emoji/make_emoji.py: Oculory's own colour emojis (the pouring salt shaker), looked up before the system's.\n"
-        f"namespace OwnEmoji\n{{\n    inline constexpr unsigned char kFont[] = {{\n{rows}\n    }};\n}}\n")
-    print("salt shaker:", len(art), "characters of SVG,", len(data), "bytes of font")
+        "#pragma once\n\n// Made by tools/emoji/make_emoji.py: Oculory's own colour emojis (the pouring salt shaker, the mudcrab's moods), looked up\n// before the system's.\n"
+        f"namespace OwnEmoji\n{{\n    struct Code\n    {{\n        const char* code;\n        unsigned cp;\n    }};\n    inline constexpr Code kCodes[] = {{\n{codes}\n    }};\n    inline constexpr unsigned char kFont[] = {{\n{hexes}\n    }};\n}}\n")
+    print("salt shaker:", len(art), "characters of SVG; mudcrabs:", len(rows), "; the font:", len(data), "bytes")

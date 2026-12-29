@@ -101,6 +101,13 @@ check("service ad", ctx(trigger={"kind": "ad", "text": "", "to": "Sven", "ad": a
       facts="plays and sings at Sleeping Giant Inn: songs on request", place="Sleeping Giant Inn", area="Riverwood", where="Riverwood")}),
       want=["Sven advertises in World", "\nSven plays and sings at Sleeping Giant Inn: songs on request.\n", "\n[Trade] Sven: <a short, catchy ad",
             "Keep every price and name exactly as given."], absent=["They sell", "They train", "looking for help"])
+check("wanted ad", ctx(trigger={"kind": "ad", "text": "", "to": "Ysolda", "ad": ad(type="buy", name="Ysolda", wares=[{"item": "Mammoth Tusk", "price": 150}, {"item": "Lute", "price": 100}], works=["a bard for a feast", "a healer"])}),
+      want=["Ysolda wants something, and asks for it in World", "- to buy one of these: Mammoth Tusk (worth about 150 gold), Lute (worth about 100 gold)\n- or work done by one of these: a bard for a feast; a healer\nWrite exactly one message, as\n[Trade] Ysolda: WTB <",
+            "Write Ysolda's one message now."], absent=["{{", "{%"])
+check("answer to a request, an item", ctx(trigger={"kind": "ad", "text": "", "to": "Belethor", "ad": ad(type="answer", name="Belethor", asker="Ysolda", why='Ysolda wrote in World: "WTB mammoth tusk"', item="Mammoth Tusk", price=150, where="Whiterun")}),
+      want=['Ysolda wrote in World: "WTB mammoth tusk"\nBelethor has it: Mammoth Tusk for 150 gold, at Whiterun. They answer in public', "[Trade] Belethor: <their answer to Ysolda in their own voice"], absent=["{{", "{%", "names a price between"])
+check("answer to a request, work", ctx(trigger={"kind": "ad", "text": "", "to": "Danica Pure-Spring", "ad": ad(type="answer", name="Danica Pure-Spring", asker="Hulda", why='Hulda wrote in World: "WTB a healer"', low=10, high=120)}),
+      want=["Danica Pure-Spring does that work, and answers in public: takes it on and names a price between 10 and 120 gold"], absent=["{{", "{%", "has it:"])
 check("quest ad", ctx(trigger={"kind": "ad", "text": "", "to": "Lucan Valerius", "ad": ad(type="quest", name="Lucan Valerius", quest="The Golden Claw",
       pitch="We had a break-in. They only took the golden claw.", line="Maybe I can help.", reply="Bleak Falls Barrow, they went.", place="Riverwood", where="Riverwood")}),
       want=["Lucan Valerius of Riverwood posts in World looking for help", 'what the journal calls "The Golden Claw"',
@@ -240,7 +247,7 @@ check("nsfw on", ctx(styles={"nsfw": True}), want=["## An adults' channel", "Not
 check("nsfw on, plain language", ctx(styles={"wow": False, "brainrot": False, "nsfw": True}), want=["## Chat language\n", "## An adults' channel"])
 
 # The Skyrim emojis the prompt offers are the ones the page draws.
-_sky = PAGE[PAGE.index("var SKYRIM_EMOJI"):]
+_sky = PAGE[PAGE.index("var SKYRIM = {"):]
 page_codes = set(re.findall(r"^\s+([a-z]+): '<svg", _sky[:_sky.index("\n  };")], re.M))
 dll_codes = {c for c, _ in emojis}
 if dll_codes == page_codes and len(dll_codes) >= 12: passed += 1

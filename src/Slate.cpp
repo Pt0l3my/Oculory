@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "TapSense.h"
 
 #ifdef GetObject
 #    undef GetObject   // <windows.h>'s, over BSScript::Variable::GetObject
@@ -71,7 +72,7 @@ namespace
         char grip = 0;                     // 2.0.0: a hovering device held in this hand ('r' / 'l'), following it
         std::string photo;       // a picture waiting to go on its screen (once the device is there)
         bool onProp = false;     // the slate took a prop's place (when the prop goes, the pose has ended)
-        Clock::time_point soundAt{};   // no typing clip before this
+        std::array<TapSense, 6> taps;   // 2.2.1: a pose's own fingertips over the screen (thumb, first and middle finger of each hand)
         std::string tapFile, typingFile;   // 2.1.7: the sounds rolled for this time out, and for this post
         bool rolled = false, rolledTyping = false, posting = false;
         // 1.17.0: a small light at the device for pictures in the dark: wanted (Eyes.cpp), and on which side (the
@@ -607,6 +608,45 @@ namespace
         if (k >= s_last) ++k;
         s_last = k;
         return std::format("device\\key_{}_{}.wav", a_typing.substr(from + 7, to - from - 7), k);
+    }
+
+    // 2.2.1, game thread, every frame: whether one of the pose's fingertips has just come down on the screen of the device
+    // in it, by how far each is off the screen's plane (TapSense.h). Only fingers over the device count.
+    bool FingerLands(User& a_u, RE::Actor* a_actor)
+    {
+        auto* root = a_actor->Get3D(false);
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!root || !player || a_actor->GetPosition().GetDistance(player->GetPosition()) > SoundReach() * 2.0f) return false;   // out of earshot
+        RE::NiPoint3 at, normal;
+        if (a_u.slate) {
+            at = a_u.slate->world.translate;
+            normal = Unit(a_u.slate->world.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f });
+        } else {   // EnaPoser's phone itself (ScreenToFace)
+            bool found = false;
+            for (auto* p : Poses::Props(a_actor)) {
+                if (!p || !p->GetObjectByName("Picture")) continue;
+                at = p->world.translate;
+                normal = Unit(p->world.rotate * RE::NiPoint3{ -0.165f, 0.8982f, -0.4074f });
+                found = true;
+                break;
+            }
+            if (!found) return false;
+        }
+        static const std::array<RE::BSFixedString, 6> kTips{ "NPC L Finger02 [LF02]", "NPC L Finger12 [LF12]", "NPC L Finger22 [LF22]", "NPC R Finger02 [RF02]", "NPC R Finger12 [RF12]",
+            "NPC R Finger22 [RF22]" };
+        const double t = std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
+        const float scale = std::max(0.3f, root->world.scale);
+        bool lands = false;
+        for (std::size_t i = 0; i < kTips.size(); ++i) {
+            const auto* tip = root->GetObjectByName(kTips[i]);
+            if (!tip) continue;
+            const auto d = tip->world.translate - at;
+            const float off = Dot(d, normal) / scale;
+            const float across = std::sqrt(std::max(0.0f, Dot(d, d) - off * off * scale * scale)) / scale;
+            if (across > 9.0f || off < -1.5f || off > 5.0f) continue;   // not over the screen
+            if (a_u.taps[i].Step(t, off)) lands = true;
+        }
+        return lands;
     }
 
     // Whether an NPC is free to take the slate out now (a_range: how far from the player at most).
@@ -1421,7 +1461,6 @@ namespace Slate
                     u.grip = Poses::HoldArm(actor, Poses::ArmUse::Read, u.grip == 'l' ? 'l' : 'r');
                     Poses::SetArmTap(actor, u.tap ? u.tap : 1);
                     u.poseAt = now;
-                    u.soundAt = now + 2s;
                     logger::debug("Slate: {} takes the device up again after {:.1f} s", u.name, std::chrono::duration<float>(now - u.pausedSince).count());
                 }
             }
@@ -1580,16 +1619,13 @@ namespace Slate
             }
             Tend(u);
             WantLive(u, actor);   // 2.1.4: the feed on its glass (a pose's own hand scrolls); 2.1.5: whatever they do on it
-            // a pose's own hands: the typing clip while they write a post with the device out (2.1.4: only then; no taps
-            // while they read, since the pose's fingers don't follow the screen)
+            // a pose's own hands (2.2.1): one sound each time one of its fingers really comes down on the screen, a key
+            // while they write a post, else a tap. A clip of typing ran on for three seconds at a time before, over a
+            // pose that may tap once.
             RollFor(u);
-            const bool writes = u.why == Why::Typing && !u.sent && !u.external && DeviceOut(u, actor);
-            const auto voice = g_voices.find(u.fid);
-            if (writes && now >= u.soundAt) {
-                Say(actor, u.typingFile, kTypingAt, false, true);
-                u.soundAt = now + 3s;   // the clip is 3.2 s; tried again then if it stopped or never started
-            } else if (!writes && voice != g_voices.end() && voice->second.clip && now < voice->second.until) {
-                HushVoice(u.fid, 150);
+            if (!u.external && DeviceOut(u, actor) && FingerLands(u, actor)) {
+                const bool writes = u.why == Why::Typing && !u.sent;
+                Say(actor, writes ? KeyOf(u.typingFile) : u.tapFile, writes ? kKeyAt : kTapAt);
             }
         }
         std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
@@ -1802,7 +1838,6 @@ namespace Slate
         u.grip = Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand == 'l' ? 'l' : 'r');
         Poses::SetArmTap(a_actor, 1);
         u.poseAt = u.started;
-        u.soundAt = u.started + 2s;
         g_users.push_back(std::move(u));
         return true;
     }

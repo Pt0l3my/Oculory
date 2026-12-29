@@ -75,7 +75,7 @@ function tubeBody(r) {
   const chips = `<div class="chips">${chip('tube:home', 'All', v === 'home')}${chip('tube:trend', 'Trending', v === 'trend')}${chip('tube:friends', 'Friends', v === 'friends')}${tubeTags().slice(0, 12).map(t => chip('tube:tag:' + encodeURIComponent(t), t.replace(/^#/, ''), v === 'tag' && lower(r.tag) === lower(t))).join('')}</div>`;
   if (v === 'trend') return `${chips}<h2 class="th">Trending in Skyrim</h2>${tubeGrid(byHeat(all).slice(0, 24))}`;
   if (v === 'tag') { const l = all.filter(s => hasTag(s, r.tag)); return `${chips}<h2 class="th">${esc(r.tag)} <small>${plural(l.length, 'short')}</small></h2>${tubeGrid(l)}`; }
-  if (v === 'friends') { const l = all.filter(s => isFriend(s.who)); return `${chips}<h2 class="th">From your friends</h2>${l.length ? tubeGrid(l) : `<p class="tnote">None of your SkyBook friends has filmed a short yet.</p>`}`; }
+  if (v === 'friends') { const l = all.filter(s => isFriend(s.who)); return `${chips}<h2 class="th">From your friends</h2>${l.length ? tubeGrid(l) : `<p class="tnote">None of your friends has filmed a short yet. The list is the same as on SkyBook: add someone on either site.</p>`}`; }
   if (v === 'liked') { const l = all.filter(s => s.vote > 0); return `<h2 class="th">Liked shorts</h2>${l.length ? tubeGrid(l) : `<p class="tnote">Shorts you like are kept here.</p>`}`; }
   if (v === 'search') {
     const l = tubeFind(r.q), who = creators().filter(c => lower(c.who).includes(lower(r.q)));

@@ -1464,6 +1464,10 @@ namespace
             Toggle(v, "wcAdsTrade", "Merchants and trainers",
                 "WTS ads for an item from a merchant's actual stock at its value; trainers offer their skill and level "
                 "(Faendal: Adept level Archery in Riverwood).");
+            Toggle(v, "wcAdsWanted", "People ask for things (WTB)",
+                "Anyone of the channel may post that they want to buy something or need work done: a blade mended, a wound healed, a "
+                "potion brewed, a bard, a guard, passage. A merchant who has the thing in stock, at its price, or someone of that "
+                "trade answers a minute or two later.");
             Toggle(v, "wcAdsServices", "Services",
                 "Bards, innkeepers (rooms 10 gold), carriage drivers, horses (1000 gold), the boat to Solstheim, swords for "
                 "hire (500 gold), stewards' houses until you own them, weddings at the Temple of Mara, fences and mills "
@@ -1506,7 +1510,7 @@ namespace
                 "In how many of a hundred spoken answers the speaker has some memes in mind. They need not say one.");
         if (On(v, "wcModernMemes") || On(v, "wcMemeTalk")) Note(std::format("{} memes in modern_memes.json.", ModernMemes::Count()));
         Toggle(v, "wcEmoji", "Emojis",
-            "Ordinary emojis and 32 Skyrim ones (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
+            "Ordinary emojis and 50 Skyrim ones, a mudcrab in 18 moods among them (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
 

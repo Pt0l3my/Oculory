@@ -104,7 +104,7 @@ function quoteHtml(l) {
   return `<div class="quote" data-act="hlpost" data-id="${l.re}" style="--qr:${rows}" title="${esc((l.rePic ? l.reText : l.reWords || l.reText) || '')}">${img}<div class="qb"><div class="qh">\u21AA ${name}</div><div class="qt">${words}</div></div></div>`;
 }
 // 2.2.1: nothing but emojis: drawn big, as on Discord
-const onlyEmojis = t => { const s = String(t), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
+const onlyEmojis = t => { const s = String(t).replace(/:([a-z_-]{3,20}):/gi, (all, c) => OcCos.SKYRIM[c.toLowerCase().replace(/[_-]/g, '')] ? '\u2B50' : all), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
 let wcRe = 0;   // the post the next message answers
 function lineHtml(l) {
   const quote = l.re ? quoteHtml(l) : '';

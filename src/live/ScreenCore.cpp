@@ -66,7 +66,7 @@ namespace Live
         bool EmojiRange(std::uint32_t a_cp)
         {
             return a_cp >= 0x1F000 || (a_cp >= 0x2600 && a_cp <= 0x27BF) || (a_cp >= 0x2300 && a_cp <= 0x23FF) || (a_cp >= 0x2B00 && a_cp <= 0x2BFF) ||
-                   a_cp == 0x3030 || a_cp == 0x303D || a_cp == 0x2764;
+                   a_cp == 0x3030 || a_cp == 0x303D || a_cp == 0x2764 || a_cp == 0x25C6 || (a_cp >= 0xE110 && a_cp < 0xE180);
         }
 
         std::uint16_t U16(const std::uint8_t* a_p) { return static_cast<std::uint16_t>((a_p[0] << 8) | a_p[1]); }
@@ -511,7 +511,14 @@ namespace Live
                     std::size_t j = i + 1;
                     while (j < a_text.size() && (std::islower(static_cast<unsigned char>(a_text[j])) || a_text[j] == '_')) ++j;
                     if (j < a_text.size() && a_text[j] == ':' && j - i >= 3 && j - i <= 16) {
-                        out += "\u25C6";
+                        std::string glyph = "\u25C6";
+                        std::string code = a_text.substr(i + 1, j - i - 1);
+                        std::erase(code, '_');
+                        for (const auto& c : OwnEmoji::kCodes) {   // 2.2.1: the mudcrabs, in Oculory's own emoji font
+                            if (code != c.code) continue;
+                            glyph = { static_cast<char>(0xE0 | (c.cp >> 12)), static_cast<char>(0x80 | ((c.cp >> 6) & 0x3F)), static_cast<char>(0x80 | (c.cp & 0x3F)) };
+                        }
+                        out += glyph;
                         i = j;
                         continue;
                     }
@@ -540,7 +547,7 @@ namespace Live
 
     Image Feed::DrawCard(Fonts& a_fonts, const Post& a_p, int a_width, float a_s, const Theme& a_theme, bool a_pressed)
     {
-        const float pad = 14 * a_s, av = 54 * a_s, nameSize = 24 * a_s, textSize = (OnlyEmojis(a_p.text) ? 56 : 25) * a_s, smallPx = 17 * a_s;
+        const float pad = 14 * a_s, av = 54 * a_s, nameSize = 24 * a_s, textSize = (OnlyEmojis(Glyphs(a_p.text)) ? 56 : 25) * a_s, smallPx = 17 * a_s;
         const float tx = pad + av + 12 * a_s, textW = a_width - tx - pad;
         const auto text = Glyphs(a_p.text);
         const auto lines = a_fonts.Wrap(text, textSize, false, textW, 9);

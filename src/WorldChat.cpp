@@ -321,6 +321,16 @@ namespace
         { "wolf", "a wolf" }, { "fang", "vampire fangs" }, { "moons", "Masser and Secunda" },
         { "potion", "a health potion" }, { "lockpick", "a broken lockpick" }, { "sword", "a steel sword" },
         { "bow", "a bow and arrow" },
+        // 2.2.1: the mudcrab's moods (tools/emoji/crabs.py)
+        { "crabhappy", "a happy mudcrab" }, { "crablol", "a mudcrab crying with laughter" },
+        { "crabsad", "a sad mudcrab" }, { "crabcry", "a mudcrab in floods of tears" },
+        { "crabrage", "a mudcrab in a rage" }, { "crabsmug", "a smug mudcrab" },
+        { "crabthink", "a mudcrab thinking it over" }, { "crablove", "a mudcrab in love" },
+        { "crabshock", "a shocked mudcrab" }, { "crabdead", "a mudcrab that has died of it" },
+        { "crabcozy", "a cosy mudcrab with a blanket and a hot drink" }, { "crabclap", "a clapping mudcrab" },
+        { "crabparty", "a partying mudcrab" }, { "crabyes", "a mudcrab with a claw up: agreed, well done" },
+        { "crabno", "a mudcrab with crossed claws: no" }, { "crabgold", "a mudcrab that sees gold" },
+        { "crabsleep", "a sleeping mudcrab" }, { "crabsweat", "a nervous mudcrab" },
     };
 
     // wcLore: why the network exists, in Elder Scrolls terms (the prompt, and the world knowledge entry). It is
@@ -2014,6 +2024,7 @@ namespace
             "\xF0\x9F\xA4\xAC", "\xF0\x9F\x98\xB1", "\xF0\x9F\x98\xA2", "\xF0\x9F\x98\x8A", "\xF0\x9F\x98\x89", "\xF0\x9F\x98\x8D",
             "\xF0\x9F\x92\xAA", "\xF0\x9F\x92\x94", "\xE2\x9D\xA4\xEF\xB8\x8F", "\xF0\x9F\xA4\xB7", "\xF0\x9F\xA4\xA6", "\xF0\x9F\x99\x83",
             "\xF0\x9F\x98\x90", "\xF0\x9F\x98\x91", "\xF0\x9F\xA5\xB1", "\xF0\x9F\x98\xB4", "\xF0\x9F\xA4\xAE", "\xF0\x9F\xA4\xA2" };
+        if (a_emoji.starts_with(":crab")) return true;   // 2.2.1: the mudcrab's moods
         std::string base = a_emoji;
         for (const std::string_view mark : { std::string_view("\xEF\xB8\x8F") }) {
             if (base.size() > mark.size() && std::string_view(base).ends_with(mark) && !kFaces.contains(base)) base.resize(base.size() - mark.size());
@@ -3896,7 +3907,14 @@ namespace
                         lines = std::move(kept);
                     }
                     if (ad) {   // the item, price or skill as offered, else a plain ad
-                        const auto checked = CheckAd(adInfo, lines.empty() ? std::string{} : lines.front().text);
+                        const auto adKind = Util::JStr(adInfo, "type");
+                        const bool request = adKind == "buy", reply = adKind == "answer";   // 2.2.1: WTB, and who answers it
+                        auto checked = request || reply ? (lines.empty() ? std::string{} : lines.front().text) : CheckAd(adInfo, lines.empty() ? std::string{} : lines.front().text);
+                        if (request && Requests::Offers(checked) && Requests::Wanted(checked).empty()) checked.clear();   // an offer: not what was asked for
+                        if (reply && !Util::JStr(adInfo, "item").empty() && checked.find(std::to_string(adInfo.value("price", 0))) == std::string::npos) {
+                            checked = std::format("I have {} for {} gold{}.", Util::JStr(adInfo, "item"), adInfo.value("price", 0),
+                                Util::JStr(adInfo, "where").empty() ? std::string{} : ", at " + Util::JStr(adInfo, "where"));
+                        }
                         if (lines.empty() || checked != lines.front().text) logger::info("World chat: {}'s ad was rewritten plainly", to);
                         // The type for the subject: trade for wares and services (a sword for hire looks for a group),
                         // looking for more for a request; a quest giver's own choice (a guild recruiting) stays.
@@ -3913,7 +3931,16 @@ namespace
                             boosted = FlareTierOf(to) >= static_cast<int>(Num("wcAdFlare"));
                         }
                         if (!boosted) logger::debug("World chat: {}'s ad goes out as an ordinary post (flare below {})", to, Num("wcAdFlare"));
-                        if (!checked.empty()) lines.push_back(Line{ to, checked, false, boosted ? "ad" : "", "", type });
+                        if (!checked.empty()) lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
+                        if (!lines.empty() && reply && Flag("wcReplies")) {   // it answers the request, with its quote above
+                            std::scoped_lock lock(g_lock);
+                            lines.back().re = adInfo.value("re", 0u);
+                            FillComment(lines.back());
+                        }
+                        if (request && !lines.empty()) {   // whoever can help reads it soon
+                            std::scoped_lock lock(g_lock);
+                            g_nextAd = std::min(g_nextAd, Clock::now() + Seconds(Rand(45.0f, 110.0f)));
+                        }
                     }
                     std::size_t repeats = 0;
                     if (!whisper && !npcWhisper) {
@@ -5706,7 +5733,7 @@ namespace
                 g_offeredOver.insert(r.id);
                 const auto target = r.who.empty() ? Util::PlayerName() : r.who;
                 return json{ { "from", v->name }, { "target", target }, { "between", !r.who.empty() }, { "why", target + " wrote in World: \"" + Util::Utf8Prefix(r.text, 240) + "\"" },
-                    { "item", item->second }, { "price", item->first }, { "where", place + (place.empty() || area.empty() ? "" : ", ") + area } };
+                    { "item", item->second }, { "price", item->first }, { "where", place + (place.empty() || area.empty() ? "" : ", ") + area }, { "re", r.id } };
             }
         }
         return std::nullopt;
@@ -5832,13 +5859,114 @@ namespace
         return json{ { "god", god->name }, { "target", target }, { "deed", deed } };
     }
 
+    // 2.2.1: work people ask for: what is asked, the words that give it away in a post, who does it (words of their role),
+    // and what it costs. The economy to come (2.3.0) keeps the books; here it is asked for and answered.
+    struct Work
+    {
+        const char* what;
+        std::initializer_list<const char*> spot, by;
+        int low, high;
+    };
+    const std::vector<Work>& Works()
+    {
+        static const std::vector<Work> kWorks = {
+            { "a blacksmith to make or mend something of theirs (a blade, a helm, a hinge, a horseshoe)", { "smith", "forge", "mend", "sharpen", "horseshoe", "reforge" }, { "smith", "armorer", "armourer" }, 30, 400 },
+            { "a priest or healer for a wound, a sickness or a curse", { "heal", "wound", "sick", "cure", "curse", "bless", "rattles", "ataxia" }, { "priest", "healer", "temple" }, 10, 120 },
+            { "an alchemist to brew something particular", { "brew", "alchem", "tonic", "remedy", "salve", "poultice" }, { "apothecary", "alchem", "herbalist" }, 25, 250 },
+            { "a mage to enchant, recharge or explain something odd", { "enchant", "recharge", "mage", "wizard", "magicka", "soul gem" }, { "wizard", "mage", "enchant", "college" }, 80, 600 },
+            { "a hunter for fresh meat, a pelt or a beast that takes their animals", { "hunter", "pelt", "venison", "hunt" }, { "hunter", "huntress" }, 20, 120 },
+            { "a bard for a feast, a wedding or a wake", { "bard", "song", "music", "lute", "sing" }, { "bard" }, 25, 150 },
+            { "a strong arm to guard a cart, collect a debt or clear a cellar", { "guard", "sellsword", "escort", "muscle", "cellar", "debt", "protection", "mercenary" }, { "sellsword", "mercenary", "sword for hire", "companion", "hire" }, 50, 500 },
+            { "passage somewhere, by cart or by boat", { "passage", "carriage", "cart to", "ride to", "boat", "ferry", "sail" }, { "carriage", "ferry", "captain", "sailor" }, 20, 250 },
+            { "hands for the harvest, the woodpile or the mine", { "harvest", "farmhand", "firewood", "dig", "miner", "hands for" }, { "farmer", "farmhand", "miner", "lumberjack", "mill" }, 10, 80 },
+            { "clothes made or altered for an occasion", { "tailor", "dress", "gown", "robe", "stitch", "sew" }, { "tailor", "clothier", "radiant raiment", "seamstress" }, 30, 300 },
+        };
+        return kWorks;
+    }
+    // Someone of the channel wants something: a few things shops have right now and some work people do, to choose from.
+    std::optional<json> PickWanted()   // game thread
+    {
+        if (!Flag("wcAdsWanted")) return std::nullopt;
+        static std::mt19937 rng{ std::random_device{}() };
+        json wares = json::array(), works = json::array();
+        for (auto [v, actor] : Candidates([](const Vendor& a_v) { return a_v.faction && !a_v.fence; })) {
+            auto stock = StockOf(*v);
+            std::erase_if(stock, [](const auto& i) { return i.first < 5 || i.first > 1200; });
+            if (stock.empty()) continue;
+            const auto& i = stock[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(stock.size()) - 0.001f))];
+            wares.push_back({ { "item", i.second }, { "price", i.first } });
+            if (wares.size() >= 5) break;
+        }
+        std::vector<std::size_t> order(Works().size());
+        std::iota(order.begin(), order.end(), std::size_t{ 0 });
+        std::shuffle(order.begin(), order.end(), rng);
+        for (std::size_t i = 0; i < 3; ++i) works.push_back(Works()[order[i]].what);
+        std::string who;
+        {
+            const auto removed = NameSet("wcRemoved");
+            std::scoped_lock lock(g_lock);
+            std::vector<std::string> can;
+            for (const auto& m : g_roster) {
+                const auto key = Util::Lower(m.name);
+                if (m.group == "divine" || m.group == "local" || g_dead.contains(key) || removed.contains(key) || AwayWhy(m)) continue;
+                if (std::find(g_recentAds.begin(), g_recentAds.end(), key) == g_recentAds.end()) can.push_back(m.name);
+            }
+            if (can.empty()) return std::nullopt;
+            who = can[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(can.size()) - 0.001f))];
+            g_recentAds.push_back(Util::Lower(who));
+            while (g_recentAds.size() > 8) g_recentAds.pop_front();
+        }
+        json ad = BaseAd("buy", who, "", "");
+        ad["wares"] = wares;
+        ad["works"] = works;
+        return ad;
+    }
+    // A request in World that nobody who can help has answered: whoever has the thing in stock, or does that work,
+    // answers it in public (in a whisper when NPCs whisper to each other: PickOffer).
+    std::optional<json> PickAnswer()   // game thread
+    {
+        if (!Flag("wcAdsWanted")) return std::nullopt;
+        if (const auto offer = PickOffer(false, true)) {
+            json ad = BaseAd("answer", offer->value("from", std::string{}), "", "");
+            ad["asker"] = offer->value("target", std::string{});
+            for (const char* k : { "why", "item", "price", "where", "re" }) ad[k] = (*offer)[k];
+            return ad;
+        }
+        std::scoped_lock lock(g_lock);
+        for (auto it = g_log.rbegin(); it != g_log.rend() && WallMs() - it->ms < kOccasionMs; ++it) {
+            if (!it->id || it->player || it->who.empty() || g_offeredOver.contains(it->id) || Requests::Wanted(it->text).empty()) continue;
+            const auto words = Requests::Words(it->text);
+            const auto text = " " + Util::Lower(it->text);
+            for (const auto& w : Works()) {
+                if (std::none_of(w.spot.begin(), w.spot.end(), [&](const char* k) { return text.find(std::string(" ") + k) != std::string::npos; })) continue;
+                std::vector<const Member*> can;
+                for (const auto& m : g_roster) {
+                    if (m.group == "divine" || Util::Lower(m.name) == Util::Lower(it->who) || g_dead.contains(Util::Lower(m.name)) || AwayWhy(m)) continue;
+                    const auto role = Util::Lower(m.role);
+                    if (std::any_of(w.by.begin(), w.by.end(), [&](const char* k) { return role.find(k) != std::string::npos; })) can.push_back(&m);
+                }
+                if (can.empty()) continue;
+                const auto* m = can[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(can.size()) - 0.001f))];
+                g_offeredOver.insert(it->id);
+                json ad = BaseAd("answer", m->name, "", "");
+                ad["asker"] = it->who;
+                ad["why"] = it->who + " wrote in World: \"" + Util::Utf8Prefix(it->text, 240) + "\"";
+                ad["low"] = w.low, ad["high"] = w.high;
+                ad["re"] = it->id;
+                return ad;
+            }
+        }
+        return std::nullopt;
+    }
+
     std::optional<json> PickAd()
     {
-        std::vector<int> order = { 0, 1, 2 };   // 0 trade, 1 service, 2 quest
+        if (auto answer = PickAnswer()) return answer;
+        std::vector<int> order = { 0, 1, 2, 3 };   // 0 trade, 1 service, 2 quest, 3 someone wants something (2.2.1)
         thread_local std::mt19937 rng{ std::random_device{}() };
         std::shuffle(order.begin(), order.end(), rng);
         for (const int c : order) {
-            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : PickQuest();
+            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : c == 2 ? PickQuest() : PickWanted();
             if (ad) return ad;
         }
         return std::nullopt;
