@@ -41,7 +41,7 @@ namespace
     {
         Config::Set(a_key, a_value);
         const std::string key = a_key;
-        if (key == "worldChat" || key.starts_with("wc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
+        if (key == "worldChat" || key.starts_with("wc") || key.starts_with("dc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
         if (key == "ecOn" || key == "dlOn" || key == "lgOn") WorldChat::OnSetting("wcAware");   // what NPCs are told of it
         if (key == "ecOn" || key == "ecNsfw" || key == "ecCourtesans" || key == "wcNsfw") Economy::LookAgain();   // 2.3.0
         if (key == "historyLines") {   // 2.3.0: the box follows (and its gear page shows it)
@@ -1674,6 +1674,24 @@ namespace
             Toggle(v, "ecEnterprises", "SeverActions: Enterprises",
                 "With SeverActions' Enterprises installed: whoever works for you, or for another NPC, has that job here too, with the date they "
                 "were hired. They join World chat, sell for the business in Trade, and the business has a page on SkyBook, which you can name there.");
+        }
+        Section("Offer cards");
+        Toggle(v, "dcOn", "Things for sale come with a card",
+            "Ads in Trade and answers to requests show the thing itself, how many are left and the price, with Buy, Haggle and Refuse under it. What "
+            "happens to it changes the card where it stands, and when all are gone it says SOLD OUT. Haggling is Oculory's own arithmetic: trading "
+            "costs no tokens. What you buy is real: your gold for the real thing. Pictures need Phantasm.");
+        {
+            Dep d(!On(v, "dcOn"));
+            Toggle(v, "dcSell", "You sell too", "Sell something on the Trade tab, or Offer something in the menu on a name. People buy at what a thing is worth to them, with their own purse.");
+            Toggle(v, "dcWords", "The model writes the ads", "Off: the few words over a card come from a list. On: each ad is a request to the model, as before.");
+            Toggle(v, "dcPop", "A window for offers to you", "An offer to you opens beside your avatar as well. Enter opens the box to answer it.");
+            Dep w(!On(v, "dcPop"));
+            Choice(v, "dcSide", "Where it opens", { { "drag", "Where I drag it" }, { "left", "Left of the avatar" }, { "right", "Right of it" }, { "top", "Above it" }, { "below", "Below it" } },
+                "Where I drag it: at first left of your avatar, or right of it when there is no room. The others go to the other side when there is no room.");
+            if (v.value("dcSide", std::string("drag")) == "drag" && Action("Its place", "Back beside the avatar", {}, "Forgets where you dragged it.")) {
+                Config::Set("dcPos", json{ { "x", -1.0 }, { "y", -1.0 } });
+                Util::Task("Offer window", []() { WorldChat::PushPage(); });
+            }
         }
         Section("Deals");
         Toggle(v, "dlOn", "Requests end in deals",

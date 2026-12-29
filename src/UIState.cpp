@@ -104,7 +104,7 @@ namespace
     {
         return { { "settings", Config::PageSettings() }, { "messages", Chat::Backlog() }, { "player", Util::PlayerName() },
             { "host", host->Name() }, { "sn", SkyNet::Available() }, { "role", role }, { "fmr", FMR::Detected() }, { "uit", Immersion::Detected() },
-            { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "history", Config::HistoryLines() },
+            { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() },
             { "open", role != "feed" && g_open.load() } };
     }
 }
@@ -422,6 +422,27 @@ namespace UIState
             Party::SetFaction(arg);
             return;
         }
+        if (command == "deal" || command == "dealNew") {   // 2.3.0: a button on an offer card; an offer of yours
+            try {
+                Util::RunOnGameThread([j = json::parse(arg), made = command == "dealNew"]() { made ? Offers::Offer(j) : Offers::Act(j); });
+            } catch (...) {}
+            return;
+        }
+        if (command == "dealItems") {   // what you could offer
+            Util::RunOnGameThread([]() {
+                if (auto* h = Hosts::Get()) h->Call("cbDealItems", Util::Dump(json{ { "items", Offers::Yours() } }));
+            });
+            return;
+        }
+        if (command == "dealPos") {   // the offer window was dragged
+            try {
+                const auto j = json::parse(arg);
+                const double x = j.value("x", -1.0), y = j.value("y", -1.0);
+                if (x >= 0.0 && x <= 1.0 && y >= 0.0 && y <= 1.0) Config::Set("dcPos", json{ { "x", x }, { "y", y } });
+            } catch (...) {}
+            WorldChat::PushPage();
+            return;
+        }
         if (command == "panelPos") {   // 2.0.0: your floating avatar was dragged: {x, y} as fractions of the screen
             try {
                 const auto j = json::parse(arg);
@@ -465,6 +486,7 @@ namespace UIState
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
             Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
             Notices::Push(true);     // 2.1.6
+            Offers::PushAll();       // 2.3.0
             Pictures::PushRewritten();   // 2.2.1
             ApplyVisibility();
             return;
@@ -503,7 +525,7 @@ namespace UIState
             }
             const auto lower = Util::Lower(text);
             if (Util::Trim(lower) == "/deal") {   // 2.3.0: takes the offer last whispered to you
-                Util::RunOnGameThread([]() { Deals::Take(); });
+                Util::RunOnGameThread([]() { Offers::On() ? Offers::TakeLast() : Deals::Take(); });
                 return;
             }
             static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/worldchat ", "chat" }, { "/world ", "chat" }, { "/1 ", "chat" },

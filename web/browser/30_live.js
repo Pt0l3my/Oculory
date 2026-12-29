@@ -51,7 +51,7 @@ function readLine(m) {
     text: m.text === NO_CAPTION ? '' : String(m.text || ''), time: m.time || 0,
     id: +field(target, 'id') || 0, re: +field(target, 're') || 0,
     reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'), reWords: field(target, 'rwd'),
-    pics: [],
+    pics: [], deal: +field(target, 'deal') || 0,
   };
   if (L.you) L.who = S.player;
   const pic = field(target, 'pic');
@@ -133,6 +133,10 @@ function av(name, size = 40, cls = '') {
   return OcCos.wrap(h, P.cos, size);   // a Flare frame, adornment or tint around it (2.0.0)
 }
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
+OcDeals.init(m => send('deal', m), f => pic(f));   // 2.3.0: the offer cards (web/deals.js)
+window.cbDeals = guard('cbDeals', a => OcDeals.set((parse(a) || {}).cards));
+const dealSlot = l => l.deal ? `<div class="ocdslot" data-dealid="${l.deal}"></div>` : '';
+const fillDeals = root => root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid)));
 const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : encodeURIComponent(f));
 window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
 const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };

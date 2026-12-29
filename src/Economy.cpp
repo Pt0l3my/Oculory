@@ -346,19 +346,18 @@ namespace
         }
         return out;
     }
-    // A lot of what someone makes, as they would sell it: its name and how many pieces of the good it stands for.
+    // What makers sell: the game's own thing (its name and worth are the form's), how many at a time, and how many pieces of
+    // the market's good one of them stands for. A form that is not there is left out.
     struct Lot
     {
         int good;
-        const char* name;
-        float pieces;
+        RE::FormID form;
+        int least, most;
     };
-    constexpr Lot kLots[] = { { Core::Ore, "a sack of iron ore", 6 }, { Core::Ore, "a crate of corundum ore", 12 }, { Core::Wood, "a cord of split firewood", 20 }, { Core::Wood, "a load of seasoned planks", 40 },
-        { Core::Hides, "a bundle of wolf pelts", 5 }, { Core::Hides, "a stack of deer hides", 7 }, { Core::Hides, "a good bear pelt", 4 }, { Core::Meat, "a side of venison", 5 }, { Core::Crops, "a sack of wheat", 9 },
-        { Core::Crops, "two baskets of cabbages", 8 }, { Core::Crops, "a barrel of potatoes and leeks", 12 }, { Core::Herbs, "a bundle of dried mountain flowers", 4 }, { Core::Herbs, "a jar of blisterwort", 5 },
-        { Core::Arms, "a steel sword, new", 1 }, { Core::Arms, "a set of hide armour", 1.2f }, { Core::Arms, "a dozen steel arrows and a hunting bow", 1.1f }, { Core::Arms, "a banded iron shield", 0.9f },
-        { Core::Potions, "three healing draughts", 2.4f }, { Core::Potions, "a remedy for the rattles", 1 }, { Core::Charms, "a ring with a minor ward on it", 1 }, { Core::Charms, "a cloak that keeps the frost out", 1.3f },
-        { Core::Cloth, "a wool cloak, lined", 1.2f }, { Core::Cloth, "a pair of fur-lined boots", 0.8f } };
+    constexpr Lot kLots[] = { { Core::Ore, 0x00071CF3, 4, 20 }, { Core::Ore, 0x0005ACDB, 3, 12 }, { Core::Wood, 0x0006F993, 5, 30 }, { Core::Hides, 0x0003AD74, 2, 8 }, { Core::Hides, 0x0003AD90, 1, 5 }, { Core::Hides, 0x0003AD52, 1, 2 },
+        { Core::Meat, 0x000669A2, 2, 8 }, { Core::Crops, 0x0004B0BA, 5, 25 }, { Core::Crops, 0x00064B3F, 4, 20 }, { Core::Crops, 0x00064B41, 4, 20 }, { Core::Crops, 0x000669A4, 4, 16 }, { Core::Herbs, 0x0004DA25, 2, 10 },
+        { Core::Herbs, 0x00077E1C, 3, 12 }, { Core::Arms, 0x00013989, 1, 3 }, { Core::Arms, 0x00013911, 1, 2 }, { Core::Arms, 0x00013985, 1, 3 }, { Core::Arms, 0x00012EB6, 1, 3 }, { Core::Potions, 0x0003EADD, 1, 6 },
+        { Core::Potions, 0x000AE723, 1, 3 }, { Core::Charms, 0x0002E4E2, 1, 4 }, { Core::Cloth, 0x0001BE1A, 1, 3 } };
 }
 
 namespace Economy
@@ -677,12 +676,18 @@ namespace Economy
             if (m == g_world.Towns().end() || m->second.stock[good] < 2) continue;
             std::vector<const Lot*> lots;
             for (const auto& i : kLots) {
-                if (i.good == good || (good == Core::Hides && i.good == Core::Meat)) lots.push_back(&i);
+                if (i.good != good && !(good == Core::Hides && i.good == Core::Meat)) continue;
+                const auto* form = RE::TESForm::LookupByID<RE::TESBoundObject>(i.form);
+                if (form && form->GetName() && *form->GetName() && form->GetGoldValue() > 0) lots.push_back(&i);
             }
             if (lots.empty()) continue;
             const auto* lot = lots[static_cast<std::size_t>(Rand(0, static_cast<float>(lots.size()) - 0.01f))];
-            Ware w{ l->name, l->role, lot->name, std::max(1, static_cast<int>(std::lround(m->second.Price(lot->good) * lot->pieces * Rand(0.9f, 1.15f)))), l->place, l->town,
-                l->kind == "retainer" ? Util::PlayerName() : l->employer, l->kind == "retainer" ? (g_brand.empty() ? Util::PlayerName() + "'s Enterprises" : g_brand) : std::string{} };
+            const auto* form = RE::TESForm::LookupByID<RE::TESBoundObject>(lot->form);
+            const int count = std::clamp(static_cast<int>(Rand(static_cast<float>(lot->least), static_cast<float>(lot->most) + 0.99f)), 1, std::max(1, static_cast<int>(m->second.stock[lot->good])));
+            const int each = std::max(1, static_cast<int>(std::lround(form->GetGoldValue() * m->second.Price(lot->good) / Core::kPrice[lot->good] * Rand(0.9f, 1.15f))));
+            const auto name = Util::GameText(form->GetName());
+            Ware w{ l->name, l->role, count > 1 ? std::to_string(count) + " " + name : name, count * each, l->place, l->town,
+                l->kind == "retainer" ? Util::PlayerName() : l->employer, l->kind == "retainer" ? (g_brand.empty() ? Util::PlayerName() + "'s Enterprises" : g_brand) : std::string{}, lot->form, name, count, each };
             return w;
         }
         return std::nullopt;

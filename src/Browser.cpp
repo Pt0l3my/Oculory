@@ -170,6 +170,7 @@ namespace Browser
             logger::info("Oculory page loaded");
             host->CallBrowser("obInit", Util::Dump(InitPayload()));
             WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
+            Offers::PushAll();       // 2.3.0
             Friends::PushPage();     // 2.1.4: your SkyBook friends and requests (cbFriends)
             Notices::Push(true);     // 2.1.6
             Pictures::PushRewritten();   // 2.2.1
@@ -196,6 +197,10 @@ namespace Browser
             host->CallBrowser("obProfile", Util::Dump(p));
         } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
             host->CallBrowser("obDeeds", Util::Dump(Ledger::Page(a_arg.size() > 80 ? std::string{} : a_arg)));
+        } else if (a_command == "deal") {   // 2.3.0: a button on an offer card
+            try {
+                Util::RunOnGameThread([j = json::parse(a_arg)]() { Offers::Act(j); });
+            } catch (...) {}
         } else if (a_command == "lexicon") {   // 2.3.0
             host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses

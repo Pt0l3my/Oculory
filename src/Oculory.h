@@ -347,6 +347,9 @@ namespace Economy
         std::string who, role, item;
         int price = 0;
         std::string place, town, for_, firm;
+        std::uint32_t form = 0;   // the thing itself, its name, how many and the price of one (item and price: all of it)
+        std::string name;
+        int count = 1, each = 0;
     };
     std::optional<Ware> PickWare(const std::function<bool(const std::string&)>& can);
     std::optional<std::pair<std::string, std::string>> PickNeed(const std::function<bool(const std::string&)>& can);
@@ -385,6 +388,25 @@ namespace Lexicon
     void Init();                                      // kDataLoaded
     json Page();                                      // {chapters, entries} of what is switched on
     json Look(const std::string& text);               // [{title, brief}] on what the text asks about
+}
+
+// Offer cards (Offers.cpp, 2.3.0): a deal made up ready in a post, to buy, haggle over or refuse with a click.
+namespace Offers
+{
+    bool On();
+    std::uint32_t FromAd(const std::string& who, const json& ad, const std::string& to, bool whisper);   // a card for it; 0: nothing to sell
+    bool Post(const std::string& who, const json& ad, const std::string& to, bool whisper, std::uint32_t re = 0);   // with a few words, posted
+    void Act(const json& act);                        // from a page; game thread
+    void TakeLast();                                  // /deal; game thread
+    json Yours();                                     // what you could offer; game thread
+    void Offer(const json& offer);                    // yours: {form, n, price, to, whisper}; game thread
+    std::string Told(std::uint32_t card);             // for prompts: " [offer: ...]"
+    void Flush();
+    void PushAll();
+    void Tick();                                      // game thread
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Clear();
 }
 
 // Flare, the points shop (Shop.cpp, 2.0.0): Flare points, the catalogue, purchases, what each person wears, NPC
@@ -647,6 +669,10 @@ namespace WorldChat
     };
     std::vector<Person> Network();
     std::unordered_map<RE::FormID, std::string> VendorRoles();   // 2.3.0: merchants and trainers by base: "merchant at ..."
+    // 2.3.0: a post (Trade) or a whisper with an offer card on it; who "" you. Game thread.
+    void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
+    std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
+    json DealWindow();                                           // 2.3.0: {on, side, pos} of the offer window beside your avatar
     std::vector<std::string> MetNames();                         // 2.3.0: whom you have talked to
     RE::TESObjectREFR* ChestOf(const std::string& merchant);     // 2.3.0: their merchant chest, or null; game thread
     void Give(const std::string& who, int renown);               // 2.3.0: renown ("" you); any thread

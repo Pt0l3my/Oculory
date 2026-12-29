@@ -15,11 +15,18 @@ PARTS = ROOT / 'web' / 'browser'
 CHATBOX = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html'
 OUT = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html'
 COSMETICS = ROOT / 'web' / 'cosmetics.js'
+DEALS = ROOT / 'web' / 'deals.js'   # 2.3.0: the offer cards, in both pages too
+
+
+def shared():
+    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8')
+
+
 MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)
 
 
 def cosmetics_block():
-    return '<!--@COSMETICS-->\n<script>\n' + COSMETICS.read_text(encoding='utf-8') + '</script>\n<!--/@COSMETICS-->'
+    return '<!--@COSMETICS-->\n<script>\n' + shared() + '</script>\n<!--/@COSMETICS-->'
 
 
 def chatbox_page():
@@ -49,7 +56,7 @@ def build():
         script = script.replace('/*@CHATBOX:' + name + '@*/{}', chatbox_object(chatbox, name))
     if '/*@CHATBOX:' in script:
         sys.exit('build.py: a chatbox marker was left in the page')
-    return ''.join(html) + '<script>\n' + COSMETICS.read_text(encoding='utf-8') + '</script>\n<script>\n"use strict";\n{\n' + script + '\n}\n</script>\n</body>\n</html>\n'
+    return ''.join(html) + '<script>\n' + shared() + '</script>\n<script>\n"use strict";\n{\n' + script + '\n}\n</script>\n</body>\n</html>\n'
 
 
 if __name__ == '__main__':

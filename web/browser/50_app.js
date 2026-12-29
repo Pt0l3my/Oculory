@@ -90,6 +90,7 @@ function paint(t, keep) {
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
+  fillDeals(t.el);   // 2.3.0
   const sc = t.el.firstChild;
   if (keep) sc.scrollTop = top;
   $('#status').textContent = 'res://' + urlOf(r);

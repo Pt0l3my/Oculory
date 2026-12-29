@@ -297,6 +297,12 @@ namespace
             { "dlBeatings", true },           // a grudge may be put in other hands
             { "dlBounties", true },           // bounties on bandits
             { "dlDeaths", false },            // and once in a while a named nobody far away really dies of one
+            { "dcOn", true },                 // 2.3.0: offer cards: things for sale with Buy, Haggle and Refuse on the post
+            { "dcWords", false },             // the model writes the ads' words (costs tokens); off: from a list
+            { "dcSell", true },               // you may offer your things too
+            { "dcPop", true },                // an offer to you opens a window beside your avatar
+            { "dcSide", "drag" },             // where: drag (where you put it; at first left of the avatar), left, right, top, below
+            { "dcPos", json{ { "x", -1.0 }, { "y", -1.0 } } },
             { "ecCourtesans", json::array() },// names who keep company for coin (with ecNsfw; SeverActions' courtesans come by themselves)
             { "ecNsfw", false },              // with wcNsfw: courtesans are part of it
             { "historyLines", 1000 },         // 2.3.0: lines kept in the box for each channel (World, Trade, Party, Faction, whispers, the rest); 100 to 1000

@@ -443,6 +443,7 @@ namespace
         std::string reWho, reText, rePic;
         std::string reWords;   // 2.0.4: the post's own words (or its caption), for the quote on the page
         std::string reHint;    // 2.0.4: a model's line that copied the log's "(replying to Name: ...)": whom (not kept)
+        std::uint32_t deal = 0;   // 2.3.0: the offer card on it (Offers), 0 none
         std::int64_t ms = 0;   // 2.0.4: when it was posted (unix ms, kept with the save), for the box after a load
     };
     std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -544,7 +545,7 @@ namespace
     {
         const auto context = CommentContext(a_line, a_quote);
         const auto clean = CleanTextImpl(a_line.text);   // 2.1.1: posts already in the log go into prompts cleaned as new ones are
-        if (a_line.pic.empty()) return context + clean;
+        if (a_line.pic.empty()) return context + clean + (a_line.deal ? Offers::Told(a_line.deal) : std::string{});
         const auto what = PictureText(a_line.pic);
         std::string out = context + (a_line.more.empty() ? "[picture: " : "[" + std::to_string(a_line.more.size() + 1) + " pictures: 1) ") +
                           (what.empty() ? std::string("a picture") : what);
@@ -1241,6 +1242,7 @@ namespace
         return (a_line.type.empty() ? std::string("chat") : a_line.type) +
                (a_line.player ? ":you" : a_line.group == "divine" ? ":divine" : a_line.group == "ad" ? ":ad" : "") +
                (a_line.id ? "|id=" + std::to_string(a_line.id) : std::string{}) +
+               (a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{}) +
                (a_line.pic.empty() ? std::string{} : "|pic=" + a_line.pic + "|cap=" + EncTarget(a_line.cap) + "|pd=" + EncTarget(desc)) + more + re;   // "|cap=" even when empty
     }
 
@@ -1248,8 +1250,9 @@ namespace
     // another (type "npc", shown faded, only with wcNpcWhispersBetween).
     std::string WhisperTarget(const Line& a_line)
     {
-        if (a_line.type == "npc") return (a_line.group == "asked" ? "npcs:" : "npc:") + a_line.with;   // "npcs": asked for, always shown
-        return std::string(a_line.player ? "to" : "from") + (a_line.group == "divine" ? ":divine" : "");
+        const auto deal = a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{};
+        if (a_line.type == "npc") return (a_line.group == "asked" ? "npcs:" : "npc:") + a_line.with + deal;   // "npcs": asked for, always shown
+        return std::string(a_line.player ? "to" : "from") + (a_line.group == "divine" ? ":divine" : "") + deal;
     }
 
     // The name a whisper line shows: the other person's for yours and those to you, the writer's between NPCs.
@@ -4203,7 +4206,11 @@ namespace
                     // emptied lines: every NPC whisper was remembered by nobody, and yours read "I whispered back: """).
                     if (whisper && !lines.empty()) RememberWhisper(to, asked, lines);
                     if (npcWhisper && !lines.empty()) RememberNpcWhisper(lines);
-                    if (ad && !lines.empty() && Util::JStr(adInfo, "type") == "answer") Deals::Answered(Util::JStr(adInfo, "asker"), to, adInfo);   // 2.3.0
+                    if (ad && !lines.empty() && Offers::On() && !Util::JStr(adInfo, "item").empty()) {   // the model's words on a card (dcWords)
+                        const auto t = Util::JStr(adInfo, "type");
+                        if (t == "sell" || t == "answer") lines.front().deal = Offers::FromAd(to, adInfo, t == "answer" ? Util::JStr(adInfo, "asker") : std::string{}, false);
+                    }
+                    if (ad && !lines.empty() && !lines.front().deal && Util::JStr(adInfo, "type") == "answer") Deals::Answered(Util::JStr(adInfo, "asker"), to, adInfo);   // 2.3.0
                     if (npcWhisper && !between && !lines.empty() && !Util::JStr(adInfo, "item").empty()) Deals::Offered(to, Util::JStr(adInfo, "item"), adInfo.value("price", 0));
                     {
                         std::scoped_lock lock(g_lock);
@@ -5683,6 +5690,7 @@ namespace
             });
             if (ware) {
                 json ad = BaseAd("sell", ware->who, ware->place.empty() ? ware->town : ware->place, ware->place.empty() ? std::string{} : ware->town);
+                ad["form"] = ware->form, ad["name_each"] = ware->name, ad["count"] = ware->count, ad["each"] = ware->each;
                 ad["item"] = ware->item, ad["price"] = ware->price, ad["role"] = Util::Lower(ware->role), ad["for"] = ware->for_, ad["firm"] = ware->firm;
                 std::scoped_lock lock(g_lock);
                 g_recentAds.push_back(Util::Lower(ware->who));
@@ -6401,6 +6409,7 @@ namespace
             Economy::Tick();   // 2.3.0
             Ledger::Tick();
             Deals::Tick();
+            Offers::Tick();
             if (Deals::Waiting()) {   // those who settle something do not wait for the next whisper's turn
                 std::scoped_lock lock(g_lock);
                 if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
@@ -6692,6 +6701,10 @@ namespace
                     return;
                 }
             }
+            // 2.3.0: a ware for sale, or the answer to a request, with its offer card: no model needed for it
+            const auto adKind = Util::JStr(*ad, "type");
+            const bool ware = !Util::JStr(*ad, "item").empty() && (adKind == "sell" || adKind == "answer");
+            if (ware && Offers::On() && !Flag("dcWords") && Offers::Post(ad->value("name", std::string{}), *ad, adKind == "answer" ? Util::JStr(*ad, "asker") : std::string{}, false, ad->value("re", 0u))) return;
             StartTurn(kind, "", ad->value("name", std::string{}), *ad);
             return;
         }
@@ -6768,6 +6781,8 @@ namespace
             }
             logger::debug("World chat: {} whispers to {}{}", pick->value("from", std::string{}), pick->value("target", std::string{}),
                 pick->value("why", std::string{}).empty() ? std::string{} : " (" + pick->value("why", std::string{}) + ")");
+            // 2.3.0: something for sale to whoever asked for it: a card in a whisper, no model needed
+            if (!Util::JStr(*pick, "item").empty() && Offers::On() && Offers::Post(Util::JStr(*pick, "from"), *pick, Util::JStr(*pick, "target"), true)) return;
             StartTurn(kind, "", pick->value("from", std::string{}), *pick);
             return;
         }
@@ -6827,7 +6842,7 @@ namespace
                     if (l.id && (l.likes || l.dislikes || !l.boostedBy.empty())) reacts.push_back(ReactState(l));
                 }
             }
-            host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
+            host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
                                                     { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
@@ -6986,6 +7001,7 @@ namespace WorldChat
         }
         if (!items.empty()) Chat::Add(Chat::kWorld, "", "World chat as it was when this game was saved", "system", true, items.front().ms ? items.front().ms - 1 : 0);
         Chat::Batch batch;
+        Offers::PushAll();   // the cards before the posts that carry them
         Party::Restore();   // 2.3.0: party and faction chat as the save kept it
         for (const auto& i : items) {
             if (i.whisper) Chat::Add(Chat::kWhisper, WhisperSpeaker(*i.line), i.line->text, WhisperTarget(*i.line), true, i.ms);
@@ -7260,6 +7276,36 @@ namespace WorldChat
         for (const auto& [base, info] : g_vendorInfo) out.emplace(base, info.role);
         return out;
     }
+    void PostOffer(const std::string& a_who, const std::string& a_text, std::uint32_t a_card, const std::string& a_whisperTo, std::uint32_t a_re)
+    {
+        const bool you = a_who.empty();
+        Line l{ you ? Util::PlayerName() : a_who, a_text, you, "", "", "trade" };
+        l.deal = a_card;
+        if (!a_whisperTo.empty()) {
+            const bool toYou = Util::Lower(a_whisperTo) == Util::Lower(Util::PlayerName());
+            l.type = you || toYou ? std::string{} : "npc";
+            l.with = toYou ? a_who : a_whisperTo;   // a whisper to you keeps the writer's name in 'with'
+        } else if (!you) {
+            l.re = a_re;
+            std::scoped_lock lock(g_lock);
+            if (const auto* m = MemberOf(a_who); m && Flag("wcAds") && FlareTierOf(a_who) >= static_cast<int>(Num("wcAdFlare")) && !a_re) l.group = "ad";
+        }
+        ::Post(l);
+    }
+    std::vector<std::string> Shoppers()
+    {
+        std::vector<std::string> out;
+        std::scoped_lock lock(g_lock);
+        for (const auto& m : g_roster) {
+            if (m.group != "divine" && !g_dead.contains(Util::Lower(m.name)) && !AwayWhy(m)) out.push_back(m.name);
+        }
+        return out;
+    }
+    json DealWindow()
+    {
+        const auto side = Config::Get("dcSide");
+        return { { "on", Flag("dcOn") && Flag("dcPop") }, { "sell", Flag("dcOn") && Flag("dcSell") }, { "side", side.is_string() ? side.get<std::string>() : std::string("drag") }, { "pos", Config::Get("dcPos") } };
+    }
     std::vector<std::string> MetNames()
     {
         std::vector<std::string> out;
@@ -7441,7 +7487,7 @@ namespace WorldChat
             a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
-            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld")
+            a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld" || a_key.starts_with("dc"))
             PushPage();
         // A new timer, but never later than the one already running (only switching one off puts it off): turning the
         // news down to 2 minutes should not wait out what was left of the old 8.
@@ -7876,6 +7922,7 @@ namespace WorldChat
             }
             if (l.id) e["id"] = l.id;
             if (l.ms) e["ms"] = l.ms;
+            if (l.deal) e["deal"] = l.deal;
             if (!l.subjects.empty()) e["subjects"] = l.subjects;
             if (!l.reacts.empty()) {
                 json r = json::array();
@@ -7895,7 +7942,7 @@ namespace WorldChat
         json whispers = json::array();
         for (const auto& w : g_whispers) {
             whispers.push_back({ { "who", w.who }, { "text", w.text }, { "player", w.player }, { "group", w.group }, { "with", w.with },
-                { "type", w.type }, { "ms", w.ms } });   // "npc": between two NPCs
+                { "type", w.type }, { "ms", w.ms }, { "deal", w.deal } });   // "npc": between two NPCs
         }
         json questAds = json::array();
         for (const auto& [id, qa] : g_questAds) questAds.push_back({ { "quest", id }, { "count", qa.count } });
@@ -7914,6 +7961,7 @@ namespace WorldChat
         j["ledger"] = Ledger::Save();             // 2.3.0
         j["economy"] = Economy::Save();
         j["deals"] = Deals::Save();
+        j["offers"] = Offers::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         return j;
@@ -7978,6 +8026,7 @@ namespace WorldChat
             }
             line.id = l.value("id", 0u);
             line.ms = l.value("ms", static_cast<std::int64_t>(0));   // 2.0.4
+            line.deal = l.value("deal", 0u);
             for (const auto& s : l.value("subjects", json::array())) {
                 if (s.is_string()) line.subjects.push_back(s.get<std::string>());
             }
@@ -8029,6 +8078,7 @@ namespace WorldChat
             Line l{ w.value("who", std::string{}), w.value("text", std::string{}), w.value("player", false), w.value("group", std::string{}),
                 w.value("with", std::string{}), w.value("type", std::string{}) };
             l.ms = w.value("ms", static_cast<std::int64_t>(0));
+            l.deal = w.value("deal", 0u);
             if (!l.with.empty()) g_whispers.push_back(std::move(l));
         }
         g_lastWhisperFrom = j.value("lastWhisperFrom", std::string{});
@@ -8223,6 +8273,7 @@ namespace WorldChat
                 Ledger::Load(j.value("ledger", json::object()));            // 2.3.0
                 Economy::Load(j.value("economy", json::object()));
                 Deals::Load(j.value("deals", json::object()));
+                Offers::Load(j.value("offers", json::object()), a_intfc);
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 g_questAds.clear();
@@ -8253,6 +8304,7 @@ namespace WorldChat
         Ledger::Clear();
         Economy::Clear();
         Deals::Clear();
+        Offers::Clear();
         Familiarity::Revert();
         Friends::Clear();
         std::scoped_lock lock(g_lock);

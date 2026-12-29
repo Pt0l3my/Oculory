@@ -1,0 +1,121 @@
+"""Offer cards (2.3.0) in the chatbox (index.html) and Oculory's browser page: drawn, bought from, haggled over, sold out,
+the window beside the avatar and the panel to sell something, fed what the plugin feeds them.
+
+Run from the repository: python3 tests/chatbox/test_deals.py [--shots DIR]
+Needs: pip install playwright pillow; playwright install chromium.
+"""
+import json, os, pathlib, shutil, subprocess, sys, tempfile, time
+from PIL import Image, ImageDraw
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+subprocess.run([sys.executable, str(ROOT / 'tools' / 'browser' / 'build.py'), '--check'], check=True)
+OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
+WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-deals-'))
+for f in ('index.html', 'browser.html'): shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / f, WORK / f)
+(WORK / 'pictures').mkdir()
+im = Image.new('RGBA', (256, 256), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+d.polygon([(60, 170), (90, 90), (150, 70), (205, 120), (190, 185), (110, 205)], fill=(120, 96, 84, 255)); d.polygon([(90, 90), (150, 70), (140, 130)], fill=(168, 138, 120, 255))
+im.save(WORK / 'pictures' / 'shop_00071CF3.png')
+now = int(time.time() * 1000)
+def card(id, **k):
+    c = dict(id=id, seller='Ysolda', to='', byYou=False, toYou=False, whisper=False, item='Iron Ore', kind='thing', pic='shop_00071CF3.png', qty=12, left=12, price=5, state='open', passed=False, bought=0, log=[], ms=now, forYou=False)
+    c.update(k); return c
+problems = []
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={'width': 1920, 'height': 1080})
+    pg.on('pageerror', lambda e: problems.append(str(e)))
+    pg.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+    pg.goto((WORK / 'index.html').as_uri())
+    pg.wait_for_timeout(500)
+    def call(f, d): pg.evaluate("([f, d]) => window[f](d)", [f, json.dumps(d)]); pg.wait_for_timeout(120)
+    def sent(cmd): return [json.loads(s.split('\x1f', 1)[1]) for s in pg.evaluate("() => window.__sent") if s.startswith(cmd + '\x1f') and s.split('\x1f', 1)[1][:1] == '{']
+    def shot(n):
+        if OUT: os.makedirs(OUT, exist_ok=True); pg.screenshot(path=os.path.join(OUT, n + '.png'))
+    def want(ok, what):
+        if not ok: problems.append(what)
+    C = lambda i, r='#log': f'{r} .ocd[data-deal="{i}"]'
+    def click(i, text, r='#log'): pg.locator(C(i, r) + ' button', has_text=text).first.click(); pg.wait_for_timeout(80)
+    def text(i, r='#log'): return pg.inner_text(C(i, r))
+    base = {'trade': {'on': True}, 'history': 300, 'deals': {'on': True, 'sell': True, 'side': 'drag', 'pos': {'x': -1, 'y': -1}}}
+    call('cbInit', dict(base, settings={'tab': 'trade', 'layout': {'x': 0.3, 'y': 0.4, 'w': 0.28, 'h': 0.5}}, messages=[], player='Dragonborn', world=True, host='test', sn=True, role='input', open=True))
+    pg.evaluate("() => window.cbFocus('{}')")
+    call('cbWorld', dict(base, enabled=True, roster=[{'name': 'Ysolda', 'role': 'Trader', 'group': 'notable'}, {'name': 'Hulda', 'role': 'Innkeeper', 'group': 'local'}], you={'name': 'Dragonborn', 'flare': 3}, panel={'show': True, 'float': True, 'pos': {'x': 0.62, 'y': 0.42}}))
+    call('cbDeals', {'cards': [card(1), card(2, seller='Hulda', item='Honningbrew Mead', kind='food', pic='', qty=1, left=1, price=40)]})
+    call('cbMany', {'messages': [{'id': 1, 'cat': 'world', 'speaker': 'Ysolda', 'text': 'WTS 12 Iron Ore, 5 gold each. Going fast.', 'target': 'trade:ad|id=11|deal=1', 'time': now}, {'id': 2, 'cat': 'world', 'speaker': 'Hulda', 'text': 'WTS Honningbrew Mead, 40 gold.', 'target': 'trade|id=12|deal=2', 'time': now}]})
+    pg.wait_for_timeout(200); shot('1_ads')
+    want('12 of 12 left' in text(1) and '5 gold' in text(1) and 'Buy' in text(1), 'the ad is drawn as ' + text(1))
+    want(pg.evaluate("() => document.querySelector('#log .ocd img').naturalWidth") == 256, 'no picture of the thing')
+    # Buy: more than one: how many first, the sum done
+    click(1, 'Buy')
+    want('How many' in text(1) and '1 \u00d7 5 = 5 gold' in text(1), 'Buy asks: ' + text(1))
+    pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 7; e.dispatchEvent(new Event('input')); }")
+    want('7 \u00d7 5 = 35 gold' in text(1), 'the sum: ' + text(1)); shot('2_count')
+    click(1, 'Buy'); want(sent('deal')[-1:] == [{'id': 1, 'act': 'take', 'n': 7}], 'Buy sent %s' % sent('deal')[-1:])
+    click(2, 'Buy'); want(sent('deal')[-1:] == [{'id': 2, 'act': 'take', 'n': 1}], 'one thing is bought at once: %s' % sent('deal')[-1:])
+    # Haggle: a price, then how many
+    call('cbDeals', {'cards': [card(1, left=5, bought=7, log=[['Dragonborn', 'Bought 7 at 5.']])]})
+    want('5 of 12 left' in text(1) and 'You bought 7.' in text(1), 'after buying: ' + text(1))
+    click(1, 'Haggle'); want('Price each' in text(1), 'Haggle asks: ' + text(1))
+    pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 3; e.dispatchEvent(new Event('input')); }")
+    click(1, 'Next'); pg.locator(C(1) + ' .ask input').first.evaluate("e => { e.value = 4; e.dispatchEvent(new Event('input')); }")
+    want('4 \u00d7 3 = 12 gold' in text(1), 'the bid: ' + text(1)); shot('3_haggle')
+    click(1, 'Bid'); want(sent('deal')[-1:] == [{'id': 1, 'act': 'haggle', 'n': 4, 'price': 3}], 'Haggle sent %s' % sent('deal')[-1:])
+    call('cbDeals', {'cards': [card(1, left=5, yours=4, bid=3, last=True, log=[['Dragonborn', '3?'], ['Ysolda', '4 or it goes back on the shelf.']])]})
+    want('last word' in text(1) and '4 gold' in text(1), 'the answer in the card: ' + text(1))
+    want(pg.locator(C(1) + ' button', has_text='Haggle').is_disabled(), 'one may haggle after the last word')
+    # sold out: grey, and the words over it
+    call('cbDeals', {'cards': [card(1, left=0, state='sold', log=[['Hulda', 'Bought 5 at 4.']])]})
+    pg.wait_for_timeout(100); shot('4_sold')
+    want('SOLD OUT' in text(1) and pg.locator(C(1) + ' button').count() == 0 and 'off' in pg.get_attribute(C(1), 'class'), 'sold out: ' + text(1))
+    # one for you: Deal, and the window: left of the avatar at first, right of it when there is no room
+    call('cbDeals', {'cards': [card(3, seller='Hulda', item='Iron Ore', qty=4, left=4, price=6, toYou=True, whisper=True, to='Dragonborn', forYou=True)]})
+    call('cbAdd', {'id': 3, 'cat': 'whisper', 'speaker': 'Hulda', 'text': 'I have just what you asked for. 4 Iron Ore, 6 gold each.', 'target': 'from|deal=3', 'time': now})
+    rect = lambda q: pg.evaluate("q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, r.width]; }", q)
+    w, a = rect('#dealWin'), rect('#youPanel'); shot('5_window')
+    want(w[4] > 100 and w[2] <= a[0] and abs(w[1] - a[1]) < 3, 'the window is not left of the avatar: %s %s' % (w, a))
+    want('Hulda offers you this' in pg.inner_text('#dealWin') and 'Deal' in text(3, '#dealWin'), 'the window: ' + pg.inner_text('#dealWin'))
+    def panel(x, y): call('cbWorld', dict(base, enabled=True, roster=[], you={'name': 'Dragonborn'}, panel={'show': True, 'float': True, 'pos': {'x': x, 'y': y}}))
+    def side(s, pos=None): base['deals'] = {'on': True, 'sell': True, 'side': s, 'pos': pos or {'x': -1, 'y': -1}}
+    panel(0.01, 0.3); pg.wait_for_timeout(80); pg.evaluate("() => window.dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(80)
+    w, a = rect('#dealWin'), rect('#youPanel'); want(w[0] >= a[2], 'no room on the left: %s %s' % (w, a))
+    for s, ok in (('right', lambda w, a: w[0] >= a[2]), ('top', lambda w, a: w[3] <= a[1]), ('below', lambda w, a: w[1] >= a[3])):
+        side(s); panel(0.5, 0.45); pg.evaluate("() => window.dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(80)
+        w, a = rect('#dealWin'), rect('#youPanel'); want(ok(w, a), '%s: %s %s' % (s, w, a))
+    side('drag'); panel(0.62, 0.42); pg.wait_for_timeout(80)
+    w = rect('#dealWin'); pg.mouse.move(w[0] + 60, w[1] + 14); pg.mouse.down(); pg.mouse.move(w[0] - 200, w[1] - 150, steps=5); pg.mouse.up()
+    v = rect('#dealWin'); want(abs(v[0] - w[0] + 260) < 4 and sent('dealPos'), 'dragging it: %s to %s' % (w, v))
+    click(3, 'Deal', '#dealWin'); want(sent('deal')[-1:] == [{'id': 3, 'act': 'take', 'n': 4}] or 'How many' in text(3, '#dealWin'), 'Deal in the window: %s' % sent('deal')[-1:])
+    call('cbDeals', {'cards': [card(3, seller='Hulda', qty=4, left=0, state='sold', toYou=True, forYou=False)]})
+    want(not pg.is_visible('#dealWin'), 'the window stays after the deal')
+    # two others: only to watch
+    call('cbDeals', {'cards': [card(4, to='Hulda', whisper=True, qty=1, left=1)]})
+    call('cbAdd', {'id': 4, 'cat': 'whisper', 'speaker': 'Ysolda', 'text': 'Put it aside for you.', 'target': 'npcs:Hulda|deal=4', 'time': now})
+    pg.evaluate("() => document.querySelector('.tab[data-tab=world]').click()"); pg.wait_for_timeout(80)
+    want(pg.locator(C(4) + ' button').count() == 0, 'buttons on an offer to somebody else')
+    want('Hulda' in pg.inner_text('#log .msg:last-child') and 'deal=' not in pg.inner_text('#log'), 'the whisper line: ' + pg.inner_text('#log .msg:last-child'))
+    # yours: the panel, then a bid for it
+    pg.evaluate("() => document.querySelector('.tab[data-tab=trade]').click()"); pg.wait_for_timeout(80)
+    pg.click('#ptBar button'); call('cbDealItems', {'items': [{'form': 9, 'item': 'Steel Sword', 'have': 3, 'worth': 45, 'kind': 'weapon', 'pic': ''}, {'form': 0x71CF3, 'item': 'Iron Ore', 'have': 20, 'worth': 2, 'kind': 'thing', 'pic': 'shop_00071CF3.png'}]})
+    shot('6_sell'); pg.locator('#sellBox .sr').first.click(); pg.wait_for_timeout(60)
+    pg.locator('#sellBox .ask input').nth(1).evaluate("e => { e.value = 2; e.dispatchEvent(new Event('input')); }")
+    want('2 \u00d7 45 = 90 gold' in pg.inner_text('#sellBox'), 'the sum of yours: ' + pg.inner_text('#sellBox')); shot('7_sell2')
+    pg.locator('#sellBox button', has_text='Offer it').click(); want(sent('dealNew')[-1:] == [{'form': 9, 'n': 2, 'price': 45, 'to': '', 'whisper': False}], 'yours sent %s' % sent('dealNew'))
+    call('cbDeals', {'cards': [card(5, seller='Dragonborn', byYou=True, item='Steel Sword', kind='weapon', pic='', qty=2, left=2, price=45, bidder='Ysolda', bid=31, bidQty=1, forYou=True, log=[['Ysolda', '31?']])]})
+    want('Ysolda bids for this' in pg.inner_text('#dealWin') and '31 gold' in text(5, '#dealWin'), 'a bid for yours: ' + pg.inner_text('#dealWin'))
+    click(5, 'Haggle', '#dealWin'); click(5, 'Ask', '#dealWin'); got = sent('deal')[-1]
+    want(got['act'] == 'haggle' and 31 <= got['price'] <= 45, 'your price: %s' % got); shot('8_bid')
+    # the browser page: the same card on a post
+    pg2 = b.new_page(viewport={'width': 1500, 'height': 950}); pg2.on('pageerror', lambda e: problems.append('browser: ' + str(e)))
+    pg2.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+    pg2.goto((WORK / 'browser.html').as_uri()); pg2.wait_for_timeout(300)
+    ev = lambda f, d: (pg2.evaluate("([f, d]) => window[f](d)", [f, json.dumps(d)]), pg2.wait_for_timeout(200))
+    ev('obInit', dict(player='Dragonborn', world=True, sn=True, backlog=[dict(id=1, cat='world', speaker='Ysolda', text='WTS 12 Iron Ore, 5 gold each.', target='trade:ad|id=11|deal=1', time=now)])); ev('cbDeals', {'cards': [card(1)]}); ev('obShow', dict(people=[], world=True))
+    pg2.evaluate("() => { const x = document.createElement('i'); x.dataset.go = 'tab:world'; document.querySelector('#page .view.on').appendChild(x); x.click(); }"); pg2.wait_for_timeout(300)
+    if OUT: pg2.screenshot(path=os.path.join(OUT, '9_browser.png'))
+    pg2.locator('.view.on .ocd button', has_text='Buy').first.click(); want('How many' in pg2.inner_text('.view.on .ocd'), 'the card in Oculory')
+    b.close()
+shutil.rmtree(WORK, ignore_errors=True)
+print('\n'.join(problems) if problems else 'offer cards: bought, haggled, sold out, the window and selling work')
+sys.exit(1 if problems else 0)
