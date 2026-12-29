@@ -116,6 +116,7 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **One sound at a time from a device.** The typing was started again on every frame until the engine said it was playing, a dozen on top of each other. Now a device has one voice: a tap or a key is left out while the last sound still plays; the camera and "sent" cut in.
   - Typing is one key sound for each key the finger really hits (`key_*.wav`, six to each kind), not a clip that runs by itself.
   - They type slower: at most about four keys a second (six before), three when the hand moves without a live screen.
+- **DLSS NR that could not start** kept one processor core busy while the game was paused, once pictures waited for a quiet moment. They are no longer queued then.
 
 ## 2.1.7
 

@@ -266,7 +266,8 @@ namespace
             bool start = false;
             {
                 std::unique_lock lock(g_mx);
-                g_cv.wait_for(lock, 1s, [] { return g_startWanted || !g_jobs.empty() || (g_quiet.load() && !g_later.empty()); });
+                // (2.1.8: a saved picture wakes it only when NR runs: with NR failed it was never taken, and this went round and round)
+                g_cv.wait_for(lock, 1s, [] { return g_startWanted || !g_jobs.empty() || (g_quiet.load() && !g_later.empty() && g_state.load() == State::Running); });
                 if (g_startWanted) {
                     g_startWanted = false;
                     start = true;
@@ -395,7 +396,7 @@ namespace Neural
 
     void Later(const std::filesystem::path& a_jpg, int a_quality, const char* a_what)
     {
-        if (!Enabled()) return;
+        if (!Enabled() || g_state.load() == State::Failed) return;
         WantStart();
         {
             std::scoped_lock lock(g_mx);
