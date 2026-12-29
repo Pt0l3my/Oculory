@@ -1440,6 +1440,10 @@ namespace
             Slider(v, "wcDivineMinutes", "One about every", 0.0f, 60.0f, "%.1f min", false,
                 "About this often (0 = never). Waits while the game is paused.", true);
         }
+        Toggle(v, "lxQuote", "Gods quote the Lexicon in chat",
+            "When something that was said or done runs into what the Lexicon says (spam, cruelty, a deal, how a thing works), a god "
+            "who writes may quote it: the words turn blue, and a click opens the entry in a window, with a button to its page. "
+            "You can quote it too: [[spam]] or [[spam|your own words]].");
 
         Section("Whispers");
         Toggle(v, "wcNpcWhispers", "NPCs whisper to you",

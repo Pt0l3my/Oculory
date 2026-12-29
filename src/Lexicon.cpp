@@ -62,17 +62,15 @@ namespace Lexicon
         return out;
     }
 
-    // What a_text asks about, looked up: [{title, brief}], two at most; [] when it asks nothing.
-    json Look(const std::string& a_text)
+    // The entries a_text touches, the most particular first.
+    json About(const std::string& a_text, std::size_t a_most)
     {
         json out = json::array();
         const auto low = Util::Lower(a_text);
-        const bool asks = low.find('?') != std::string::npos || Word(low, "how do") || Word(low, "what is") || Word(low, "rule") || Word(low, "allowed") || Word(low, "lexicon") || Word(low, "spam");
-        if (!asks) return out;
         std::scoped_lock lock(g_mx);
-        std::vector<std::pair<std::size_t, const json*>> found;   // the longest word that brings it up: the most particular first
-        const auto entries = g_doc.value("entries", json::array());
-        for (const auto& e : entries) {
+        std::vector<std::pair<std::size_t, const json*>> found;   // the longest word that brings it up
+        if (!g_doc.contains("entries")) return out;
+        for (const auto& e : g_doc["entries"]) {
             if (!Shown(e)) continue;
             std::size_t best = 0;
             for (const auto& k : e.value("keys", json::array())) {
@@ -81,7 +79,76 @@ namespace Lexicon
             if (best) found.emplace_back(best, &e);
         }
         std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
-        for (std::size_t i = 0; i < found.size() && i < 2; ++i) out.push_back({ { "title", found[i].second->value("title", std::string{}) }, { "brief", found[i].second->value("brief", std::string{}) } });
+        for (std::size_t i = 0; i < found.size() && i < a_most; ++i) {
+            const auto& e = *found[i].second;
+            out.push_back({ { "id", e.value("id", std::string{}) }, { "title", e.value("title", std::string{}) }, { "brief", e.value("brief", std::string{}) } });
+        }
         return out;
+    }
+
+    // What a_text asks about, looked up: two entries at most; [] when it asks nothing.
+    json Look(const std::string& a_text)
+    {
+        const auto low = Util::Lower(a_text);
+        const bool asks = low.find('?') != std::string::npos || Word(low, "how do") || Word(low, "what is") || Word(low, "rule") || Word(low, "allowed") || Word(low, "lexicon") || Word(low, "spam");
+        return asks ? About(a_text, 2) : json::array();
+    }
+
+    // Quotes from it in a message (2.3.0): "[[spam|the entry on spam]]", "[[spam]]" or "[[Rules of conduct]]" becomes the words
+    // alone, so whatever reads the message later (the log, a voice, a memory) reads plain text; what they lead to is
+    // returned for the page ("spam~the entry on spam;..."), two at most. An entry that is not there: only the words.
+    std::string Cite(std::string& a_text)
+    {
+        std::string out, refs;
+        std::size_t at = 0, count = 0;
+        while (true) {
+            const auto open = a_text.find("[[", at);
+            const auto close = open == std::string::npos ? open : a_text.find("]]", open + 2);
+            if (close == std::string::npos) break;
+            out += a_text.substr(at, open - at);
+            at = close + 2;
+            const auto inner = a_text.substr(open + 2, close - open - 2);
+            const auto bar = inner.find('|');
+            auto what = Util::Lower(Util::Trim(inner.substr(0, bar)));
+            for (const char* p : { "the lexicon:", "lexicon:" }) {
+                if (what.starts_with(p)) what = Util::Trim(what.substr(std::strlen(p)));
+            }
+            auto words = bar == std::string::npos ? std::string{} : Util::Trim(inner.substr(bar + 1));
+            std::string id;
+            {
+                std::scoped_lock lock(g_mx);
+                if (g_doc.contains("entries")) {
+                    for (const auto& e : g_doc["entries"]) {
+                        const auto title = e.value("title", std::string{});
+                        if ((e.value("id", std::string{}) != what && Util::Lower(title) != what) || !Shown(e)) continue;
+                        id = e.value("id", std::string{});
+                        if (words.empty()) words = title;
+                        break;
+                    }
+                }
+            }
+            if (words.empty()) words = bar == std::string::npos ? Util::Trim(inner) : what;
+            std::erase_if(words, [](char c) { return c == ';' || c == '~' || c == '[' || c == ']' || c == '|'; });
+            if (words.size() > 60) id.clear();   // a whole sentence in it is no quote
+            out += words;
+            if (id.empty() || words.empty() || count >= 2) continue;
+            refs += (count++ ? ";" : "") + id + "~" + words;
+        }
+        if (at) a_text = out + a_text.substr(at);
+        return refs;
+    }
+
+    json Entry(const std::string& a_id)
+    {
+        std::scoped_lock lock(g_mx);
+        if (g_doc.contains("entries")) {
+            for (const auto& e : g_doc["entries"]) {
+                if (e.value("id", std::string{}) != a_id || !Shown(e)) continue;
+                auto x = e;
+                x.erase("needs"), x.erase("brief"), x.erase("keys");
+                return x;
+            }
+        }
+        return { { "id", a_id } };
     }
 }

@@ -388,7 +388,10 @@ namespace Lexicon
 {
     void Init();                                      // kDataLoaded
     json Page();                                      // {chapters, entries} of what is switched on
-    json Look(const std::string& text);               // [{title, brief}] on what the text asks about
+    json Look(const std::string& text);               // [{id, title, brief}] on what the text asks about
+    json About(const std::string& text, std::size_t most);   // [{id, title, brief}] on what it touches, asked or not
+    std::string Cite(std::string& text);              // "[[id|words]]" -> words; what they lead to: "id~words;..."
+    json Entry(const std::string& id);                // {id, title, chapter, text, notes}, or {id} for none
 }
 
 // Offer cards (Offers.cpp, 2.3.0): a deal made up ready in a post, to buy, haggle over or refuse with a click.
@@ -436,7 +439,7 @@ namespace Shop
 // Oculory, the browser (Browser.cpp): Skyrim.net's Home, World chat, SkyBook and SkyTube in a window of its own.
 namespace Browser
 {
-    bool Open();                                      // game thread; false when refused at once
+    bool Open(const std::string& at = {});            // game thread; false when refused at once; at: a place in it ("lex:spam")
     void Close();                                     // game thread
     bool Toggle();                                    // game thread: the key or the chatbox's button
     bool IsOpen();

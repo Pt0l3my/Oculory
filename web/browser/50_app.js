@@ -155,6 +155,7 @@ $('#addr').addEventListener('submit', e => {
   const [site, route] = r; const t = tabs.find(k => k.site === site);
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
+window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
 function goTo(v) {
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
@@ -308,6 +309,7 @@ function isKey(e, n) {
 function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
     if (lb) { lb.classList.remove('on'); e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }

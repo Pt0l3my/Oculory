@@ -40,6 +40,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **Requests for work** end in deals, haggled over in a whisper; some go wrong
 - **Grudges and bounties**: someone wronged may hire a sellsword. Only on paper, and never on children, the gods or you
 - **The Lexicon**: a guide to all of it, begun by the Dwemer, with the gods' notes in the margins. NPCs look things up in it too
+- **The gods quote the Lexicon in chat**: blue words that open the entry in a window, with a button to its page. You can too: `[[spam]]`
 - **Longer history**: up to 1,000 lines kept in each channel, with the save; set it in the menu or on the chatbox's gear page. NPCs recall up to 250
 
 ### New in 2.2.1

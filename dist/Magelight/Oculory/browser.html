@@ -1367,6 +1367,92 @@ var OcDeals = (function () {
     }
   };
 })();
+// The Lexicon quoted in chat (2.3.0): words in a line become blue ("|lex=<id>~<words>;..." in its target: the plugin took
+// "[[id|words]]" out of what was written); a click opens the entry in a window over everything, with a button to its page.
+// It closes with its button, a click beside it, or Escape. Both pages: OcLex.init(ask, open), OcLex.link(element, lex).
+var OcLex = (function () {
+  var ask = function () {}, go = function () {}, known = {}, win = null, now = '';
+  var CSS = 'a.lexref{color:#6fb7f2!important;-webkit-text-fill-color:#6fb7f2;text-decoration:underline;text-decoration-color:rgba(111,183,242,.45);text-underline-offset:.15em;cursor:pointer;pointer-events:auto}a.lexref:hover{color:#a5d6ff!important;-webkit-text-fill-color:#a5d6ff}'
+    + '.lexpop{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9000;background:rgba(0,0,0,.42);pointer-events:auto;font:400 calc(15px*var(--s,1))/1.55 var(--font-book,var(--lore,serif))}'
+    + '.lexpop .c{position:absolute;box-sizing:border-box;width:min(30em,94vw);max-height:72vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#1d1811,#14110c);color:#d9cfba;border:1px solid #6d5527;border-radius:.5em;box-shadow:0 1em 3em rgba(0,0,0,.7);text-shadow:none;cursor:default}'
+    + '.lexpop .h{display:flex;align-items:center;gap:.7em;padding:.7em .9em .6em;border-bottom:1px solid #3a2f1d}.lexpop .h svg{width:2em;height:2em;flex:none}.lexpop .h div{flex:1;min-width:0}.lexpop .h small{display:block;color:#9a8659;font-size:.8em;line-height:1.2}.lexpop .h b{color:#f0dcae;font-size:1.2em;line-height:1.25;font-weight:600}'
+    + '.lexpop .b{flex:0 1 auto;min-height:3em;overflow-y:auto;padding:.2em 1.1em .5em}.lexpop p{margin:.7em 0}.lexpop ul{margin:.6em 0;padding-left:1.3em}.lexpop li{margin:.25em 0}.lexpop .n{margin:.8em 0;padding:.1em .9em;border-left:2px solid #4c86b5;color:#b9cfdf;font-style:italic}.lexpop .n p{margin:.3em 0}.lexpop .n span{font-style:normal;font-size:.82em;color:#8aa3b5}'
+    + '.lexpop .f{display:flex;gap:.5em;padding:.6em .9em .75em;border-top:1px solid #3a2f1d}.lexpop button{flex:1 1 auto;padding:.45em .9em;border-radius:.35em;border:1px solid rgba(227,189,99,.45);background:rgba(227,189,99,.12);color:#f3e3b8;font:600 .88em/1.2 var(--font-ui,var(--ui,sans-serif));cursor:pointer}.lexpop button:hover{background:rgba(227,189,99,.26)}.lexpop button.go{background:linear-gradient(#f6d27a,#cf9c3d);border-color:#ffe6a8;color:#1d1303}.lexpop button.x{flex:none;border:0;background:none;padding:.2em .4em;font-size:1.1em;color:#b3a78c}';
+  var CUBE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 8.5v17L20 37 5 28.5V11.5z" fill="#2a2115" stroke="#c9a35a" stroke-width="1.6"/><path d="M5 11.5L20 20l15-8.5M20 20v17" fill="none" stroke="#c9a35a" stroke-width="1.2"/><circle cx="12.5" cy="23.5" r="3.2" fill="none" stroke="#5fd8f0" stroke-width="1.3"/></svg>';
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function style() { if (document.getElementById('lexcss')) return; var s = el('style'); s.id = 'lexcss'; s.textContent = CSS; document.head.appendChild(s); }
+  function anchor(id, words) {
+    var a = el('a', 'lexref', words);
+    a.title = 'From the Lexicon: read it';
+    a.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    a.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); open(id, a); });
+    return a;
+  }
+  // Text with "[[id|words]]" in it, as an entry's own text has: each a link that turns this window to that entry.
+  function rich(host, text) {
+    var re = /\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, last = 0, m;
+    while ((m = re.exec(text))) { host.appendChild(document.createTextNode(text.slice(last, m.index))); host.appendChild(anchor(m[1], m[2] || m[1])); last = re.lastIndex; }
+    host.appendChild(document.createTextNode(text.slice(last)));
+  }
+  function link(host, lex) {
+    if (!host || !lex) return;
+    style();
+    lex.split(';').forEach(function (part) {
+      var i = part.indexOf('~'), id = part.slice(0, i), words = part.slice(i + 1), n, at, w;
+      if (i < 1 || !words) return;
+      w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+      while ((n = w.nextNode())) {
+        if ((at = n.nodeValue.indexOf(words)) < 0 || (n.parentNode.closest && n.parentNode.closest('a.lexref'))) continue;
+        var rest = n.splitText(at); rest.nodeValue = rest.nodeValue.slice(words.length);
+        rest.parentNode.insertBefore(anchor(id, words), rest);
+        return;
+      }
+      host.appendChild(document.createTextNode(' '));   // the words were cut or drawn in pieces: the link stands behind them
+      host.appendChild(anchor(id, words));
+    });
+  }
+  function draw() {
+    if (!win) return;
+    var e = known[now], c = win.firstChild, h = el('div', 'h'), t = el('div'), b = el('div', 'b'), f = el('div', 'f');
+    c.innerHTML = ''; h.innerHTML = CUBE;
+    t.appendChild(el('small', '', e && e.title ? 'The Lexicon \u00b7 ' + (e.chapter || '') : 'The Lexicon')); t.appendChild(el('b', '', e ? e.title || 'A blank face' : 'The cube turns...'));
+    var x = el('button', 'x', '\u2715'); x.title = 'Close'; x.addEventListener('click', close); h.appendChild(t); h.appendChild(x);
+    if (e && !e.title) b.appendChild(el('p', '', 'Nothing is written about this now.'));
+    if (e && e.text) e.text.split(/\n\s*\n/).forEach(function (p) {
+      p = p.trim();
+      if (p.indexOf('- ') !== 0) { var q = el('p'); rich(q, p); b.appendChild(q); return; }
+      var ul = el('ul'); p.split('\n').forEach(function (l) { var li = el('li'); rich(li, l.replace(/^- /, '')); ul.appendChild(li); }); b.appendChild(ul);
+    });
+    (e && e.notes || []).forEach(function (n) { var d = el('div', 'n'); d.appendChild(el('p', '', n.text)); d.appendChild(el('span', '', n.by + ', in the margin')); b.appendChild(d); });
+    var g = el('button', 'go', 'See it in the Lexicon'), id = now; g.addEventListener('click', function () { close(); go(id); });
+    var k = el('button', '', 'Close'); k.addEventListener('click', close);
+    if (!e || e.title) f.appendChild(g); f.appendChild(k);
+    c.appendChild(h); c.appendChild(b); c.appendChild(f); place();
+  }
+  function place() {   // over the words that were clicked where there is room, else as near as the screen lets it
+    var c = win.firstChild, W = window.innerWidth, H = window.innerHeight, w = c.offsetWidth, h = c.offsetHeight, g = 12;
+    var y = win.at.top - h - g >= g ? win.at.top - h - g : win.at.bottom + g + h <= H - g ? win.at.bottom + g : (H - h) / 2;
+    c.style.left = Math.max(g, Math.min(W - w - g, (win.at.left + win.at.right - w) / 2)) + 'px'; c.style.top = Math.max(g, y) + 'px';
+  }
+  function open(id, from) {
+    style();
+    if (!win) {
+      var r = from ? from.getBoundingClientRect() : { left: window.innerWidth / 2, right: window.innerWidth / 2, top: 0, bottom: 0 };
+      win = el('div', 'lexpop'); win.at = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+      win.appendChild(el('div', 'c'));
+      win.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      win.addEventListener('click', function (e) { e.stopPropagation(); if (e.target === win) close(); });
+      win.addEventListener('wheel', function (e) { e.stopPropagation(); });
+      document.body.appendChild(win);
+    }
+    now = id; draw();
+    if (!known[id]) ask(id);
+  }
+  function close() { if (!win) return false; win.remove(); win = null; return true; }
+  function set(e) { if (!e || !e.id) return; known[e.id] = e; if (win && now === e.id) draw(); }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && close()) { e.preventDefault(); e.stopPropagation(); } }, true);
+  return { init: function (a, g) { ask = a; go = g; }, link: link, open: open, close: close, set: set, forget: function () { known = {}; } };
+})();
 </script>
 <script>
 "use strict";
@@ -1843,7 +1929,7 @@ function readLine(m) {
     text: m.text === NO_CAPTION ? '' : String(m.text || ''), time: m.time || 0,
     id: +field(target, 'id') || 0, re: +field(target, 're') || 0,
     reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'), reWords: field(target, 'rwd'),
-    pics: [], deal: +field(target, 'deal') || 0,
+    pics: [], deal: +field(target, 'deal') || 0, lex: field(target, 'lex'),
   };
   if (L.you) L.who = S.player;
   const pic = field(target, 'pic');
@@ -1928,7 +2014,10 @@ const picNew = {};   // 2.2.1: pictures written over since (NR), under the new n
 OcDeals.init(m => send('deal', m), f => pic(f));   // 2.3.0: the offer cards (web/deals.js)
 window.cbDeals = guard('cbDeals', a => OcDeals.set((parse(a) || {}).cards));
 const dealSlot = l => l.deal ? `<div class="ocdslot" data-dealid="${l.deal}"></div>` : '';
-const fillDeals = root => root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid)));
+const fillDeals = root => { root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid))); root.querySelectorAll('[data-lex]').forEach(x => { OcLex.link(x, x.dataset.lex); x.removeAttribute('data-lex'); }); };
+const lexAt = l => l.lex ? ` data-lex="${esc(l.lex)}"` : '';   // 2.3.0: the Lexicon's entries a line quotes (web/lexpop.js)
+OcLex.init(id => send('lexEntry', id), id => goTo('lex:' + id));
+window.cbLexEntry = guard('cbLexEntry', a => OcLex.set(parse(a)));
 const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : encodeURIComponent(f));
 window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
 const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
@@ -2062,7 +2151,7 @@ function pickerHtml(id) {
 }
 function commentsHtml(id) {
   const list = S.comments.get(id) || [];
-  return `<div class="cmts">${list.map(c => `<div class="cmt">${av(c.who, 32)}<div><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b>${cosText(c.who, textHtml(c.text))}</div></div>`).join('')}
+  return `<div class="cmts">${list.map(c => `<div class="cmt">${av(c.who, 32)}<div><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span${lexAt(c)}>${cosText(c.who, textHtml(c.text))}</span></div></div>`).join('')}
     ${S.world ? `<form class="cmtform" data-form="comment" data-id="${id}">${av(S.player, 32)}<input name="t" placeholder="Write a comment..." autocomplete="off" aria-label="Write a comment"></form>` : ''}</div>`;
 }
 function picsHtml(p) {
@@ -2073,7 +2162,7 @@ function picsHtml(p) {
 function postHtml(p) {
   const P = personOf(p.who), sub = [KINDS[p.type] || 'Chat', ago(p.time)].filter(Boolean).join(' \u00b7 ');
   return `<article class="card post" data-post="${p.id}"><div class="ph">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who)}</b><span>${esc(sub)}${P.role && !p.you ? ' \u00b7 ' + esc(P.title || P.role) : ''}</span></div></div>
-    ${p.text ? `<div class="body">${cosText(p.who, textHtml(p.text))}</div>` : ''}${dealSlot(p)}${picsHtml(p)}
+    ${p.text ? `<div class="body"${lexAt(p)}>${cosText(p.who, textHtml(p.text))}</div>` : ''}${dealSlot(p)}${picsHtml(p)}
     ${reactsHtml(p.id)}${commentsHtml(p.id)}</article>`;
 }
 
@@ -2142,7 +2231,7 @@ function lineHtml(l) {
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
   return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : netMark(l.type)}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
-    ${l.id && S.world ? `<button class="wre" data-act="wcre" data-id="${l.id}" title="Reply">\u21AA</button>` : ''}${quote}${l.text ? `<div${onlyEmojis(l.text) ? ' class="jumbo"' : ''}${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${dealSlot(l)}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
+    ${l.id && S.world ? `<button class="wre" data-act="wcre" data-id="${l.id}" title="Reply">\u21AA</button>` : ''}${quote}${l.text ? `<div${lexAt(l)}${onlyEmojis(l.text) ? ' class="jumbo"' : ''}${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${dealSlot(l)}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
   const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);
@@ -2918,6 +3007,7 @@ $('#addr').addEventListener('submit', e => {
   const [site, route] = r; const t = tabs.find(k => k.site === site);
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
+window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
 function goTo(v) {
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
@@ -3071,6 +3161,7 @@ function isKey(e, n) {
 function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
     if (lb) { lb.classList.remove('on'); e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }

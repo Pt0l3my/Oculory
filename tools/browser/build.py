@@ -16,10 +16,11 @@ CHATBOX = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html'
 OUT = ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html'
 COSMETICS = ROOT / 'web' / 'cosmetics.js'
 DEALS = ROOT / 'web' / 'deals.js'   # 2.3.0: the offer cards, in both pages too
+LEXPOP = ROOT / 'web' / 'lexpop.js'   # 2.3.0: the Lexicon quoted in chat, and its window
 
 
 def shared():
-    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8')
+    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8')
 
 
 MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)

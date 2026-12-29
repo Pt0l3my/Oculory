@@ -37,6 +37,7 @@ namespace
             { "wcEventDragonSouls", true },   // dragon souls the player absorbs
             { "wcNews", true },               // the Network's own gossip about people in the channel
             { "wcNewsMinutes", 8.0 },         // about every so many minutes (0 = never)
+            { "lxQuote", true },              // 2.3.0: the gods quote the Lexicon in chat (blue words that open the entry)
             { "wcDivineComments", true },     // a Prince or a Divine speaks of a mortal and their deeds
             { "wcDivineMinutes", 15.0 },      // about every so many minutes (0 = never)
             { "wcNpcWhispers", true },        // NPCs whisper to the player now and then

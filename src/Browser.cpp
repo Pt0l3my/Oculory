@@ -89,6 +89,21 @@ namespace Browser
             logger::debug("Oculory: not opening ({})", why);
             return false;
         }
+
+        // 2.3.0: a place in Oculory asked for from elsewhere ("lex:spam", the page's own link words), gone to once it is open.
+        std::mutex g_atLock;
+        std::string g_at;
+        std::chrono::steady_clock::time_point g_atWhen{};
+        void GoAt()
+        {
+            std::string at;
+            {
+                std::scoped_lock lock(g_atLock);
+                std::swap(at, g_at);
+                if (std::chrono::steady_clock::now() - g_atWhen > std::chrono::seconds(6)) at.clear();   // it did not open then
+            }
+            if (auto* host = Hosts::Get(); host && !at.empty()) host->CallBrowser("obGo", Util::Dump(json{ { "at", at } }));
+        }
     }
 
     int KeyModifier()
@@ -105,8 +120,19 @@ namespace Browser
         if (auto* host = Hosts::Get()) host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
     }
 
-    bool Open()
+    bool Open(const std::string& a_at)
     {
+        if (!a_at.empty()) {
+            {
+                std::scoped_lock lock(g_atLock);
+                g_at = a_at;
+                g_atWhen = std::chrono::steady_clock::now();
+            }
+            if (g_open.load()) {
+                GoAt();
+                return true;
+            }
+        }
         Probe::Start("the browser asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
         auto* host = Hosts::Get();
         if (!host || !host->HasBrowser()) return Refused("no browser page");
@@ -151,6 +177,7 @@ namespace Browser
         if (auto* host = Hosts::Get()) {
             host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() },
                 { "shorts", Shorts::PageList() } }));
+            GoAt();
         }
     }
 
@@ -206,6 +233,8 @@ namespace Browser
             try {
                 Util::RunOnGameThread([j = json::parse(a_arg)]() { Offers::Act(j); });
             } catch (...) {}
+        } else if (a_command == "lexEntry") {   // 2.3.0: the window of an entry quoted in chat
+            host->CallBrowser("cbLexEntry", Util::Dump(Lexicon::Entry(a_arg)));
         } else if (a_command == "lexicon") {   // 2.3.0
             host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses

@@ -456,6 +456,14 @@ namespace UIState
             Studio::OnPage(command, arg);
             return;
         }
+        if (command == "lexEntry") {   // 2.3.0: the window of an entry quoted in chat
+            host->Call("cbLexEntry", Util::Dump(Lexicon::Entry(arg)));
+            return;
+        }
+        if (command == "lexOpen") {   // and its page in Oculory
+            if (Lexicon::Entry(arg).contains("title") && !Browser::Open("lex:" + arg)) Chat::System("Oculory can't open right now.");
+            return;
+        }
         if (command == "browser") {   // the box's Oculory button
             if (!Browser::Open()) Chat::System(host->HasBrowser() ? "Oculory can't open right now." : "Oculory's page (browser.html) is missing: reinstall Oculory.");
             return;

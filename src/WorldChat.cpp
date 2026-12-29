@@ -444,6 +444,7 @@ namespace
         std::string reWords;   // 2.0.4: the post's own words (or its caption), for the quote on the page
         std::string reHint;    // 2.0.4: a model's line that copied the log's "(replying to Name: ...)": whom (not kept)
         std::uint32_t deal = 0;   // 2.3.0: the offer card on it (Offers), 0 none
+        std::string lex;          // 2.3.0: the Lexicon's entries it quotes ("id~words;...", Lexicon::Cite)
         std::int64_t ms = 0;   // 2.0.4: when it was posted (unix ms, kept with the save), for the box after a load
     };
     std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
@@ -1242,7 +1243,7 @@ namespace
         return (a_line.type.empty() ? std::string("chat") : a_line.type) +
                (a_line.player ? ":you" : a_line.group == "divine" ? ":divine" : a_line.group == "ad" ? ":ad" : "") +
                (a_line.id ? "|id=" + std::to_string(a_line.id) : std::string{}) +
-               (a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{}) +
+               (a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{}) + (a_line.lex.empty() ? std::string{} : "|lex=" + EncTarget(a_line.lex)) +
                (a_line.pic.empty() ? std::string{} : "|pic=" + a_line.pic + "|cap=" + EncTarget(a_line.cap) + "|pd=" + EncTarget(desc)) + more + re;   // "|cap=" even when empty
     }
 
@@ -1250,7 +1251,7 @@ namespace
     // another (type "npc", shown faded, only with wcNpcWhispersBetween).
     std::string WhisperTarget(const Line& a_line)
     {
-        const auto deal = a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{};
+        const auto deal = (a_line.deal ? "|deal=" + std::to_string(a_line.deal) : std::string{}) + (a_line.lex.empty() ? std::string{} : "|lex=" + EncTarget(a_line.lex));
         if (a_line.type == "npc") return (a_line.group == "asked" ? "npcs:" : "npc:") + a_line.with + deal;   // "npcs": asked for, always shown
         return std::string(a_line.player ? "to" : "from") + (a_line.group == "divine" ? ":divine" : "") + deal;
     }
@@ -1597,6 +1598,7 @@ namespace
             if (colon == std::string::npos || colon == 0 || colon > 60) continue;
             auto who = Util::Trim(line.substr(0, colon));
             auto text = Util::Trim(line.substr(colon + 1));
+            const auto lex = Lexicon::Cite(text);   // 2.3.0
             for (const char* strip : { "[World]", "[2. World]", "[1. General]" }) {
                 if (who.starts_with(strip)) who = Util::Trim(who.substr(std::strlen(strip)));
             }
@@ -1641,6 +1643,7 @@ namespace
                 text = CleanTextImpl(text);   // 2.1.1
                 if (text.empty()) continue;
                 out.push_back({ a_only, text, false, group, "", type });
+                out.back().lex = lex;
                 continue;
             }
             for (const auto& m : roster) {
@@ -1678,6 +1681,7 @@ namespace
                 continue;
             }
             Line parsed{ match->name, text, false, match->group, "", type };
+            parsed.lex = lex;
             parsed.re = TakeCommentRef(parsed.text);   // "re #3 ...": a comment on the prompt's line #3 (mapped to its post later)
             TakeEchoedContext(parsed);   // 2.0.4: "(replying to Cereth: ...) words": the log's own note, copied
             if (!parsed.re) parsed.re = TakeCommentRef(parsed.text);   // 2.1.1: and a number behind that note
@@ -3655,6 +3659,20 @@ namespace
             std::string asked = a_text;   // what the newest lines ask about the network itself, looked up in the Lexicon
             for (std::size_t i = g_log.size() > 3 ? g_log.size() - 3 : 0; i < g_log.size(); ++i) asked += "\n" + g_log[i].text;
             ctx["lexicon"] = a_kind == "ad" || a_kind == "news" || a_kind == "divine" ? json::array() : Lexicon::Look(asked);
+            // A god among the writers may point at what is written about what just happened: the entries it touches, unless
+            // one of the last lines quoted the Lexicon already.
+            if (Flag("lxQuote")) {
+                std::string god;
+                for (const auto& n : writers) {
+                    if (const auto* m = MemberOf(n); m && m->group == "divine") { god = n; break; }
+                }
+                bool lately = false;
+                for (std::size_t i = g_log.size() > 8 ? g_log.size() - 8 : 0; i < g_log.size(); ++i) lately = lately || !g_log[i].lex.empty();
+                if (!god.empty() && !lately && !(a_kind == "divine" && a_ad.is_object() && a_ad.value("self", false))) {
+                    if (a_ad.is_object()) asked += "\n" + Util::JStr(a_ad, "deed");
+                    if (auto refs = Lexicon::About(asked, 3); !refs.empty()) ctx["lexicon_god"] = { { "who", god }, { "entries", refs } };
+                }
+            }
             ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
         }
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
@@ -4319,7 +4337,7 @@ namespace
         if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
         if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
         if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
-        t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to.";
+        t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
         if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
         return t;
     }
@@ -7016,7 +7034,8 @@ namespace WorldChat
 
     void PlayerSays(const std::string& a_text, const std::string& a_type, const std::string& a_pic, std::uint32_t a_re)
     {
-        const auto text = Util::Trim(a_text);
+        auto text = Util::Trim(a_text);
+        const auto lex = Lexicon::Cite(text);   // 2.3.0: you may quote it too: [[spam]]
         if (text.empty() && a_pic.empty()) return;
         if (!On()) {
             Chat::System("World chat is off (SKSE Menu Framework: Oculory > World chat).");
@@ -7025,6 +7044,7 @@ namespace WorldChat
         auto type = TypeOf(a_type);
         if (type.empty()) type = "chat";
         Line line{ Util::PlayerName(), text, true, "", "", type };
+        line.lex = lex;
         line.pic = a_pic;   // the player's own picture (Snap): their words go beside it, no caption on it
         line.re = a_re;     // a comment on a post, from the picture view (1.13.0)
         if (a_re) {
@@ -7924,6 +7944,7 @@ namespace WorldChat
             if (l.id) e["id"] = l.id;
             if (l.ms) e["ms"] = l.ms;
             if (l.deal) e["deal"] = l.deal;
+            if (!l.lex.empty()) e["lex"] = l.lex;
             if (!l.subjects.empty()) e["subjects"] = l.subjects;
             if (!l.reacts.empty()) {
                 json r = json::array();
@@ -7943,7 +7964,7 @@ namespace WorldChat
         json whispers = json::array();
         for (const auto& w : g_whispers) {
             whispers.push_back({ { "who", w.who }, { "text", w.text }, { "player", w.player }, { "group", w.group }, { "with", w.with },
-                { "type", w.type }, { "ms", w.ms }, { "deal", w.deal } });   // "npc": between two NPCs
+                { "type", w.type }, { "ms", w.ms }, { "deal", w.deal }, { "lex", w.lex } });   // "npc": between two NPCs
         }
         json questAds = json::array();
         for (const auto& [id, qa] : g_questAds) questAds.push_back({ { "quest", id }, { "count", qa.count } });
@@ -8028,6 +8049,7 @@ namespace WorldChat
             line.id = l.value("id", 0u);
             line.ms = l.value("ms", static_cast<std::int64_t>(0));   // 2.0.4
             line.deal = l.value("deal", 0u);
+            line.lex = l.value("lex", std::string{});
             for (const auto& s : l.value("subjects", json::array())) {
                 if (s.is_string()) line.subjects.push_back(s.get<std::string>());
             }
@@ -8080,6 +8102,7 @@ namespace WorldChat
                 w.value("with", std::string{}), w.value("type", std::string{}) };
             l.ms = w.value("ms", static_cast<std::int64_t>(0));
             l.deal = w.value("deal", 0u);
+            l.lex = w.value("lex", std::string{});
             if (!l.with.empty()) g_whispers.push_back(std::move(l));
         }
         g_lastWhisperFrom = j.value("lastWhisperFrom", std::string{});

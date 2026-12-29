@@ -32,7 +32,7 @@ function pickerHtml(id) {
 }
 function commentsHtml(id) {
   const list = S.comments.get(id) || [];
-  return `<div class="cmts">${list.map(c => `<div class="cmt">${av(c.who, 32)}<div><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b>${cosText(c.who, textHtml(c.text))}</div></div>`).join('')}
+  return `<div class="cmts">${list.map(c => `<div class="cmt">${av(c.who, 32)}<div><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span${lexAt(c)}>${cosText(c.who, textHtml(c.text))}</span></div></div>`).join('')}
     ${S.world ? `<form class="cmtform" data-form="comment" data-id="${id}">${av(S.player, 32)}<input name="t" placeholder="Write a comment..." autocomplete="off" aria-label="Write a comment"></form>` : ''}</div>`;
 }
 function picsHtml(p) {
@@ -43,7 +43,7 @@ function picsHtml(p) {
 function postHtml(p) {
   const P = personOf(p.who), sub = [KINDS[p.type] || 'Chat', ago(p.time)].filter(Boolean).join(' \u00b7 ');
   return `<article class="card post" data-post="${p.id}"><div class="ph">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who)}</b><span>${esc(sub)}${P.role && !p.you ? ' \u00b7 ' + esc(P.title || P.role) : ''}</span></div></div>
-    ${p.text ? `<div class="body">${cosText(p.who, textHtml(p.text))}</div>` : ''}${dealSlot(p)}${picsHtml(p)}
+    ${p.text ? `<div class="body"${lexAt(p)}>${cosText(p.who, textHtml(p.text))}</div>` : ''}${dealSlot(p)}${picsHtml(p)}
     ${reactsHtml(p.id)}${commentsHtml(p.id)}</article>`;
 }
 
@@ -112,7 +112,7 @@ function lineHtml(l) {
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
   const tag = l.type === 'party' || l.type === 'faction' ? l.label : KINDS[l.type] || 'Chat';
   return `<div class="msg" data-line="${l.lid}"${l.id ? ` data-post="${l.id}"` : ''}>${l.who ? av(l.who, 36) : netMark(l.type)}<div><span class="ty" style="color:${TYCOL[l.type] || '#ddd'}">[${esc(tag)}]</span>${l.who ? `<span class="n" ${goP(l.who)}>${nt(l.who)}</span>` : '<span class="n">The Network</span>'}<span class="t">${esc(ago(l.time))}</span>
-    ${l.id && S.world ? `<button class="wre" data-act="wcre" data-id="${l.id}" title="Reply">\u21AA</button>` : ''}${quote}${l.text ? `<div${onlyEmojis(l.text) ? ' class="jumbo"' : ''}${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${dealSlot(l)}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
+    ${l.id && S.world ? `<button class="wre" data-act="wcre" data-id="${l.id}" title="Reply">\u21AA</button>` : ''}${quote}${l.text ? `<div${lexAt(l)}${onlyEmojis(l.text) ? ' class="jumbo"' : ''}${TXTCOL[l.type] ? ` style="color:${TXTCOL[l.type]}"` : ''}>${l.who ? cosText(l.who, textHtml(l.text)) : textHtml(l.text)}</div>` : ''}${dealSlot(l)}${pics}${l.id && !l.re ? reactsHtml(l.id, true) : ''}</div></div>`;
 }
 function pageWorld() {
   const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);
