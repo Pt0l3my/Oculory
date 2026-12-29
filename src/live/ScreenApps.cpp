@@ -1591,7 +1591,7 @@ namespace Live
             const float u = a_t - e.t;
             const float k = Smooth(u / 0.2f) * (1.0f - Smooth((u - 1.7f) / 0.3f));
             const float tw = a_fonts.Width(e.s, 21 * s, true) + 44 * s;
-            const Rect r{ (w - tw) / 2, h * 0.58f + 20 * s * (1.0f - k), tw, 54 * s };
+            const Rect r{ (w - tw) / 2, h - 330 * s + 20 * s * (1.0f - k), tw, 54 * s };   // between the words and the buttons
             m_canvas.Fill(r, Alpha(Hex(0xE8F4FA), k), r.h / 2);
             a_fonts.Draw(m_canvas, r.x + 22 * s, r.y + 35 * s, e.s, 21 * s, Alpha(Hex(0x0A1117), k), true);
         }
