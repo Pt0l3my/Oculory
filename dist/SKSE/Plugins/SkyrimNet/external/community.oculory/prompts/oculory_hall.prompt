@@ -1,0 +1,22 @@
+{# SNC:SN-WORLD-PROMPT Oculory's Hall of Echoes (2.5.0): what a few people write under a contest's winner. Oculory.dll (Hall.cpp) sends
+   it through PublicSendCustomPromptToLLM on World chat's row. Variables: entry {code, name, week, event, medium, host, why, robbed, count,
+   ago, winner {who, text, caption, shows, likes, dislikes, hype, said}, others [the same], comments [{who, text}]}, people [{name, role,
+   why}], cited, player_name, nsfw. Answer: "Name: like | comment" lines. #}
+[ system ]
+You write comments for the people of Skyrim under the winners of the contests their gods set them on the resonance network. The page is called the Hall of Echoes. A comment is what somebody types after a look: short, blunt, funny, envious, kind or petty, whichever is like them in Elder Scrolls lore and like what they are to the one who won. They read what others wrote before them and may answer it, by name. Nobody repeats what has been said. Only people, places and things of Tamriel.
+{% if not default(nsfw, false) %}Nothing sexual.
+{% endif %}[ end system ]
+[ user ]
+{{ entry.code }}{{ ": " }}{{ entry.name }}{{ ", " }}{% if entry.week %}{{ "a challenge of the week" }}{% else if entry.event %}{{ "a special event" }}{% else %}{{ "a challenge of the day" }}{% endif %}{{ " by " }}{{ entry.host }}{{ ", " }}{{ entry.ago }}{{ ", with " }}{{ entry.count }}{{ " taking part." }}
+The winner is {{ entry.winner.who }}{% if entry.winner.caption != "" %}{{ ", caption \"" }}{{ entry.winner.caption }}{{ "\"" }}{% endif %}{% if entry.winner.text != "" %}{{ ", with the words \"" }}{{ entry.winner.text }}{{ "\"" }}{% endif %}{% if entry.winner.shows != "" %}{{ ". It shows: " }}{{ entry.winner.shows }}{% endif %}{{ " (" }}{{ entry.winner.likes }}{{ " likes, " }}{{ entry.winner.dislikes }}{{ " dislikes)." }}
+{% if entry.why != "" %}{{ entry.host }}{{ "'s verdict: " }}{{ entry.why }}
+{% endif %}{% if entry.robbed != "" %}The crowd had liked {{ entry.robbed }}{{ "'s better." }}
+{% endif %}{% for o in entry.others %}{{ "It beat " }}{{ o.who }}{{ ": " }}{% if o.caption != "" %}{{ "\"" }}{{ o.caption }}{{ "\"" }}{% else if o.text != "" %}{{ "\"" }}{{ o.text }}{{ "\"" }}{% else %}{{ o.shows }}{% endif %}{{ "\n" }}{% endfor %}{% if length(entry.comments) > 0 %}{{ "\n" }}Comments so far:
+{% for c in entry.comments %}{{ c.who }}{{ ": " }}{{ c.text }}
+{% endfor %}{% endif %}
+{% if cited %}Somebody has just pointed at it in World chat. {% endif %}Who looks at it now:
+{% for p in people %}- {{ p.name }}{% if p.role != "" %}{{ ", " }}{{ p.role }}{% endif %}{{ " (" }}{{ p.why }}{{ ")" }}
+{% endfor %}
+Write one line for each of them, and nothing else:
+{% for p in people %}{{ p.name }}{{ ": <like, dislike or nothing> | <their comment, under 25 words, or none>" }}
+{% endfor %}[ end user ]

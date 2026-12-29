@@ -310,6 +310,10 @@ namespace Ledger
     void Reach(const std::string& who, const std::string& stat, long total, bool quiet = false);   // a total known from elsewhere
     void CountIn(const std::string& who, const std::string& stat, bool hour = false);              // so many in one day (or hour)
     long Get(const std::string& who, const std::string& stat);
+    std::map<std::string, long> All(const std::string& stat);   // 2.5.0: small letters ("" you) -> what is counted since Oculory counts it
+    long Fresh(const std::string& who, const std::string& stat);
+    std::string NameOf(const std::string& key);
+    void Reward(const std::string& who, int renown, int points, const std::string& why);   // 2.5.0: quests and challenges: renown under the day's limit
     bool Once(const std::string& who, const std::string& what);   // true the first time ever
     void SetTrade(const std::string& who, const std::string& trade);
     void GameStat(const std::string& name, long value);   // one of the game's own statistics
@@ -424,6 +428,44 @@ namespace CurseShow
 }
 
 // The moderators (Moderators.cpp, 2.4.0): the two gods on duty and what they do about whoever goes too far. Any thread.
+namespace Contests   // 2.5.0: quests, special events and challenges (Contests.cpp)
+{
+    bool On();
+    void Init();                                      // kDataLoaded
+    void Tick();                                      // game thread
+    void Push();                                      // game thread: the pages again
+    std::optional<json> NextEntry(const std::vector<std::string>& can);   // game thread: the next entry due, for World chat's turn
+    void EntryMade(const std::string& key, bool ok);
+    void Posted(const std::string& tag, std::uint32_t id, const std::string& who, const std::string& text, const std::string& cap, const std::string& pic, std::uint32_t re);
+    std::uint32_t EnterWhere();                       // the post "/enter words" answers, 0 none
+    json ForPrompt(const std::vector<std::string>& writers);
+    std::vector<std::string> WithStories();
+    json TakeStory(const std::vector<std::string>& can);
+    std::string ChampionOf(const std::string& who);
+    json Brief();
+    json Page();
+    std::string Status();
+    void SetNow();
+    void EventNow();
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+namespace Hall   // 2.5.0: the Hall of Echoes: every contest's winner (Hall.cpp)
+{
+    int Add(json entry);                              // game thread; its code
+    json Mentioned(const std::string& text);          // the entry a text points at, for a prompt, or null
+    void Cited(const std::string& who, const std::string& text);
+    json Recent(std::size_t most);
+    void Tick();                                      // game thread
+    std::string Comment(int n, const std::string& text);   // yours; "" done
+    void Vote(int n, int vote);
+    json Codes();
+    json Page();
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
 namespace Moderators
 {
     bool On();
@@ -505,6 +547,8 @@ namespace Shop
     void OnPost(const std::string& name);
     bool Buy(const std::string& id, std::string& why);   // the player; why: the item's name, or why not
     void Equip(const std::string& kind, const std::string& id);   // "" takes it off
+    std::string Unlock(const std::string& name, const std::string& mark);   // 2.5.0: what can only be earned: the names of what is new
+    void Special(int times, int off, double until);   // 2.5.0: an event: points count so often, so much % off, until this game day
     int Fame(const std::string& badge);
     std::string Season();                             // the holiday now ("" none)
     void Tick();                                      // game thread: NPC shoppers
@@ -757,6 +801,12 @@ namespace WorldChat
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
     struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };
     std::vector<Walker> Walkers();                               // 2.3.0: everybody of the channel who is somewhere
+    // 2.5.0: a host's post (a god, a Prince, a dragon), marked for Contests::Posted; game thread
+    void HostSays(const std::string& host, const std::string& text, const std::string& tag, const std::string& pic);
+    std::vector<std::string> CanWrite();                         // 2.5.0: who of the channel could write now
+    std::vector<std::string> Happenings(std::size_t max);        // 2.5.0: what has happened lately, newest last
+    void Memory(const std::string& name, const std::string& text);   // 2.5.0: a SkyrimNet memory for one person (wcRemember)
+    std::string PlaythroughId();                                 // 2.5.0: this playthrough's name for files
     void SaysNow(const std::string& god, const std::string& text);   // 2.4.0: a god's ready words; game thread
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
     json DealWindow();                                           // 2.3.0: {on, side, pos} of the offer window beside your avatar

@@ -51,6 +51,7 @@ namespace
             Party::Init();
             Shop::Init();
             Ledger::Init();   // 2.3.0
+            Contests::Init();   // 2.5.0
             Lexicon::Init();
             Studio::Init();
             Pictures::Init();

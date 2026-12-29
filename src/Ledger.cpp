@@ -218,6 +218,35 @@ namespace Ledger
         std::scoped_lock lock(g_mx);
         return g_book.Get(Key(a_who), a_stat);
     }
+    // 2.5.0: for quests: what is counted from now on, everyone's; and what one of them is paid with.
+    std::map<std::string, long> All(const std::string& a_stat)
+    {
+        std::scoped_lock lock(g_mx);
+        auto out = g_book.All(a_stat);
+        std::erase_if(out, [](const auto& p) { return g_gods.contains(p.first); });
+        return out;
+    }
+    long Fresh(const std::string& a_who, const std::string& a_stat)
+    {
+        std::scoped_lock lock(g_mx);
+        return g_book.Fresh(Key(a_who), a_stat);
+    }
+    std::string NameOf(const std::string& a_key)
+    {
+        std::scoped_lock lock(g_mx);
+        return Shown(a_key);
+    }
+    void Reward(const std::string& a_who, int a_renown, int a_points, const std::string& a_why)   // game thread, or Tick gives it
+    {
+        if (!On()) {
+            if (a_renown) WorldChat::Give(a_who, a_renown);
+            if (a_points > 0) Shop::Earn(a_who, a_points, a_why);
+            return;
+        }
+        std::scoped_lock lock(g_mx);
+        g_grants.push_back({ a_who.empty() ? Util::PlayerName() : a_who, a_renown, a_points, a_why });
+    }
+
     void SetTrade(const std::string& a_who, const std::string& a_trade)
     {
         std::scoped_lock lock(g_mx);
@@ -421,6 +450,16 @@ namespace Ledger
             const bool me = u.who.empty();
             const std::string tier = u.secret ? "a secret" : LedgerCore::kTierName[u.tier];
             const std::string bonus = std::format("+{:g} % {} for good", u.pct, u.renown ? "renown" : "Flare points");
+            if (const auto item = u.secret || !u.top ? std::string{} : Shop::Unlock(me ? std::string{} : who, "ladder:" + u.id); !item.empty() && me) Chat::System("Yours alone, for the last step of " + u.name + ": " + item + ".");   // 2.5.0
+            int steps = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                steps = g_book.Steps(u.who);
+            }
+            for (const int n : { 15, 40, 90, 160 }) {
+                if (steps < n) break;
+                if (const auto item = Shop::Unlock(me ? std::string{} : who, std::format("steps:{}", n)); !item.empty() && me) Chat::System(std::format("Yours alone, for {} steps in all: {}.", n, item));
+            }
             give(who, u.secret ? 4 : kRenown[u.tier], u.secret ? 500 : kPoints[u.tier], "achievement: " + u.name);
             logger::info("Ledger: {} reached '{}' ({}, {}){}", me ? "you" : who, u.name, tier, u.what, u.first ? ", the first in Skyrim" : "");
             Activity::Note(who, std::format("earned the achievement {} ({}): {}", u.name, tier, u.what));

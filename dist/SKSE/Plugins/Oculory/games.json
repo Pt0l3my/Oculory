@@ -1,0 +1,2183 @@
+{
+ "version": 1,
+ "note": "Quests, special events and challenges on Oculory. Written by tools/games/make_games.py; edit as you like: the plugin reads it when the game starts.",
+ "quests": [
+  {
+   "id": "likes",
+   "name": "Well Liked",
+   "what": "collect {n} likes",
+   "every": "day",
+   "stat": "likes_got",
+   "n": 3,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Mara",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "kindness",
+   "name": "Generous Soul",
+   "what": "like {n} posts of other people",
+   "every": "day",
+   "stat": "likes_given",
+   "n": 4,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Stendarr",
+    "Meridia"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "talk",
+   "name": "Say Something",
+   "what": "write {n} posts",
+   "every": "day",
+   "stat": "posts",
+   "n": 3,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Talos",
+    "Julianos",
+    "Sheogorath"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "answers",
+   "name": "Good Manners",
+   "what": "answer {n} posts of other people",
+   "every": "day",
+   "stat": "replies",
+   "n": 3,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Julianos",
+    "Azura"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "hyped",
+   "name": "Burning Bright",
+   "what": "have somebody hype a post of yours",
+   "every": "day",
+   "stat": "hype_got",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Mehrunes Dagon",
+    "Talos",
+    "Meridia"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcFlare"
+   ],
+   "only": ""
+  },
+  {
+   "id": "hype",
+   "name": "Fan the Flame",
+   "what": "hype a post you really like",
+   "every": "day",
+   "stat": "hype_given",
+   "n": 1,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Mehrunes Dagon",
+    "Sanguine",
+    "Meridia"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcFlare"
+   ],
+   "only": ""
+  },
+  {
+   "id": "friend",
+   "name": "A New Face",
+   "what": "make a friend on SkyBook",
+   "every": "day",
+   "stat": "friends",
+   "n": 1,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Sanguine",
+    "Mephala"
+   ],
+   "needs": [
+    "sbFriends"
+   ],
+   "only": ""
+  },
+  {
+   "id": "ask",
+   "name": "First Step",
+   "what": "send somebody a friend request",
+   "every": "day",
+   "stat": "requests",
+   "n": 1,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Kynareth",
+    "Mephala"
+   ],
+   "needs": [
+    "sbFriends"
+   ],
+   "only": ""
+  },
+  {
+   "id": "selfie",
+   "name": "Say Cheese",
+   "what": "post a selfie",
+   "every": "day",
+   "stat": "selfies",
+   "n": 1,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Sheogorath",
+    "Vaermina"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "photo",
+   "name": "What the Eye Saw",
+   "what": "post a photo of something other than yourself",
+   "every": "day",
+   "stat": "photos",
+   "n": 1,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Kynareth",
+    "Hermaeus Mora",
+    "Azura"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": ""
+  },
+  {
+   "id": "gallery",
+   "name": "Picture Perfect",
+   "what": "get {n} likes on your pictures",
+   "every": "day",
+   "stat": "pic_likes",
+   "n": 2,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Meridia",
+    "Azura"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "meme",
+   "name": "Court Jester",
+   "what": "post a meme",
+   "every": "day",
+   "stat": "memes",
+   "n": 1,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "whispers",
+   "name": "Between Us",
+   "what": "whisper {n} times",
+   "every": "day",
+   "stat": "whispers",
+   "n": 3,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Mephala",
+    "Nocturnal",
+    "Boethiah"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "faces",
+   "name": "Without Words",
+   "what": "answer {n} posts with nothing but emojis",
+   "every": "day",
+   "stat": "emojis",
+   "n": 2,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Peryite",
+    "Sheogorath",
+    "Sanguine"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "only": ""
+  },
+  {
+   "id": "crabs",
+   "name": "Claws Out",
+   "what": "post {n} mudcrab emojis",
+   "every": "day",
+   "stat": "crabs",
+   "n": 2,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Sheogorath",
+    "Hircine",
+    "Peryite"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "only": ""
+  },
+  {
+   "id": "wanted",
+   "name": "Wanted",
+   "what": "ask the market for something (WTB)",
+   "every": "day",
+   "stat": "wanted",
+   "n": 1,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Malacath"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "helpful",
+   "name": "At Your Service",
+   "what": "answer somebody who asks for goods or work",
+   "every": "day",
+   "stat": "answers",
+   "n": 1,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Stendarr",
+    "Arkay"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "deal",
+   "name": "Shake On It",
+   "what": "close a deal",
+   "every": "day",
+   "stat": "deals",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Mephala"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "sales",
+   "name": "Open for Business",
+   "what": "sell {n} things",
+   "every": "day",
+   "stat": "sold",
+   "n": 8,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "earnings",
+   "name": "Honest Coin",
+   "what": "earn {n} gold",
+   "every": "day",
+   "stat": "gold",
+   "n": 120,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Arkay"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "party",
+   "name": "In Good Company",
+   "what": "write {n} lines in party chat",
+   "every": "day",
+   "stat": "party_lines",
+   "n": 4,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Sanguine",
+    "Talos",
+    "Hircine"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "guild",
+   "name": "Among Our Own",
+   "what": "write {n} lines in your faction's chat",
+   "every": "day",
+   "stat": "faction_lines",
+   "n": 3,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Malacath",
+    "Talos",
+    "Molag Bal"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "shopping",
+   "name": "Treat Yourself",
+   "what": "buy something in the Flare shop",
+   "every": "day",
+   "stat": "items",
+   "n": 1,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Sanguine"
+   ],
+   "needs": [
+    "wcFlare"
+   ],
+   "only": ""
+  },
+  {
+   "id": "crowd",
+   "name": "Draw a Crowd",
+   "what": "write a post that gets five reactions",
+   "every": "day",
+   "stat": "crowds",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Talos",
+    "Sheogorath",
+    "Azura"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "short",
+   "name": "Lights, Resonator",
+   "what": "put a short on SkyTube",
+   "every": "day",
+   "stat": "shorts",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Sheogorath",
+    "Meridia"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": "npc"
+  },
+  {
+   "id": "views",
+   "name": "Seen",
+   "what": "have your shorts watched {n} times",
+   "every": "day",
+   "stat": "views",
+   "n": 40,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Hermaeus Mora",
+    "Meridia",
+    "Azura"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": "npc"
+  },
+  {
+   "id": "kitchen",
+   "name": "Something Warm",
+   "what": "cook {n} meals",
+   "every": "day",
+   "stat": "cooked",
+   "n": 3,
+   "points": 110,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Namira",
+    "Zenithar"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "books",
+   "name": "Quiet Hour",
+   "what": "read {n} books",
+   "every": "day",
+   "stat": "books",
+   "n": 2,
+   "points": 110,
+   "renown": 2,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Azura"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "hunt",
+   "name": "The Morning Hunt",
+   "what": "bring down {n} animals",
+   "every": "day",
+   "stat": "hunted",
+   "n": 3,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Hircine",
+    "Kynareth",
+    "Namira"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "forge",
+   "name": "Strike While It Is Hot",
+   "what": "make {n} weapons or pieces of armour",
+   "every": "day",
+   "stat": "forged",
+   "n": 3,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Mehrunes Dagon"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "brew",
+   "name": "Something Is Bubbling",
+   "what": "brew {n} potions",
+   "every": "day",
+   "stat": "brewed",
+   "n": 4,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Peryite",
+    "Julianos",
+    "Namira"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "dungeon",
+   "name": "Into the Dark",
+   "what": "clear a dungeon",
+   "every": "day",
+   "stat": "dungeons",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Meridia",
+    "Boethiah",
+    "Malacath"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "places",
+   "name": "Off the Road",
+   "what": "discover {n} places",
+   "every": "day",
+   "stat": "places",
+   "n": 2,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Hircine"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "undead",
+   "name": "Rest, Please",
+   "what": "put {n} undead back to rest",
+   "every": "day",
+   "stat": "undead",
+   "n": 6,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Arkay",
+    "Meridia",
+    "Stendarr"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "locks",
+   "name": "Nobody Saw",
+   "what": "pick {n} locks",
+   "every": "day",
+   "stat": "locks",
+   "n": 3,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Nocturnal",
+    "Mephala",
+    "Clavicus Vile"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_likes",
+   "name": "Darling of the Hum",
+   "what": "collect {n} likes",
+   "every": "week",
+   "stat": "likes_got",
+   "n": 20,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Azura"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_hype",
+   "name": "Bonfire",
+   "what": "be hyped {n} times",
+   "every": "week",
+   "stat": "hype_got",
+   "n": 4,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Mehrunes Dagon",
+    "Talos",
+    "Meridia"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcFlare"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_posts",
+   "name": "Never Silent",
+   "what": "write {n} posts",
+   "every": "week",
+   "stat": "posts",
+   "n": 15,
+   "points": 600,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Sheogorath",
+    "Julianos"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_friends",
+   "name": "Everybody's Friend",
+   "what": "make {n} friends",
+   "every": "week",
+   "stat": "friends",
+   "n": 3,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Sanguine",
+    "Mephala"
+   ],
+   "needs": [
+    "sbFriends"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_sales",
+   "name": "Market Leader",
+   "what": "sell {n} things",
+   "every": "week",
+   "stat": "sold",
+   "n": 45,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Malacath"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_gold",
+   "name": "Heavy Purse",
+   "what": "earn {n} gold",
+   "every": "week",
+   "stat": "gold",
+   "n": 700,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Arkay"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_selfies",
+   "name": "A Week of Faces",
+   "what": "post {n} selfies",
+   "every": "week",
+   "stat": "selfies",
+   "n": 5,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Vaermina",
+    "Sheogorath"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_crowds",
+   "name": "Talk of Skyrim",
+   "what": "write {n} posts that get five reactions",
+   "every": "week",
+   "stat": "crowds",
+   "n": 3,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Azura",
+    "Boethiah"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_deals",
+   "name": "Word Is Bond",
+   "what": "close {n} deals",
+   "every": "week",
+   "stat": "deals",
+   "n": 3,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Stendarr",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_shorts",
+   "name": "The Director",
+   "what": "put {n} shorts on SkyTube",
+   "every": "week",
+   "stat": "shorts",
+   "n": 3,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Sheogorath",
+    "Hermaeus Mora"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": "npc"
+  },
+  {
+   "id": "w_views",
+   "name": "Must See",
+   "what": "have your shorts watched {n} times",
+   "every": "week",
+   "stat": "views",
+   "n": 400,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Meridia",
+    "Azura",
+    "Hermaeus Mora"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": "npc"
+  },
+  {
+   "id": "w_party",
+   "name": "Follow Me",
+   "what": "lead a full party",
+   "every": "week",
+   "stat": "led",
+   "n": 1,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Malacath",
+    "Boethiah"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_dungeons",
+   "name": "Deeper Still",
+   "what": "clear {n} dungeons",
+   "every": "week",
+   "stat": "dungeons",
+   "n": 4,
+   "points": 1000,
+   "renown": 10,
+   "gods": [
+    "Meridia",
+    "Boethiah",
+    "Arkay"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_dragon",
+   "name": "Wings Over Skyrim",
+   "what": "take the soul of a dragon",
+   "every": "week",
+   "stat": "dragons",
+   "n": 1,
+   "points": 1000,
+   "renown": 10,
+   "gods": [
+    "Akatosh",
+    "Hircine",
+    "Talos"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_quests",
+   "name": "Somebody Has To",
+   "what": "finish {n} of the matters in your journal",
+   "every": "week",
+   "stat": "quests",
+   "n": 3,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Stendarr",
+    "Julianos",
+    "Azura"
+   ],
+   "needs": [],
+   "only": "you"
+  }
+ ],
+ "events": [
+  {
+   "id": "e_selfie",
+   "name": "The Mirror of Skyrim",
+   "what": "the best selfie, and the crowd alone decides",
+   "type": "contest",
+   "hours": 36,
+   "points": 1200,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Azura"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcSelfies"
+   ],
+   "stat": "",
+   "n": 0,
+   "medium": "selfie",
+   "only": ""
+  },
+  {
+   "id": "e_meme",
+   "name": "The Fool's Crown",
+   "what": "the best meme, and the crowd alone decides",
+   "type": "contest",
+   "hours": 36,
+   "points": 1200,
+   "renown": 10,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Mephala"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcPictures"
+   ],
+   "stat": "",
+   "n": 0,
+   "medium": "meme",
+   "only": ""
+  },
+  {
+   "id": "e_dragon",
+   "name": "The Great Hunt",
+   "what": "bring down a dragon",
+   "type": "race",
+   "hours": 72,
+   "points": 1500,
+   "renown": 10,
+   "gods": [
+    "Hircine",
+    "Akatosh",
+    "Mehrunes Dagon"
+   ],
+   "needs": [],
+   "stat": "dragons",
+   "n": 1,
+   "medium": "",
+   "only": "you"
+  },
+  {
+   "id": "e_double",
+   "name": "The Day the Hum Paid Twice",
+   "what": "every Flare point earned counts twice",
+   "type": "double",
+   "hours": 24,
+   "points": 0,
+   "renown": 10,
+   "gods": [
+    "Clavicus Vile",
+    "Zenithar",
+    "Sanguine"
+   ],
+   "needs": [
+    "wcFlare"
+   ],
+   "stat": "",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_guilds",
+   "name": "The War of Banners",
+   "what": "two factions, and whoever collects more likes",
+   "type": "guilds",
+   "hours": 48,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Boethiah",
+    "Talos",
+    "Malacath"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcFlare"
+   ],
+   "stat": "",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_sale",
+   "name": "The Night Market",
+   "what": "everything in the Flare shop for a third less",
+   "type": "sale",
+   "hours": 24,
+   "points": 0,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Nocturnal"
+   ],
+   "needs": [
+    "wcFlare"
+   ],
+   "stat": "",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_wager",
+   "name": "A Prince's Wager",
+   "what": "the first to collect {n} dislikes wins, for the Prince has wagered that nobody dares",
+   "type": "race",
+   "hours": 36,
+   "points": 1200,
+   "renown": 10,
+   "gods": [
+    "Boethiah",
+    "Molag Bal",
+    "Clavicus Vile",
+    "Sheogorath"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "stat": "dislikes_got",
+   "n": 4,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_hidden",
+   "name": "Hide and Seek",
+   "what": "somebody has gone into hiding, and whoever stands before them first wins",
+   "type": "hidden",
+   "hours": 48,
+   "points": 1500,
+   "renown": 10,
+   "gods": [
+    "Nocturnal",
+    "Mephala",
+    "Hircine"
+   ],
+   "needs": [],
+   "stat": "",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_riddle",
+   "name": "The Riddle of the Hum",
+   "what": "the first right answer to a riddle wins",
+   "type": "riddle",
+   "hours": 24,
+   "points": 1000,
+   "renown": 10,
+   "gods": [
+    "Hermaeus Mora",
+    "Julianos",
+    "Azura"
+   ],
+   "needs": [],
+   "stat": "",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  },
+  {
+   "id": "e_crabs",
+   "name": "The Mudcrab Moon",
+   "what": "whoever posts the most mudcrabs by the end wins",
+   "type": "most",
+   "hours": 24,
+   "points": 1000,
+   "renown": 10,
+   "gods": [
+    "Sheogorath",
+    "Peryite",
+    "Hircine"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "stat": "crabs",
+   "n": 0,
+   "medium": "",
+   "only": ""
+  }
+ ],
+ "challenges": [
+  {
+   "id": "meme",
+   "name": "Meme of the Day",
+   "what": "one meme each, on the theme",
+   "every": "day",
+   "medium": "meme",
+   "judge": "the funniest picture and caption together",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Mephala"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "dark_meme",
+   "name": "Too Soon",
+   "what": "the meme you should not have made",
+   "every": "day",
+   "medium": "meme",
+   "judge": "the darkest joke that still makes one laugh",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Namira",
+    "Vaermina",
+    "Boethiah"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "work_meme",
+   "name": "Another Day at Work",
+   "what": "a meme about your trade or your master",
+   "every": "day",
+   "medium": "meme",
+   "judge": "the truest one: anyone of that trade should wince",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Arkay"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "selfie",
+   "name": "Selfie of the Day",
+   "what": "one selfie each",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "the picture one looks at twice",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Dibella",
+    "Azura",
+    "Meridia"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "ugly_selfie",
+   "name": "The Ugliest Selfie",
+   "what": "the worst selfie you have, and no excuses",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "how badly it went, and how little they mind",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Namira",
+    "Sheogorath",
+    "Malacath"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "outfit",
+   "name": "Best Dressed",
+   "what": "show what you are wearing",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "the clothes, how they are worn, and whether they suit the place",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Sanguine"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "hero",
+   "name": "Hero for a Day",
+   "what": "a selfie that makes you look like a hero",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "how heroic it looks, or how hard it tries",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Talos",
+    "Boethiah",
+    "Meridia"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "view",
+   "name": "The Best View",
+   "what": "a photo of the finest view you have seen",
+   "every": "day",
+   "medium": "photo",
+   "judge": "the place, the light and the patience it took",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Akatosh"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "odd_photo",
+   "name": "What Am I Looking At",
+   "what": "the strangest photo you have taken",
+   "every": "day",
+   "medium": "photo",
+   "judge": "the picture that raises the most questions",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Hermaeus Mora",
+    "Sheogorath",
+    "Vaermina"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "caption",
+   "name": "Put Words to It",
+   "what": "the best caption for the picture above",
+   "every": "day",
+   "medium": "caption",
+   "judge": "the caption that makes the picture funnier than it was",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Mephala",
+    "Dibella"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "insult",
+   "name": "The Finest Insult",
+   "what": "insult somebody here, with style",
+   "every": "day",
+   "medium": "words",
+   "judge": "wit over filth: it should sting and be worth stealing",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Malacath",
+    "Boethiah",
+    "Mehrunes Dagon"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "pickup",
+   "name": "The Worst Pickup Line",
+   "what": "the worst line anybody ever tried on you, or you on them",
+   "every": "day",
+   "medium": "words",
+   "judge": "how hard one has to look away",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Dibella",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "tale",
+   "name": "The Tallest Tale",
+   "what": "something that certainly happened to you",
+   "every": "day",
+   "medium": "words",
+   "judge": "the biggest lie told with the straightest face",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Clavicus Vile",
+    "Sheogorath",
+    "Mephala"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "ad",
+   "name": "Sell Me This",
+   "what": "sell the worst thing you own",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether one would really buy it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Nocturnal"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "review",
+   "name": "One Star",
+   "what": "review an inn, a shop or a road in Skyrim",
+   "every": "day",
+   "medium": "words",
+   "judge": "the review that makes one want to go and see for oneself, or never",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Zenithar",
+    "Peryite"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "verse",
+   "name": "Two Lines",
+   "what": "a verse of two lines that rhyme",
+   "every": "day",
+   "medium": "words",
+   "judge": "the rhyme, the sense and the nerve",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Dibella",
+    "Azura",
+    "Julianos"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "excuse",
+   "name": "I Can Explain",
+   "what": "the best excuse for being late",
+   "every": "day",
+   "medium": "words",
+   "judge": "an excuse nobody can check and everybody wants to believe",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Akatosh",
+    "Nocturnal"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "nice",
+   "name": "Something Nice",
+   "what": "an honest compliment to somebody you cannot stand",
+   "every": "day",
+   "medium": "words",
+   "judge": "how much it cost them to write",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mara",
+    "Stendarr",
+    "Azura"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "advice",
+   "name": "Bad Advice",
+   "what": "the worst advice you can give a traveller",
+   "every": "day",
+   "medium": "words",
+   "judge": "advice that sounds right until one thinks",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mephala",
+    "Boethiah",
+    "Clavicus Vile"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "horror",
+   "name": "Lights Out",
+   "what": "a tale of horror in a single sentence",
+   "every": "day",
+   "medium": "words",
+   "judge": "the chill down the back",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Vaermina",
+    "Namira",
+    "Molag Bal"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "roast",
+   "name": "Roast the Host",
+   "what": "mock the one who set this. Go on",
+   "every": "day",
+   "medium": "words",
+   "judge": "nerve and wit; flattery loses",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Boethiah",
+    "Malacath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "confess",
+   "name": "Confession",
+   "what": "confess something small you have never told anyone",
+   "every": "day",
+   "medium": "words",
+   "judge": "the smaller the sin and the greater the shame, the better",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Stendarr",
+    "Mephala",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "prophecy",
+   "name": "It Is Foretold",
+   "what": "a prophecy about somebody in the channel",
+   "every": "day",
+   "medium": "words",
+   "judge": "how grand it sounds and how small it is",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Azura",
+    "Hermaeus Mora",
+    "Akatosh"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "toast",
+   "name": "Raise Your Cup",
+   "what": "a toast to anyone or anything",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether one would drink to it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Talos",
+    "Mara"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "epitaph",
+   "name": "Here Lies",
+   "what": "the words for your own gravestone",
+   "every": "day",
+   "medium": "words",
+   "judge": "the stone people would walk a day to read",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Arkay",
+    "Namira",
+    "Sheogorath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "sign",
+   "name": "Mind the Bear",
+   "what": "a warning sign Skyrim badly needs",
+   "every": "day",
+   "medium": "words",
+   "judge": "the sign that tells one what must have happened",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Stendarr",
+    "Hircine",
+    "Peryite"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "recipe",
+   "name": "Do Not Eat This",
+   "what": "a recipe that should be against the law",
+   "every": "day",
+   "medium": "words",
+   "judge": "the dish one can taste while reading",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Namira",
+    "Peryite",
+    "Sheogorath"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "name",
+   "name": "Name It",
+   "what": "the best name for a tavern, a horse or a sword",
+   "every": "day",
+   "medium": "words",
+   "judge": "the name that is a story already",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Hircine",
+    "Dibella"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "boast",
+   "name": "I, Alone",
+   "what": "the greatest boast in the fewest words",
+   "every": "day",
+   "medium": "words",
+   "judge": "size against length",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Talos",
+    "Mehrunes Dagon",
+    "Malacath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "sorry",
+   "name": "Sorry, Not Sorry",
+   "what": "an apology you do not mean",
+   "every": "day",
+   "medium": "words",
+   "judge": "how thin the sorry is spread",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Stendarr",
+    "Boethiah",
+    "Clavicus Vile"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "theory",
+   "name": "They Do Not Want You to Know",
+   "what": "a conspiracy that explains everything",
+   "every": "day",
+   "medium": "words",
+   "judge": "how well it holds together, and how mad it is",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mephala",
+    "Hermaeus Mora",
+    "Nocturnal"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "curse",
+   "name": "Mild Curses",
+   "what": "curse somebody politely, in the smallest way",
+   "every": "day",
+   "medium": "words",
+   "judge": "a curse one would not wish on a friend and would laugh at",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Molag Bal",
+    "Peryite",
+    "Sheogorath"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "lost",
+   "name": "Lost and Found",
+   "what": "a notice about something lost or found",
+   "every": "day",
+   "medium": "words",
+   "judge": "the thing itself, and what it says about its owner",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Nocturnal",
+    "Kynareth",
+    "Julianos"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "question",
+   "name": "The Unanswerable",
+   "what": "a question nobody in Tamriel can answer",
+   "every": "day",
+   "medium": "words",
+   "judge": "the question that keeps one awake",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Hermaeus Mora",
+    "Julianos",
+    "Vaermina"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "overheard",
+   "name": "Overheard",
+   "what": "something you overheard and should not have",
+   "every": "day",
+   "medium": "words",
+   "judge": "the line that makes one want the rest",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mephala",
+    "Nocturnal",
+    "Sanguine"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_meme",
+   "name": "Meme of the Week",
+   "what": "one meme each, your very best",
+   "every": "week",
+   "medium": "meme",
+   "judge": "the meme people will still quote next week",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Sheogorath",
+    "Mephala",
+    "Clavicus Vile"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "w_portrait",
+   "name": "Portrait of the Week",
+   "what": "one selfie each that says who you are",
+   "every": "week",
+   "medium": "selfie",
+   "judge": "the face, the light, and that one knows them afterwards",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Dibella",
+    "Azura",
+    "Vaermina"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_photo",
+   "name": "The World as It Is",
+   "what": "one photo of Skyrim that somebody far away should see",
+   "every": "week",
+   "medium": "photo",
+   "judge": "the picture that makes one homesick for a place one has never been",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Kynareth",
+    "Akatosh",
+    "Azura"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_dress",
+   "name": "The Robe Makes the Mage",
+   "what": "your finest clothes, in one picture",
+   "every": "week",
+   "medium": "selfie",
+   "judge": "taste, effort, and the courage to be seen in it",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Meridia"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_short",
+   "name": "Short of the Week",
+   "what": "the best short put on SkyTube before the end",
+   "every": "week",
+   "medium": "short",
+   "judge": "whether one watches it again",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Meridia",
+    "Sheogorath",
+    "Dibella"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcShorts"
+   ]
+  },
+  {
+   "id": "w_ballad",
+   "name": "A Verse for the Hum",
+   "what": "four lines on something that happened this week",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether a bard could sing it",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Dibella",
+    "Talos",
+    "Azura"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_speech",
+   "name": "If I Were Jarl",
+   "what": "your speech from the throne, in a few sentences",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether one would follow them, and how far",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Boethiah",
+    "Talos",
+    "Molag Bal"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_story",
+   "name": "By the Hearth",
+   "what": "a true story, told in three sentences",
+   "every": "week",
+   "medium": "words",
+   "judge": "a beginning, a middle and an end one did not see coming",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Arkay",
+    "Azura",
+    "Mara"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_deal",
+   "name": "The Worst Deal Ever Made",
+   "what": "the worst bargain you, or someone you know, ever struck",
+   "every": "week",
+   "medium": "words",
+   "judge": "how good it must have looked",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Clavicus Vile",
+    "Zenithar",
+    "Mephala"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_letter",
+   "name": "Dear Stranger",
+   "what": "a love letter to nobody in particular",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether a stranger would answer it",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Mara",
+    "Dibella",
+    "Sanguine"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_obituary",
+   "name": "Not Dead Yet",
+   "what": "an obituary for somebody who is alive and well",
+   "every": "week",
+   "medium": "words",
+   "judge": "affection hidden in the spite, or the other way round",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Arkay",
+    "Sheogorath",
+    "Namira"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_inn",
+   "name": "Come and Stay",
+   "what": "an advertisement for the least inviting place in Skyrim",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether one starts to pack",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Zenithar",
+    "Peryite",
+    "Kynareth"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_plan",
+   "name": "A Modest Proposal",
+   "what": "one change that would make Skyrim better, or at least different",
+   "every": "week",
+   "medium": "words",
+   "judge": "sense, or splendid nonsense",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Julianos",
+    "Jyggalag",
+    "Sheogorath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_villain",
+   "name": "You Have Come Far",
+   "what": "your speech as the villain, just before you are beaten",
+   "every": "week",
+   "medium": "words",
+   "judge": "grandeur, menace, and the moment it goes on too long",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Molag Bal",
+    "Mehrunes Dagon",
+    "Boethiah"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_letter_host",
+   "name": "To Whom It May Concern",
+   "what": "a letter of complaint to the one who set this",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether the complaint is deserved, which the host will judge",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Sheogorath",
+    "Peryite",
+    "Jyggalag"
+   ],
+   "dragons": true,
+   "needs": []
+  }
+ ],
+ "riddles": [
+  {
+   "q": "I have a neck and no head, and I am passed around the table.",
+   "a": [
+    "bottle",
+    "flask"
+   ]
+  },
+  {
+   "q": "The more of me you take, the more you leave behind.",
+   "a": [
+    "footsteps",
+    "steps",
+    "footprints"
+   ]
+  },
+  {
+   "q": "I am always hungry and must be fed. The finger I touch will soon turn red.",
+   "a": [
+    "fire",
+    "flame"
+   ]
+  },
+  {
+   "q": "I have cities but no houses, woods but no trees, and water without fish.",
+   "a": [
+    "map",
+    "a map"
+   ]
+  },
+  {
+   "q": "I speak without a mouth and hear without ears. In the mountains I live.",
+   "a": [
+    "echo"
+   ]
+  },
+  {
+   "q": "What has teeth and cannot bite?",
+   "a": [
+    "comb",
+    "saw",
+    "key"
+   ]
+  },
+  {
+   "q": "I follow you all day and leave you at dusk.",
+   "a": [
+    "shadow",
+    "your shadow"
+   ]
+  },
+  {
+   "q": "What gets wetter the more it dries?",
+   "a": [
+    "towel",
+    "cloth",
+    "rag"
+   ]
+  },
+  {
+   "q": "I was carpenter, and house, and door for one who swims; now I wash up on the shore, empty.",
+   "a": [
+    "shell",
+    "seashell",
+    "clam shell"
+   ]
+  },
+  {
+   "q": "It belongs to you, and others use it more than you do.",
+   "a": [
+    "name",
+    "my name",
+    "your name"
+   ]
+  },
+  {
+   "q": "What can fill a hall and weighs nothing?",
+   "a": [
+    "light",
+    "smoke",
+    "sound",
+    "song",
+    "music"
+   ]
+  },
+  {
+   "q": "I have a bed and never sleep, a mouth and never eat.",
+   "a": [
+    "river",
+    "stream"
+   ]
+  },
+  {
+   "q": "Break me before you can use me.",
+   "a": [
+    "egg"
+   ]
+  },
+  {
+   "q": "He who makes it sells it. He who buys it does not use it. He who uses it does not know.",
+   "a": [
+    "coffin",
+    "casket"
+   ]
+  },
+  {
+   "q": "I am not alive, yet I grow; I have no lungs, yet I need air.",
+   "a": [
+    "fire",
+    "flame"
+   ]
+  },
+  {
+   "q": "What goes up and never comes down?",
+   "a": [
+    "age",
+    "your age"
+   ]
+  },
+  {
+   "q": "I have keys and open no door.",
+   "a": [
+    "harpsichord",
+    "instrument",
+    "resonator",
+    "hurdy gurdy"
+   ]
+  },
+  {
+   "q": "What runs all around the field and does not move?",
+   "a": [
+    "fence",
+    "wall",
+    "hedge"
+   ]
+  },
+  {
+   "q": "I shave every day, and my beard stays the same.",
+   "a": [
+    "barber"
+   ]
+  },
+  {
+   "q": "Say my name and I am gone.",
+   "a": [
+    "silence",
+    "quiet"
+   ]
+  },
+  {
+   "q": "Two brothers sit on either side of the road and never see each other.",
+   "a": [
+    "eyes",
+    "eye",
+    "ears"
+   ]
+  },
+  {
+   "q": "White when I am born, I come from the sky, and I die in your hand.",
+   "a": [
+    "snow",
+    "snowflake",
+    "snowflakes"
+   ]
+  }
+ ]
+}

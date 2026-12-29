@@ -233,6 +233,16 @@ namespace Browser
             try {
                 Util::RunOnGameThread([j = json::parse(a_arg)]() { Offers::Act(j); });
             } catch (...) {}
+        } else if (a_command == "games") {   // 2.5.0: quests, challenges and the Hall of Echoes
+            host->CallBrowser("obGames", Util::Dump(Contests::Page()));
+        } else if (a_command == "hallSay" || a_command == "hallVote") {
+            try {
+                const auto j = json::parse(a_arg);
+                const int n = j.value("n", 0);
+                if (a_command == "hallVote") Hall::Vote(n, std::clamp(j.value("v", 0), -1, 1));
+                else if (const auto why = Hall::Comment(n, Util::JStr(j, "text")); !why.empty()) host->CallBrowser("obTold", Util::Dump(json{ { "text", why } }));
+                host->CallBrowser("obGames", Util::Dump(Contests::Page()));
+            } catch (...) {}
         } else if (a_command == "mods") {   // 2.4.0: the moderators' page
             host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
         } else if (a_command == "report") {

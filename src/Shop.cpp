@@ -22,7 +22,7 @@ namespace Shop
 
         struct Item
         {
-            std::string id, kind, name, faction, season;
+            std::string id, kind, name, faction, season, unlock;   // unlock (2.5.0): not for sale: what earns it
             int price = 0, tier = 0;
             bool members = false;   // a secret guild's wares: its members only
         };
@@ -30,6 +30,8 @@ namespace Shop
         json g_catalog = json::object();
         std::vector<Item> g_items;
         std::map<std::string, json> g_look;   // item id -> how the pages draw it: [style, color 1, color 2, name]
+        int g_times = 1, g_off = 0;         // 2.5.0: a special event: points count so often, so much % off everything...
+        double g_special = 0;               // ...until this game day
         int g_perRenown = 25, g_perPost = 5, g_start = 1000, g_discount = 20;
         std::map<std::string, int> g_points;                                   // lower-case name ("" the player)
         std::map<std::string, std::set<std::string>> g_owned;                  // name -> item ids
@@ -87,7 +89,19 @@ namespace Shop
             return {};
         }
         bool OnSale(const Item& a_i, const std::string& a_season) { return a_i.season.empty() || a_i.season == a_season; }
+        bool Special()   // g_mx held
+        {
+            auto* cal = RE::Calendar::GetSingleton();
+            const double now = cal ? static_cast<double>(cal->GetDaysPassed()) : 0.0;
+            return now < g_special && g_special - now < 10;
+        }
+        int PriceOf(const Item& a_i, const std::vector<std::string>& a_badges);
         int PriceFor(const Item& a_i, const std::vector<std::string>& a_badges)
+        {
+            const int p = PriceOf(a_i, a_badges);
+            return Special() && g_off > 0 ? std::max(1, p * (100 - g_off) / 100) : p;
+        }
+        int PriceOf(const Item& a_i, const std::vector<std::string>& a_badges)
         {
             if (!a_i.faction.empty() && std::find(a_badges.begin(), a_badges.end(), a_i.faction) != a_badges.end())
                 return a_i.price * (100 - g_discount) / 100;
@@ -124,8 +138,8 @@ namespace Shop
         g_look.clear();
         for (const auto& j : g_catalog.value("items", json::array())) {
             Item i{ j.value("id", std::string{}), j.value("kind", std::string{}), j.value("name", std::string{}), j.value("faction", std::string{}),
-                j.value("season", std::string{}), j.value("price", 0), j.value("tier", 0), j.value("members", false) };
-            if (i.id.empty() || i.kind.empty() || i.price <= 0) continue;
+                j.value("season", std::string{}), j.value("unlock", std::string{}), j.value("price", 0), j.value("tier", 0), j.value("members", false) };
+            if (i.id.empty() || i.kind.empty() || (i.price <= 0 && i.unlock.empty())) continue;
             const auto colors = j.value("colors", json::array());
             g_look[i.id] = json::array({ j.value("style", std::string{}), colors.size() > 0 ? colors[0] : json(""), colors.size() > 1 ? colors[1] : json(""), i.name });
             g_items.push_back(std::move(i));
@@ -149,6 +163,7 @@ namespace Shop
         a_points = Ledger::WithBonus(a_name, false, a_points);   // 2.3.0
         std::scoped_lock lock(g_mx);
         const auto key = Key(a_name);
+        if (Special()) a_points *= std::max(1, g_times);   // 2.5.0: the hum pays twice
         Points(key) += a_points;
         if (key.empty()) Note(a_points, a_why);
     }
@@ -195,7 +210,7 @@ namespace Shop
             seasonInfo = { { "id", season }, { "name", s.value("name", season) } };
         }
         return { { "points", Points("") }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history }, { "season", seasonInfo },
-            { "perRenown", g_perRenown }, { "perPost", g_perPost }, { "discount", g_discount } };
+            { "perRenown", g_perRenown }, { "perPost", g_perPost }, { "discount", g_discount }, { "times", Special() ? g_times : 1 }, { "off", Special() ? g_off : 0 } };
     }
 
     // The player buys: the price (less for a member of the item's faction), the tier, the season.
@@ -215,6 +230,10 @@ namespace Shop
             }
             if (g_owned[""].contains(a_id)) {
                 a_why = "You already have it.";
+                return false;
+            }
+            if (!i->unlock.empty()) {
+                a_why = "It can't be bought, only earned.";
                 return false;
             }
             if (!OnSale(*i, season)) {
@@ -249,6 +268,34 @@ namespace Shop
         return true;
     }
 
+    // 2.5.0: what cannot be bought: every ware with this mark on it is theirs from now on. An NPC wears it, you decide
+    // (unless you wear nothing of its kind). Returns the names of what is new, "" nothing. Any thread.
+    std::string Unlock(const std::string& a_name, const std::string& a_mark)
+    {
+        std::string got;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto key = Key(a_name);
+            for (const auto& i : g_items) {
+                if (i.unlock != a_mark || !g_owned[key].insert(i.id).second) continue;
+                got += (got.empty() ? "" : ", ") + i.name;
+                if (!key.empty() || !g_worn[key].contains(i.kind)) g_worn[key][i.kind] = i.id;
+            }
+        }
+        if (got.empty()) return got;
+        logger::info("Flare shop: {} earned {} ({})", a_name.empty() ? "you" : a_name, got, a_mark);
+        Util::RunOnGameThread([]() { PushPages(); });
+        return got;
+    }
+    void Special(int a_times, int a_off, double a_until)
+    {
+        {
+            std::scoped_lock lock(g_mx);
+            g_times = a_times, g_off = a_off, g_special = a_until;
+        }
+        PushPages();
+    }
+
     void Equip(const std::string& a_kind, const std::string& a_id)
     {
         {
@@ -277,7 +324,7 @@ namespace Shop
             std::vector<double> weight;
             const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
             for (const auto& i : g_items) {
-                if (i.kind == "emoji" || g_owned[key].contains(i.id) || !OnSale(i, season) || r.flare < i.tier || PriceFor(i, badges) > pts) continue;
+                if (i.kind == "emoji" || !i.unlock.empty() || g_owned[key].contains(i.id) || !OnSale(i, season) || r.flare < i.tier || PriceFor(i, badges) > pts) continue;
                 if (i.members && i.faction != r.badgeId) continue;
                 double w = 1.0;
                 if (!i.faction.empty()) w = i.faction == r.badgeId ? 6.0 : 0.15;
@@ -356,7 +403,7 @@ namespace Shop
         for (const auto& [k, v] : g_worn) worn[k] = json(v);
         for (const auto& [k, v] : g_fame) fame[k] = v;
         for (const auto& h : g_history) history.push_back(h);
-        return { { "points", points }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history } };
+        return { { "points", points }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history }, { "special", { g_times, g_off, g_special } } };
     }
 
     void Load(const json& a_j)
@@ -368,7 +415,9 @@ namespace Shop
         g_fame.clear();
         g_history.clear();
         g_nextNpc = Clock::now() + 2min;
+        g_times = 1, g_off = 0, g_special = 0;
         if (!a_j.is_object()) return;
+        if (const auto s = a_j.value("special", json::array()); s.is_array() && s.size() == 3) g_times = std::clamp(s[0].get<int>(), 1, 5), g_off = std::clamp(s[1].get<int>(), 0, 90), g_special = s[2].get<double>();
         for (const auto all = a_j.value("points", json::object()); const auto& [k, v] : all.items()) {
             if (v.is_number_integer()) g_points[k] = v.get<int>();
         }

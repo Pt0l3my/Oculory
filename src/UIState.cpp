@@ -463,6 +463,20 @@ namespace UIState
             } catch (...) {}
             return;
         }
+        if (command == "enter") {   // 2.5.0: "/enter words": your entry for the contest that ends first
+            const auto at = Contests::EnterWhere();
+            if (!at) return Chat::System("No contest of words is open right now. For one of pictures, answer the host's post with yours (/quests shows what is on).");
+            WorldChat::PlayerSays(arg, "chat", {}, at);
+            return;
+        }
+        if (command == "quests") {   // "/quests"
+            const auto s = Contests::Status();
+            return Chat::System(s.empty() ? "Nothing is asked of anyone right now." : s);
+        }
+        if (command == "hall") {   // a code in chat: its page
+            if (!Browser::Open("hall:" + arg)) Chat::System("Oculory can't open right now.");
+            return;
+        }
         if (command == "place") {   // 2.3.0: who may see where you are
             Whereabouts::SetYours(arg);
             WorldChat::PushPage();

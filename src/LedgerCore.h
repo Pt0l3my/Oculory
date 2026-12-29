@@ -89,6 +89,7 @@ namespace LedgerCore
             if (a_n <= 0) return {};
             auto& v = m_people[a_who].stats[a_stat];
             v += a_n;
+            if (a_quiet) m_people[a_who].quiet[a_stat] += a_n;
             return Look(a_who, a_stat, v, a_quiet);
         }
         // A total known from elsewhere (friends now, the game's own counters): never goes back down.
@@ -97,6 +98,7 @@ namespace LedgerCore
             if (a_total <= 0) return {};
             auto& v = m_people[a_who].stats[a_stat];
             if (a_total <= v) return {};
+            if (a_quiet) m_people[a_who].quiet[a_stat] += a_total - v;
             v = a_total;
             return Look(a_who, a_stat, v, a_quiet);
         }
@@ -106,6 +108,27 @@ namespace LedgerCore
             if (p == m_people.end()) return 0;
             const auto s = p->second.stats.find(a_stat);
             return s == p->second.stats.end() ? 0 : s->second;
+        }
+        // What they have done since Oculory counts it (2.5.0): without what was taken over quietly, as if it had always been
+        // there, so a quest does not take years of it for a day's work.
+        long Fresh(const std::string& a_who, const std::string& a_stat) const
+        {
+            const auto p = m_people.find(a_who);
+            return p == m_people.end() ? 0 : Fresh(p->second, a_stat);
+        }
+        std::map<std::string, long> All(const std::string& a_stat) const
+        {
+            std::map<std::string, long> out;
+            for (const auto& [who, p] : m_people) if (const long n = Fresh(p, a_stat); n > 0) out[who] = n;
+            return out;
+        }
+        int Steps(const std::string& a_who) const   // steps and secrets reached, all told
+        {
+            const auto p = m_people.find(a_who);
+            if (p == m_people.end()) return 0;
+            int n = static_cast<int>(p->second.secrets.size());
+            for (const auto& [id, steps] : p->second.steps) n += steps;
+            return n;
         }
         void SetTrade(const std::string& a_who, const std::string& a_trade) { m_people[a_who].trade = a_trade; }
         bool Known(const std::string& a_who) const { return m_people.contains(a_who); }
@@ -220,6 +243,7 @@ namespace LedgerCore
                 if (!p.steps.empty()) j["l"] = p.steps;
                 if (!p.secrets.empty()) j["x"] = p.secrets;
                 if (!p.trade.empty()) j["t"] = p.trade;
+                if (!p.quiet.empty()) j["q"] = p.quiet;
                 if (p.day >= 0) j["d"] = { p.day, p.today };
                 people[who] = std::move(j);
             }
@@ -236,6 +260,7 @@ namespace LedgerCore
                 if (j.contains("l") && j["l"].is_object()) p.steps = j["l"].get<std::map<std::string, int>>();
                 if (j.contains("x") && j["x"].is_array()) p.secrets = j["x"].get<std::set<std::string>>();
                 p.trade = j.value("t", std::string{});
+                if (j.contains("q") && j["q"].is_object()) p.quiet = j["q"].get<std::map<std::string, long>>();
                 if (j.contains("d") && j["d"].is_array() && j["d"].size() == 2) p.day = j["d"][0].get<int>(), p.today = j["d"][1].get<int>();
                 m_people[who] = std::move(p);
             }
@@ -250,13 +275,18 @@ namespace LedgerCore
     private:
         struct Person
         {
-            std::map<std::string, long> stats;
+            std::map<std::string, long> stats, quiet;
             std::map<std::string, int> steps;   // ladder -> steps reached
             std::set<std::string> secrets;
             std::string trade;
             double pointsPct = 0, renownPct = 0, pointsLeft = 0, renownLeft = 0;
             int day = -1, today = 0;
         };
+        static long Fresh(const Person& a_p, const std::string& a_stat)
+        {
+            const auto s = a_p.stats.find(a_stat), q = a_p.quiet.find(a_stat);
+            return s == a_p.stats.end() ? 0 : s->second - (q == a_p.quiet.end() ? 0 : q->second);
+        }
         void Weigh(Person& a_p) const
         {
             a_p.pointsPct = a_p.renownPct = 0;

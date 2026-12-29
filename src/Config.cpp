@@ -37,6 +37,21 @@ namespace
             { "wcEventDragonSouls", true },   // dragon souls the player absorbs
             { "wcNews", true },               // the Network's own gossip about people in the channel
             { "wcNewsMinutes", 8.0 },         // about every so many minutes (0 = never)
+            { "qsOn", true },                 // 2.5.0: quests of the day and the week, set by gods, Princes and dragons
+            { "chOn", true },                 // challenges: contests with a deadline and one winner
+            { "evOn", true },                 // special events...
+            { "evMin", 3 },                   // ...every so many game days at least
+            { "evMax", 10 },                  // ...and at most
+            { "qsModel", true },              // the hosts choose and announce with the model (else drawn, with ready words)
+            { "qsDragons", "all" },           // living dragons as hosts: all, met (only those you have met) or off
+            { "qsNews", true },               // the Network tells who was first and who won
+            { "qsNotices", true },            // a line in World with what is asked and until when
+            { "chEntries", 6 },               // about how many NPCs take part in a challenge
+            { "chVision", true },             // the host sees the three best pictures (the vision row)
+            { "hallComments", true },         // NPCs comment in the Hall of Echoes
+            { "hallPerDay", 12 },             // comments a game day at most
+            { "hallRecent", 3 },              // game days a day's winner stays of interest (a week's three times as long)
+            { "hallKeep", 0 },                // entries kept (0 all)
             { "mdOn", true },                 // 2.4.0: the gods on duty moderate World chat
             { "mdStrict", false },            // sooner than usual
             { "mdCurses", "all" },            // off, looks (words, pages and looks) or all (they also happen to people)
