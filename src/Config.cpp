@@ -293,6 +293,11 @@ namespace
             { "ecTroubles", true },           // floods, wolves, blights, lost carts
             { "ecAds", true },                // those who make things sell them, and ask for what they run short of
             { "ecEnterprises", true },        // SeverActions' Enterprises: who works for whom
+            { "dlOn", true },                 // 2.3.0: requests end in deals, agreed in whispers
+            { "dlBeatings", true },           // a grudge may be put in other hands
+            { "dlBounties", true },           // bounties on bandits
+            { "dlDeaths", false },            // and once in a while a named nobody far away really dies of one
+            { "ecCourtesans", json::array() },// names who keep company for coin (with ecNsfw; SeverActions' courtesans come by themselves)
             { "ecNsfw", false },              // with wcNsfw: courtesans are part of it
             { "historyLines", 1000 },         // 2.3.0: lines kept in the box for each channel (World, Trade, Party, Faction, whispers, the rest); 100 to 1000
             { "wcPromptLines", 30 },          // 2.3.0: the channel's latest lines a World chat turn reads (10 to 250)

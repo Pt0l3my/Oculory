@@ -2452,6 +2452,7 @@ namespace
             if (a_line.reacts.size() == 10) Ledger::Count(r, "crowds10");
             if (a_line.dislikes == 5) Ledger::Count(r, "ratioed");
             if (a_line.ms && WallMs() - a_line.ms > std::int64_t{ 1000 } * 3600 * 3) Ledger::Count(r, "necro");
+            if (a_value < 0 && !r.empty() && (a_line.dislikes >= 3 || a_emoji.starts_with("\U0001F921"))) Deals::Wronged(r, a_by, "mocked in front of all of World over \"" + Util::Utf8Prefix(a_line.text, 80) + "\"");
             if (a_value > 0 && r.empty() && Util::Lower(a_by) == "nazeem") Ledger::Count({}, "cloud");
             if (a_value > 0 && a_line.re) {
                 if (const auto* post = LineById(a_line.re); post && post->likes >= 1 && a_line.likes == post->likes + 1 && !OwnPost(*post, r)) Ledger::Count(r, "ratio");
@@ -3606,14 +3607,22 @@ namespace
                 const auto* m = MemberOf(n);
                 if (m && !g_dead.contains(Util::Lower(n)) && !AwayWhy(*m)) can.push_back(m->name);
             }
-            if (!can.empty() && Rand(0.0f, 1.0f) < 0.5f) {
+            const auto first = [&](const std::string& who) {
+                if (std::any_of(speakers.begin(), speakers.end(), [&](const std::string& s) { return Util::Lower(s) == Util::Lower(who); })) return;
+                if (speakers.empty()) speakers.push_back(who);
+                else speakers.back() = who;
+            };
+            std::vector<std::string> hurt;
+            for (const auto& n : Deals::WithStories()) {
+                const auto* m = MemberOf(n);
+                if (m && !g_dead.contains(Util::Lower(n)) && !AwayWhy(*m)) hurt.push_back(m->name);
+            }
+            if (!hurt.empty() && Rand(0.0f, 1.0f) < 0.6f) {   // what became of a deal, or who was beaten up
+                if (const auto story = Deals::TakeStory(hurt); story.is_object()) ctx["story"] = story, first(story.value("who", std::string{}));
+            } else if (!can.empty() && Rand(0.0f, 1.0f) < 0.5f) {
                 if (const auto brag = Ledger::TakeBrag(can); brag.is_object()) {
                     ctx["brag"] = brag;
-                    const auto who = brag.value("who", std::string{});
-                    if (std::none_of(speakers.begin(), speakers.end(), [&](const std::string& s) { return Util::Lower(s) == Util::Lower(who); })) {
-                        if (speakers.empty()) speakers.push_back(who);
-                        else speakers.back() = who;
-                    }
+                    first(brag.value("who", std::string{}));
                 }
             }
         }
@@ -4004,7 +4013,8 @@ namespace
             if (!adInfo.is_object()) adInfo = json::object();
             const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && Util::JBool(adInfo, "between");
             const bool answer = between && Util::JBool(adInfo, "answer");   // answering a whisper someone was asked to send
-            const int maxLines = (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper || selfies) ? 1 : ctx.value("max_lines", 3);
+            const bool deal = between && adInfo.contains("deal") && adInfo["deal"].is_object();   // 2.3.0: they settle something
+            const int maxLines = deal ? 4 : (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper || selfies) ? 1 : ctx.value("max_lines", 3);
             const auto to = ctx["trigger"].value("to", std::string{});
             const auto asked = ctx["trigger"].value("text", std::string{});
             std::vector<std::string> about;   // news: whom it is about (reactions to it credit them)
@@ -4028,9 +4038,9 @@ namespace
             }
             const auto sentMs = WallMs();   // 2.0.5: lines posted after this, the model did not see
             const bool queued = PublicSendCustomPromptToLLM(kPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
-                [maxLines, kind, whisper, ad, news, divine, selfies, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds, sentMs](const char* a_response, int a_success) {
+                [maxLines, deal, kind, whisper, ad, news, divine, selfies, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds, sentMs](const char* a_response, int a_success) {
                     try {   // SkyrimNet's thread: an exception here would end the game, and the turn would never finish
-                    const std::string text = a_response ? a_response : "";
+                    std::string text = a_response ? a_response : "";
                     if (!a_success) {
                         logger::warn("World chat: the {} turn failed: {}", kind, text.substr(0, 300));
                         SnLink::RowFailed(text);   // 2.1.4: a row with no model: SkyrimNet's default model from now on
@@ -4046,6 +4056,11 @@ namespace
                     if (SameAnswerAgain(text, kind)) {
                         Finish(true);
                         return;
+                    }
+                    if (deal) {   // the seller's offer: the buyer is the other one
+                        auto who = adInfo;
+                        if (Util::JBool(adInfo["deal"], "sells")) std::swap(who["from"], who["target"]);
+                        text = Deals::Settled(who, text);
                     }
                     auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
                     for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
@@ -4157,7 +4172,7 @@ namespace
                         ResolvePictures(lines, g_log, selfies ? json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } } : json::object());
                         StripFlareEmojis(lines);
                         // 2.2.1: nobody is whispered an ad they did not ask for
-                        if (npcWhisper && !answer && Util::JStr(adInfo, "item").empty()) {
+                        if (npcWhisper && !answer && !deal && Util::JStr(adInfo, "item").empty()) {
                             const auto ads = std::erase_if(lines, [](const Line& l) { return Requests::Offers(l.text) || TypeFromText(l.text) == "trade"; });
                             if (ads) logger::info("World chat: {}'s whisper was an ad nobody asked for: dropped", to);
                         }
@@ -4177,6 +4192,8 @@ namespace
                     // emptied lines: every NPC whisper was remembered by nobody, and yours read "I whispered back: """).
                     if (whisper && !lines.empty()) RememberWhisper(to, asked, lines);
                     if (npcWhisper && !lines.empty()) RememberNpcWhisper(lines);
+                    if (ad && !lines.empty() && Util::JStr(adInfo, "type") == "answer") Deals::Answered(Util::JStr(adInfo, "asker"), to, adInfo);   // 2.3.0
+                    if (npcWhisper && !between && !lines.empty() && !Util::JStr(adInfo, "item").empty()) Deals::Offered(to, Util::JStr(adInfo, "item"), adInfo.value("price", 0));
                     {
                         std::scoped_lock lock(g_lock);
                         QueueLines(lines, kind);
@@ -5701,6 +5718,19 @@ namespace
     std::optional<json> PickService()
     {
         if (!Flag("wcAdsServices")) return std::nullopt;
+        if (Flag("wcNsfw") && Flag("ecNsfw") && Rand(0.0f, 1.0f) < 0.25f) {   // 2.3.0: company for coin, grown-ups only, nothing described
+            for (const auto& name : Economy::Known({ "courtesan" })) {
+                std::scoped_lock lock(g_lock);
+                const auto* m = MemberOf(name);
+                if (!m || AwayWhy(*m) || std::find(g_recentAds.begin(), g_recentAds.end(), Util::Lower(name)) != g_recentAds.end()) continue;
+                g_recentAds.push_back(Util::Lower(name));
+                json ad = BaseAd("service", m->name, "", "");
+                ad["service"] = "company";
+                ad["facts"] = "keeps company for coin, an evening at a time, and chooses whom; they say so with wit and a wink, nothing is described, and what it costs is told in a whisper";
+                ad["fallback"] = "Good company of an evening. Whisper me.";
+                return ad;
+            }
+        }
         for (auto [v, actor] : Candidates([](const Vendor& a_v) { return a_v.service || a_v.faction; })) {
             RE::BGSLocation* loc = nullptr;
             const auto [place, area] = PlaceOf(actor, &loc);
@@ -5939,7 +5969,16 @@ namespace
     {
         const bool toYou = Flag("wcNpcWhispers"), betweenOn = Flag("wcNpcWhispersBetween");
         if (!toYou && !betweenOn) return std::nullopt;
-        if (auto offer = PickOffer(toYou, betweenOn)) return offer;
+        if (betweenOn) {   // 2.3.0: two who still have something to settle
+            if (auto deal = Deals::Next()) return deal;
+        }
+        if (auto offer = PickOffer(toYou, betweenOn)) {
+            if (offer->value("between", false) && Deals::On()) {   // the seller writes first; they settle it in the same exchange
+                const int price = offer->value("price", 0);
+                (*offer)["deal"] = { { "what", offer->value("item", std::string{}) }, { "kind", "thing" }, { "low", price * 7 / 10 }, { "high", price }, { "victim", "" }, { "sells", true } };
+            }
+            return offer;
+        }
         const auto playerName = Util::PlayerName();
         const auto player = Util::Lower(playerName);
         std::scoped_lock lock(g_lock);
@@ -6075,10 +6114,12 @@ namespace
             { "a strong arm to guard a cart, collect a debt or clear a cellar", { "guard", "sellsword", "escort", "muscle", "cellar", "debt", "protection", "mercenary" }, { "sellsword", "mercenary", "sword for hire", "companion", "hire" }, 50, 500 },
             { "passage somewhere, by cart or by boat", { "passage", "carriage", "cart to", "ride to", "boat", "ferry", "sail" }, { "carriage", "ferry", "captain", "sailor" }, 20, 250 },
             { "hands for the harvest, the woodpile or the mine", { "harvest", "farmhand", "firewood", "dig", "miner", "hands for" }, { "farmer", "farmhand", "miner", "lumberjack", "mill" }, 10, 80 },
+            { "company for an evening, for coin (said the way such things are said in public, nothing described)", { "company", "lonely", "courtesan", "bawdy", "bed warm" }, { "courtesan" }, 20, 200 },   // only with ecNsfw
             { "clothes made or altered for an occasion", { "tailor", "dress", "gown", "robe", "stitch", "sew" }, { "tailor", "clothier", "radiant raiment", "seamstress" }, 30, 300 },
         };
         return kWorks;
     }
+    bool NightWork() { return Flag("wcNsfw") && Flag("ecNsfw"); }   // 2.3.0
     // Someone of the channel wants something: a few things shops have right now and some work people do, to choose from.
     std::optional<json> PickWanted()   // game thread
     {
@@ -6096,6 +6137,7 @@ namespace
         std::vector<std::size_t> order(Works().size());
         std::iota(order.begin(), order.end(), std::size_t{ 0 });
         std::shuffle(order.begin(), order.end(), rng);
+        std::erase_if(order, [](std::size_t i) { return !NightWork() && std::string_view(Works()[i].what).starts_with("company"); });
         for (std::size_t i = 0; i < 3; ++i) works.push_back(Works()[order[i]].what);
         std::string who;
         if (Rand(0.0f, 1.0f) < 0.5f) {   // 2.3.0: someone whose trade runs short of what it takes
@@ -6149,11 +6191,13 @@ namespace
             const auto words = Requests::Words(it->text);
             const auto text = " " + Util::Lower(it->text);
             for (const auto& w : Works()) {
+                const bool night = std::string_view(w.what).starts_with("company");
+                if (night && !NightWork()) continue;
                 if (std::none_of(w.spot.begin(), w.spot.end(), [&](const char* k) { return text.find(std::string(" ") + k) != std::string::npos; })) continue;
                 std::vector<const Member*> can;
                 for (const auto& m : g_roster) {
                     if (m.group == "divine" || Util::Lower(m.name) == Util::Lower(it->who) || g_dead.contains(Util::Lower(m.name)) || AwayWhy(m)) continue;
-                    const auto role = Util::Lower(m.role);
+                    const auto role = Util::Lower(m.role) + " " + Economy::TradeOf(m.name);   // 2.3.0: their trade too
                     if (std::any_of(w.by.begin(), w.by.end(), [&](const char* k) { return role.find(k) != std::string::npos; })) can.push_back(&m);
                 }
                 if (can.empty()) continue;
@@ -6340,6 +6384,11 @@ namespace
             Shop::Tick();
             Economy::Tick();   // 2.3.0
             Ledger::Tick();
+            Deals::Tick();
+            if (Deals::Waiting()) {   // those who settle something do not wait for the next whisper's turn
+                std::scoped_lock lock(g_lock);
+                if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
+            }
             Studio::Tick();
         }
         if (On() && g_worldReady.load()) {
@@ -7195,6 +7244,20 @@ namespace WorldChat
         for (const auto& [base, info] : g_vendorInfo) out.emplace(base, info.role);
         return out;
     }
+    std::vector<std::string> MetNames()
+    {
+        std::vector<std::string> out;
+        std::scoped_lock lock(g_lock);
+        for (const auto& m : g_met) out.push_back(m.name);
+        return out;
+    }
+    RE::TESObjectREFR* ChestOf(const std::string& a_merchant)
+    {
+        for (const auto& v : g_vendors) {
+            if (v.faction && Util::Lower(v.name) == Util::Lower(a_merchant)) return v.faction->vendorData.merchantContainer;
+        }
+        return nullptr;
+    }
     void Give(const std::string& a_who, int a_renown)
     {
         std::scoped_lock lock(g_lock);
@@ -7834,6 +7897,7 @@ namespace WorldChat
         j["shop"] = Shop::Save();
         j["ledger"] = Ledger::Save();             // 2.3.0
         j["economy"] = Economy::Save();
+        j["deals"] = Deals::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         return j;
@@ -8142,6 +8206,7 @@ namespace WorldChat
                 Shop::Load(j.value("shop", json::object()));
                 Ledger::Load(j.value("ledger", json::object()));            // 2.3.0
                 Economy::Load(j.value("economy", json::object()));
+                Deals::Load(j.value("deals", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 g_questAds.clear();
@@ -8171,6 +8236,7 @@ namespace WorldChat
         Shop::Clear();
         Ledger::Clear();
         Economy::Clear();
+        Deals::Clear();
         Familiarity::Revert();
         Friends::Clear();
         std::scoped_lock lock(g_lock);

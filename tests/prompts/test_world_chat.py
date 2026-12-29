@@ -111,6 +111,12 @@ def ad(**kw):
     return base
 check("ad: a worker's ware", ctx(trigger={"kind": "ad", "text": "", "to": "Hod", "ad": ad(type="sell", name="Hod", item="a load of seasoned planks", price=95, place="Riverwood", role="lumberjack", **{"for": "Dragonborn"}, firm="Dragonborn's Enterprises")}),
       want=["is a lumberjack who works for Dragonborn (Dragonborn's Enterprises) and sells for the business. They sell a load of seasoned planks for 95 gold"])
+DEAL = lambda **kw: dict({"from": "Ysolda", "target": "Hod", "between": True, "answer": False, "why": "Ysolda wrote in World: \"WTB planks\" Hod answered.", "item": "", "price": 0, "where": ""}, **kw)
+check("a deal over work", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": DEAL(deal={"what": "the work asked for", "kind": "work", "low": 10, "high": 80, "victim": ""})}),
+      want=["Ysolda and Hod settle something between themselves", "How it came to this: Ysolda wrote in World", "between 10 and 80 gold would be fair", "\nDEAL: <the gold agreed on, a number>\nNO DEAL\n", "Write their whispers now, taking turns"], absent=["Write the two whispers now"])
+check("a grudge", ctx(trigger={"kind": "npcwhisper", "text": "", "to": "Ysolda", "ad": DEAL(deal={"what": "a beating for Nazeem", "kind": "beating", "low": 60, "high": 300, "victim": "Nazeem"})}),
+      want=["Ysolda wants Hod to give Nazeem a beating for it: bruises and a lesson, nobody dies.", "others name a price between 60 and 300 gold."])
+check("a story", ctx(story={"who": "Nazeem", "text": "was thrown into a trough"}), want=["\nNazeem was thrown into a trough. One of the messages is Nazeem's, about that"])
 check("ad: a need", ctx(trigger={"kind": "ad", "text": "", "to": "Hod", "ad": ad(type="buy", wares=[], works=[], need="ore for their work as blacksmith in Whiterun")}), want=["- ore for their work as blacksmith in Whiterun\nWrite exactly one message"], absent=["or work done by one of these"])
 check("service ad", ctx(trigger={"kind": "ad", "text": "", "to": "Sven", "ad": ad(type="service", name="Sven", service="bard",
       facts="plays and sings at Sleeping Giant Inn: songs on request", place="Sleeping Giant Inn", area="Riverwood", where="Riverwood")}),

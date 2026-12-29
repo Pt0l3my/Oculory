@@ -48,6 +48,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Shop.cpp
     src/Ledger.cpp
     src/Economy.cpp
+    src/Deals.cpp
     src/Studio.cpp
     src/Activity.cpp
     src/Familiarity.cpp

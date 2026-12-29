@@ -341,6 +341,7 @@ namespace Economy
     json WorkOf(const std::string& name);             // for their profile
     json Businesses();                                // for SkyBook
     void SetBrand(const std::string& name);           // your business's name
+    void LookAgain();                                 // a setting changed: who does what is read again
     struct Ware
     {
         std::string who, role, item;
@@ -352,6 +353,27 @@ namespace Economy
     void Pay(const std::string& from, const std::string& to, int gold);
     void LaidUp(const std::string& who, int days);
     int GoldOf(const std::string& who);               // -1: no purse of theirs is known
+    std::string TradeOf(const std::string& who);      // "blacksmith"; "" none
+    std::vector<std::string> Known(const std::vector<std::string>& trades);   // people of the channel with one of these trades
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
+// Deals (Deals.cpp, 2.3.0): what people of the channel agree on in whispers, and what becomes of it.
+namespace Deals
+{
+    bool On();
+    void Answered(const std::string& buyer, const std::string& seller, const json& ad);   // a request was answered: they settle it soon
+    std::optional<json> Next();                       // the next whisper turn of two who settle something; game thread
+    bool Waiting();
+    std::string Settled(const json& ad, const std::string& text);   // reads how it ended; the text without that line
+    void Wronged(const std::string& who, const std::string& by, const std::string& why);   // a grudge
+    json TakeStory(const std::vector<std::string>& can);            // {who, text} or null, once each
+    std::vector<std::string> WithStories();
+    void Tick();                                      // game thread
+    void Offered(const std::string& who, const std::string& item, int price);   // to you
+    void Take();                                      // /deal; game thread
     json Save();
     void Load(const json& j);
     void Clear();
@@ -617,6 +639,8 @@ namespace WorldChat
     };
     std::vector<Person> Network();
     std::unordered_map<RE::FormID, std::string> VendorRoles();   // 2.3.0: merchants and trainers by base: "merchant at ..."
+    std::vector<std::string> MetNames();                         // 2.3.0: whom you have talked to
+    RE::TESObjectREFR* ChestOf(const std::string& merchant);     // 2.3.0: their merchant chest, or null; game thread
     void Give(const std::string& who, int renown);               // 2.3.0: renown ("" you); any thread
     void Announce(const std::vector<std::string>& about, const std::string& text, bool talk);   // 2.3.0: a line of the Network's news; talk: people may take it up at once
     std::string RowNote();                           // a warning about World chat's LLM row ("" = none)

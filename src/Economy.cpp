@@ -141,7 +141,7 @@ namespace
         if (WorksInMarket(a_l, w)) g_world.Put(a_key, a_l.town.empty() ? "the road" : a_l.town, Core::TradeIndex(w->trade));
         else g_world.Remove(a_key);
     }
-    std::string TradeOf(const Life& a_l)
+    std::string LifeTrade(const Life& a_l)
     {
         const auto* w = WordOf(Util::Lower(a_l.role));
         return w ? w->trade : "";
@@ -227,6 +227,13 @@ namespace
             if (p.base && p.group != "divine") people.emplace(p.base, p);
         }
         const auto vendors = WorldChat::VendorRoles();
+        std::set<std::string> night;   // with NSFW on: who keeps company for coin, as named in the menu
+        if (Flag("wcNsfw") && Flag("ecNsfw")) {
+            const auto names = Config::Get("ecCourtesans");
+            for (const auto& n : names.is_array() ? names : json::array()) {
+                if (n.is_string()) night.insert(Util::Lower(n.get<std::string>()));
+            }
+        }
         std::set<RE::FormID> retainers;
         {
             std::scoped_lock lock(g_mx);
@@ -254,12 +261,14 @@ namespace
                 if (base->npcClass && base->npcClass->GetName()) text = Util::GameText(base->npcClass->GetName()) + " " + text;
                 const auto* w = WordOf(Util::Lower(text));
                 const bool retainer = retainers.contains(actor->GetFormID());
-                if (!w && person == people.end() && !retainer) continue;
+                if (!w && person == people.end() && !retainer && !night.contains(Util::Lower(Util::GameText(base->GetName())))) continue;
                 done.insert(base->GetFormID());
                 Seen s;
+                s.child = base->race && base->race->IsChildRace();
                 s.name = person != people.end() ? person->second.name : Util::GameText(base->GetName());
                 s.title = w ? w->title : "";
-                if (w && std::string_view(w->title) == "Merchant" && text.find(" Inn") != std::string::npos) s.title = "Innkeeper";
+                if (!s.child && night.contains(Util::Lower(s.name))) s.title = "Courtesan";
+                else if (w && std::string_view(w->title) == "Merchant" && text.find(" Inn") != std::string::npos) s.title = "Innkeeper";
                 auto* loc = actor->GetEditorLocation1() ? actor->GetEditorLocation1() : actor->GetCurrentLocation();
                 auto* town = Familiarity::TownOf(loc);
                 if (town && town->GetName()) s.town = Util::GameText(town->GetName());
@@ -267,7 +276,6 @@ namespace
                 auto* race = base->race;
                 const std::string raceName = race && race->GetName() ? Util::Lower(Util::GameText(race->GetName())) : "";
                 s.elf = raceName.find("elf") != std::string::npos;
-                s.child = race && race->IsChildRace();
                 s.known = person != people.end();
                 s.ref = actor->GetFormID();
                 seen.push_back(std::move(s));
@@ -284,6 +292,7 @@ namespace
                 auto& l = it->second;
                 l.name = s.name, l.child = s.child, l.known = s.known, l.ref = s.ref;
                 if (!s.town.empty()) l.town = s.town;
+                if (!s.title.empty() && l.own != s.title && l.kind.empty() && (l.own == "Courtesan" || s.title == "Courtesan")) l.role.clear(), l.own.clear();   // the switch was turned
                 if (l.own.empty()) l.own = s.title;
                 if (l.role.empty() && !l.own.empty() && !s.child) {
                     const int years = YearsOf(key, s.elf);
@@ -296,7 +305,7 @@ namespace
                 }
                 ToMarket(key, l);
                 traders += g_world.Find(key) != nullptr;
-                if (l.known) trades.emplace_back(l.name, TradeOf(l));
+                if (l.known) trades.emplace_back(l.name, LifeTrade(l));
             }
             std::map<std::string, float> size;   // a town is as big as its people here
             for (const auto& [k, l] : g_lives) size[l.town.empty() ? "the road" : l.town] += 1.0f;
@@ -593,7 +602,7 @@ namespace Economy
                 auto& f = firms["e:" + Util::Lower(l.employer)];
                 f.kind = "employer", f.owner = l.employer, f.name = l.employer + "'s business", f.town = l.town;
                 f.staff.push_back(&l);
-            } else if (!l.place.empty() && !TradeOf(l).empty()) {
+            } else if (!l.place.empty() && !LifeTrade(l).empty()) {
                 auto& f = firms["w:" + Util::Lower(l.place)];
                 f.kind = "place", f.name = l.place, f.town = l.town;
                 f.staff.push_back(&l);
@@ -606,13 +615,18 @@ namespace Economy
             std::set<int> goods;
             for (const auto* l : f.staff) {
                 staff.push_back({ { "name", l->name }, { "role", l->role }, { "place", l->place }, { "town", l->town }, { "time", SpanText(today - l->since) }, { "since", DateText(l->since, l->since < 0) }, { "atLeast", !l->seen && !l->kind.empty() } });
-                if (const int t = Core::TradeIndex(TradeOf(*l)); t >= 0 && Core::kTrades[static_cast<std::size_t>(t)].makes >= 0) goods.insert(Core::kTrades[static_cast<std::size_t>(t)].makes);
+                if (const int t = Core::TradeIndex(LifeTrade(*l)); t >= 0 && Core::kTrades[static_cast<std::size_t>(t)].makes >= 0) goods.insert(Core::kTrades[static_cast<std::size_t>(t)].makes);
             }
             json sells = json::array();
             for (const int g : goods) sells.push_back(Core::kGoodName[g]);
             out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells } });
         }
         return out;
+    }
+    void LookAgain()   // a setting of ours changed: the people are looked at again
+    {
+        std::scoped_lock lock(g_mx);
+        g_scannedDay = -100;
     }
     void SetBrand(const std::string& a_name)
     {
@@ -627,7 +641,7 @@ namespace Economy
         std::scoped_lock lock(g_mx);
         std::vector<const Life*> own, others;
         for (const auto& [k, l] : g_lives) {
-            const int t = Core::TradeIndex(TradeOf(l));
+            const int t = Core::TradeIndex(LifeTrade(l));
             if (l.child || t < 0 || Core::kTrades[static_cast<std::size_t>(t)].makes < 0 || !g_world.Find(k) || (!l.known && l.kind != "retainer")) continue;
             (l.kind == "retainer" ? own : others).push_back(&l);
         }
@@ -690,6 +704,23 @@ namespace Economy
     {
         std::scoped_lock lock(g_mx);
         if (auto* p = g_world.Find(Util::Lower(a_who))) p->lost = std::max(p->lost, a_days);
+    }
+    std::string TradeOf(const std::string& a_who)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto it = g_lives.find(Util::Lower(a_who));
+        return it == g_lives.end() ? std::string{} : LifeTrade(it->second);
+    }
+    std::vector<std::string> Known(const std::vector<std::string>& a_trades)
+    {
+        std::vector<std::string> out;
+        std::scoped_lock lock(g_mx);
+        for (const auto& [k, l] : g_lives) {
+            if (!l.known || l.child || std::find(a_trades.begin(), a_trades.end(), LifeTrade(l)) == a_trades.end()) continue;
+            const auto* p = g_world.Find(k);
+            if (p && p->lost <= 0) out.push_back(l.name);
+        }
+        return out;
     }
     int GoldOf(const std::string& a_who)
     {
