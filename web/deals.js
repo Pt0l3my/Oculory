@@ -5,7 +5,7 @@
 // 2.6.0: several things in one post (with: their cards): a small button for each, which opens its card under them and says
 // SOLD OUT when it is; want: somebody asks for it, and you may sell; service: work, not a thing (Rent, Train, Whisper).
 var OcDeals = (function () {
-  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + encodeURIComponent(f); }, changed = [], whisper = null;
+  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + String(f).split('/').map(encodeURIComponent).join('/'); }, changed = [], whisper = null;
   // One row as wide as there is room for, so a card takes little of the chat's height: the thing, its name, price and last
   // words at the left, the buttons (or the slider they open) at the right. Only where it is narrow does the right half go
   // below (flex-wrap: no measuring).

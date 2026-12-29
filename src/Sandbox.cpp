@@ -1088,6 +1088,14 @@ namespace Sandbox
                 continue;
             }
             s.step = Next(it->second, s.step.kind, actor);
+            if ((s.step.kind == Kind::Short || s.step.kind == Kind::Upload) && Scenes::In(actor)) {   // 2.6.1: no walking off to pose: a scene's selfie, or they scroll on
+                std::string why;
+                if (s.step.kind == Kind::Upload && Scenes::SelfieNow(actor, &why)) {
+                    it->second.upload = now + Secs(Rand(180.0f, 420.0f));
+                    continue;   // (the device is the selfie's now: this session ends by itself)
+                }
+                s.step = { Kind::World, Rand(15.0f, 40.0f) };
+            }
             if (s.step.kind == Kind::Short) {   // 2.1.0: a SkyTube short where they stand
                 const auto name = s.name;
                 Finish(s, actor, "to film a short");
@@ -1300,7 +1308,7 @@ namespace Sandbox
                 const char* what = held ? held->GetName() : nullptr;
                 reason = what && *what ? "to have their " + Util::GameText(what) + " in hand" : std::string("to have a weapon in hand");
             }
-        } else if (why == "they are in a scene") {
+        } else if (why == "they are in a scene" || why == "busy with someone") {
             own = true;
             const auto others = Scenes::With(a_actor);
             with = others.empty() ? nullptr : RE::TESForm::LookupByID<RE::Actor>(others.front());

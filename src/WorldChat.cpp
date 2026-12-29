@@ -462,7 +462,7 @@ namespace
     // The reactions (1.13.0): the page's picker, the NPCs' answers. Value: 1 counts as a like, -1 as a dislike, 0 as
     // neither. ❤️ is a love when an NPC gives it (it may bring hype).
     constexpr std::pair<std::string_view, int> kReactEmojis[] = { { "\U0001F44D", 1 }, { "\u2764\uFE0F", 1 }, { "\U0001F602", 1 },
-        { "\U0001F525", 1 }, { "\U0001FAE1", 1 }, { "\U0001F44F", 1 }, { "\U0001F62E", 0 }, { "\U0001F622", 0 }, { "\U0001F914", 0 },
+        { "\U0001F525", 1 }, { "\U0001FAE1", 1 }, { "\U0001F44F", 1 }, { "\U0001F62E", 0 }, { "\U0001F622", 0 }, { "\U0001F914", 0 }, { "\U0001F37F", 0 },
         { "\U0001F44E", -1 }, { "\U0001F621", -1 }, { "\U0001F921", -1 }, { "\U0001F9E2", -1 }, { "\U0001F9C2", -1 } };
     constexpr std::string_view kLikeEmoji = "\U0001F44D", kDislikeEmoji = "\U0001F44E", kLoveEmoji = "\u2764\uFE0F";
     // An emoji's value, or nothing for one that is not a reaction. "❤" without its variation selector counts as ❤️.
@@ -5283,6 +5283,7 @@ namespace
         RegisterAction();
         RegisterRecall();
         Sandbox::RegisterTalk();   // 2.1.7: the device put away for a talk
+        Selfies::RegisterActions();   // 2.6.1: a photo or a selfie when asked
         RegisterCueEvent();
         Shorts::RegisterCue();   // 2.1.0: a short's words, said out loud while it films
         if (!PublicRegisterEventCallback) return;
@@ -6707,7 +6708,7 @@ namespace
         if (On()) { Util::Took t("Pictures"); Pictures::Tick(s_pictureWanted); }
         if (On()) { Util::Took t("Eye pictures"); Eyes::Tick(s_pictureWanted); }
         if (On()) { Util::Took t("Selfies"); Selfies::Tick(s_pictureWanted); }
-        if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneSelfies, NSFW)
+        if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneShots, NSFW)
         if (On()) { Util::Took t("Sandbox"); Sandbox::Tick(s_pictureWanted); }   // 2.0.9: Oculory Sandbox
         else Sandbox::Revert();
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
@@ -7065,7 +7066,7 @@ namespace
             const bool light = [] { std::scoped_lock lock(g_lock); return LightOk(); }();
             for (const auto& [file, description] : q.pictures) {
                 pics.push_back({ { "id", "shot" + std::to_string(pics.size() + 1) }, { "file", file }, { "description", WhatItShows(description, light) },
-                    { "photo", file.starts_with("photo_") } });   // 1.17.0: a photo they took, not a selfie
+                    { "photo", file.starts_with("photo_") || file.starts_with("nsfw/photo_") } });   // 1.17.0: a photo they took, not a selfie
             }
             if (pics.empty() || !Flag("wcPictures")) return;
             const int most = std::clamp(static_cast<int>(Num("wcPostPicsMax")), 1, std::min(6, static_cast<int>(pics.size())));
@@ -8534,13 +8535,14 @@ namespace WorldChat
         for (const auto& l : j.value("log", json::array())) {
             Line line{ l.value("who", std::string{}), l.value("text", std::string{}), l.value("player", false), l.value("group", std::string{}),
                 "", l.value("type", std::string{}), l.value("pic", std::string{}) };
-            if (!line.pic.empty() && !Util::IsLeafName(line.pic)) line.pic.clear();   // only files in the pictures folder
+            if (!line.pic.empty() && !Util::IsPictureFile(line.pic)) line.pic.clear();   // only files in the pictures folder
+            line.pic = Eyes::Where(line.pic);   // 2.6.1
             if (!line.pic.empty()) {   // before 1.12.0 a picture's text was its caption
                 if (l.contains("cap")) line.cap = l.value("cap", std::string{});
                 else if (line.text != kNoCaption) line.cap = std::exchange(line.text, std::string{});
                 if (line.text == kNoCaption) line.text.clear();
                 for (const auto& m : l.value("more", json::array())) {   // more pictures in the post (1.15.0)
-                    if (m.is_string() && Util::IsLeafName(m.get<std::string>())) line.more.push_back(m.get<std::string>());
+                    if (m.is_string() && Util::IsPictureFile(m.get<std::string>())) line.more.push_back(Eyes::Where(m.get<std::string>()));
                 }
             }
             line.id = l.value("id", 0u);

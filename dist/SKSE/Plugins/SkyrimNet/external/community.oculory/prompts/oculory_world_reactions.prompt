@@ -5,7 +5,7 @@
    posts before them, for context only], readers [{name, role, badge, flare}]. The answer is read as
    "Name: <reaction> N | reason" lines (N a new post's number; the reaction a word, like, love or dislike, or since
    1.13.0 one of the reaction emojis); "none" or any other line is dropped. A like (👍 😂 🔥 🫡 👏) or love (❤️) gives
-   the post's writer (or whom the news is about) 1 renown, a dislike (👎 😡 🤡 🧢 🧂) takes 1 away, 😮 😢 🤔 neither; a
+   the post's writer (or whom the news is about) 1 renown, a dislike (👎 😡 🤡 🧢 🧂) takes 1 away, 😮 😢 🤔 🍿 neither; a
    love usually brings a hype boost from that reader. The reactions arrive one by one over the next minutes. Since 1.16.0
    a post of an earlier pass that people have been reacting to may come back among the posts with attention (a phrase:
    "getting noticed", "drawing a crowd", "everyone is talking about it"), reactions (as "👍3 😂2") and reacted (who
@@ -61,7 +61,7 @@ Name: like N | reason
 Name: love N | reason
 Name: dislike N | reason
 Name: hype N | reason
-In place of the word you may give the emoji that says how they react: for a like 😂 (funny), 🔥 (impressive), 🫡 (respect) or 👏 (well done); ❤️ for a love; for a dislike 😡 (angry), 🤡 (ridiculous), 🧢 (a lie) or 🧂 (salty: a sore loser, whining or bitter); and 😮 (surprised), 😢 (sad) or 🤔 (doubtful) for a post that strikes them without being good or bad for them, which counts neither way. For example: Lydia: 😂 4 | the troll story
+In place of the word you may give the emoji that says how they react: for a like 😂 (funny), 🔥 (impressive), 🫡 (respect) or 👏 (well done); ❤️ for a love; for a dislike 😡 (angry), 🤡 (ridiculous), 🧢 (a lie) or 🧂 (salty: a sore loser, whining or bitter); and 😮 (surprised), 😢 (sad), 🤔 (doubtful) or 🍿 (popcorn: they sit back to watch, for a quarrel or a scandal that is not theirs) for a post that strikes them without being good or bad for them, which counts neither way. For example: Lydia: 😂 4 | the troll story
 If nobody would react, answer only: none
 Nothing else: no headings, no notes.
 [ user ]

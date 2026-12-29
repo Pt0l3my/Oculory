@@ -19,6 +19,12 @@ namespace Util
         }
         return true;
     }
+    // 2.6.1: a picture's file under pictures/: a bare name, or one in the NSFW folder ("nsfw/selfie_x.jpg").
+    inline bool IsPictureFile(std::string_view a_name)
+    {
+        if (a_name.starts_with("nsfw/")) a_name.remove_prefix(5);
+        return IsLeafName(a_name);
+    }
     // Game strings are not always UTF-8 (localized installs): replace bad bytes instead of throwing.
     inline std::string Dump(const json& j, int indent = -1)
     {
@@ -159,7 +165,18 @@ namespace Scenes
     void Revert();                        // a load: the scenes known are gone
     bool In(RE::Actor* actor);            // any thread
     std::vector<RE::FormID> With(RE::Actor* actor);   // any thread: the others in their scene
-    void Tick();                          // game thread, once a second: now and then a selfie in a scene (wcSceneSelfies)
+    // 2.6.1: the device used in a scene (wcSceneArm, with NSFW on; never in one with a child in it).
+    bool MayHold(RE::Actor* actor);       // any thread
+    struct Grip
+    {
+        char hand = 'r';
+        RE::NiPoint3 at, ahead, up, right;   // where the device goes, and the way their face looks
+    };
+    std::optional<Grip> Hold(RE::Actor* actor, float ahead);   // game thread, each frame: none: no hand of theirs is free ("free")
+    bool ChildNear(RE::Actor* actor);     // game thread
+    // An NPC asked for one in a talk (the TakeSelfie action): false with why.
+    bool SelfieNow(RE::Actor* actor, std::string* why);   // game thread
+    void Tick();                          // game thread, once a second: now and then a selfie in a scene (wcSceneShots)
     std::string Status();
 }
 
@@ -1137,6 +1154,7 @@ namespace Eyes
         std::uint32_t session = 0;
         std::string subjectKey, subjectName, subjectKind, phrase;
         RE::FormID with = 0;
+        RE::FormID of = 0;      // 2.6.1: a photo: whom it is of
         float tilt = 0.0f;
         bool kneel = false;
         bool photo = false;     // 1.17.0: a photo of it from their device (they are not in it), toward `at`, for `why`
@@ -1177,12 +1195,17 @@ namespace Eyes
     void Remove(const std::string& name, const std::string& file);
     std::vector<Pictures::Pic> Of(const std::string& name);     // newest first (ids eye1, eye2..., selfie1, selfie2...)
     std::string Describe(const std::string& file);              // an eye picture's or selfie's description, "" if not one
-    std::size_t Count(bool selfies);
-    void Forget(bool selfies);                                  // every eye picture (or selfie) deleted
+    enum class Kind { Eye, Selfie, Nsfw };                       // 2.6.1: Nsfw: selfies and photos with skin or a scene, kept apart
+    std::size_t Count(Kind kind);
+    void Forget(Kind kind);                                     // every one of that kind deleted
+    std::string Where(const std::string& file);                 // any thread: a file an older save names, where it is now (moved into nsfw/)
+    bool Bare(RE::Actor* actor);                                // game thread: nothing on their body
+    bool ShowsNsfw(const char* where);                          // any thread: NSFW pictures may be shown there ("wcNsfwPost", "wcNsfwBook")
     bool Busy(RE::Actor* actor);                                // game thread: striking a pose for a picture, or in one
     std::string Place(RE::Actor* actor);                        // game thread: "Bee and Barb, Riften"
     std::string When();                                         // game thread: "in the evening, in the rain"
     RE::NiPoint3 Head(RE::Actor* actor);                        // the head bone's place (or about it)
+    void Face(RE::Actor* actor, RE::NiPoint3& head, RE::NiPoint3& ahead, RE::NiPoint3& up, RE::NiPoint3& right);   // 2.6.1: the way their face looks, however they lie
 }
 
 namespace Selfies
@@ -1200,6 +1223,7 @@ namespace Selfies
     // it is not kept, and the subject goes back to the session once, to be taken again from another angle.
     void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why, bool poor = false, int lightFix = 0);   // poor: they judged it poor and take it again
     bool Busy();                                                // a session is under way
+    void RegisterActions();                                     // 2.6.1: SkyrimNet found: TakePhoto and TakeSelfie, and their choices
     bool Has(RE::Actor* actor);                                 // that NPC is in a session
     void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
     json Save();                                                // the subjects each NPC has had (the save)
@@ -1343,6 +1367,7 @@ namespace Poses
     char PropHand(RE::Actor* actor);                            // the hand the pose's prop is in, 0 none
     // A scene (OStim): the hand touching nobody (the others in it, nor their own body), 0 when both are busy.
     char SceneFreeHand(RE::Actor* actor, const std::vector<RE::Actor*>& others);
+    std::vector<RE::NiPoint3> BodyPoints(RE::Actor* actor, char withoutArm = 0);   // 2.6.1: a body as points: its bones and the middle of each limb
 }
 
 // Oculory_activity.log beside the SKSE logs (Activity.cpp, 2.0.4): what each NPC did, one line each. Any thread.
@@ -1512,6 +1537,8 @@ namespace Screen
     void WatchOwn(int frames);                       // how much your own view changes from frame to frame, for so many frames
     std::vector<float> OwnMoved();
     void MarkHopFrame(bool good = true);             // the camera hook: this frame is drawn from the NPC's eyes (good: from where it should be)
+    bool QuickReady();                               // 2.6.1: any thread: the next picture would be one: nothing on your screen is in its way
+    bool WatchDraw(void (*before)(), void (*after)());   // 2.6.1: called right before and after the game draws your view
     bool Quick();                                    // 2.6.1: the hop just begun is a quick one: two frames, your own frame kept for them
     bool LensNow();                                  // 2.6.1: the camera may go to the lens (a quick one waits a frame)
     bool HopActive();

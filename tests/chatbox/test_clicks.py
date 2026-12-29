@@ -3,7 +3,7 @@
 Run from the repository: python3 tests/chatbox/test_clicks.py
 Needs: pip install playwright; playwright install chromium.
 In the chatbox: a left click on a name or a face puts @Name into the line, Shift+click whispers, a right click opens the
-menu; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
+menu; @ and two letters suggest names; the arrow keys bring back what was sent; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
 you scroll up; a push of what changed reaches the names it is about, keeps a whisper a whisper and leaves your reading
 place alone; a page that missed a push asks for all of it; the notices' switches hide what they say.
 In the browser: names and faces lead to their page wherever they stand, also while the page keeps being drawn again; a
@@ -65,7 +65,32 @@ with sync_playwright() as p:
     call('cbKeys', [dict(t='key', k='Escape', c=False, s=False, a=False)])
     call('cbWorld', dict(after=9, rev=10, some=[person('Hulda')])); want(sent('worldFull') == [''], 'a missed push was not noticed: %r' % sent('worldFull'))
     call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0})
-    click(at('.wname.name'), 2); want(pg.locator('.nmItem').count() >= 4, 'a right click opens no menu')
+    click(at('.wname.name'), 1); want(pg.locator('.nmItem').count() >= 4, 'a right click on a name opens no menu')   # (the game's right button is 1)
+    m = pg.evaluate("() => [...document.querySelectorAll('.nmItem')].map(e => e.textContent)"); want('Whisper' in m and 'Mention' in m, 'the menu says %r' % m)
+    click({'x': .01, 'y': .01}); want(pg.locator('.nmItem').count() == 0, 'a click elsewhere leaves the menu open')
+    click(at('.wav[data-name]'), 1); want(pg.locator('.nmItem').count() >= 4, 'a right click on a face opens no menu'); click({'x': .01, 'y': .01})
+    # names as you type them: from two letters on, the best next to the line, the arrow keys, a click
+    key = lambda k, **m: call('cbKeys', [dict(dict(t='key', k=k, c=False, s=False, a=False), **m)])
+    typed = lambda t: call('cbKeys', [dict(t='ch', c=c) for c in t])
+    names = lambda: pg.evaluate("() => { const s = document.getElementById('suggest'); return s.offsetHeight ? [...s.children].map(e => [e.lastChild.textContent, Math.round(e.getBoundingClientRect().top), e.className === 'sel']) : []; }")
+    pg.evaluate("() => { const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input')); }")
+    typed('who saw @f'); want(names() == [], 'one letter already suggests')
+    typed('a'); l = names(); want([x[0] for x in l] == ['Farkas', 'Faendal'], 'the names for @fa: %r' % l)
+    want(len(l) == 2 and l[1][1] < l[0][1] and l[0][2], 'the list does not grow upwards from the best: %r' % l)
+    if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-names.png')
+    key('ArrowUp'); want([x[2] for x in names()] == [False, True], 'the arrow key does not go up the list'); key('Enter')
+    want(val() == 'who saw @Faendal ' and names() == [], 'Enter gave %r' % val()); typed('or @far'); l = names()
+    want([x[0] for x in l] == ['Farkas'], 'a second name: %r' % l)
+    r = pg.evaluate("() => { const r = document.querySelector('#suggest div').getBoundingClientRect(); return { x: (r.left + 30) / (innerWidth - 1), y: (r.top + r.height / 2) / (innerHeight - 1) }; }")
+    click(r); want(val() == 'who saw @Faendal or @Farkas ', 'a click on a suggestion gave %r' % val())
+    # what was sent comes back with the arrow keys; the line begun waits below it
+    key('Enter'); call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0, 'typed': ['line %d' % i for i in range(30)]})
+    typed('x'); key('ArrowUp'); want(val() == 'line 29', 'the newest line sent: %r' % val())
+    for i in range(40): key('ArrowUp')
+    want(val() == 'line 5', '25 lines are kept: %r' % val())
+    for i in range(25): key('ArrowDown')
+    want(val().endswith('x') and 'line' not in val(), 'the line begun is gone: %r' % val())
+    k = pg.evaluate("() => window.__sent.filter(s => s.indexOf('typed\\x1f') === 0)"); want(len(k) == 1 and 'who saw @Faendal or @Farkas' in k[0], 'what was sent is not kept: %r' % k)
     # scrolled up: more lines come, what is read stays
     pg.evaluate("() => { document.getElementById('log').scrollTop = 100; }"); pg.wait_for_timeout(200)
     want(laid() > 130, 'scrolling up brought no more lines: %d' % laid())

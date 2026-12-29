@@ -66,6 +66,7 @@ namespace
     RE::NiPoint3 g_eye, g_fwd;
     bool g_menusShown = true;
     RE::NiAVObject* g_firstPerson = nullptr;
+    RE::NiPointer<RE::NiAVObject> g_yourBody;   // 2.6.1: yours, not drawn in first person, shown for a picture you are in
     RE::NiPointer<RE::NiAVObject> g_taker;   // the taker's body, hidden for a photo or an eye picture (2.0.0)
     std::uint32_t g_serial = 0;
     Clock::time_point g_next{}, g_hopStarted{};
@@ -94,6 +95,8 @@ namespace
         bool canRetake = false;                 // 2.0.0: they judge it on their screen and may take it again (once a subject)
         int lightFix = 0;                       // 2.0.0: a retake: the light turned up (+1, it was too dark) or down (-1)
         std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
+        bool you = false;                       // 2.6.1: you are in it, or what it is of
+        bool bare = false;                      // 2.6.1: them, or who is in it, with nothing on the body: kept with the NSFW ones
         std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
         // 2.1.0: a short's background (Shorts.cpp): the frame is handed here (empty when it failed), not kept as a picture
         std::function<void(std::vector<std::uint8_t>, int, int)> plate;
@@ -109,6 +112,7 @@ namespace
         Clock::time_point started{}, shootAt{};
         Shot shot;
         RE::FormID with = 0;   // someone in the selfie with them: they look into the lens too
+        RE::FormID of = 0;     // 2.6.1: whom a photo is of
         float tilt = 0.0f;     // the lens this much lower, looking up (the sky behind them)
         bool solid = false;    // EnaPoser's phone screen made opaque (or not wanted)
         char posed = 0;        // a posed selfie (1.16.0): the pose's kind ('u', 's', 'k', 'g'), the device hovering in front
@@ -197,6 +201,8 @@ namespace
     RE::FormID g_snapFid = 0;
     Poses::SnapPlan g_snapPlan;
 
+    Eyes::Kind KindIn(const EyePic& a_p) { return a_p.nsfw ? Eyes::Kind::Nsfw : a_p.selfie ? Eyes::Kind::Selfie : Eyes::Kind::Eye; }   // 2.6.1
+
     std::filesystem::path BankFile() { return Pictures::FolderFs() / L"eyes.json"; }
 
     bool Flag(const char* a_key, bool a_default)
@@ -222,10 +228,12 @@ namespace
         return out.empty() ? std::string("npc") : out;
     }
 
+    void Save();
     void Load()   // g_mx held
     {
         if (g_loaded) return;
         g_loaded = true;
+        int moved = 0;
         try {
             std::ifstream in(BankFile(), std::ios::binary);
             if (!in) return;
@@ -238,10 +246,21 @@ namespace
                     EyePic pic{ e.value("file", std::string{}), e.value("description", std::string{}), e.value("place", std::string{}), e.value("day", 0),
                         e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}), e.value("photo", false) };
                     std::error_code ec;
-                    if (Util::IsLeafName(pic.file) && std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) bank.push_back(std::move(pic));
+                    if (!Util::IsPictureFile(pic.file) || !std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) continue;
+                    if (pic.nsfw && !pic.file.starts_with("nsfw/")) {   // 2.6.1: from before they had a folder of their own
+                        const auto folder = Pictures::FolderFs();
+                        std::filesystem::create_directories(folder / L"nsfw", ec);
+                        std::filesystem::rename(folder / std::filesystem::path(pic.file), folder / L"nsfw" / std::filesystem::path(pic.file), ec);
+                        if (!ec) pic.file = "nsfw/" + pic.file, ++moved;
+                    }
+                    bank.push_back(std::move(pic));
                 }
             }
         } catch (...) {}
+        if (moved) {
+            logger::info("Selfies: {} NSFW picture(s) moved into pictures/nsfw", moved);
+            Save();
+        }
     }
     void Save()   // g_mx held
     {
@@ -379,6 +398,57 @@ namespace
         root->Update(ud);
     }
     void TestFrame();   // 2.1.9
+    // Everything of Oculory's that runs once a drawn frame.
+    void EachFrame()
+    {
+        // 2.0.4: the hop's frame was read: everything back now, before this frame is drawn (the picture is
+        // still being converted on a worker; Restore follows when it is done)
+        if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
+        {   // 2.1.6: the clock of what they do on their devices stands still while the game is paused
+            auto* ui = RE::UI::GetSingleton();
+            Util::PlayClock::Tick(!(ui && ui->GameIsPaused()));
+        }
+        if (g_worldReady.load()) Screen::Prepare();   // 2.1.8
+        // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
+        // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
+        Poses::FaceFrames();   // 2.2.0
+        Poses::ArmFrames();
+        Slate::Frame();
+        LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
+        Selfies::Frame();
+        Sandbox::Frame();   // 2.0.9
+        Shorts::Frame();    // 2.1.0
+        CurseShow::Frame();   // 2.4.0
+        PaceFrame();
+        PrepFrame();
+        PlayerSelfie::Frame();   // 2.2.0
+        HopFrame(RE::PlayerCamera::GetSingleton());
+        TestFrame();   // 2.1.9
+    }
+    // 2.6.1: with the camera flying free (OStim's scenes, tfc, Photo Mode) the game moves it without the call hooked below, and
+    // everything above stood still for everybody: devices hung at the hand with no arm held up, nobody took a picture. The
+    // frame is then done right before the world is drawn (the call that draws it is wrapped, Snap.cpp).
+    bool g_cameraRan = false;   // the hook below ran for this frame (the game's main thread, as both are)
+    bool g_ownFrame = false;
+    void BeforeDraw()
+    {
+        if (std::exchange(g_cameraRan, false)) return;
+        auto* camera = RE::PlayerCamera::GetSingleton();
+        auto* ui = RE::UI::GetSingleton();
+        if (!g_worldReady.load() || !camera || !camera->IsInFreeCameraMode() || !ui || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) return;
+        if (ui->GameIsPaused()) {
+            Util::PlayClock::Tick(false);
+            return;
+        }
+        static bool s_told = false;
+        if (!std::exchange(s_told, true)) logger::info("Eye pictures: the camera flies free: Oculory's frames come from the drawing of the world meanwhile");
+        g_ownFrame = true;
+        EachFrame();
+    }
+    void AfterDraw()
+    {
+        if (std::exchange(g_ownFrame, false)) PutRootBack();   // (nothing else would before the camera's own next move)
+    }
     struct CameraUpdate
     {
         static void thunk(RE::TESCamera* a_this)
@@ -388,29 +458,8 @@ namespace
             Util::Safely("The probe's frame", [] { Probe::Frame(); });
             Util::Safely("The camera's frame", [&] {
                 if (!g_cameraSeen.exchange(true)) logger::info("Eye pictures: the camera's frames are arriving");
-                // 2.0.4: the hop's frame was read: everything back now, before this frame is drawn (the picture is
-                // still being converted on a worker; Restore follows when it is done)
-                if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
-                {   // 2.1.6: the clock of what they do on their devices stands still while the game is paused
-                    auto* ui = RE::UI::GetSingleton();
-                    Util::PlayClock::Tick(!(ui && ui->GameIsPaused()));
-                }
-                if (g_worldReady.load()) Screen::Prepare();   // 2.1.8
-                // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
-                // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
-                Poses::FaceFrames();   // 2.2.0
-                Poses::ArmFrames();
-                Slate::Frame();
-                LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
-                Selfies::Frame();
-                Sandbox::Frame();   // 2.0.9
-                Shorts::Frame();    // 2.1.0
-                CurseShow::Frame();   // 2.4.0
-                PaceFrame();
-                PrepFrame();
-                PlayerSelfie::Frame();   // 2.2.0
-                HopFrame(RE::PlayerCamera::GetSingleton());
-                TestFrame();   // 2.1.9
+                g_cameraRan = true;
+                EachFrame();
             });
         }
         static inline REL::Relocation<decltype(thunk)> func;
@@ -757,6 +806,7 @@ namespace
         REL::Relocation<std::uintptr_t> character{ RE::VTABLE_Character[0] };
         CharacterAnimation::func = character.write_vfunc(0x7D, CharacterAnimation::thunk);
         logger::info("Eye pictures: the camera update is hooked (TESCamera::Update in PlayerCamera::Update), and NPC animation updates");
+        Screen::WatchDraw(&BeforeDraw, &AfterDraw);   // 2.6.1
     }
 
     // Game thread: what a hop hid comes back: the HUD and Oculory's views, the first-person arms, the taker's body; the
@@ -824,6 +874,10 @@ namespace
         if (g_firstPerson) {
             g_firstPerson->SetAppCulled(false);
             g_firstPerson = nullptr;
+        }
+        if (g_yourBody) {
+            g_yourBody->SetAppCulled(true);
+            g_yourBody.reset();
         }
         UIState::HideForSnap(false);
         g_snapOn = false;
@@ -1140,7 +1194,9 @@ namespace
         if (!nrLater) Neural::Process(pic, ow, oh, nrWhat);
         const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 92);   // 2.0.8: 92 (86 before): full colour, finer detail
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        const auto file = std::format("{}_{}_{}.jpg", a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
+        // 2.6.1: with skin or a scene in it: a folder of its own, with its own limit
+        const bool nsfw = (a_shot.selfie || a_shot.photo) && (a_shot.bare || !a_shot.off.empty() || !a_shot.scene.empty());
+        const auto file = std::format("{}{}_{}_{}.jpg", nsfw ? "nsfw/" : "", a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "eye", Slug(a_shot.name), stamp);
         const char* what = a_shot.selfie ? "Selfies" : "Eye pictures";
         if (jpg.empty() || !Screen::Write(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
             logger::warn("{}: {}'s picture could not be saved", what, a_shot.name);
@@ -1197,7 +1253,7 @@ namespace
             a_shot.people.size(), a_shot.off.empty() ? std::string{} : ", " + a_shot.off + " off", row);
         const auto day = static_cast<int>(RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0f);
         const bool queued = PublicSendCustomPromptToLLM(a_shot.photo ? "oculory_describe_photo" : a_shot.selfie ? "oculory_describe_selfie" : "oculory_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
-            [file, a_shot, day, what](const char* a_response, int a_success) {
+            [file, a_shot, day, what, nsfw](const char* a_response, int a_success) {
                 --g_describing;
                 auto text = Util::Trim(a_response ? a_response : "");
                 // 2.0.0: the last line may be their own judgement of it: "KEEP" or "RETAKE: what is wrong"
@@ -1264,12 +1320,13 @@ namespace
                 Load();
                 g_names[a_shot.key] = a_shot.name;
                 auto& bank = g_bank[a_shot.key];
-                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, !a_shot.off.empty() || !a_shot.scene.empty(), a_shot.subject, a_shot.photo });   // 2.0.9: a scene's are NSFW
-                const auto keep = static_cast<std::size_t>(a_shot.selfie ? Num("wcSelfiesCount", 24, 1, 60) : Num("wcEyesCount", 12, 1, 40));
+                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, nsfw, a_shot.subject, a_shot.photo });   // 2.0.9: a scene's are NSFW
+                const auto keep = static_cast<std::size_t>(nsfw ? Num("wcNsfwCount", 24, 1, 200) : a_shot.selfie ? Num("wcSelfiesCount", 24, 1, 60) : Num("wcEyesCount", 12, 1, 40));
+                const auto ofIts = KindIn(bank.back());
                 std::size_t kind = 0;
-                for (const auto& p : bank) kind += p.selfie == a_shot.selfie ? 1 : 0;
+                for (const auto& p : bank) kind += KindIn(p) == ofIts ? 1 : 0;
                 while (kind > keep) {   // the oldest of the same kind goes
-                    const auto it = std::find_if(bank.begin(), bank.end(), [&](const EyePic& p) { return p.selfie == a_shot.selfie; });
+                    const auto it = std::find_if(bank.begin(), bank.end(), [&](const EyePic& p) { return KindIn(p) == ofIts; });
                     if (it == bank.end()) break;
                     std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(it->file), ec);
                     bank.erase(it);
@@ -1280,7 +1337,8 @@ namespace
                 Activity::Note(a_shot.name, std::format("kept the {} as {} (the {}{} of theirs) [pose {}; device: {}]: {}", KindOf(a_shot), file, kind,
                     kind == 1 ? "st" : kind == 2 ? "nd" : kind == 3 ? "rd" : "th", a_shot.pose.empty() ? std::string("none") : a_shot.pose,
                     a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen, text.substr(0, 200)));
-                if (a_shot.session) Selfies::Kept(a_shot.session, file, text, a_shot.subject);
+                if (a_shot.session && nsfw && !Eyes::ShowsNsfw("wcNsfwPost")) Selfies::Kept(a_shot.session, {}, {}, {});   // kept, not shown around
+                else if (a_shot.session) Selfies::Kept(a_shot.session, file, text, a_shot.subject);
                 if (a_shot.selfie || a_shot.photo) {   // 2.1.4: SkyrimNet events: a selfie or a photo they took and kept
                     std::string what = a_shot.photo ? a_shot.name + " took a photo" + (a_shot.subject.empty() ? std::string{} : " of " + a_shot.subject) + " with their resonator"
                                                     : a_shot.name + " took a selfie with their resonator" + (a_shot.with.empty() ? std::string{} : " with " + a_shot.with);
@@ -1335,7 +1393,7 @@ namespace
         g_menusShown = ui->IsShowingMenus() && !hud;
         if (g_menusShown) ui->ShowMenus(false);
         if (!quick && Flag("wcHoldExposure", true)) FreezeAdaptation(true);   // (a quick one's effects never see the lens's light)
-        g_atLens = [fid = a_shot.fid, hide = !a_shot.selfie, more = std::move(a_atLens)]() {
+        g_atLens = [fid = a_shot.fid, hide = !a_shot.selfie, you = a_shot.you, more = std::move(a_atLens)]() {
         if (more) more();
         auto* me = RE::PlayerCharacter::GetSingleton();
         auto* mine = RE::PlayerCamera::GetSingleton();
@@ -1343,6 +1401,10 @@ namespace
             if (auto* fp = me->Get3D(true); fp && !fp->GetAppCulled()) {
                 fp->SetAppCulled(true);
                 g_firstPerson = fp;
+            }
+            if (auto* body = you ? me->Get3D(false) : nullptr; body && body->GetAppCulled()) {   // 2.6.1
+                body->SetAppCulled(false);
+                g_yourBody.reset(body);
             }
         }
         // A photo or an eye picture is taken from their device or their eyes, looking away from them: their own body is
@@ -1883,7 +1945,7 @@ namespace
             }
             return;
         }
-        const bool moved = actor && now - g_prep.started > 600ms && actor->IsMoving();
+        const bool moved = actor && now - g_prep.started > 600ms && !g_prep.scene && actor->IsMoving();
         const auto patience = HiddenOn() ? 8s : 4s;   // 2.5.0: several wait their turn
         if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || moved || now > g_prep.shootAt + patience) {
             const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" :
@@ -1941,7 +2003,7 @@ namespace
         if (now < g_prep.shootAt || g_prep.heldRetry) return;
         const bool hidden = HiddenOn();
         if (hidden && (g_slow || !Screen::HiddenFree())) return;   // 2.5.0: one a frame; the next one's turn comes
-        if (!hidden && !Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
+        if (!hidden && !Screen::QuickReady() && !Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
             g_prep.shootAt = now + 500ms;
             return;
         }
@@ -2005,6 +2067,16 @@ namespace
             g_prep.shot.off = Undress::What(actor);
             g_prep.shot.look = Undress::Look(actor);
         }
+        if (g_prep.shot.selfie || g_prep.shot.photo) {   // 2.6.1
+            const auto of = g_prep.with ? g_prep.with : g_prep.of;
+            auto* with = of ? RE::TESForm::LookupByID<RE::Actor>(of) : nullptr;
+            g_prep.shot.you = of == 0x14;
+            g_prep.shot.bare = (g_prep.shot.selfie && !g_prep.shot.photo && Eyes::Bare(actor)) || (with && Eyes::Bare(with));
+            if ((g_prep.shot.bare || !g_prep.shot.off.empty() || !g_prep.shot.scene.empty()) && Scenes::ChildNear(actor)) {
+                EndPrep(false, "a child is near");
+                return;
+            }
+        }
         g_prep.shot.serial = ++g_serial;
         if (hidden) {
             g_prep.taking = StartHidden(g_prep.shot, eye, fwd, arm);
@@ -2047,6 +2119,7 @@ namespace
             prep.shot.subjectKey = a_order->subjectKey;
             prep.shot.subjectKind = a_order->subjectKind;
             prep.with = a_order->with;
+            prep.of = a_order->of;
             prep.tilt = a_order->tilt;
             prep.photo = a_order->photo;
             prep.at = a_order->at;
@@ -2283,18 +2356,21 @@ namespace Eyes
             if (!ui || ui->GameIsPaused() || ui->IsMenuOpen("Loading Menu") || ui->IsMenuOpen("RaceSex Menu") || g_slow) return false;
             return a_short ? Screen::HiddenFree() : seated < Num("hcPictures", 3, 1, 10) && FreeSeat();
         }
-        if (seated || (!a_short && Shorts::Filming()) || UIState::IsOpen() || g_cameraDrift >= 3) return false;
+        // 2.6.1: a quick picture leaves your own view and all that is on it alone: neither the box, a window over the game nor
+        // a free camera (OStim's scenes) is in its way
+        const bool quick = !a_short && Screen::QuickReady();
+        if (seated || (!a_short && Shorts::Filming()) || (!quick && UIState::IsOpen()) || g_cameraDrift >= 3) return false;
         if (!Screen::MayHop()) return false;   // 2.1.8: only where the picture never shows on the player's screen
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
-        if (!ui || !camera || ui->GameIsPaused() || camera->IsInFreeCameraMode()) return false;
+        if (!ui || !camera || ui->GameIsPaused() || (!quick && camera->IsInFreeCameraMode())) return false;
         for (const char* menu : { "Dialogue Menu", "Console", "Loading Menu", "InventoryMenu", "MapMenu", "Crafting Menu", "Book Menu",
                  "Sleep/Wait Menu", "ContainerMenu", "BarterMenu", "MagicMenu", "TweenMenu", "Journal Menu", "Lockpicking Menu", "LevelUp Menu",
                  "StatsMenu", "FavoritesMenu", "GiftMenu", "Training Menu", "RaceSex Menu" }) {
             if (ui->IsMenuOpen(menu)) return false;
         }
         // 1.16.0: nothing on screen the frame would catch (1.15.0 took selfies of the SKSE Menu Framework window).
-        return Input::Overlay().empty();
+        return quick || Input::Overlay().empty();
     }
     bool CanShoot() { return CanShootCore(false); }
     bool CanFilm()   // 2.5.0: a short may begin: with the hidden camera, pictures under way are no hindrance
@@ -2527,7 +2603,7 @@ namespace Eyes
 
     std::vector<Pictures::Pic> Of(const std::string& a_name)
     {
-        const bool nsfw = Flag("wcNsfw", false);   // (every selfie of theirs, newest first; ids shift as new ones come)
+        const bool nsfw = ShowsNsfw("wcNsfwPost");   // (every selfie of theirs, newest first; ids shift as new ones come)
         std::scoped_lock lock(g_mx);
         Load();
         std::vector<Pictures::Pic> out;
@@ -2550,7 +2626,8 @@ namespace Eyes
 
     std::string Describe(const std::string& a_file)
     {
-        if (!a_file.starts_with("eye_") && !a_file.starts_with("selfie_") && !a_file.starts_with("photo_")) return {};
+        const std::string_view name = a_file.starts_with("nsfw/") ? std::string_view(a_file).substr(5) : std::string_view(a_file);
+        if (!name.starts_with("eye_") && !name.starts_with("selfie_") && !name.starts_with("photo_")) return {};
         std::scoped_lock lock(g_mx);
         Load();
         for (const auto& [key, bank] : g_bank) {
@@ -2561,25 +2638,51 @@ namespace Eyes
         return {};
     }
 
-    std::size_t Count(bool a_selfies)
+    std::size_t Count(Kind a_kind)
     {
         std::scoped_lock lock(g_mx);
         Load();
         std::size_t n = 0;
         for (const auto& [key, bank] : g_bank) {
-            for (const auto& p : bank) n += p.selfie == a_selfies ? 1 : 0;
+            for (const auto& p : bank) n += KindIn(p) == a_kind ? 1 : 0;
         }
         return n;
     }
 
-    void Forget(bool a_selfies)
+    bool ShowsNsfw(const char* a_where) { return Flag("wcNsfw", false) && Flag(a_where, true); }
+    bool Bare(RE::Actor* a_actor)
+    {
+        auto* race = a_actor ? a_actor->GetRace() : nullptr;
+        if (!race || !race->HasKeywordString("ActorTypeNPC") || a_actor->IsChild()) return false;   // (a horse wears nothing either)
+        using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
+        // Anything that is more than a hat, gloves, boots or jewellery counts as dressed (outfits in pieces use slots of their own).
+        const auto trifles = static_cast<std::uint32_t>(Slot::kHead) | static_cast<std::uint32_t>(Slot::kHair) | static_cast<std::uint32_t>(Slot::kHands) | static_cast<std::uint32_t>(Slot::kForearms) |
+                             static_cast<std::uint32_t>(Slot::kAmulet) | static_cast<std::uint32_t>(Slot::kRing) | static_cast<std::uint32_t>(Slot::kFeet) | static_cast<std::uint32_t>(Slot::kCalves) |
+                             static_cast<std::uint32_t>(Slot::kShield) | static_cast<std::uint32_t>(Slot::kTail) | static_cast<std::uint32_t>(Slot::kLongHair) | static_cast<std::uint32_t>(Slot::kCirclet) |
+                             static_cast<std::uint32_t>(Slot::kEars);
+        for (auto& [obj, data] : a_actor->GetInventory([](RE::TESBoundObject& o) { return o.IsArmor(); })) {
+            const auto* armor = obj && data.second && data.second->IsWorn() ? obj->As<RE::TESObjectARMO>() : nullptr;
+            if (armor && (static_cast<std::uint32_t>(armor->GetSlotMask().underlying()) & ~trifles)) return false;
+        }
+        return true;
+    }
+    std::string Where(const std::string& a_file)
+    {
+        if (a_file.empty() || a_file.starts_with("nsfw/") || !Util::IsLeafName(a_file) || !(a_file.starts_with("selfie_") || a_file.starts_with("photo_"))) return a_file;
+        std::error_code ec;
+        const auto folder = Pictures::FolderFs();
+        const std::filesystem::path name(a_file);
+        return !std::filesystem::exists(folder / name, ec) && std::filesystem::exists(folder / L"nsfw" / name, ec) ? "nsfw/" + a_file : a_file;
+    }
+
+    void Forget(Kind a_kind)
     {
         std::scoped_lock lock(g_mx);
         Load();
         std::error_code ec;
         for (auto& [key, bank] : g_bank) {
             std::erase_if(bank, [&](const EyePic& p) {
-                if (p.selfie != a_selfies) return false;
+                if (KindIn(p) != a_kind) return false;
                 std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(p.file), ec);
                 return true;
             });
@@ -2634,4 +2737,13 @@ namespace Eyes
     std::string Place(RE::Actor* a_actor) { return PlaceOf(a_actor); }
     std::string When() { return WhenText(); }
     RE::NiPoint3 Head(RE::Actor* a_actor) { return HeadOf(a_actor); }
+    void Face(RE::Actor* a_actor, RE::NiPoint3& a_head, RE::NiPoint3& a_ahead, RE::NiPoint3& a_up, RE::NiPoint3& a_right)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        auto* neck = root ? root->GetObjectByName("NPC Neck [Neck]") : nullptr;
+        a_head = HeadOf(a_actor);
+        a_ahead = Unit(FaceAhead(a_actor));
+        a_right = Unit(Cross(a_ahead, neck ? Unit(a_head - neck->world.translate) : RE::NiPoint3{ 0.0f, 0.0f, 1.0f }));
+        a_up = Unit(Cross(a_right, a_ahead));
+    }
 }

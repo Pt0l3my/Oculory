@@ -150,7 +150,7 @@
       "label": "SN-WORLD-ACTION",
       "upstream": "skyrimnet",
       "kind": "reads",
-      "summary": "the MessageWorldChat action (and, since 2.1.7, PutResonatorAway and AskToPutResonatorAway) as an Actions v2 YAML in the bundle's actions/ folder (version 2, category, risk, minConfidence, nativeHandler, parameterMapping with choicesFrom) and the manifest's action_contract_version",
+      "summary": "the MessageWorldChat action (and, since 2.1.7, PutResonatorAway and AskToPutResonatorAway, since 2.6.1 TakePhoto and TakeSelfie) as an Actions v2 YAML in the bundle's actions/ folder (version 2, category, risk, minConfidence, nativeHandler, parameterMapping with choicesFrom) and the manifest's action_contract_version",
       "checks": [
         {
           "type": "binary-symbols",

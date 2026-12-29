@@ -1,0 +1,30 @@
+# SNC:SN-WORLD-ACTION Oculory (2.6.1): the speaker takes a photo of someone or something with their resonator. Run by the
+# plugin's native handler Oculory.TakePhoto (SkyrimNet plugin API 22), and offered to people near the player.
+version: 2
+name: TakePhoto
+label: take a photo
+summary: "Take a photo of someone or something near you with your resonator, right now."
+description: >
+  Take out your resonator and take a photo of someone or something here: a person, an animal, a landmark, the view, the
+  sky, a meal, whatever is meant. You are behind it, not in it (for a picture of yourself, or of yourself together with
+  someone, take a selfie instead). Use it when someone asks you to take a photo or a picture of them or of something and
+  you agree ("hold still", "fine, smile", "got it"), or when you say in this line that you take one yourself. Agreeing is
+  doing it. When you refuse or put it off, do not use it.
+category: world
+risk: normal
+minConfidence: 0
+group: oculory_picture
+exclusive: true
+nativeHandler: Oculory.TakePhoto
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: subject
+    slot: photo_subject
+    kind: choice
+    choicesFrom: oculory_photo_subjects(npc.UUID)
+    open: true
+    optional: true
+    infer: true
+    description: "Whom or what {{ decnpc(npc.UUID).name }} takes the photo of: one person by name ({{ player.name }} when they ask for a photo of themselves), or the thing or place meant, in a few words."

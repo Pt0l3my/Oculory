@@ -839,6 +839,12 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
   font-size: calc(12px * var(--s)); max-height: calc(130px * var(--s)); overflow-y: auto;
 }
 #suggest div { padding: calc(2px * var(--s)) calc(10px * var(--s)); cursor: pointer; }
+#suggest { flex-direction: column-reverse; max-height: calc(260px * var(--s)); overflow-y: auto; }   /* the best next to the line, the rest away from it */
+#suggest.down { flex-direction: column; }
+#suggest div { display: flex; align-items: center; gap: calc(7px * var(--s)); flex: none; }
+#suggest .av { position: relative; flex: none; width: calc(18px * var(--s)); height: calc(18px * var(--s)); border-radius: 50%; overflow: hidden; border: 0 !important; box-shadow: none !important; padding: 0; }
+#suggest .av img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+#suggest .av .mono { font-size: calc(8px * var(--s)); text-shadow: none; }
 #suggest div.sel, #suggest div:hover { background: rgba(201, 168, 76, 0.2); color: var(--accent); }
 
 /* Meme pictures in World: a thumbnail with its caption in meme letters, shown large on a click. */
@@ -1763,7 +1769,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
 // 2.6.0: several things in one post (with: their cards): a small button for each, which opens its card under them and says
 // SOLD OUT when it is; want: somebody asks for it, and you may sell; service: work, not a thing (Rent, Train, Whisper).
 var OcDeals = (function () {
-  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + encodeURIComponent(f); }, changed = [], whisper = null;
+  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + String(f).split('/').map(encodeURIComponent).join('/'); }, changed = [], whisper = null;
   // One row as wide as there is room for, so a card takes little of the chat's height: the thing, its name, price and last
   // words at the left, the buttons (or the slider they open) at the right. Only where it is narrow does the right half go
   // below (flex-wrap: no measuring).
@@ -3065,7 +3071,7 @@ var OcHall = (function () {
   // The reaction emojis (1.13.0), as the plugin counts them: 1 a like, -1 a dislike, 0 neither.
   var RX_EMOJIS = [['\uD83D\uDC4D', 1, 'Like'], ['\u2764\uFE0F', 1, 'Love'], ['\uD83D\uDE02', 1, 'Funny'], ['\uD83D\uDD25', 1, 'Impressive'],
     ['\uD83E\uDEE1', 1, 'Respect'], ['\uD83D\uDC4F', 1, 'Well done'], ['\uD83D\uDE2E', 0, 'Surprised'], ['\uD83D\uDE22', 0, 'Sad'],
-    ['\uD83E\uDD14', 0, 'Doubtful'], ['\uD83D\uDC4E', -1, 'Dislike'], ['\uD83D\uDE21', -1, 'Angry'], ['\uD83E\uDD21', -1, 'Ridiculous'],
+    ['\uD83E\uDD14', 0, 'Doubtful'], ['\uD83C\uDF7F', 0, 'Here for the drama'], ['\uD83D\uDC4E', -1, 'Dislike'], ['\uD83D\uDE21', -1, 'Angry'], ['\uD83E\uDD21', -1, 'Ridiculous'],
     ['\uD83E\uDDE2', -1, 'Cap (a lie)'], ['\uD83E\uDDC2', -1, 'Salty']];
   function rxValue(e) { for (var i = 0; i < RX_EMOJIS.length; i++) if (RX_EMOJIS[i][0] === e) return RX_EMOJIS[i][1]; return 0; }
   function emojiPill(cls, e, count, title, onClick) {
@@ -3344,7 +3350,7 @@ var OcHall = (function () {
   // click finds the post in the box and lights it up; a click on the picture opens it.
   // 2.2.1: a picture whose file was written over since (NR): shown under the new name the plugin gives it
   var picNew = {};
-  function picUrl(file) { return 'pictures/' + (picNew[file] ? 'fresh/' + encodeURIComponent(picNew[file]) : encodeURIComponent(file)); }
+  function picUrl(file) { return 'pictures/' + (picNew[file] ? 'fresh/' + encodeURIComponent(picNew[file]) : String(file).split('/').map(encodeURIComponent).join('/')); }   // (2.6.1: NSFW ones lie in nsfw/)
   window.cbPicNew = guarded('cbPicNew', function (arg) {
     var d = parse(arg) || {};
     Object.keys(d).forEach(function (f) {
@@ -4322,10 +4328,36 @@ var OcHall = (function () {
     return '';
   }
 
-  var suggestSel = 0, suggestList = [], suggestPrefix = '@';
+  // 2.6.1: @ and two letters, anywhere in a line, brings the people it could be: those of the channel (near you in Say), by
+  // the beginning of their name or of any word in it. The best stands next to the line and the list grows away from it;
+  // the arrow keys go through it, Enter, Tab or a click takes one, Escape puts it away.
+  var suggestSel = 0, suggestList = [], suggestPrefix = '@', suggestAt = null, suggestOff = '', suggestWas = '';
+  function mentionPart() {   // {from, part}: the @word the caret stands in, or null
+    var v = input.value, a = input.selectionStart == null ? v.length : input.selectionStart, head = v.slice(0, a), at = head.lastIndexOf('@');
+    if (at < 0 || (at > 0 && !/[\s("'\u201C]/.test(head.charAt(at - 1)))) return null;
+    var part = head.slice(at + 1);
+    if (part.length < 2 || part.length > 40 || /[@#:!?,;]/.test(part) || /^\s/.test(part)) return null;
+    return { from: at, to: a, part: part };
+  }
+  function peopleFor(part, names) {
+    var p = part.toLowerCase(), first = [], then = [], seenN = {};
+    var near = {};
+    state.names.forEach(function (n) { near[n.toLowerCase()] = 1; });
+    names.forEach(function (n) {
+      var l = String(n).toLowerCase();
+      if (seenN[l] || l === p || l === String(state.player || '').toLowerCase()) return;
+      seenN[l] = 1;
+      if (l.indexOf(p) === 0) first.push(n);
+      else if (l.split(/[\s-]+/).some(function (w, i) { return i > 0 && w.indexOf(p) === 0; })) then.push(n);
+    });
+    var by = function (a, b) { return (near[b.toLowerCase()] || 0) - (near[a.toLowerCase()] || 0) || a.length - b.length || (a < b ? -1 : 1); };
+    return first.sort(by).concat(then.sort(by)).slice(0, 10);
+  }
   function updateSuggest() {
-    var v = input.value;
+    var v = input.value, mp = null;
     suggestList = [];
+    suggestAt = null;
+    if (v !== suggestOff) suggestOff = '';
     var wm = worldAvailable() && /^\/(w|whisper|t|tell)\s+(.*)$/i.exec(v);
     if (wm && rosterNames().every(function (n) { return wm[2].toLowerCase().indexOf(n.toLowerCase() + ' ') !== 0; })) {
       var wp = wm[2].toLowerCase();
@@ -4335,27 +4367,60 @@ var OcHall = (function () {
       suggestPrefix = '@';
       var part = v.slice(1).toLowerCase();
       suggestList = state.names.filter(function (n) { return n.toLowerCase().indexOf(part) === 0; }).slice(0, 8);
+    } else if ((mp = mentionPart())) {
+      suggestPrefix = '@';
+      suggestAt = mp;
+      suggestList = peopleFor(mp.part, channelOf(v).ch === 'say' ? state.names : rosterNames().concat(state.names));
     }
+    if (suggestOff) suggestList = [];
     suggest.innerHTML = '';
-    if (!suggestList.length) { suggest.style.display = 'none'; return; }
+    if (!suggestList.length) { suggest.style.display = 'none'; suggestWas = ''; return; }
+    var key = suggestList.join('\u001f');
+    if (key !== suggestWas) suggestSel = 0;   // other people: the best one again
+    suggestWas = key;
     suggestSel = Math.min(suggestSel, suggestList.length - 1);
     suggestList.forEach(function (n, i) {
-      var d = document.createElement('div');
-      d.textContent = n;
+      var d = document.createElement('div'), e = rosterEntry(n);
+      if (e) d.appendChild(avatarEl(n, e.avatar || '', 0));
+      d.appendChild(document.createTextNode(n));
       if (i === suggestSel) d.className = 'sel';
-      d.addEventListener('mousedown', function (e) { e.preventDefault(); pickSuggest(i); });
+      d.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) pickSuggest(i); });
       suggest.appendChild(d);
     });
-    suggest.style.display = 'block';
+    suggest.style.display = 'flex';
     placeTbPopups();
+    suggest.classList.toggle('down', suggestDown());
+    var on = suggest.children[suggestSel];
+    if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
   }
+  function suggestDown() { return suggest.getBoundingClientRect().top >= input.getBoundingClientRect().bottom - 2; }   // it opened below the line
 
   function pickSuggest(i) {
     if (!suggestList[i]) return;
+    if (suggestAt) {
+      var head = input.value.slice(0, suggestAt.from) + '@' + suggestList[i] + ' ';
+      input.value = head + input.value.slice(suggestAt.to).replace(/^ /, '');
+      input.selectionStart = input.selectionEnd = head.length;
+      suggestSel = 0;
+      updateMode();
+      input.focus();
+      input.selectionStart = input.selectionEnd = head.length;
+      return;
+    }
     input.value = suggestPrefix + suggestList[i] + ' ';
     suggestSel = 0;
     updateMode();
     input.focus();
+  }
+
+  // 2.6.1: the last 25 lines you sent, kept with Oculory's settings, for the arrow keys (the same one twice in a row once)
+  var TYPED = 25;
+  function typedLine(text) {
+    state.historyPos = -1;
+    state.historyDraft = '';
+    if (state.history[state.history.length - 1] !== text) state.history.push(text);
+    while (state.history.length > TYPED) state.history.shift();
+    send('typed', JSON.stringify(state.history));
   }
 
   function close() { send('close', ''); }
@@ -4380,12 +4445,12 @@ var OcHall = (function () {
   input.addEventListener('keydown', function (e) {
     // The key that opened the box, its auto-repeat, and anything in the first 200 ms are not typing.
     if (e.key === 'Enter' && (e.repeat || Date.now() - state.openedAt < 200)) { e.preventDefault(); return; }
-    if (suggestList.length && (e.key === 'Tab' || (e.key === 'Enter' && suggestPrefix === '@' && input.value.indexOf(' ') < 0))) {
+    if (suggestList.length && (e.key === 'Tab' || (e.key === 'Enter' && suggestPrefix === '@' && (suggestAt || input.value.indexOf(' ') < 0)))) {
       e.preventDefault(); pickSuggest(suggestSel); return;
     }
     if (suggestList.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
-      suggestSel = (suggestSel + (e.key === 'ArrowDown' ? 1 : suggestList.length - 1)) % suggestList.length;
+      suggestSel = (suggestSel + ((e.key === 'ArrowDown') === suggest.classList.contains('down') ? 1 : suggestList.length - 1)) % suggestList.length;   // up the list goes up
       updateSuggest();
       return;
     }
@@ -4395,7 +4460,7 @@ var OcHall = (function () {
       if (snapAttached()) {   // a picture waits: Enter posts it to World with the words (once it is described)
         var sc = text ? channelOf(text) : { ch: 'world', text: '' };
         if (sc.ch === 'world' && !sc.bare) {
-          if (text) { state.history.push(text); if (state.history.length > 50) state.history.shift(); state.historyPos = -1; }
+          if (text) typedLine(text);
           input.value = '';
           updateMode();
           if (snap.state === 'ready' || snap.state === 'failed') postSnap(sc.text, sc.type);
@@ -4412,9 +4477,7 @@ var OcHall = (function () {
         return;
       }
       if (c.bare) { input.value = ''; setChannel(c.ch, c.to, c.type); return; }   // "/2", "/s", "/w Name" or "/r" alone: switch
-      state.history.push(text);
-      if (state.history.length > 50) state.history.shift();
-      state.historyPos = -1;
+      typedLine(text);
       input.value = '';
       if (c.ch === 'whisper') {
         send('whisper', JSON.stringify({ to: c.to, text: c.text.trim() }));
@@ -4435,14 +4498,21 @@ var OcHall = (function () {
       }
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); if (OcLex.close()) return; if (sellBox) { closeSell(); return; } if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } if (replyTo) { endReply(); return; } close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (suggestList.length) { suggestOff = input.value; updateSuggest(); return; } if (OcLex.close()) return; if (sellBox) { closeSell(); return; } if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } if (replyTo) { endReply(); return; } close(); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       if (!state.history.length) return;
       e.preventDefault();
-      if (state.historyPos < 0) state.historyPos = state.history.length;
+      if (state.historyPos < 0) {
+        if (e.key === 'ArrowDown') return;
+        state.historyPos = state.history.length;
+        state.historyDraft = input.value;   // what you were writing is there again below the newest
+      }
       state.historyPos = clamp(state.historyPos + (e.key === 'ArrowUp' ? -1 : 1), 0, state.history.length);
-      input.value = state.history[state.historyPos] || '';
+      input.value = state.historyPos < state.history.length ? state.history[state.historyPos] : state.historyDraft || '';
+      if (state.historyPos >= state.history.length) state.historyPos = -1;
+      suggestOff = input.value;   // (a line brought back asks for nobody)
       updateMode();
+      input.selectionStart = input.selectionEnd = input.value.length;
     }
   });
 
@@ -5585,8 +5655,8 @@ var OcHall = (function () {
     for (var i = 0; i < list.length && ask.on; i++) {
       var k = list[i];
       if (k.t === 'move') ownMove(Number(k.dx) || 0, Number(k.dy) || 0);
-      else if (k.t === 'md') ownButton(Number(k.b) || 0, true);
-      else if (k.t === 'mu') ownButton(Number(k.b) || 0, false);
+      else if (k.t === 'md') ownButton(domButton(k.b), true);
+      else if (k.t === 'mu') ownButton(domButton(k.b), false);
       else if (k.t === 'key') {
         if (k.k === 'ArrowLeft') askSelect(ask.sel - 1);
         else if (k.k === 'ArrowRight') askSelect(ask.sel + 1);
@@ -6204,6 +6274,8 @@ var OcHall = (function () {
     if (state.role === 'feed') return;   // the feed view never takes input
     var d = parse(arg);
     if (d.names) state.names = d.names;
+    if (Array.isArray(d.typed)) state.history = d.typed.slice(-TYPED);
+    state.historyPos = -1;
     if (typeof d.obKey === 'number') state.obKey = d.obKey;
     if (d.player) state.player = d.player;
     state.open = true;
@@ -6458,7 +6530,7 @@ var OcHall = (function () {
   function mev(type, target, btn, related) {
     var bubbles = type !== 'mouseenter' && type !== 'mouseleave', b = btn < 0 ? 0 : btn;
     var o = { bubbles: bubbles, cancelable: true, view: window, clientX: own.x, clientY: own.y, screenX: own.x, screenY: own.y, button: b,
-              buttons: own.down ? (own.downBtn === 2 ? 4 : own.downBtn === 1 ? 2 : 1) : 0, ctrlKey: own.ctrl, shiftKey: own.shift, altKey: own.alt,
+              buttons: own.down ? (own.downBtn === 2 ? 2 : own.downBtn === 1 ? 4 : 1) : 0, ctrlKey: own.ctrl, shiftKey: own.shift, altKey: own.alt,
               relatedTarget: related || null };
     var ev;
     try { ev = new MouseEvent(type, o); } catch (x) {
@@ -6520,6 +6592,9 @@ var OcHall = (function () {
     if (own.hw !== !!k.hw) { own.hw = !!k.hw; if (own.hw) vcur.className = ''; }
     ownMoved();
   }
+  // The game counts left 0, right 1, middle 2; a page left 0, middle 1, right 2. (2.6.1: they were taken for the same, so
+  // the right button did nothing while typing in the game: no name menu.)
+  function domButton(b) { b = Number(b) || 0; return b === 1 ? 2 : b === 2 ? 1 : b; }
   function ownButton(b, down) {
     var t = under();
     showCur();
@@ -6626,7 +6701,7 @@ var OcHall = (function () {
       else if (k.t === 'paste') ownPaste(String(k.c));
       else if (k.t === 'move') ownMove(Number(k.dx) || 0, Number(k.dy) || 0);
       else if (k.t === 'pos') ownPos(k);
-      else if (k.t === 'md' || k.t === 'mu') { if (typeof k.x === 'number') { ownPlace(k.x, k.y); ownMoved(); } ownButton(Number(k.b) || 0, k.t === 'md'); }
+      else if (k.t === 'md' || k.t === 'mu') { k.b = domButton(k.b); if (typeof k.x === 'number') { ownPlace(k.x, k.y); ownMoved(); } ownButton(Number(k.b) || 0, k.t === 'md'); }
       else if (k.t === 'wh') ownWheel(Number(k.d) || 0);
     }
     drawCaret();

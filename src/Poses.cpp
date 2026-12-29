@@ -391,6 +391,7 @@ namespace
         ArmMemory mem[2];                              // 0 the left arm, 1 the right: the animation's, told from ours
         InHand inHand;                                 // the device in the hand that holds it (hand space)
         bool holds = false;
+        bool scene = false;                            // 2.6.1: in a scene, held out clear of whoever is there (Scenes::Hold)
         RE::NiPoint3 lens;                             // a selfie's lens (SetArmLens): the device goes just short of it
         bool lensSet = false;
         std::chrono::steady_clock::time_point last{};
@@ -1128,7 +1129,8 @@ namespace Poses
         }
     }
 
-    static void ArmFrame(RE::Actor* a_actor)
+    // a_scene: they are in a scene (OStim) and may hold the device there; a_grip: where (none: no hand of theirs is free now)
+    static void ArmFrame(RE::Actor* a_actor, bool a_scene, const std::optional<Scenes::Grip>& a_grip)
     {
         if (g_armCount.load() == 0 || !a_actor) return;
         const auto fid = a_actor->GetFormID();
@@ -1140,8 +1142,11 @@ namespace Poses
         const float dt = std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
         h.last = now;
         h.t += dt;
-        h.weight = std::clamp(h.weight + (h.leaving ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
-        h.tapW = std::clamp(h.tapW + ((h.tap && !h.leaving && h.use == ArmUse::Read) ? dt / 0.45f : -dt / 0.3f), 0.0f, 1.0f);
+        if (a_grip && !h.leaving && h.hand != a_grip->hand) h.hand = a_grip->hand, h.weight = 0.0f;   // the other one is the freer now
+        h.scene = a_scene;
+        const bool rest = a_scene && !a_grip;
+        h.weight = std::clamp(h.weight + (h.leaving || rest ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
+        h.tapW = std::clamp(h.tapW + ((h.tap && !h.leaving && !a_scene && h.use == ArmUse::Read) ? dt / 0.45f : -dt / 0.3f), 0.0f, 1.0f);
         auto* root = a_actor->Get3D(false);
         const bool right = h.hand != 'l';
         const auto held = Find(root, right), other = Find(root, !right);
@@ -1164,8 +1169,14 @@ namespace Poses
             return;
         }
         auto* headBone = Bone(root, "NPC Head [Head]");
-        const auto body = headBone ? BodyOf(root, right ? held : other, right ? other : held) : std::nullopt;
-        if (!body) {   // no telling which way they face (lying on a side): the arm goes with the animation
+        auto body = headBone ? BodyOf(root, right ? held : other, right ? other : held) : std::nullopt;
+        if (a_grip && headBone && !body) {   // lying on a side: a scene's arm goes by the face, not by the chest
+            body = Body{};
+            body->fwd = a_grip->ahead, body->right = a_grip->right;
+            body->scale = std::clamp(headBone->world.scale, 0.3f, 3.0f);
+            body->chest = headBone->world.translate - a_grip->up * (20.0f * body->scale);
+        }
+        if (!body || rest) {   // no telling which way they face (lying on a side): the arm goes with the animation
             mem.End(held);
             otherMem.End(other);
             return;
@@ -1190,11 +1201,14 @@ namespace Poses
             h.chest = body->chest + lag;
             h.bust = Smooth(h.bust, body->bust, dt, 0.4f);   // (it bounces)
         }
-        const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f }, fwd{ std::sin(h.yaw), std::cos(h.yaw), 0.0f };
+        const auto up = a_grip ? a_grip->up : RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, fwd = a_grip ? a_grip->ahead : RE::NiPoint3{ std::sin(h.yaw), std::cos(h.yaw), 0.0f };
         const auto rightV = Unit(Cross(fwd, up)), side = right ? rightV : rightV * -1.0f;
         const auto face = headBone->world.translate + (up * 3.0f + fwd * 4.0f) * s;
         Device want;
-        if (h.lensSet) {   // a selfie: just short of the lens, below it and to the hand's side, as Oculory's snapped selfie
+        if (a_grip) {   // 2.6.1: a scene: held out before their face, on the side where nobody is
+            want.at = a_grip->at;
+            want.normal = Unit(face - want.at);
+        } else if (h.lensSet) {   // a selfie: just short of the lens, below it and to the hand's side, as Oculory's snapped selfie
             want.at = h.lens - Unit(face - h.lens) * 1.0f + (side * 5.0f - up * 8.5f) * s;
             want.normal = Unit(face - want.at);
         } else if (h.use == ArmUse::Film) {   // held up and ahead, the camera looking where they go
@@ -1327,15 +1341,19 @@ namespace Poses
     {
         if (g_armCount.load() == 0) return;
         if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) return;   // 2.2.0: nothing is animated: the arms stay as they are
-        std::vector<RE::FormID> held;
+        std::vector<std::pair<RE::FormID, bool>> held;
         {
             std::scoped_lock armLock(g_armMx);
-            for (const auto& h : g_arms) held.push_back(h.fid);
+            for (const auto& h : g_arms) held.emplace_back(h.fid, h.use == ArmUse::Selfie);
         }
-        for (const auto fid : held) {
+        for (const auto& [fid, selfie] : held) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid);
             if (actor && actor->Is3DLoaded()) {
-                ArmFrame(actor);
+                // 2.6.1: in a scene (looked up before the arms' lock is taken)
+                const bool scene = Scenes::MayHold(actor);
+                std::optional<Scenes::Grip> grip;
+                if (scene) grip = Scenes::Hold(actor, selfie ? 38.0f : 30.0f);
+                ArmFrame(actor, scene, grip);
                 continue;
             }
             std::scoped_lock armLock(g_armMx);   // gone or unloaded: let go
@@ -1376,35 +1394,39 @@ namespace Poses
         return dr <= dl ? 'r' : 'l';
     }
 
+    // A body as points: its bones and the middle of each limb, so a hand on a thigh or a back counts.
+    std::vector<RE::NiPoint3> BodyPoints(RE::Actor* a_actor, char a_withoutArm)
+    {
+        static const char* kBody[] = { "NPC Pelvis [Pelv]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]", "NPC Neck [Neck]",
+            "NPC Head [Head]", "NPC L Thigh [LThg]", "NPC R Thigh [RThg]", "NPC L Calf [LClf]", "NPC R Calf [RClf]", "NPC L Foot [Lft ]",
+            "NPC R Foot [Rft ]", "NPC L UpperArm [LUar]", "NPC R UpperArm [RUar]", "NPC L Forearm [LLar]", "NPC R Forearm [RLar]",
+            "NPC L Hand [LHnd]", "NPC R Hand [RHnd]" };
+        std::vector<RE::NiPoint3> pts;
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return pts;
+        const bool right = a_withoutArm == 'r';
+        RE::NiPoint3 prev;
+        bool have = false;
+        for (const char* n : kBody) {
+            const std::string_view name(n);
+            if (a_withoutArm && (name.find(right ? " R UpperArm" : " L UpperArm") != std::string_view::npos || name.find(right ? " R Forearm" : " L Forearm") != std::string_view::npos ||
+                                    name.find(right ? " R Hand" : " L Hand") != std::string_view::npos)) continue;   // the arm itself
+            auto* b = Bone(root, n);
+            if (!b) continue;
+            const auto p = b->world.translate;
+            if (have && p.GetDistance(prev) < 60.0f) pts.push_back((p + prev) * 0.5f);
+            pts.push_back(p);
+            prev = p;
+            have = true;
+        }
+        return pts;
+    }
+
     // A scene (OStim and the like): the hand touching nobody, their own body included; the one most clear of anyone.
     char SceneFreeHand(RE::Actor* a_actor, const std::vector<RE::Actor*>& a_others)
     {
         auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
         if (!root) return 0;
-        static const char* kBody[] = { "NPC Pelvis [Pelv]", "NPC Spine [Spn0]", "NPC Spine1 [Spn1]", "NPC Spine2 [Spn2]", "NPC Neck [Neck]",
-            "NPC Head [Head]", "NPC L Thigh [LThg]", "NPC R Thigh [RThg]", "NPC L Calf [LClf]", "NPC R Calf [RClf]", "NPC L Foot [Lft ]",
-            "NPC R Foot [Rft ]", "NPC L UpperArm [LUar]", "NPC R UpperArm [RUar]", "NPC L Forearm [LLar]", "NPC R Forearm [RLar]",
-            "NPC L Hand [LHnd]", "NPC R Hand [RHnd]" };
-        // Each body as points: its bones and the middle of each limb, so a hand on a thigh or a back counts.
-        const auto bodyOf = [&](RE::NiAVObject* a_root, bool a_self, bool a_selfRight) {
-            std::vector<RE::NiPoint3> pts;
-            RE::NiPoint3 prev;
-            bool have = false;
-            for (const char* n : kBody) {
-                const std::string_view name(n);
-                if (a_self && (name.find(a_selfRight ? " R UpperArm" : " L UpperArm") != std::string_view::npos ||
-                                  name.find(a_selfRight ? " R Forearm" : " L Forearm") != std::string_view::npos ||
-                                  name.find(a_selfRight ? " R Hand" : " L Hand") != std::string_view::npos)) continue;   // the arm itself
-                auto* b = Bone(a_root, n);
-                if (!b) continue;
-                const auto p = b->world.translate;
-                if (have && p.GetDistance(prev) < 60.0f) pts.push_back((p + prev) * 0.5f);
-                pts.push_back(p);
-                prev = p;
-                have = true;
-            }
-            return pts;
-        };
         float best = 0.0f;
         char pick = 0;
         for (const char which : { 'r', 'l' }) {
@@ -1416,12 +1438,11 @@ namespace Poses
                 if (auto* b = Bone(root, n.c_str())) hand.push_back(b->world.translate);
             }
             if (hand.empty()) continue;
-            std::vector<RE::NiPoint3> others = bodyOf(root, true, right);
+            std::vector<RE::NiPoint3> others = BodyPoints(a_actor, which);
             for (auto* o : a_others) {
-                if (auto* r = o && o != a_actor ? o->Get3D(false) : nullptr) {
-                    const auto pts = bodyOf(r, false, false);
-                    others.insert(others.end(), pts.begin(), pts.end());
-                }
+                if (!o || o == a_actor) continue;
+                const auto pts = BodyPoints(o);
+                others.insert(others.end(), pts.begin(), pts.end());
             }
             float clear = 1e9f;
             for (const auto& hp : hand) {

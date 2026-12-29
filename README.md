@@ -119,12 +119,28 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Names and faces.** A left click on a name in the chat puts `@Name` in your line, and so does the face beside the post now; Shift+click whispers and a right click opens the menu on both. The line you type in lights up for a moment. A click at the end of a quick move no longer misses, and Shift+click works while typing in the game.
 - **In Oculory's browser** every name and face leads to that person's page, in posts, comments and World too. Clicks were lost when the page was drawn again between press and release.
 - What the channel sends no longer ends the whisper you are writing or scrolls the chat back down while you read. The chatbox's **Notices** switches work.
+- **Right click works while you type in the game.** The game numbers the right button 1 and a web page 2, so every right click on a name or a face arrived as a middle one, and the menu (whisper, invite, ignore, friend, report) never opened.
+
+**Writing**
+
+- **@ and two letters** bring a list of the people it could be, anywhere in a line and in every channel (those near you in Say). It grows upwards from the line with the best match at the bottom; the arrow keys go through it, Enter, Tab or a click takes one, Escape puts it away.
+- **The up and down keys** go through the last 25 lines you sent, kept from one game to the next (`typed`). What you had begun to write waits below the newest.
+- **Popcorn** (🍿) as an emoji and as a reaction, for you and for NPCs. It counts neither way: they sit back to watch.
 
 **Pictures and people**
 
 - **Your pictures are understood better.** The vision model is told who is in your cut and what they are (also when only a part of them is in it), and to leave light and angle out. Whoever comments goes by who is in it and by what you wrote with it. A remark on the light of a picture that has nothing wrong with it is left out.
 - **The one you speak to answers**, also when an older post of theirs is still on its way.
 - **The avatar scanner takes nearly everybody**, Valerica too. Scripts of their own no longer keep people out: Papyrus is never told that a copy exists. Each such copy is checked, and if one ever slipped through, the scanner goes back to leaving them out.
+- **Asked for a picture, they take it** (Selfies > They take pictures when asked, `wcAskedPictures`). Two SkyrimNet actions (Actions v2, plugin API 22): `TakePhoto`, of a person or a thing near them, by name or whatever you look at, and `TakeSelfie`, alone or with somebody. They do it when they agree, within two minutes, as soon as they stand free. In first person your body is shown for the picture you are in.
+- **NSFW selfies and photos have a storage of their own** (Selfies > NSFW selfies and photos): the folder `pictures/nsfw`, a limit of its own (`wcNsfwCount`), and whether they may go in World chat (`wcNsfwPost`) and show on SkyBook (`wcNsfwBook`). NSFW are those with somebody undressed in them or taken in a scene; the ones you have are moved there. None is taken with a child near.
+
+**The device**
+
+- **Nothing else in the hand.** A flagon, bread, a broom or whatever else somebody holds goes out of sight while their device is out and comes back after, wherever the animation hung it. 2.6.0 looked in five places for it and missed some. (A torch still keeps the device away, a shield on the arm stays.)
+- **OStim scenes.** OStim flies the camera freely, and then the game does not make the call Oculory's work in each frame hung on: for as long as the scene went on, every device in Skyrim hung at a hand with no arm held up, and nobody took a picture. That work is now done as the world is drawn whenever the camera flies free (`tfc` and Photo Mode too).
+- **The device in a scene** (Selfies > In scenes, `wcSceneArm`, needs NSFW). They hold it out before their face, on the side where nobody is, over the scene's animation. **Always** (the default): with the hand most out of the way, whatever it was doing. **When a hand is free**: only while one touches nobody. **Put away**: as before.
+- **Selfies in scenes** are on with NSFW now (`wcSceneShots`; `wcSceneSelfies`, off by default, is no longer read), and in your own scenes too, with Quick pictures or the hidden camera.
 
 ## 2.6.0
 
@@ -406,10 +422,10 @@ People of World chat near you film shorts on their device and post them to SkyTu
 - **The arm alone** (Selfies > The device on the move, **Holding it by the arm alone**: when they can't stop for a pose, by default). An NPC who is walking, running or sitting writes and reads in World chat without a pose: only their arm, shoulder to finger tips, comes up with the device in hand, and the rest of them goes on as the game animates it. They are not held where they stand. With **Always**, standing NPCs hold it this way too, in place of the phone or reading pose.
   - **With the body** (2.2.0). The device goes before their chest, by the bones of the chest itself, so it turns, runs, sits down and gets up with them; the hand is put round the device, and the device hangs on the hand.
   - It eases in over a third of a second and out over 0.3 s. Swimming, a mount, a weapon drawn, combat or sprinting put it away.
-- **Selfies in scenes (OStim)** (Selfies > Selfies in scenes, off, NSFW only). In an OStim scene near you that has gone on a while (**Not before**, 25 s), now and then (**At most one per scene every**, 4 min) one of its NPCs takes a selfie with the others while the scene goes on.
+- **Selfies in scenes (OStim)** (Selfies > In scenes, NSFW only). In an OStim scene near you that has gone on a while (**Not before**, 25 s), now and then (**At most one per scene every**, 4 min) one of its NPCs takes a selfie with the others while the scene goes on.
   - **Which hand.** The hand that touches nobody: each hand's wrist and finger tips are measured against every other body in the scene (their bones and the middle of each limb) and their own body; the hand most clear of anything, more than 14 units, takes the device. When both are busy, nobody takes one, and the scene is looked at again a little later.
   - **The arm alone**, over the scene's animation: the device comes up toward a lens before their face (from their head's own direction, so it works lying down too), they and the others look into it, the picture is taken, and the device comes down to their chest while they look at it.
-  - Who is in a scene comes from OStim's own events and `OThread.GetActors`. Your own scenes are left alone (OStim holds the camera there). The pictures are kept as NSFW and described as taken in an intimate moment with the others.
+  - Who is in a scene comes from OStim's own events and `OThread.GetActors`. Until 2.6.0 your own scenes were left alone; since 2.6.1 they count too, where the picture leaves your view alone. The pictures are kept as NSFW and described as taken in an intimate moment with the others.
 
 ## Bigger pictures, and DLSS neural rendering on them (2.0.8)
 
@@ -451,7 +467,7 @@ People of World chat near you film shorts on their device and post them to SkyTu
 | Close Photo Mode | Your newest Photo Mode photo goes to the picture slot by the input, described; open the box to post it |
 | Rest the pointer on a picture in World | Shows what it shows (its description) |
 | Click a picture in World | Opens it large with who posted it, its description, its reactions and a box to comment on it; Enter posts the comment to World, tied to the picture |
-| Hover a World post, click the face | React with an emoji (👍 ❤️ 😂 🔥 🫡 👏 count as likes, 👎 😡 🤡 🧢 🧂 as dislikes, 😮 😢 🤔 neither) or hype it |
+| Hover a World post, click the face | React with an emoji (👍 ❤️ 😂 🔥 🫡 👏 count as likes, 👎 😡 🤡 🧢 🧂 as dislikes, 😮 😢 🤔 🍿 neither) or hype it |
 
 A plain line goes to the NPC under your crosshair. With nobody there, it goes to the last NPC who spoke to you within the last 3 minutes, if they are still close. Otherwise SkyrimNet picks who answers.
 
@@ -1035,14 +1051,14 @@ faster than the NPCs. Mortals stop at Mythic; the gods keep theirs.
 
 **Reactions.** Like Discord, World posts carry emoji reactions under them, stacked with counts, and hype boosts. Since
 1.13.0 the reaction is an emoji: 👍 ❤️ 😂 🔥 🫡 👏 count as likes (**resonance**, +1 renown to the writer), 👎 😡 🤡 🧢 🧂 as
-dislikes (**dissonance**, -1), and 😮 😢 🤔 as neither (no renown either way). Each person gives one reaction to a post.
+dislikes (**dissonance**, -1), and 😮 😢 🤔 🍿 as neither (no renown either way). Each person gives one reaction to a post.
 Hover a post with the box open and click the face at its right to react, or click a reaction under a post to give the
 same (a second click on yours takes it back); hover a reaction to see who gave it. Yours are outlined in gold. The people of the channel react too: every few minutes
 (**People react every**, sooner after you post) a short model turn (`oculory_world_reactions` on SkyrimNet's Prompts
 page) reads the posts written since its last look (with a few before them, for context only) and a dozen people of the
 channel (those the posts name first, then the writers, your party, others at random, now and then a god) and says who
 likes, loves or dislikes which, each with a short reason from who they are, and with which emoji (😂 for funny, 🔥
-impressive, 🫡 respect, 👏 well done, ❤️ a love, 😡 angry, 🤡 ridiculous, 🧢 a lie, 🧂 salty, 😮 😢 🤔 for a post that strikes
+impressive, 🫡 respect, 👏 well done, ❤️ a love, 😡 angry, 🤡 ridiculous, 🧢 a lie, 🧂 salty, 😮 😢 🤔 🍿 for a post that strikes
 them without being good or bad for them). Agreeing with a post is never a reason to dislike it, and a warning about a
 danger is not disliked for the danger. **How freely** (`wcReactLevel`) sets how many there are in all: few (one for two or
 three posts), normal (about one a post) or lots (about two a post), never evenly: a good post, a shocking one or a stupid one
@@ -1051,7 +1067,7 @@ insults or threatens them or theirs, is cruel, lies, undercuts their trade, is s
 dullness. The reactions come in one by one over the next
 minutes. Nobody reacts to their own post. Switch: **Likes, dislikes and hype**.
 
-**Attention (1.16.0).** As on a real feed, a post people react to gets noticed. Each reaction (a dislike too, and 😮 😢 🤔),
+**Attention (1.16.0).** As on a real feed, a post people react to gets noticed. Each reaction (a dislike too, and 😮 😢 🤔 🍿),
 more for yours, and more again for a boost, adds to its heat, which halves every ten minutes. A post seen in an earlier
 pass that is still warm comes back in the next reaction turn from its first reaction on, with a chance that grows with its heat (three posts at most, four times each),
 marked "getting noticed", "drawing a crowd" or "everyone is talking about it", with its reactions so far and who gave
@@ -1376,7 +1392,11 @@ switched off.
 | `wcSandboxCourt`, `wcCourtScoldChance`, `wcCourtMinutes` | true, 60, 3 | Told off at court; how often; one per hall every so many minutes |
 | `wcCourtSmackChance`, `wcCourtSmackForce`, `wcCourtSmackAnims` | 20, 3, "" | Guards: a smack; PushActorAway's force; animations tried for it |
 | `wcArmHold` | "auto" | The device held by the arm alone: `auto` (walking, running, sitting), `always`, `off` (2.0.9) |
-| `wcSceneSelfies` | false | Selfies in OStim scenes, by a free hand (2.0.9; NSFW only) |
+| `wcSceneShots` | true | Selfies in OStim scenes, yours too (needs `wcNsfw`; 2.6.1, in place of `wcSceneSelfies`) |
+| `wcSceneArm` | "always" | 2.6.1: the device in a scene: `always` (held out over the animation), `free` (only a free hand) or `off` (put away; needs `wcNsfw`) |
+| `wcNsfwCount`, `wcNsfwPost`, `wcNsfwBook` | 24, true, true | 2.6.1: NSFW selfies and photos: kept per NPC (in `pictures/nsfw`); whether they may go in World chat; whether they show on SkyBook |
+| `wcAskedPictures` | true | 2.6.1: they take a photo or a selfie when asked in a talk (SkyrimNet's Actions v2) |
+| `typed` | [] | 2.6.1: the last 25 lines sent from the chatbox, for its arrow keys |
 | `wcSceneSelfieMinutes`, `wcSceneSelfieAfter` | 4, 25 | At most one per scene every so many minutes; not before the scene has gone on so many seconds |
 | `nrAsap`, `nrCooldown` | true, 10 | 2.2.1: NR over a saved picture as soon as it can, in play too; seconds between two (0 to 60) |
 | `nrEnabled` | false | Oculory's own DLSS neural rendering over the pictures it takes (2.0.8, experimental; needs `OculoryNR.dll` and a neural rendering mod's `nvngx_dlssnr.dll`) |

@@ -42,7 +42,10 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     def call(f, d): pg.evaluate("([f, d]) => window[f](d)", [f, json.dumps(d)]); pg.wait_for_timeout(180)
     def has(text, where=''):
-        if text not in pg.inner_text('#page .view.on'): problems.append(f'{where}: no "{text}"')
+        for _ in range(20):   # (what came is drawn when the page has time: seconds on a busy machine)
+            if text in pg.inner_text('#page .view.on'): return
+            pg.wait_for_timeout(120)
+        problems.append(f'{where}: no "{text}"')
     def shot(name):
         if OUT: os.makedirs(OUT, exist_ok=True); pg.wait_for_timeout(150); pg.screenshot(path=os.path.join(OUT, name + '.png'))
     def go(v): pg.evaluate("v => { const x = document.createElement('i'); x.dataset.go = v; document.querySelector('#page .view.on').appendChild(x); x.click(); x.remove(); }", v); pg.wait_for_timeout(200)

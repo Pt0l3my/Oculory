@@ -1750,11 +1750,15 @@ namespace
         if (--g_ownWatch == 0) g_ownLast.clear();
     }
 
+    void (*g_beforeDraw)() = nullptr;   // 2.6.1 (WatchDraw)
+    void (*g_afterDraw)() = nullptr;
     struct PlayerView
     {
         static void thunk(void* a_main, bool a_2, bool a_3)
         {
+            if (g_beforeDraw) Util::Safely("The frame before the world is drawn", [] { g_beforeDraw(); });
             func(a_main, a_2, a_3);
+            if (g_afterDraw) Util::Safely("The frame after the world is drawn", [] { g_afterDraw(); });
             if (g_ownWatch.load() > 0) Util::Safely("The second camera: your view", [] { OwnFrame(); });
             if (g_extraAfter.on) Util::Safely("The second camera: the picture", [] { ExtraRead(); });
             if (g_extraWanted.load()) Util::Safely("The second camera", [&] { Again(a_main, a_2, a_3); });
@@ -2296,6 +2300,17 @@ namespace Screen
         g_hopMarked = true;
     }
     bool Quick() { return g_brief.load(); }
+    bool QuickReady()   // 2.6.1: the next picture would be a quick one
+    {
+        const auto quick = Config::Get("wcQuick");
+        return g_source.load() == 1 && g_sourceHooked.load() && g_quickFails.load() < 2 && (!quick.is_boolean() || quick.get<bool>());
+    }
+    bool WatchDraw(void (*a_before)(), void (*a_after)())
+    {
+        if (!HookView()) return false;
+        g_beforeDraw = a_before, g_afterDraw = a_after;
+        return true;
+    }
     bool LensNow() { return !g_brief.load() || g_quickKept.load(); }   // 2.6.1: a quick picture's camera waits until a frame of yours is kept
     void Prepare()
     {

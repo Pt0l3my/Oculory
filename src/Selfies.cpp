@@ -295,8 +295,26 @@ namespace
         Clock::time_point walkStart{};
         Clock::time_point walkCheck{};
         std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
+        std::optional<Subject> asked;    // 2.6.1: the one picture somebody asked them for (TakePhoto, TakeSelfie), nothing else
+        std::string said;
+        Clock::time_point askedUntil{};
         std::map<std::string, int> lightFix;  // 2.0.0: a retake of a picture they judged poor: the light up (+1) or down (-1)
     };
+    // 2.6.1: pictures asked for in a talk, taken as soon as the one asked is free (two minutes at most). g_mx.
+    struct AskedFor
+    {
+        RE::FormID fid = 0;
+        bool photo = false;
+        std::string said;                // of whom or what, or with whom, as the talk had it
+        Clock::time_point at{}, until{};
+    };
+    std::vector<AskedFor> g_askedFor;
+    // What can be named as they are asked, kept for SkyrimNet's workers (once every few seconds, game thread). g_mx.
+    struct Around1
+    {
+        std::vector<std::pair<RE::FormID, std::string>> people;   // near you, you among them (0x14), no children
+        std::vector<std::string> things;
+    } g_choices;
     // 2.5.0: several at once with the hidden camera (hcPictures): a place each; g_active is the one being worked on (Turn).
     std::array<std::optional<Session>, 10> g_sessions;
     std::size_t g_atSession = 0;
@@ -1001,6 +1019,16 @@ namespace
         Unpose(a_s.fid);
         MarkBusy(a_s.fid, false);
         if (actor) Undress::Dress(actor, "the selfies paused");
+        if (a_s.asked) {   // 2.6.1: one they were asked for: tried again while it is still wanted, never kept as a session
+            Close(a_s.id);
+            logger::info("Selfies: {}'s picture they were asked for waits ({})", a_s.name, a_why);
+            if (Clock::now() < a_s.askedUntil) {
+                std::scoped_lock lock(g_mx);
+                g_askedFor.push_back({ a_s.fid, a_s.asked->photo, a_s.said, Clock::now(), a_s.askedUntil });
+            }
+            g_active.reset();
+            return;
+        }
         // What they took so far posts now (1.16.0: 1.15.0 waited for the session's end, which a pause could put off for
         // good); the rest goes in a post of its own.
         Close(a_s.id);
@@ -1149,17 +1177,19 @@ namespace
 
     void Choose(RE::Actor* a_actor, Session& a_s, const std::unordered_set<std::string>& a_wanted)
     {
-        if (InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true) && !Flag("wcPhotosInDungeons", true)) {
+        if (!a_s.asked && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true) && !Flag("wcPhotosInDungeons", true)) {
             Park(a_s, "no pictures in dungeons (the settings)");
             return;
         }
-        const auto subjects = Around(a_actor, a_s.key, a_s.used, a_wanted);
+        std::vector<Subject> subjects;
+        if (!a_s.asked) subjects = Around(a_actor, a_s.key, a_s.used, a_wanted);
+        else if (!a_s.used.contains(a_s.asked->key)) subjects.push_back(*a_s.asked);   // 2.6.1
         for (const auto& sub : subjects) {
             RE::NiPoint3 spot;
             float yaw = 0.0f;
             if ((sub.kind == Kind::Common || sub.kind == Kind::Food) && a_s.used.contains("@common")) continue;   // one common thing a session, at most
-            const bool photo = WantPhoto(a_actor, sub);
-            if (!photo && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true)) continue;
+            const bool photo = a_s.asked ? sub.photo : WantPhoto(a_actor, sub);
+            if (!a_s.asked && !photo && InDungeon(a_actor) && !Flag("wcSelfiesInDungeons", true)) continue;
             RE::NiPoint3 target;
             const auto retake = a_s.retakes.find(sub.key);
             // a retake for the light (they judged it too dark or washed out) is taken from the same spot
@@ -1186,7 +1216,7 @@ namespace
             if (photo) a_s.cur.at = target;
             a_s.spot = spot;
             a_s.progressAt = Clock::now();
-            if (a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
+            if (!a_s.asked && a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
             if (sub.ref && away > 70.0f) {
                 a_s.marker = PlaceMarker(a_actor, spot);
                 auto marker = a_s.marker.get();
@@ -1213,7 +1243,186 @@ namespace
             a_s.stepAt = Clock::now() + 700ms;
             return;
         }
+        if (a_s.asked) {
+            Activity::Note(a_s.name, "could not take the picture they were asked for: " + a_s.asked->name + " is out of sight or reach from where they are");
+            Finish(a_s, "it could not be taken from there");
+            return;
+        }
         Park(a_s, "nothing new in reach");
+    }
+
+    // ---- 2.6.1: asked for one in a talk (SkyrimNet's actions TakePhoto and TakeSelfie) ----------------------------------
+    std::string Bare(std::string a_said)   // "a photo of the forge" -> "forge"
+    {
+        a_said = Util::Lower(Util::Trim(a_said));
+        for (bool again = true; again;) {
+            again = false;
+            for (const std::string_view w : { "a photo of ", "a picture of ", "photo of ", "picture of ", "the ", "a ", "an ", "with ", "of ", "my ", "your ", "this ", "that ", "these ", "those " }) {
+                if (a_said.starts_with(w)) a_said.erase(0, w.size()), again = true;
+            }
+        }
+        while (!a_said.empty() && (a_said.back() == '.' || a_said.back() == '!' || a_said.back() == '?' || a_said.back() == '"')) a_said.pop_back();
+        return a_said;
+    }
+    bool Shares(const std::string& a_a, const std::string& a_b)   // a word of four letters or more in common
+    {
+        std::stringstream in(a_a);
+        for (std::string w; in >> w;) {
+            if (w.size() >= 4 && a_b.find(w) != std::string::npos) return true;
+        }
+        return false;
+    }
+    Subject AskedSubject(RE::Actor* a_actor, bool a_photo, const std::string& a_said, const std::unordered_set<std::string>& a_wanted)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto said = Bare(a_said), me = Util::Lower(Util::PlayerName()), own = Util::Lower(NameOf(a_actor));
+        const bool nothing = said.empty() || said == "none" || said == "nobody" || said == "no one" || said == "nothing" || said == "myself" || said == "themselves" || said == "just me" || said == own;
+        const auto here = a_actor->GetPosition();
+        RE::Actor* who = nullptr;
+        if (!nothing && player && (said == me || said == "player" || said == "you" || said == "me" || said == "us" || said == "both of us")) who = player;
+        if (!nothing && !who) {
+            if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                float best = 3000.0f;
+                for (auto& h : lists->highActorHandles) {
+                    auto a = h.get();
+                    if (Util::Gone(a.get()) || a.get() == a_actor || !a->Is3DLoaded() || a->IsChild()) continue;
+                    const auto name = Util::Lower(NameOf(a.get()));
+                    if (name.empty() || (name != said && !(said.size() >= 3 && (name.starts_with(said + " ") || name.ends_with(" " + said))) && said.find(name) == std::string::npos)) continue;
+                    if (const float d = a->GetPosition().GetDistance(here); d < best) best = d, who = a.get();
+                }
+            }
+        }
+        const auto key = std::format("asked:{:08X}:{}", a_actor->GetFormID(), std::chrono::duration_cast<std::chrono::seconds>(Clock::now().time_since_epoch()).count());
+        if (who) {
+            const auto name = who->IsPlayerRef() ? Util::PlayerName() : NameOf(who);
+            Subject s{ key, name, (a_photo ? "of " : "with ") + name, Kind::Person, 100 };
+            s.ref = who->GetHandle();
+            s.at = who->GetPosition();
+            s.with = who->GetFormID();
+            s.walk = true;
+            s.yaw = who->GetAngleZ();
+            s.distance = who->GetPosition().GetDistance(here);
+            s.photo = a_photo;
+            if (a_photo || !who->IsDead()) return s;
+        }
+        if (!nothing) {   // a thing, a place or the sky, as they find them for themselves
+            const Subject* found = nullptr;
+            const auto all = Around(a_actor, own, {}, a_wanted, true);
+            for (const auto& s : all) {
+                const auto name = Util::Lower(s.name);
+                if (s.kind == Kind::Person) continue;
+                if (name == said || Bare(name) == said) { found = &s; break; }
+                if (!found && (name.find(said) != std::string::npos || Shares(said, name) || (s.kind == Kind::Sky && (said.find("sky") != std::string::npos || said.find("star") != std::string::npos)))) found = &s;
+            }
+            if (found) {
+                auto s = *found;
+                s.key = key;
+                s.photo = a_photo;
+                s.photoOnly = a_photo;
+                if (a_photo) s.phrase = "of " + s.name;
+                return s;
+            }
+        }
+        if (!a_photo) {
+            const auto place = Eyes::Place(a_actor);
+            return Subject{ key, place.empty() ? std::string("themselves") : place, place.empty() ? std::string("where they are") : "at " + place, Kind::Place, 100 };
+        }
+        // Nothing here by that name: what you look at when you are by them ("take a photo of that"), else what is before them.
+        Subject s{ key, nothing ? std::string("what is in front of them") : Util::Trim(a_said), "of " + (nothing ? std::string("what is in front of them") : Util::Trim(a_said)), Kind::Point, 100 };
+        s.photo = s.photoOnly = true;
+        const float yaw = a_actor->GetAngleZ();
+        s.at = here + RE::NiPoint3{ std::sin(yaw), std::cos(yaw), 0.0f } * 600.0f + RE::NiPoint3{ 0.0f, 0.0f, 80.0f };
+        s.radius = 120.0f;
+        if (player && player->GetPosition().GetDistance(here) < 900.0f) {
+            if (auto* pick = RE::CrosshairPickData::GetSingleton()) {
+                if (auto ref = pick->GetActiveTarget().get(); ref && ref.get() != a_actor && ref->Is3DLoaded() && !ref->IsPlayerRef()) {
+                    auto* actor = ref->As<RE::Actor>();
+                    if (!actor || !actor->IsChild()) {
+                        s.ref = ref->GetHandle();
+                        s.at = ref->GetPosition();
+                        if (auto* root = ref->Get3D()) s.radius = root->worldBound.radius;
+                        return s;
+                    }
+                }
+            }
+            RE::NiPoint3 eye, look;
+            if (auto* cam = RE::Main::WorldRootCamera(); cam && cam->WindowPointToRay(1, 1, eye, look, 2.0f, 2.0f)) s.at = eye + look * (700.0f / std::max(0.01f, look.Length()));
+        }
+        return s;
+    }
+    void GatherChoices(const std::unordered_set<std::string>& a_wanted)   // game thread
+    {
+        static Clock::time_point s_next{};
+        const auto now = Clock::now();
+        if (now < s_next || !Flag("wcAskedPictures", true)) return;
+        s_next = now + 6s;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* lists = RE::ProcessLists::GetSingleton();
+        if (!player || !lists || player->IsInCombat()) return;
+        Around1 out;
+        RE::Actor* nearest = nullptr;
+        float best = 1500.0f;
+        for (auto& h : lists->highActorHandles) {
+            auto a = h.get();
+            if (Util::Gone(a.get()) || a->IsDead() || !a->Is3DLoaded() || a->IsChild() || !a->GetRace() || a->GetRace()->IsChildRace() || !a->GetRace()->HasKeywordString("ActorTypeNPC")) continue;
+            const float d = a->GetPosition().GetDistance(player->GetPosition());
+            const auto name = NameOf(a.get());
+            if (d > 2000.0f || name.empty()) continue;
+            if (out.people.size() < 24) out.people.emplace_back(a->GetFormID(), name);
+            if (d < best) best = d, nearest = a.get();
+        }
+        out.people.emplace_back(0x14, Util::PlayerName());
+        if (nearest) {
+            for (const auto& s : Around(nearest, Util::Lower(NameOf(nearest)), {}, a_wanted, true)) {
+                if (s.kind != Kind::Person && out.things.size() < 14 && std::find(out.things.begin(), out.things.end(), s.name) == out.things.end()) out.things.push_back(s.name);
+            }
+        }
+        std::scoped_lock lock(g_mx);
+        g_choices = std::move(out);
+    }
+    void TendAsked(const std::unordered_set<std::string>& a_wanted)   // game thread, once a second
+    {
+        GatherChoices(a_wanted);
+        std::vector<AskedFor> all;
+        {
+            std::scoped_lock lock(g_mx);
+            all.swap(g_askedFor);
+        }
+        const auto now = Clock::now();
+        for (auto& q : all) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(q.fid);
+            std::string why;
+            bool wait = true;
+            if (!actor || !actor->Is3DLoaded() || actor->IsDead()) why = "they are gone", wait = false;
+            else if (now - q.at < 2500ms) why = "";   // the words first
+            else if (Scenes::In(actor)) {   // where they are, by the arm alone
+                if (q.photo) why = "their hands were busy", wait = false;
+                else if (Scenes::SelfieNow(actor, &why)) continue;
+            } else if (const auto place = FreePlace(); !place || Selfies::Has(actor)) why = "others are taking pictures";
+            else if (!Eyes::CanShoot()) why = "another picture was being taken";
+            else if (!FreeNow(actor, 4000.0f)) why = Slate::Taken(actor) ? "the device was still in their hand" : BusyPackage(actor) ? "they had something to do" : "they were not standing free";
+            else {
+                const Turn turn(*place);
+                auto subject = AskedSubject(actor, q.photo, q.said, a_wanted);
+                g_parked.erase(q.fid);
+                Begin(actor, 1, g_nextId++, 0, {}, false);
+                g_active->asked = subject;
+                g_active->said = q.said;
+                g_active->askedUntil = q.until;
+                logger::info("Selfies: {} was asked for a {} {}", g_active->name, q.photo ? "photo" : "selfie", subject.phrase);
+                Activity::Note(g_active->name, std::format("was asked for a {} {}", q.photo ? "photo" : "selfie", subject.phrase));
+                Choose(actor, *g_active, a_wanted);
+                continue;
+            }
+            if (wait && now < q.until) {
+                std::scoped_lock lock(g_mx);
+                g_askedFor.push_back(std::move(q));
+                continue;
+            }
+            const auto name = actor ? NameOf(actor) : std::string{};
+            logger::info("Selfies: {} did not take the {} they were asked for ({})", name, q.photo ? "photo" : "selfie", why);
+            if (!name.empty()) Activity::Note(name, std::format("did not take the {} they were asked for: {}", q.photo ? "photo" : "selfie", why));
+        }
     }
 
     void Shoot(RE::Actor* a_actor, Session& a_s)
@@ -1232,7 +1441,8 @@ namespace
         if (a_s.cur.photo) {   // 1.17.0: a photo of it: they are not in it, nobody is "with" them
             order.photo = true;
             order.at = a_s.cur.at;
-            order.why = PhotoWhy(a_s.cur);
+            order.why = a_s.asked ? std::string("they were asked to take it") : PhotoWhy(a_s.cur);
+            order.of = order.with;   // 2.6.1
             order.with = 0;
             order.kneel = false;
             order.phrase = a_s.cur.photoOnly || a_s.cur.phrase.starts_with("of ") ? a_s.cur.phrase : "of " + a_s.cur.name;
@@ -1749,11 +1959,12 @@ namespace Selfies
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
             }
         }
+        TendAsked(a_wanted);   // 2.6.1
         const auto place = FreePlace();
         if (!On() || !place) return;
         const Turn turn(*place);
         const bool others = Active() > 0;
-        if (const auto overlay = Input::Overlay(); !Eyes::Hidden() && !overlay.empty()) {   // nothing starts while a menu or a window would be in the picture
+        if (const auto overlay = Input::Overlay(); !Eyes::Hidden() && !Screen::QuickReady() && !overlay.empty()) {   // nothing starts while a menu or a window would be in the picture
             static std::string last;
             if (overlay != last) logger::debug("Selfies: waiting while {} is open", overlay);
             last = overlay;
@@ -1874,6 +2085,11 @@ namespace Selfies
         std::scoped_lock lock(g_mx);
         g_memory.clear();
         g_retake.clear();
+        {
+            std::scoped_lock lock(g_mx);
+            g_askedFor.clear();
+            g_choices = {};
+        }
     }
 
     std::vector<Found> Around(RE::Actor* a_actor, const std::unordered_set<std::string>& a_wanted)
@@ -1949,6 +2165,62 @@ namespace Selfies
             return std::format("{} takes {} new selfie(s) now.", a_name, count);
         }
         return std::format("{} takes {} new selfie(s) the next time they are free near you (before anyone else).", a_name, count);
+    }
+
+    // 2.6.1: SkyrimNet's Actions v2 (plugin API 22): actions/takephoto.yaml and actions/takeselfie.yaml, run by these handlers.
+    bool Ask(RE::Actor* a_actor, bool a_photo, const std::string& a_said)
+    {
+        if (!a_actor || a_actor->IsPlayerRef() || a_actor->IsChild()) return false;
+        const auto now = Clock::now();
+        std::scoped_lock lock(g_mx);
+        std::erase_if(g_askedFor, [&](const AskedFor& q) { return q.fid == a_actor->GetFormID(); });   // the last word counts
+        g_askedFor.push_back({ a_actor->GetFormID(), a_photo, a_said, now, now + 2min });
+        return true;
+    }
+    void RegisterActions()
+    {
+        if (!PublicRegisterDecoratorArgs || !PublicUUIDToFormID || !PublicRegisterNativeActionHandler || !PublicGetVersion || PublicGetVersion() < 22) return;
+        const auto choices = [](const char* a_args, bool a_things) -> std::string {
+            json out = json::array();
+            try {
+                const auto args = json::parse(a_args ? a_args : "[]");
+                const auto self = args.empty() || !args[0].is_number() ? 0 : PublicUUIDToFormID(args[0].get<std::uint64_t>());
+                std::scoped_lock lock(g_mx);
+                for (const auto& [fid, name] : g_choices.people) {
+                    if (fid != self) out.push_back({ { "value", name }, { "label", name } });
+                }
+                if (a_things) for (const auto& t : g_choices.things) out.push_back({ { "value", t }, { "label", t } });
+            } catch (...) {}
+            return Util::Dump(out);
+        };
+        const bool subjects = PublicRegisterDecoratorArgs("oculory_photo_subjects", "Oculory: who and what is near this character to take a photo of, as choices",
+            [choices](const char* a_args) { return choices(a_args, true); });
+        const bool company = PublicRegisterDecoratorArgs("oculory_selfie_company", "Oculory: who is near this character to take a selfie with, as choices",
+            [choices](const char* a_args) { return choices(a_args, false); });
+        const auto may = [](std::uint64_t a_uuid, bool a_photo) {
+            const auto fid = PublicUUIDToFormID(a_uuid);
+            if (!fid || fid == 0x14 || !On() || !Flag("wcAskedPictures", true) || (a_photo && !Flag("wcPhotos", true))) return false;
+            std::scoped_lock lock(g_mx);   // near you, and no child
+            return std::any_of(g_choices.people.begin(), g_choices.people.end(), [&](const auto& p) { return p.first == fid; });
+        };
+        const auto run = [](std::uint64_t a_uuid, const char* a_params, bool a_photo) {
+            const auto fid = PublicUUIDToFormID(a_uuid);
+            auto* actor = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
+            json p;
+            try { p = json::parse(a_params ? a_params : "{}"); } catch (...) { return false; }
+            bool ok = false;
+            Util::Safely(a_photo ? "The TakePhoto action" : "The TakeSelfie action", [&] {
+                const char* key = a_photo ? "subject" : "with";
+                const auto said = p.is_object() && p.contains(key) && p[key].is_string() ? Util::Trim(p[key].get<std::string>()) : std::string{};
+                ok = Ask(actor, a_photo, said);
+            });
+            return ok;
+        };
+        const bool photo = PublicRegisterNativeActionHandler("Oculory.TakePhoto", [may](std::uint64_t a_u) { return may(a_u, true); },
+            [run](std::uint64_t a_u, const char* a_p) { return run(a_u, a_p, true); });
+        const bool selfie = PublicRegisterNativeActionHandler("Oculory.TakeSelfie", [may](std::uint64_t a_u) { return may(a_u, false); },
+            [run](std::uint64_t a_u, const char* a_p) { return run(a_u, a_p, false); });
+        logger::info("Selfies: SkyrimNet's actions: TakePhoto {}, TakeSelfie {}, their choices {}", photo ? "handled" : "not handled", selfie ? "handled" : "not handled", subjects && company ? "ready" : "refused");
     }
 
     bool TakeFor(RE::Actor* a_actor, int a_count, const std::unordered_set<std::string>& a_wanted, std::string* a_why)

@@ -1,0 +1,28 @@
+# SNC:SN-WORLD-ACTION Oculory (2.6.1): the speaker takes a selfie with their resonator, alone or with someone. Run by the
+# plugin's native handler Oculory.TakeSelfie (SkyrimNet plugin API 22), and offered to people near the player.
+version: 2
+name: TakeSelfie
+label: take a selfie
+summary: "Take a selfie with your resonator right now, alone or together with someone near you."
+description: >
+  Hold out your resonator and take a picture of yourself, alone or with someone beside you in it. Use it when someone asks
+  you for a selfie, for a picture of yourself or for one of the two of you together and you agree ("come here, closer",
+  "say cheese", "fine, one"), or when you say in this line that you take one. Agreeing is doing it. For a photo of someone
+  or something without you in it, take a photo instead. When you refuse or put it off, do not use it.
+category: world
+risk: normal
+minConfidence: 0
+group: oculory_picture
+exclusive: true
+nativeHandler: Oculory.TakeSelfie
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: with
+    slot: selfie_company
+    kind: choice
+    choicesFrom: oculory_selfie_company(npc.UUID)
+    optional: true
+    infer: false
+    description: "Who is in it beside {{ decnpc(npc.UUID).name }}, by name ({{ player.name }} for \"a selfie with me\" or \"of us\"). None for {{ decnpc(npc.UUID).name }} alone."

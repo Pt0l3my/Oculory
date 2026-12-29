@@ -358,7 +358,7 @@ namespace
         for (const auto& [name, list] : all) {
             for (const auto& e : list) (e.selfie ? selfies : eyes) += 1;
         }
-        TextDisabled("%zu selfies and %zu eye pictures of %zu people, in Data/%s/Oculory/pictures (under MO2: overwrite).", selfies, eyes, all.size(), Hosts::UsePrisma() ? "PrismaUI/views" : "Magelight");
+        TextDisabled("%zu selfies and photos (NSFW ones in its nsfw folder) and %zu eye pictures of %zu people, in Data/%s/Oculory/pictures (under MO2: overwrite).", selfies, eyes, all.size(), Hosts::UsePrisma() ? "PrismaUI/views" : "Magelight");
         const auto* chosen = &all.front();
         for (const auto& row : all) {
             if (row.first == who) chosen = &row;
@@ -2131,7 +2131,7 @@ namespace
                     "With EnaPoser installed, a free NPC (standing, idle) first holds up the resonance slate in one of EnaPoser's photo "
                     "poses, and the picture is taken from it. Others take it from their eyes as before.");
             }
-            if (Action("Eye pictures", "Delete them", std::format("{} kept", Eyes::Count(false)), "Deletes every NPC's eye pictures.")) Eyes::Forget(false);
+            if (Action("Eye pictures", "Delete them", std::format("{} kept", Eyes::Count(Eyes::Kind::Eye)), "Deletes every NPC's eye pictures.")) Eyes::Forget(Eyes::Kind::Eye);
         }
 
         Section("Your pictures");
@@ -2402,8 +2402,8 @@ namespace
             Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
                 "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
                 "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
-            Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies; the oldest go as new ones come.");
-            if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(true)), "Deletes every NPC's selfies and photos.")) Eyes::Forget(true);
+            Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies and photos; the oldest go as new ones come. NSFW ones count by themselves (below).");
+            if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(Eyes::Kind::Selfie)), "Deletes every NPC's selfies and photos, but the NSFW ones.")) Eyes::Forget(Eyes::Kind::Selfie);
         }
 
         // 2.0.9: a selfie's pace
@@ -2426,9 +2426,27 @@ namespace
             "in place of the phone or reading pose.");
 
         // 2.0.9: selfies in OStim scenes
+        Toggle(v, "wcAskedPictures", "They take pictures when asked",
+            "Ask someone near you to take a photo of a person or a thing, or a selfie, alone or with you: they do it when they agree (SkyrimNet's actions "
+            "TakePhoto and TakeSelfie, for its Actions v2). It is kept and posted like any other of theirs.");
+
         Section("The files");
         FolderButton("Selfies", "selfie");
         FolderButton("Photos", "photo");
+
+        // 2.6.1: a storage of their own
+        Section("NSFW selfies and photos");
+        {
+            Line("Those with someone undressed in them or taken in a scene. They are kept apart from the others, in the nsfw folder beside them, with a limit of their own.");
+            FolderButton("NSFW pictures", "nsfw");
+            Slider(v, "wcNsfwCount", "Kept per NPC##nsfw", 1.0f, 200.0f, "%.0f", true, "Each NPC's newest NSFW selfies and photos; the oldest go as new ones come.");
+            {
+                Dep d(!On(v, "wcNsfw"));
+                Toggle(v, "wcNsfwPost", "They may go in World chat", "Off: they are taken and kept, but nobody posts them. Needs NSFW (World chat).");
+                Toggle(v, "wcNsfwBook", "They show on SkyBook", "Off: a person's page leaves them out. Needs NSFW (World chat).");
+            }
+            if (Action("NSFW selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(Eyes::Kind::Nsfw)), "Deletes every NPC's NSFW selfies and photos.")) Eyes::Forget(Eyes::Kind::Nsfw);
+        }
 
         Section("What covers a face");
         Line("A blindfold, a mask, a helmet or anything else on a face is part of the look, and the picture is kept. Switch one on to have pictures with it thrown away instead.");
@@ -2437,14 +2455,17 @@ namespace
         Toggle(v, "wcRefuseHelmet", "No helmets, hats or hoods", "The same for anything worn on the head. Off by default.");
         Toggle(v, "wcRefuseOrnament", "No other face ornaments", "The same for glasses, gags, rings and chains on the face. Off by default.");
 
-        Section("Selfies in scenes (OStim)");
+        Section("In scenes (OStim)");
         {
             Dep d(!On(v, "wcNsfw"));
-            Toggle(v, "wcSceneSelfies", "Selfies in scenes",
-                "In an OStim scene near you that has gone on a while, now and then one of its NPCs whose hand is free (touching nobody, "
-                "their own body included) raises the device in that hand by the arm alone and takes a selfie with the others, while the "
-                "scene goes on. They are kept as NSFW and described as what they are. Not in your own scenes (OStim holds the camera). "
-                "Needs NSFW on and the vision row.");
+            Choice(v, "wcSceneArm", "The device in a scene",
+                { { "always", "Held out, whatever the hand was doing" }, { "free", "Held out when a hand is free" }, { "off", "Put away for the scene" } },
+                "Whoever is on their device in a scene holds it out before their face, on the side where nobody is, while the scene goes on. Always: the arm is "
+                "taken from the scene's animation (the hand most out of the way). When a hand is free: only while one touches nobody. Needs NSFW on.");
+            Toggle(v, "wcSceneShots", "Selfies in scenes",
+                "In an OStim scene near you that has gone on a while, its NPCs take a selfie with the others now and then, by the arm alone, while the "
+                "scene goes on: with the hand the line above allows. In your own scenes too, with Quick pictures or the hidden camera (Camera), which "
+                "leave your view alone. They are kept with the NSFW ones. Never with a child near. Needs NSFW on and the vision row.");
             if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
                 Slider(v, "wcSceneSelfieMinutes", "At most one per scene every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two selfies in the same scene.");
                 Slider(v, "wcSceneSelfieAfter", "Not before", 5.0f, 300.0f, "%.0f s", true, "Seconds a scene has gone on before the first.");

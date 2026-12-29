@@ -285,7 +285,10 @@ namespace Util
             case L::kDead:
             case L::kRecycle: return "dead";
             case L::kUnconcious: return "unconscious";
-            case L::kRestrained: return "held captive";
+            case L::kRestrained:
+                if (!Scenes::In(a_actor)) return "held captive";
+                if (!Scenes::MayHold(a_actor)) return "busy with someone";   // 2.6.1: OStim holds everybody in a scene so
+                break;
             case L::kEssentialDown:
             case L::kBleedout: return "down and bleeding out";
             default: break;

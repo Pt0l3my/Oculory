@@ -99,6 +99,8 @@ namespace
         bool paused = false;
         Clock::time_point pausedSince{};
         const char* pausedWhy = nullptr;
+        std::vector<RE::NiPointer<RE::NiAVObject>> tucked;   // 2.6.1: what was in their hands, out of sight meanwhile
+        Clock::time_point tuckAt{};
     };
 
     // 2.1.8: one device, one sound at a time. Everything a person's device plays goes through their one voice (Say): while
@@ -698,33 +700,73 @@ namespace
         return lands;
     }
 
-    // 2.6.0: something of the game's in their hands: what an idle or a chair gave them (a flagon, bread, a book, a broom),
-    // or a torch. The device came out with it, and the hand that drank from the flagon held both.
+    // 2.6.1: what the game (or a mod) has put into their hands: a flagon, bread, a book, a broom. Wherever it hangs: anything
+    // drawn under a hand's bones or under an AnimObject node of any name. 2.6.0 looked at four nodes and the weapon's, and a
+    // flagon hung elsewhere stayed in the hand beside the device. Not among it: the device itself, a shield on the arm, and
+    // what is as small as a ring.
+    std::vector<RE::BSGeometry*> InTheirHands(RE::Actor* a_actor)
+    {
+        std::vector<RE::BSGeometry*> out;
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return out;
+        auto* left = a_actor->GetEquippedObject(true);
+        const bool shield = left && left->Is(RE::FormType::Armor);
+        const std::function<void(RE::NiAVObject*, bool, int)> look = [&](RE::NiAVObject* a_o, bool a_hand, int a_depth) {
+            if (!a_o || a_depth > 60) return;
+            const char* raw = a_o->name.c_str();
+            const std::string_view name(raw ? raw : "");
+            if (name.starts_with("Oculory") || (shield && name == "SHIELD") || (a_hand && PhoneOf(a_o))) return;
+            if (auto* geom = a_o->AsGeometry()) {
+                if (a_hand && geom->worldBound.radius > 1.6f) out.push_back(geom);
+                return;
+            }
+            auto* node = a_o->AsNode();
+            if (!node) return;
+            const bool hand = a_hand || name == "NPC L Hand [LHnd]" || name == "NPC R Hand [RHnd]" || name.starts_with("AnimObject");
+            for (auto& c : node->GetChildren()) look(c.get(), hand, a_depth + 1);
+        };
+        look(root, false, 0);
+        return out;
+    }
+    bool Shown(RE::NiAVObject* a_o, RE::NiAVObject* a_root)
+    {
+        for (; a_o && a_o != a_root; a_o = a_o->parent) if (a_o->GetAppCulled()) return false;
+        return true;
+    }
+    bool TorchInHand(RE::Actor* a_actor)
+    {
+        auto* left = a_actor ? a_actor->GetEquippedObject(true) : nullptr;
+        return left && left->Is(RE::FormType::Light);
+    }
+    // For a pose of the whole body, where the pose brings what it needs. (The arm alone hides what is there: Tuck.)
     bool HandsFull(RE::Actor* a_actor)
     {
+        if (TorchInHand(a_actor)) return true;
+        const auto things = InTheirHands(a_actor);
         auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
-        if (!root) return false;
-        if (auto* left = a_actor->GetEquippedObject(true); left && left->Is(RE::FormType::Light)) return true;
-        const auto shown = [](RE::NiAVObject* a_o) {
-            if (!a_o || a_o->GetAppCulled()) return false;
-            bool any = false;
-            RE::BSVisit::TraverseScenegraphGeometries(a_o, [&](RE::BSGeometry* a_geom) {
-                any = a_geom && !a_geom->GetAppCulled();
-                return any ? RE::BSVisit::BSVisitControl::kStop : RE::BSVisit::BSVisitControl::kContinue;
-            });
-            return any;
-        };
-        for (auto* p : Poses::Props(a_actor)) {
-            if (!PhoneOf(p) && shown(p)) return true;   // (a phone pose's own phone is a device)
+        return std::any_of(things.begin(), things.end(), [&](RE::BSGeometry* g) { return Shown(g, root); });
+    }
+    // 2.6.1: out of sight while the device is in their hand, every frame (the animation may bring it, or another, any time),
+    // and back when it is put away.
+    void Tuck(User& a_u, RE::Actor* a_actor)
+    {
+        for (auto& g : a_u.tucked) g->SetAppCulled(true);   // (the game shows it again now and then)
+        const auto now = Clock::now();
+        if (now < a_u.tuckAt) return;
+        a_u.tuckAt = now + 150ms;
+        const bool first = a_u.tucked.empty();
+        for (auto* g : InTheirHands(a_actor)) {
+            if (g->GetAppCulled()) continue;
+            g->SetAppCulled(true);
+            if (std::none_of(a_u.tucked.begin(), a_u.tucked.end(), [&](const auto& t) { return t.get() == g; })) a_u.tucked.emplace_back(g);
         }
-        const auto* state = a_actor->AsActorState();
-        if (state && !state->IsWeaponDrawn()) {   // some of these hang where a weapon would
-            auto* node = root->GetObjectByName("WEAPON");
-            if (auto* ni = node ? node->AsNode() : nullptr) {
-                for (auto& c : ni->GetChildren()) if (shown(c.get())) return true;
-            }
-        }
-        return false;
+        if (first && !a_u.tucked.empty()) logger::debug("Slate: {} has something else in hand ({}): out of sight while the device is out", a_u.name, a_u.tucked.front()->name.c_str());
+    }
+    void Untuck(User& a_u)
+    {
+        for (auto& g : a_u.tucked) g->SetAppCulled(false);
+        a_u.tucked.clear();
+        a_u.tuckAt = {};
     }
 
     // Whether an NPC is free to take the slate out now (a_range: how far from the player at most).
@@ -770,9 +812,11 @@ namespace
         if (state->IsWeaponDrawn()) return "they drew a weapon";
         if (state->IsSwimming()) return "they are swimming";
         if (state->IsBleedingOut()) return "they are bleeding out";
-        if (Scenes::In(a_actor)) return "they are in a scene";   // in an OStim scene: only a scene's selfie (Slate::InHand) takes the device there
+        const bool scene = Scenes::In(a_actor);
+        if (scene && !Scenes::MayHold(a_actor)) return "they are in a scene";   // in an OStim scene (2.6.1: with wcSceneArm they keep it, held out of the way)
         if (Sandbox::AskedAway(a_actor)) return "asked to put it away";   // 2.1.7: a talk alone does not (it did before)
         if (a_actor->GetPosition().GetDistance(player->GetPosition()) > a_range) return "too far from you";
+        if (scene) return nullptr;   // 2.6.1: its animation has them all the while; the arm goes over it (Scenes::Hold)
         using Sit = RE::SIT_SLEEP_STATE;
         const auto sit = state->GetSitSleepState();
         if (sit == Sit::kWantToSleep || sit == Sit::kWaitingForSleepAnim || sit == Sit::kIsSleeping || sit == Sit::kWantToWake) return "they went to sleep";
@@ -780,7 +824,7 @@ namespace
         if (state->IsSprinting()) return soft("they sprinted");
         bool driven = false;   // furniture or an idle marker taking them over (2.1.1: not while seated: a chair keeps it set)
         if (sit != Sit::kIsSitting && a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");
-        if (HandsFull(a_actor)) return soft("their hands are full");   // 2.6.0
+        if (TorchInHand(a_actor)) return soft("their hands are full");   // 2.6.0 (2.6.1: a flagon and the like go out of sight instead: Tuck)
         return nullptr;
     }
     bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
@@ -833,6 +877,7 @@ namespace
         if (a_u.arm && actor) Poses::ReleaseArm(actor);   // 2.0.9: the arm eases back into what they are doing
         if (a_u.arm) a_stopPose = false;                  // and nothing of theirs is stopped (they may be walking)
         Hush(a_u, 200);
+        Untuck(a_u);
         if (actor && actor->Is3DLoaded()) {
             Detach(a_u);
             if (a_stopPose) Poses::Stop(actor);
@@ -1498,6 +1543,7 @@ namespace Slate
                         Poses::ReleaseArm(actor);
                         Hush(u, 150);
                         Detach(u);
+                        Untuck(u);
                         logger::debug("Slate: {} puts the device down a moment ({})", u.name, pause);
                     } else if (now - u.pausedSince > kPauseLimit) {
                         breaker = u.pausedWhy ? u.pausedWhy : pause;
@@ -1518,6 +1564,7 @@ namespace Slate
                 continue;
             }
             if (u.paused) continue;   // the device is down for a moment
+            if (u.arm) Tuck(u, actor);   // 2.6.1
             if (u.how == How::Hover && u.grip) {   // in their hand (2.0.0): on the palm, its screen to their face
                 const auto dev = Poses::DeviceInHand(actor);
                 if (dev) {   // 2.2.0: an arm Oculory holds up: in its palm, hung on the hand itself, so it goes wherever the hand does
@@ -1815,6 +1862,7 @@ namespace Slate
         if (a_actor->IsSneaking()) return "they are sneaking";
         if (Eyes::Busy(a_actor) || Selfies::Has(a_actor)) return "they are taking a picture";
         if (Taken(a_actor)) return "their device is out for something else";
+        if (Scenes::MayHold(a_actor)) return nullptr;   // 2.6.1
         if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair, a bench or a wall to lean on, not work
             auto* base = furniture->GetBaseObject();
             auto* f = base ? base->As<RE::TESFurniture>() : nullptr;

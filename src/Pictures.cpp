@@ -1665,12 +1665,12 @@ namespace Pictures
     std::map<std::string, std::string> g_fresh;   // g_postedMx: the picture's file -> its new name in pictures/fresh
     void Rewritten(const std::string& a_file)
     {
-        if (!Util::IsLeafName(a_file)) return;
+        if (!Util::IsPictureFile(a_file)) return;
         std::error_code ec;
         {
             std::scoped_lock lock(g_postedMx);
             static int n = 0;
-            const auto name = std::format("{}_{}", ++n, a_file);
+            const auto name = std::format("{}_{}", ++n, a_file.starts_with("nsfw/") ? a_file.substr(5) : a_file);
             std::filesystem::create_directories(Folder() / L"fresh", ec);
             std::filesystem::copy_file(Folder() / std::filesystem::path(a_file), Folder() / L"fresh" / std::filesystem::path(name), std::filesystem::copy_options::overwrite_existing, ec);
             if (ec) return;

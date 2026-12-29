@@ -21,6 +21,7 @@ namespace
             { "openInDialogue", false },     // Enter picks topics in the dialogue menu
             { "closeAfterSend", true },
             { "typeWinCursor", true },       // 2.6.1: Windows' own cursor while typing in the game
+            { "typed", json::array() },      // 2.6.1: the last 25 lines sent from the box, for its arrow keys
             { "typeInGame", true },          // 2.1.4: the box is typed into without a menu (Oculory takes the keys; the HUD stays)
             { "typeMouse", 100 },            // 2.1.4: the box's own cursor while typing in the game: speed in percent
             { "playerTTS", true },           // speak your line with SkyrimNet's player voice
@@ -156,7 +157,12 @@ namespace
             // 2.0.9: the device held by the arm alone, over whatever the body does (Poses::HoldArm)
             { "wcArmHold", "auto" },          // "auto" (when they cannot stop for a pose: walking, running, sitting), "always", "off"
             // 2.0.9: selfies in OStim scenes (Scenes.cpp; NSFW only)
-            { "wcSceneSelfies", false },
+            { "wcSceneShots", true },         // 2.6.1 (with wcNsfw; wcSceneSelfies, off, before): selfies in OStim scenes, the player's own too
+            { "wcSceneArm", "always" },       // 2.6.1: the device in a scene: always (the arm held out over the animation), free (only a free hand) or off (put away)
+            { "wcNsfwCount", 24 },            // 2.6.1: NSFW selfies and photos kept per NPC, in pictures/nsfw
+            { "wcNsfwPost", true },           // ...with wcNsfw: they may go in World chat...
+            { "wcNsfwBook", true },           // ...and show on SkyBook
+            { "wcAskedPictures", true },      // 2.6.1: a photo or a selfie when asked in a talk (SkyrimNet's Actions v2)
             { "wcSceneSelfieMinutes", 4 },    // at most one selfie per scene this often
             { "wcSceneSelfieAfter", 25 },     // seconds a scene has gone on before one
             // 2.0.9: a selfie's or photo's pace: the device out and tapping first, then the pose; after the shot, tapping
@@ -608,6 +614,7 @@ namespace Config
         WriteLocked();
         if (key == "logLevel") ApplyLogLevelLocked();
         if (key == "obPage") logger::debug("Config: Oculory's page state saved");   // moved or resized: often
+        else if (key == "typed") logger::debug("Config: the lines sent saved");   // (never what they say)
         else logger::info("Config: {} set to {} (in-game menu)", key, Util::Dump(value));
     }
 

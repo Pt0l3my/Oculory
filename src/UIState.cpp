@@ -93,7 +93,7 @@ namespace
         for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
         const auto ob = Config::Get("obKey");
         const auto speed = Config::Get("typeMouse");
-        return { { "names", names }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
+        return { { "names", names }, { "typed", Config::Get("typed") }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
             { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 } };
     }
 
@@ -638,6 +638,17 @@ namespace UIState
             WorldChat::Ignore(arg);
         } else if (command == "wcunignore") {
             WorldChat::Unignore(arg);
+        } else if (command == "typed") {   // 2.6.1: the lines sent, for the arrow keys the next time
+            try {
+                const auto j = json::parse(arg);
+                json keep = json::array();
+                if (j.is_array()) {
+                    for (std::size_t i = j.size() > 25 ? j.size() - 25 : 0; i < j.size(); ++i) {
+                        if (j[i].is_string() && !j[i].get_ref<const std::string&>().empty() && j[i].get_ref<const std::string&>().size() < 4096) keep.push_back(j[i]);
+                    }
+                }
+                Config::Set("typed", keep);
+            } catch (...) {}
         } else if (command == "close") {
             Close();
         } else if (command == "settings") {

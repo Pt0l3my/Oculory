@@ -1298,7 +1298,7 @@ img{display:block;max-width:100%}
 // 2.6.0: several things in one post (with: their cards): a small button for each, which opens its card under them and says
 // SOLD OUT when it is; want: somebody asks for it, and you may sell; service: work, not a thing (Rent, Train, Whisper).
 var OcDeals = (function () {
-  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + encodeURIComponent(f); }, changed = [], whisper = null;
+  var cards = {}, ui = {}, send = function () {}, picture = function (f) { return 'pictures/' + String(f).split('/').map(encodeURIComponent).join('/'); }, changed = [], whisper = null;
   // One row as wide as there is room for, so a card takes little of the chat's height: the thing, its name, price and last
   // words at the left, the buttons (or the slider they open) at the right. Only where it is narrow does the right half go
   // below (flex-wrap: no measuring).
@@ -2359,7 +2359,7 @@ function reactRow(id) {
   const list = st.emojis.map(e => ({ e: e.e, n: (e.who || []).length, who: e.who || [] })).filter(x => x.n);
   return { list, total: list.reduce((a, b) => a + b.n, 0), mine: st.myEmoji || '', own: !!st.own };
 }
-const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83D\uDC4E', '\uD83E\uDD21', '\uD83E\uDDC2'];
+const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83C\uDF7F', '\uD83D\uDC4E', '\uD83E\uDD21', '\uD83E\uDDC2'];
 function react(id, e) { send('react', { id: +id, r: 'emoji', e }); }
 function hype(id, k) { send('react', { id: +id, r: 'boost', b: +k }); }
 

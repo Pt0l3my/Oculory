@@ -50,6 +50,7 @@ namespace Browser
             for (const auto& [name, entries] : Eyes::List()) {
                 auto& p = out[name];
                 for (const auto& e : entries) {
+                    if (e.nsfw && !Eyes::ShowsNsfw("wcNsfwBook")) continue;   // 2.6.1
                     const bool selfie = e.id.starts_with("selfie");
                     p.push_back({ { "f", e.file }, { "k", e.photo ? "photo" : selfie ? "selfie" : "eye" }, { "d", e.description },
                         { "at", e.place }, { "of", e.subject }, { "id", e.id } });

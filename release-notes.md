@@ -38,6 +38,14 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **NPCs understand your pictures better**: they know who is in them, also when the face is not, and stop talking about the light
 - **Whoever you speak to answers**, also when an older post of theirs is still waiting
 - **The avatar scanner takes nearly everybody**, Valerica included
+- **Right-click a name or a face** in the chatbox for the menu: whisper, invite, ignore and more. It never opened while typing in the game
+- **Type @ and two letters** and pick from the names that match, with the arrow keys or the mouse
+- **Up and down keys** bring back the last 25 messages you sent, also in your next game
+- **Popcorn** 🍿 as an emoji and a neutral reaction
+- **Ask an NPC to take a photo** of someone or something, or a selfie, alone or with you, and they do it if they agree (needs SkyrimNet with Actions v2)
+- **Nothing else in the hand**: a tankard, food or a broom goes out of sight while the phone is out, and comes back after
+- **OStim scenes** (with NSFW on): NPCs hold their phone out properly and take selfies, in your scenes too. Choose in the menu whether the arm is always held out, only when a hand is free, or the phone put away
+- **NSFW selfies and photos** have their own folder, limit and settings
 - Fixed: the chat jumped to the end while you were reading further up, a whisper turned into Say while you were writing it, and the notices' switches on the gear page did nothing
 
 ### New in 2.6.0
