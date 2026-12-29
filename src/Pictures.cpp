@@ -187,7 +187,7 @@ namespace
                 j = json::parse(in);
             }   // closed before SaveIndex below (1.12.0 saved over the open file: "rename: Access is denied")
             const bool sweep = !j.value("cameraFixed", false);
-            for (const auto& [key, p] : j.value("npcs", json::object()).items()) {
+            for (const auto all = j.value("npcs", json::object()); const auto& [key, p] : all.items()) {
                 Person person{ p.value("name", key), {} };
                 for (const auto& e : p.value("pictures", json::array())) {
                     auto file = e.value("file", std::string{});

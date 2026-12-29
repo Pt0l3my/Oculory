@@ -203,7 +203,7 @@ namespace
             if (!in) return;
             const auto j = json::parse(in, nullptr, false);
             if (!j.is_object()) return;
-            for (const auto& [key, p] : j.value("npcs", json::object()).items()) {
+            for (const auto all = j.value("npcs", json::object()); const auto& [key, p] : all.items()) {
                 g_names[key] = p.value("name", key);
                 auto& bank = g_bank[key];
                 for (const auto& e : p.value("pictures", json::array())) {

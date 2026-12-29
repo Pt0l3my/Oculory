@@ -93,7 +93,7 @@ namespace
             if (!in) return;
             const auto j = json::parse(in, nullptr, false);
             if (!j.is_object()) return;
-            for (const auto& [file, d] : j.value("snaps", json::object()).items()) {
+            for (const auto all = j.value("snaps", json::object()); const auto& [file, d] : all.items()) {
                 if (d.is_string()) g_desc[file] = d.get<std::string>();
             }
         } catch (...) {}

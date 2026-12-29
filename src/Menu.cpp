@@ -2495,7 +2495,7 @@ namespace
             Dep d(!On(v, "wcShorts", true));
             Note("Unticked, the faction's members film none (whatever their group).");
             std::vector<std::pair<std::string, std::string>> badges;
-            for (const auto& [id, b] : Flare::BadgeCatalog().items()) {
+            for (const auto all = Flare::BadgeCatalog(); const auto& [id, b] : all.items()) {
                 if (id == "daedra" || id == "aedra") continue;
                 badges.emplace_back(b.value("label", id), id);
             }

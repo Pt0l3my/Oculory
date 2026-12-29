@@ -220,7 +220,7 @@ namespace Flare
             std::ifstream in(PeoplePath());
             if (!in) return;
             const auto j = json::parse(in);
-            for (const auto& [key, p] : j.value("people", json::object()).items()) {
+            for (const auto all = j.value("people", json::object()); const auto& [key, p] : all.items()) {
                 if (p.is_object() && p.contains("color")) g_colors[key] = p.value("color", std::string{});
                 if (p.is_object() && p.contains("fx") && p["fx"].is_number_integer()) g_fx[key] = std::clamp(p["fx"].get<int>(), 0, 2);
             }

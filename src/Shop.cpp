@@ -77,7 +77,7 @@ namespace Shop
             };
             const int today = doy(static_cast<int>(cal->GetMonth()), static_cast<int>(cal->GetDay()));
             std::scoped_lock lock(g_mx);
-            for (const auto& [id, s] : g_catalog.value("seasons", json::object()).items()) {
+            for (const auto all = g_catalog.value("seasons", json::object()); const auto& [id, s] : all.items()) {
                 const int day = doy(s.value("month", 0), s.value("day", 1));
                 int diff = day - today;
                 if (diff < -200) diff += 365;
@@ -360,20 +360,20 @@ namespace Shop
         g_history.clear();
         g_nextNpc = Clock::now() + 2min;
         if (!a_j.is_object()) return;
-        for (const auto& [k, v] : a_j.value("points", json::object()).items()) {
+        for (const auto all = a_j.value("points", json::object()); const auto& [k, v] : all.items()) {
             if (v.is_number_integer()) g_points[k] = v.get<int>();
         }
-        for (const auto& [k, v] : a_j.value("owned", json::object()).items()) {
+        for (const auto all = a_j.value("owned", json::object()); const auto& [k, v] : all.items()) {
             for (const auto& id : v) {
                 if (id.is_string() && Find(id.get<std::string>())) g_owned[k].insert(id.get<std::string>());
             }
         }
-        for (const auto& [k, v] : a_j.value("worn", json::object()).items()) {
+        for (const auto all = a_j.value("worn", json::object()); const auto& [k, v] : all.items()) {
             for (const auto& [kind, id] : v.items()) {
                 if (id.is_string() && g_owned[k].contains(id.get<std::string>())) g_worn[k][kind] = id.get<std::string>();
             }
         }
-        for (const auto& [k, v] : a_j.value("fame", json::object()).items()) {
+        for (const auto all = a_j.value("fame", json::object()); const auto& [k, v] : all.items()) {
             if (v.is_number_integer()) g_fame[k] = v.get<int>();
         }
         for (const auto& h : a_j.value("history", json::array())) g_history.push_back(h);

@@ -1,0 +1,1230 @@
+{
+ "about": [
+  "Oculory 2.3.0: achievements. Ladders: a counter (stat) and its steps, Bronze to Aetherium; each step is a small permanent bonus on Flare points or renown (0.1, 0.25, 0.5, 1 %).",
+  "Secrets: found by doing them; until then the page shows only the hint. pct: their bonus. who: all, npc or player (followers who were there count the player's deeds too). trade: only for people of that trade."
+ ],
+ "ladders": [
+  {
+   "id": "posts",
+   "name": "Voice of the Hum",
+   "what": "{n} posts in World",
+   "group": "Network",
+   "stat": "posts",
+   "steps": [
+    5,
+    25,
+    100,
+    300,
+    1000
+   ]
+  },
+  {
+   "id": "replies",
+   "name": "Last Word",
+   "what": "{n} replies",
+   "group": "Network",
+   "stat": "replies",
+   "steps": [
+    5,
+    20,
+    75,
+    200,
+    600
+   ]
+  },
+  {
+   "id": "crowds",
+   "name": "Drew a Crowd",
+   "what": "{n} posts with five reactions or more",
+   "group": "Network",
+   "stat": "crowds",
+   "steps": [
+    1,
+    5,
+    20,
+    60
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "crowds10",
+   "name": "Talk of Tamriel",
+   "what": "{n} posts with ten reactions or more",
+   "group": "Network",
+   "stat": "crowds10",
+   "steps": [
+    1,
+    5,
+    20
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "likes_got",
+   "name": "Well Liked",
+   "what": "{n} likes received",
+   "group": "Network",
+   "stat": "likes_got",
+   "steps": [
+    10,
+    50,
+    250,
+    1000,
+    3000
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "likes_given",
+   "name": "Kind Thumb",
+   "what": "{n} likes given",
+   "group": "Network",
+   "stat": "likes_given",
+   "steps": [
+    10,
+    50,
+    250,
+    1000
+   ]
+  },
+  {
+   "id": "dislikes_got",
+   "name": "Thick Shell",
+   "what": "{n} dislikes survived",
+   "group": "Network",
+   "stat": "dislikes_got",
+   "steps": [
+    5,
+    25,
+    100,
+    300
+   ]
+  },
+  {
+   "id": "hype_got",
+   "name": "Amplified",
+   "what": "{n} hype received",
+   "group": "Network",
+   "stat": "hype_got",
+   "steps": [
+    20,
+    200,
+    1000,
+    5000
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "hype_given",
+   "name": "Amplifier",
+   "what": "{n} hype given",
+   "group": "Network",
+   "stat": "hype_given",
+   "steps": [
+    20,
+    200,
+    1000,
+    5000
+   ]
+  },
+  {
+   "id": "emojis",
+   "name": "Says It All",
+   "what": "{n} replies of an emoji alone",
+   "group": "Network",
+   "stat": "emojis",
+   "steps": [
+    3,
+    15,
+    60
+   ]
+  },
+  {
+   "id": "crabs",
+   "name": "Crab People",
+   "what": "{n} mudcrabs posted",
+   "group": "Network",
+   "stat": "crabs",
+   "steps": [
+    3,
+    15,
+    60,
+    200
+   ]
+  },
+  {
+   "id": "streak",
+   "name": "Every Single Day",
+   "what": "{n} days in a row with a post",
+   "group": "Network",
+   "stat": "streak",
+   "steps": [
+    3,
+    7,
+    14,
+    30,
+    60
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "whispers",
+   "name": "Behind the Hand",
+   "what": "{n} whispers sent",
+   "group": "Network",
+   "stat": "whispers",
+   "steps": [
+    5,
+    25,
+    100
+   ]
+  },
+  {
+   "id": "news",
+   "name": "In the News",
+   "what": "{n} times in the Network's news",
+   "group": "Network",
+   "stat": "news",
+   "steps": [
+    1,
+    10,
+    25,
+    75
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "wanted",
+   "name": "Asking Around",
+   "what": "{n} requests posted",
+   "group": "Network",
+   "stat": "wanted",
+   "steps": [
+    1,
+    10,
+    40
+   ]
+  },
+  {
+   "id": "answers",
+   "name": "Always Helpful",
+   "what": "{n} requests answered",
+   "group": "Network",
+   "stat": "answers",
+   "steps": [
+    1,
+    10,
+    40,
+    120
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "memes",
+   "name": "Meme Lord",
+   "what": "{n} memes posted",
+   "group": "Pictures",
+   "stat": "memes",
+   "steps": [
+    3,
+    15,
+    50,
+    150
+   ]
+  },
+  {
+   "id": "selfies",
+   "name": "Vanity",
+   "what": "{n} selfies posted",
+   "group": "Pictures",
+   "stat": "selfies",
+   "steps": [
+    5,
+    25,
+    75,
+    200
+   ]
+  },
+  {
+   "id": "photos",
+   "name": "Through the Glass",
+   "what": "{n} photos posted",
+   "group": "Pictures",
+   "stat": "photos",
+   "steps": [
+    5,
+    25,
+    75,
+    200
+   ]
+  },
+  {
+   "id": "shorts",
+   "name": "Lights, Resonator, Action",
+   "what": "{n} shorts filmed",
+   "group": "Pictures",
+   "stat": "shorts",
+   "steps": [
+    1,
+    5,
+    15,
+    40
+   ]
+  },
+  {
+   "id": "views",
+   "name": "Going Around",
+   "what": "{n} views on one short",
+   "group": "Pictures",
+   "stat": "views",
+   "steps": [
+    100,
+    500,
+    1000,
+    5000,
+    20000
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "pic_likes",
+   "name": "Good Side",
+   "what": "{n} likes on pictures",
+   "group": "Pictures",
+   "stat": "pic_likes",
+   "steps": [
+    10,
+    50,
+    200,
+    800
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "friends",
+   "name": "Social Climber",
+   "what": "{n} friends",
+   "group": "Friends and parties",
+   "stat": "friends",
+   "steps": [
+    5,
+    10,
+    25,
+    50
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "requests",
+   "name": "Reaching Out",
+   "what": "{n} friend requests sent",
+   "group": "Friends and parties",
+   "stat": "requests",
+   "steps": [
+    3,
+    15,
+    50
+   ]
+  },
+  {
+   "id": "parties",
+   "name": "Fellow Traveller",
+   "what": "{n} parties joined",
+   "group": "Friends and parties",
+   "stat": "parties",
+   "steps": [
+    1,
+    5,
+    20
+   ]
+  },
+  {
+   "id": "led",
+   "name": "Lead the Way",
+   "what": "{n} full parties led",
+   "group": "Friends and parties",
+   "stat": "led",
+   "steps": [
+    1,
+    5,
+    15
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "party_lines",
+   "name": "Campfire Talk",
+   "what": "{n} lines in party chat",
+   "group": "Friends and parties",
+   "stat": "party_lines",
+   "steps": [
+    10,
+    50,
+    200
+   ]
+  },
+  {
+   "id": "faction_lines",
+   "name": "One of Us",
+   "what": "{n} lines in faction chat",
+   "group": "Friends and parties",
+   "stat": "faction_lines",
+   "steps": [
+    10,
+    50,
+    200
+   ]
+  },
+  {
+   "id": "items",
+   "name": "Collector",
+   "what": "{n} Flare wares owned",
+   "group": "Flare",
+   "stat": "items",
+   "steps": [
+    3,
+    10,
+    25,
+    50
+   ]
+  },
+  {
+   "id": "season",
+   "name": "Holiday Spirit",
+   "what": "{n} holiday wares owned",
+   "group": "Flare",
+   "stat": "season",
+   "steps": [
+    1,
+    4,
+    10
+   ]
+  },
+  {
+   "id": "spent",
+   "name": "Big Spender",
+   "what": "{n} Flare points spent",
+   "group": "Flare",
+   "stat": "spent",
+   "steps": [
+    1000,
+    5000,
+    20000,
+    75000
+   ]
+  },
+  {
+   "id": "flare",
+   "name": "Burning Bright",
+   "what": "flare tier {n}",
+   "group": "Flare",
+   "stat": "flare",
+   "steps": [
+    1,
+    3,
+    5,
+    8
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "sold",
+   "name": "Shopkeeper",
+   "what": "{n} items sold",
+   "group": "Trade",
+   "stat": "sold",
+   "steps": [
+    5,
+    10,
+    20,
+    50,
+    100,
+    500,
+    2000
+   ]
+  },
+  {
+   "id": "gold",
+   "name": "Coin by Coin",
+   "what": "{n} gold earned",
+   "group": "Trade",
+   "stat": "gold",
+   "steps": [
+    100,
+    1000,
+    5000,
+    25000,
+    100000
+   ]
+  },
+  {
+   "id": "forged",
+   "name": "At the Anvil",
+   "what": "{n} weapons and pieces of armour made",
+   "group": "Trade",
+   "stat": "forged",
+   "steps": [
+    5,
+    10,
+    20,
+    50,
+    100,
+    500
+   ]
+  },
+  {
+   "id": "brewed",
+   "name": "Bottled",
+   "what": "{n} potions and poisons brewed",
+   "group": "Trade",
+   "stat": "brewed",
+   "steps": [
+    5,
+    10,
+    20,
+    50,
+    100,
+    500
+   ]
+  },
+  {
+   "id": "enchanted",
+   "name": "Soul Trapper",
+   "what": "{n} things enchanted",
+   "group": "Trade",
+   "stat": "enchanted",
+   "steps": [
+    3,
+    10,
+    25,
+    75,
+    200
+   ]
+  },
+  {
+   "id": "cooked",
+   "name": "Pot on the Fire",
+   "what": "{n} meals cooked",
+   "group": "Trade",
+   "stat": "cooked",
+   "steps": [
+    5,
+    20,
+    100,
+    500
+   ]
+  },
+  {
+   "id": "guests",
+   "name": "A Bed and a Bowl",
+   "what": "{n} guests looked after",
+   "group": "Trade",
+   "stat": "guests",
+   "steps": [
+    10,
+    50,
+    200,
+    1000
+   ],
+   "who": "npc",
+   "trade": "innkeeper"
+  },
+  {
+   "id": "hunted",
+   "name": "Clean Kill",
+   "what": "{n} beasts brought home",
+   "group": "Trade",
+   "stat": "hunted",
+   "steps": [
+    5,
+    20,
+    75,
+    250,
+    750
+   ]
+  },
+  {
+   "id": "harvested",
+   "name": "Good Earth",
+   "what": "{n} baskets of crops",
+   "group": "Trade",
+   "stat": "harvested",
+   "steps": [
+    20,
+    100,
+    500,
+    2000
+   ],
+   "who": "npc",
+   "trade": "farmer"
+  },
+  {
+   "id": "mined",
+   "name": "Deep Vein",
+   "what": "{n} loads of ore",
+   "group": "Trade",
+   "stat": "mined",
+   "steps": [
+    10,
+    50,
+    200,
+    1000
+   ],
+   "who": "npc",
+   "trade": "miner"
+  },
+  {
+   "id": "felled",
+   "name": "Sawdust",
+   "what": "{n} loads of firewood",
+   "group": "Trade",
+   "stat": "felled",
+   "steps": [
+    10,
+    50,
+    200,
+    1000
+   ],
+   "who": "npc",
+   "trade": "lumberjack"
+  },
+  {
+   "id": "songs",
+   "name": "Encore",
+   "what": "{n} songs performed",
+   "group": "Trade",
+   "stat": "songs",
+   "steps": [
+    10,
+    50,
+    200,
+    800
+   ],
+   "who": "npc",
+   "trade": "bard"
+  },
+  {
+   "id": "blessings",
+   "name": "Healing Hands",
+   "what": "{n} blessings and cures",
+   "group": "Trade",
+   "stat": "blessings",
+   "steps": [
+    5,
+    25,
+    100,
+    400
+   ],
+   "who": "npc",
+   "trade": "priest"
+  },
+  {
+   "id": "arrests",
+   "name": "Stop Right There",
+   "what": "{n} arrests",
+   "group": "Trade",
+   "stat": "arrests",
+   "steps": [
+    1,
+    5,
+    20,
+    75
+   ],
+   "who": "npc",
+   "trade": "guard"
+  },
+  {
+   "id": "thefts",
+   "name": "Light Fingers",
+   "what": "{n} things that changed hands unnoticed",
+   "group": "Trade",
+   "stat": "thefts",
+   "steps": [
+    5,
+    20,
+    75,
+    300
+   ]
+  },
+  {
+   "id": "books",
+   "name": "Well Read",
+   "what": "{n} books read",
+   "group": "Trade",
+   "stat": "books",
+   "steps": [
+    5,
+    25,
+    75,
+    150,
+    300
+   ]
+  },
+  {
+   "id": "lessons",
+   "name": "Master of the Craft",
+   "what": "{n} lessons taught",
+   "group": "Trade",
+   "stat": "lessons",
+   "steps": [
+    3,
+    15,
+    50
+   ],
+   "who": "npc"
+  },
+  {
+   "id": "sewn",
+   "name": "Needle and Thread",
+   "what": "{n} garments made",
+   "group": "Trade",
+   "stat": "sewn",
+   "steps": [
+    5,
+    25,
+    100,
+    400
+   ],
+   "who": "npc",
+   "trade": "tailor"
+  },
+  {
+   "id": "errands",
+   "name": "Sword for Hire",
+   "what": "{n} jobs done for coin",
+   "group": "Trade",
+   "stat": "errands",
+   "steps": [
+    1,
+    10,
+    40,
+    150
+   ],
+   "who": "npc",
+   "trade": "mercenary"
+  },
+  {
+   "id": "deals",
+   "name": "Shake on It",
+   "what": "{n} deals kept",
+   "group": "Trade",
+   "stat": "deals",
+   "steps": [
+    1,
+    10,
+    40,
+    150
+   ],
+   "bonus": "renown"
+  },
+  {
+   "id": "dragons",
+   "name": "Dragonslayer",
+   "what": "{n} dragons slain",
+   "group": "Deeds",
+   "stat": "dragons",
+   "steps": [
+    1,
+    3,
+    5,
+    10,
+    25,
+    50,
+    100
+   ],
+   "who": "player",
+   "bonus": "renown"
+  },
+  {
+   "id": "dungeons",
+   "name": "Delver",
+   "what": "{n} dungeons cleared",
+   "group": "Deeds",
+   "stat": "dungeons",
+   "steps": [
+    1,
+    3,
+    5,
+    10,
+    25,
+    50,
+    100,
+    150,
+    200,
+    250
+   ],
+   "who": "player"
+  },
+  {
+   "id": "quests",
+   "name": "Someone Had To",
+   "what": "{n} quests finished",
+   "group": "Deeds",
+   "stat": "quests",
+   "steps": [
+    1,
+    5,
+    10,
+    25,
+    50,
+    100,
+    200
+   ],
+   "who": "player",
+   "bonus": "renown"
+  },
+  {
+   "id": "foes",
+   "name": "Notable Foes",
+   "what": "{n} notable foes slain",
+   "group": "Deeds",
+   "stat": "foes",
+   "steps": [
+    1,
+    10,
+    50,
+    200
+   ],
+   "who": "player"
+  },
+  {
+   "id": "priests",
+   "name": "Unmasked",
+   "what": "{n} dragon priests slain",
+   "group": "Deeds",
+   "stat": "priests",
+   "steps": [
+    1,
+    3,
+    8
+   ],
+   "who": "player"
+  },
+  {
+   "id": "places",
+   "name": "Been Everywhere",
+   "what": "{n} places discovered",
+   "group": "Deeds",
+   "stat": "places",
+   "steps": [
+    10,
+    25,
+    50,
+    100,
+    200,
+    300
+   ],
+   "who": "player"
+  },
+  {
+   "id": "words",
+   "name": "Thu'um",
+   "what": "{n} words of power learned",
+   "group": "Deeds",
+   "stat": "words",
+   "steps": [
+    3,
+    10,
+    20,
+    40
+   ],
+   "who": "player"
+  },
+  {
+   "id": "undead",
+   "name": "Rest Now",
+   "what": "{n} undead put down",
+   "group": "Deeds",
+   "stat": "undead",
+   "steps": [
+    10,
+    50,
+    200,
+    500
+   ],
+   "who": "player"
+  },
+  {
+   "id": "machines",
+   "name": "Scrap Metal",
+   "what": "{n} Dwemer machines broken",
+   "group": "Deeds",
+   "stat": "machines",
+   "steps": [
+    5,
+    25,
+    75,
+    200
+   ],
+   "who": "player"
+  },
+  {
+   "id": "locks",
+   "name": "Nothing Is Shut",
+   "what": "{n} locks picked",
+   "group": "Deeds",
+   "stat": "locks",
+   "steps": [
+    5,
+    25,
+    100,
+    300
+   ],
+   "who": "player"
+  }
+ ],
+ "secrets": [
+  {
+   "id": "ratio",
+   "name": "Ratio",
+   "what": "a reply with more likes than the post it answered",
+   "hint": "Sometimes the answer is louder than the question.",
+   "pct": 2.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "ratioed",
+   "name": "Ratioed",
+   "what": "five dislikes on one post",
+   "hint": "The hum can hum back.",
+   "pct": 2.0
+  },
+  {
+   "id": "salted",
+   "name": "Pass the Salt",
+   "what": "ten salt shakers received",
+   "hint": "Bitter words season well.",
+   "stat": "salt_got",
+   "need": 10,
+   "pct": 2.0
+  },
+  {
+   "id": "sixseven",
+   "name": "Six Seven",
+   "what": "exactly 67 gold in the purse",
+   "hint": "Count your coin. No, exactly.",
+   "pct": 2.5,
+   "who": "player"
+  },
+  {
+   "id": "cluck",
+   "name": "Cluck Around and Find Out",
+   "what": "hit a chicken",
+   "hint": "Riverwood guards one thing above all.",
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "cloud",
+   "name": "Cloud District",
+   "what": "Nazeem liked your post",
+   "hint": "Someone up there thinks well of you.",
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "broken_record",
+   "name": "Broken Record",
+   "what": "mentioned the Cloud District ten times",
+   "hint": "He gets there very often.",
+   "stat": "cloud_said",
+   "need": 10,
+   "pct": 2.0,
+   "who": "npc"
+  },
+  {
+   "id": "cheese",
+   "name": "Cheese Therapy",
+   "what": "ate twenty cheeses in one fight",
+   "hint": "The Mad God approves of the menu.",
+   "pct": 2.5,
+   "who": "player"
+  },
+  {
+   "id": "underdressed",
+   "name": "Underdressed",
+   "what": "stood in a jarl's hall wearing nothing",
+   "hint": "The court has a dress code.",
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "main_character",
+   "name": "Main Character",
+   "what": "in the news three times in one day",
+   "hint": "Read all about it. And again.",
+   "stat": "news_day",
+   "need": 3,
+   "pct": 2.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "divine",
+   "name": "Divine Attention",
+   "what": "a god spoke of you in World",
+   "hint": "Look up. It is looking down.",
+   "stat": "god_said",
+   "pct": 2.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "insomniac",
+   "name": "Three in the Morning",
+   "what": "posted between three and four at night",
+   "hint": "Nothing good is posted at this hour.",
+   "pct": 2.0
+  },
+  {
+   "id": "own_voice",
+   "name": "Talking to Yourself",
+   "what": "replied to your own posts three times",
+   "hint": "At least someone is listening.",
+   "stat": "self_replies",
+   "need": 3,
+   "pct": 2.0
+  },
+  {
+   "id": "told_off",
+   "name": "Told Off",
+   "what": "scolded three times at court",
+   "hint": "The jarl can see the glow.",
+   "stat": "scolded",
+   "need": 3,
+   "pct": 2.0
+  },
+  {
+   "id": "truce",
+   "name": "Enemies to Friends",
+   "what": "a Stormcloak and an Imperial made friends",
+   "hint": "War is temporary. Friend lists are forever.",
+   "pct": 3.0,
+   "who": "npc",
+   "bonus": "renown"
+  },
+  {
+   "id": "full_house",
+   "name": "Full House",
+   "what": "every kind of hype on one post",
+   "hint": "From a spark to a shout.",
+   "pct": 3.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "thuum",
+   "name": "Fus Ro Like",
+   "what": "a Thu'um of hype on a post",
+   "hint": "Somebody shouted.",
+   "pct": 2.5
+  },
+  {
+   "id": "all_crabs",
+   "name": "Crab Collector",
+   "what": "posted all eighteen mudcrabs",
+   "hint": "He has a face for everything.",
+   "stat": "crab_kinds",
+   "need": 18,
+   "pct": 2.5
+  },
+  {
+   "id": "touch_grass",
+   "name": "Touched Grass",
+   "what": "three days without a post, after twenty",
+   "hint": "The sky is also blue out there.",
+   "pct": 2.0
+  },
+  {
+   "id": "it_is_the_light",
+   "name": "It's the Lighting",
+   "what": "blamed the light five times",
+   "hint": "It was never the light.",
+   "stat": "light_said",
+   "need": 5,
+   "pct": 2.0
+  },
+  {
+   "id": "sworn",
+   "name": "Sworn to Post",
+   "what": "posted from inside a dungeon",
+   "hint": "Reception is surprisingly good down there.",
+   "pct": 2.0
+  },
+  {
+   "id": "necro",
+   "name": "Old But Gold",
+   "what": "a reaction on a post three days old",
+   "hint": "Someone scrolled a long way.",
+   "pct": 2.0
+  },
+  {
+   "id": "heart_eyes",
+   "name": "Beloved",
+   "what": "ten hearts received",
+   "hint": "Mara keeps count.",
+   "stat": "hearts_got",
+   "need": 10,
+   "pct": 2.0,
+   "bonus": "renown"
+  },
+  {
+   "id": "clown",
+   "name": "Whole Circus",
+   "what": "ten clowns received",
+   "hint": "Honk.",
+   "stat": "clowns_got",
+   "need": 10,
+   "pct": 2.0
+  },
+  {
+   "id": "nirnroot",
+   "name": "It Rings",
+   "what": "ten nirnroots found",
+   "hint": "Listen near water.",
+   "stat": "Nirnroots Found",
+   "need": 10,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "wings",
+   "name": "Why Would You",
+   "what": "fifty wings plucked",
+   "hint": "The butterflies remember.",
+   "stat": "Wings Plucked",
+   "need": 50,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "bunnies",
+   "name": "Monster",
+   "what": "ten rabbits slain",
+   "hint": "They never hurt anyone.",
+   "stat": "Bunnies Slaughtered",
+   "need": 10,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "jailbird",
+   "name": "Jailbird",
+   "what": "escaped from jail three times",
+   "hint": "The lock was only a suggestion.",
+   "stat": "Jail Escapes",
+   "need": 3,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "brawler",
+   "name": "Fists First",
+   "what": "ten brawls won",
+   "hint": "No weapons, no magic, no regrets.",
+   "stat": "Brawls Won",
+   "need": 10,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "necks",
+   "name": "A Taste for It",
+   "what": "ten necks bitten",
+   "hint": "Someone is not sleeping well.",
+   "stat": "Necks Bitten",
+   "need": 10,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "sleeper",
+   "name": "Well Rested",
+   "what": "a thousand hours slept",
+   "hint": "The bed knows your name.",
+   "stat": "Hours Slept",
+   "need": 1000,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "hoarder",
+   "name": "Sworn to Carry",
+   "what": "a hundred thousand gold carried",
+   "hint": "Lydia is tired.",
+   "stat": "Most Gold Carried",
+   "need": 100000,
+   "pct": 3.0,
+   "who": "player"
+  },
+  {
+   "id": "persuader",
+   "name": "Silver Tongue",
+   "what": "twenty-five persuasions",
+   "hint": "They were going to do it anyway.",
+   "stat": "Persuasions",
+   "need": 25,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "souls",
+   "name": "Unlicensed Collector",
+   "what": "a hundred souls trapped",
+   "hint": "The Ideal Masters send their thanks.",
+   "stat": "Souls Trapped",
+   "need": 100,
+   "pct": 2.0,
+   "who": "player"
+  },
+  {
+   "id": "deal_gone",
+   "name": "Never Again",
+   "what": "a deal that went badly wrong",
+   "hint": "Read the small print.",
+   "stat": "deals_broken",
+   "pct": 2.0
+  },
+  {
+   "id": "beaten",
+   "name": "Walked Into a Door",
+   "what": "was beaten up on someone's orders",
+   "hint": "It was a very big door.",
+   "stat": "beaten",
+   "pct": 2.0,
+   "who": "npc"
+  },
+  {
+   "id": "feud",
+   "name": "Grudge Holder",
+   "what": "had three people beaten up",
+   "hint": "A list, kept carefully.",
+   "stat": "ordered",
+   "need": 3,
+   "pct": 2.5
+  },
+  {
+   "id": "ruined",
+   "name": "Rags",
+   "what": "lost everything and kept posting",
+   "hint": "The purse is empty. The hum is free.",
+   "pct": 2.0,
+   "who": "npc"
+  },
+  {
+   "id": "self_made",
+   "name": "Riches",
+   "what": "ten thousand gold from nothing",
+   "hint": "Zenithar raises an eyebrow.",
+   "pct": 2.5,
+   "who": "npc",
+   "bonus": "renown"
+  },
+  {
+   "id": "speed",
+   "name": "Cannot Stop",
+   "what": "five posts in an hour",
+   "hint": "Breathe between them.",
+   "stat": "hour_posts",
+   "need": 5,
+   "pct": 2.0
+  }
+ ]
+}

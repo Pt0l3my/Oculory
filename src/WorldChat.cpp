@@ -3390,7 +3390,7 @@ namespace
         for (const auto& w : fam.value("writers", json::array())) {
             json close = json::array(), inPerson = json::array(), onlineOnly = json::array(), knowOf = json::array(), strangers = json::array();
             const auto wname = w.value("name", std::string{});
-            for (const auto& [name, t] : w.value("ties", json::object()).items()) {
+            for (const auto all = w.value("ties", json::object()); const auto& [name, t] : all.items()) {
                 int tie = t.size() > 0 ? t[0].get<int>() : 0;
                 std::string how = t.size() > 1 ? t[1].get<std::string>() : std::string{};
                 if (const auto it = met.find({ Util::Lower(wname), Util::Lower(name) }); it != met.end() && it->second > 0 && tie < kInPerson) {
