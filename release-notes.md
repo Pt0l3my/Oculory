@@ -28,6 +28,11 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.9
+
+- **A test of a second camera** (Pictures, in the SKSE menu): the world drawn a second time in one frame, without moving your camera. If your view stays clean with your mods, NPCs' pictures and shorts can be taken that way: no frozen moment, and several people at once. Nothing uses it yet. Save before you try it
+- **Distances show metres** beside game units: "210 units (3 m)"
+
 ### New in 2.1.8
 
 - **An NPC's picture never shows on your screen.** With frame generation you saw it, without the HUD, for a moment each time. It is now taken out of the frame before anything can show it, and the HUD stays on. Where that cannot be done, NPCs take no pictures (**Never show NPCs' pictures on your screen**)

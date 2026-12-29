@@ -772,13 +772,26 @@ namespace
     // A slider is saved when it is let go (or its typed value entered), not on every frame of the drag.
     std::unordered_map<std::string, float> g_dragging;
 
+    // 2.1.9: a distance in game units and, in brackets, in metres (70 units to one): two decimals at most, none it does
+    // not need.
+    std::string Metres(float a_units)
+    {
+        auto text = std::format("{:.2f}", std::round(a_units) / 70.0f);
+        while (text.ends_with('0')) text.pop_back();
+        if (text.ends_with('.')) text.pop_back();
+        return text + " m";
+    }
+    std::string UnitsText(float a_units) { return std::format("{:.0f} units ({})", a_units, Metres(a_units)); }
+
     void Slider(const json& a_v, const char* a_key, const char* a_label, float a_min, float a_max, const char* a_format,
         bool a_int, const char* a_tip, bool a_halves = false)
     {
         const auto it = g_dragging.find(a_key);
         float value = it != g_dragging.end() ? it->second : a_v.value(a_key, a_min);
         const auto row = RowName(a_label);
-        SliderFloat(("##" + std::string(a_key)).c_str(), &value, a_min, a_max, a_format, ImGuiSliderFlags_AlwaysClamp);
+        // 2.1.9: game units with what they are in metres: "210 units (3 m)"
+        const std::string text = std::string_view(a_format).ends_with(" units") ? UnitsText(value) : std::string(a_format);
+        SliderFloat(("##" + std::string(a_key)).c_str(), &value, a_min, a_max, text.c_str(), ImGuiSliderFlags_AlwaysClamp);
         if (IsItemDeactivatedAfterEdit()) {
             g_dragging.erase(a_key);
             if (a_int) {
@@ -1284,8 +1297,7 @@ namespace
         Section("What you send");
         Toggle(v, "playerTTS", "Speak your line with SkyrimNet's player voice", "Off sends the line silently.");
         Slider(v, "targetMaxDistance", "Who you talk to: range", 200.0f, 10000.0f, "%.0f units", false,
-            "The NPC under the crosshair, the last NPC who spoke to you, or the one you name with @ must be this close "
-            "(about 70 units to a metre).");
+            "The NPC under the crosshair, the last NPC who spoke to you, or the one you name with @ must be this close.");
 
         Section("What the box shows");
         Toggle(v, "captureGameSubtitles", "The game's own subtitles", "Vanilla and mod dialogue that is not SkyrimNet's.");
@@ -1973,6 +1985,17 @@ namespace
             "(their names have DOF, DepthOfField or Bokeh; the rest of your preset stays in the picture) or every effect, then puts them back as they were. "
             "Needs ReShade 6.0 or later with add-on support.");
         Note(Screen::ReshadeStatus());
+
+        // 2.1.9: the test that says whether a camera of its own can take over from the jump to the lens
+        Section("The second camera (a test)");
+        Note("Draws the world a second time in one frame, from in front of whoever is nearest to you, without moving your camera. If your view stays clean here, "
+             "NPCs' pictures and shorts can be taken that way: no frozen moment, and several people at once. Nothing uses it yet. Save first: it calls the "
+             "game's renderer in a way it never does itself.");
+        if (Action("Try it", "Try the second camera", {}, "Close the menu and stand still, with someone in view. It takes three goes in about five seconds, writes what they cost and whether your own view changed "
+                                                          "into Oculory.log, and puts two pictures beside the log, in the Oculory folder.")) {
+            Util::RunOnGameThread([]() { Eyes::TestSecondCamera(); });
+        }
+        if (const auto found = Eyes::TestText(); !found.empty()) Note(found);
     }
 
     // 2.0.8: Oculory's own DLSS NR over the pictures it takes
@@ -2030,7 +2053,7 @@ namespace
                     "a session starts or resumes; for a follower, you must have stood still that long too.");
             }
             Slider(v, "wcSelfieRoam", "They walk up to", 300.0f, 4000.0f, "%.0f units", true,
-                "How far from where the session began an NPC walks to stand by a subject (about 70 units to 1 m).");
+                "How far from where the session began an NPC walks to stand by a subject.");
             Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
                 "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
                 "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
@@ -2357,7 +2380,7 @@ namespace
                 "their lens every few seconds, crossfaded, falling back as they walk away from it.");
             {
                 Dep w(!On(v, "wcShortsWalking", true));
-                Slider(v, "wcShortsWalkRange", "Walking only within", 500.0f, 3000.0f, "%.0f units", true, "How near you they must be to film walking (about 70 units to 1 m).");
+                Slider(v, "wcShortsWalkRange", "Walking only within", 500.0f, 3000.0f, "%.0f units", true, "How near you they must be to film walking.");
                 Slider(v, "wcShortsBgEvery", "A new background every", 1.0f, 10.0f, "%.1f s", false,
                     "While they walk: each new background frame is a camera hop to their lens, your view held still for three frames.", true);
             }
@@ -2446,7 +2469,7 @@ namespace
             {
                 Dep sv(!On(v, "wcSlateSound", true));
                 Slider(v, "wcSoundReach", "Heard within", 70.0f, 1400.0f, "%.0f units", true,
-                    "How far from you a device's sounds carry (about 70 units to 1 m; 210 is 3 m). They fade with distance and are "
+                    "How far from you a device's sounds carry. They fade with distance and are "
                     "barely heard at the edge; farther away, not at all.");
                 // 2.1.7: a phone's sounds, four of each, rolled by these shares
                 struct Kind
@@ -2499,7 +2522,7 @@ namespace
                     });
                 }
             }
-            if (!On(v, "wcPhysical", true)) Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
+            if (!On(v, "wcPhysical", true)) Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out.");
             Slider(v, "wcLiveBright", "Live screen brightness", 20.0f, 300.0f, "%.0f%%", true, "How bright a live screen glows (120% by default). Taken up when the device next comes out.");
             Slider(v, "wcScreenBright", "Photo brightness", 10.0f, 150.0f, "%.0f%%", true,
                 "How bright the slate's screen glows: the picture just taken, and the live World feed. The screen shows them by its own "
@@ -2515,7 +2538,7 @@ namespace
                 Slider(v, "wcLiveMax", "Live screens at once", 1.0f, 8.0f, "%.0f", true,
                     "At most this many live at once, the nearest to you first. The others show the slate's usual screen.");
                 Slider(v, "wcLiveRange", "Live within", 140.0f, 3000.0f, "%.0f units", true,
-                    "How far from you a slate's screen stays live (about 70 units to 1 m). Within 2 m it gets 30 frames a second, to 6 m "
+                    "How far from you a slate's screen stays live. Within 2 m it gets 30 frames a second, to 6 m "
                     "15, beyond that 4.");
                 Toggle(v, "wcLiveApps", "The screen follows what they do",
                     "2.1.5: the screen shows what the NPC is doing on it, in time with their fingers: the post they write typed key by key "

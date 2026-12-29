@@ -639,10 +639,18 @@ namespace
         }
         g_covered = true;
     }
+    // 2.1.9: set while the world is drawn a second time in one frame (ExtraView below).
+    std::atomic<bool> g_extraOn{ false }, g_extraPost{ false };
+    void ExtraScene();
     struct ScenePost
     {
         static void thunk(void* a_this, std::uint32_t a_2, std::uint32_t a_target, void* a_4, bool a_5)
         {
+            if (g_extraOn.load()) {   // 2.1.9: a second view's (SecondView below): with the effects, or taken before them
+                if (g_extraPost.load()) func(a_this, a_2, a_target, a_4, a_5);
+                Util::Safely("The second camera: its finished scene", [] { ExtraScene(); });
+                return;
+            }
             func(a_this, a_2, a_target, a_4, a_5);
             Util::Safely("Pictures: the finished scene", [] { SceneDone(); });
         }
@@ -990,6 +998,395 @@ namespace
         ::VirtualProtect(slot, sizeof(void*), old, &old);
         g_swap = sc;
         logger::info("Pictures: the swap chain's Present is hooked (the picture button, eye pictures)");
+        return true;
+    }
+
+    // ---- 2.1.9: a second camera -----------------------------------------------------------------------------------
+    // The world drawn twice in one frame: yours as always, then once more from another place, copied out, and your frame
+    // put back before the HUD goes on it. Your camera is never seen to move and no frame of yours is held.
+    //  - Where: Main::DrawWorld (35559, 36558) calls Main::RenderPlayerView (35560, 36559), which builds the lists of what
+    //    is in view, the shadow maps, the world and (seen on the first use) the post-processing. The call is wrapped: after
+    //    yours, the same function runs again with the camera moved. After, not before: what others keep per frame
+    //    (Community Shaders' depth pyramid, for one) is made by the first view of a frame, and that must be yours.
+    //  - What the second view overwrites and later parts of the frame still read is kept and put back: the frame buffer,
+    //    the main colour, the main depth, the motion vectors, and the camera matrices the engine keeps from frame to frame
+    //    (motion vectors are worked out from the last ones).
+    //  - The effects (tone mapping, and the upscaler's and Community Shaders' hooks on them) keep a history over frames.
+    //    With a_post they run for the second view too, which that history then holds one frame of; without, its picture is
+    //    taken before them, from the main colour, and given a tone curve of Oculory's own.
+    // Everything here runs on the thread that draws the world.
+    struct ExtraJob
+    {
+        bool post = false, read = true;
+        std::function<bool()> place;       // the camera to its place; false: not now
+        std::function<void()> back;        // and back, whatever happened
+        std::function<void(Screen::ExtraResult)> done;   // a worker thread
+    };
+    std::mutex g_extraMx;
+    std::optional<ExtraJob> g_extraJob;
+    std::atomic<bool> g_extraWanted{ false };
+    Kept g_extraShot, g_extraOwn, g_extraMain, g_extraDepth, g_extraMotion;
+    bool g_extraShotReady = false, g_extraPostInside = false;
+    int g_extraDrawn = 0;
+
+    // A whole texture kept (every mip, any format), and put back.
+    bool KeepWhole(Kept& a_k, W::ID3D11Texture2D* a_tex, const Buffer& a_b)
+    {
+        a_k.valid = false;
+        if (!a_tex) return false;
+        W::D3D11_TEXTURE2D_DESC d{};
+        a_tex->GetDesc(&d);
+        if (a_k.tex && !(a_k.desc.width == d.width && a_k.desc.height == d.height && a_k.desc.format == d.format && a_k.desc.mipLevels == d.mipLevels && a_k.desc.arraySize == d.arraySize)) {
+            a_k.tex->Release();
+            a_k.tex = nullptr;
+        }
+        if (!a_k.tex) {
+            auto kd = d;
+            kd.usage = W::D3D11_USAGE_DEFAULT;
+            kd.cpuAccessFlags = 0;
+            kd.miscFlags = 0;
+            if (a_b.dev->CreateTexture2D(&kd, nullptr, &a_k.tex) < 0) a_k.tex = nullptr;
+            if (!a_k.tex) return false;
+            a_k.desc = d;
+        }
+        a_b.ctx->CopyResource(a_k.tex, a_tex);
+        a_k.valid = true;
+        return true;
+    }
+    void PutWhole(const Kept& a_k, W::ID3D11Texture2D* a_tex, const Buffer& a_b)
+    {
+        if (a_k.valid && a_k.tex && a_tex) a_b.ctx->CopyResource(a_tex, a_k.tex);
+    }
+    void Drop(Kept& a_k)
+    {
+        if (a_k.tex) a_k.tex->Release();
+        a_k = {};
+    }
+    W::ID3D11Texture2D* Target(RE::BSGraphics::RendererData* a_rd, RE::RENDER_TARGET a_t) { return a_rd ? reinterpret_cast<W::ID3D11Texture2D*>(a_rd->renderTargets[a_t].texture) : nullptr; }
+    W::ID3D11Texture2D* MainDepth()
+    {
+        auto* r = RE::BSGraphics::Renderer::GetSingleton();
+        return r ? reinterpret_cast<W::ID3D11Texture2D*>(r->GetDepthStencilData().depthStencils[RE::RENDER_TARGETS_DEPTHSTENCIL::kMAIN].texture) : nullptr;
+    }
+
+    // The second view's scene, as its post-processing begins (or has ended, with a_post).
+    void ExtraScene()
+    {
+        g_extraPostInside = true;
+        if (g_extraShotReady) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (!b) return;
+        g_extraShotReady = KeepWhole(g_extraShot, g_extraPost.load() ? b.tex : Target(b.rd, RE::RENDER_TARGETS::kMAIN), b);
+    }
+
+    // The matrices the engine keeps for each camera from one frame to the next (BSGraphics::State's cache: 0x290 bytes a
+    // camera on SE and AE, each beginning with the camera's address).
+    struct CameraCache
+    {
+        std::vector<std::uint8_t> bytes;
+        void* at = nullptr;
+        std::size_t count = 0;
+        static constexpr std::size_t kOne = 0x290;
+        void Keep()
+        {
+            bytes.clear();
+            auto* state = RE::BSGraphics::State::GetSingleton();
+            if (!state) return;
+            auto& cache = state->GetRuntimeData().cameraDataCacheA;
+            count = cache.size();
+            at = cache.data();
+            if (!at || count == 0 || count > 64) return;
+            // it is what it should be: one of them is the world's camera
+            const auto* world = RE::Main::WorldRootCamera();
+            bool found = false;
+            for (std::size_t i = 0; i < count; ++i) found = found || *reinterpret_cast<void**>(static_cast<std::uint8_t*>(at) + i * kOne) == world;
+            if (!found) return;
+            bytes.assign(static_cast<std::uint8_t*>(at), static_cast<std::uint8_t*>(at) + count * kOne);
+        }
+        bool Put() const
+        {
+            auto* state = RE::BSGraphics::State::GetSingleton();
+            if (bytes.empty() || !state) return false;
+            auto& cache = state->GetRuntimeData().cameraDataCacheA;
+            if (static_cast<void*>(cache.data()) != at || cache.size() < count) return false;
+            std::memcpy(at, bytes.data(), bytes.size());
+            return true;
+        }
+    };
+
+    // What a second view cost the graphics card: two timestamps round it, read some frames later without waiting.
+    struct GpuClock
+    {
+        W::ID3D11Query *disjoint = nullptr, *from = nullptr, *to = nullptr;
+        bool out = false;
+        bool Begin(const Buffer& a_b)
+        {
+            if (out) return false;
+            const auto make = [&](W::ID3D11Query*& a_q, W::D3D11_QUERY a_what) {
+                if (a_q) return true;
+                const W::D3D11_QUERY_DESC d{ a_what, 0 };
+                if (a_b.dev->CreateQuery(&d, &a_q) < 0) a_q = nullptr;
+                return a_q != nullptr;
+            };
+            if (!make(disjoint, W::D3D11_QUERY_TIMESTAMP_DISJOINT) || !make(from, W::D3D11_QUERY_TIMESTAMP) || !make(to, W::D3D11_QUERY_TIMESTAMP)) return false;
+            a_b.ctx->Begin(disjoint);
+            a_b.ctx->End(from);
+            return out = true;
+        }
+        void End(const Buffer& a_b)
+        {
+            if (!out) return;
+            a_b.ctx->End(to);
+            a_b.ctx->End(disjoint);
+        }
+        // Milliseconds; -1 not there yet, -2 it cannot be told.
+        float Read(const Buffer& a_b)
+        {
+            if (!out) return -2.0f;
+            W::D3D11_QUERY_DATA_TIMESTAMP_DISJOINT dj{};
+            std::uint64_t t0 = 0, t1 = 0;
+            if (a_b.ctx->GetData(disjoint, &dj, sizeof dj, 0) != 0 || a_b.ctx->GetData(from, &t0, sizeof t0, 0) != 0 || a_b.ctx->GetData(to, &t1, sizeof t1, 0) != 0) return -1.0f;
+            out = false;
+            if (dj.disjoint || !dj.frequency || t1 < t0) return -2.0f;
+            return static_cast<float>(static_cast<double>(t1 - t0) * 1000.0 / static_cast<double>(dj.frequency));
+        }
+    } g_extraClock;
+
+    // The view just drawn, waiting for its pixels and its time on the card.
+    struct ExtraAfter
+    {
+        bool on = false, read = false, post = false;
+        int frames = 0;
+        Screen::ExtraResult r;
+        std::function<void(Screen::ExtraResult)> done;
+    } g_extraAfter;
+
+    float Ms(Clock::duration a_d) { return std::chrono::duration<float, std::milli>(a_d).count(); }
+
+    // The main colour (linear light, nothing over 1 cut) to a picture: exposed by its own average, a filmic curve.
+    bool ToneToRgba(const std::vector<std::uint8_t>& a_raw, int a_w, int a_h, W::DXGI_FORMAT a_fmt, std::vector<std::uint8_t>& a_out)
+    {
+        const std::size_t n = static_cast<std::size_t>(a_w) * a_h;
+        const auto small10 = [](std::uint32_t v) { return Half(static_cast<std::uint16_t>((v & 0x3FF) << 5)); };   // 5e5m to 5e10m
+        const auto small11 = [](std::uint32_t v) { return Half(static_cast<std::uint16_t>((v & 0x7FF) << 4)); };   // 5e6m
+        const auto at = [&](std::size_t i, float (&c)[3]) {
+            if (a_fmt == W::DXGI_FORMAT_R11G11B10_FLOAT) {
+                std::uint32_t v;
+                std::memcpy(&v, &a_raw[i * 4], 4);
+                c[0] = small11(v), c[1] = small11(v >> 11), c[2] = small10(v >> 22);
+            } else {
+                std::uint16_t h[3];
+                std::memcpy(h, &a_raw[i * 8], 6);
+                for (int k = 0; k < 3; ++k) c[k] = Half(h[k]);
+            }
+            for (float& f : c) f = std::isfinite(f) && f > 0.0f ? f : 0.0f;
+        };
+        if (a_fmt != W::DXGI_FORMAT_R11G11B10_FLOAT && a_fmt != W::DXGI_FORMAT_R16G16B16A16_FLOAT) return false;
+        if (a_raw.size() < n * static_cast<std::size_t>(BytesPerPixel(a_fmt))) return false;
+        double sum = 0.0;
+        std::size_t counted = 0;
+        for (std::size_t i = 0; i < n; i += 97) {
+            float c[3];
+            at(i, c);
+            sum += std::log(1.0e-4 + 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]);
+            ++counted;
+        }
+        const float average = static_cast<float>(std::exp(sum / static_cast<double>(std::max<std::size_t>(1, counted))));
+        const float gain = std::clamp(0.18f / std::max(average, 1.0e-4f), 0.25f, 6.0f);
+        a_out.resize(n * 4);
+        for (std::size_t i = 0; i < n; ++i) {
+            float c[3];
+            at(i, c);
+            for (int k = 0; k < 3; ++k) {
+                const float x = c[k] * gain;
+                const float y = std::clamp((x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f), 0.0f, 1.0f);
+                a_out[i * 4 + k] = static_cast<std::uint8_t>(std::lround(std::pow(y, 1.0f / 1.6f) * 255.0f));
+            }
+            a_out[i * 4 + 3] = 255;
+        }
+        return true;
+    }
+
+    // Later frames: the pixels are read and the time asked for.
+    void ExtraRead()
+    {
+        auto& a = g_extraAfter;
+        if (!a.on || ++a.frames < 4) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (b && a.r.gpuMs < 0.0f && a.r.gpuMs > -1.5f) a.r.gpuMs = g_extraClock.Read(b);
+        if (a.r.gpuMs == -1.0f && a.frames < 30) return;
+        g_extraClock.out = false;
+        a.on = false;
+        auto r = std::move(a.r);
+        auto done = std::move(a.done);
+        a.done = nullptr;
+        std::vector<std::uint8_t> raw;
+        W::D3D11_TEXTURE2D_DESC d{};
+        if (a.read && r.error.empty()) {
+            if (!g_extraShotReady || !g_extraShot.tex) {
+                r.error = "nothing was drawn";
+            } else if (const int bpp = BytesPerPixel(g_extraShot.desc.format); g_extraShot.desc.format == W::DXGI_FORMAT_R32G32B32A32_FLOAT || bpp <= 0) {
+                r.error = std::format("a format that cannot be read ({})", static_cast<int>(g_extraShot.desc.format));
+            } else {
+                const auto t0 = Clock::now();
+                g_extraShot.tex->AddRef();
+                r.error = ReadTexture(g_extraShot.tex, raw, d);
+                r.readMs = Ms(Clock::now() - t0);
+            }
+        }
+        Util::Spawn("The second camera's picture", [raw = std::move(raw), d, post = a.post, read = a.read, r = std::move(r), done = std::move(done)]() mutable {
+            if (read && r.error.empty()) {
+                r.w = static_cast<int>(d.width), r.h = static_cast<int>(d.height), r.format = static_cast<int>(d.format);
+                if (!(post ? ToRgba(raw, r.w, r.h, d.format, r.rgba) : ToneToRgba(raw, r.w, r.h, d.format, r.rgba))) r.error = std::format("a format that cannot be read ({})", r.format);
+            }
+            if (done) done(std::move(r));
+        });
+    }
+
+    // How much your own view's middle changed since the last frame, for the test (Screen::WatchOwn): 0 to 255, on average.
+    std::atomic<int> g_ownWatch{ 0 };   // frames still to measure
+    std::vector<std::uint8_t> g_ownLast;
+    std::vector<float> g_ownMoved;      // under g_extraMx
+    void OwnFrame()
+    {
+        if (g_ownWatch.load() <= 0) return;
+        Buffer b;
+        FrameBuffer(b);
+        if (!b) return;
+        const auto raw = Squares(b, b.tex);
+        std::vector<std::uint8_t> rgba;
+        const int bpp = BytesPerPixel(b.desc.format), n = bpp > 0 ? static_cast<int>(raw.size()) / bpp : 0;
+        if (n <= 0 || !ToRgba(raw, n, 1, b.desc.format, rgba)) {
+            g_ownWatch = 0;
+            return;
+        }
+        if (g_ownLast.size() == rgba.size()) {
+            std::uint64_t sum = 0;
+            for (std::size_t i = 0; i < rgba.size(); ++i) sum += i % 4 == 3 ? 0u : static_cast<std::uint64_t>(std::abs(static_cast<int>(rgba[i]) - static_cast<int>(g_ownLast[i])));
+            std::scoped_lock lock(g_extraMx);
+            g_ownMoved.push_back(static_cast<float>(static_cast<double>(sum) / (static_cast<double>(n) * 3.0)));
+        }
+        g_ownLast = std::move(rgba);
+        if (--g_ownWatch == 0) g_ownLast.clear();
+    }
+
+    struct PlayerView
+    {
+        static void thunk(void* a_main, bool a_2, bool a_3)
+        {
+            func(a_main, a_2, a_3);
+            if (g_ownWatch.load() > 0) Util::Safely("The second camera: your view", [] { OwnFrame(); });
+            if (g_extraAfter.on) Util::Safely("The second camera: the picture", [] { ExtraRead(); });
+            if (g_extraWanted.load()) Util::Safely("The second camera", [&] { Again(a_main, a_2, a_3); });
+        }
+        static void Again(void* a_main, bool a_2, bool a_3)
+        {
+            if (g_extraAfter.on || g_hopActive.load() || NotYours(Clock::now().time_since_epoch().count())) return;   // the next frame
+            ExtraJob job;
+            {
+                std::scoped_lock lock(g_extraMx);
+                g_extraWanted = false;
+                if (!g_extraJob) return;
+                job = std::move(*g_extraJob);
+                g_extraJob.reset();
+            }
+            Screen::ExtraResult r;
+            const auto refuse = [&](std::string a_why) {
+                r.error = std::move(a_why);
+                if (job.done) Util::Spawn("The second camera's answer", [done = std::move(job.done), r]() mutable { done(std::move(r)); });
+            };
+            Buffer b;
+            FrameBuffer(b);
+            if (!b) return refuse("the frame buffer could not be read");
+            const auto begun = Clock::now();
+            auto* main = Target(b.rd, RE::RENDER_TARGETS::kMAIN);
+            auto* motion = Target(b.rd, RE::RENDER_TARGETS::kMOTION_VECTOR);
+            auto* depth = MainDepth();
+            if (!KeepWhole(g_extraOwn, b.tex, b) || !KeepWhole(g_extraMain, main, b)) return refuse("no room for a copy of your frame");
+            KeepWhole(g_extraMotion, motion, b);
+            KeepWhole(g_extraDepth, depth, b);
+            CameraCache cameras;
+            cameras.Keep();
+            auto& scale = RE::BSGraphics::State::GetSingleton()->GetRuntimeData();
+            const float sw = scale.dynamicResolutionWidthRatio, sh = scale.dynamicResolutionHeightRatio;
+            if (job.place && !job.place()) {
+                if (job.back) job.back();
+                return refuse("the camera could not be put there");
+            }
+            const bool first = g_extraDrawn++ < 6;
+            if (first) {
+                logger::info("Second camera: drawing the world again ({}; {}x{} format {}, main {}, depth {}, motion {}; cameras kept: {}; dynamic resolution {:.3f} x {:.3f})",
+                    job.post ? "with the effects" : "before the effects", b.desc.width, b.desc.height, static_cast<int>(b.desc.format), static_cast<int>(g_extraMain.desc.format),
+                    g_extraDepth.valid ? "kept" : "not kept", g_extraMotion.valid ? "kept" : "not kept", cameras.bytes.empty() ? "no" : std::to_string(cameras.count), sw, sh);
+                spdlog::default_logger()->flush();   // a crash in there is then found by this line
+            }
+            g_extraShotReady = g_extraPostInside = false;
+            g_extraPost = job.post;
+            const bool clocked = g_extraClock.Begin(b);
+            const auto drawing = Clock::now();
+            g_extraOn = true;
+            func(a_main, a_2, a_3);
+            g_extraOn = false;
+            r.cpuMs = Ms(Clock::now() - drawing);
+            if (clocked) g_extraClock.End(b);
+            r.postInside = g_extraPostInside;
+            if (!g_extraShotReady && !job.post) g_extraShotReady = KeepWhole(g_extraShot, Target(b.rd, RE::RENDER_TARGETS::kMAIN), b);   // the effects come later here
+            if (job.back) job.back();
+            const bool put = cameras.Put();
+            PutWhole(g_extraMain, main, b);
+            PutWhole(g_extraDepth, depth, b);
+            PutWhole(g_extraMotion, motion, b);
+            PutWhole(g_extraOwn, b.tex, b);
+            const float sw2 = scale.dynamicResolutionWidthRatio, sh2 = scale.dynamicResolutionHeightRatio;
+            scale.dynamicResolutionWidthRatio = sw;
+            scale.dynamicResolutionHeightRatio = sh;
+            r.scaleW = sw, r.scaleH = sh;
+            r.allMs = Ms(Clock::now() - begun);
+            r.gpuMs = clocked ? -1.0f : -2.0f;
+            if (first) {
+                logger::info("Second camera: drawn in {:.1f} ms ({:.1f} ms with everything kept and put back); the effects ran {}; cameras {}; dynamic resolution after it {:.3f} x {:.3f}",
+                    r.cpuMs, r.allMs, r.postInside ? "inside the view" : "not inside the view", put ? "put back" : "NOT put back", sw2, sh2);
+                spdlog::default_logger()->flush();
+            }
+            g_extraAfter = { true, job.read, job.post, 0, std::move(r), std::move(job.done) };
+        }
+        static inline REL::Relocation<decltype(thunk)> func;
+    };
+    std::atomic<int> g_viewHook{ 0 };   // 0 not tried, 1 in, -1 not here
+    std::string g_viewWhy;
+    bool HookView()
+    {
+        if (g_viewHook.load() != 0) return g_viewHook.load() == 1;
+        g_viewHook = -1;
+        if (REL::Module::IsVR()) {
+            g_viewWhy = "not for Skyrim VR";
+            return false;
+        }
+        const auto draws = RELOCATION_ID(35559, 36558).address(), view = RELOCATION_ID(35560, 36559).address();
+        const auto calls = [&](std::uintptr_t a_at) {
+            if (*reinterpret_cast<const std::uint8_t*>(a_at) != 0xE8) return std::uintptr_t{ 0 };
+            return a_at + 5 + *reinterpret_cast<const std::int32_t*>(a_at + 1);
+        };
+        std::uintptr_t site = 0;
+        if (calls(draws + 0x11D) == view) site = draws + 0x11D;
+        for (std::uintptr_t at = draws; !site && at < draws + 0x400; ++at) {
+            if (calls(at) == view) site = at;
+        }
+        if (!site && calls(draws + 0x11D)) {   // the right place, already wrapped by someone (a jump back out to their module)
+            const auto to = calls(draws + 0x11D);
+            const auto base = REL::Module::get().base();
+            if (to < base || to > base + REL::Module::get().segment(REL::Segment::textx).size() + 0x1000) site = draws + 0x11D;
+        }
+        if (!site) {
+            g_viewWhy = "the call that draws your view was not found in this version of the game";
+            logger::warn("Second camera: {}", g_viewWhy);
+            return false;
+        }
+        PlayerView::func = SKSE::GetTrampoline().write_call<5>(site, PlayerView::thunk);
+        g_viewHook = 1;
+        logger::info("Second camera: the call that draws your view is wrapped (+{:X})", site - draws);
         return true;
     }
 
@@ -1342,6 +1739,42 @@ namespace Screen
         s_next = Clock::now() + std::chrono::seconds(1);
         WatchMenus();
     }
+    // 2.1.9: a second view asked for: drawn after your own frame, the next one that can take it. Game thread.
+    bool BeginExtra(bool a_post, bool a_read, std::function<bool()> a_place, std::function<void()> a_back, std::function<void(ExtraResult)> a_done)
+    {
+        if (!HookView()) return false;
+        std::scoped_lock lock(g_extraMx);
+        if (g_extraJob) return false;
+        g_extraJob = ExtraJob{ a_post, a_read, std::move(a_place), std::move(a_back), std::move(a_done) };
+        g_extraWanted = true;
+        return true;
+    }
+    void CancelExtra()
+    {
+        std::scoped_lock lock(g_extraMx);
+        g_extraWanted = false;
+        g_extraJob.reset();
+    }
+    // The textures a second view needed, given back. On the thread that draws the world, no view on its way.
+    void EndExtra()
+    {
+        for (auto* k : { &g_extraShot, &g_extraOwn, &g_extraMain, &g_extraDepth, &g_extraMotion }) Drop(*k);
+        g_extraShotReady = false;
+    }
+    std::string ExtraWhyNot() { return g_viewHook.load() < 0 ? g_viewWhy : std::string{}; }
+    void WatchOwn(int a_frames)
+    {
+        if (!HookView()) return;
+        std::scoped_lock lock(g_extraMx);
+        g_ownMoved.clear();
+        g_ownWatch = a_frames;
+    }
+    std::vector<float> OwnMoved()
+    {
+        std::scoped_lock lock(g_extraMx);
+        return g_ownMoved;
+    }
+
     std::string HiddenStatus()
     {
         const int is = g_source.load();

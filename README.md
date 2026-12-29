@@ -105,6 +105,14 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.9
+
+- **A second camera, to try** (Pictures > how a picture is read > **The second camera**). Today your own camera jumps to an NPC's lens for each picture and the world stands still meanwhile. The test draws the world a second time within one frame, after yours, from in front of whoever is nearest to you; your camera is not seen to move and no frame of yours is held. Nothing uses it yet: the test says whether it can.
+  - It takes three goes in about five seconds: a view taken before the game's effects, one with them (tone mapping, the upscaler), and a run of twelve, as a short would need. Oculory.log then says what each cost the processor and the graphics card, and how much your own view changed from frame to frame before and after ("Second camera test: ..."). The two pictures are put beside the log, in the `Oculory` folder.
+  - How: the call in `Main::DrawWorld` that draws your view (`Main::RenderPlayerView`) is wrapped, and called once more with the camera moved. The frame buffer, the main colour and depth, the motion vectors and the camera matrices the engine keeps between frames are kept before it and put back after it. It is hooked the first time the test is run, not before.
+  - Save first. Not for Skyrim VR.
+- **Distances in metres too.** Each setting in game units shows what it is in metres beside it: "210 units (3 m)", "200 units (2.86 m)" (70 units to a metre).
+
 ## 2.1.8
 
 - **An NPC's picture never shows on your screen.** The game draws it from their lens, and the screen used to be held at the very end of the frame. Frame generation (DLSS's through Streamline, for one) makes its in-between frames from a copy of the scene taken before the HUD, so for a third of a second you saw the picture itself, without the HUD. Now it is taken out where the finished scene leaves the game's post-processing, and your own last view goes back into the frame right there. The HUD and Oculory's box stay on and live; only the world stands still for that moment.

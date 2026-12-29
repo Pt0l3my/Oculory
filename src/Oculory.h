@@ -813,6 +813,8 @@ namespace Eyes
     bool Plate(RE::Actor* actor, const RE::NiPoint3& eye, const RE::NiPoint3& fwd, std::function<void(std::vector<std::uint8_t>, int, int)> done);
     void Interrupt(RE::Actor* actor, const char* why);          // game thread: a selfie being posed for is stopped
     std::size_t Describing();                                   // descriptions not yet back
+    void TestSecondCamera();                                    // game thread (2.1.9): the menu's test of the second camera
+    std::string TestText();                                     // any thread: what to do now, or what it found
     struct Entry
     {
         std::string id, file, description, place, subject;
@@ -1109,6 +1111,24 @@ namespace Screen
     void Prepare();
     bool MayHop();                                   // any thread: BeginHop would not refuse for that
     std::string HiddenStatus();                      // a line for the menu
+    // 2.1.9: a second camera (Snap.cpp, ExtraView): the world drawn once more in the same frame, after yours, from where
+    // `place` puts the camera, and your frame put back. post: with the game's effects (and the upscaler's); else before
+    // them. read: its picture is wanted. done: a worker thread. Game thread; false: one is waiting already, or not here.
+    struct ExtraResult
+    {
+        std::vector<std::uint8_t> rgba;
+        int w = 0, h = 0, format = 0;
+        float cpuMs = 0.0f, allMs = 0.0f, gpuMs = -2.0f, readMs = 0.0f;   // gpuMs below 0: could not be told
+        float scaleW = 1.0f, scaleH = 1.0f;          // the game's dynamic resolution then
+        bool postInside = false;                     // the effects run inside the view
+        std::string error;
+    };
+    bool BeginExtra(bool post, bool read, std::function<bool()> place, std::function<void()> back, std::function<void(ExtraResult)> done);
+    void CancelExtra();
+    void EndExtra();                                 // game thread, none on its way: its textures given back
+    std::string ExtraWhyNot();                       // why there is no second camera here, once tried
+    void WatchOwn(int frames);                       // how much your own view changes from frame to frame, for so many frames
+    std::vector<float> OwnMoved();
     void MarkHopFrame();                             // the camera hook: this frame is drawn from the NPC's eyes
     bool HopActive();
     void EndHop();                                   // give up a hop

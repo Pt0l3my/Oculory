@@ -345,6 +345,7 @@ namespace
         RE::NiUpdateData ud{};
         root->Update(ud);
     }
+    void TestFrame();   // 2.1.9
     struct CameraUpdate
     {
         static void thunk(RE::TESCamera* a_this)
@@ -372,6 +373,7 @@ namespace
                 Shorts::Frame();    // 2.1.0
                 PrepFrame();
                 HopFrame(RE::PlayerCamera::GetSingleton());
+                TestFrame();   // 2.1.9
             });
         }
         static inline REL::Relocation<decltype(thunk)> func;
@@ -441,6 +443,251 @@ namespace
             Screen::MarkHopFrame();
         }
     }
+    // ---- 2.1.9: the second camera's test (the menu's button) --------------------------------------------------------
+    // Three goes, each with your own view measured before and after: a view taken before the game's effects, one with
+    // them, and a run of views as a short would need. The pictures go beside the log, the numbers into it.
+    struct CameraTest
+    {
+        int step = 0;                 // 0 off, 1 waiting for the menu to close, 2 measuring, 3 a view on its way, 4 measuring after it
+        int go = 0;                   // 0 before the effects, 1 with them, 2 a run
+        Clock::time_point at{};
+        std::size_t asked = 0;        // your view's frames measured when the view was asked for
+        int views = 0;
+        float cpu = 0.0f, all = 0.0f, gpu = 0.0f, worst = 0.0f;
+        int gpuCount = 0;
+        bool answered = false;
+        Screen::ExtraResult last;     // without its pixels
+        RE::FormID fid = 0;
+        std::string name;
+        std::vector<std::string> lines, found;
+    } g_test;
+    std::mutex g_testMx;
+    std::string g_testText;           // under g_testMx (the menu reads it)
+    void Say(std::string a_text)
+    {
+        std::scoped_lock lock(g_testMx);
+        g_testText = std::move(a_text);
+    }
+    void FreezeAdaptation(bool a_on);
+    bool LookFrozen();
+    constexpr int kTestBefore = 10, kTestAfter = 14, kTestRun = 12;
+
+    // The camera put somewhere for a second view, inside the frame, and back (as HopFrame puts it for whole frames).
+    struct SecondPlace
+    {
+        RE::NiTransform before;
+        bool moved = false, frozen = false;
+        RE::NiAVObject* firstPerson = nullptr;
+        RE::NiPointer<RE::NiAVObject> hidden;
+        bool To(const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, RE::Actor* a_hide, bool a_post)
+        {
+            auto* pc = RE::PlayerCamera::GetSingleton();
+            auto* root = pc ? pc->cameraRoot.get() : nullptr;
+            auto* cam = RE::Main::WorldRootCamera();
+            if (!root || !cam) return false;
+            RE::NiPoint3 origin, nowFwd;
+            if (!cam->WindowPointToRay(1, 1, origin, nowFwd, 2.0f, 2.0f)) return false;
+            const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), a_fwd);
+            if (!rot) return false;
+            RE::NiTransform world;
+            world.rotate = *rot;
+            world.translate = a_eye;
+            world.scale = root->world.scale;
+            before = root->local;
+            moved = true;
+            root->local = root->parent ? root->parent->world.Invert() * world : world;
+            RE::NiUpdateData ud{};
+            root->Update(ud);
+            if (cam->world.translate.GetDistance(a_eye) > 60.0f) return false;   // something else holds the camera (Back follows)
+            if (pc->IsInFirstPerson()) {
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                if (auto* fp = player ? player->Get3D(true) : nullptr; fp && !fp->GetAppCulled()) {
+                    fp->SetAppCulled(true);
+                    firstPerson = fp;
+                }
+            }
+            if (a_hide) {
+                if (auto* body = a_hide->Get3D(false); body && !body->GetAppCulled()) {
+                    body->SetAppCulled(true);
+                    hidden.reset(body);
+                }
+            }
+            if (a_post && !LookFrozen()) {
+                FreezeAdaptation(true);
+                frozen = LookFrozen();
+            }
+            return true;
+        }
+        void Back()
+        {
+            if (frozen) FreezeAdaptation(false);
+            frozen = false;
+            if (hidden) hidden->SetAppCulled(false);
+            hidden.reset();
+            if (firstPerson) firstPerson->SetAppCulled(false);
+            firstPerson = nullptr;
+            if (!moved) return;
+            moved = false;
+            auto* pc = RE::PlayerCamera::GetSingleton();
+            if (auto* root = pc ? pc->cameraRoot.get() : nullptr) {
+                root->local = before;
+                RE::NiUpdateData ud{};
+                root->Update(ud);
+            }
+        }
+    };
+
+    std::filesystem::path TestFolder()
+    {
+        const auto logs = SKSE::log::log_directory();
+        return logs ? *logs / "Oculory" : std::filesystem::path{};
+    }
+    void TestAsk(RE::Actor* a_actor)
+    {
+        const auto head = HeadOf(a_actor);
+        const float yaw = a_actor->GetAngleZ();
+        const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
+        const auto eye = head + ahead * 110.0f + RE::NiPoint3{ 0.0f, 0.0f, 8.0f };
+        const auto fwd = Unit(head - RE::NiPoint3{ 0.0f, 0.0f, 12.0f } - eye);
+        const bool post = g_test.go == 1, read = g_test.go < 2;
+        auto place = std::make_shared<SecondPlace>();
+        g_test.answered = false;
+        const int go = g_test.go;
+        const bool ok = Screen::BeginExtra(post, read, [place, eye, fwd, post]() { return place->To(eye, fwd, nullptr, post); }, [place]() { place->Back(); },
+            [go, read](Screen::ExtraResult a_r) {
+                std::string saved;
+                if (read && a_r.error.empty() && !a_r.rgba.empty()) {
+                    int ow = 0, oh = 0;
+                    const int cw = std::min(a_r.w, a_r.h * 16 / 9);
+                    const auto pic = Screen::Fit(a_r.rgba, a_r.w, (a_r.w - cw) / 2, 0, cw, a_r.h, 2560, ow, oh);
+                    const auto file = TestFolder() / (go == 0 ? "second_camera_before_effects.jpg" : "second_camera_with_effects.jpg");
+                    std::error_code ec;
+                    std::filesystem::create_directories(file.parent_path(), ec);
+                    if (Screen::Write(file, Pictures::Jpeg(pic.data(), ow, oh, 92))) saved = file.filename().string();
+                }
+                a_r.rgba.clear();
+                Util::RunOnGameThread([r = std::move(a_r), saved]() {
+                    if (g_test.step != 3) return;
+                    g_test.last = r;
+                    g_test.answered = true;
+                    if (!saved.empty()) g_test.lines.push_back("saved as " + saved);
+                });
+            });
+        if (ok) g_test.step = 3;
+        else {
+            const auto why = Screen::ExtraWhyNot();
+            Say("It cannot be tried here: " + (why.empty() ? std::string("another view is waiting") : why) + ".");
+            g_test = {};
+        }
+    }
+    void TestEnd(const std::string& a_text)
+    {
+        Screen::CancelExtra();
+        Screen::EndExtra();
+        if (a_text.starts_with("done")) {
+            std::string all;
+            for (const auto& l : g_test.found) all += (all.empty() ? "" : "\n") + l;
+            Say(all);
+        } else {
+            Say("The test " + a_text + ".");
+        }
+        logger::info("Second camera test: {}", a_text);
+        g_test = {};
+    }
+    // Game thread, every frame.
+    void TestFrame()
+    {
+        if (!g_test.step) return;
+        auto* ui = RE::UI::GetSingleton();
+        const auto now = Clock::now();
+        if (g_test.step == 1) {
+            if (!ui || ui->GameIsPaused() || Menu::WindowOpen()) g_test.at = now + 1500ms;
+            if (now < g_test.at) return;
+        } else if (now > g_test.at) {   // a step's own limit
+            TestEnd(std::format("gave up at go {}: {}", g_test.go + 1, g_test.step == 3 ? "the view was never drawn" : "your view could not be measured"));
+            return;
+        }
+        auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_test.fid);
+        if (!actor || !actor->Is3DLoaded() || !g_worldReady.load() || (ui && ui->GameIsPaused())) {
+            TestEnd("stopped: the game was paused, or " + g_test.name + " is no longer there");
+            return;
+        }
+        const auto moved = Screen::OwnMoved();
+        const auto mean = [&](std::size_t a_from, std::size_t a_to) {
+            float sum = 0.0f;
+            for (std::size_t i = a_from; i < a_to && i < moved.size(); ++i) sum += moved[i];
+            return a_to > a_from ? sum / static_cast<float>(a_to - a_from) : 0.0f;
+        };
+        switch (g_test.step) {
+        case 1:
+            Screen::WatchOwn(kTestBefore + kTestAfter + 200);
+            if (const auto why = Screen::ExtraWhyNot(); !why.empty()) {
+                TestEnd("cannot be done here: " + why);
+                return;
+            }
+            g_test.step = 2;
+            g_test.at = now + 5s;
+            break;
+        case 2:
+            if (moved.size() < static_cast<std::size_t>(kTestBefore)) return;
+            g_test.asked = moved.size();
+            g_test.views = 0, g_test.gpuCount = 0;
+            g_test.cpu = g_test.all = g_test.gpu = g_test.worst = 0.0f;
+            g_test.at = now + 15s;   // (a 4K frame's conversion and its JPEG are in it)
+            TestAsk(actor);
+            break;
+        case 3: {
+            if (!g_test.answered) return;
+            const auto& r = g_test.last;
+            if (!r.error.empty()) {
+                g_test.lines.push_back("failed: " + r.error);
+                g_test.step = 4;
+                g_test.at = now + 5s;
+                return;
+            }
+            ++g_test.views;
+            g_test.cpu += r.cpuMs, g_test.all += r.allMs;
+            g_test.worst = std::max(g_test.worst, r.allMs);
+            if (r.gpuMs >= 0.0f) g_test.gpu += r.gpuMs, ++g_test.gpuCount;
+            g_test.at = now + 5s;
+            if (g_test.go == 2 && g_test.views < kTestRun) {
+                TestAsk(actor);
+                return;
+            }
+            g_test.step = 4;
+            break;
+        }
+        case 4: {
+            if (moved.size() < g_test.asked + static_cast<std::size_t>(kTestAfter)) return;
+            const char* what = g_test.go == 0 ? "before the effects" : g_test.go == 1 ? "with the effects" : "a run of views";
+            const float usual = mean(1, g_test.asked);
+            std::string after;
+            for (std::size_t i = g_test.asked; i < moved.size() && i < g_test.asked + 12; ++i) after += (after.empty() ? "" : " ") + std::format("{:.1f}", moved[i]);
+            const float n = static_cast<float>(std::max(1, g_test.views));
+            std::string said;
+            for (const auto& l : g_test.lines) said += "; " + l;
+            const auto line = std::format("{}: {} view(s), {:.1f} ms each on the processor ({:.1f} with keeping and putting back, {:.1f} at worst), {} on the graphics card, the pixels read in {:.1f} ms; {}x{} format {}, scale {:.2f}; "
+                                          "your view changes {:.1f} a frame, and after it {}{}",
+                what, g_test.views, g_test.cpu / n, g_test.all / n, g_test.worst, g_test.gpuCount ? std::format("{:.1f} ms each", g_test.gpu / static_cast<float>(g_test.gpuCount)) : std::string("not measured"),
+                g_test.last.readMs, g_test.last.w, g_test.last.h, g_test.last.format, g_test.last.scaleW, usual, after, said);
+            logger::info("Second camera test: {}", line);
+            spdlog::default_logger()->flush();
+            g_test.found.push_back(line);
+            g_test.lines.clear();
+            if (++g_test.go > 2) {
+                TestEnd("done, of " + g_test.name + ". The pictures are in the log folder's Oculory folder");
+                Chat::System("Second camera test: done. What it found is in Oculory.log; its two pictures are beside it, in the Oculory folder.");
+                return;
+            }
+            Screen::WatchOwn(kTestBefore + kTestAfter + 200);
+            g_test.step = 2;
+            g_test.at = now + 5s;
+            break;
+        }
+        default: break;
+        }
+    }
+
     bool g_hooked = false;
     void HookCamera()
     {
@@ -468,6 +715,7 @@ namespace
     // back. Not when something else (Photo Mode) holds the override.
     RE::ImageSpaceBaseData g_frozenLook{};
     bool g_lookFrozen = false;
+    bool LookFrozen() { return g_lookFrozen; }
     void FreezeAdaptation(bool a_on)
     {
         auto* ism = RE::ImageSpaceManager::GetSingleton();
@@ -1720,6 +1968,37 @@ namespace
 
 namespace Eyes
 {
+    // 2.1.9: the menu's button: the second camera tried on whoever is nearest to you.
+    void TestSecondCamera()
+    {
+        if (g_test.step) return;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* lists = RE::ProcessLists::GetSingleton();
+        if (!g_worldReady.load() || !player || !lists) return Say("Load a game first.");
+        HookCamera();
+        RE::Actor* best = nullptr;
+        float bestAt = 1400.0f;
+        for (auto& handle : lists->highActorHandles) {
+            auto a = handle.get();
+            if (Util::Gone(a.get()) || a->IsDead() || !a->Is3DLoaded() || a->IsChild() || Util::Unavailable(a.get())) continue;
+            if (const float d = player->GetPosition().GetDistance(a->GetPosition()); d < bestAt) bestAt = d, best = a.get();
+        }
+        if (!best) return Say("Nobody is within 20 m of you.");
+        g_test = {};
+        g_test.fid = best->GetFormID();
+        const char* raw = best->GetDisplayFullName();
+        g_test.name = raw && *raw ? Util::GameText(raw) : "someone";
+        g_test.step = 1;
+        g_test.at = Clock::now() + 1500ms;
+        logger::info("Second camera test: asked for");
+        Say("Close this menu, look at " + g_test.name + " and stand still for about five seconds.");
+    }
+    std::string TestText()
+    {
+        std::scoped_lock lock(g_testMx);
+        return g_testText;
+    }
+
     void SetWorldReady(bool a_ready)
     {
         g_worldReady = a_ready;
