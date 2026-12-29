@@ -6166,10 +6166,10 @@ namespace
         if (gods.empty()) return std::nullopt;
         const auto* god = gods[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(gods.size()) - 0.001f))];
         if (!g_doxBy.empty()) {   // 2.3.0: somebody was given away
-            const json out = { { "god", god->name }, { "target", g_doxBy }, { "self", false }, { "reprimand", true },
+            json out = { { "god", god->name }, { "target", g_doxBy }, { "self", false }, { "reprimand", true },
                 { "deed", g_doxBy + " has just told the whole channel where " + g_doxWhom + " is, though " + g_doxWhom + " shows that to " + (g_doxShare == "friends" ? "friends only" : "nobody") + ". That is doxxing, and those who keep the network do not allow it." } };
             g_doxBy.clear(), g_doxWhom.clear();
-            return out;
+            return std::optional<json>(std::in_place, std::move(out));
         }
         const auto player = Util::PlayerName();
         std::vector<std::string> playerDeeds;
