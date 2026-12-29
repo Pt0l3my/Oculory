@@ -190,6 +190,17 @@ namespace Party
                    a_actor->GetWorldspace() == player->GetWorldspace() && a_actor->GetPosition().GetDistance(player->GetPosition()) < a_range;
         }
         // Game thread: a new member of the player's party falls in behind (or turns up at the next load if far off).
+        // 2.3.0: someone joined a group: 25 points, and for whoever leads one that is full now 3 renown and 100 points
+        void Joined(const std::string& a_who, const Group& a_g, int a_max)
+        {
+            Ledger::Count(a_who, "parties");
+            Ledger::Took(a_who, 0, 25, "joining a party");
+            if (static_cast<int>(a_g.members.size()) + 1 < a_max) return;
+            const auto lead = a_g.id == 1 ? std::string{} : a_g.leader;
+            if (!Ledger::Once(lead, std::format("full:{}", a_g.id))) return;
+            Ledger::Count(lead, "led");
+            Ledger::Took(lead, 3, 100, "leading a full party");
+        }
         void Join(const std::string& a_name)
         {
             auto* actor = ActorNamed(a_name);
@@ -271,6 +282,7 @@ namespace Party
         void Keep(Said a_s)   // g_mx held
         {
             if (!a_s.ms) a_s.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            if (!a_s.who.empty()) Ledger::Count(a_s.who, a_s.faction.empty() ? "party_lines" : "faction_lines");   // 2.3.0
             g_said.push_back(std::move(a_s));
             while (g_said.size() > 240) g_said.pop_front();
         }
@@ -753,7 +765,7 @@ namespace Party
                         g->pub = a_pub;
                     }
                     if (static_cast<int>(g->members.size()) + 1 >= MaxNpc()) return;
-                    if (!Has(g->members, a_to)) g->members.push_back(a_to);
+                    if (!Has(g->members, a_to)) g->members.push_back(a_to), Joined(a_to, *g, MaxNpc());
                 }
                 if (g) {
                     id = g->id;
@@ -1326,6 +1338,7 @@ namespace Party
             }
             Notice(exact + " joins the party.");
             if (!said.empty()) ShowParty(g, exact, said, true);
+            Joined(exact, g, MaxPlayer());
             Join(exact);
             PushNow();
         });

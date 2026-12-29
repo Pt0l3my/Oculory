@@ -101,6 +101,10 @@ namespace
             std::scoped_lock lock(g_mx);
             g_friends[PairKey(a_a, a_b)] = { Me(a_a), Me(a_b), Today() };
         }
+        for (const auto& n : { a_a, a_b }) {   // 2.3.0: friends count, and are worth something to both
+            Ledger::Reach(Me(n), "friends", static_cast<long>(Friends::Of(Me(n)).size()));
+            if (Ledger::Once(Me(n), "friend:" + Util::Lower(Me(n == a_a ? a_b : a_a)))) Ledger::Took(Me(n), 2, 50, "a new friend");
+        }
         if (!Me(a_a).empty() && !Me(a_b).empty()) Familiarity::NoteFriends(a_a, a_b, true);
         // 2.1.4: SkyrimNet events: the two are friends on SkyBook now (for whichever of them is in the loaded world)
         OcEvents::NoteNamed(Me(a_b), "friends", Shown(Me(a_b)) + " and " + Shown(Me(a_a)) + " became friends on SkyBook", Me(a_a));
@@ -395,6 +399,8 @@ namespace Friends
             r.due = Clock::now() + std::chrono::seconds(secs(g_rng));
             g_requests.push_back(r);
         }
+        Ledger::Count(r.from, "requests");   // 2.3.0
+        if (Ledger::Once(r.to, "asked:" + Util::Lower(r.from))) Ledger::Took(r.to, 0, 10, "a friend request");
         if (!r.from.empty()) Activity::Note(r.from, "sent " + Shown(r.to) + " a friend request on SkyBook" + (a_why.empty() ? "" : " (" + a_why + ")"));
         OcEvents::NoteNamed(r.from, "friends", Shown(r.from) + " sent " + Shown(r.to) + " a friend request on SkyBook", r.to);   // 2.1.4
         if (r.to.empty()) {

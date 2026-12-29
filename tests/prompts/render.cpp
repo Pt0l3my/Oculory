@@ -39,6 +39,13 @@ static inja::Environment Env() {
     env.add_callback("oculory_ties", 1, [](inja::Arguments&) -> json {
         return g_data.value("ties_text", std::string{}); });
     env.add_callback("oculory_memes", 1, [](inja::Arguments&) -> json { return g_data.value("memes_text", std::string{}); });
+    env.add_callback("sever_employment", 1, [](inja::Arguments& a) -> json { return g_data.value("jobs_now", json::object()).value(std::to_string(a.at(0)->get<long>()), json("")); });
+    env.add_callback("oculory_job", 5, [](inja::Arguments& a) -> json {
+        fprintf(stderr, "JOB");
+        for (const auto* x : a) fprintf(stderr, "|%s", x->dump().c_str());
+        fprintf(stderr, "\n");
+        return "";
+    });
     env.add_callback("oculory_device", 1, [](inja::Arguments&) -> json { return g_data.value("device", json("")); });
     env.add_callback("decnpc", 1, [](inja::Arguments&) -> json {
         return json{ { "name", g_data.value("npc_name", std::string("Someone")) } }; });

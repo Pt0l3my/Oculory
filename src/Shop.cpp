@@ -93,6 +93,12 @@ namespace Shop
                 return a_i.price * (100 - g_discount) / 100;
             return a_i.price;
         }
+        void Bought(const std::string& a_name, const Item& a_i, int a_price)   // g_mx held: for the ledger
+        {
+            Ledger::Count(a_name, "spent", a_price);
+            Ledger::Reach(a_name, "items", static_cast<long>(g_owned[Key(a_name)].size()));
+            if (!a_i.season.empty()) Ledger::Count(a_name, "season");
+        }
         void PushPages()
         {
             if (auto* host = Hosts::Get()) host->CallBrowser("obFlareState", Util::Dump(State()));
@@ -140,6 +146,7 @@ namespace Shop
     void Earn(const std::string& a_name, int a_points, const std::string& a_why)
     {
         if (a_points <= 0) return;
+        a_points = Ledger::WithBonus(a_name, false, a_points);   // 2.3.0
         std::scoped_lock lock(g_mx);
         const auto key = Key(a_name);
         Points(key) += a_points;
@@ -234,6 +241,7 @@ namespace Shop
             Note(-price, "bought " + i->name);
             faction = i->faction;
             if (!faction.empty()) g_fame[faction] += std::max(1, price / 50);
+            Bought({}, *i, price);
             a_why = i->name;
         }
         logger::info("Flare shop: you bought {} for {} points", a_why, price);
@@ -286,6 +294,7 @@ namespace Shop
             g_owned[key].insert(i->id);
             g_worn[key][i->kind] = i->id;
             if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
+            Bought(r.name, *i, price);
             logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
             Activity::Note(r.name, std::format("bought {} in the Flare shop for {} points", i->name, price));
             return i;

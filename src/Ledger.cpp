@@ -205,6 +205,14 @@ namespace Ledger
         if (s.first != slot) s = { slot, 0 };
         Take(g_book.Reach(key, a_stat, ++s.second));
     }
+    bool Once(const std::string& a_who, const std::string& a_what)
+    {
+        std::scoped_lock lock(g_mx);
+        std::string key;
+        if (!On() || !Enter(a_who, key) || g_book.Get(key, "once:" + a_what)) return false;
+        g_book.Add(key, "once:" + a_what, 1, true);
+        return true;
+    }
     long Get(const std::string& a_who, const std::string& a_stat)
     {
         std::scoped_lock lock(g_mx);
@@ -381,6 +389,7 @@ namespace Ledger
             for (const auto& p : people) {
                 if (p.group != "divine" && p.flare > 0) Reach(p.name, "flare", p.flare, false);
             }
+            Shorts::CountViews();
             Reach("", "flare", WorldChat::FlareStatus().value("tier", 0), false);
             if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->GetGoldAmount() == 67) Count("", "sixseven");
         }

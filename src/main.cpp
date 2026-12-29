@@ -50,6 +50,7 @@ namespace
             SnLink::Init();     // 2.1.4: SkyrimNet detected, its settings page for Oculory followed
             Party::Init();
             Shop::Init();
+            Ledger::Init();   // 2.3.0
             Studio::Init();
             Pictures::Init();
             Probe::Init();

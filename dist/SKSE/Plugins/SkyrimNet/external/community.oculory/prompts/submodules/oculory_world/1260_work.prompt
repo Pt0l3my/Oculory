@@ -1,0 +1,17 @@
+{# Oculory World chat, user block (2.3.0): what this turn's writers live from and how it goes (Oculory's own books of who
+   makes, buys and sells what; with SeverActions, the jobs its Enterprises give), what they are close to earning, and
+   something one of them has just earned. Variables: work [{who, line}], goals [{who, goals [text]}],
+   brag {who, name, what, tier, first}, ask_jobs [uuid] (see submodules/oculory_jobs). #}
+{% if render_mode == "user" %}{% if length(default(ask_jobs, [])) > 0 %}{% set jobs_noted = render_subcomponent("oculory_jobs", "user") %}{% endif %}
+{% if length(default(work, [])) > 0 %}
+
+What they live from, as things stand today:
+{% for w in work %}- {{ w.who }}{{ ": " }}{{ w.line }}{{ "\n" }}{% endfor %}This is their life, not their subject: most messages do not mention it. A slow week, a shortage, a good sale or an old employer may colour what they say, and prices and names stay as they are here.
+{% endif %}{% if length(default(goals, [])) > 0 %}
+
+Close to an achievement on Oculory (people collect them; they come from what one does and what others think of it):
+{% for g in goals %}- {{ g.who }}{{ ": " }}{{ join(g.goals, "; ") }}{{ "\n" }}{% endfor %}It may make them a little keener on it, each in their own way (another selfie, a friend request, a better joke, asking around); seldom do they say so.
+{% endif %}{% if default(brag, "") != "" %}
+
+{{ brag.who }}{{ " has just earned the achievement \"" }}{{ brag.name }}{{ "\" (" }}{{ brag.tier }}{{ "): " }}{{ brag.what }}{% if brag.first %}{{ ", the first in all of Skyrim" }}{% endif %}{{ ". One of the messages is " }}{{ brag.who }}{{ "'s, and lets everyone know, the way " }}{{ brag.who }}{{ " would: boasting, feigning indifference, thanking nobody, blaming the others for being slow." }}{{ "\n" }}
+{% endif %}{% endif %}

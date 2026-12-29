@@ -267,6 +267,8 @@ namespace
         if (PublicRegisterEvent && SkyNet::Available()) PublicRegisterEvent("direct_narration", text.c_str(), scolder->GetFormID(), a_offender->GetFormID(), nullptr, 0);
         logger::info("Sandbox: {}", text);
         Activity::Note(oName, "was told off by " + sName + " for being on the device at court");
+        Ledger::Count(oName, "scolded");   // 2.3.0: and it costs them a little of their standing
+        Ledger::Took(oName, -1, 0, "told off at court");
         Activity::Note(sName, "told " + oName + " off for being on the device at court");
         const auto now = Clock::now();
         // a guard close by may get a smack for it (after the words have started); else the device goes away

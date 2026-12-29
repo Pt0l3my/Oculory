@@ -279,6 +279,21 @@ namespace
             { "wcRemoved", json::array() },   // names taken out from the menu
             { "prefillHistory", true },
             { "prefillCount", 30 },
+            { "lgOn", true },                 // 2.3.0: achievements
+            { "lgPlayer", true },             // yours too
+            { "lgNews", true },               // the great ones are the Network's news
+            { "lgBrag", true },               // and their owners bring them up
+            { "lgGoals", true },              // writers know what they are close to
+            { "lgActive", true },             // renown and points for taking part: friends, replies, pictures, parties, the day's first post
+            { "lgRenownDaily", 15 },          // renown from taking part and achievements, at most a day each
+            { "lgBonusMax", 50 },             // percent more Flare points from achievements, at most
+            { "lgRenownBonusMax", 25 },       // percent more renown
+            { "ecOn", true },                 // 2.3.0: everyone's work and the towns' markets
+            { "ecNews", true },               // shortages and prices are news
+            { "ecTroubles", true },           // floods, wolves, blights, lost carts
+            { "ecAds", true },                // those who make things sell them, and ask for what they run short of
+            { "ecEnterprises", true },        // SeverActions' Enterprises: who works for whom
+            { "ecNsfw", false },              // with wcNsfw: courtesans are part of it
             { "historyLines", 1000 },         // 2.3.0: lines kept in the box for each channel (World, Trade, Party, Faction, whispers, the rest); 100 to 1000
             { "wcPromptLines", 30 },          // 2.3.0: the channel's latest lines a World chat turn reads (10 to 250)
             { "captureGameSubtitles", true },

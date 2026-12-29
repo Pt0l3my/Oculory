@@ -404,6 +404,7 @@ namespace Flare
     void AddRenown(const std::string& a_name, int a_points, int a_standing, int a_cap)
     {
         if (a_points == 0) return;
+        a_points = Ledger::WithBonus(a_name, true, a_points);   // 2.3.0: their achievements' share
         if (a_points > 0) Shop::OnRenown(a_name, a_points);   // 2.0.0: Flare points with renown
         std::scoped_lock lock(g_mx);
         const auto key = Util::Lower(a_name);

@@ -162,6 +162,7 @@ namespace
         int vote = 0;                            // your own on SkyTube: 1, -1 or 0
         int likes = 0, dislikes = 0, boosts = 0; // its World post's, as last seen
     };
+    int ViewsOf(const ShortRec& r, double a_minutes) { return r.baseViews + r.views + static_cast<int>(std::sqrt(a_minutes) * (2.0 + r.baseViews * 0.15)); }
     int Rating(const ShortRec& r) { return r.likes - r.dislikes + 2 * r.boosts + 3 * r.vote; }
     std::mutex g_idxMx;
     std::vector<ShortRec> g_shorts;   // newest last
@@ -1313,6 +1314,8 @@ namespace
             std::scoped_lock lock(g_idxMx);
             LoadIndex();
             Rescore();
+            Ledger::Count(a_rec.who, "shorts");   // 2.3.0
+            Ledger::Took(a_rec.who, 0, 50, "a short on SkyTube");
             g_shorts.push_back(std::move(a_rec));
             // at a limit, the new one takes the place of the lowest rated (the oldest of those): theirs, then SkyTube's
             const auto drop = [&](const std::function<bool(const ShortRec&)>& a_of, std::size_t a_most, const char* a_where) {
@@ -1951,7 +1954,7 @@ namespace Shorts
         for (auto it = g_shorts.rbegin(); it != g_shorts.rend(); ++it) {
             const auto& r = *it;
             const double minutes = std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0);
-            const int views = r.baseViews + r.views + static_cast<int>(std::sqrt(minutes) * (2.0 + r.baseViews * 0.15));
+            const int views = ViewsOf(r, minutes);
             out.push_back({ { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", "shorts/" + r.id + "/" }, { "thumb", "shorts/" + r.id + "/thumb.jpg" },
                 { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
                 { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
@@ -2002,6 +2005,28 @@ namespace Shorts
         return static_cast<int>(g_shorts.size());
     }
 
+    // 2.3.0: every short's views for its maker's achievements; 100, 500 and 1,000 of them are worth something. Game thread.
+    void CountViews()
+    {
+        struct Seen
+        {
+            std::string id, who;
+            int views;
+        };
+        std::vector<Seen> all;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            for (const auto& r : g_shorts) all.push_back({ r.id, r.who, ViewsOf(r, std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0)) });
+        }
+        for (const auto& s : all) {
+            Ledger::Reach(s.who, "views", s.views);
+            for (const auto& [need, renown] : { std::pair{ 100, 2 }, std::pair{ 500, 5 }, std::pair{ 1000, 10 } }) {
+                if (s.views >= need && Ledger::Once(s.who, std::format("views:{}:{}", s.id, need))) Ledger::Took(s.who, renown, 0, std::format("{} views on a short", need));
+            }
+        }
+    }
     void Forget()
     {
         std::scoped_lock lock(g_idxMx);

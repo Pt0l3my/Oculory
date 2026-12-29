@@ -31,7 +31,7 @@ Nobody writes a message: only the news.
 [Chat] {{ trigger.to }}: <a comment true to {{ trigger.to }}'s sphere and manner (praise, mockery, a warning, a temptation, a cryptic omen) that names or addresses {{ trigger.ad.target }}, so everyone knows who is meant>
 Mortals do not answer in this message. Nobody else writes.
 {% else if trigger.kind == "ad" and trigger.ad.type == "buy" %}{{ trigger.to }}{{ " wants something, and asks for it in World, as players post WTB in a WoW trade chat. Choose what someone like " }}{{ trigger.to }}{{ " would really need now, from their trade, home, worries and purse:" }}
-{% if length(default(trigger.ad.wares, [])) > 0 %}{{ "- to buy one of these: " }}{% for w in trigger.ad.wares %}{{ w.item }}{{ " (worth about " }}{{ w.price }}{{ " gold)" }}{% if not loop.is_last %}{{ ", " }}{% endif %}{% endfor %}{{ "\n" }}{% endif %}{{ "- or work done by one of these: " }}{% for w in default(trigger.ad.works, []) %}{{ w }}{% if not loop.is_last %}{{ "; " }}{% endif %}{% endfor %}{{ "\n" }}Write exactly one message, as
+{% if default(trigger.ad.need, "") != "" %}{{ "- " }}{{ trigger.ad.need }}{{ "\n" }}{% endif %}{% if length(default(trigger.ad.wares, [])) > 0 %}{{ "- to buy one of these: " }}{% for w in trigger.ad.wares %}{{ w.item }}{{ " (worth about " }}{{ w.price }}{{ " gold)" }}{% if not loop.is_last %}{{ ", " }}{% endif %}{% endfor %}{{ "\n" }}{% endif %}{% if length(default(trigger.ad.works, [])) > 0 %}{{ "- or work done by one of these: " }}{% for w in default(trigger.ad.works, []) %}{{ w }}{% if not loop.is_last %}{{ "; " }}{% endif %}{% endfor %}{{ "\n" }}{% endif %}Write exactly one message, as
 [Trade] {{ trigger.to }}: WTB <the thing by its name, or the work, with one particular of their own: what it is for, how soon, or what they would pay>
 In their own voice, under 25 words. They ask; they sell nothing.
 Nobody else writes.
@@ -50,7 +50,7 @@ Write exactly one message, as
 Keep every price and name exactly as given.
 Nobody else writes.
 {% else if trigger.kind == "ad" %}{{ trigger.to }} advertises in World, as merchants and trainers do in a WoW trade chat. {{ trigger.to }} may not be in the list above; write as them all the same.
-{% if trigger.ad.type == "sell" %}They sell {{ trigger.ad.item }} for {{ trigger.ad.price }} gold{% if trigger.ad.place != "" %}{{ " at " }}{{ trigger.ad.place }}{% if trigger.ad.area != "" %}, {{ trigger.ad.area }}{% endif %}{% endif %}.
+{% if trigger.ad.type == "sell" %}{% if default(trigger.ad.role, "") != "" %}{{ trigger.to }}{{ " is a " }}{{ trigger.ad.role }}{% if default(trigger.ad.for, "") != "" %}{{ " who works for " }}{{ trigger.ad.for }}{% if default(trigger.ad.firm, "") != "" %}{{ " (" }}{{ trigger.ad.firm }}{{ ")" }}{% endif %}{{ " and sells for the business" }}{% endif %}{{ ". " }}{% endif %}They sell {{ trigger.ad.item }} for {{ trigger.ad.price }} gold{% if trigger.ad.place != "" %}{{ " at " }}{{ trigger.ad.place }}{% if trigger.ad.area != "" %}, {{ trigger.ad.area }}{% endif %}{% endif %}.
 Write exactly one message, as
 [Trade] {{ trigger.to }}: WTS {{ trigger.ad.item }} for {{ trigger.ad.price }} gold! <a short, catchy extra in their own voice to draw buyers>
 The item name and the price exactly as given.

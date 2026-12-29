@@ -194,6 +194,13 @@ namespace Browser
             const auto pics = Pictures();
             p["pictures"] = pics.contains(a_arg) ? pics[a_arg] : json::array();
             host->CallBrowser("obProfile", Util::Dump(p));
+        } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
+            host->CallBrowser("obDeeds", Util::Dump(Ledger::Page(a_arg.size() > 80 ? std::string{} : a_arg)));
+        } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses
+            host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
+        } else if (a_command == "firmName") {
+            Economy::SetBrand(a_arg);
+            host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
         } else if (a_command == "friend") {   // 2.1.4: SkyBook friends: {act: add | remove | accept | decline, name}
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

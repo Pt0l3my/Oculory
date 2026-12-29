@@ -95,11 +95,23 @@ check("trainer ad, nowhere known", ctx(trigger={"kind": "ad", "text": "", "to": 
 check("trade channel, World's turn", ctx(trade_channel=True), want=["There are two public channels: World", "told to take it to Trade", "The World channel so far, with the last of Trade between (oldest first"], absent=["Everything is posted in the one World channel"])
 check("trade channel, its own turn", ctx(trade_channel=True, for_trade=True), want=["The Trade channel so far, with the last of World between (oldest first"], absent=["The World channel so far"])
 check("one channel", ctx(), want=["Everything is posted in the one World channel"], absent=["take it to Trade", "Trade channel so far"])
+check("work, goals and a brag", ctx(work=[{"who": "Ysolda", "line": "trader in Whiterun, for 6 years; doing well"}], goals=[{"who": "Farkas", "goals": ["Show-off (Silver): 21 of 25 selfies posted"]}],
+      brag={"who": "Hulda", "name": "Open House", "what": "50 guests looked after", "tier": "Gold", "first": True}),
+      want=["\nWhat they live from, as things stand today:\n- Ysolda: trader in Whiterun, for 6 years; doing well\nThis is their life", "\nClose to an achievement on Oculory", "- Farkas: Show-off (Silver): 21 of 25 selfies posted\nIt may",
+            'Hulda has just earned the achievement "Open House" (Gold): 50 guests looked after, the first in all of Skyrim. One of the messages is Hulda\'s, and'])
+check("no work, no goals", ctx(), absent=["What they live from", "Close to an achievement", "has just earned the achievement"])
+json.dump(ctx(ask_jobs=[11, 12], jobs_now={"11": {"kind": "retainer", "role": "blacksmith", "place": "Riverwood", "forPlayer": True}}), open(os.path.join(tmp, "j.json"), "w"))
+r = subprocess.run([H, TPL, os.path.join(tmp, "j.json"), "trim"], capture_output=True, text=True, timeout=10)
+if r.stderr.splitlines()[:2] == ['JOB|11|"blacksmith"|"Riverwood"|"retainer"|""', 'JOB|12|""|""|""|""'] and "blacksmith" not in r.stdout: passed += 1
+else: failed += 1; print("FAIL jobs from SeverActions:", r.stderr[:400])
 def ad(**kw):
     base = {"type": "sell", "name": "", "item": "", "price": 0, "skill": "", "tier": "", "place": "", "area": "", "where": "",
             "service": "", "facts": "", "fallback": "", "must": "", "quest": "", "misc": False, "pitch": "", "line": "", "reply": ""}
     base.update(kw)
     return base
+check("ad: a worker's ware", ctx(trigger={"kind": "ad", "text": "", "to": "Hod", "ad": ad(type="sell", name="Hod", item="a load of seasoned planks", price=95, place="Riverwood", role="lumberjack", **{"for": "Dragonborn"}, firm="Dragonborn's Enterprises")}),
+      want=["is a lumberjack who works for Dragonborn (Dragonborn's Enterprises) and sells for the business. They sell a load of seasoned planks for 95 gold"])
+check("ad: a need", ctx(trigger={"kind": "ad", "text": "", "to": "Hod", "ad": ad(type="buy", wares=[], works=[], need="ore for their work as blacksmith in Whiterun")}), want=["- ore for their work as blacksmith in Whiterun\nWrite exactly one message"], absent=["or work done by one of these"])
 check("service ad", ctx(trigger={"kind": "ad", "text": "", "to": "Sven", "ad": ad(type="service", name="Sven", service="bard",
       facts="plays and sings at Sleeping Giant Inn: songs on request", place="Sleeping Giant Inn", area="Riverwood", where="Riverwood")}),
       want=["Sven advertises in World", "\nSven plays and sings at Sleeping Giant Inn: songs on request.\n", "\n[Trade] Sven: <a short, catchy ad",

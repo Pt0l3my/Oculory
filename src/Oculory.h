@@ -168,6 +168,7 @@ namespace Media
 // frame from their lens, their words in SkyrimNet speech with Skyrim's sound recorded); the page plays them.
 namespace Shorts
 {
+    void CountViews();   // 2.3.0: for the ledger; game thread
     void Init();                                     // kDataLoaded: Phantasm's client
     void RegisterCue();                              // with World chat's SkyrimNet registrations
     void SetWorldReady(bool ready);
@@ -309,6 +310,7 @@ namespace Ledger
     void Reach(const std::string& who, const std::string& stat, long total, bool quiet = false);   // a total known from elsewhere
     void CountIn(const std::string& who, const std::string& stat, bool hour = false);              // so many in one day (or hour)
     long Get(const std::string& who, const std::string& stat);
+    bool Once(const std::string& who, const std::string& what);   // true the first time ever
     void SetTrade(const std::string& who, const std::string& trade);
     void GameStat(const std::string& name, long value);   // one of the game's own statistics
     void Posted(const std::string& who, const Post& post);

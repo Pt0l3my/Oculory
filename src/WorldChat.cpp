@@ -986,6 +986,7 @@ namespace
     {
         const auto removed = NameSet("wcRemoved");
         const auto added = Config::Get("wcAdded");
+        const auto workers = Economy::Retainers();
         const bool courts = Flag("wcCourts"), factions = Flag("wcFactions"), legends = Flag("wcLegends"),
                    divines = Flag("wcDivines"), followers = Flag("wcFollowers"), met = Flag("wcMet"),
                    notables = Flag("wcNotables"), questGivers = Flag("wcQuestGivers");
@@ -1024,6 +1025,11 @@ namespace
                 if (const auto it = g_uniqueByName.find(Util::Lower(m.name)); it != g_uniqueByName.end()) m.base = it->second;
                 take(m);
             }
+        }
+        for (const auto& [name, role] : workers) {   // 2.3.0: those who work for you (SeverActions Enterprises)
+            Member m{ name, role, "worker" };
+            if (const auto it = g_uniqueByName.find(Util::Lower(name)); it != g_uniqueByName.end()) m.base = it->second;
+            take(m);
         }
         for (const auto& m : g_seeded) {
             if ((m.group == "court" && courts) || (m.group == "faction" && factions) || (m.group == "legend" && legends) ||
@@ -1265,6 +1271,53 @@ namespace
         }
     }
 
+    // 2.3.0: a post as the ledger counts it (and news, for whom it is about). g_lock held.
+    std::string StripEmojis(std::string a_text);
+    bool GodSpoke(const Line& a_line)
+    {
+        const auto* m = a_line.who.empty() ? nullptr : MemberOf(a_line.who);
+        return a_line.group == "divine" || (m && m->group == "divine");
+    }
+    void TellLedger(const Line& a_line)
+    {
+        const auto me = Util::PlayerName();
+        if (a_line.type == "news") {
+            for (const auto& s : a_line.subjects) Ledger::Count(s, "news"), Ledger::CountIn(s, "news_day");
+            return;
+        }
+        if (a_line.type == "system" || a_line.type == "hardcore" || (a_line.who.empty() && !a_line.player)) return;
+        Ledger::Post p;
+        p.text = a_line.text + (a_line.cap.empty() ? "" : " " + a_line.cap);
+        p.reply = a_line.re != 0;
+        const auto writer = a_line.player ? me : a_line.who;
+        p.self = p.reply && Util::Lower(a_line.reWho) == Util::Lower(writer);
+        p.emojiOnly = !a_line.text.empty() && Util::Trim(StripEmojis(a_line.text)).empty();
+        p.wanted = !Requests::Wanted(a_line.text).empty();
+        std::vector<std::string> pics = a_line.more;
+        if (!a_line.pic.empty()) pics.push_back(a_line.pic);
+        for (const auto& f : pics) {
+            if (f.starts_with("selfie") || f.starts_with("me_")) ++p.selfies;
+            else if (f.starts_with("photo") || f.starts_with("eye") || f.starts_with("snap")) ++p.photos;
+            else if (!f.starts_with("short")) p.meme = true;
+        }
+        for (std::size_t at = 0; (at = a_line.text.find(":crab", at)) != std::string::npos;) {
+            const auto end = a_line.text.find(':', at + 1);
+            if (end == std::string::npos) break;
+            if (end - at < 14) p.crabs.push_back(a_line.text.substr(at + 1, end - at - 1));
+            at = end + 1;
+        }
+        Ledger::Posted(a_line.player ? std::string{} : a_line.who, p);
+        if (GodSpoke(a_line)) {   // a god spoke of a mortal
+            const auto low = Util::Lower(a_line.text);
+            if (Names(low, me)) Ledger::Count({}, "god_said");
+            int named = 0;
+            for (const auto& m : g_roster) {
+                if (named < 3 && m.group != "divine" && Names(low, m.name)) Ledger::Count(m.name, "god_said"), ++named;
+            }
+        }
+        if (p.reply && !p.self && !a_line.reWho.empty()) Ledger::Took(Util::Lower(a_line.reWho) == Util::Lower(me) ? std::string{} : a_line.reWho, 1, 0, "an answer to a post");
+    }
+
     void Post(const Line& a_line)
     {
         if (!a_line.with.empty()) {
@@ -1272,6 +1325,7 @@ namespace
             // "Serana: whispered to Serana"
             if (!a_line.player) Activity::Note(a_line.who, std::format("whispered to {}: \"{}\"", a_line.type != "npc" ? Util::PlayerName() + " (you)" : a_line.with, a_line.text));
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
+            if (a_line.player || !a_line.who.empty()) Ledger::Count(a_line.player ? std::string{} : a_line.who, "whispers");   // 2.3.0
             if (a_line.type == "npc" && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_line.who, a_line.with, "a whisper");   // 2.1.4
             // 2.1.5: a whisper to an NPC comes in as a banner on a live screen of theirs (yours, and between NPCs)
             if (!a_line.player && a_line.type != "npc") Notices::Add("whisper", a_line.with, a_line.text);   // 2.1.6
@@ -1328,6 +1382,7 @@ namespace
         }
         std::scoped_lock lock(g_lock);
         Remember(line);
+        TellLedger(line);   // 2.3.0
     }
 
     // 2.0.4 (wcReplies): replies, not @Name. A reply ("re #N") needs no "@Name" of the one it answers (the quote shows
@@ -2379,6 +2434,30 @@ namespace
         }
         return false;
     }
+    // 2.3.0: a new reaction, for whom it goes to and who gave it. g_lock held.
+    void CountReaction(const Line& a_line, const std::string& a_by, int a_value, const std::string& a_emoji)
+    {
+        if (a_value > 0) Ledger::Count(a_by, "likes_given");
+        const bool mine = a_line.type != "news";
+        const auto to = Recipients(a_line);
+        for (const auto& r : to) {
+            if (a_value > 0) Ledger::Count(r, "likes_got");
+            else if (a_value < 0) Ledger::Count(r, "dislikes_got");
+            if (!mine) continue;
+            if (a_value > 0 && !a_line.pic.empty()) Ledger::Count(r, "pic_likes");
+            if (a_emoji.starts_with("\U0001F9C2")) Ledger::Count(r, "salt_got");
+            if (a_emoji.starts_with("\u2764")) Ledger::Count(r, "hearts_got");
+            if (a_emoji.starts_with("\U0001F921")) Ledger::Count(r, "clowns_got");
+            if (a_line.reacts.size() == 5) Ledger::Count(r, "crowds");
+            if (a_line.reacts.size() == 10) Ledger::Count(r, "crowds10");
+            if (a_line.dislikes == 5) Ledger::Count(r, "ratioed");
+            if (a_line.ms && WallMs() - a_line.ms > std::int64_t{ 1000 } * 3600 * 3) Ledger::Count(r, "necro");
+            if (a_value > 0 && r.empty() && Util::Lower(a_by) == "nazeem") Ledger::Count({}, "cloud");
+            if (a_value > 0 && a_line.re) {
+                if (const auto* post = LineById(a_line.re); post && post->likes >= 1 && a_line.likes == post->likes + 1 && !OwnPost(*post, r)) Ledger::Count(r, "ratio");
+            }
+        }
+    }
     const Line::React* ReactOf(const Line& a_line, const std::string& a_name)
     {
         const auto key = Util::Lower(a_name);
@@ -2461,6 +2540,7 @@ namespace
         }
         NoteReceived(a_line, (value > 0) - (old > 0), (value < 0) - (old < 0), 0);
         Credit(a_line, value - old);
+        if (!a_emoji.empty() && !had) CountReaction(a_line, a_name, value, a_emoji);   // 2.3.0
         if (!a_emoji.empty() && !had) AddHeat(a_line, a_name.empty() ? 1.5f : 1.0f);
         return true;
     }
@@ -2474,6 +2554,13 @@ namespace
         a_line.boostedBy.emplace_back(a_name, a_kind);
         NoteReceived(a_line, 0, 0, cost);
         Credit(a_line, cost / 10);
+        Ledger::Count(a_name, "hype_given", cost);   // 2.3.0
+        for (const auto& r : Recipients(a_line)) {
+            Ledger::Count(r, "hype_got", cost);
+            if (a_line.type == "news") continue;
+            if (a_kind == Flare::BoostCount() - 1) Ledger::Count(r, "thuum");
+            if (std::all_of(std::begin(a_line.boosts), std::begin(a_line.boosts) + Flare::BoostCount(), [](const auto& n) { return n > 0; })) Ledger::Count(r, "full_house");
+        }
         AddHeat(a_line, 2.0f + static_cast<float>(a_kind));
         return true;
     }
@@ -2633,6 +2720,14 @@ namespace
         const auto [foe, renown] = FoeOf(a_victim);
         if (renown <= 0) return;
         const bool byPlayer = a_killer->IsPlayerRef();
+        {   // 2.3.0
+            const auto name = byPlayer ? std::string{} : Util::GameText(a_killer->GetName() ? a_killer->GetName() : "");
+            auto* race = a_victim->GetRace();
+            if (byPlayer || (!name.empty() && a_killer->IsPlayerTeammate())) {
+                Ledger::Count(name, "foes");
+                if (race && race->GetFullName() && Util::Lower(Util::GameText(race->GetFullName())).find("dragon priest") != std::string::npos) Ledger::Count(name, "priests");
+            }
+        }
         auto who = byPlayer ? Util::PlayerName() : Util::GameText(a_killer->GetName() ? a_killer->GetName() : "");
         if (who.empty()) return;
         const auto place = PlaceName();
@@ -2716,6 +2811,10 @@ namespace
         {
             if (a_event && a_event->dead && g_worldReady.load() && On() && a_event->actorDying && a_event->actorKiller) {
                 OnKill(a_event->actorDying->As<RE::Actor>(), a_event->actorKiller->As<RE::Actor>());
+                if (auto* dead = a_event->actorDying->As<RE::Actor>(); dead && dead->IsDragon()) {   // 2.3.0: for those who were there (yours: the souls you took)
+                    std::scoped_lock lock(g_lock);
+                    for (const auto& p : PartyNames()) Ledger::Count(p, "dragons");
+                }
             }
             return RE::BSEventNotifyControl::kContinue;
         }
@@ -2731,6 +2830,10 @@ namespace
             }
             const auto name = Util::GameText(loc->GetName());
             logger::info("World chat: deed: {} cleared", name);
+            {
+                std::scoped_lock lock(g_lock);
+                for (const auto& p : PartyNames()) Ledger::Count(p, "dungeons");   // 2.3.0 (yours comes from the game's own count)
+            }
             Util::Spawn("WorldChat.cpp:2219 worker", [name]() { TellPartyDeed("cleared " + name, 3, 2); });
             return RE::BSEventNotifyControl::kContinue;
         }
@@ -3496,7 +3599,41 @@ namespace
         const auto lowerText = Util::Lower(a_text);
         for (std::size_t i = g_log.size() > 30 ? g_log.size() - 30 : 0; i < g_log.size(); ++i) wanted.insert(Util::Lower(g_log[i].who));
         if (!a_to.empty()) wanted.insert(Util::Lower(a_to));
-        const auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(ctx["max_lines"].get<int>()));
+        auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(ctx["max_lines"].get<int>()));
+        if (a_kind == "ambient") {   // 2.3.0: someone who has just earned something may bring it up, in place of a writer drawn by chance
+            std::vector<std::string> can;
+            for (const auto& n : Ledger::Bragging()) {
+                const auto* m = MemberOf(n);
+                if (m && !g_dead.contains(Util::Lower(n)) && !AwayWhy(*m)) can.push_back(m->name);
+            }
+            if (!can.empty() && Rand(0.0f, 1.0f) < 0.5f) {
+                if (const auto brag = Ledger::TakeBrag(can); brag.is_object()) {
+                    ctx["brag"] = brag;
+                    const auto who = brag.value("who", std::string{});
+                    if (std::none_of(speakers.begin(), speakers.end(), [&](const std::string& s) { return Util::Lower(s) == Util::Lower(who); })) {
+                        if (speakers.empty()) speakers.push_back(who);
+                        else speakers.back() = who;
+                    }
+                }
+            }
+        }
+        {   // what the writers live from and how it goes, what they are close to, and whom SeverActions is asked about
+            json work = json::array(), goals = json::array();
+            std::vector<std::string> writers(speakers.begin(), speakers.end());
+            if (!a_to.empty()) writers.push_back(a_to);
+            if (a_kind == "npcwhisper" && a_ad.is_object()) {
+                for (const char* k : { "from", "target" }) {
+                    if (const auto n = a_ad.value(k, std::string{}); !n.empty()) writers.push_back(n);
+                }
+            }
+            const bool talk = a_kind == "ambient" || a_kind == "followup" || a_kind == "player" || a_kind == "event";
+            for (const auto& n : writers) {
+                if (const auto line = Economy::Line(n); !line.empty()) work.push_back({ { "who", n }, { "line", line } });
+                if (!talk || Rand(0.0f, 1.0f) > 0.25f) continue;
+                if (const auto g = Ledger::Goals(n, 2); !g.empty()) goals.push_back({ { "who", n }, { "goals", g } });
+            }
+            ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
+        }
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
         ctx["speakers"] = speakers;
         // 2.1.4: who of the writers knows whom (finished off the game thread with SkyrimNet's memory: Familiarize)
@@ -4697,6 +4834,17 @@ namespace
                     return {};
                 }
             });
+        // 2.3.0: what SeverActions says someone does for a living, handed on by World chat's prompt (submodules/oculory_world/
+        // 1260_work): {{ oculory_job(uuid, role, place, kind, employer) }} writes nothing
+        PublicRegisterDecoratorArgs("oculory_job", "Oculory: takes note of a character's job as SeverActions gives it (writes nothing)", [](const char* a_args) -> std::string {
+            try {
+                const auto args = json::parse(a_args ? a_args : "[]");
+                const auto text = [&](std::size_t i) { return args.size() > i && args[i].is_string() ? args[i].get<std::string>() : std::string{}; };
+                if (!args.empty() && args[0].is_number()) Economy::Report(args[0].get<std::uint64_t>(), text(1), text(2), text(3), text(4));
+            } catch (...) {}
+            return {};
+        });
+        if (PublicSetDecoratorVolatile) PublicSetDecoratorVolatile("oculory_job");
         // 2.2.1 (Modern memes, Also in talks): a few memes with how they are said, for user_final_instructions/0173_oculory_memes
         PublicRegisterDecoratorArgs("oculory_memes", "Oculory: a few modern memes this character might quote in a talk, with how each is used (empty most of the time)",
             [](const char* a_args) -> std::string {
@@ -5493,6 +5641,22 @@ namespace
     std::optional<json> PickTrade()
     {
         if (!Flag("wcAdsTrade")) return std::nullopt;
+        if (Rand(0.0f, 1.0f) < 0.45f) {   // 2.3.0: those who make things sell them too, whoever works for you first
+            const auto ware = Economy::PickWare([](const std::string& a_name) {
+                std::scoped_lock lock(g_lock);
+                const auto key = Util::Lower(a_name);
+                const auto* m = MemberOf(a_name);
+                return m && !g_dead.contains(key) && !AwayWhy(*m) && std::find(g_recentAds.begin(), g_recentAds.end(), key) == g_recentAds.end();
+            });
+            if (ware) {
+                json ad = BaseAd("sell", ware->who, ware->place.empty() ? ware->town : ware->place, ware->place.empty() ? std::string{} : ware->town);
+                ad["item"] = ware->item, ad["price"] = ware->price, ad["role"] = Util::Lower(ware->role), ad["for"] = ware->for_, ad["firm"] = ware->firm;
+                std::scoped_lock lock(g_lock);
+                g_recentAds.push_back(Util::Lower(ware->who));
+                while (g_recentAds.size() > 8) g_recentAds.pop_front();
+                return ad;
+            }
+        }
         for (auto [v, actor] : Candidates([](const Vendor& a_v) { return (a_v.faction && !a_v.fence) || a_v.skill >= 0; })) {
             const auto [place, area] = PlaceOf(actor);
             json ad = BaseAd("sell", v->name, place, area);
@@ -5934,6 +6098,21 @@ namespace
         std::shuffle(order.begin(), order.end(), rng);
         for (std::size_t i = 0; i < 3; ++i) works.push_back(Works()[order[i]].what);
         std::string who;
+        if (Rand(0.0f, 1.0f) < 0.5f) {   // 2.3.0: someone whose trade runs short of what it takes
+            const auto need = Economy::PickNeed([](const std::string& a_name) {
+                std::scoped_lock lock(g_lock);
+                const auto* m = MemberOf(a_name);
+                return m && !g_dead.contains(Util::Lower(a_name)) && !AwayWhy(*m) && std::find(g_recentAds.begin(), g_recentAds.end(), Util::Lower(a_name)) == g_recentAds.end();
+            });
+            if (need) {
+                json ad = BaseAd("buy", need->first, "", "");
+                ad["wares"] = json::array(), ad["works"] = json::array(), ad["need"] = need->second;
+                std::scoped_lock lock(g_lock);
+                g_recentAds.push_back(Util::Lower(need->first));
+                while (g_recentAds.size() > 8) g_recentAds.pop_front();
+                return ad;
+            }
+        }
         {
             const auto removed = NameSet("wcRemoved");
             std::scoped_lock lock(g_lock);
@@ -6159,6 +6338,8 @@ namespace
             Party::Tick();
             Friends::Tick();   // 2.1.4: SkyBook friends
             Shop::Tick();
+            Economy::Tick();   // 2.3.0
+            Ledger::Tick();
             Studio::Tick();
         }
         if (On() && g_worldReady.load()) {
@@ -6972,6 +7153,7 @@ namespace WorldChat
                 if (it->player && it->with.empty()) p["posts"].push_back({ { "type", it->type.empty() ? "chat" : it->type }, { "text", Readable(*it) }, { "id", it->id } });
             }
             if (Friends::On()) p["friends"] = Friends::ProfileOf({});   // 2.1.4
+            if (Ledger::On()) p["deeds"] = Ledger::Page({});   // 2.3.0
             return p;
         }
         if (const auto* m = MemberOf(a_name)) {
@@ -7000,7 +7182,31 @@ namespace WorldChat
         // 2.1.4 (Who knows whom): whom they know and how, closest first [{name, level, how, since, last, notes}]
         if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         if (Friends::On() && p.value("group", std::string{}) != "divine") p["friends"] = Friends::ProfileOf(p.value("name", a_name));   // 2.1.4
+        if (auto work = Economy::WorkOf(p.value("name", a_name)); !work.is_null()) p["work"] = std::move(work);   // 2.3.0
+        if (Ledger::On() && p.value("group", std::string{}) != "divine") p["deeds"] = Ledger::Page(p.value("name", a_name));
         return p;
+    }
+
+    // 2.3.0
+    std::unordered_map<RE::FormID, std::string> VendorRoles()
+    {
+        std::unordered_map<RE::FormID, std::string> out;
+        std::scoped_lock lock(g_lock);
+        for (const auto& [base, info] : g_vendorInfo) out.emplace(base, info.role);
+        return out;
+    }
+    void Give(const std::string& a_who, int a_renown)
+    {
+        std::scoped_lock lock(g_lock);
+        GiveRenown(a_who, a_renown);
+    }
+    void Announce(const std::vector<std::string>& a_about, const std::string& a_text, bool a_talk)
+    {
+        if (!On() || a_text.empty()) return;
+        Line l{ "", a_text, false, "", "", "news" };
+        l.subjects = a_about;
+        ::Post(l);
+        if (a_talk) AddEvent(a_text);
     }
 
     json FlareStatus()
@@ -7626,6 +7832,8 @@ namespace WorldChat
             { "undressed", Undress::Save() } };
         j["party"] = Party::Save();   // 2.0.0
         j["shop"] = Shop::Save();
+        j["ledger"] = Ledger::Save();             // 2.3.0
+        j["economy"] = Economy::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         return j;
@@ -7932,6 +8140,8 @@ namespace WorldChat
                 Flare::LoadReceived(j.value("received", json::object()));
                 Party::Load(j.value("party", json::object()));   // 2.0.0
                 Shop::Load(j.value("shop", json::object()));
+                Ledger::Load(j.value("ledger", json::object()));            // 2.3.0
+                Economy::Load(j.value("economy", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 g_questAds.clear();
@@ -7959,6 +8169,8 @@ namespace WorldChat
         Undress::Revert();
         Party::Clear();
         Shop::Clear();
+        Ledger::Clear();
+        Economy::Clear();
         Familiarity::Revert();
         Friends::Clear();
         std::scoped_lock lock(g_lock);
