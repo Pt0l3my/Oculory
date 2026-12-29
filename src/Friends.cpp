@@ -137,23 +137,23 @@ namespace
     std::vector<WorldChat::RosterRow> Pool()
     {
         std::vector<WorldChat::RosterRow> out;
-        const auto dead = WorldChat::Dead();
-        for (const auto& r : WorldChat::Roster()) {
-            if (r.group == "divine") continue;
-            if (std::any_of(dead.begin(), dead.end(), [&](const std::string& d) { return Key(d) == Key(r.name); })) continue;
-            out.push_back(r);
+        std::unordered_set<std::string> dead;
+        for (const auto& d : WorldChat::Dead()) dead.insert(Key(d));
+        for (auto& r : WorldChat::Roster()) {
+            if (r.group != "divine" && !dead.contains(Key(r.name))) out.push_back(std::move(r));
         }
         return out;
     }
-    bool Awake(const std::string& a_name)
+    // 2.6.1: from the row itself. It made the whole channel's list anew for each person of the channel (over half a
+    // million rows with 738 people): the game stood still for a third of a second at every one of these turns.
+    bool Awake(const WorldChat::RosterRow& a_row)
     {
-        for (const auto& r : WorldChat::Roster()) {
-            if (Key(r.name) != Key(a_name) || !r.base) continue;
-            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(r.base);
+        if (a_row.base) {
+            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(a_row.base);
             auto* actor = npc && npc->IsUnique() ? npc->GetUniqueActor() : nullptr;
-            return (!actor || !Util::Unavailable(actor)) && !Sandbox::Away(a_name);   // 2.1.6
+            if (actor && Util::Unavailable(actor)) return false;
         }
-        return !Sandbox::Away(a_name);
+        return !Sandbox::Away(a_row.name);   // 2.1.6
     }
 
     std::string Field(const std::string& a_part, std::string& a_key)
@@ -230,18 +230,22 @@ namespace
         const auto pool = Pool();
         if (pool.size() < 2) return;
         std::vector<std::string> names;
+        std::unordered_set<std::string> keys;
         for (const auto& r : pool) {
-            if (Awake(r.name)) names.push_back(r.name);
+            if (!Awake(r)) continue;
+            names.push_back(r.name);
+            keys.insert(Key(r.name));
         }
         std::shuffle(names.begin(), names.end(), g_rng);
-        const auto inPool = [&](const std::string& n) { return std::any_of(names.begin(), names.end(), [&](const std::string& x) { return Key(x) == Key(n); }); };
+        const auto inPool = [&](const std::string& n) { return keys.contains(Key(n)); };
         const int cap = Num("sbFriendMax", 40, 1, 500);
         json pairs = json::array();
         std::set<std::pair<std::string, std::string>> seen;
         {
             std::scoped_lock lock(g_mx);
+            int looked = 0;
             for (const auto& n : names) {
-                if (pairs.size() >= 16) break;
+                if (pairs.size() >= 16 || ++looked > 150) break;   // (each look goes through everybody's ties; the others have the next turn)
                 if (CountLocked(n) >= cap) continue;
                 for (const auto& t : Familiarity::Of(n, 8)) {
                     if (pairs.size() >= 16) break;

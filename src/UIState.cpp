@@ -516,13 +516,17 @@ namespace UIState
             }
             host->CallRole(role, "cbInit", Util::Dump(InitPayload(host, role)));
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
-            WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion
+            WorldChat::PushPageAll();   // the channel's list, for the name menu, /who and Tab completion
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
             Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
             Notices::Push(true);     // 2.1.6
             Offers::PushAll();       // 2.3.0
             Pictures::PushRewritten();   // 2.2.1
             ApplyVisibility();
+            return;
+        }
+        if (command == "worldFull") {   // 2.6.1: a page missed a part of the channel's list
+            WorldChat::PushPageAll();
             return;
         }
         if (role == "feed" && !g_own.load()) {   // 2.1.4: typing in the game, the HUD view is the one typed into

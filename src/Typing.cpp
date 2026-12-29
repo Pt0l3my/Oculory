@@ -25,6 +25,7 @@ namespace
     constexpr std::uint32_t kMouse = 0x100;   // mouse button ids are kept as 0x100 + id beside the keyboard's scancodes
 
     std::atomic<bool> g_active{ false };
+    std::atomic<bool> g_cursorLeft{ false };  // 2.6.1: Windows' cursor may still have to be put away
     std::atomic<bool> g_ask{ false };         // 2.1.6: a pop-up has the mouse and its few keys
     std::set<std::uint32_t> g_padEat;         // gamepad buttons pressed on it: their release is kept from the game
     bool g_installed = false;
@@ -151,8 +152,11 @@ namespace
             if (id == 8 || id == 9) {   // the wheel
                 if (down || held) a_out.push_back({ { "t", "wh" }, { "d", id == 8 ? -1 : 1 } });
             } else if (id <= 2) {
-                if (down) a_out.push_back({ { "t", "md" }, { "b", id } });
-                else if (up) a_out.push_back({ { "t", "mu" }, { "b", id } });
+                if (!down && !up) return;
+                // 2.6.1: with Shift, Ctrl and Alt as they are (Shift+click on a name), and where it was if that is known
+                json click{ { "t", down ? "md" : "mu" }, { "b", id }, { "c", g_ctrl }, { "s", g_shift }, { "a", g_alt } };
+                if (double x = 0, y = 0; g_active.load() && Pointer::PressAt(static_cast<int>(id), down, x, y)) click["x"] = x, click["y"] = y;
+                a_out.push_back(std::move(click));
             }
             return;
         }
@@ -355,7 +359,20 @@ namespace
                 }
             }
         }
-        if ((active || ask) && (dx || dy)) out.push_back({ { "t", "move" }, { "dx", dx }, { "dy", dy } });
+        // 2.6.1: the move goes before the frame's clicks: they were taken where the cursor had been a frame earlier, and a click
+        // on a name at the end of a quick move missed it. With Windows' cursor its place is sent, not the way there.
+        double px = 0.0, py = 0.0;
+        static double s_px = -1.0, s_py = -1.0;
+        static int s_how = 0;
+        const int frame = Pointer::Frame(dx, dy, px, py), how = ask ? 0 : frame;   // (called always: it puts Windows' cursor away too)
+        if (active && how) {
+            if (px != s_px || py != s_py || how != s_how) out.insert(out.begin(), json{ { "t", "pos" }, { "x", px }, { "y", py }, { "hw", how == 2 } });
+            s_px = px, s_py = py;
+        } else if ((active || ask) && (dx || dy)) {
+            out.insert(out.begin(), json{ { "t", "move" }, { "dx", dx }, { "dy", dy } });
+            s_px = -1.0;
+        }
+        s_how = active ? how : 0;
         if ((active || ask) && !out.empty()) {
             if (auto* host = Hosts::Get()) host->CallRole("feed", "cbKeys", Util::Dump(json(out)));
         }
@@ -366,7 +383,8 @@ namespace
     {
         static void thunk(RE::BSTEventSource<RE::InputEvent*>* a_source, RE::InputEvent* const* a_events)
         {
-            if (!a_events || !*a_events) {
+            if (!a_events || (!*a_events && !g_active.load())) {
+                if (double x = 0, y = 0; g_cursorLeft.load() && !Pointer::Frame(0, 0, x, y)) g_cursorLeft = false;   // Windows' cursor goes when the typing ended
                 func(a_source, a_events);
                 return;
             }
@@ -417,6 +435,9 @@ namespace Typing
             cm->AllowTextInput(true);
             g_textInput = true;
         }
+        const auto speed = Config::Get("typeMouse");
+        Pointer::Start(speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0);
+        g_cursorLeft = true;
         g_active = true;
         logger::debug("Typing: the keyboard and the mouse go to the box");
     }
@@ -424,6 +445,7 @@ namespace Typing
     void Stop()
     {
         if (!g_active.exchange(false)) return;
+        Pointer::Stop();
         {
             std::scoped_lock lock(g_mx);
             for (const auto id : g_typed) {

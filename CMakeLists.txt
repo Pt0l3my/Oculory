@@ -67,6 +67,7 @@ add_library(${PROJECT_NAME} SHARED
     src/OcEvents.cpp
     src/SnLink.cpp
     src/Typing.cpp
+    src/Pointer.cpp
     src/Probe.cpp
     src/Reshade.cpp
     src/Pictures.cpp

@@ -20,6 +20,7 @@ namespace
             { "pauseGame", false },
             { "openInDialogue", false },     // Enter picks topics in the dialogue menu
             { "closeAfterSend", true },
+            { "typeWinCursor", true },       // 2.6.1: Windows' own cursor while typing in the game
             { "typeInGame", true },          // 2.1.4: the box is typed into without a menu (Oculory takes the keys; the HUD stays)
             { "typeMouse", 100 },            // 2.1.4: the box's own cursor while typing in the game: speed in percent
             { "playerTTS", true },           // speak your line with SkyrimNet's player voice

@@ -91,6 +91,8 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 
 // ---- World chat ---------------------------------------------------------------------------------------------------------
 let wcChan = 'all', wcType = 'chat';
+const WC_LINES = 100, FEED_POSTS = 30;
+let wcShown = WC_LINES, bookShown = FEED_POSTS;   // 2.6.1: the newest, and more when asked (a thousand lines took the engine a third of a second at every change)
 const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
 const TYCOL = { chat: '#e8dcc4', trade: '#ff9a52', lfm: '#66e6d2', lfg: '#8cc8ff', defense: '#ff7a66', guild: '#7fe38a', news: '#ffd36e', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 // 2.0.0: each chat type's words in its own colour, as in the chatbox (ordinary chat keeps the page's own)
@@ -118,11 +120,12 @@ function lineHtml(l) {
 }
 function pageWorld() {
   const list = S.lines.filter(l => wcChan === 'all' ? true : wcChan === 'news' ? (l.type === 'news' || l.type === 'hardcore') : l.type === wcChan);
+  const early = Math.max(0, list.length - wcShown);
   const count = t => S.lines.filter(l => t === 'all' || l.type === t || (t === 'news' && l.type === 'hardcore')).length;
   const online = [...S.roster.values()].filter(r => r.group !== 'divine').sort((a, b) => (b.flare || 0) - (a.flare || 0) || a.name.localeCompare(b.name)).slice(0, 80);
   return `<div class="wc"><nav class="chan"><h4>Channels</h4>${CHANS.map(([c, n]) => `<button class="${c === wcChan ? 'on' : ''}" data-act="chan" data-c="${c}"># ${n}${count(c) ? `<small>${count(c)}</small>` : ''}</button>`).join('')}
       <h4 style="margin-top:18px">About</h4><p style="font-size:13px;color:#8a7a5a;margin:0 6px">The chatbox's World chat in a big window. Hover a name's mark for its flare; click a name for their SkyBook page.</p></nav>
-    <section class="main"><div class="log">${list.length ? list.map(lineHtml).join('') : empty(S.world ? 'Nothing in this channel yet.' : 'World chat is off (Oculory > World chat in the SKSE menu).')}</div>
+    <section class="main"><div class="log">${early ? `<button class="wcmore" data-act="wcmore">Earlier: ${early} more</button>` : ''}${list.length ? list.slice(-wcShown).map(lineHtml).join('') : empty(S.world ? 'Nothing in this channel yet.' : 'World chat is off (Oculory > World chat in the SKSE menu).')}</div>
       ${S.world ? `<form data-form="world">${wcRe && S.posts.get(wcRe) ? `<button type="button" class="wrec" data-act="wcre" data-id="0" title="Not a reply after all">\u21AA ${esc(S.posts.get(wcRe).who || 'the Network')} \u00d7</button>` : ''}<select name="ty" aria-label="Chat type">${CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news').map(([c, n]) => `<option value="${c}"${c === wcType ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="wcIn" name="t" aria-label="Message" placeholder="Say something in World..." autocomplete="off"><button>Send</button></form>` : ''}</section>
     <aside class="online"><h4>In the channel (${S.roster.size})</h4>${online.map(r => `<div ${goP(r.name)}>${av(r.name, 28)}${nt(r.name, { badge: false })}</div>`).join('')}</aside></div>`;
 }
@@ -147,7 +150,7 @@ function pageBook(r) {
     <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
-      ${posts.length ? `<div class="posts">${posts.map(postHtml).join('')}</div>` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
+      ${posts.length ? `<div class="posts">${posts.slice(0, bookShown).map(postHtml).join('')}</div>${posts.length > bookShown ? `<button class="wcmore" data-act="bookmore">Older posts: ${posts.length - bookShown} more</button>` : ''}` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
     <aside class="rcol"><h6>People with faces</h6>${contacts.length ? contacts.map(c => `<div class="contact" ${goP(c.name)}>${av(c.name, 36)}${nt(c.name, { badge: false })}</div>`).join('') : empty('Nobody yet.')}</aside>
   </div></div>`;
 }
@@ -233,7 +236,7 @@ function profileHtml(name, sec) {
     body = deedsHtml(name, prof.deeds, you);
   } else if (sec === 'posts') {
     body = `<div>${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
-      <div>${cuCard}${wallHtml(name, prof, you)}${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
+      <div>${cuCard}${wallHtml(name, prof, you)}${posted.slice(0, 40).map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
     full = true;

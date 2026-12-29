@@ -115,7 +115,7 @@ const flareMark = t => t ? `<span class="fmk" title="Flare ${t}: ${esc(FLARE_NAM
 function nt(name, o = {}) {
   const P = personOf(name), b = (P.badges || []).filter(badgeOk)[0], c = P.cos;
   const cn = OcCos.nameClass(c), cs = OcCos.nameStyle(c);
-  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(OcCurse.name(P.curse, P.name || name))}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
+  return `<span class="ntag${o.cls ? ' ' + o.cls : ''}" data-who="${esc(P.name || name)}">${o.mark === false ? '' : flareMark(P.flare)}<span class="flr${P.flare ? ' flare' + P.flare : ''}${cn ? ' ' + cn : ''}"${cs ? ` style="${cs}"` : ''}>${esc(OcCurse.name(P.curse, P.name || name))}</span>${o.badge === false || !b ? '' : badgeChip(b)}${o.badge === false ? '' : OcCos.badgeHtml(c)}</span>`;
 }
 // What someone wrote, with their chat effect and emoji pack from Flare (2.0.0): html is already escaped.
 const cosText = (name, html) => { const c = personOf(name).cos, k = OcCos.msgClass(c), h = OcCos.emojiHtml(html, c); return k ? `<span class="${k}">${h}</span>` : h; };
@@ -123,13 +123,15 @@ const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).
 // A face: the Phantasm portrait the plugin keeps under avatars/, else initials on their colour.
 function av(name, size = 40, cls = '') {
   const P = personOf(name), cu = P.curse || null, faces = OcCurse.swaps(cu) ? [...S.roster.values()].filter(r => r.avatar && r.name !== P.name) : [];   // 2.4.0
-  const src = faces.length ? faces[Math.floor(Math.random() * faces.length)].avatar : P.avatar || '';
+  // 2.6.1: another's face for half a minute, not another at every redraw (the page flickered with them)
+  let h0 = 0; if (faces.length) for (const c of (P.name || name) + Math.floor(Date.now() / 30000)) h0 = (h0 * 31 + c.codePointAt(0)) >>> 0;
+  const src = faces.length ? faces[h0 % faces.length].avatar : P.avatar || '';
   const st = `width:${size}px;height:${size}px`;
   let h;
-  if (src) h = `<img class="av ${cls}" src="${esc(src)}" alt="" style="${st};border-radius:50%;object-fit:cover">`;
+  if (src) h = `<img class="av ${cls}" data-who="${esc(P.name || name)}" src="${esc(src)}" alt="" style="${st};border-radius:50%;object-fit:cover">`;
   else {
     const col = P.color || '#5a4a2e';
-    h = `<span class="av ini ${cls}" style="${st};border-radius:50%;display:inline-grid;place-items:center;flex:none;background:${esc(col)}33;border:1px solid ${esc(col)}88;color:${esc(col)};font:700 ${Math.round(size * 0.38)}px var(--ui)">${esc(initials(P.name || name))}</span>`;
+    h = `<span class="av ini ${cls}" data-who="${esc(P.name || name)}" style="${st};border-radius:50%;display:inline-grid;place-items:center;flex:none;background:${esc(col)}33;border:1px solid ${esc(col)}88;color:${esc(col)};font:700 ${Math.round(size * 0.38)}px var(--ui)">${esc(initials(P.name || name))}</span>`;
   }
   const f = OcCurse.face(cu);
   if (f) h = `<span class="${f.cls}" style="display:inline-grid;flex:none;width:${size}px;height:${size}px;${f.css}">${h}${f.over}</span>`;
@@ -148,13 +150,28 @@ window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const 
 const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
 
 // ---- what changed reaches the page ---------------------------------------------------------------------------------
-let pend = 0;
+// 2.6.1: a closed browser draws nothing (it drew every change of the channel all along, a third of a second each with the
+// World page left open); a page that takes long to draw is drawn less often; and nothing is drawn between a mouse button's
+// press and its release, or the thing pressed was no longer there to be clicked.
+let pend = 0, held = false, drawTook = 0;
+function flushChanges() {
+  pend = 0;
+  if (held || S.closed) return;
+  const d = S.dirty || {}; S.dirty = {};
+  if (!Object.keys(d).length || typeof onData !== 'function') return;
+  const t = performance.now();
+  onData(d);
+  drawTook = performance.now() - t;
+}
 function changed(what) {
   S.dirty = S.dirty || {};
   S.dirty[what] = true;
-  if (pend) return;
-  pend = setTimeout(() => { pend = 0; const d = S.dirty; S.dirty = {}; if (typeof onData === 'function') onData(d); }, 120);
+  if (pend || S.closed) return;
+  pend = setTimeout(flushChanges, Math.min(1500, Math.max(120, drawTook * 12)));
 }
+addEventListener('mousedown', () => { held = true; }, true);
+addEventListener('mouseup', () => { setTimeout(() => { held = false; if (S.dirty && Object.keys(S.dirty).length && !pend) flushChanges(); }, 0); }, true);   // (after the click)
+addEventListener('mousemove', e => { if (held && e.buttons === 0) { held = false; if (!pend) flushChanges(); } }, true);   // let go outside the window
 
 window.cbPing = guard('cbPing', () => send('ready', ''));
 window.obInit = guard('obInit', a => {
@@ -165,6 +182,7 @@ window.obInit = guard('obInit', a => {
   S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear();
   if (d.history) S.history = d.history;
   (d.backlog || []).forEach(m => addLine(m, true));
+  S.closed = d.closed === true;
   S.ready = true;
   if (typeof onInit === 'function') onInit();
   changed('all');
@@ -172,6 +190,7 @@ window.obInit = guard('obInit', a => {
 window.obShow = guard('obShow', a => {
   const d = parse(a) || {};
   S.open = true;
+  S.closed = false; held = false;
   if (d.people) S.people = d.people;
   if (d.pictures) S.pictures = d.pictures;
   if (d.shorts) S.shorts = d.shorts;
@@ -180,7 +199,7 @@ window.obShow = guard('obShow', a => {
   changed('people');
   changed('shorts');
 });
-window.obHide = guard('obHide', () => { S.open = false; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
+window.obHide = guard('obHide', () => { S.open = false; S.closed = true; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
 window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = d.shorts || []; changed('shorts'); });
 // 2.1.4: your SkyBook friends and requests: {on, friends [{name, day}], incoming [{id, name, day}], outgoing, today}
 S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
@@ -210,15 +229,23 @@ window.cbMany = guard('cbMany', a => { (parse(a).messages || []).forEach(m => ad
 window.cbClear = guard('cbClear', () => { S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear(); changed('all'); });
 window.cbWorld = guard('cbWorld', a => {
   const d = parse(a) || {};
-  S.world = d.enabled !== false;
+  // 2.6.1: the whole channel once ("rev"), then what changed since ("after"): see the chatbox's cbWorld
+  if (typeof d.after === 'number' && d.after !== S.rev) {
+    if (!S.askedAll) { S.askedAll = setTimeout(() => { S.askedAll = 0; }, 3000); send('worldFull', ''); }
+    return;
+  }
+  if (typeof d.rev === 'number') S.rev = d.rev;
+  if (d.enabled !== undefined) S.world = d.enabled !== false;
   if (d.history) S.history = d.history;
-  S.roster.clear();
-  (d.roster || []).forEach(r => S.roster.set(lower(r.name), r));
+  if (typeof d.after !== 'number') S.roster.clear();
+  (d.gone || []).forEach(n => S.roster.delete(lower(n)));
+  (d.some || d.roster || []).forEach(r => S.roster.set(lower(r.name), r));
   if (d.badges) S.badges = d.badges;
   if (d.you) S.you = d.you;
   if (d.boosts) S.boosts = d.boosts;
   if (d.shows) S.shows = d.shows; if (d.trade) S.trade = d.trade;   // 2.6.0: cards on trade posts in World, or in Trade alone
-  S.reactions = d.reactions !== false; S.showBadges = d.showBadges !== false;
+  if (typeof d.after !== 'number' || 'reactions' in d) S.reactions = d.reactions !== false;
+  if (typeof d.after !== 'number' || 'showBadges' in d) S.showBadges = d.showBadges !== false;
   changed('people');
 });
 window.cbYou = guard('cbYou', a => { const y = parse(a); if (y) { S.you = y; changed('you'); } });

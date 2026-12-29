@@ -44,12 +44,29 @@ namespace Util
     {
         std::thread([a_what, fn = std::forward<F>(a_fn)]() mutable { Safely(a_what, fn); }).detach();
     }
+    // 2.6.1: work on the game's thread that took long enough to be felt goes to the log by name, so a stutter can be traced.
+    struct Took
+    {
+        const char* what;
+        double over;
+        std::chrono::steady_clock::time_point at = std::chrono::steady_clock::now();
+        explicit Took(const char* a_what, double a_over = 12.0) : what(a_what), over(a_over) {}
+        Took(const Took&) = delete;
+        ~Took()
+        {
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - at).count();
+            if (ms >= over) logger::debug("Slow: {} held the game for {:.0f} ms", what, ms);
+        }
+    };
     // An SKSE task whose body runs through Safely.
     template <class F>
     void Task(const char* a_what, F&& a_fn)
     {
         if (auto* tasks = SKSE::GetTaskInterface()) {
-            tasks->AddTask([a_what, fn = std::forward<F>(a_fn)]() mutable { Safely(a_what, fn); });
+            tasks->AddTask([a_what, fn = std::forward<F>(a_fn)]() mutable {
+                Took took(a_what);
+                Safely(a_what, fn);
+            });
         }
     }
     // Reads a field of a json object without throwing: the fallback when j is not an object (null included), the key
@@ -675,6 +692,15 @@ public:
     virtual void TypeStop() {}
 };
 
+// 2.6.1: Windows' own cursor while the box is typed into (Pointer.cpp).
+namespace Pointer
+{
+    void Start(double speed);   // game thread
+    void Stop();                // any thread; Frame hides it
+    int Frame(int dx, int dy, double& x, double& y);
+    bool PressAt(int button, bool down, double& x, double& y);
+}
+
 namespace Hosts
 {
     Host* CreateMagelight();   // nullptr when Magelight UI is absent or too old
@@ -783,7 +809,8 @@ namespace WorldChat
     void Ignore(const std::string& name);            // out of the channel (wcRemoved), with WoW's notice
     void Unignore(const std::string& name);
     bool Enabled();
-    void PushPage();                                 // window.cbWorld({enabled, roster, ignored, dead})
+    void PushPage();                                 // window.cbWorld({enabled, roster, ignored, dead}): what changed (2.6.1); any thread
+    void PushPageAll();                              // all of it: a page that is new or missed a part
     void OnSetting(const std::string& key);          // after Config::Set of a World chat setting; any thread
     struct RosterRow
     {

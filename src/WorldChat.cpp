@@ -688,6 +688,7 @@ namespace
     std::deque<std::string> g_events;                   // recent world events (saved)
     std::deque<std::string> g_newEvents;                // not talked about yet
     std::vector<Member> g_roster;                       // as of the last rebuild
+    std::unordered_map<std::string, std::size_t> g_rosterAt;   // 2.6.1: by name in lower case (they were searched one by one, by hundreds of callers)
     std::deque<json> g_snEvents;                        // SkyrimNet callbacks, handled on the game thread
 
     std::atomic_bool g_init{ false };
@@ -917,7 +918,7 @@ namespace
     // ---- roster ---------------------------------------------------------------------------------------------
     // Game thread (followers come from loaded actors). Category switches, removals, the dead and duplicates
     // applied; g_roster is replaced.
-    void PushPageNow();
+    void PushPageNow(bool a_all = false);
 
     // ---- Names in a text ---------------------------------------------------------------------------------------------
     // Whether a message names someone: their full name as whole words ("delicious" and "Destruction" do not name Io,
@@ -958,7 +959,8 @@ namespace
         return sp == std::string::npos ? a_lowerName : a_lowerName.substr(0, sp);
     }
 
-    // g_lock held (it reads the roster and the traders).
+    // g_lock held (it reads the roster and the traders). 2.6.1: compared on a thread of its own: every name with every other
+    // one, a quarter of a million pairs, whenever somebody joined the channel.
     void SetKnownNames()
     {
         std::vector<std::string> names;
@@ -971,32 +973,42 @@ namespace
         names.erase(std::unique(names.begin(), names.end()), names.end());
         std::string sig;
         for (const auto& n : names) sig += n + "\x1e";
-        std::scoped_lock lock(g_namesMx);
-        if (sig == g_namesSig) return;
-        g_namesSig = std::move(sig);
-        std::stable_sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
-        g_longerNames.clear();
-        g_firstNames.clear();
-        for (std::size_t i = 0; i < names.size(); ++i) {
-            for (std::size_t j = 0; j < i && names[j].size() > names[i].size(); ++j) {   // only longer ones come before
-                if (HasWord(names[j], names[i])) g_longerNames[names[i]].push_back(names[j]);
-            }
-            ++g_firstNames[FirstWord(names[i])];
+        {
+            std::scoped_lock lock(g_namesMx);
+            if (sig == g_namesSig) return;
+            g_namesSig = sig;
         }
-        g_knownNames = std::move(names);
+        Util::Spawn("World chat: the channel's names", [names = std::move(names), sig = std::move(sig)]() mutable {
+            std::stable_sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return a.size() > b.size(); });
+            decltype(g_longerNames) longerNames;
+            decltype(g_firstNames) firstNames;
+            for (std::size_t i = 0; i < names.size(); ++i) {
+                for (std::size_t j = 0; j < i && names[j].size() > names[i].size(); ++j) {   // only longer ones come before
+                    if (HasWord(names[j], names[i])) longerNames[names[i]].push_back(names[j]);
+                }
+                ++firstNames[FirstWord(names[i])];
+            }
+            std::scoped_lock lock(g_namesMx);
+            if (sig != g_namesSig) return;   // somebody else joined meanwhile
+            g_longerNames = std::move(longerNames);
+            g_firstNames = std::move(firstNames);
+            g_knownNames = std::move(names);
+        });
     }
 
     bool Names(const std::string& a_lowerText, const std::string& a_name)
     {
         if (a_lowerText.empty() || a_name.empty()) return false;
         const auto key = Util::Lower(a_name);
+        const auto first = FirstWord(key);
+        if (a_lowerText.find(first) == std::string::npos) return false;   // 2.6.1: nearly always; it blanked every name of the channel out of the text first
         std::scoped_lock lock(g_namesMx);
         std::string text = a_lowerText;
         if (const auto it = g_longerNames.find(key); it != g_longerNames.end()) {
             for (const auto& longer : it->second) BlankWord(text, longer);   // "fathis indaryn" before "indaryn"
         }
         if (HasWord(text, key)) return true;
-        const auto first = FirstWord(key);
+        if (!HasWord(text, first)) return false;
         if (first == key || first.size() <= 3) return false;
         if (const auto it = g_firstNames.find(first); it != g_firstNames.end() && it->second > 1) return false;   // shared
         for (const auto& n : g_knownNames) BlankWord(text, n);   // the full names out, theirs included (it was not there)
@@ -1074,6 +1086,8 @@ namespace
             }
         }
         g_roster = std::move(out);
+        g_rosterAt.clear();
+        for (std::size_t i = 0; i < g_roster.size(); ++i) g_rosterAt.emplace(Util::Lower(g_roster[i].name), i);
         SetKnownNames();
         std::string sig;
         for (const auto& m : g_roster) sig += m.name + "\x1f" + m.role + "\x1e";
@@ -1144,10 +1158,8 @@ namespace
     {
         const auto key = Util::Lower(a_name);
         std::scoped_lock lock(g_lock);
-        for (const auto& m : g_roster) {
-            if (Util::Lower(m.name) == key) return m.group;
-        }
-        return {};
+        const auto it = g_rosterAt.find(key);
+        return it != g_rosterAt.end() ? g_roster[it->second].group : std::string{};
     }
 
     // ---- posting ------------------------------------------------------------------------------------------------
@@ -2479,11 +2491,8 @@ namespace
     int PlayerTier() { return std::min(Flare::Tier(Flare::Renown("") + PlayerStanding()), Flare::kMortalCap); }
     const Member* MemberOf(const std::string& a_name)   // g_lock held
     {
-        const auto key = Util::Lower(a_name);
-        for (const auto& m : g_roster) {
-            if (Util::Lower(m.name) == key) return &m;
-        }
-        return nullptr;
+        const auto it = g_rosterAt.find(Util::Lower(a_name));
+        return it != g_rosterAt.end() ? &g_roster[it->second] : nullptr;
     }
     // 2.1.4: why a person of the channel can't write or react now (asleep, unconscious, in a fight...), or nullptr. The
     // Princes and the Divines never sleep. Game thread, g_lock held.
@@ -6672,8 +6681,8 @@ namespace
             RefreshPlayerHold();
             if (!g_vendorRefsBuilt) FindVendorRefs();
             RefreshFollowers();
-            RebuildRoster();
-            if (Flag("wcFamiliarity")) KeepFamiliarity(now);   // 2.1.4
+            { Util::Took t("The channel's people"); RebuildRoster(); }
+            if (Flag("wcFamiliarity")) { Util::Took t("Who knows whom"); KeepFamiliarity(now); }   // 2.1.4
             std::scoped_lock lock(g_lock);
             s_pictureWanted.clear();
             for (const auto& m : g_roster) {
@@ -6683,11 +6692,11 @@ namespace
             std::scoped_lock wanted(g_wantedLock);
             g_wanted = s_pictureWanted;
         }
-        if (On()) Pictures::Tick(s_pictureWanted);
-        if (On()) Eyes::Tick(s_pictureWanted);
-        if (On()) Selfies::Tick(s_pictureWanted);
+        if (On()) { Util::Took t("Pictures"); Pictures::Tick(s_pictureWanted); }
+        if (On()) { Util::Took t("Eye pictures"); Eyes::Tick(s_pictureWanted); }
+        if (On()) { Util::Took t("Selfies"); Selfies::Tick(s_pictureWanted); }
         if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneSelfies, NSFW)
-        if (On()) Sandbox::Tick(s_pictureWanted);   // 2.0.9: Oculory Sandbox
+        if (On()) { Util::Took t("Sandbox"); Sandbox::Tick(s_pictureWanted); }   // 2.0.9: Oculory Sandbox
         else Sandbox::Revert();
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
@@ -6696,17 +6705,16 @@ namespace
         UIState::AskPump();     // 2.1.6: a pop-up waiting for a quiet moment
         if (On() && g_worldReady.load()) {   // 2.0.0
             WorldChat::KeepSessions(now);   // 2.1.4: play sessions in step with SkyrimNet's history
-            Party::Tick();
-            Friends::Tick();   // 2.1.4: SkyBook friends
+            { Util::Took t("Parties"); Party::Tick(); }
+            { Util::Took t("Friends"); Friends::Tick(); }   // 2.1.4: SkyBook friends
             Walls::Tick();     // 2.5.0
-            Shop::Tick();
-            Economy::Tick();   // 2.3.0
-            Ledger::Tick();
-            Deals::Tick();
-            Offers::Tick();
-            Contests::Tick();   // 2.5.0
+            { Util::Took t("Flare's market"); Shop::Tick(); }
+            { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
+            { Util::Took t("The ledger"); Ledger::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); }
+            { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
-            if (Whereabouts::Tick()) PushPageNow();
+            { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }
             Curses::Tick();   // 2.4.0
             Moderators::Tick(Available() && Flag("wcDivineComments") && Flag("wcDivines") && g_nextDivine != Clock::time_point::max());
             CursedPosts();
@@ -6718,7 +6726,7 @@ namespace
                 std::scoped_lock lock(g_lock);
                 if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
             }
-            Studio::Tick();
+            { Util::Took t("The avatar scanner"); Studio::Tick(); }
         }
         if (On() && g_worldReady.load()) {
             FlushKills();
@@ -7107,21 +7115,55 @@ namespace
 
     // The page's view of World chat: on or off, who is in it (for the name menu, /who and Tab completion), who is
     // ignored and who has died.
-    void PushPageNow()
+    // 2.6.1: made on a thread of its own, at most every 400 ms however many ask, and only what changed since the last one is
+    // sent (cbWorld's "after" and "some"): the whole channel with everybody's looks was made on the game's thread and sent
+    // whole to three pages each time somebody walked somewhere.
+    std::mutex g_pushMx;                                // held while one is made
+    std::atomic<bool> g_pushWanted{ false }, g_pushAll{ true };
+    std::atomic<std::int64_t> g_pushedAt{ 0 };
+    int g_pushRev = 0;                                  // g_pushMx
+    std::unordered_map<std::string, std::string> g_pushedPeople, g_pushedRest;   // g_pushMx: as last sent
+    void MakePush();
+    void PushPageNow(bool a_all)
+    {
+        if (a_all) g_pushAll = true;
+        if (g_pushWanted.exchange(true)) return;
+        Util::Spawn("World chat: the pages' list", []() {
+            const auto wait = g_pushedAt.load() + 400 - WallMs();
+            if (wait > 0 && wait <= 400) std::this_thread::sleep_for(std::chrono::milliseconds(wait));
+            std::scoped_lock lock(g_pushMx);
+            g_pushWanted = false;   // whatever changes from here on asks again
+            Util::Safely("World chat: the pages' list", [] { MakePush(); });
+            g_pushedAt = WallMs();
+        });
+    }
+    void MakePush()   // g_pushMx held; g_lock only for a moment at a time (the game's thread wants it too)
     {
         json roster = json::array(), dead = json::array();
         {
-            std::scoped_lock lock(g_lock);
+            std::vector<Member> members;
+            std::deque<Trader> traders;
+            {
+                std::scoped_lock lock(g_lock);
+                members = g_roster;
+                traders.assign(g_traders.begin(), g_traders.end());
+                for (const auto& d : g_dead) dead.push_back(d);
+            }
             std::set<std::string> seen;
-            const bool titles = Flag("wcTitles"), flare = Flag("wcFlare");
-            for (const auto& m : g_roster) {
+            const bool titles = Flag("wcTitles"), flare = Flag("wcFlare"), places = Whereabouts::On();
+            const auto day = GameDay();
+            for (const auto& m : members) {
                 json r = { { "name", m.name }, { "role", m.role }, { "group", m.group }, { "color", Flare::ColorOf(m.name) } };
                 if (titles && m.group != "divine") {
                     if (const auto title = TitleFor(m.name, m.role); !title.empty()) r["title"] = title;
                 }
-                if (const auto b = BadgeFor(m); !b.empty()) r["badge"] = b;
+                int tier = 0;
+                {
+                    std::scoped_lock lock(g_lock);
+                    if (const auto b = BadgeFor(m); !b.empty()) r["badge"] = b;
+                    if (flare) tier = TierOfMember(m);
+                }
                 if (flare) {
-                    const int tier = TierOfMember(m);
                     Flare::Know(m.name, tier);
                     if (tier) {
                         r["flare"] = tier;
@@ -7129,7 +7171,7 @@ namespace
                     }
                     if (m.group != "divine") {   // for the card on their name
                         r["renown"] = Flare::Renown(m.name);
-                        const auto got = Flare::ReceivedOf(m.name, GameDay());
+                        const auto got = Flare::ReceivedOf(m.name, day);
                         if (got.value("likes", 0) || got.value("dislikes", 0) || got.value("hype", 0)) r["received"] = got;
                     }
                 }
@@ -7137,16 +7179,15 @@ namespace
                 if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
-                if (Whereabouts::On() && m.group != "divine") r["at"] = Whereabouts::For(m.name);   // 2.3.0
+                if (places && m.group != "divine") r["at"] = Whereabouts::For(m.name);   // 2.3.0
                 if (auto c = Curses::Mark(m.name); c.is_object()) r["curse"] = std::move(c);   // 2.4.0
                 roster.push_back(std::move(r));
                 seen.insert(Util::Lower(m.name));
             }
-            for (const auto& t : g_traders) {
+            for (const auto& t : traders) {
                 if (seen.insert(Util::Lower(t.name)).second)
                     roster.push_back({ { "name", t.name }, { "role", t.role }, { "group", "trader" }, { "color", Flare::ColorOf(t.name) } });
             }
-            for (const auto& d : g_dead) dead.push_back(d);
         }
         auto ignored = Config::Get("wcRemoved");
         if (!ignored.is_array()) ignored = json::array();
@@ -7160,13 +7201,44 @@ namespace
                     if (l.id && (l.likes || l.dislikes || !l.boostedBy.empty())) reacts.push_back(ReactState(l));
                 }
             }
-            host->Call("cbWorld", Util::Dump(json{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
+            json whole{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
                                                     { "mods", Moderators::On() }, { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "shows", WorldChat::Shows() }, { "badges", Flare::BadgeCatalog() },
                                                     { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
                                                     { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") },
-                                                                 { "float", Flag("wcPanelFloat") }, { "pos", Config::Get("wcPanelPos") } } } }));
-            PushReacts(reacts);
+                                                                 { "float", Flag("wcPanelFloat") }, { "pos", Config::Get("wcPanelPos") } } } };
+            const bool all = g_pushAll.exchange(false);
+            std::unordered_map<std::string, std::string> people, rest;
+            json some = json::array(), gone = json::array(), part = json::object();
+            for (const auto& r : roster) {
+                const auto name = r.value("name", std::string{});
+                auto text = Util::Dump(r);
+                if (const auto it = g_pushedPeople.find(name); it == g_pushedPeople.end() || it->second != text) some.push_back(r);
+                people[name] = std::move(text);
+            }
+            for (const auto& [name, text] : g_pushedPeople) {
+                if (!people.contains(name)) gone.push_back(name);
+            }
+            for (const auto& [key, value] : whole.items()) {
+                if (key == "roster") continue;
+                auto text = Util::Dump(value);
+                if (const auto it = g_pushedRest.find(key); it == g_pushedRest.end() || it->second != text) part[key] = value;
+                rest[key] = std::move(text);
+            }
+            const bool changed = !some.empty() || !gone.empty() || !part.empty();
+            g_pushedPeople = std::move(people);
+            g_pushedRest = std::move(rest);
+            if (all) {
+                whole["rev"] = ++g_pushRev;
+                host->Call("cbWorld", Util::Dump(whole));
+                PushReacts(reacts);
+            } else if (changed) {
+                if (!some.empty()) part["some"] = std::move(some);
+                if (!gone.empty()) part["gone"] = std::move(gone);
+                part["after"] = g_pushRev;
+                part["rev"] = ++g_pushRev;
+                host->Call("cbWorld", Util::Dump(part));
+            }
             Flare::SaveColorsIfDue(false);
         }
     }
@@ -7328,7 +7400,7 @@ namespace WorldChat
         Util::RunOnGameThread([]() { RegisterDeedSinks(); });
         EnsureKnowledge();
         CheckDead();
-        PushPage();
+        PushPageAll();   // (a save's reactions with it)
     }
 
     void PlayerSays(const std::string& a_text, const std::string& a_type, const std::string& a_pic, std::uint32_t a_re)
@@ -7373,6 +7445,7 @@ namespace WorldChat
     json TradeState() { return { { "on", Flag("wcTradeChannel") }, { "inWorld", Flag("wcTradeInWorld") } }; }
 
     void PushPage() { PushPageNow(); }
+    void PushPageAll() { PushPageNow(true); }
 
     void PlayerReacts(const std::string& a_arg)
     {

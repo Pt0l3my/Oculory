@@ -209,6 +209,11 @@ body.noemo-ambient .lem.e-ambient, body.noemo-notification .lem.e-notification, 
 .msg.old { opacity: var(--o-old); }
 .msg.dim.old { opacity: var(--o-dim-old); }
 .msg.faded { opacity: 0; }
+@keyframes ocTook { 0% { filter: brightness(1.9); } 100% { filter: none; } }
+.took { animation: ocTook 0.45s ease-out; }
+body.open:not(.feed) .msg .wav[data-name] { cursor: pointer; }
+/* 2.6.1: lines further back than the last eighty or so are out of the layout until you scroll up to them (windowLog) */
+#log > .msg.far { display: none !important; }
 .msg .time { font-family: var(--font-ui); font-size: 0.72em; color: var(--muted); margin-right: 0.6em; font-variant-numeric: tabular-nums; }
 .msg .who { font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.03em; color: var(--c); }
 /* The listener reads like any other name: same size, font and weight, in the NPC colour; only the arrow is muted. */
@@ -2712,7 +2717,7 @@ var OcHall = (function () {
     ['whispers', 'NPCs whispering to each other', 'Shown a little faded', null],
     ['cards', 'Trade windows on posts', 'Off: only in the Trade channel', null]
   ];
-  function noticeKind(text) {
+  function netNotice(text) {   // (2.6.1: a name of its own; it shared one with the game's notifications' kinds, which won)
     for (var i = 0; i < NOTICE_KINDS.length; i++) if (NOTICE_KINDS[i][3] && NOTICE_KINDS[i][3].test(text)) return NOTICE_KINDS[i][0];
     return '';
   }
@@ -2757,8 +2762,10 @@ var OcHall = (function () {
     document.body.classList.toggle('wfaces', /^(world|trade|faction|party)$/.test(currentTab()) || (worldAvailable() && ['world', 'whisper', 'party', 'faction'].some(filterOn)));
     var nodes = log.children;
     for (var i = 0; i < nodes.length; i++) {
-      nodes[i].style.display = lineVisible(nodes[i].dataset.cat, nodes[i]) ? '' : 'none';
+      var show = lineVisible(nodes[i].dataset.cat, nodes[i]) ? '' : 'none';
+      if (nodes[i].style.display !== show) nodes[i].style.display = show;
     }
+    windowLog(true);
     scrollToEnd(true);
   }
 
@@ -3238,7 +3245,7 @@ var OcHall = (function () {
       var ntxt = span('txt', '');
       appendWorldText(ntxt, String(m.text));
       el.appendChild(ntxt);
-      var nk = noticeKind(String(m.text || ''));   // 2.6.0
+      var nk = netNotice(String(m.text || ''));   // 2.6.0
       if (nk) el.classList.add('nk-' + nk);
       if (kind === 'news') reactable(el, m.target, false);   // news of a deed: reactions credit whom it is about
       if (!lineVisible(m.cat, el)) el.style.display = 'none';
@@ -3391,6 +3398,7 @@ var OcHall = (function () {
     var el = log.querySelector('.msg[data-wid="' + String(id).replace(/[^0-9]/g, '') + '"]');
     if (!el) { flashNote('That post is no longer in the box.'); return; }
     if (el.style.display === 'none') { flashNote('That post is in a hidden tab or filter.'); return; }
+    revealLine(el);
     try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
     el.classList.remove('hlpost');
     void el.offsetWidth;
@@ -3621,7 +3629,7 @@ var OcHall = (function () {
       var st = span('txt', '');
       appendWorldText(st, String(m.text));
       el.appendChild(st);
-      if (noticeKind(String(m.text || '')) === 'invites') el.classList.add('nk-invites');   // 2.6.0
+      if (netNotice(String(m.text || '')) === 'invites') el.classList.add('nk-invites');   // 2.6.0
       if (!lineVisible(m.cat, el)) el.style.display = 'none';
       return el;
     }
@@ -3873,10 +3881,13 @@ var OcHall = (function () {
                       divine: 'Daedric Princes and the Divines', follower: 'Your followers', met: 'Met on your travels',
                       added: 'Added by you', local: 'Merchants, trainers and services', questgiver: 'Quest givers',
                       trader: 'Traders, services and quest givers' };
+  var rosterMap = null;   // 2.6.1: by name; made anew when the channel's people change (it was searched from the top for every name drawn)
   function rosterEntry(name) {
-    var nl = String(name).toLowerCase();
-    for (var i = 0; i < (state.worldRoster || []).length; i++) if (state.worldRoster[i].name.toLowerCase() === nl) return state.worldRoster[i];
-    return null;
+    if (!rosterMap) {
+      rosterMap = Object.create(null);
+      (state.worldRoster || []).forEach(function (r) { var k = r.name.toLowerCase(); if (!rosterMap[k]) rosterMap[k] = r; });
+    }
+    return rosterMap[String(name).toLowerCase()] || null;
   }
   function isIgnored(name) {
     var nl = String(name).toLowerCase();
@@ -3955,19 +3966,29 @@ var OcHall = (function () {
     nameMenu.style.top = Math.max(0, Math.min(y - r.top, r.height - h - 2)) + 'px';
   }
   var lastMenuAt = 0;
+  // 2.6.1: the face beside a post is its writer as much as the name is: the same clicks. (Your own does nothing.)
+  function personAt(t) {
+    if (!t || !t.closest) return null;
+    var n = t.closest('.name') || t.closest('.wav[data-name]');
+    return n && n.dataset.name ? n : null;
+  }
+  function pressed(el) {   // it was taken: the line you type in may stand elsewhere on the screen
+    [el, $('inputRow')].forEach(function (x) { x.classList.remove('took'); void x.offsetWidth; x.classList.add('took'); });
+    setTimeout(function () { el.classList.remove('took'); $('inputRow').classList.remove('took'); }, 500);
+  }
   log.addEventListener('mousedown', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('.name') : null;
+    var t = personAt(ev.target);
     if (!t) { closeNameMenu(); return; }
     if (!state.open || !worldAvailable()) return;
     ev.preventDefault();
     ev.stopPropagation();
     if (ev.button === 2) { lastMenuAt = Date.now(); openNameMenu(t.dataset.name, ev.clientX, ev.clientY); }
     else if (ev.button === 0 && ev.shiftKey) { closeNameMenu(); startWhisper(t.dataset.name); }
-    else if (ev.button === 0 && t.dataset.name !== state.player) { closeNameMenu(); insertName(t.dataset.name); }
+    else if (ev.button === 0 && t.dataset.name !== state.player) { closeNameMenu(); insertName(t.dataset.name); pressed(t); }
   });
   log.addEventListener('contextmenu', function (ev) {
     ev.preventDefault();
-    var t = ev.target && ev.target.closest ? ev.target.closest('.name') : null;
+    var t = personAt(ev.target);
     if (t && state.open && worldAvailable() && Date.now() - lastMenuAt > 300) openNameMenu(t.dataset.name, ev.clientX, ev.clientY);
   });
   document.addEventListener('mousedown', function (ev) { if (nameMenu && !nameMenu.contains(ev.target)) closeNameMenu(); }, true);
@@ -4111,6 +4132,37 @@ var OcHall = (function () {
     if (onlyEmojis(text)) el.classList.add('jumbo');
   }
 
+  // 2.6.1: of a thousand lines kept, the last eighty or so of this tab are laid out; the rest wait out of the layout
+  // until you scroll up to them. Every small change (a reaction, a notice, the cursor) had the engine lay out all of
+  // them again: 30 to 90 ms each time, during which neither the box nor the cursor moved.
+  var WINDOW = 80, shownLines = WINDOW, winCount = 0;
+  function windowLog(reset) {
+    if (reset) shownLines = WINDOW;
+    var n = 0;
+    for (var el = log.lastElementChild; el; el = el.previousElementSibling) {
+      if (el.style.display === 'none') continue;
+      n++;
+      var far = n > shownLines;
+      if (el.classList.contains('far') !== far) el.classList.toggle('far', far);
+    }
+    winCount = Math.min(n, shownLines);
+    return n;
+  }
+  function moreLines(least) {   // further back, and what you read stays where it is
+    var h = log.scrollHeight, top = log.scrollTop, before = shownLines;
+    shownLines = Math.max(shownLines + WINDOW, least || 0);
+    var n = windowLog(false);
+    if (n <= before) { shownLines = Math.max(WINDOW, n); return false; }
+    log.scrollTop = top + (log.scrollHeight - h);
+    fadeTick();
+    return true;
+  }
+  function revealLine(el) {   // a line that has to be seen: everything after it comes back with it
+    if (!el.classList.contains('far')) return;
+    var n = 0;
+    for (var x = log.lastElementChild; x; x = x.previousElementSibling) { if (x.style.display !== 'none') n++; if (x === el) break; }
+    moreLines(n + 20);
+  }
   function nearBottom() { return log.scrollHeight - log.scrollTop - log.clientHeight < 24; }
   function scrollToEnd(force) { if (force || state.stick) log.scrollTop = log.scrollHeight; }
 
@@ -4151,25 +4203,31 @@ var OcHall = (function () {
     el.dataset.chan = ch;
     chanCount[ch] = (chanCount[ch] || 0) + 1;
     trimChannel(ch);
+    if (el.style.display !== 'none') winCount++;
     if (many) return;
     state.stick = stick;
+    if (stick && winCount > WINDOW + 30) windowLog(true);
     scrollToEnd(false);
   }
   function addMany(list) {
     var stick = !state.open || nearBottom();
     list.forEach(function (m) { addLine(m, true); });
+    if (stick) windowLog(true);
     state.stick = stick;
     scrollToEnd(false);
   }
 
-  log.addEventListener('scroll', function () { state.stick = nearBottom(); });
+  log.addEventListener('scroll', function () {
+    state.stick = nearBottom();
+    if (!state.stick && state.open && log.scrollTop < 300) moreLines();
+  });
 
   function fadeTick() {
     var after = state.settings.style.fadeAfter;
-    var nodes = log.children, now = Date.now();
-    for (var i = 0; i < nodes.length; i++) {
-      var fade = !state.open && after > 0 && now - Number(nodes[i].dataset.time) > after * 1000;
-      nodes[i].classList.toggle('faded', fade);
+    var now = Date.now();
+    for (var el = log.lastElementChild; el && !el.classList.contains('far'); el = el.previousElementSibling) {
+      var fade = !state.open && after > 0 && now - Number(el.dataset.time) > after * 1000;
+      if (el.classList.contains('faded') !== fade) el.classList.toggle('faded', fade);
     }
   }
   setInterval(fadeTick, 1000);
@@ -5505,9 +5563,7 @@ var OcHall = (function () {
     ask.timer = setTimeout(function () { if (ask.on && ask.item === it) askLater(); }, 45000);   // nobody answers: it waits on SkyBook or the Party tab
   }
   function rosterOf(name) {
-    var k = String(name).toLowerCase(), l = state.worldRoster || [];
-    for (var i = 0; i < l.length; i++) if (String(l[i].name).toLowerCase() === k) return l[i];
-    return {};
+    return rosterEntry(name) || {};
   }
   window.cbAsk = guarded('cbAsk', function (arg) {
     var d = parse(arg) || {};
@@ -6034,9 +6090,32 @@ var OcHall = (function () {
   log.addEventListener('scroll', hideCard);
   log.addEventListener('mousedown', hideCard, true);
 
+  // 2.6.1: the plugin sends the whole channel once ("rev"), then only what changed since ("after": the state it changes):
+  // some: people as they are now, gone: who left; anything else only when it changed. A page that missed one asks again.
   window.cbWorld = guarded('cbWorld', function (arg) {
-    var d = parse(arg);
-    state.worldEnabled = !!d.enabled;
+    var d = parse(arg), part = typeof d.after === 'number', touched = null;
+    if (part && d.after !== state.worldRev) {
+      if (!state.worldAsked) { state.worldAsked = true; send('worldFull', ''); setTimeout(function () { state.worldAsked = false; }, 3000); }
+      return;
+    }
+    if (typeof d.rev === 'number') state.worldRev = d.rev;
+    if (part) {
+      if (d.some || d.gone) {
+        touched = {};
+        var at = {}, list = state.worldRoster || [];
+        (d.gone || []).forEach(function (n) { touched[String(n).toLowerCase()] = 1; });
+        if (d.gone) list = list.filter(function (r) { return !touched[String(r.name).toLowerCase()]; });
+        list.forEach(function (r, i) { at[String(r.name).toLowerCase()] = i; });
+        (d.some || []).forEach(function (r) {
+          var k = String(r.name).toLowerCase();
+          touched[k] = 1;
+          if (at[k] === undefined) { at[k] = list.length; list.push(r); } else list[at[k]] = r;
+        });
+        d.roster = list;
+      }
+    }
+    var filters = !part || d.enabled !== undefined || !!d.trade || !!d.shows || !!d.roster && !touched, was = state.worldEnabled;
+    if (d.enabled !== undefined) state.worldEnabled = !!d.enabled;
     if (d.trade) setTrade(d.trade);
     if (typeof d.mods === 'boolean') state.mods = d.mods;   // 2.4.0
     if (d.deals) setDealWindow(d.deals);
@@ -6054,20 +6133,31 @@ var OcHall = (function () {
     if (typeof d.showBadges === 'boolean') document.body.classList.toggle('hide-badges', !d.showBadges);
     if (Array.isArray(d.roster)) {
       state.worldRoster = d.roster;
+      rosterMap = null;
       d.roster.forEach(function (r) { if (r.color) state.worldColors[String(r.name).toLowerCase()] = r.color; });
       var shown = log.querySelectorAll('.wname.name, .wname.you');   // titles, colours, flare and badges on names already shown
-      for (var ti = 0; ti < shown.length; ti++) refreshName(shown[ti]);
+      for (var ti = 0; ti < shown.length; ti++) {
+        if (!touched || touched[String(shown[ti].dataset.name || state.player || '').toLowerCase()] || (d.badges && !shown[ti].closest('.far'))) refreshName(shown[ti]);
+      }
       var ments = log.querySelectorAll('.mention[data-name]');
-      for (var mi = 0; mi < ments.length; mi++) ments[mi].style.color = colorOf(ments[mi].dataset.name);
+      for (var mi = 0; mi < ments.length; mi++) if (!touched || touched[ments[mi].dataset.name.toLowerCase()]) ments[mi].style.color = colorOf(ments[mi].dataset.name);
+    } else if (d.you) {
+      var mine = log.querySelectorAll('.wname.you');
+      for (var yi = 0; yi < mine.length; yi++) refreshName(mine[yi]);
     }
     if (Array.isArray(d.ignored)) state.worldIgnored = d.ignored;
     if (Array.isArray(d.dead)) state.worldDead = d.dead;
     if (!state.worldEnabled) closeNameMenu();
-    renderChips();
-    applyStyle();
-    applyFilters();
-    setChannel(state.channel);
-    applyPanel(d.panel);
+    if (filters) {
+      var read = state.open && !state.stick ? log.scrollTop : -1;   // 2.6.1: what you scrolled up to read stays (it jumped to the end each time)
+      renderChips();
+      applyStyle();
+      if (read < 0 || was !== state.worldEnabled) applyFilters();
+      if (read >= 0) { log.scrollTop = read; state.stick = nearBottom(); }
+      setChannel(state.channel, state.whisperTo);   // 2.6.1: a whisper you are writing stays one
+    }
+    if (!part || d.panel) applyPanel(d.panel);
+    else if (d.you || touched && state.player && touched[state.player.toLowerCase()]) { renderPanel(); placePanel(); }
   });
 
   window.cbClear = guarded('cbClear', function () { log.innerHTML = ''; seen = {}; seenOrder = []; chanCount = {}; });
@@ -6148,6 +6238,7 @@ var OcHall = (function () {
     setSettings(false);
     suggest.style.display = 'none';
     input.blur();
+    windowLog(true);
     scrollToEnd(true);
     fadeTick();
   });
@@ -6356,6 +6447,7 @@ var OcHall = (function () {
 
   // The cursor and the mouse's buttons, on what is under the cursor.
   function showCur() {
+    if (own.hw) { if (vcur.className) vcur.className = ''; return; }   // 2.6.1: Windows' own cursor is there
     vcur.style.left = own.x + 'px';
     vcur.style.top = own.y + 'px';
     vcur.className = 'on';
@@ -6408,11 +6500,25 @@ var OcHall = (function () {
     var k = own.speed * Math.max(0.5, window.innerHeight / 1080);
     own.x = clamp(own.x + dx * k, 0, window.innerWidth - 1);
     own.y = clamp(own.y + dy * k, 0, window.innerHeight - 1);
+    own.hw = false;
+    ownMoved();
+  }
+  function ownMoved() {
     showCur();
     if (own.range) { rangeAt(own.range); return; }
     var t = under();
     hoverTo(t);
     mev('mousemove', t, 0);
+  }
+  // 2.6.1: the plugin knows where the cursor is (0 to 1 of the window) and whether Windows draws it
+  function ownPlace(x, y) {
+    own.x = clamp(x * (window.innerWidth - 1), 0, window.innerWidth - 1);
+    own.y = clamp(y * (window.innerHeight - 1), 0, window.innerHeight - 1);
+  }
+  function ownPos(k) {
+    ownPlace(k.x, k.y);
+    if (own.hw !== !!k.hw) { own.hw = !!k.hw; if (own.hw) vcur.className = ''; }
+    ownMoved();
   }
   function ownButton(b, down) {
     var t = under();
@@ -6519,8 +6625,8 @@ var OcHall = (function () {
       else if (k.t === 'ch') ownChar(String(k.c));
       else if (k.t === 'paste') ownPaste(String(k.c));
       else if (k.t === 'move') ownMove(Number(k.dx) || 0, Number(k.dy) || 0);
-      else if (k.t === 'md') ownButton(Number(k.b) || 0, true);
-      else if (k.t === 'mu') ownButton(Number(k.b) || 0, false);
+      else if (k.t === 'pos') ownPos(k);
+      else if (k.t === 'md' || k.t === 'mu') { if (typeof k.x === 'number') { ownPlace(k.x, k.y); ownMoved(); } ownButton(Number(k.b) || 0, k.t === 'md'); }
       else if (k.t === 'wh') ownWheel(Number(k.d) || 0);
     }
     drawCaret();

@@ -1,0 +1,105 @@
+"""Clicks, and the pages' work between them (2.6.1).
+
+Run from the repository: python3 tests/chatbox/test_clicks.py
+Needs: pip install playwright; playwright install chromium.
+In the chatbox: a left click on a name or a face puts @Name into the line, Shift+click whispers, a right click opens the
+menu; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
+you scroll up; a push of what changed reaches the names it is about, keeps a whisper a whisper and leaves your reading
+place alone; a page that missed a push asks for all of it; the notices' switches hide what they say.
+In the browser: names and faces lead to their page wherever they stand, also while the page keeps being drawn again; a
+closed browser draws nothing; earlier lines come when asked for.
+"""
+import json, pathlib, shutil, subprocess, sys, tempfile, time
+from playwright.sync_api import sync_playwright
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+subprocess.run([sys.executable, str(ROOT / 'tools' / 'browser' / 'build.py'), '--check'], check=True)
+WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-clicks-'))
+for f in ('index.html', 'browser.html'): shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / f, WORK / f)
+problems, errors = [], []
+now = int(time.time() * 1000)
+PEOPLE = ['Ysolda', 'Hulda', 'Lydia', 'Nazeem', 'Belethor', 'Farkas', 'Gerdur', 'Hod', 'Mikael', 'Sven', 'Faendal', 'Alvor']
+person = lambda n, **k: dict(dict(name=n, role='of the channel', group='notable', color='#aabbcc'), **k)
+ROSTER = [person(n) for n in PEOPLE] + [person('Citizen %d' % i) for i in range(300)]
+LINES = [dict(id=i, cat='world', speaker=PEOPLE[i % 12], text='line %d of the day' % i, target='chat|id=%d' % (100 + i), time=now - 900000 + i * 100) for i in range(400)]
+WORLD = dict(rev=1, enabled=True, history=1000, roster=ROSTER, you={'name': 'Dragonborn'}, shows={'friends': True}, trade={'on': False}, panel={'show': True, 'float': True, 'pos': {'x': .8, 'y': .8}})
+
+
+def want(ok, what):
+    if not ok: problems.append(what)
+
+
+with sync_playwright() as p:
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={'width': 1920, 'height': 1080})
+    pg.on('pageerror', lambda e: errors.append('chatbox: ' + str(e)))
+    pg.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+    pg.goto((WORK / 'index.html').as_uri()); pg.wait_for_timeout(500)
+    call = lambda fn, d='': (pg.evaluate("([f,a]) => window[f](a)", [fn, d if isinstance(d, str) else json.dumps(d)]), pg.wait_for_timeout(40))
+    sent = lambda k: [s.split('\x1f', 1)[1] for s in pg.evaluate("() => window.__sent.slice()") if s.startswith(k + '\x1f')]
+    val = lambda: pg.evaluate("() => document.getElementById('input').value")
+    call('cbInit', dict(settings={'tab': 'world', 'layout': {'x': .3, 'y': .2, 'w': .35, 'h': .5}}, messages=LINES, player='Dragonborn', world=True, host='test', sn=True, role='feed'))
+    call('cbWorld', WORLD)
+    laid = lambda: pg.evaluate("() => [...document.querySelectorAll('#log > .msg')].filter(e => e.offsetHeight).length")
+    want(60 <= laid() <= 120, 'lines laid out: %d of 400' % laid())
+    call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0}); pg.wait_for_timeout(200)
+
+    def at(sel, text=None):   # the last one in view
+        return pg.evaluate("""([s, t]) => { const L = document.getElementById('log').getBoundingClientRect(); const l = [...document.querySelectorAll('#log ' + s)].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.top > L.top && r.bottom < L.bottom && (!t || e.dataset.name === t); });
+            const r = l[l.length - 1].getBoundingClientRect(); return { x: (r.left + r.width / 2) / (innerWidth - 1), y: (r.top + r.height / 2) / (innerHeight - 1), who: l[l.length - 1].dataset.name }; }""", [sel, text])
+
+    def click(a, button=0, **mods):
+        k = dict(c=False, s=False, a=False); k.update(mods)
+        call('cbKeys', [dict(t='pos', x=.01, y=.01, hw=True), dict(k, t='md', b=button, x=a['x'], y=a['y']), dict(k, t='mu', b=button, x=a['x'], y=a['y'])])
+
+    n = at('.wname.name'); click(n); want(val() == '@%s ' % n['who'], 'a click on a name gave %r' % val())
+    want(pg.evaluate("() => document.getElementById('vcur').className") == '', "the page draws a cursor beside Windows'")
+    f = at('.wav[data-name]'); click(f); want(val().endswith('@%s ' % f['who']) and val().count('@') == 2, 'a click on a face gave %r' % val())
+    click(f, 0, s=True); want('Whisper to ' + f['who'] in pg.evaluate("() => document.getElementById('input').placeholder"), 'Shift+click on a face does not whisper')
+    # a push of what changed: the whisper stays one, the name follows
+    call('cbWorld', dict(after=1, rev=2, some=[person('Hulda', color='#ff0000', flare=3)]))
+    want('Whisper to ' + f['who'] in pg.evaluate("() => document.getElementById('input').placeholder"), "a push ended the whisper being written")
+    want(pg.evaluate("() => getComputedStyle([...document.querySelectorAll('#log .wname.name')].filter(e => e.dataset.name === 'Hulda').pop()).color") == 'rgb(255, 0, 0)' or
+         pg.evaluate("() => [...document.querySelectorAll('#log .wname.name')].filter(e => e.dataset.name === 'Hulda').pop().className.indexOf('flare3') > 0"), "Hulda's name did not change")
+    call('cbWorld', dict(after=2, rev=3, gone=['Nazeem']))
+    call('cbKeys', [dict(t='key', k='Escape', c=False, s=False, a=False)])
+    call('cbWorld', dict(after=9, rev=10, some=[person('Hulda')])); want(sent('worldFull') == [''], 'a missed push was not noticed: %r' % sent('worldFull'))
+    call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0})
+    click(at('.wname.name'), 2); want(pg.locator('.nmItem').count() >= 4, 'a right click opens no menu')
+    # scrolled up: more lines come, what is read stays
+    pg.evaluate("() => { document.getElementById('log').scrollTop = 100; }"); pg.wait_for_timeout(200)
+    want(laid() > 130, 'scrolling up brought no more lines: %d' % laid())
+    top = pg.evaluate("() => document.getElementById('log').scrollTop"); want(top > 300, 'the reading place jumped: %d' % top)
+    call('cbWorld', dict(WORLD, rev=20)); after = pg.evaluate("() => document.getElementById('log').scrollTop"); want(abs(after - top) < 60, 'a push moved the reading place: %d to %d' % (top, after))
+    # the notices' switches
+    call('cbAdd', dict(id=9001, cat='world', speaker='', text='Friend request: Lydia > Ysolda', target='system', time=now)); call('cbAdd', dict(id=9002, cat='notification', speaker='', text='Lockpicking increased to 34', time=now))
+    want(pg.locator('#log .nk-friends').count() == 1, 'a friend request is not known as one'); want(pg.locator('#log .n-skill').count() == 1, "the game's notifications lost their kinds")
+    call('cbWorld', dict(after=20, rev=21, shows={'friends': False})); want(pg.evaluate("() => document.querySelector('#log .nk-friends').offsetHeight") == 0, 'the switch hides nothing')
+
+    pb = b.new_page(viewport={'width': 1700, 'height': 950}); pb.on('pageerror', lambda e: errors.append('browser: ' + str(e)))
+    pb.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")
+    pb.goto((WORK / 'browser.html').as_uri()); pb.wait_for_timeout(400)
+    callb = lambda fn, d='': (pb.evaluate("([f,a]) => window[f](a)", [fn, d if isinstance(d, str) else json.dumps(d)]), pb.wait_for_timeout(40))
+    callb('obInit', dict(player='Dragonborn', world=True, sn=True, backlog=LINES, closed=True)); callb('cbWorld', WORLD)
+    callb('obGo', {'at': 'tab:world'}); had = pb.locator('.view.on .msg').count()
+    callb('cbAdd', dict(id=9100, cat='world', speaker='Ysolda', text='while closed', target='chat|id=9100', time=now)); pb.wait_for_timeout(300)
+    want('while closed' not in pb.inner_text('.view.on'), 'a closed browser draws')
+    callb('obShow', dict(people=[person(n) for n in PEOPLE], world=True)); pb.wait_for_timeout(300)
+    want('while closed' in pb.inner_text('.view.on'), 'an opened browser is behind'); want(had <= 100 and pb.locator('.view.on .msg').count() == 100, 'lines drawn: %d' % pb.locator('.view.on .msg').count())
+    pb.locator('.wcmore').click(); pb.wait_for_timeout(200); want(pb.locator('.view.on .msg').count() == 250, 'earlier lines: %d' % pb.locator('.view.on .msg').count())
+    pb.evaluate("""() => { let i = 0; window.__t = setInterval(() => { i++; cbReact(JSON.stringify({ id: 440 + i % 50, emojis: [{ e: '\\uD83D\\uDE02', who: ['Hod'] }], likes: [], dislikes: [], boosts: [], boostedBy: [] })); }, 40); }""")
+    where = lambda: pb.evaluate("() => document.querySelector('#status').textContent")
+    for page, sel in (('tab:world', '.msg .n'), ('tab:world', '.msg > .av'), ('book:feed', '.post .ph b'), ('book:feed', '.post .ph .av')):
+        for k in range(4):
+            callb('obGo', {'at': page})
+            if page == 'book:feed' and pb.locator('[data-act="bookall"][data-v="1"]:not(.on)').count(): pb.locator('[data-act="bookall"][data-v="1"]').click(); pb.wait_for_timeout(100)
+            r = pb.evaluate("""s => { const l = [...document.querySelectorAll('.view.on ' + s)].filter(e => { const r = e.getBoundingClientRect(); return r.top > 160 && r.bottom < 800 && r.width > 4 && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2).closest(s) === e; }); if (!l.length) return null; const r = l[Math.floor(l.length / 2)].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }""", sel)
+            if not r: problems.append('%s has no %s' % (page, sel)); break
+            pb.mouse.move(*r); pb.mouse.down(); pb.wait_for_timeout(110); pb.mouse.up(); pb.wait_for_timeout(60)
+            if '/skybook/' not in where(): problems.append('%s: a click on %s went nowhere (%s)' % (page, sel, where())); break
+    b.close()
+
+for e in errors: print('ERROR', e)
+for x in problems: print('PROBLEM', x)
+if errors or problems: sys.exit(1)
+print('clicks on names and faces, the lines laid out, pushes of what changed and the notices\' switches work')

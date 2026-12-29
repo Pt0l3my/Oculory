@@ -79,7 +79,7 @@ with sync_playwright() as p:
     pb.wait_for_timeout(200); shot(pb, 'mods'); t = pb.inner_text('.view.on')
     want('Clavicus Vile' in t and 'Nazeem, 3 hours' in t and pb.locator('.mdcurse').count() == 80, 'the moderators\' page: %r' % t[:400])
     pb.locator('.mdgods button', has_text='Sheogorath').click(); pb.wait_for_timeout(100); want(3 <= pb.locator('.mdcurse').count() < 12, 'one god\'s curses: %d' % pb.locator('.mdcurse').count()); pb.locator('.mdbook').scroll_into_view_if_needed(); shot(pb, 'mods_book')
-    call(pb, 'obMods', dict(on=False, divine='', prince='', silent=[], book=[], cursed=[], log=[])); want('switched off' in pb.inner_text('.view.on'), 'off is not said')
+    call(pb, 'obMods', dict(on=False, divine='', prince='', silent=[], book=[], cursed=[], log=[])); pb.wait_for_timeout(1700); want('switched off' in pb.inner_text('.view.on'), 'off is not said')
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 print('\n'.join(problems) if problems else 'curses and moderators: faces, names, notices, reports and the page')

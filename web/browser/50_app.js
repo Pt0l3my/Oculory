@@ -71,6 +71,7 @@ function closeTab(id) {
   saveState();
 }
 function go(t, route, noFocus) {
+  wcShown = WC_LINES; bookShown = FEED_POSTS;
   t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(route); t.hi++;
   if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
   paint(t); if (!noFocus) drawTabs();
@@ -159,6 +160,8 @@ function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
+    // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
+    if (r.p === 'book' && /^(people|groups|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.notices || d.you)) return;
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
@@ -243,12 +246,18 @@ function goTo(v) {
     if (o) openLightbox(pic(o.f), name, kindLabel(o.k) + (o.at ? ' \u00b7 ' + o.at : ''), o.d, 0);
   }
 }
+const isHere = who => { const r = cur.hist[cur.hi]; return r.p === 'book' && r.v === 'profile' && (lower(r.who) === lower(who) || (isYou(r.who) && isYou(who))); };   // their own page, open already
 page.addEventListener('click', e => {
   const pk = cur.el.querySelector('.rxpick');
   if (pk && !e.target.closest('.rxpick') && !e.target.closest('[data-act="rxpick"]')) pk.remove();
   const g = e.target.closest('[data-go]');
+  // 2.6.1: a face or a name leads to its page wherever it stands, unless what it stands in leads somewhere closer to it
+  const w = e.target.closest('[data-who]'), a = e.target.closest('[data-act]');
+  if (w && !w.closest('button,a,form') && !(g && w.contains(g)) && !(a && a.closest('.quote')) && !(g && /^(p|book|tube|firm|short):/.test(g.dataset.go)) && !isHere(w.dataset.who)) {
+    e.preventDefault(); goTo('p:' + encodeURIComponent(w.dataset.who)); return;
+  }
   if (g && g.dataset.go) { e.preventDefault(); goTo(g.dataset.go); return; }
-  const a = e.target.closest('[data-act]'); if (!a) return;
+  if (!a) return;
   const d = a.dataset;
   switch (d.act) {
     case 'theme': THEME[d.s] = THEME[d.s] === 'dark' ? 'light' : 'dark'; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
@@ -268,10 +277,17 @@ page.addEventListener('click', e => {
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
     case 'wcre': { const i = cur.el.querySelector('#wcIn'), v = i ? i.value : ''; wcRe = +d.id; paint(cur, true); const j = cur.el.querySelector('#wcIn'); if (j) { j.value = v; j.focus(); } break; }   // 2.2.1: a reply
-    case 'chan': wcChan = d.c; paint(cur); break;
+    case 'chan': wcChan = d.c; wcShown = WC_LINES; paint(cur); break;
+    case 'wcmore': {   // what you were reading stays where it was
+      const l0 = cur.el.querySelector('.log'), from = l0.scrollHeight - l0.scrollTop;
+      wcShown += 150; paint(cur, true);
+      const l1 = cur.el.querySelector('.log'); l1.scrollTop = l1.scrollHeight - from;
+      break;
+    }
+    case 'bookmore': bookShown += FEED_POSTS; paint(cur, true); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);
-      if (!el && wcChan !== 'all' && S.lines.some(l => l.id === +d.id)) { wcChan = 'all'; paint(cur); el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`); }
+      if (!el && S.lines.some(l => l.id === +d.id)) { wcChan = 'all'; wcShown = Math.max(wcShown, S.lines.length - S.lines.findIndex(l => l.id === +d.id) + 20); paint(cur); el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`); }
       if (!el) break;
       try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
       el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl');

@@ -1311,6 +1311,9 @@ namespace
         if (On(v, "typeInGame")) {
             Slider(v, "typeMouse", "Its cursor's speed", 20.0f, 400.0f, "%.0f%%", true,
                 "How far the box's own cursor goes for a move of the mouse.");
+            Toggle(v, "typeWinCursor", "Windows' own cursor",
+                "The cursor in the box is Windows' own: it moves at your monitor's rate, right with your hand, however many frames the game makes, "
+                "with frame generation or without. Off, or where Windows won't show it: the box draws its own, which comes a few frames behind.");
             if (!Typing::Available()) Warn("This game version's input isn't one Oculory knows: the box takes the keyboard through the UI framework.");
         }
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens. Only when typing through the UI framework.");

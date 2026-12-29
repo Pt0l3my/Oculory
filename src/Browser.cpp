@@ -70,7 +70,7 @@ namespace Browser
                 { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "history", Config::HistoryLines() }, { "sn", SkyNet::Available() },
                 { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() },
                 { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
-                { "quote", QuoteStyle() } };
+                { "quote", QuoteStyle() }, { "closed", !g_open.load() } };
         }
 
         // A merchant's shop: their best wares, each with its picture once Phantasm has drawn it (sent again as each
@@ -214,7 +214,7 @@ namespace Browser
             g_ready = true;
             logger::info("Oculory page loaded");
             host->CallBrowser("obInit", Util::Dump(InitPayload()));
-            WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
+            WorldChat::PushPageAll();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
             Offers::PushAll();       // 2.3.0
             Friends::PushPage();     // 2.1.4: your SkyBook friends and requests (cbFriends)
             Notices::Push(true);     // 2.1.6
@@ -223,6 +223,10 @@ namespace Browser
         }
         if (a_command == "log") {
             logger::warn("Oculory page: {}", a_arg);
+            return;
+        }
+        if (a_command == "worldFull") {   // 2.6.1: it missed a part of the channel's list
+            WorldChat::PushPageAll();
             return;
         }
         if (!g_open.load()) return;   // nothing below comes from a closed page
