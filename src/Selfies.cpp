@@ -2,6 +2,7 @@
 
 #include "PublicAPI.h"
 
+#include <array>
 #include <cmath>
 #include <format>
 #include <map>
@@ -296,9 +297,37 @@ namespace
         std::map<std::string, int> retakes;   // 2.0.0: subjects whose picture the vision row rejected, and how often
         std::map<std::string, int> lightFix;  // 2.0.0: a retake of a picture they judged poor: the light up (+1) or down (-1)
     };
-    std::optional<Session> g_active;
-    std::atomic<std::uint32_t> g_walkDone{ 0 };   // the session whose walk the game has ended (PathToReference returned)
-    std::atomic<bool> g_walkOk{ false };
+    // 2.5.0: several at once with the hidden camera (hcPictures): a place each; g_active is the one being worked on (Turn).
+    std::array<std::optional<Session>, 10> g_sessions;
+    std::size_t g_atSession = 0;
+#define g_active (g_sessions[g_atSession])
+    struct Turn
+    {
+        std::size_t was = g_atSession;
+        explicit Turn(std::size_t a_i) { g_atSession = a_i; }
+        ~Turn() { g_atSession = was; }
+        Turn(const Turn&) = delete;
+        Turn& operator=(const Turn&) = delete;
+    };
+    int Active() { return static_cast<int>(std::count_if(g_sessions.begin(), g_sessions.end(), [](const auto& a_s) { return a_s.has_value(); })); }
+    int AtOnce();                      // how many may be under way
+    std::optional<std::size_t> FreePlace()
+    {
+        if (Active() >= AtOnce()) return std::nullopt;
+        for (std::size_t i = 0; i < g_sessions.size(); ++i) if (!g_sessions[i]) return i;
+        return std::nullopt;
+    }
+    std::optional<std::size_t> PlaceOf(std::uint32_t a_id)
+    {
+        for (std::size_t i = 0; i < g_sessions.size(); ++i) if (g_sessions[i] && g_sessions[i]->id == a_id) return i;
+        return std::nullopt;
+    }
+    std::mutex g_walkMx;
+    std::map<std::uint32_t, bool> g_walks;   // sessions whose walk the game has ended (PathToReference returned), and whether they got there
+    void WalkEnds(std::uint32_t a_id, bool a_ok) { std::scoped_lock lock(g_walkMx); g_walks[a_id] = a_ok; }
+    void WalkOn(std::uint32_t a_id) { std::scoped_lock lock(g_walkMx); g_walks.erase(a_id); }
+    bool WalkEnded(std::uint32_t a_id) { std::scoped_lock lock(g_walkMx); return g_walks.contains(a_id); }
+    bool WalkOk(std::uint32_t a_id) { std::scoped_lock lock(g_walkMx); const auto it = g_walks.find(a_id); return it != g_walks.end() && it->second; }
     struct Parked
     {
         std::uint32_t id = 0;
@@ -375,8 +404,11 @@ namespace
         }
     }
     // Free this moment: standing, idle, near the player (not yet "has had time": that is FreeFor).
-    bool FreeNow(RE::Actor* a_actor, float a_range = 3200.0f)
+    int AtOnce() { return Eyes::Hidden() ? Num("hcPictures", 3, 1, 10) : 1; }
+    float Far() { return Eyes::Range(3000.0f); }   // from you
+    bool FreeNow(RE::Actor* a_actor, float a_range = 0.0f)
     {
+        if (a_range <= 0.0f) a_range = Far() + 200.0f;
         // 2.0.5: not while their slate is out to write or read a post (a session that began while the NPC was writing left
         // the writing slate in their hand in front of their face for the selfie)
         if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Slate::Taken(a_actor) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
@@ -635,6 +667,7 @@ namespace
                 for (const auto& r : WorldChat::Roster()) {
                     if (Util::Lower(r.name) == low && r.group == "notable") score = 65;
                 }
+                if (Selfies::Has(b)) return;   // 2.5.0: busy with their own
                 Subject s{ "person:" + low, name, "with " + name, Kind::Person, score };
                 s.ref = b->GetHandle();
                 s.at = b->GetPosition();
@@ -856,8 +889,7 @@ namespace
             _id(a_id) {}
         void operator()(RE::BSScript::Variable a_result) override
         {
-            g_walkOk = a_result.IsBool() && a_result.GetBool();
-            g_walkDone = _id;
+            WalkEnds(_id, a_result.IsBool() && a_result.GetBool());
         }
         void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
 
@@ -1158,7 +1190,7 @@ namespace
             if (sub.ref && away > 70.0f) {
                 a_s.marker = PlaceMarker(a_actor, spot);
                 auto marker = a_s.marker.get();
-                g_walkDone = 0;
+                WalkOn(a_s.id);
                 if (marker && PathTo(a_actor, marker.get(), a_s.id)) {
                     logger::info("Selfies: {} walks to {} ({:.1f} m)", a_s.name, sub.name, away / 70.0f);
                     SetStatus(a_s.name + " walks to " + sub.name + " (" + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ")");
@@ -1375,11 +1407,18 @@ namespace Selfies
             return;
         }
         Util::RunOnGameThread([]() {   // a load: sessions under way are dropped (their pictures stay in the bank)
-            if (g_active) {
-                DropMarker(*g_active);
-                MarkBusy(g_active->fid, false);
+            for (std::size_t i = 0; i < g_sessions.size(); ++i) {
+                const Turn turn(i);
+                if (g_active) {
+                    DropMarker(*g_active);
+                    MarkBusy(g_active->fid, false);
+                }
+                g_active.reset();
             }
-            g_active.reset();
+            {
+                std::scoped_lock lock(g_walkMx);
+                g_walks.clear();
+            }
             g_parked.clear();
             g_still.clear();
             std::scoped_lock lock(g_mx);
@@ -1391,11 +1430,13 @@ namespace Selfies
     }
 
     void Wait(Clock::duration a_for) { g_nextSession = std::max(g_nextSession, Clock::now() + a_for); }
-    bool Busy() { return g_active.has_value(); }
+    bool Busy() { return Active() > 0; }
 
     void ShotDone(std::uint32_t a_session, bool a_ok, const std::string& a_why)
     {
-        if (!g_active || g_active->id != a_session) return;
+        const auto place = PlaceOf(a_session);
+        if (!place) return;
+        const Turn turn(*place);
         auto& s = *g_active;
         s.progressAt = Clock::now();
         Unpose(s.fid);   // back to their normal stance after every selfie, for sure
@@ -1455,7 +1496,8 @@ namespace Selfies
                 std::scoped_lock lock(g_mx);
                 if (auto m = g_memory.find(a_npcKey); m != g_memory.end()) m->second.erase(key);
             };
-            if (g_active && g_active->id == a_session) {
+            if (const auto place = PlaceOf(a_session)) {
+                const Turn turn(*place);
                 auto& s = *g_active;
                 const int n = ++s.retakes[key];
                 if (s.taken > 0) --s.taken;
@@ -1494,9 +1536,18 @@ namespace Selfies
         if (!a_file.empty()) it->second.kept.emplace_back(a_file, a_description);
     }
 
+    void FrameOf();
     void Frame()
     {
-        if (!g_active || !g_worldReady.load()) return;
+        if (!g_worldReady.load()) return;
+        for (std::size_t i = 0; i < g_sessions.size(); ++i) {
+            if (!g_sessions[i]) continue;
+            const Turn turn(i);
+            FrameOf();
+        }
+    }
+    void FrameOf()
+    {
         auto& s = *g_active;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid);
         if (!actor || !actor->Is3DLoaded()) {   // unloaded: what they took still posts
@@ -1522,7 +1573,7 @@ namespace Selfies
         case Step::Walk:
             {
                 const float left = Dist2D(actor->GetPosition(), s.spot);
-                const bool ended = g_walkDone.load() == s.id;
+                const bool ended = WalkEnded(s.id);
                 if (now > s.walkCheck && left <= s.walkBest - 35.0f) {   // getting closer: the next check in three seconds
                     s.walkBest = left;
                     s.walkCheck = now + 3s;
@@ -1530,7 +1581,7 @@ namespace Selfies
                 // 2.0.5: the spot beside someone or in front of something can be off the walkable ground (a table, a
                 // wall): the game gave up at once ("could not get to" in 1.5 to 3 s, four times in one log). Sent once
                 // more, straight to the person or the thing; arriving there is close enough.
-                if (ended && !g_walkOk.load() && !s.walkRetried && left >= 80.0f && now < s.walkStart + 4s && s.cur.ref) {
+                if (ended && !WalkOk(s.id) && !s.walkRetried && left >= 80.0f && now < s.walkStart + 4s && s.cur.ref) {
                     s.walkRetried = true;
                     RE::TESObjectREFR* to = nullptr;
                     if (s.cur.with) to = RE::TESForm::LookupByID<RE::Actor>(s.cur.with);
@@ -1539,7 +1590,7 @@ namespace Selfies
                         thing = s.cur.ref.get();
                         to = thing.get();
                     }
-                    g_walkDone = 0;
+                    WalkOn(s.id);
                     if (to && PathTo(actor, to, s.id)) {
                         DropMarker(s);
                         logger::debug("Selfies: {} could not walk to the spot by {}; going straight to {}", s.name, s.cur.name, s.cur.with ? "them" : "it");
@@ -1549,15 +1600,15 @@ namespace Selfies
                         s.reached = true;
                         break;
                     }
-                    g_walkDone = s.id;
+                    WalkEnds(s.id, false);
                 }
-                const bool arrived = ended && g_walkOk.load() && s.reached;   // straight to it, and there
+                const bool arrived = ended && WalkOk(s.id) && s.reached;   // straight to it, and there
                 if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f) || arrived) {
                     DropMarker(s);
                     if (arrived && left >= 220.0f && !s.cur.with) {   // from here: their back to it, or facing it for a photo
                         s.cur.yaw = s.cur.photo ? YawOf(Flat(s.cur.at - actor->GetPosition())) : YawOf(Flat(actor->GetPosition() - s.cur.at));
                     }
-                    if (ended && !g_walkOk.load() && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
+                    if (ended && !WalkOk(s.id) && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
                     s.turnFrom = actor->GetHeading(false);
                     s.turnTo = s.cur.yaw;
                     s.turnAt = now;
@@ -1622,7 +1673,8 @@ namespace Selfies
     {
         std::string tail;
         const auto wait = std::chrono::duration_cast<std::chrono::seconds>(g_nextSession - Clock::now()).count();
-        if (!g_active && wait > 0) tail = std::format("next session in {}:{:02}", wait / 60, wait % 60);
+        if (!Active() && wait > 0) tail = std::format("next session in {}:{:02}", wait / 60, wait % 60);
+        if (const int n = Active(); n > 1) tail = std::to_string(n) + " at once";
         if (!g_parked.empty()) tail += (tail.empty() ? "" : "; ") + std::to_string(g_parked.size()) + " paused";
         std::scoped_lock lock(g_mx);
         g_statusTail = std::move(tail);
@@ -1684,20 +1736,24 @@ namespace Selfies
             it = g_parked.erase(it);
         }
 
-        if (!On()) {
-            if (g_active) Park(*g_active, "selfies were turned off");
-            return;
-        }
-        if (g_active) {   // a session under way: a guard against one that stopped making progress
+        for (std::size_t i = 0; i < g_sessions.size(); ++i) {
+            if (!g_sessions[i]) continue;
+            const Turn turn(i);
+            if (!On()) {
+                Park(*g_active, "selfies were turned off");
+                continue;
+            }
+            // a session under way: a guard against one that stopped making progress
             if (now - g_active->progressAt > 45s) Park(*g_active, "no progress");
-            else if (g_active->step == Step::Gap && now >= g_active->stepAt) {
-                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
-            } else if (g_active->step == Step::Choose) {
+            else if ((g_active->step == Step::Gap && now >= g_active->stepAt) || g_active->step == Step::Choose) {
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_active->fid)) Choose(actor, *g_active, a_wanted);
             }
-            return;
         }
-        if (const auto overlay = Input::Overlay(); !overlay.empty()) {   // nothing starts while a menu or a window would be in the picture
+        const auto place = FreePlace();
+        if (!On() || !place) return;
+        const Turn turn(*place);
+        const bool others = Active() > 0;
+        if (const auto overlay = Input::Overlay(); !Eyes::Hidden() && !overlay.empty()) {   // nothing starts while a menu or a window would be in the picture
             static std::string last;
             if (overlay != last) logger::debug("Selfies: waiting while {} is open", overlay);
             last = overlay;
@@ -1730,9 +1786,9 @@ namespace Selfies
         std::uniform_real_distribution<float> jitter(0.0f, 30.0f);
         for (const auto& [fid, st] : g_still) {
             auto* a = RE::TESForm::LookupByID<RE::Actor>(fid);
-            if (!a || !FreeNow(a) || FreeFor(a) < idle) continue;
+            if (!a || Has(a) || !FreeNow(a) || FreeFor(a) < idle) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());
-            if (d > 3000.0f) continue;
+            if (d > Far()) continue;
             if (a->IsPlayerTeammate() && PlayerStillFor() < idle) continue;
             const bool resume = g_parked.contains(fid);
             const bool retake = g_retake.contains(Util::Lower(Util::GameText(a->GetDisplayFullName())));   // 2.1.1
@@ -1778,13 +1834,14 @@ namespace Selfies
                 Begin(o.actor, automatic ? fresh : Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
             }
             Choose(o.actor, *g_active, a_wanted);
+            if (AtOnce() > 1) g_nextLook = now + std::chrono::seconds(others ? 6 + rng() % 14 : 4 + rng() % 8);   // 2.5.0: never all at the same moment
             return;
         }
         if (!options.empty()) g_nextLook = now + 5s;   // nobody had anything new around them: look again in a while
         if (cooled) SetStatus("waiting for someone free with something new around them");
     }
 
-    bool Has(RE::Actor* a_actor) { return a_actor && g_active && g_active->fid == a_actor->GetFormID(); }
+    bool Has(RE::Actor* a_actor) { return a_actor && std::any_of(g_sessions.begin(), g_sessions.end(), [&](const auto& a_s) { return a_s && a_s->fid == a_actor->GetFormID(); }); }
 
     json Save()
     {
@@ -1902,7 +1959,10 @@ namespace Selfies
             return false;
         };
         if (!a_actor) return no("they are gone");
-        if (g_active) return no(g_active->name + " is taking selfies already");
+        const auto place = FreePlace();
+        if (!place) return no(AtOnce() > 1 ? std::string("enough people are taking selfies already") : "somebody is taking selfies already");
+        if (Has(a_actor)) return no("they are taking selfies already");
+        const Turn turn(*place);
         if (!Flag("wcSelfies", true)) return no("selfies are off");
         if (!Eyes::CanShoot()) return no("another picture is being taken");
         if (!FreeNow(a_actor)) {
@@ -1926,15 +1986,17 @@ namespace Selfies
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* lists = RE::ProcessLists::GetSingleton();
         if (!player || !lists) return "Not in the game.";
-        if (g_active) return g_active->name + " is already taking selfies.";
+        const auto place = FreePlace();
+        if (!place) return "Enough people are taking selfies already.";
+        const Turn turn(*place);
         if (!Eyes::CanShoot()) return "A picture is already on its way (or a menu is open).";
         RE::Actor* best = nullptr;
-        float bestD = 3000.0f;
+        float bestD = Far();
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
             if (Util::Gone(a.get())) continue;
             const char* raw = a->GetDisplayFullName();
-            if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw))) || !FreeNow(a.get())) continue;
+            if (!raw || !*raw || !a_wanted.contains(Util::Lower(Util::GameText(raw))) || Has(a.get()) || !FreeNow(a.get())) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());
             if (d < bestD) {
                 bestD = d;

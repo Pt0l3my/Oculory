@@ -207,6 +207,13 @@ namespace
             { "nrStructure", 100 },
             { "nrSkin", 100 },
             { "nrPasses", 4 },                // NR's runs over one picture (1 to 8)       // 2.0.5: the game's eye adaptation held still while the camera is at an NPC's lens
+            { "hcOn", true },                 // 2.5.0: the hidden camera: NPCs' pictures drawn off-screen, your view untouched
+            { "hcPictures", 3 },              // selfies, photos and eye pictures at once (1 to 10)
+            { "hcShorts", 1 },                // shorts at once (1 to 5)
+            { "hcRange", 2100 },              // units from you (500 to 5000)
+            { "hcFps", 30 },                  // pictures wait while the game runs slower (0 never)
+            { "hcFinish", "own" },            // own: Oculory's tone curve; game: the game's effects and upscaler run for it too
+            { "hcCrashed", false },           // it switched itself off after a crash
             { "wcHopFrames", 10 },            // frames before an NPC's picture is read (2.1.1: 10, was 3: a temporal upscaler's history settles)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },

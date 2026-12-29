@@ -264,8 +264,7 @@ namespace
         std::vector<std::uint8_t> rgba;
     };
     std::deque<RawFrame> g_raw;               // waiting to be made JPEGs
-    std::vector<Captured> g_kept;             // made, for the serial below
-    std::uint32_t g_keptSerial = 0;
+    std::map<std::uint32_t, std::vector<Captured>> g_kept;   // made, by the short's serial (2.5.0: several at once)
     std::atomic<bool> g_encoderOn{ false };
     std::atomic<bool> g_cutOut{ false };      // 2.2.0: Phantasm draws them on a transparent ground (1.4.0 and later)
     void EncoderLoop()
@@ -316,14 +315,14 @@ namespace
             c.jpg = Pictures::Jpeg(rgba.data(), kW, kH, 94);
             if (c.jpg.empty()) continue;
             std::scoped_lock lock(g_framesMx);
-            if (f.serial == g_keptSerial && g_kept.size() < 600) g_kept.push_back(std::move(c));
+            if (const auto it = g_kept.find(f.serial); it != g_kept.end() && it->second.size() < 600) it->second.push_back(std::move(c));
         }
     }
     void PushFrame(RawFrame a_f)
     {
         {
             std::scoped_lock lock(g_framesMx);
-            if (g_raw.size() > 24) return;   // the worker is behind: this one is dropped (the short repeats the one before)
+            if (std::count_if(g_raw.begin(), g_raw.end(), [&](const RawFrame& f) { return f.serial == a_f.serial; }) > 24) return;   // the worker is behind: this one is dropped (the short repeats the one before)
             g_raw.push_back(std::move(a_f));
         }
         if (!g_encoderOn.exchange(true)) Util::Spawn("Shorts: frames", [] { EncoderLoop(); });
@@ -343,8 +342,7 @@ namespace
         std::this_thread::sleep_for(60ms);   // the last one being made
         std::scoped_lock lock(g_framesMx);
         std::vector<Captured> out;
-        if (g_keptSerial == a_serial) out = std::move(g_kept);
-        g_kept = {};
+        if (const auto it = g_kept.find(a_serial); it != g_kept.end()) out = std::move(it->second), g_kept.erase(it);
         std::sort(out.begin(), out.end(), [](const Captured& a, const Captured& b) { return a.t < b.t; });
         return out;
     }
@@ -390,27 +388,43 @@ namespace
         Clock::time_point nextPlate{};   // the next background frame while walking
         bool platesBusy = false;         // one being taken
     };
-    Session g_s;
+    // 2.5.0: with the hidden camera several can be filmed at once (hcShorts): each has a Reel, and whatever runs works on
+    // the one it was turned to (On). What other threads touch is under g_mx; they go by the pointer they were given.
+    struct Reel
+    {
+        Session s;
+        bool filming = false;                   // recording
+        // under g_mx
+        std::optional<Plan> planAnswer;
+        std::uint32_t planSerial = 0;
+        std::vector<PlateShot> plates;          // the background frames
+        std::uint32_t plateSerial = 0;
+        bool plateIn = false;                   // the first one came (or failed)
+        bool plateBusy = false;                 // one picture on its way
+        RE::FormID listen = 0;                  // whose words are the short's (Heard)
+        std::string heard;
+        float heardAt = -1.0f;                  // seconds from the recording's start
+        Clock::time_point recStart{};           // the recording's start, for Heard
+        int audioState = 0;                     // 0 starting, 1 recording, -1 refused
+    };
+    std::array<Reel, 5> g_films;
+    Reel* g_f = &g_films[0];
+    struct Turn
+    {
+        Reel* was = g_f;
+        explicit Turn(Reel& a_f) { g_f = &a_f; }
+        ~Turn() { g_f = was; }
+        Turn(const Turn&) = delete;
+        Turn& operator=(const Turn&) = delete;
+    };
+#define g_s (g_f->s)
     std::uint32_t g_serial = 0;
-    std::atomic<bool> g_filming{ false };       // recording (Eyes::CanShoot waits)
-    std::atomic<RE::FormID> g_listenFid{ 0 };   // whose words are the short's (Heard)
     std::atomic<bool> g_cueType{ false };
     std::atomic<bool> g_worldReady{ false };
     std::atomic<int> g_processing{ 0 };
     Clock::time_point g_nextShort{};            // the next one may start (wcShortsMinutes)
 
-    // Any thread: the plan's answer, the background, the words heard, the sound's start
     std::mutex g_mx;
-    std::optional<Plan> g_planAnswer;
-    std::uint32_t g_planSerial = 0;
-    std::vector<PlateShot> g_plates;            // the background frames of the one filming
-    std::uint32_t g_plateSerial = 0;
-    bool g_plateIn = false;                     // the first one came (or failed)
-    std::atomic<bool> g_plateBusy{ false };     // one hop on its way
-    std::string g_heard;
-    float g_heardAt = -1.0f;                    // seconds from the recording's start
-    Clock::time_point g_recStart{};             // the recording's start, for Heard
-    int g_audioState = 0;                       // 0 starting, 1 recording, -1 refused
     std::string g_audioWhy;
     std::string g_lastStatus = "No short filmed this session.";
 
@@ -419,19 +433,35 @@ namespace
     void Note(const std::string& a_who, const std::string& a_what) { Activity::Note(a_who, a_what + " (SkyTube short)"); }
 
     // The sound stopped and thrown away, once its start has been answered (it may still be starting).
-    void DropSound()
+    void DropSound(Reel* a_f)
     {
-        Util::Spawn("Shorts: the sound stops", []() {
+        Util::Spawn("Shorts: the sound stops", [a_f, serial = a_f->s.serial]() {
             for (int i = 0; i < 60; ++i) {
                 {
                     std::scoped_lock lock(g_mx);
-                    if (g_audioState != 0) break;
+                    if (a_f->audioState != 0) break;
                 }
                 std::this_thread::sleep_for(100ms);
+            }
+            {
+                std::scoped_lock lock(g_mx);
+                if (a_f->audioState != 1) return;   // it never began
+                a_f->audioState = -1;
             }
             std::int64_t q = 0;
             if (Media::Recording()) Media::RecordStop(q);
         });
+    }
+    int Filmed() { return static_cast<int>(std::count_if(g_films.begin(), g_films.end(), [](const Reel& a_f) { return a_f.s.step != Step::Idle; })); }
+    int AtOnce() { return Eyes::Hidden() ? Num("hcShorts", 1, 1, 5) : 1; }
+    Reel* FreeFilm()   // one more may be filmed now (those being made count)
+    {
+        if (Filmed() + g_processing.load() >= AtOnce()) return nullptr;
+        for (auto& f : g_films) {
+            std::scoped_lock lock(g_mx);
+            if (f.s.step == Step::Idle && !f.plateBusy) return &f;
+        }
+        return nullptr;
     }
 
     void SetStatus(std::string a_s)
@@ -517,13 +547,15 @@ namespace
         Note(g_s.name, std::string("gave up filming a short: ") + a_why);
         SetStatus(std::format("{}'s short was given up: {}.", g_s.name, a_why));
         CloseView();
-        if (g_filming.exchange(false)) DropSound();
-        g_listenFid = 0;
+        if (std::exchange(g_f->filming, false)) DropSound(g_f);
+        {
+            std::scoped_lock lock(g_mx);
+            g_f->listen = 0;
+        }
         {
             std::scoped_lock lock(g_framesMx);
-            g_keptSerial = 0;
-            g_kept = {};
-            g_raw.clear();
+            g_kept.erase(g_s.serial);
+            std::erase_if(g_raw, [](const RawFrame& f) { return f.serial == g_s.serial; });
         }
         LetGo(actor);
         g_s = Session{};
@@ -1353,7 +1385,11 @@ namespace
     // ---- Phantasm's events and stills (game thread) ----------------------------------------------------------------
     void OnEvent(const PHANTASM_API::Event* a_e, void*)
     {
-        if (!a_e || a_e->view != g_s.view || !g_s.view) return;
+        if (!a_e || !a_e->view) return;
+        Reel* film = nullptr;
+        for (auto& f : g_films) if (f.s.view == a_e->view) film = &f;
+        if (!film) return;
+        const Turn turn(*film);
         if (a_e->kind == PHANTASM_API::EventKind::Shown) {
             g_s.shown = true;
         } else if (a_e->kind == PHANTASM_API::EventKind::Ended) {
@@ -1368,7 +1404,10 @@ namespace
     void OnStill(const PHANTASM_API::Still* a_still, void* a_user)
     {
         const auto serial = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(a_user));
-        if (serial != g_s.serial) return;
+        Reel* film = nullptr;
+        for (auto& f : g_films) if (serial && f.s.serial == serial) film = &f;
+        if (!film) return;
+        const Turn turn(*film);
         g_s.outstanding = std::max(0, g_s.outstanding - 1);
         if (g_s.step != Step::Recording || !a_still || !a_still->ok || !a_still->rgba || a_still->width == 0 || a_still->height == 0) return;
         if (++g_s.captured > 600) return;
@@ -1421,7 +1460,7 @@ namespace
         const auto variant = SnLink::Row();   // 2.1.4
         const auto serial = g_s.serial;
         const bool queued = PublicSendCustomPromptToLLM && PublicSendCustomPromptToLLM("oculory_short", variant.c_str(), Util::Dump(ctx).c_str(),
-            [serial](const char* a_response, int a_success) {
+            [serial, film = g_f](const char* a_response, int a_success) {
                 Plan p;
                 json j = json::object();
                 if (a_success && a_response) {
@@ -1472,8 +1511,8 @@ namespace
                 p.walk = j.contains("walk") && j["walk"].is_boolean() && j["walk"].get<bool>();
                 p.ok = p.skip.empty() && !p.title.empty() && !p.say.empty();
                 std::scoped_lock lock(g_mx);
-                g_planAnswer = std::move(p);
-                g_planSerial = serial;
+                film->planAnswer = std::move(p);
+                film->planSerial = serial;
             });
         if (!queued) Abort("SkyrimNet would not take the plan");
     }
@@ -1490,21 +1529,22 @@ namespace
     // A frame for the background from the lens now (Eyes::Plate: one camera hop), kept with when it was taken.
     bool AskPlate(RE::Actor* a_actor, float a_t)
     {
-        if (g_plateBusy.load()) return false;
         const auto serial = g_s.serial;
         {
             std::scoped_lock lock(g_mx);
-            g_plateSerial = serial;
+            if (g_f->plateBusy) return false;
+            g_f->plateSerial = serial;
+            g_f->plateBusy = true;
         }
-        g_plateBusy = true;
-        if (!Eyes::Plate(a_actor, g_s.lens, g_s.fwd, [serial, a_t](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
+        if (!Eyes::Plate(a_actor, g_s.lens, g_s.fwd, [serial, a_t, film = g_f](std::vector<std::uint8_t> a_rgba, int a_w, int a_h) {
                 std::scoped_lock lock(g_mx);
-                g_plateBusy = false;
-                if (serial != g_plateSerial) return;
-                g_plateIn = true;
-                if (!a_rgba.empty() && g_plates.size() < 24) g_plates.push_back({ a_t, std::move(a_rgba), a_w, a_h });
+                film->plateBusy = false;
+                if (serial != film->plateSerial) return;
+                film->plateIn = true;
+                if (!a_rgba.empty() && film->plates.size() < 24) film->plates.push_back({ a_t, std::move(a_rgba), a_w, a_h });
             })) {
-            g_plateBusy = false;
+            std::scoped_lock lock(g_mx);
+            g_f->plateBusy = false;
             return false;
         }
         return true;
@@ -1582,27 +1622,26 @@ namespace
         g_s.captured = 0;
         {
             std::scoped_lock lock(g_framesMx);
-            g_keptSerial = g_s.serial;
-            g_kept.clear();
+            g_kept[g_s.serial].clear();
         }
-        g_filming = true;
-        g_listenFid = a_actor->GetFormID();
+        g_f->filming = true;
         if (g_s.plan.walk && CanWalk(a_actor)) Walk(a_actor);
         g_s.nextPlate = g_s.recStart + std::chrono::milliseconds(static_cast<int>(1000.0f * BgEvery()));
         {
             std::scoped_lock lock(g_mx);
-            g_heard.clear();
-            g_heardAt = -1.0f;
-            g_recStart = g_s.recStart;
-            g_audioState = Flag("wcShortsSound", true) ? 0 : -1;
-            g_audioWhy = g_audioState < 0 ? "off in the menu" : "";
+            g_f->listen = a_actor->GetFormID();
+            g_f->heard.clear();
+            g_f->heardAt = -1.0f;
+            g_f->recStart = g_s.recStart;
+            g_f->audioState = Flag("wcShortsSound", true) ? 0 : -1;
+            g_audioWhy = g_f->audioState < 0 ? "off in the menu" : "";
         }
         if (Flag("wcShortsSound", true)) {
-            Util::Spawn("Shorts: the sound starts", []() {
+            Util::Spawn("Shorts: the sound starts", [film = g_f]() {
                 std::string why;
                 const bool ok = Media::RecordStart(why);
                 std::scoped_lock lock(g_mx);
-                g_audioState = ok ? 1 : -1;
+                film->audioState = ok ? 1 : -1;
                 g_audioWhy = why;
                 if (!ok) logger::info("Shorts: Skyrim's sound is not recorded ({})", why);
             });
@@ -1615,17 +1654,18 @@ namespace
     void StopRecording(RE::Actor* a_actor, const char* a_why)
     {
         CloseView();
-        g_filming = false;
-        g_listenFid = 0;
+        g_f->filming = false;
         Work w;
         {
             std::scoped_lock lock(g_mx);
-            w.heard = g_heard;
-            w.heardAt = g_heardAt;
-            w.sound = g_audioState == 1;
-            w.plates = std::move(g_plates);
-            g_plates = {};
-            g_plateSerial = 0;
+            g_f->listen = 0;
+            w.heard = g_f->heard;
+            w.heardAt = g_f->heardAt;
+            w.sound = g_f->audioState == 1;
+            if (w.sound) g_f->audioState = -1;   // Process ends its share of it
+            w.plates = std::move(g_f->plates);
+            g_f->plates = {};
+            g_f->plateSerial = 0;
         }
         w.walk = g_s.walked;
         w.id = std::format("{}_{}", Slug(g_s.name), std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
@@ -1635,7 +1675,7 @@ namespace
         w.recLen = std::chrono::duration<float>(Clock::now() - g_s.recStart).count();
         logger::info("Shorts: {} stops filming ({}): {:.1f} s, {} frames, {}", g_s.name, a_why, w.recLen, g_s.captured,
             w.heardAt >= 0.0f ? std::format("said \"{}\"", w.heard.substr(0, 120)) : std::string("nothing was heard"));
-        if (!w.sound) DropSound();   // still starting, or refused
+        if (!w.sound) DropSound(g_f);   // still starting, or refused
         Util::Spawn("Shorts: making the short", [w = std::move(w)]() mutable { Process(std::move(w)); });
         if (g_s.walking && a_actor) a_actor->StopMoving(0.0f);   // they stop where they are, to post it
         DropMarker();
@@ -1655,9 +1695,13 @@ namespace
 
     bool Start(RE::Actor* a_actor)
     {
-        if (!g_api || !a_actor || g_s.step != Step::Idle || g_processing.load() > 0 || !Eyes::CanShoot() || !MayFilmIn(a_actor)) return false;
+        auto* film = FreeFilm();
+        if (!g_api || !a_actor || !film || !Eyes::CanFilm() || !MayFilmIn(a_actor)) return false;
+        for (const auto& f : g_films) if (f.s.step != Step::Idle && f.s.fid == a_actor->GetFormID()) return false;
         if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) return false;
         if (!Slate::InHand(a_actor, 'r')) return false;
+        const Turn turn(*film);
+        if (AtOnce() > 1) g_nextShort = std::max(g_nextShort, Clock::now() + 20s);   // never all at the same moment
         g_s = Session{};
         g_s.serial = ++g_serial;
         g_s.fid = a_actor->GetFormID();
@@ -1673,9 +1717,9 @@ namespace
         g_s.held = true;
         {
             std::scoped_lock lock(g_mx);
-            g_planAnswer.reset();
-            g_plates.clear();
-            g_plateIn = false;
+            g_f->planAnswer.reset();
+            g_f->plates.clear();
+            g_f->plateIn = false;
         }
         Note(g_s.name, "gets a short ready on the " + Slate::Device());
         SetStatus(g_s.name + " is getting a short ready.");
@@ -1691,12 +1735,13 @@ namespace
         if (!player || !lists) return nullptr;
         const auto wanted = WorldChat::Wanted();
         RE::Actor* best = nullptr;
-        float bestD = 3000.0f;
+        const float far_off = Eyes::Range(3000.0f);
+        float bestD = far_off;
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
             if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
             if (!wanted.contains(Util::Lower(NameOf(a.get()))) || !MayFilmIn(a.get())) continue;
-            if (!Slate::Free(a.get(), 3000.0f) || Slate::Taken(a.get()) || Eyes::Busy(a.get()) || Selfies::Has(a.get())) continue;
+            if (!Slate::Free(a.get(), far_off) || Slate::Taken(a.get()) || Eyes::Busy(a.get()) || Selfies::Has(a.get())) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());
             if (d < bestD) bestD = d, best = a.get();
         }
@@ -1742,14 +1787,17 @@ namespace Shorts
         g_worldReady = a_ready;
         if (!a_ready) {
             Util::RunOnGameThread([]() {
-                if (g_s.step != Step::Idle) Abort("the game is loading");
+                for (auto& f : g_films) {
+                    const Turn turn(f);
+                    if (g_s.step != Step::Idle) Abort("the game is loading");
+                }
                 if (g_play.IsValid()) g_play.Stop();
             });
         }
     }
 
-    bool Filming() { return g_filming.load(); }
-    bool Busy() { return g_s.step != Step::Idle || g_processing.load() > 0; }
+    bool Filming() { return std::any_of(g_films.begin(), g_films.end(), [](const Reel& a_f) { return a_f.filming; }); }
+    bool Busy() { return FreeFilm() == nullptr; }
     bool Available() { return g_api != nullptr && Flag("wcShorts", true); }
     // 2.1.6 (Slate::Auto): no wait between two; the sandbox films one a place (g_nextShort: only after one that failed)
     bool Ready() { return Available() && !Busy() && Clock::now() >= g_nextShort; }
@@ -1760,8 +1808,8 @@ namespace Shorts
     {
         if (!g_api) return "Shorts need Phantasm 1.0.0 or later.";
         if (!SkyNet::Available()) return "Shorts need SkyrimNet.";
-        if (Busy()) return "A short is being filmed or made already.";
-        if (!Eyes::CanShoot()) return "A picture is on its way, or a menu is open.";
+        if (Busy()) return AtOnce() > 1 ? "Enough shorts are being filmed or made already." : "A short is being filmed or made already.";
+        if (!Eyes::CanFilm()) return "A picture is on its way, or a menu is open.";
         auto* a = Nearest();
         if (!a) return "Nobody of World chat near you is free (standing, idle, not talking or fighting).";
         return Start(a) ? NameOf(a) + " gets a short ready." : "They could not take their device out.";
@@ -1769,19 +1817,31 @@ namespace Shorts
 
     void Heard(RE::FormID a_fid, const std::string& a_text)
     {
-        if (!a_fid || a_fid != g_listenFid.load() || a_text.empty()) return;
+        if (!a_fid || a_text.empty()) return;
         std::scoped_lock lock(g_mx);
-        if (g_heardAt >= 0.0f) {   // a second line of the same piece: joined
-            if (g_heard.size() < 600) g_heard += " " + a_text;
+        for (auto& f : g_films) {
+            if (f.listen != a_fid) continue;
+            if (f.heardAt >= 0.0f) {   // a second line of the same piece: joined
+                if (f.heard.size() < 600) f.heard += " " + a_text;
+                return;
+            }
+            f.heard = a_text;
+            f.heardAt = std::chrono::duration<float>(Clock::now() - f.recStart).count();
             return;
         }
-        g_heard = a_text;
-        g_heardAt = std::chrono::duration<float>(Clock::now() - g_recStart).count();
     }
 
+    void FrameOf();
     void Frame()
     {
-        if (g_s.step == Step::Idle) return;
+        for (auto& f : g_films) {
+            if (f.s.step == Step::Idle) continue;
+            const Turn turn(f);
+            FrameOf();
+        }
+    }
+    void FrameOf()
+    {
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_s.fid);
         const auto now = Clock::now();
         const float inStep = std::chrono::duration<float>(now - g_s.stepAt).count();
@@ -1808,7 +1868,7 @@ namespace Shorts
                 std::optional<Plan> plan;
                 {
                     std::scoped_lock lock(g_mx);
-                    if (g_planAnswer && g_planSerial == g_s.serial) plan = std::move(g_planAnswer), g_planAnswer.reset();
+                    if (g_f->planAnswer && g_f->planSerial == g_s.serial) plan = std::move(g_f->planAnswer), g_f->planAnswer.reset();
                 }
                 if (!plan) {
                     if (inStep > 30.0f) Abort("the plan did not come");
@@ -1846,7 +1906,7 @@ namespace Shorts
                 bool in = false;
                 {
                     std::scoped_lock lock(g_mx);
-                    in = g_plateIn;
+                    in = g_f->plateIn;
                 }
                 if (!in && g_s.platePending && inStep < 3.0f) break;
                 // the view of them
@@ -1905,8 +1965,8 @@ namespace Shorts
                 std::string heard;
                 {
                     std::scoped_lock lock(g_mx);
-                    heardAt = g_heardAt;
-                    heard = g_heard;
+                    heardAt = g_f->heardAt;
+                    heard = g_f->heard;
                 }
                 const float cap = static_cast<float>(Num("wcShortsMaxSeconds", 25, 5, 30)) + 3.0f;
                 if (heardAt >= 0.0f) {
@@ -2044,11 +2104,13 @@ namespace Shorts
         {
             std::scoped_lock lock(g_mx);
             s = g_lastStatus;
-            state = g_audioState;
+            for (const auto& f : g_films) state = std::min(state, f.audioState);
             audio = g_audioWhy;
         }
         if (!g_api) return "Shorts need Phantasm 1.0.0 or later (not found).";
-        if (g_s.step != Step::Idle) s = g_s.name + " is filming a short now.";
+        std::string who;
+        for (const auto& f : g_films) if (f.s.step != Step::Idle) who += (who.empty() ? "" : ", ") + f.s.name;
+        if (!who.empty()) s = who + (Filmed() > 1 ? " are filming shorts now." : " is filming a short now.");
         else if (g_processing.load() > 0) s = "A short is being made.";
         if (state < 0 && !audio.empty()) s += " Skyrim's sound: not recorded (" + audio + ").";
         return s;

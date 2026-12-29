@@ -2285,10 +2285,28 @@ namespace
         Note(Screen::ReshadeStatus());
 
         // 2.1.9: the test that says whether a camera of its own can take over from the jump to the lens
+        Section("The hidden camera");
+        const bool was = On(v, "hcOn", true);
+        Toggle(v, "hcOn", "Use the hidden camera",
+            "NPCs' pictures are drawn off-screen, after your own frame and before anything of it is shown: your view never jumps, nothing stands still, menus and the chatbox "
+            "may be open, and several people can take pictures at once. Off, or where it cannot be used: your own camera goes to the lens for a moment, as before. "
+            "Each picture draws the world once more, so that one frame takes longer. Not for Skyrim VR.",
+            "New, and the boldest thing Oculory does to the game's renderer. If the game stops while it draws, it is off the next time you start.");
+        if (!was && Config::Get("hcOn") == json(true)) Config::Set("hcCrashed", false);
+        Note(Eyes::HiddenStatus());
+        {
+            Dep d(!On(v, "hcOn", true));
+            Slider(v, "hcPictures", "Selfies and photos at once, at most", 1.0f, 10.0f, "%.0f", true, "People taking pictures at the same time. One picture a frame, so they take turns; more people, more requests to describe pictures.");
+            Slider(v, "hcShorts", "Shorts at once, at most", 1.0f, 5.0f, "%.0f", true, "Filmed or being made. Each needs a live view of Phantasm's, which is the costly part; two near each other hear one another.");
+            Slider(v, "hcRange", "How far from you", 500.0f, 5000.0f, "%.0f units", true, "People further away take no pictures and film nothing. Far off, the game animates people less often, and a pose may look stiff.");
+            Slider(v, "hcFps", "Wait below", 0.0f, 60.0f, "%.0f frames a second", true, "While the game runs slower than this, pictures wait (over the last second or so). Below 20: never.");
+            Choice(v, "hcFinish", "The picture's finish", { { "own", "Oculory's own" }, { "game", "The game's effects" } },
+                "Oculory's own: taken before the game's effects, with a tone curve of its own; your view is left alone. With an upscaler (DLSS, FSR) it is as large as the game really draws. "
+                "The game's effects: they run for it too, upscaler included: truer and larger, but your next frames may show a trace of it.");
+        }
         Section("The second camera (a test)");
         Note("Draws the world a second time in one frame, from in front of whoever is nearest to you, without moving your camera. If your view stays clean here, "
-             "NPCs' pictures and shorts can be taken that way: no frozen moment, and several people at once. Nothing uses it yet. Save first: it calls the "
-             "game's renderer in a way it never does itself.");
+             "the hidden camera above is safe to use. Save first: it calls the game's renderer in a way it never does itself.");
         if (Action("Try it", "Try the second camera", {}, "Close the menu and stand still, with someone in view. It takes three goes in about five seconds, writes what they cost and whether your own view changed "
                                                           "into Oculory.log, and puts two pictures beside the log, in the Oculory folder.")) {
             Util::RunOnGameThread([]() { Eyes::TestSecondCamera(); });

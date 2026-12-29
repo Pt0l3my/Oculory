@@ -946,20 +946,24 @@ namespace
         int looked = 0;
         std::int64_t since = 0, used = 0;
         Screen::Pixels done;
-    } g_late;
-    bool LateStart(const Kept& a_shot, Screen::Pixels& a_done)
+        std::uint32_t w = 0, h = 0;    // 2.5.0: the part of it that was drawn (an upscaler draws the world smaller), 0 all of it
+        bool tone = false;             // 2.5.0: the main colour, taken before the game's effects: Oculory's own tone curve
+    };
+    Late g_late, g_extraLate;          // a hop's picture; the hidden camera's
+    bool ToneToRgba(const std::vector<std::uint8_t>& a_raw, int a_w, int a_h, W::DXGI_FORMAT a_fmt, std::vector<std::uint8_t>& a_out);
+    bool LateStart(Late& a_l, const Kept& a_shot, Screen::Pixels& a_done)
     {
-        if (g_late.state.load() != 0 || !a_shot.tex || !a_shot.valid) return false;
+        if (a_l.state.load() != 0 || !a_shot.tex || !a_shot.valid) return false;
         W::ID3D11Device* dev = nullptr;
         a_shot.tex->GetDevice(&dev);
         if (!dev) return false;
         W::ID3D11DeviceContext* ctx = nullptr;
         dev->GetImmediateContext(&ctx);
-        if (g_late.staging && (g_late.desc.width != a_shot.desc.width || g_late.desc.height != a_shot.desc.height || g_late.desc.format != a_shot.desc.format)) {
-            g_late.staging->Release();
-            g_late.staging = nullptr;
+        if (a_l.staging && (a_l.desc.width != a_shot.desc.width || a_l.desc.height != a_shot.desc.height || a_l.desc.format != a_shot.desc.format)) {
+            a_l.staging->Release();
+            a_l.staging = nullptr;
         }
-        if (!g_late.staging) {
+        if (!a_l.staging) {
             auto sd = a_shot.desc;
             sd.mipLevels = 1;
             sd.arraySize = 1;
@@ -968,53 +972,55 @@ namespace
             sd.bindFlags = 0;
             sd.cpuAccessFlags = W::D3D11_CPU_ACCESS_READ;
             sd.miscFlags = 0;
-            if (dev->CreateTexture2D(&sd, nullptr, &g_late.staging) < 0) g_late.staging = nullptr;
-            g_late.desc = a_shot.desc;
+            if (dev->CreateTexture2D(&sd, nullptr, &a_l.staging) < 0) a_l.staging = nullptr;
+            a_l.desc = a_shot.desc;
         }
-        const bool ok = ctx && g_late.staging;
+        const bool ok = ctx && a_l.staging;
         if (ok) {
-            ctx->CopyResource(g_late.staging, a_shot.tex);
-            g_late.done = std::move(a_done);
-            g_late.looked = 0;
-            g_late.since = Clock::now().time_since_epoch().count();
-            g_late.state = 1;
+            ctx->CopySubresourceRegion(a_l.staging, 0, 0, 0, 0, a_shot.tex, 0, nullptr);
+            a_l.done = std::move(a_done);
+            a_l.looked = 0;
+            a_l.since = Clock::now().time_since_epoch().count();
+            a_l.state = 1;
         }
         if (ctx) ctx->Release();
         dev->Release();
         return ok;
     }
-    void LateTick(std::int64_t a_now)   // each present
+    void LateTick(Late& a_l, std::int64_t a_now)   // each present
     {
-        const int state = g_late.state.load();
-        if (state == 2 || !g_late.staging) return;
+        const int state = a_l.state.load();
+        if (state == 2 || !a_l.staging) return;
         const auto since = [&](std::int64_t a_then) { return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::duration(a_now - a_then)).count(); };
         if (state == 0) {
-            if (since(g_late.used) > 120000) {   // two minutes without a picture: its memory back
-                g_late.staging->Release();
-                g_late.staging = nullptr;
+            if (since(a_l.used) > 120000) {   // two minutes without a picture: its memory back
+                a_l.staging->Release();
+                a_l.staging = nullptr;
             }
             return;
         }
         W::ID3D11Device* dev = nullptr;
         W::ID3D11DeviceContext* ctx = nullptr;
-        g_late.staging->GetDevice(&dev);
+        a_l.staging->GetDevice(&dev);
         if (dev) dev->GetImmediateContext(&ctx);
         if (ctx && state == 3) {
-            ctx->Unmap(g_late.staging, 0);
-            g_late.used = a_now;
-            g_late.state = 0;
+            ctx->Unmap(a_l.staging, 0);
+            a_l.used = a_now;
+            a_l.state = 0;
         } else if (ctx) {
             constexpr std::uint32_t kDontWait = 0x100000;                                   // D3D11_MAP_FLAG_DO_NOT_WAIT
             constexpr auto kStillDrawing = static_cast<W::HRESULT>(0x887A000A);             // DXGI_ERROR_WAS_STILL_DRAWING
-            ++g_late.looked;
-            const auto waited = since(g_late.since);
+            ++a_l.looked;
+            const auto waited = since(a_l.since);
             W::D3D11_MAPPED_SUBRESOURCE m{};
-            const auto hr = ctx->Map(g_late.staging, 0, W::D3D11_MAP_READ, waited > 500 ? 0 : kDontWait, &m);
+            const auto hr = ctx->Map(a_l.staging, 0, W::D3D11_MAP_READ, waited > 500 ? 0 : kDontWait, &m);
             if (hr >= 0 && m.data) {
-                g_late.state = 2;
-                Util::Spawn("Snap.cpp: a picture's pixels", [m, d = g_late.desc, looked = g_late.looked, waited, done = std::move(g_late.done)]() mutable {
+                a_l.state = 2;
+                Util::Spawn("Snap.cpp: a picture's pixels", [l = &a_l, tone = a_l.tone, w = a_l.w, h = a_l.h, m, d = a_l.desc, looked = a_l.looked, waited, done = std::move(a_l.done)]() mutable {
                     std::vector<std::uint8_t> raw;
                     std::string why;
+                    if (w && w < d.width) d.width = w;
+                    if (h && h < d.height) d.height = h;
                     try {
                         const std::size_t row = static_cast<std::size_t>(d.width) * BytesPerPixel(d.format);
                         raw.resize(row * d.height);
@@ -1022,20 +1028,25 @@ namespace
                     } catch (...) {
                         why = "no memory for the picture";
                     }
-                    g_late.state = 3;   // let go of at the next present
+                    l->state = 3;   // let go of at the next present
                     logger::info("Pictures: the picture's pixels came {} ms later, at present {} after it (your game did not wait for them)", waited, looked);
-                    PixelsToPicture(std::move(raw), d, why, done);
+                    if (!tone) return PixelsToPicture(std::move(raw), d, why, done);
+                    std::vector<std::uint8_t> rgba;
+                    const int iw = static_cast<int>(d.width), ih = static_cast<int>(d.height);
+                    if (why.empty() && !ToneToRgba(raw, iw, ih, d.format, rgba)) why = std::format("a format Oculory can't read ({})", static_cast<int>(d.format));
+                    done(std::move(rgba), why.empty() ? iw : 0, why.empty() ? ih : 0, why);
                 });
             } else if (hr != kStillDrawing) {
-                auto done = std::move(g_late.done);
-                g_late.used = a_now;
-                g_late.state = 0;
+                auto done = std::move(a_l.done);
+                a_l.used = a_now;
+                a_l.state = 0;
                 Util::Spawn("Snap.cpp: no pixels", [done = std::move(done)] { done({}, 0, 0, "the copy of the screen could not be read"); });
             }
         }
         if (ctx) ctx->Release();
         if (dev) dev->Release();
     }
+    void ExtraIdle(std::int64_t a_now);
     void HopOver()
     {
         if (g_hopHold.load() || g_sourceHop.load()) {   // set before the hop ends, so no present slips through between
@@ -1079,7 +1090,7 @@ namespace
             }
             bool later = false;
             try {
-                later = done && LateStart(g_shot, done);
+                later = done && LateStart(g_late, g_shot, done);
             } catch (...) {}
             if (later) {
                 HopOver();
@@ -1116,7 +1127,7 @@ namespace
             const auto now = Clock::now().time_since_epoch().count();
             // 2.1.8: a frame whose world was covered with yours goes out as it is, its HUD live; one that was not is held
             const bool covered = g_covered.exchange(false);
-            Util::Safely("Pictures: the pixels", [&] { LateTick(now); });   // 2.2.0
+            Util::Safely("Pictures: the pixels", [&] { LateTick(g_late, now), LateTick(g_extraLate, now), ExtraIdle(now); });   // 2.2.0
             StillFrame(now, g_hopActive.load() || (g_waitRestore.load() && now < g_holdUntil.load()) || g_holdAfter.load() > 0);
             const auto held = [&] { return covered ? g_present(a_this, a_sync, a_flags) : HeldPresent(a_this, a_sync, a_flags); };
             if (g_hopActive.load()) {
@@ -1195,12 +1206,18 @@ namespace
         std::function<bool()> place;       // the camera to its place; false: not now
         std::function<void()> back;        // and back, whatever happened
         std::function<void(Screen::ExtraResult)> done;   // a worker thread
+        Screen::Pixels pixels;             // 2.5.0: a real picture: only this, read without anything waiting for it
+        std::uint32_t serial = 0;
     };
     std::mutex g_extraMx;
     std::optional<ExtraJob> g_extraJob;
     std::atomic<bool> g_extraWanted{ false };
     Kept g_extraShot, g_extraOwn, g_extraMain, g_extraDepth, g_extraMotion;
     bool g_extraShotReady = false, g_extraPostInside = false;
+    std::int64_t g_extraUsed = 0;                 // render thread: the last picture's time
+    std::atomic<int> g_extraViews{ 0 };           // 2.5.0: pictures the hidden camera drew this session
+    std::atomic<float> g_extraCost{ 0.0f };       // ms on the processor, on average
+    std::atomic<bool> g_extraInUse{ false };      // its textures are there
     int g_extraDrawn = 0;
 
     // A whole texture kept (every mip, any format), and put back.
@@ -1457,7 +1474,7 @@ namespace
         }
         static void Again(void* a_main, bool a_2, bool a_3)
         {
-            if (g_extraAfter.on || g_hopActive.load() || NotYours(Clock::now().time_since_epoch().count())) return;   // the next frame
+            if (g_extraAfter.on || g_extraLate.state.load() != 0 || g_hopActive.load() || NotYours(Clock::now().time_since_epoch().count())) return;   // the next frame
             ExtraJob job;
             {
                 std::scoped_lock lock(g_extraMx);
@@ -1469,6 +1486,7 @@ namespace
             Screen::ExtraResult r;
             const auto refuse = [&](std::string a_why) {
                 r.error = std::move(a_why);
+                if (job.pixels) return Util::Spawn("The hidden camera's answer", [pixels = std::move(job.pixels), why = r.error] { pixels({}, 0, 0, why); });
                 if (job.done) Util::Spawn("The second camera's answer", [done = std::move(job.done), r]() mutable { done(std::move(r)); });
             };
             Buffer b;
@@ -1498,7 +1516,7 @@ namespace
             }
             g_extraShotReady = g_extraPostInside = false;
             g_extraPost = job.post;
-            const bool clocked = g_extraClock.Begin(b);
+            const bool clocked = !job.pixels && g_extraClock.Begin(b);
             const auto drawing = Clock::now();
             g_extraOn = true;
             func(a_main, a_2, a_3);
@@ -1524,10 +1542,29 @@ namespace
                     r.cpuMs, r.allMs, r.postInside ? "inside the view" : "not inside the view", put ? "put back" : "NOT put back", sw2, sh2);
                 spdlog::default_logger()->flush();
             }
+            g_extraInUse = true;
+            g_extraUsed = Clock::now().time_since_epoch().count();
+            if (job.pixels) {   // 2.5.0
+                const int n = ++g_extraViews;
+                g_extraCost = g_extraCost.load() + (r.allMs - g_extraCost.load()) / static_cast<float>(std::min(n, 20));
+                g_extraLate.tone = !job.post;
+                const auto part = [&](std::uint32_t a_n, float a_s) { return !job.post && a_s > 0.2f && a_s < 0.999f ? static_cast<std::uint32_t>(static_cast<float>(a_n) * a_s) & ~1u : 0u; };
+                g_extraLate.w = part(g_extraShot.desc.width, sw), g_extraLate.h = part(g_extraShot.desc.height, sh);
+                if (!g_extraShotReady || !LateStart(g_extraLate, g_extraShot, job.pixels)) return refuse("nothing was drawn, or it could not be copied");
+                return;
+            }
             g_extraAfter = { true, job.read, job.post, 0, std::move(r), std::move(job.done) };
         }
         static inline REL::Relocation<decltype(thunk)> func;
     };
+    // Render thread, each present: two minutes without a picture, and the textures it needs are given back.
+    void ExtraIdle(std::int64_t a_now)
+    {
+        if (!g_extraInUse.load() || g_extraWanted.load() || g_extraAfter.on || g_extraLate.state.load() != 0) return;
+        if (Clock::duration(a_now - g_extraUsed) < std::chrono::minutes(2)) return;
+        for (auto* k : { &g_extraShot, &g_extraOwn, &g_extraMain, &g_extraDepth, &g_extraMotion }) Drop(*k);
+        g_extraShotReady = false, g_extraInUse = false;
+    }
     std::atomic<int> g_viewHook{ 0 };   // 0 not tried, 1 in, -1 not here
     std::string g_viewWhy;
     bool HookView()
@@ -1946,10 +1983,37 @@ namespace Screen
         if (!HookView()) return false;
         std::scoped_lock lock(g_extraMx);
         if (g_extraJob) return false;
-        g_extraJob = ExtraJob{ a_post, a_read, std::move(a_place), std::move(a_back), std::move(a_done) };
+        g_extraJob = ExtraJob{ a_post, a_read, std::move(a_place), std::move(a_back), std::move(a_done), nullptr, 0 };
         g_extraWanted = true;
         return true;
     }
+    // 2.5.0: the hidden camera: one picture, drawn after your own frame and read some frames later, on a worker, without
+    // anything waiting for it. One at a time: false while another is on its way. Game thread.
+    bool HiddenHere() { return g_viewHook.load() >= 0 && !REL::Module::IsVR(); }
+    bool HiddenFree()
+    {
+        std::scoped_lock lock(g_extraMx);
+        return !g_extraJob && !g_extraAfter.on && g_extraLate.state.load() == 0;
+    }
+    std::uint32_t Hidden(bool a_post, std::function<bool()> a_place, std::function<void()> a_back, Pixels a_done)   // its number, 0 not now
+    {
+        static std::uint32_t s_serial = 0;
+        if (!::Hook() || !HookView() || !HiddenFree()) return 0;
+        HookScene();
+        std::scoped_lock lock(g_extraMx);
+        g_extraJob = ExtraJob{ a_post, true, std::move(a_place), std::move(a_back), nullptr, std::move(a_done), ++s_serial };
+        g_extraWanted = true;
+        return s_serial;
+    }
+    bool HiddenCancel(std::uint32_t a_serial)   // not drawn yet: taken back
+    {
+        std::scoped_lock lock(g_extraMx);
+        if (!g_extraJob || g_extraJob->serial != a_serial) return false;
+        g_extraWanted = false;
+        g_extraJob.reset();
+        return true;
+    }
+    std::pair<int, float> HiddenCost() { return { g_extraViews.load(), g_extraCost.load() }; }
     void CancelExtra()
     {
         std::scoped_lock lock(g_extraMx);

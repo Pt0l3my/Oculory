@@ -1109,6 +1109,12 @@ namespace Eyes
         int lightFix = 0;
     };
     bool CanShoot();                                            // game thread: no other picture on its way, no menu, the camera free
+    // 2.5.0: the hidden camera: pictures drawn off-screen, several at once
+    bool Hidden();                                              // it is what takes pictures now
+    bool CanFilm();                                             // a short may begin
+    float Range(float usual);                                   // how far away someone may take one (units): its own setting, or usual
+    void HiddenInit();                                          // kDataLoaded
+    std::string HiddenStatus();                                 // the menu
     bool Selfie(RE::Actor* actor, const SelfieOrder& order);    // game thread: the pose, then the shot; Selfies::ShotDone follows
     // 2.0.9: a selfie in a scene (OStim): no pose; the device comes up in the free hand by the arm alone (Poses::HoldArm)
     // over the scene's animation, toward a lens before their face, with the others in it.
@@ -1448,6 +1454,12 @@ namespace Screen
     };
     bool BeginExtra(bool post, bool read, std::function<bool()> place, std::function<void()> back, std::function<void(ExtraResult)> done);
     void CancelExtra();
+    // 2.5.0: the hidden camera: the same for real pictures (Eyes.cpp)
+    bool HiddenHere();                               // nothing found that rules it out
+    bool HiddenFree();                               // no picture of it on its way
+    std::uint32_t Hidden(bool post, std::function<bool()> place, std::function<void()> back, Pixels done);   // game thread
+    bool HiddenCancel(std::uint32_t serial);
+    std::pair<int, float> HiddenCost();              // pictures drawn, ms each on the processor
     void EndExtra();                                 // game thread, none on its way: its textures given back
     std::string ExtraWhyNot();                       // why there is no second camera here, once tried
     void WatchOwn(int frames);                       // how much your own view changes from frame to frame, for so many frames

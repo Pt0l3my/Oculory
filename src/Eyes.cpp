@@ -140,8 +140,9 @@ namespace
         bool leadDone = true;
         // 2.0.9 (wcShotAfter): after the shot the pose ends and they tap away at the picture a while, to post it
         bool after = false, afterOn = false;
+        std::uint32_t taking = 0;   // 2.5.0: the hidden camera's picture on its way (Screen::Hidden's number)
+        Clock::time_point takingAt{};
     };
-    Prep g_prep;
 
     // 2.0.9: before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it a few
     // seconds (wcShotLead); then they line up for it (BeginPrep). After the shot the pose ends and they tap away at it
@@ -154,7 +155,34 @@ namespace
         Clock::time_point until{};
         std::string name;
     };
-    Lead g_lead;
+    // 2.5.0: with the hidden camera (below) several of them take pictures at once: a seat each, and whatever runs works on
+    // the seat it was sat down in (Sit). g_prep and g_lead are that seat's. The last seat is never sat in: a frame
+    // for a short's background, or an eye picture with no pose, has none.
+    struct Seat { Prep prep; Lead lead; };
+    std::array<Seat, 11> g_seats;
+    Seat* g_at = &g_seats[0];
+    Seat* g_hopSeat = &g_seats[10];   // whose picture the hop is
+    struct Sit
+    {
+        Seat* was = g_at;
+        explicit Sit(Seat& a_s) { g_at = &a_s; }
+        ~Sit() { g_at = was; }
+        Sit(const Sit&) = delete;
+        Sit& operator=(const Sit&) = delete;
+    };
+#define g_prep (g_at->prep)
+#define g_lead (g_at->lead)
+    int Seated() { return static_cast<int>(std::count_if(g_seats.begin(), g_seats.end(), [](const Seat& a_s) { return a_s.prep.on || a_s.lead.on; })); }
+    Seat* FreeSeat()
+    {
+        for (std::size_t i = 0; i + 1 < g_seats.size(); ++i) if (!g_seats[i].prep.on && !g_seats[i].lead.on) return &g_seats[i];
+        return nullptr;
+    }
+    Seat* SeatOf(RE::FormID a_fid)
+    {
+        for (auto& st : g_seats) if ((st.prep.on && st.prep.fid == a_fid) || (st.lead.on && st.lead.fid == a_fid)) return &st;
+        return nullptr;
+    }
     Clock::duration Secs(float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); }
     float Jitter(float a_s, float a_lo, float a_hi)
     {
@@ -320,10 +348,14 @@ namespace
 
     void Restore(bool a_ok);   // game thread
     void PrepFrame();   // game thread
+    void PaceFrame();
     void LeadFrame();   // game thread (2.0.9)
     void EndLead(const char* a_why);
     void EndPrep(bool a_ok, const char* a_why = "");   // game thread
     void RestoreVisuals(bool a_read);   // game thread
+    bool HiddenOn();
+    // Phantasm draws nothing while a pose is on and your camera may jump; the hidden camera is no hindrance to it (2.5.0).
+    void HoldPhantasm(bool a_held) { Pictures::Hold(Pictures::kHoldEyes, a_held && !HiddenOn()); }
 
     // The camera's per-frame update: after the game, the slate, the selfie sessions and a pose being struck get their
     // frame; while a hop runs, the camera root goes to the NPC's eyes (or the selfie's lens).
@@ -373,6 +405,7 @@ namespace
                 Sandbox::Frame();   // 2.0.9
                 Shorts::Frame();    // 2.1.0
                 CurseShow::Frame();   // 2.4.0
+                PaceFrame();
                 PrepFrame();
                 PlayerSelfie::Frame();   // 2.2.0
                 HopFrame(RE::PlayerCamera::GetSingleton());
@@ -432,6 +465,7 @@ namespace
                 ++g_cameraDrift;   // something else holds the camera: not this frame
                 return;
             }
+            const Sit sit(*g_hopSeat);
             if (g_prep.on && g_prep.shot.selfie) {   // a selfie: the eyes stay on the lens (and those of whoever is in it)
                 HeadToLens(g_prep.fid, g_eye);
                 HeadToLens(g_prep.with, g_eye);
@@ -732,8 +766,29 @@ namespace
         }
     }
 
+    // The picture is taken: the shutter's click, and a pose struck for it moves on to the look at it on the device.
+    void Taken(const Shot& a_shot)
+    {
+        if (a_shot.device) {   // the shutter's click from their device (1.17.0)
+            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(a_shot.fid); taker && taker->Is3DLoaded()) Slate::Shutter(taker);
+        }
+        if (g_prep.on && !g_prep.review) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
+            g_prep.review = true;
+            // 2.0.3: as long as Device time says they look at it; 2.0.9: a selfie or a photo, the pose down and a good
+            // ten seconds of tapping at it (wcShotAfter), the post
+            const int after = Slate::Auto() ? 10 : Num("wcShotAfter", 10, 0, 60);
+            g_prep.after = g_prep.shot.selfie && after > 0;
+            g_prep.reviewUntil = Clock::now() + Secs(g_prep.after ? Jitter(static_cast<float>(after), 0.8f, 1.25f) : Slate::ReviewSeconds());
+            if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
+                Slate::Show(actor, true);
+                Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
+            }
+        }
+    }
+
     void RestoreVisuals(bool a_read)
     {
+        const Sit sit(*g_hopSeat);
         if (g_visualsBack) return;
         g_visualsBack = true;
         FreezeAdaptation(false);
@@ -748,32 +803,19 @@ namespace
         }
         UIState::HideForSnap(false);
         g_snapOn = false;
-        if (a_read && g_shot.device) {   // the shutter's click from their device (1.17.0)
-            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(g_shot.fid); taker && taker->Is3DLoaded()) Slate::Shutter(taker);
-        }
-        if (a_read && g_prep.on && !g_prep.review) {   // a pose struck for it: they look at the photo on their device a moment first (1.16.0)
-            g_prep.review = true;
-            // 2.0.3: as long as Device time says they look at it; 2.0.9: a selfie or a photo, the pose down and a good
-            // ten seconds of tapping at it (wcShotAfter), the post
-            const int after = Slate::Auto() ? 10 : Num("wcShotAfter", 10, 0, 60);
-            g_prep.after = g_prep.shot.selfie && after > 0;
-            g_prep.reviewUntil = Clock::now() + Secs(g_prep.after ? Jitter(static_cast<float>(after), 0.8f, 1.25f) : Slate::ReviewSeconds());
-            if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
-                Slate::Show(actor, true);
-                Poses::HideProps(actor, !Slate::Device().starts_with("phone") && Slate::Holds(actor));
-            }
-        }
+        if (a_read) Taken(g_shot);
         Screen::HopRestored();
     }
 
     // Game thread: back to normal after a hop (or when one is given up).
     void Restore(bool a_ok)
     {
+        const Sit sit(*g_hopSeat);
         g_hopOn = false;
         Screen::EndHop();
         if (!g_visualsBack) RestoreVisuals(a_ok);
         g_visualsBack = false;
-        Pictures::Hold(Pictures::kHoldEyes, false);
+        HoldPhantasm(Seated() > 0);
         if (a_ok && g_prep.on) return;   // the look at the photo goes on (PrepFrame ends it)
         EndPrep(a_ok, a_ok ? "" : "the picture was not drawn");
     }
@@ -842,7 +884,7 @@ namespace
             const auto key = Util::Lower(name);
             if (!a_wanted.contains(key)) continue;
             const float d = here.GetDistance(a->GetPosition());
-            if (d < 300.0f || d > 3500.0f) continue;
+            if (d < 300.0f || d > Eyes::Range(3500.0f) || SeatOf(a->GetFormID()) || Selfies::Has(a.get())) continue;
             if (Util::Unavailable(a.get())) continue;   // 2.1.4: asleep in bed (a close-up of the pillow), out cold, paralysed
             const auto head = HeadOf(a.get());
             RE::NiPoint3 fwd;
@@ -1242,6 +1284,7 @@ namespace
         g_eye = a_eye;
         g_fwd = a_fwd;
         g_shot = a_shot;
+        g_hopSeat = g_prep.on && g_prep.shot.serial == a_shot.serial && !a_shot.plate ? g_at : &g_seats.back();
         const bool hold = Flag("wcEyesHold", true);
         if (!Screen::BeginHop(hold, [a_shot](std::vector<std::uint8_t> a_rgba, int a_w, int a_h, std::string a_error) {
                 const bool ok = a_error.empty() && !a_rgba.empty();
@@ -1293,6 +1336,120 @@ namespace
         return true;
     }
 
+    // ---- 2.5.0: the hidden camera -------------------------------------------------------------------------------------
+    // The world is drawn once more after your own frame, from the NPC's lens, copied out, and your frame put back before
+    // anything is seen of it (Screen::Hidden in Snap.cpp). Your camera never moves and nothing stands still, so several of
+    // them can take pictures at once, and your menus and the chatbox are no hindrance: they are drawn later.
+    //  - Off where the call it needs is not found (hcOn, Screen::HiddenHere), after three failures in a row (then the way
+    //    it was, for the session), and after a crash: a marker file stands while each of a session's first pictures is on
+    //    its way, and one found at the start means the game went down in one. Then it switches itself off and says so.
+    //  - Waits while the game runs below hcFps.
+    std::atomic<int> g_hiddenFails{ 0 };
+    bool g_crashTell = false;   // to be told once in the game
+    int g_hiddenTold = 0;
+    float g_fps = 60.0f;
+    bool g_slow = false;
+    Clock::time_point g_slowSince{};
+    std::filesystem::path HiddenMarker()
+    {
+        wchar_t buf[MAX_PATH]{};
+        GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        return std::filesystem::path(buf).parent_path() / L"Data" / L"SKSE" / L"Plugins" / L"Oculory" / L"hidden_camera.running";
+    }
+    void Mark(bool a_on)
+    {
+        static bool s_there = false;
+        std::error_code ec;
+        if (a_on && !s_there && Screen::HiddenCost().first < 15) {
+            std::ofstream(HiddenMarker(), std::ios::trunc) << "Oculory's hidden camera is drawing. Found at the start, the game went down in it.\n";
+            s_there = true;
+        } else if (!a_on && s_there) {
+            std::filesystem::remove(HiddenMarker(), ec);
+            s_there = false;
+        }
+    }
+    bool HiddenOn() { return Flag("hcOn", true) && g_hiddenFails.load() < 3 && Screen::HiddenHere(); }
+    // Every frame: how fast the game runs (not while it is paused).
+    void PaceFrame()
+    {
+        static auto s_last = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        const float dt = std::chrono::duration<float>(now - s_last).count();
+        s_last = now;
+        auto* ui = RE::UI::GetSingleton();
+        if (dt <= 0.0f || dt > 0.5f || (ui && ui->GameIsPaused())) return;
+        g_fps += (1.0f / dt - g_fps) * std::min(1.0f, dt * 1.5f);   // about the last second
+        const float least = static_cast<float>(Num("hcFps", 30, 0, 60));
+        const auto at = Clock::now();
+        if (least < 20.0f || g_fps >= least + (g_slow ? 3.0f : 0.0f)) {
+            if (g_slow && at - g_slowSince > 3s) g_slow = false;
+        } else {
+            g_slowSince = at;
+            if (!g_slow) logger::debug("Hidden camera: the game runs at {:.0f} frames a second, below {:.0f}: pictures wait", g_fps, least);
+            g_slow = true;
+        }
+    }
+    void HiddenDone(std::uint32_t a_serial, bool a_ok, const std::string& a_why)   // game thread
+    {
+        Mark(false);
+        if (a_ok) g_hiddenFails = 0;
+        else if (++g_hiddenFails >= 3) logger::warn("Hidden camera: three failures in a row ({}); pictures are taken the old way until the game is started again", a_why);
+        for (auto& st : g_seats) {
+            if (!st.prep.on || st.prep.shot.serial != a_serial || !st.prep.taking) continue;
+            const Sit sit(st);
+            g_prep.taking = 0;
+            if (a_ok) Taken(g_prep.shot);
+            else EndPrep(false, "the picture was not drawn");
+            return;
+        }
+    }
+    // Game thread: a_shot by the hidden camera; its number, 0 when it cannot be now. a_arm: a selfie with the arm out and no
+    // device in it: the arm is set for that view alone.
+    std::uint32_t StartHidden(const Shot& a_shot, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::optional<Poses::SnapPlan> a_arm = std::nullopt)
+    {
+        HookCamera();
+        const bool post = Config::Get("hcFinish") == json("game");
+        const bool hide = !a_shot.selfie;
+        auto place = std::make_shared<SecondPlace>();
+        const auto fid = a_shot.fid;
+        const auto n = Screen::Hidden(post,
+            [place, a_eye, a_fwd, post, hide, fid, a_arm]() {
+                auto* who = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
+                if (fid && (!who || !who->Is3DLoaded())) return false;
+                Mark(true);
+                if (who) {
+                    if (a_arm) Poses::ApplySnap(who, *a_arm);
+                    Slate::Show(who, false);
+                    Poses::HideProps(who, true);
+                }
+                return place->To(a_eye, a_fwd, hide ? who : nullptr, post);
+            },
+            [place, fid]() {
+                place->Back();
+                if (auto* who = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr; who && who->Is3DLoaded()) {
+                    Slate::Show(who, true);
+                    Poses::HideProps(who, !Slate::Device().starts_with("phone") && Slate::Holds(who));
+                }
+            },
+            [a_shot](std::vector<std::uint8_t> a_rgba, int a_w, int a_h, std::string a_error) {
+                const bool ok = a_error.empty() && !a_rgba.empty();
+                Util::RunOnGameThread([ok, serial = a_shot.serial, a_error]() { HiddenDone(serial, ok, a_error); });
+                if (a_shot.plate) {
+                    a_shot.plate(ok ? std::move(a_rgba) : std::vector<std::uint8_t>{}, ok ? a_w : 0, ok ? a_h : 0);
+                    return;
+                }
+                if (!ok) {
+                    logger::info("{}: {}'s picture failed (hidden camera): {}", a_shot.selfie ? "Selfies" : "Eye pictures", a_shot.name, a_error);
+                    return;
+                }
+                if (a_shot.session) Selfies::Expect(a_shot.session);
+                Keep(std::move(a_rgba), a_w, a_h, a_shot);
+            });
+        if (n && g_hiddenTold++ == 0) logger::info("Hidden camera: in use ({}; up to {} at once, {} units away, waiting below {} frames a second)",
+            post ? "the game's own effects" : "Oculory's own finish", Num("hcPictures", 3, 1, 10), Num("hcRange", 2100, 500, 5000), Num("hcFps", 30, 0, 60));
+        return n;
+    }
+
     // Game thread: a pose struck for a picture is taken back (the pose, the face, the slate, clothes).
     void EndPrep(bool a_ok, const char* a_why)
     {
@@ -1306,7 +1463,7 @@ namespace
             if (g_prep.shot.selfie && !g_prep.shot.face.empty()) Poses::ClearFace(actor);
         }
         Slate::Still(actor, false);
-        Pictures::Hold(Pictures::kHoldEyes, false);
+        HoldPhantasm(Seated() > 0);
         if (session) Selfies::ShotDone(session, a_ok, a_why ? a_why : "");
     }
 
@@ -1604,7 +1761,16 @@ namespace
     }
 
     // Game thread, every frame while a pose is struck: the head to the lens, and the shot when the pose has settled.
+    void PrepSeat();
     void PrepFrame()
+    {
+        for (auto& st : g_seats) {
+            if (!st.prep.on && !st.lead.on) continue;
+            const Sit sit(st);
+            PrepSeat();
+        }
+    }
+    void PrepSeat()
     {
         if (g_lead.on) {   // 2.0.9: the device out before the pose
             if (!g_hopOn.load()) LeadFrame();
@@ -1613,6 +1779,11 @@ namespace
         if (!g_prep.on || g_hopOn.load()) return;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid);
         const auto now = Clock::now();
+        if (g_prep.taking) {   // 2.5.0: the hidden camera has it
+            if (now - g_prep.takingAt > 3s && Screen::HiddenCancel(g_prep.taking)) HiddenDone(g_prep.shot.serial, false, "no frame drew it");
+            else if (now - g_prep.takingAt > 12s) HiddenDone(g_prep.shot.serial, false, "its pixels never came");
+            return;
+        }
         if (g_prep.review) {   // the shot is taken: they look at the photo on their device, then the pose ends
             if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || now >= g_prep.reviewUntil) {
                 if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, g_prep.photo ? "looking at the photo they had just taken" : "posting the selfie they had just taken", "they are in a fight");   // 2.1.7
@@ -1635,7 +1806,7 @@ namespace
                     }
                     if (!g_prep.shot.face.empty()) Poses::ClearFace(actor);
                     Slate::Tap(actor, 2);
-                    Pictures::Hold(Pictures::kHoldEyes, false);   // nothing more to draw
+                    if (Seated() <= 1) Pictures::Hold(Pictures::kHoldEyes, false);   // nothing more to draw
                     Activity::Note(g_prep.shot.name, std::format("taps away at the {} for {:.0f} s (to post it), then puts the {} away", KindOf(g_prep.shot),
                         std::chrono::duration<float>(g_prep.reviewUntil - now).count(), Slate::Device()));
                 }
@@ -1654,9 +1825,10 @@ namespace
             return;
         }
         const bool moved = actor && now - g_prep.started > 600ms && actor->IsMoving();
-        if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || moved || now > g_prep.shootAt + 4s) {
+        const auto patience = HiddenOn() ? 8s : 4s;   // 2.5.0: several wait their turn
+        if (!actor || !actor->Is3DLoaded() || actor->IsDead() || actor->IsInCombat() || moved || now > g_prep.shootAt + patience) {
             const char* why = !actor || !actor->Is3DLoaded() ? "they are gone" :
-                              moved ? "they moved" : now > g_prep.shootAt + 4s ? "it was not taken in time" : "they were busy";
+                              moved ? "they moved" : now > g_prep.shootAt + patience ? "it was not taken in time" : "they were busy";
             logger::info("{}: {}'s picture is given up ({})", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name, why);
             Activity::Note(g_prep.shot.name, std::format("gave the {} up ({})", KindOf(g_prep.shot), why));
             if (actor && actor->IsInCombat()) Sandbox::NoteStop(actor, g_prep.photo ? "taking a photo with their resonator" : "taking a selfie with their resonator", "they are in a fight");   // 2.1.7
@@ -1708,7 +1880,9 @@ namespace
             g_prep.solid = !Flag("wcPhoneScreen", true) || !Slate::Device().starts_with("phone") || Poses::SolidScreens(actor) > 0 || now - g_prep.started > 3s;
         }
         if (now < g_prep.shootAt || g_prep.heldRetry) return;
-        if (!Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
+        const bool hidden = HiddenOn();
+        if (hidden && (g_slow || !Screen::HiddenFree())) return;   // 2.5.0: one a frame; the next one's turn comes
+        if (!hidden && !Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
             g_prep.shootAt = now + 500ms;
             return;
         }
@@ -1746,21 +1920,19 @@ namespace
         g_prep.shot.deviceSeen = Slate::Describe(actor);   // 2.0.4: before it is hidden for the picture
         Activity::Note(g_prep.shot.name, std::format("takes the {} ({}): device: {}", KindOf(g_prep.shot), g_prep.shot.pose.empty() ? std::string("no pose") : g_prep.shot.pose, g_prep.shot.deviceSeen));
         RE::NiPoint3 eye, fwd;
+        std::optional<Poses::SnapPlan> arm;
         if (g_prep.photo) {
             eye = lens;
             fwd = look;
-            Slate::Show(actor, false);   // the device is the camera: not in its own picture
-            Poses::HideProps(actor, true);
+            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);   // the device is the camera: not in its own picture
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         } else if (g_prep.shot.selfie) {
             eye = lens;
             fwd = look;
-            Slate::Show(actor, false);       // the slate is at the lens: out of the picture
-            Poses::HideProps(actor, true);
+            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);   // the slate is at the lens: out of the picture
             if (!g_prep.ena && !g_prep.scene) {   // 2.0.9: a scene's selfie has its arm held already
-                g_snapFid = actor->GetFormID();
-                g_snapPlan = { SelfieLens(actor, false), g_prep.shot.gesture };
-                g_snapOn = true;
+                arm = { SelfieLens(actor, false), g_prep.shot.gesture };
+                if (!hidden) g_snapFid = actor->GetFormID(), g_snapPlan = *arm, g_snapOn = true;
             }
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         } else {   // EnaPoser's photo pose: from the slate held up, looking where they face
@@ -1770,8 +1942,7 @@ namespace
             const float yaw = actor->GetAngleZ();
             fwd = Unit(RE::NiPoint3{ std::sin(yaw), std::cos(yaw), -0.08f });
             eye = c && c->GetDistance(head) < 90.0f ? *c + fwd * 3.0f : head + Unit(RE::NiPoint3{ fwd.x, fwd.y, 0.0f }) * 18.0f;
-            Slate::Show(actor, false);
-            Poses::HideProps(actor, true);
+            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         }
         g_prep.shot.wearing = WearingOf(actor);   // as they are at the shot (something may have come off since the pose began)
@@ -1780,6 +1951,12 @@ namespace
             g_prep.shot.look = Undress::Look(actor);
         }
         g_prep.shot.serial = ++g_serial;
+        if (hidden) {
+            g_prep.taking = StartHidden(g_prep.shot, eye, fwd, arm);
+            g_prep.takingAt = now;
+            if (!g_prep.taking) EndPrep(false, "the hidden camera could not be used");
+            return;
+        }
         if (!StartHop(g_prep.shot, eye, fwd)) {
             g_snapOn = false;
             EndPrep(false, "the camera could not hop");
@@ -1919,7 +2096,7 @@ namespace
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(
             (prep.shot.device || prep.ena) ? Slate::FrameSeconds(prep.with ? 2 : 1, prep.shot.light) : 0.0f));
         prep.shootAt = prep.started + std::max<Clock::duration>(settle, frame);
-        Pictures::Hold(Pictures::kHoldEyes, true);
+        HoldPhantasm(true);
         g_prep = std::move(prep);
         Slate::Still(a_actor, true);   // 2.0.0: no walking or turning while the pose is on (they slid and the picture failed)
         if (g_prep.shot.light) {
@@ -2016,13 +2193,20 @@ namespace Eyes
     void SetWorldReady(bool a_ready)
     {
         g_worldReady = a_ready;
-        if (!a_ready && (g_hopOn.load() || g_prep.on || g_lead.on)) {
+        if (!a_ready && (g_hopOn.load() || Seated())) {
             Util::RunOnGameThread([]() {
                 if (g_hopOn.load()) Restore(false);
-                EndPrep(false, "the game is loading");
-                EndLead("the game is loading");
+                for (auto& st : g_seats) {
+                    const Sit sit(st);
+                    if (g_prep.taking) Screen::HiddenCancel(g_prep.taking);
+                    g_prep.taking = 0;
+                    EndPrep(false, "the game is loading");
+                    EndLead("the game is loading");
+                }
+                Mark(false);
             });
         }
+        if (a_ready && std::exchange(g_crashTell, false)) Chat::System("The game stopped while Oculory's hidden camera was drawing last time, so it is switched off and pictures are taken the old way. Oculory > Pictures > Camera turns it on again.");
         if (a_ready) Util::RunOnGameThread([]() { HookCamera(); });   // the slate's and the sessions' frames run from the camera's update
         g_next = Clock::now() + 2min;
     }
@@ -2031,8 +2215,14 @@ namespace Eyes
     // short's own background frames (a_short) may come while it films; nothing else may.
     bool CanShootCore(bool a_short)
     {
-        if (!g_worldReady.load() || g_hopOn.load() || g_prep.on || g_lead.on || (!a_short && Shorts::Filming()) || Snap::Aiming() || UIState::IsOpen() ||
-            g_cameraDrift >= 3) return false;
+        if (!g_worldReady.load() || g_hopOn.load() || Snap::Aiming()) return false;
+        const int seated = Seated();
+        if (HiddenOn()) {   // 2.5.0: only what stops the world from being drawn, and how many at once
+            auto* ui = RE::UI::GetSingleton();
+            if (!ui || ui->GameIsPaused() || ui->IsMenuOpen("Loading Menu") || ui->IsMenuOpen("RaceSex Menu") || g_slow) return false;
+            return a_short ? Screen::HiddenFree() : seated < Num("hcPictures", 3, 1, 10) && FreeSeat();
+        }
+        if (seated || (!a_short && Shorts::Filming()) || UIState::IsOpen() || g_cameraDrift >= 3) return false;
         if (!Screen::MayHop()) return false;   // 2.1.8: only where the picture never shows on the player's screen
         auto* ui = RE::UI::GetSingleton();
         auto* camera = RE::PlayerCamera::GetSingleton();
@@ -2046,10 +2236,37 @@ namespace Eyes
         return Input::Overlay().empty();
     }
     bool CanShoot() { return CanShootCore(false); }
+    bool CanFilm()   // 2.5.0: a short may begin: with the hidden camera, pictures under way are no hindrance
+    {
+        return HiddenOn() ? CanShootCore(true) || (g_worldReady.load() && !Screen::HiddenFree()) : CanShootCore(false);
+    }
+    bool Hidden() { return HiddenOn(); }
+    float Range(float a_usual) { return HiddenOn() ? static_cast<float>(Num("hcRange", 2100, 500, 5000)) : a_usual; }
+    void HiddenInit()   // kDataLoaded: a marker left behind: the game went down in it
+    {
+        std::error_code ec;
+        if (!std::filesystem::exists(HiddenMarker(), ec)) return;
+        std::filesystem::remove(HiddenMarker(), ec);
+        Config::Set("hcOn", false);
+        Config::Set("hcCrashed", true);
+        g_crashTell = true;
+        logger::warn("Hidden camera: the game stopped while it was drawing last time. It is switched off (Pictures > Camera > The hidden camera), and pictures are taken the old way");
+    }
+    std::string HiddenStatus()
+    {
+        const auto [n, ms] = Screen::HiddenCost();
+        if (!Flag("hcOn", true)) return Flag("hcCrashed", false) ? "Switched off: the game stopped while it was drawing last time. That need not have been its fault: turn it on to try again." : "Off: your own camera jumps to the lens for each picture.";
+        if (const auto why = Screen::ExtraWhyNot(); !why.empty()) return "It cannot be used here: " + why + ". Pictures are taken the old way.";
+        if (g_hiddenFails.load() >= 3) return "It failed three times in a row this session; pictures are taken the old way until the game is started again.";
+        return std::format("{} picture(s) this session{}. The game runs at {:.0f} frames a second{}.", n, n ? std::format(", {:.1f} ms of a frame each", ms) : std::string{}, g_fps, g_slow ? ": too slow, so pictures wait" : "");
+    }
 
     bool Selfie(RE::Actor* a_actor, const SelfieOrder& a_order)
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot()) return false;
+        auto* seat = FreeSeat();
+        if (!seat || SeatOf(a_actor->GetFormID())) return false;
+        const Sit sit(*seat);
         // 2.0.9: the device out first and a few seconds of tapping and sliding through it, then the pose (LeadFrame)
         const float lead = Jitter(static_cast<float>((Slate::Auto() ? 4 : Num("wcShotLead", 4, 0, 30))), 0.7f, 1.4f);
         if (lead >= 0.5f && Slate::InHand(a_actor, 'r')) {
@@ -2078,12 +2295,17 @@ namespace Eyes
         s.key = Util::Lower(s.name);
         s.fid = a_actor->GetFormID();   // hidden for the frame (not a selfie)
         s.plate = std::move(a_done);
+        s.serial = ++g_serial;
+        if (HiddenOn()) return StartHidden(s, a_eye, a_fwd) != 0;
         return StartHop(s, a_eye, a_fwd);
     }
 
     bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others)
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot() || (a_hand != 'r' && a_hand != 'l')) return false;
+        auto* seat = FreeSeat();
+        if (!seat || SeatOf(a_actor->GetFormID())) return false;
+        const Sit sit(*seat);
         if (!Slate::InHand(a_actor, a_hand)) return false;
         Prep prep;
         prep.on = true;
@@ -2125,7 +2347,7 @@ namespace Eyes
         }
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::FrameSeconds(2, prep.shot.light)));
         prep.shootAt = std::max(prep.started, prep.leadUntil) + std::max<Clock::duration>(1700ms, frame);
-        Pictures::Hold(Pictures::kHoldEyes, true);
+        HoldPhantasm(true);
         g_prep = std::move(prep);
         if (!g_prep.leadDone) Slate::Tap(a_actor, 1);
         if (g_prep.shot.light) {
@@ -2139,11 +2361,14 @@ namespace Eyes
 
     void Interrupt(RE::Actor* a_actor, const char* a_why)
     {
+        auto* seat = a_actor ? SeatOf(a_actor->GetFormID()) : nullptr;
+        if (!seat) return;
+        const Sit sit(*seat);
         if (a_actor && g_lead.on && g_lead.fid == a_actor->GetFormID()) {   // 2.0.9: still tapping before the pose
             EndLead(a_why);
             return;
         }
-        if (!a_actor || !g_prep.on || g_prep.fid != a_actor->GetFormID() || g_hopOn.load()) return;   // a hop running finishes (~0.1 s)
+        if (!a_actor || !g_prep.on || g_prep.fid != a_actor->GetFormID() || g_hopOn.load() || g_prep.taking) return;   // a hop running finishes (~0.1 s)
         logger::info("Selfies: {}'s selfie is stopped ({})", g_prep.shot.name, a_why);
         EndPrep(false, a_why);
     }
@@ -2160,28 +2385,29 @@ namespace Eyes
             }
             return;
         }
-        if (g_lead.on) {   // 2.0.9: tapping before the pose: its frames end it, else this does
-            if (now > g_lead.until + 10s) EndLead("the pose never came");
-            return;
-        }
-        if (g_prep.on) {   // a pose is being struck: its frames take it, but whatever happens it ends here (1.15.0)
-            // 2.0.9: twelve seconds from the pose (after a scene's tapping), or a little past the look at the picture
-            const auto limit = g_prep.review ? g_prep.reviewUntil + 3s : std::max(g_prep.started, g_prep.leadUntil) + 12s;
+        for (auto& st : g_seats) {
+            const Sit sit(st);
+            if (g_lead.on && now > g_lead.until + 10s) EndLead("the pose never came");   // 2.0.9: tapping before the pose: its frames end it, else this does
+            if (!g_prep.on || g_prep.taking) continue;
+            // a pose is being struck: its frames take it, but whatever happens it ends here (1.15.0). 2.0.9: twelve seconds
+            // from the pose (after a scene's tapping), or a little past the look at the picture
+            const auto limit = g_prep.review ? g_prep.reviewUntil + 3s : std::max({ g_prep.started + 12s, g_prep.leadUntil + 12s, g_prep.shootAt + 9s });
             if (now > limit) {
                 logger::info("{}: {}'s pose had no frames to finish it; ended", g_prep.shot.selfie ? "Selfies" : "Eye pictures", g_prep.shot.name);
                 g_snapOn = false;
                 EndPrep(false, "the pose ran too long");
             }
-            return;
         }
-        if (g_cameraDrift >= 3) {   // three hops in a row the camera would not move: another mod holds it
+        const bool hidden = HiddenOn();
+        if (Seated() && !hidden) return;
+        if (g_cameraDrift >= 3 && !hidden) {   // three hops in a row the camera would not move: another mod holds it
             g_next = now + 30min;
             g_cameraDrift = 0;
             Selfies::Wait(30min);
             logger::info("Eye pictures: the camera did not follow three times (another camera mod?); trying again in 30 minutes");
             return;
         }
-        if (!On() || now < g_next || g_describing.load() > 0 || Selfies::Busy() || !CanShoot()) return;
+        if (!On() || now < g_next || g_describing.load() > 0 || (!hidden && Selfies::Busy()) || !CanShoot()) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || player->IsInCombat()) return;
         // 2.1.6 (wcAuto): one a place: the first of them to look round somewhere new; the next when you are somewhere else
@@ -2200,8 +2426,13 @@ namespace Eyes
             return;
         }
         // With EnaPoser, a free NPC holds up the slate in a photo pose first; otherwise from their eyes at once.
-        if (!Poses::EnaPoses(Poses::Use::Photo).empty() && Flag("wcEyesPoses", true) && Slate::Free(pick->actor, 3500.0f) && !Slate::Taken(pick->actor) &&
-            BeginPrep(pick->actor, false)) {
+        if (!Poses::EnaPoses(Poses::Use::Photo).empty() && Flag("wcEyesPoses", true) && Slate::Free(pick->actor, Range(3500.0f)) && !Slate::Taken(pick->actor) &&
+            [&] {
+                auto* seat = SeatOf(pick->actor->GetFormID()) ? nullptr : FreeSeat();
+                if (!seat) return false;
+                const Sit sit(*seat);
+                return BeginPrep(pick->actor, false);
+            }()) {
             s_place = place;
             return;
         }
@@ -2219,7 +2450,7 @@ namespace Eyes
         shot.people = PeopleInView(pick->actor, pick->eye, pick->fwd);
         shot.fid = pick->actor->GetFormID();   // their own hair or hood out of the frame (2.0.0)
         shot.serial = ++g_serial;
-        if (StartHop(shot, pick->eye, pick->fwd)) logger::debug("Eye pictures: {} looks ({} in view)", shot.name, shot.people.size());
+        if (hidden ? StartHidden(shot, pick->eye, pick->fwd) != 0 : StartHop(shot, pick->eye, pick->fwd)) logger::debug("Eye pictures: {} looks ({} in view)", shot.name, shot.people.size());
     }
 
     std::vector<Pictures::Pic> Of(const std::string& a_name)
@@ -2287,7 +2518,7 @@ namespace Eyes
     bool Busy(RE::Actor* a_actor)
     {
         if (!a_actor) return false;
-        return (g_prep.on && g_prep.fid == a_actor->GetFormID()) || (g_lead.on && g_lead.fid == a_actor->GetFormID()) ||
+        return SeatOf(a_actor->GetFormID()) ||
                (g_snapOn.load() && g_snapFid == a_actor->GetFormID());
     }
 

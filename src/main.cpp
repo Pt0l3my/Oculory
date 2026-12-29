@@ -59,6 +59,7 @@ namespace
             Neural::Init();   // 2.0.8: Oculory's own DLSS NR, started while the game loads to its menu when it is on
             Scenes::Init();   // 2.0.9: OStim's scenes, for the selfies people take in them
             Shorts::Init();   // 2.1.0: SkyTube shorts (Phantasm's live views)
+            Eyes::HiddenInit();   // 2.5.0: did the game go down in the hidden camera last time?
             Flare::Init();
             FMR::Init();
             FMR::ApplySettings();

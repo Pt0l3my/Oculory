@@ -28,6 +28,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.5.0
+
+- **Quests of the day and the week** set by gods, Princes and living dragons, for you and everyone in the channel: sell ten things, make two friends, clear a dungeon. Flare points and renown for whoever does it, news for whoever is first
+- **50 challenges** with a deadline and one winner: meme of the day, ugliest selfie, worst pickup line. Press **Enter** on the post, or type `/enter your words`. The channel votes, the host decides, sometimes against everyone, and says why
+- **Special events** every 3 to 10 game days: double points, a sale, a riddle, somebody in hiding, two factions against each other
+- **The Hall of Echoes**: every winner with the host's verdict and who came second and third. Write its code in chat, such as `H27`, and everyone knows which one you mean
+- **Badges and frames that cannot be bought**: for finished achievements, wins, special events and a god's favour
+- **Friends write on each other's SkyBook pages**, and on yours
+- **The hidden camera**: NPCs' pictures are now drawn off-screen. Your view no longer jumps or freezes, menus can stay open, and several people can take pictures at once. Settings for how many, how far away (up to 5,000 units, 71 m), and a frame rate below which pictures wait
+- The hidden camera is new and changes how the game draws. It can be switched off (Pictures > Camera), and switches itself off if the game ever stops while it draws; pictures are then taken the old way
+
 ### New in 2.4.0
 
 - **The gods moderate World chat.** Each day a Divine and a Daedric Prince are on duty and step in on spam, cruelty and doxxing: a warning first, then a curse for a day, then three hours of silence. Quarrels stay allowed, nobody is banned, and an apology shortens a curse

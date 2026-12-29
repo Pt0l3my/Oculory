@@ -118,7 +118,7 @@ namespace
     };
 
     constexpr int kRate = 48000, kChannels = 2;
-    constexpr std::size_t kMaxFrames = static_cast<std::size_t>(kRate) * 60;   // a minute at most
+    constexpr std::size_t kMaxFrames = static_cast<std::size_t>(kRate) * 240;   // four minutes at most (2.5.0: several shorts may overlap; a minute before)
 
     std::mutex g_mx;                    // g_pcm
     std::vector<std::int16_t> g_pcm;    // interleaved, from g_startQpc
@@ -387,6 +387,8 @@ namespace
 
 namespace Media
 {
+    static std::mutex g_usersMx;
+    static int g_users = 0;   // g_usersMx: how many shorts need the recording
     std::int64_t Now100ns()
     {
         LARGE_INTEGER c{}, f{};
@@ -397,6 +399,9 @@ namespace Media
 
     bool RecordStart(std::string& a_why)
     {
+        // 2.5.0: several shorts at once: one recording for all, each knows its own part by the clock
+        std::scoped_lock users(g_usersMx);
+        if (g_running.load() && g_users > 0) return ++g_users, true;
         if (g_running.load()) return a_why = "already recording", false;
         if (g_thread.joinable()) g_thread.join();
         {
@@ -420,6 +425,7 @@ namespace Media
             if (g_thread.joinable()) g_thread.join();
             return false;
         }
+        g_users = 1;
         return true;
     }
 
@@ -427,11 +433,19 @@ namespace Media
 
     Pcm RecordStop(std::int64_t& a_startQpc)
     {
-        g_running = false;
-        if (g_thread.joinable()) g_thread.join();
+        std::scoped_lock users(g_usersMx);
         Pcm out;
         out.rate = kRate;
         out.channels = kChannels;
+        if (--g_users > 0) {   // others still need it: a copy of what there is so far
+            std::scoped_lock lock(g_mx);
+            out.samples = g_pcm;
+            a_startQpc = g_startQpc;
+            return out;
+        }
+        g_users = 0;
+        g_running = false;
+        if (g_thread.joinable()) g_thread.join();
         std::scoped_lock lock(g_mx);
         out.samples = std::move(g_pcm);
         g_pcm = {};
