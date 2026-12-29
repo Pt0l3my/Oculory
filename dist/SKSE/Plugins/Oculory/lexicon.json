@@ -210,8 +210,8 @@
    "needs": [
     "wcTradeChannel"
    ],
-   "text": "The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought \"something nice\".\n\nAn answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].",
-   "brief": "Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price. The rest is settled in a whisper.",
+   "text": "The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought \"something nice\".\n\nUnder such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so.\n\nAn answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].",
+   "brief": "Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. The rest is settled in a whisper.",
    "notes": [
     {
      "by": "Zenithar",
@@ -390,7 +390,7 @@
    "needs": [
     "mdOn"
    ],
-   "text": "Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today.\n\nThey read. When someone is plainly at [[spam]], at [[cruelty]] or at telling where another hides, one of the two speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.\n\nAnyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.\n\nAn apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.",
+   "text": "Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]].\n\nEach morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.\n\nThey read. When someone is plainly at [[spam]], at [[cruelty]] or at telling where another hides, one of the two speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.\n\nAnyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.\n\nAn apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.",
    "brief": "Each day one Divine and one Daedric Prince keep order in World chat. First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse. Nobody is banned.",
    "notes": [
     {

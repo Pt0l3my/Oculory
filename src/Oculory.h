@@ -519,6 +519,8 @@ namespace Lexicon
 namespace Offers
 {
     bool On();
+    void Init();                                      // kDataLoaded: the game's things by name (2.6.0)
+    std::uint32_t FromText(const std::string& who, const std::string& text);   // 2.6.0: a post in plain words; game thread
     std::uint32_t FromAd(const std::string& who, const json& ad, const std::string& to, bool whisper);   // a card for it; 0: nothing to sell
     bool Post(const std::string& who, const json& ad, const std::string& to, bool whisper, std::uint32_t re = 0);   // with a few words, posted
     void Act(const json& act);                        // from a page; game thread
@@ -801,6 +803,12 @@ namespace WorldChat
     std::vector<Person> Network();
     std::unordered_map<RE::FormID, std::string> VendorRoles();   // 2.3.0: merchants and trainers by base: "merchant at ..."
     // 2.3.0: a post (Trade) or a whisper with an offer card on it; who "" you. Game thread.
+    struct Trader   // 2.6.0
+    {
+        std::uint32_t ref = 0;
+        std::string skill;   // what they teach, "" nothing
+    };
+    Trader TraderOf(const std::string& name);         // game thread
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
     struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };
     std::vector<Walker> Walkers();                               // 2.3.0: everybody of the channel who is somewhere

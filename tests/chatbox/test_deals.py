@@ -129,6 +129,38 @@ with sync_playwright() as p:
     want('Ysolda bids for this' in pg.inner_text('#dealWin') and '31 gold' in text(5, '#dealWin'), 'a bid for yours: ' + pg.inner_text('#dealWin'))
     click(5, 'Haggle', '#dealWin'); click(5, 'Ask', '#dealWin'); got = sent('deal')[-1]
     want(got['act'] == 'haggle' and 31 <= got['price'] <= 45, 'your price: %s' % got); shot('8_bid')
+    # 2.6.0: several things in one post: a small button each, its card under them, SOLD OUT on the button; a request; work
+    call('cbDeals', {'cards': [card(21, item='Iron Dagger', kind='weapon', pic='', qty=2, left=2, price=12, **{'with': [21, 22, 23]}), card(22, item='Sweetroll', kind='food', pic='', qty=5, left=5, price=6), card(23, item='Steel Helmet', kind='armour', qty=1, left=1, price=140),
+                               card(24, want=True, seller='Hulda', item='Sweetroll', kind='food', pic='', qty=6, left=6, price=7, have=4), card(25, want=True, seller='Hulda', item='Wheat', kind='herb', pic='', qty=3, left=3, price=5, have=0),
+                               card(26, service='room', kind='room', seller='Hulda', item='A room for the night', pic='', qty=1, left=1, price=10), card(27, service='training', kind='training', item='Speech training', pic='', qty=1, left=1, price=0)]})
+    call('cbMany', {'messages': [dict(id=20 + i, cat='world', speaker=w, text=t, target='trade|id=%d|deal=%d' % (120 + i, d), time=now) for i, (w, t, d) in enumerate([('Ysolda', 'WTS. Pick one, or be bold and pick two.', 21), ('Hulda', 'WTB sweetrolls, 7 gold each', 24),
+                                    ('Hulda', 'WTB wheat, 5 gold', 25), ('Hulda', 'Rooms at the Bannered Mare, 10 gold a night!', 26), ('Ysolda', 'Speech lessons, ask me.', 27)])]})
+    G = '#log .ocg'
+    want(pg.locator(G + ' .gb').count() == 3 and pg.locator(G + ' .ocd').count() == 0, 'three things are %d buttons' % pg.locator(G + ' .gb').count())
+    pg.locator(G + ' .gb', has_text='Sweetroll').click(); pg.wait_for_timeout(80); shot('10_several')
+    want('5 of 5 left' in text(22, G) and pg.locator(G + ' .ocd').count() == 1, 'the card under the buttons: ' + pg.inner_text(G))
+    pg.locator(G + ' .gb', has_text='Dagger').click(); want('2 of 2 left' in text(21, G) and pg.locator(G + ' .ocd').count() == 1, 'the first thing has its card too: ' + pg.inner_text(G))
+    click(21, 'Buy', G); click(21, 'Buy', G); want(sent('deal')[-1:] == [{'id': 21, 'act': 'take', 'n': 1}], 'buying from the row sent %s' % sent('deal')[-1:])
+    call('cbDeals', {'cards': [card(23, item='Steel Helmet', kind='armour', qty=1, left=0, price=140, state='sold')]})
+    want('SOLD OUT' in pg.locator(G + ' .gb', has_text='Helmet').inner_text() and pg.locator(G + ' .ocd').count() == 1, 'sold out on its button: ' + pg.inner_text(G)); shot('11_several_sold')
+    want('Pays 7 gold' in text(24) and '6 wanted' in text(24), 'a request: ' + text(24))
+    click(24, 'Sell'); want('How many' in text(24), 'Sell asks how many: ' + text(24))
+    pg.locator(C(24) + ' .ct input').first.evaluate("e => { e.value = 9; e.dispatchEvent(new Event('input')); }"); click(24, 'Sell'); want(sent('deal')[-1:] == [{'id': 24, 'act': 'take', 'n': 4}], 'no more than you have: %s' % sent('deal')[-1:])
+    want('none to spare' in text(25) and pg.locator(C(25) + ' button').count() == 0, 'nothing to sell: ' + text(25))
+    click(26, 'Rent'); want(sent('deal')[-1:] == [{'id': 26, 'act': 'take'}], 'Rent sent %s' % sent('deal')[-1:])
+    want('Train' in text(27) and 'Ask for the price' in text(27), 'lessons: ' + text(27)); click(27, 'Whisper'); want('Ysolda' in (pg.get_attribute('#input', 'placeholder') or ''), 'Whisper: ' + str(pg.get_attribute('#input', 'placeholder')))
+    call('cbDeals', {'cards': [card(26, service='room', kind='room', seller='Hulda', item='A room for the night', pic='', price=10, state='yours', bought=1)]}); want('YOURS TONIGHT' in text(26), 'rented: ' + text(26)); shot('12_work')
+    under = pg.evaluate("() => [...document.querySelectorAll('#log .msg.hasdeal')].filter(m => { const c = m.querySelector('.ocg,.ocd').getBoundingClientRect(), t = m.querySelector('.txt').getBoundingClientRect(); return c.top < t.bottom - 2; }).length"); want(not under, 'a card stands over its words, %s times' % under)
+    # kept to Trade: in World a trade post is only its words, a whisper to you keeps its card
+    seen = lambda i: pg.is_visible(C(i)) if pg.locator(C(i)).count() else None
+    tab = lambda n: (pg.evaluate("n => document.querySelector('.tab[data-tab=' + n + ']').click()", n), pg.wait_for_timeout(80))
+    base['trade'] = {'on': True, 'inWorld': True}
+    call('cbWorld', dict(base, enabled=True, roster=[], you={'name': 'Dragonborn'}, shows={'cards': True})); tab('world'); want(seen(24) and pg.is_visible(G), 'cards in World')
+    call('cbWorld', dict(base, enabled=True, roster=[], you={'name': 'Dragonborn'}, shows={'cards': False})); want(not seen(24) and not pg.is_visible(G) and seen(3), 'cards kept out of World: %s %s %s' % (seen(24), pg.is_visible(G), seen(3)))
+    want('WTB sweetrolls' in pg.inner_text('#log'), 'the words of a trade post are gone too'); tab('trade'); want(seen(24) and pg.is_visible(G), 'cards in Trade')
+    want(pg.locator('#noticeRows [data-notice=cards]').count() == 1, 'no switch for it on the gear page')
+    pg.evaluate("() => document.querySelector('#noticeRows [data-notice=cards]').click()"); want('show\x1fcards:1' in pg.evaluate("() => window.__sent"), 'the switch sends nothing'); tab('world'); want(seen(24), 'cards back in World'); tab('trade')
+    wide = pg.evaluate("() => [...document.querySelectorAll('#log .ocg, #log .ocg .gb')].filter(e => e.scrollWidth > e.clientWidth + 1).length"); want(not wide, 'buttons wider than their row')
     # the browser page: the same card on a post
     pg2 = b.new_page(viewport={'width': 1500, 'height': 950}); pg2.on('pageerror', lambda e: problems.append('browser: ' + str(e)))
     pg2.add_init_script("window.__sent=[];window.sncb=function(t){window.__sent.push(t)}")

@@ -22,8 +22,8 @@ namespace
 {
     // 2.6.0: the Network's notices, each with its own switch: the menu's Notices in World, and the same on the box's gear
     // page, where a line already there comes and goes with it (index.html's NOTICE_KINDS knows them by these names).
-    constexpr std::array<std::pair<const char*, const char*>, 9> kShows{ { { "motd", "mdMotdSay" }, { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
-        { "left", "wcShowLeft" }, { "flares", "wcFlareNotices" }, { "feats", "lgNews" }, { "begins", "qsNotices" }, { "whispers", "wcNpcWhispersBetween" } } };
+    constexpr std::array<std::pair<const char*, const char*>, 10> kShows{ { { "motd", "mdMotdSay" }, { "friends", "sbFriendShowRequests" }, { "answers", "sbFriendShowAnswers" }, { "invites", "ptSeeInvites" },
+        { "left", "wcShowLeft" }, { "flares", "wcFlareNotices" }, { "feats", "lgNews" }, { "begins", "qsNotices" }, { "whispers", "wcNpcWhispersBetween" }, { "cards", "dcInWorld" } } };
 }
 
 namespace WorldChat
@@ -4025,6 +4025,7 @@ namespace
         // little of World, any other turn World and the last few of Trade (all in the order they were written).
         const bool split = Flag("wcTradeChannel"), forTrade = a_kind == "ad" || a_text.starts_with("[Trade]");
         ctx["trade_channel"] = split;
+        ctx["trade_cards"] = Offers::On() && Flag("dcPlain");   // 2.6.0
         ctx["for_trade"] = split && forTrade;
         std::vector<std::size_t> shown;
         {
@@ -4579,13 +4580,14 @@ namespace
         t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
              "and a merchant who has it in stock may then whisper an offer.";
         if (Flag("wcTradeChannel")) t += " Buying and selling have a channel of their own, Trade: WTS offers a thing, WTB asks for one; World is for everything else.";   // 2.3.0
-        if (Offers::On()) t += " Things for sale come with a card showing the thing, how many are left and the price; one buys, haggles or refuses right there, and it says when all are sold.";
+        if (Offers::On()) t += " Things for sale come with a card showing the thing, how many are left and the price; one buys, haggles or refuses right there, and it says when all are sold. Several things in one post have a small button each. Whoever has what somebody asks for sells it to them the same way.";
         if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
         if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
         if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
         t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
         if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
         if (Moderators::On()) t += " Each day a Divine and a Daedric Prince are on duty in World chat. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
+        if (Moderators::On() && Flag("mdMotd")) t += " Each morning the two on duty each have a message of the day for everybody, pinned on Skyrim.net's front page and read out in World.";   // 2.6.0
         if (Contests::On()) {   // 2.5.0
             t += " The gods, the Daedric Princes and what dragons still live set the network quests: something small each day, something bigger each week, for Flare points and renown.";
             if (Flag("chOn")) t += " They hold contests too, such as the meme of the day or the worst pickup line: one entry each, the channel likes or dislikes, and the host picks the winner, often rudely and not always the one the crowd wanted. "
@@ -6880,7 +6882,10 @@ namespace
             std::stable_sort(g_posting.begin(), g_posting.end(), [](const Pending& a, const Pending& b) { return a.at < b.at; });
             it = due.begin() + static_cast<std::ptrdiff_t>(std::min(index, due.size()));
         }
-        for (const auto& p : due) {
+        for (auto& p : due) {
+            // 2.6.0: whoever sells or asks for something in their own words gets the card for it as well. Not a reply (that is
+            // talk about somebody else's ware), not the gods.
+            if (auto& l = p.line; l.type == "trade" && !l.deal && !l.player && !l.who.empty() && l.with.empty() && !l.re && l.group != "divine" && l.pic.empty() && Offers::On()) l.deal = Offers::FromText(l.who, l.text);
             Post(p.line);
             if (!p.line.who.empty() && p.line.type != "system") Slate::Posted(p.line.who, p.line.text);
             MaybeTalkAbout(p.line);
@@ -7692,6 +7697,18 @@ namespace WorldChat
         std::vector<std::string> out;
         std::scoped_lock lock(g_lock);
         for (const auto& m : g_met) out.push_back(m.name);
+        return out;
+    }
+    Trader TraderOf(const std::string& a_name)
+    {
+        Trader out;
+        if (!g_vendorRefsBuilt) FindVendorRefs();
+        for (const auto& v : g_vendors) {
+            if (Util::Lower(v.name) != Util::Lower(a_name)) continue;
+            if (const auto it = g_vendorRefs.find(v.base); !out.ref && it != g_vendorRefs.end()) out.ref = it->second;
+            if (out.skill.empty() && v.skill >= 0) out.skill = kSkillNames[v.skill];
+        }
+        if (!out.ref) out.ref = Who(a_name).ref;
         return out;
     }
     RE::TESObjectREFR* ChestOf(const std::string& a_merchant)

@@ -136,7 +136,7 @@ function av(name, size = 40, cls = '') {
   return OcCos.wrap(h, P.cos, size);   // a Flare frame, adornment or tint around it (2.0.0)
 }
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
-OcDeals.init(m => send('deal', m), f => pic(f));   // 2.3.0: the offer cards (web/deals.js)
+OcDeals.init(m => send('deal', m), f => pic(f), () => send('chatbox', ''));   // 2.3.0: the offer cards (web/deals.js)
 window.cbDeals = guard('cbDeals', a => OcDeals.set((parse(a) || {}).cards));
 const dealSlot = l => l.deal ? `<div class="ocdslot" data-dealid="${l.deal}"></div>` : '';
 const fillDeals = root => { root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid))); root.querySelectorAll('[data-lex]').forEach(x => { OcLex.link(x, x.dataset.lex); x.removeAttribute('data-lex'); }); };
@@ -217,6 +217,7 @@ window.cbWorld = guard('cbWorld', a => {
   if (d.badges) S.badges = d.badges;
   if (d.you) S.you = d.you;
   if (d.boosts) S.boosts = d.boosts;
+  if (d.shows) S.shows = d.shows; if (d.trade) S.trade = d.trade;   // 2.6.0: cards on trade posts in World, or in Trade alone
   S.reactions = d.reactions !== false; S.showBadges = d.showBadges !== false;
   changed('people');
 });

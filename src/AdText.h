@@ -119,7 +119,7 @@ namespace AdText
             if (e - i <= 3) t.qty = std::atoi(a_part.substr(i, e - i).c_str());
             a_part.erase(i > 0 && a_part[i - 1] == 'x' ? i - 1 : i, e - i + (i > 0 && a_part[i - 1] == 'x' ? 1 : 0) + (e < a_part.size() && a_part[e] == 'x' ? 1 : 0));
         }
-        // "half-repaired" is two words, "Horker's" one
+        // "honey-nut" is two words, "Horker's" one
         auto words = Requests::Words(a_part);
         while (!words.empty() && !t.qty && kNumbers.contains(words.front())) {
             const auto n = kNumbers.at(words.front());
@@ -163,7 +163,7 @@ namespace AdText
             spot({ "wtb", "looking to buy", "want to buy", "buying", "will buy", "in need of" }, 2);
             if (at == std::string::npos) at = had, ad.mode = was;
         }
-        if (const auto i = Find(low, "wts"); i != std::string::npos && ad.mode == 1) at = i + 3;   // "caught selling fake ebony. WTS potions"
+        if (const auto i = Find(low, "wts"); i != std::string::npos && ad.mode == 1) at = i + 3;   // what comes before WTS is talk
         const auto prices = Prices(low);
         const auto any = [&](std::initializer_list<std::string_view> a_of) { return std::any_of(a_of.begin(), a_of.end(), [&](std::string_view w) { return Find(low, w) != std::string::npos; }); };
         if (ad.mode != 2) {   // a service, with or without WTS

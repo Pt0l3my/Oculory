@@ -95,8 +95,8 @@ function want(r) {
 // 2.6.0: a page drawn again changes only what is different in it. It was thrown away and built anew at every change (a picture
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
-const OWN = 'a.lexref,a.hcode,.ocd';
-const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.deal && n.classList.contains('ocd') ? 'deal' + n.dataset.deal : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
+const OWN = 'a.lexref,a.hcode,.ocd,.ocg';
+const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return b; }

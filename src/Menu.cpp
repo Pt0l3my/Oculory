@@ -1780,6 +1780,12 @@ namespace
             "costs no tokens. What you buy is real: your gold for the real thing. Pictures need Phantasm.");
         {
             Dep d(!On(v, "dcOn"));
+            Toggle(v, "dcPlain", "Posts in their own words too", "A post that sells or asks for something gets its card whoever wrote it: Oculory reads the names and prices in it and finds the things among the game's. Several things are a row of small buttons. "
+                "Whoever asks for something you have buys it from you. A room or a lesson has Rent or Train, which are the game's own.");
+            {
+                Dep t(!On(v, "wcTradeChannel"));
+                Toggle(v, "dcInWorld", "Show them in World too", "Off: a trade post seen in World is only its words; the card is in the Trade channel. What is offered to you, in a whisper or in its own window, always shows. Also on the chatbox's gear page.");
+            }
             Toggle(v, "dcSell", "You sell too", "Sell something on the Trade tab, or Offer something in the menu on a name. People buy at what a thing is worth to them, with their own purse.");
             Toggle(v, "dcWords", "The model writes the ads", "Off: the few words over a card come from a list. On: each ad is a request to the model, as before.");
             Toggle(v, "dcPop", "A window for offers to you", "An offer to you opens beside your avatar as well. Enter opens the box to answer it.");

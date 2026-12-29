@@ -341,6 +341,8 @@ namespace
             { "dlDeaths", false },            // and once in a while a named nobody far away really dies of one
             { "dcOn", true },                 // 2.3.0: offer cards: things for sale with Buy, Haggle and Refuse on the post
             { "dcWords", false },             // the model writes the ads' words (costs tokens); off: from a list
+            { "dcPlain", true },              // 2.6.0: posts in people's own words get their card too, requests and work as well
+            { "dcInWorld", true },            // 2.6.0: the cards on trade posts show in World as well; off: in Trade alone
             { "dcSell", true },               // you may offer your things too
             { "dcPop", true },                // an offer to you opens a window beside your avatar
             { "dcSide", "drag" },             // where: drag (where you put it; at first left of the avatar), left, right, top, below

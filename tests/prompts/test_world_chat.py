@@ -94,7 +94,8 @@ check("trainer ad, nowhere known", ctx(trigger={"kind": "ad", "text": "", "to": 
       want=["They train Archery up to Adept level.", "[Trade] Faendal: Adept level Archery for reasonable fees! <"], absent=[" in !"])
 check("trade channel, World's turn", ctx(trade_channel=True), want=["There are two public channels: World", "told to take it to Trade", "The World channel so far, with the last of Trade between (oldest first"], absent=["Everything is posted in the one World channel"])
 check("trade channel, its own turn", ctx(trade_channel=True, for_trade=True), want=["The Trade channel so far, with the last of World between (oldest first"], absent=["The World channel so far"])
-check("one channel", ctx(), want=["Everything is posted in the one World channel"], absent=["take it to Trade", "Trade channel so far"])
+check("cards under trade posts", ctx(trade_cards=True), want=['names each thing by its plain, ordinary name with its price ("WTS iron dagger 12g'], absent=[])
+check("one channel", ctx(), want=["Everything is posted in the one World channel"], absent=["take it to Trade", "Trade channel so far", "sets a card"])
 check("work, goals and a brag", ctx(work=[{"who": "Ysolda", "line": "trader in Whiterun, for 6 years; doing well"}], goals=[{"who": "Farkas", "goals": ["Show-off (Silver): 21 of 25 selfies posted"]}],
       brag={"who": "Hulda", "name": "Open House", "what": "50 guests looked after", "tier": "Gold", "first": True}),
       want=["\nWhat they live from, as things stand today:\n- Ysolda: trader in Whiterun, for 6 years; doing well\nThis is their life", "\nClose to an achievement on Oculory", "- Farkas: Show-off (Silver): 21 of 25 selfies posted\nIt may",

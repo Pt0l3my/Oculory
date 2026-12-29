@@ -52,6 +52,7 @@ namespace
             Shop::Init();
             Ledger::Init();   // 2.3.0
             Contests::Init();   // 2.5.0
+            Offers::Init();   // 2.6.0
             Lexicon::Init();
             Studio::Init();
             Pictures::Init();

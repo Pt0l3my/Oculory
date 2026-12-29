@@ -72,8 +72,10 @@ A message carries the kind it belongs to: Chat for talk, LFM and LFG for [[parti
 entry('trade', 'Trade', F, ['trade channel', 'wts', 'wtb', 'where do i sell', 'selling'], '''
 The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought "something nice".
 
+Under such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so.
+
 An answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].''',
-  'Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price. The rest is settled in a whisper.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
+  'Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. The rest is settled in a whisper.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
 entry('whisper', 'Whispers', F, ['whisper', 'private message', 'dm'], '''
 A tone tuned to a single other plate. Nobody else hears it.
 
@@ -115,7 +117,9 @@ What becomes of those who disagree is set down under [[moderators]].''',
   'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
   [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the fourth. I have been outvoted.'), ('Molag Bal', 'As have I.')])
 entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'on duty', 'banned'], '''
-Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today.
+Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]].
+
+Each morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.
 
 They read. When someone is plainly at [[spam]], at [[cruelty]] or at telling where another hides, one of the two speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
 

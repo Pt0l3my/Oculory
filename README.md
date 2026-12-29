@@ -107,12 +107,39 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 
 ## 2.6.0
 
-EnaPoser's smartphone as everyone's device (**Use EnaPoser's smartphone instead of the slate**), checked against its meshes. The slate was right already.
+- **A crash is fixed**: the game could stop a moment after somebody asked for something in Trade (WTB). It was there since 2.2.1.
 
-- **Left-hand phones were judged by the right-hand one's angle**: whether a pose shows its screen to the one who holds it, and when a fingertip lands on it. Good left-hand poses could be put aside as "shows the screen to others". Each phone goes by its own angle and its screen's middle now, and what was noted about screens before (`pose_hands.json`) is looked at anew.
-- **The live screen's finger** worked from behind the phone. It is in front of the glass now.
-- **The picture on its screen** lost 7% at the right and began again in a thin strip at the bottom. It fills the screen exactly now.
-- **Its light** hung up to 10 units (14 cm) beside a hovering phone. It is under the rear lens now, and the front one above the screen.
+**The device**
+
+- **A real grip.** The device lies in the palm with the fingers round its edge and the thumb beside the glass, for the slate and for phones.
+- **Hands no longer vanish** and leave the phone floating when you come close: a posed hand counts to what the game takes for the body's outline.
+- **Hands full.** Whoever has a flagon, food, a broom, a drawn weapon or a torch in hand does not take the device out, and puts it away when they pick one up.
+- **The slate** is dull grey bronze, without the grain and the mirror shine.
+- **Its sounds are back**: every tap and swipe that is seen is heard, at any frame rate, and quieter with distance instead of gone.
+- **EnaPoser's smartphone** (**Use EnaPoser's smartphone instead of the slate**), checked against its meshes: left-hand phones go by their own angle, so good poses are no longer put aside as "shows the screen to others" (`pose_hands.json` is looked at anew); the live screen's finger is in front of the glass, the picture fills the screen exactly, and its light is under the rear lens.
+
+**Trade**
+
+- **Cards for posts in people's own words** (World chat > Work, `dcPlain`). A post that sells something gets its card whoever wrote it: Oculory reads names, numbers and prices (`src/AdText.h`) and finds the things in the seller's own chest first, then among everything the game and your mods have. No model is asked. Where nothing in it exists ("decent stuff, DM me"), a merchant's card has some of what is really on their shelf.
+- **Several things in one post** are a row of small buttons with an icon and the price. A click opens that thing's card under them, and **SOLD OUT** stands on the button when it is gone. Merchants' ready-made ads offer several things about half the time.
+- **Requests** (WTB) have a card too: what is wanted, how many, what they pay. **Sell** takes it out of your pack, and never more than you have or they can pay.
+- **Rooms and training.** **Rent** is the innkeeper's own renting: your gold, the bed yours for a day. **Train** opens the game's training menu with that trainer, its prices and its limit per level. Other work (rides, swords for hire) has **Whisper**.
+- **Only in Trade, if you like** (`dcInWorld`, on; also on the chatbox's gear page as **Trade windows on posts**): switched off, a trade post seen in World is only its words, and its card is in the Trade channel. What is offered to you still shows.
+
+**Skyrim.net and the chat**
+
+- **The front page shows what is on**: who is on duty with avatars and what they can do, the quests of the day and the week with their hosts, the challenges open now, special events, the last winners, with buttons to their pages.
+- **Message of the day** (`mdMotd`, `mdMotdSay`). Each morning of the game the Divine and the Prince on duty each have a word for everybody: on the front page, the moderators' page and in World. One request a game day.
+- **Notices, switch by switch** (the chatbox's gear page, or World chat > Activity > Notices in World): friend requests and their answers, group invites, who left, rising flares, achievements, quests beginning, the message of the day, NPCs' whispers.
+- **Pages no longer blink** in Oculory when a picture is taken or somebody posts: only what changed is drawn again.
+- **The Flare shop's** cards no longer overlap and all have their background. **In the chat**, words no longer run under the avatars.
+
+**Pictures**
+
+- **Black selfies** (only hair, eyes and flames to be seen), with Community Shaders or an upscaler. The hidden camera now gives the game back its light for the second view, looks at each picture, and never posts an unlit one. When that happens it tries two other ways by itself (`hcWay`) and goes back to the old camera when none works (`hcUnlit`). **The second camera's test** tries all of them and says which gave a lit picture.
+- **More people get a portrait** from the avatar scanner: scripts that do nothing by themselves no longer keep somebody out. Portraits that came out blank are found, put aside (`avatars/blank`) and taken again.
+- **A short's folder** holds the film alone: its pictures are in `frames/` inside it. Shorts you have are tidied at the next start.
+- **The cheese wheel** of a curse sits on the neck, not above it.
 
 ## 2.5.0
 
@@ -211,7 +238,7 @@ EnaPoser's smartphone as everyone's device (**Use EnaPoser's smartphone instead 
 
 ## 2.1.9
 
-- **A second camera, to try** (Pictures > how a picture is read > **The second camera**). Today your own camera jumps to an NPC's lens for each picture and the world stands still meanwhile. The test draws the world a second time within one frame, after yours, from in front of whoever is nearest to you; your camera is not seen to move and no frame of yours is held. Nothing uses it yet: the test says whether it can.
+- **A second camera, to try** (Pictures > Camera > **The second camera**; the hidden camera since 2.5.0). At that time your own camera jumps to an NPC's lens for each picture and the world stands still meanwhile. The test draws the world a second time within one frame, after yours, from in front of whoever is nearest to you; your camera is not seen to move and no frame of yours is held. The test says whether it can. Since 2.6.0 it goes through each way of beginning the second view (`hcWay`) and saves `second_camera_way_0.jpg` to `_2.jpg` and your own view beside the log.
   - It takes three goes in about five seconds: a view taken before the game's effects, one with them (tone mapping, the upscaler), and a run of twelve, as a short would need. Oculory.log then says what each cost the processor and the graphics card, and how much your own view changed from frame to frame before and after ("Second camera test: ..."). The two pictures are put beside the log, in the `Oculory` folder.
   - How: the call in `Main::DrawWorld` that draws your view (`Main::RenderPlayerView`) is wrapped, and called once more with the camera moved. The frame buffer, the main colour and depth, the motion vectors and the camera matrices the engine keeps between frames are kept before it and put back after it. It is hooked the first time the test is run, not before.
   - Save first. Not for Skyrim VR.
@@ -815,7 +842,7 @@ large view, the arrows (or the arrow keys) step through them.
 
 **The resonance slate (1.14.0).** The device the world chat runs on, a Dwemer slate with a glowing glass face (2.1.3: a phone's
 shape, the screen to a thin border all round with the front camera and its light in an island at its top, a rear camera
-island with two lenses, a light and a sensor, polished bronze that reflects; the light in use glows). Nobody
+island with two lenses, a light and a sensor, dull grey bronze; the light in use glows). Nobody
 carries it as an item: with **NPCs hold the slate while they write and read** on (the default), an NPC near you (within
 **Within**, 2000 units) who writes a post takes it out a few seconds before the post appears and puts it away after, and
 NPCs named in a post (and now and then someone else near) read it on theirs. Only free NPCs (as for selfies), two at a
@@ -1211,6 +1238,8 @@ switched off.
 | `lgBonusMax`, `lgRenownBonusMax` | 50, 25 | 2.3.0: the most achievements add for good to Flare points and to renown, in percent |
 | `ecOn`, `ecAds`, `ecTroubles`, `ecNews`, `ecEnterprises` | true | 2.3.0: everyone's work and the markets; makers sell and ask in Trade; things go wrong; news of it; SeverActions' jobs |
 | `dlOn`, `dlBeatings`, `dlBounties`, `dlDeaths` | true, true, true, false | 2.3.0: deals; grudges in other hands; bounties on bandits; some really die |
+| `dcInWorld` | true | 2.6.0: cards on trade posts show in World too; off: in Trade alone |
+| `dcPlain` | true | 2.6.0: posts in people's own words get a card, requests, rooms and training too |
 | `dcOn`, `dcWords`, `dcSell` | true, false, true | 2.3.0: offer cards; the model writes the ads' words; you may sell |
 | `dcPop`, `dcSide`, `dcPos` | true, "drag" | 2.3.0: the window for offers to you, and where: `drag`, `left`, `right`, `top`, `below` |
 | `ecNames` | true | 2.3.0: a business in no named place gets a name from the model, once |
@@ -1224,6 +1253,9 @@ switched off.
 | `sbWalls`, `sbWallsDay` | true, 6 | 2.5.0: friends write on each other's pages, so many posts a game day |
 | `hcOn`, `hcPictures`, `hcShorts` | true, 3, 1 | 2.5.0: the hidden camera; selfies and photos, and shorts, at once |
 | `hcRange`, `hcFps`, `hcFinish` | 2100, 30, own | 2.5.0: how far from you, wait below so many frames a second, whose finish (`own` or `game`) |
+| `hcWay`, `hcUnlit` | 0, "" | 2.6.0: how the hidden camera's view is begun (0 to 2, found by itself); the version in which no way gave a lit picture |
+| `mdMotd`, `mdMotdSay` | true | 2.6.0: the message of the day; read out in World |
+| `wcShowLeft` | true | 2.6.0: World says who left the channel |
 | `mdOn`, `mdStrict` | true, false | 2.4.0: the gods on duty moderate World chat; sooner than usual |
 | `mdCurses`, `mdYou` | "all", false | 2.4.0: curses: `off` (warnings only), `looks` (words, pages and looks), `all` (they also happen to people); you can be cursed and silenced too |
 | `mdHours`, `mdEvery` | 24, 3 | 2.4.0: how long a curse lasts (game hours); about how many real minutes between falls, dances and pecks |

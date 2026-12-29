@@ -30,7 +30,19 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 
 ### New in 2.6.0
 
-- **EnaPoser's smartphone as the device**: left-hand phones are read at their own angle, so good poses are no longer put aside; the finger on a live screen is in front of the glass; pictures fill the phone's screen; its light sits at the camera
+- **Crash fixed**: the game could stop a moment after an NPC asked for something in Trade (WTB). It was there since 2.2.1
+- **Trade posts in people's own words get their card too**, when they name something the game or your mods have. Several things in one post are small buttons with an icon and a price: click one to open its card, and it says SOLD OUT when it is gone
+- **Sell to whoever asks**: a request (WTB) has a card that buys from your pack. **Rent** a room or **Train** right from the post
+- **The device sits in the hand properly**, hands no longer vanish when you come close, and nobody takes it out with a flagon or a broom in hand
+- **Typing is heard again**, tap for tap. The slate is dull bronze now, no longer grainy or mirror-like
+- **Skyrim.net's front page** shows who is on duty, today's and this week's quests, the challenges open now and the last winners, with buttons to their pages
+- **Message of the day** from the Divine and the Daedric Prince on duty
+- **Choose which notices World shows**: friend requests, group invites, who left and more, each with its own switch on the chatbox's gear page. Trade windows can be kept to the Trade channel there, too
+- **Black NPC selfies** with Community Shaders or an upscaler: the hidden camera now keeps the game's lighting, checks every picture, never posts an unlit one and goes back to the old way if it has to
+- **More people get a portrait** from the avatar scanner, and blank white ones are taken again
+- **Shorts**: the video is alone in its folder, the pictures are in a subfolder. The ones you have are tidied too
+- Oculory's pages no longer blink when somebody takes a picture, the Flare shop's cards no longer overlap, and chat text stays clear of the avatars
+- **EnaPoser's smartphone as the device**: good left-hand poses are no longer put aside, the finger is in front of the glass, and pictures fill the screen
 
 ### New in 2.5.0
 
