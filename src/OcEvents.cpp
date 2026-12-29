@@ -99,8 +99,22 @@ namespace OcEvents
                 if (auto* w = RE::TESForm::LookupByID<RE::Actor>(a_with); w && w->Is3DLoaded()) with = a_with;
             }
             const bool privateLine = a_kind == "whisper";
-            Util::Spawn("Oculory: a SkyrimNet event", [a_who, with, privateLine, text = a_text]() {
+            // 2.1.6 (wcPhysical): a post is read by those with their device out, not by everyone within earshot
+            std::vector<std::uint32_t> readers;
+            if (a_kind == "post" && Slate::Physical()) {
+                readers = { 0x14u };
+                if (a_who != 0x14) readers.push_back(a_who);
+                for (const auto fid : Sandbox::Lookers()) {
+                    if (fid != a_who && readers.size() < 48) readers.push_back(fid);
+                }
+            }
+            Util::Spawn("Oculory: a SkyrimNet event", [a_who, with, privateLine, readers, text = a_text]() {
                 const auto content = Util::Dump(json{ { "data", text } });
+                if (!readers.empty()) {
+                    PublicRegisterEvent(kType, content.c_str(), a_who, with, readers.data(), static_cast<unsigned>(readers.size()));
+                    logger::debug("SkyrimNet events: {:08X}, read by {}: {}", a_who, readers.size(), text.substr(0, 160));
+                    return;
+                }
                 if (privateLine) {   // a whisper: the two alone
                     std::uint32_t audience[2] = { a_who, with ? with : 0x14u };
                     PublicRegisterEvent(kType, content.c_str(), a_who, with, audience, audience[0] == audience[1] ? 1u : 2u);

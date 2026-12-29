@@ -125,18 +125,62 @@ with sync_playwright() as p:
     keys(pg, ch('z'))
     if val().endswith('z'): problems.append('keys still typed after typing ended')
 
-    # 2.1.4: a SkyBook friend request waiting: the popup, answered with a click of the box's own cursor while typing
+    # 2.1.6: a SkyBook friend request waiting. Pop-ups off (the default): none, with the box open or not
+    req = lambda **k: json.dumps(dict({'on': True, 'pop': True, 'friends': [], 'incoming': [{'id': 4, 'name': 'Ysolda', 'day': 3}], 'outgoing': [], 'today': 3}, **k))
+    ask = lambda: pg.evaluate("() => { const p = document.getElementById('ask'); if (!p) return { on: false, text: '', sel: [] }; const bs = [...p.querySelectorAll('button')];"
+                              " return { on: p.className === 'on', text: p.textContent, sel: bs.map(b => b.classList.contains('sel')), at: bs.map(b => { const r = b.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }),"
+                              " glow: bs.length ? getComputedStyle(bs[0]).boxShadow : '', cur: document.getElementById('vcur').className }; }")
+    curat = lambda: pg.evaluate("() => [parseFloat(document.getElementById('vcur').style.left), parseFloat(document.getElementById('vcur').style.top)]")
     pg.evaluate("a => window.cbType(a)", json.dumps({'mouse': 1.0}))
-    pg.evaluate("a => window.cbFriends(a)", json.dumps({'on': True, 'friends': [], 'incoming': [{'id': 4, 'name': 'Ysolda', 'day': 3}], 'outgoing': [], 'today': 3}))
-    pg.wait_for_timeout(100)
-    pop = pg.evaluate("() => { const p = document.getElementById('frInvite'); const b = p.querySelector('button'); const r = b.getBoundingClientRect();"
-                      " return { on: p.classList.contains('on'), text: p.textContent, x: r.left + r.width / 2, y: r.top + r.height / 2 }; }")
-    if not pop['on'] or 'Ysolda sent you a friend request on SkyBook.' not in pop['text']: problems.append('the friend request popup is not shown: %r' % pop)
-    c = pg.evaluate("() => ({ x: parseFloat(document.getElementById('vcur').style.left), y: parseFloat(document.getElementById('vcur').style.top) })")
+    pg.evaluate("a => window.cbFriends(a)", req(pop=False)); pg.wait_for_timeout(100)
+    if ask()['on']: problems.append('a pop-up shows though pop-ups are off')
+    # on, with the box open: answered with a click of the box's own cursor
     clear()
-    keys(pg, {'t': 'move', 'dx': pop['x'] - c['x'], 'dy': pop['y'] - c['y']}, {'t': 'md', 'b': 0}, {'t': 'mu', 'b': 0})
-    if 'friendAnswer\x1f{"name":"Ysolda","accept":true}' not in sent(): problems.append('Accept on the friend popup sent %r' % sent())
+    pg.evaluate("a => window.cbFriends(a)", req()); pg.wait_for_timeout(100)
+    pop = ask()
+    if not pop['on'] or 'Ysoldasent you a friend request.' not in pop['text']: problems.append('the friend request pop-up is not shown: %r' % pop)
+    if 'ask\x1f1' not in sent(): problems.append('the page did not ask for the pop-up input: %r' % sent())
+    c = curat()
+    keys(pg, {'t': 'move', 'dx': pop['at'][0][0] - c[0], 'dy': pop['at'][0][1] - c[1]}, {'t': 'md', 'b': 0}, {'t': 'mu', 'b': 0})
+    if 'friendAnswer\x1f{"name":"Ysolda","accept":true}' not in sent(): problems.append('Accept on the friend pop-up sent %r' % sent())
+    if ask()['on']: problems.append('the answered pop-up stays')
     pg.evaluate("() => window.cbType('0')")
+
+    # with the box closed: nothing until the plugin gives it the input, then the keys, the glow and the mouse
+    r9 = [{'id': 9, 'name': 'Lydia', 'day': 3}]
+    pg.evaluate("a => window.cbFriends(a)", req(incoming=r9)); pg.wait_for_timeout(100)
+    if ask()['on']: problems.append('the pop-up shows without the input')
+    pg.evaluate("a => window.cbAsk(a)", json.dumps({'on': True, 'keys': True, 'mouse': 1.0})); pg.wait_for_timeout(250)
+    pop = ask()
+    if not pop['on'] or pop['sel'] != [True, False, False] or pop['cur'] != 'on' or '196, 84' not in pop['glow']: problems.append('the pop-up with the input is not right: %r' % pop)
+    shot(pg, 'ask.png')
+    keys(pg, key('Enter'))
+    if not ask()['on']: problems.append('a key pressed as the pop-up came up answered it')
+    keys(pg, key('ArrowRight'))
+    if ask()['sel'] != [False, True, False]: problems.append('Right did not move the glow: %r' % ask()['sel'])
+    keys(pg, key('ArrowLeft'), key('ArrowLeft'))
+    if ask()['sel'] != [False, False, True]: problems.append('Left did not go round: %r' % ask()['sel'])
+    c = curat()
+    keys(pg, {'t': 'move', 'dx': pop['at'][1][0] - c[0], 'dy': pop['at'][1][1] - c[1]})
+    if ask()['sel'] != [False, True, False]: problems.append('the button under the mouse does not glow: %r' % ask()['sel'])
+    pg.wait_for_timeout(500); clear()
+    keys(pg, key('Enter'))
+    if 'friendAnswer\x1f{"name":"Lydia","accept":false}' not in sent() or 'ask\x1f0' not in sent(): problems.append('Enter on Decline sent %r' % sent())
+    pg.evaluate("a => window.cbAsk(a)", json.dumps({'on': False}))
+    # Escape: later, and not again
+    pg.evaluate("a => window.cbFriends(a)", req(incoming=[{'id': 10, 'name': 'Farkas', 'day': 3}]))
+    pg.evaluate("a => window.cbAsk(a)", json.dumps({'on': True, 'keys': True})); pg.wait_for_timeout(100); clear()
+    keys(pg, key('Escape'))
+    if ask()['on'] or any(x.startswith('friendAnswer') for x in sent()): problems.append('Escape did not leave it for later: %r' % sent())
+    pg.evaluate("a => window.cbAsk(a)", json.dumps({'on': False}))
+    if pg.evaluate("() => document.getElementById('vcur').className"): problems.append('the cursor stays after the pop-up')
+
+    # what waits, in red on the avatar
+    pg.evaluate("a => window.cbNotices(a)", json.dumps({'n': 3, 'whispers': 2, 'posts': 0, 'friends': 0, 'requests': 1, 'invites': 0}))
+    nb = pg.evaluate("() => { const b = document.querySelector('#youPanel .nbadge'); return b && [b.textContent, b.title]; }")
+    if nb != ['3', '2 whispers, 1 friend request']: problems.append('the red number on the avatar: %r' % nb)
+    pg.evaluate("() => window.cbNotices(JSON.stringify({ n: 0 }))")
+    if pg.evaluate("() => !!document.querySelector('#youPanel .nbadge')"): problems.append('the red number stays at none')
 
     # the type box in the window again
     pg.evaluate("() => { window.cbSettings(JSON.stringify({ typeBox: { apart: false } })); }")

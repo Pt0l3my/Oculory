@@ -304,7 +304,9 @@ namespace Shop
         std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
         const auto season = SeasonNow();
         for (const auto& r : roster) {
+            if (!Sandbox::HasOut(r.name)) continue;   // 2.1.6 (wcPhysical): someone near you shops with the device in hand
             if (const auto* i = BuyFor(r, season)) {
+                LiveScreens::Shops(r.name, i->name, 12.0f);   // (nothing without a live screen of theirs)
                 Slate::Browses(r.name, i->tier);   // 2.0.3: they browse on the device (seen only when they are near)
                 WorldChat::PushPage();
                 break;

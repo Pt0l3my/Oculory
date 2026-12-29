@@ -127,7 +127,7 @@ function sbTop(active) {
   const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
   return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
     <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
-    ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : ''}" style="cursor:pointer" title="${(S.friends.incoming || []).length ? 'Friend requests waiting' : 'Your page'}">${av(S.player, 40)}${(S.friends.incoming || []).length ? `<b class="frbadge">${S.friends.incoming.length}</b>` : ''}</span></div>`;
+    ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
@@ -181,7 +181,7 @@ function profileHtml(name, sec) {
   const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
   const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
   const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -193,7 +193,15 @@ function profileHtml(name, sec) {
   const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
   const frCard = frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
   let body = '', full = false;
-  if (sec === 'friends') {
+  if (sec === 'notices' && you) {   // 2.1.6: whispers to you, answers and mentions, friend requests answered
+    full = true;
+    const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+    const what = { whisper: 'whispered to you', post: 'wrote to you in World chat', friend: '' };
+    const list = S.notices.list || [];
+    body = `<section class="card"><h5>Notifications <small style="font-weight:400;color:#8a8d91">whispers, answers and mentions, friend requests</small></h5><div class="knows">
+      ${(S.friends.incoming || []).length ? `<div class="kp frq" data-go="book:@you:friends" style="cursor:pointer"><span>\uD83E\uDD1D</span><div><b>${S.friends.incoming.length} friend request${S.friends.incoming.length > 1 ? 's' : ''} waiting</b><small>Answer them under Friends</small></div></div>` : ''}
+      ${list.map(n => `<div class="kp ntc${n.fresh ? ' fresh' : ''}" ${goP(n.who)}>${av(n.who, 44)}<div><b>${nt(n.who, { badge: false })}</b> ${what[n.kind] || ''}<small>${esc(ago(n.ms))}</small><p>${textHtml(n.text)}</p></div></div>`).join('') || ((S.friends.incoming || []).length ? '' : empty('Nothing yet.'))}</div></section>`;
+  } else if (sec === 'friends') {
     full = true;
     const ago = d => d == null || S.friends.today == null ? '' : S.friends.today - d <= 0 ? ' today' : S.friends.today - d === 1 ? ' yesterday' : ' ' + (S.friends.today - d) + ' days ago';
     const reqRow = (r, mine) => `<div class="kp frq"><span ${goP(r.name)}>${av(r.name, 44)}</span><div><b ${goP(r.name)}>${nt(r.name, { badge: false })}</b><small>${mine ? 'waiting for an answer' : 'sent you a friend request'}${esc(ago(r.day))}</small></div><span class="frb">${mine
@@ -228,7 +236,7 @@ function profileHtml(name, sec) {
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
-    <div class="headw"><div class="head"><div class="pic">${av(name, 168)}</div>
+    <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>

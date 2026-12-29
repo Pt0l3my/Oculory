@@ -1254,11 +1254,11 @@ namespace Studio
         } else if (g_askAt != Clock::time_point{} && now >= g_askAt && (Quiet() || now - g_askAt > 90s)) {
             g_askAt = {};
             const int over = std::clamp(Setting("stAskOver", 10), 1, 500);
-            if (!Flag("stAsk", true)) logger::debug("Studio: no ask after the load (the ask is off)");
+            if (!Flag("stAsk", false)) logger::debug("Studio: no ask after the load (the ask is off)");
             else if (!Quiet()) logger::info("Studio: no ask after the load (not a quiet moment in time: a fight, a talk or a menu)");
             else if (!basesReady) logger::info("Studio: no ask after the load (the plugins' records could not be read in time)");
             else if (g_lastAsk != Clock::time_point{} && now - g_lastAsk <= 30min) logger::debug("Studio: no ask after the load (asked less than 30 minutes ago)");
-            if (Flag("stAsk", true) && Quiet() && basesReady && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
+            if (Flag("stAsk", false) && Quiet() && basesReady && (g_lastAsk == Clock::time_point{} || now - g_lastAsk > 30min)) {
                 int skipped = 0;
                 const auto missing = Missing(&skipped);
                 if (static_cast<int>(missing.size()) <= over)

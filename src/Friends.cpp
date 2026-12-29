@@ -115,6 +115,7 @@ namespace
             const auto state = Util::Dump(Friends::State());
             host->Call("cbFriends", state);
         }
+        Notices::Touch();   // 2.1.6: the requests waiting are counted
     }
 
     // NPC to NPC: the answer comes now (game thread, outside g_mx).
@@ -146,9 +147,9 @@ namespace
             if (Key(r.name) != Key(a_name) || !r.base) continue;
             auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(r.base);
             auto* actor = npc && npc->IsUnique() ? npc->GetUniqueActor() : nullptr;
-            return !actor || !Util::Unavailable(actor);
+            return (!actor || !Util::Unavailable(actor)) && !Sandbox::Away(a_name);   // 2.1.6
         }
-        return true;
+        return !Sandbox::Away(a_name);
     }
 
     std::string Field(const std::string& a_part, std::string& a_key)
@@ -196,7 +197,7 @@ namespace
     {
         std::uniform_real_distribution<float> roll(0.0f, 1.0f);
         if (!a_players.empty() && roll(g_rng) < 0.2f) {
-            Friends::Offer(a_players[0].value("name", std::string{}), {}, "", a_players[0].value("why", std::string{}));
+            Friends::OfferByHand(a_players[0].value("name", std::string{}), {}, "", a_players[0].value("why", std::string{}));
             return;
         }
         if (a_pairs.empty()) return;
@@ -216,7 +217,7 @@ namespace
         const bool foe = how.find("rival") != std::string::npos || how.find("enemy") != std::string::npos || how.find("archnemesis") != std::string::npos;
         const float yes = foe ? 0.05f : l >= 4 ? 0.95f : l >= 3 ? 0.8f : 0.55f;
         const bool flip = roll(g_rng) < 0.5f;
-        Friends::Offer(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : "decline", "");
+        Friends::OfferByHand(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : "decline", "");
     }
 
     // The NPCs' turn: who sends whom a request. Game thread.
@@ -303,13 +304,13 @@ namespace
                 if (Key(to) == Key(Util::PlayerName())) {
                     for (const auto& c : players) {
                         if (Key(c.value("name", std::string{})) == Key(from)) {
-                            Friends::Offer(c.value("name", std::string{}), {}, "", why);
+                            Friends::OfferByHand(c.value("name", std::string{}), {}, "", why);
                             return;
                         }
                     }
                     logger::info("Friends: a request to you skipped: '{}' was not offered", from);
                 } else if (pairOk(from, to, fa, fb)) {
-                    Friends::Offer(fa, fb, answer.rfind("decline", 0) == 0 ? "decline" : "accept", why);
+                    Friends::OfferByHand(fa, fb, answer.rfind("decline", 0) == 0 ? "decline" : "accept", why);
                     return;
                 } else {
                     logger::info("Friends: a request skipped: {} > {} is not a pair offered", from, to);
@@ -366,6 +367,7 @@ namespace
                 g_requests.erase(it);
             }
             if (yes) Befriend({}, to);
+            Notices::Add("friend", to, yes ? "accepted your friend request." : "declined your friend request.");   // 2.1.6
             Activity::Note(to, std::format("{} {}'s friend request on SkyBook{}", yes ? "accepted" : "declined", Util::PlayerName(), said.empty() ? "" : ": \"" + said + "\""));
             Chat::System(std::format("{} {} your friend request{}", to, yes ? "accepted" : "declined", said.empty() ? "." : ": \"" + said + "\""));
             Push();
@@ -408,11 +410,71 @@ namespace Friends
         Push();
     }
 
+    // 2.1.6 (wcPhysical): requests an NPC near you is about to send: on SkyBook, with the device in hand. Game thread.
+    struct Sending
+    {
+        std::string from, to, answer, why;
+        Clock::time_point since{}, at{};
+        bool on = false;   // their SkyBook page is before them: sent at 'at'
+    };
+    std::vector<Sending> g_sending;
+    void OfferByHand(const std::string& a_from, const std::string& a_to, const std::string& a_answer, const std::string& a_why)
+    {
+        if (!Slate::Physical()) {
+            Offer(a_from, a_to, a_answer, a_why);
+            return;
+        }
+        g_sending.push_back({ a_from, a_to, a_answer, a_why, Clock::now(), {}, false });
+    }
+    // Whether a_name can do something on SkyBook now (the device in hand, or far off); takes it out when nothing is in the way.
+    bool AtHand(const std::string& a_name, const std::string& a_whose)
+    {
+        const auto use = Sandbox::Reach(a_name);
+        if (use == Sandbox::Use::Ready) LiveScreens::Visits(a_name, a_whose.empty() ? Util::PlayerName() : a_whose, 8.0f);
+        return use != Sandbox::Use::Wait;
+    }
+    void SendWaiting(Clock::time_point a_now)
+    {
+        for (std::size_t i = 0; i < g_sending.size();) {
+            auto& s = g_sending[i];
+            if (Util::GameHalted()) return;
+            if (!s.on && AtHand(s.from, s.to)) s.on = true, s.at = a_now + 4s;
+            const bool send = s.on && a_now >= s.at && Sandbox::HasOut(s.from);
+            if (s.on && a_now >= s.at && !send) s.on = false;   // put away over it: from the start
+            if (send || a_now - s.since > 5min) {
+                const auto done = s;
+                g_sending.erase(g_sending.begin() + static_cast<std::ptrdiff_t>(i));
+                if (send) Offer(done.from, done.to, done.answer, done.why);
+                continue;
+            }
+            ++i;
+        }
+    }
+
     void Tick()
     {
         if (!On()) return;
         const auto now = Clock::now();
+        SendWaiting(now);
         std::vector<FriendRequest> settle, ask;
+        // 2.1.6: those due who are near you answer with the device in hand; else a little later
+        if (Slate::Physical()) {
+            std::vector<std::pair<std::uint32_t, std::pair<std::string, std::string>>> dueNow;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& r : g_requests) {
+                    if (!r.to.empty() && !r.asked && now >= r.due) dueNow.push_back({ r.id, { r.to, r.from } });
+                }
+            }
+            std::vector<std::uint32_t> later;
+            for (const auto& [id, who] : dueNow) {
+                if (!AtHand(who.first, who.second)) later.push_back(id);
+            }
+            std::scoped_lock lock(g_mx);
+            for (auto& r : g_requests) {
+                if (std::find(later.begin(), later.end(), r.id) != later.end()) r.due = now + 3s;
+            }
+        }
         {
             std::scoped_lock lock(g_mx);
             for (auto it = g_requests.begin(); it != g_requests.end();) {
@@ -433,6 +495,15 @@ namespace Friends
         if (!settle.empty()) Push();
         for (const auto& r : ask) AnswerTurn(r);
         if (Util::GameHalted() || g_busy.load() || now < g_nextTurn) return;   // 2.1.4: SkyrimNet or not
+        if (Slate::Auto()) {   // 2.1.6: when two people have come to know each other better, not every so many minutes
+            static int s_grown = -1;
+            const int grown = Familiarity::Grown();
+            if (grown == s_grown) return;
+            s_grown = grown;
+            g_nextTurn = now + 20s;   // a burst of them (a load, a talk among many) is one turn
+            PickTurn();
+            return;
+        }
         const int minutes = Num("sbFriendMinutes", 5, 0, 120);
         if (!minutes) {
             g_nextTurn = now + 1min;
@@ -627,7 +698,7 @@ namespace Friends
             if (r.to.empty()) incoming.push_back({ { "id", r.id }, { "name", r.from }, { "day", r.day } });
             else if (r.from.empty()) outgoing.push_back({ { "id", r.id }, { "name", r.to }, { "day", r.day } });
         }
-        return { { "on", Flag("sbFriends", true) }, { "friends", friends }, { "incoming", incoming }, { "outgoing", outgoing }, { "today", Today() } };
+        return { { "on", Flag("sbFriends", true) }, { "friends", friends }, { "incoming", incoming }, { "outgoing", outgoing }, { "today", Today() }, { "pop", Flag("popFriend", false) } };
     }
 
     void PushPage() { Push(); }

@@ -40,7 +40,7 @@
 
 namespace
 {
-    using Clock = std::chrono::steady_clock;
+    using Clock = Util::PlayClock;   // 2.1.6: stands still while the game is paused
     using namespace std::chrono_literals;
 
     bool Flag(const char* a_key, bool a_default)
@@ -379,7 +379,7 @@ namespace
     {
         // 2.0.5: not while their slate is out to write or read a post (a session that began while the NPC was writing left
         // the writing slate in their hand in front of their face for the selfie)
-        if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Slate::Holds(a_actor) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
+        if (!a_actor || a_actor->IsPlayerRef() || !Slate::Free(a_actor, a_range) || Slate::Taken(a_actor) || Eyes::Busy(a_actor) || BusyPackage(a_actor)) return false;
         if (auto* race = a_actor->GetRace(); race && race->IsChildRace()) return false;
         return true;
     }
@@ -980,6 +980,7 @@ namespace
 
     void Begin(RE::Actor* a_actor, int a_planned, std::uint32_t a_id, int a_taken, std::set<std::string> a_used, bool a_resume)
     {
+        Slate::SandboxEnd(a_actor, "to take pictures");   // 2.1.6
         Session s;
         s.id = a_id;
         s.fid = a_actor->GetFormID();
@@ -1696,8 +1697,14 @@ namespace Selfies
             return;
         }
         if (!Eyes::CanShoot() || player->IsInCombat() || player->IsSneaking() || now < g_nextLook) return;
-        const float idle = static_cast<float>(Num("wcSelfieIdleSeconds", 20, 0, 300));
-        const bool cooled = now >= g_nextSession;
+        // 2.1.6 (wcAuto): no waits: a session begins when someone who has come to rest has something new around them to take
+        // one with (Around: what they have had is remembered), and is as long as there is something new. Whoever has not had
+        // a turn for longest goes first.
+        const bool automatic = Slate::Auto();
+        const float idle = automatic ? 3.0f : static_cast<float>(Num("wcSelfieIdleSeconds", 20, 0, 300));
+        const bool cooled = automatic || now >= g_nextSession;
+        static std::map<RE::FormID, int> s_turn;
+        static int s_turns = 0;
 
         // Paused sessions first (no cooldown), then a trophy (no cooldown), then anyone when the cooldown is over.
         struct Option
@@ -1723,7 +1730,9 @@ namespace Selfies
             const bool resume = g_parked.contains(fid);
             const bool retake = g_retake.contains(Util::Lower(Util::GameText(a->GetDisplayFullName())));   // 2.1.1
             if (!resume && !retake && !cooled && !(trophy && a->IsPlayerTeammate())) continue;
-            options.push_back({ (resume ? 500.0f : 0.0f) + (retake ? 800.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
+            const auto turn = s_turn.find(fid);
+            const float waited = !automatic ? 0.0f : turn == s_turn.end() ? 600.0f : 60.0f * static_cast<float>(std::min(10, s_turns - turn->second));
+            options.push_back({ waited + (resume ? 500.0f : 0.0f) + (retake ? 800.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
         }
         std::sort(options.begin(), options.end(), [](const Option& x, const Option& y) { return x.score > y.score; });
         for (const auto& o : options) {
@@ -1734,17 +1743,19 @@ namespace Selfies
             if (o.resume) used = g_parked[o.actor->GetFormID()].used;
             const auto subjects = ::Around(o.actor, key, used, a_wanted);
             bool reachable = false, special = false;
+            int fresh = 0;   // how many new things there are for them here
             for (const auto& sub : subjects) {
                 RE::NiPoint3 spot;
                 float yaw;
                 if (sub.kind == Kind::Common || sub.kind == Kind::Food) continue;   // a forge or a meal is no reason to start (or resume): only something interesting
                 if (Plan(o.actor, sub, o.actor->GetPosition(), spot, yaw)) {
+                    if (!reachable) special = sub.kind == Kind::Trophy || sub.kind == Kind::Moment;
                     reachable = true;
-                    special = sub.kind == Kind::Trophy || sub.kind == Kind::Moment;
-                    break;
+                    if (!automatic || ++fresh >= 12) break;
                 }
             }
             if (!reachable) continue;
+            s_turn[o.actor->GetFormID()] = ++s_turns;
             const auto again = g_retake.find(key);   // 2.1.1: their selfies are taken again (Retake all)
             if (!o.resume && !cooled && !special && again == g_retake.end()) continue;   // before the wait is over, only for a trophy or a moment
             if (o.resume) {
@@ -1757,7 +1768,7 @@ namespace Selfies
                 logger::info("Selfies: {} takes their {} selfie(s) again", name, count);
                 Begin(o.actor, count, g_nextId++, 0, {}, false);
             } else {
-                Begin(o.actor, Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
+                Begin(o.actor, automatic ? fresh : Num("wcSelfiesPerSession", 8, 1, 25), g_nextId++, 0, {}, false);
             }
             Choose(o.actor, *g_active, a_wanted);
             return;
@@ -1888,7 +1899,7 @@ namespace Selfies
         if (!Flag("wcSelfies", true)) return no("selfies are off");
         if (!Eyes::CanShoot()) return no("another picture is being taken");
         if (!FreeNow(a_actor)) {
-            if (Slate::Holds(a_actor)) return no("the device was still in their hand");
+            if (Slate::Taken(a_actor)) return no("the device was still in their hand");
             if (Eyes::Busy(a_actor)) return no("they were posing for another picture");
             if (BusyPackage(a_actor)) return no("they had something to do");
             return no("they were not free");

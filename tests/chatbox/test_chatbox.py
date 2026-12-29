@@ -52,7 +52,7 @@ with sync_playwright() as p:
                 'cos': cos('frame_stars', 'adorn_crown', 'name_aurora', 'chat_starfall', 'badge_shout', 'bg_aurora')},
         'panel': {'show': True, 'side': 'right'}, 'reactions': True}))
     pg.evaluate("a => window.cbParty(a)", json.dumps({'on': True, 'name': 'Moon Hunters', 'public': True, 'members': [{'name': 'Lydia'}], 'size': 2, 'max': 5, 'over': False,
-                                                       'invite': {'id': 3, 'from': 'Brynjolf', 'back': True, 'party': ''}}))
+                                                       'invite': {'id': 3, 'from': 'Brynjolf', 'back': True, 'pop': True, 'party': ''}}))
     for i, (cat, who, text, target) in enumerate([
             ('world', 'Lydia', 'Bleak Falls done. My Thane wants a selfie.', 'chat|id=9'),
             ('world', 'Tolfdir', 'A :mudcrab: wandered into the Arcanaeum :skeever:', 'chat|id=10'),
@@ -146,7 +146,7 @@ with sync_playwright() as p:
     if any(s.startswith('close') for s in after): errors.append('a click away from an open picture closed the box')
     if pg.evaluate("() => document.getElementById('picView').classList.contains('on')"): errors.append('a click away did not close the picture')
     pg.click('.tab[data-tab="party"]'); pg.wait_for_timeout(200); shot(pg, '3_party.png')
-    pg.click('#ptInvite button'); pg.wait_for_timeout(100)
+    pg.click('#ask button'); pg.wait_for_timeout(100)
     pg.click('.tab[data-tab="world"]'); pg.wait_for_timeout(200)
     pg.evaluate("() => { const n = [...document.querySelectorAll('.msg .wname[data-name=\"Lydia\"]')].filter(e => e.offsetParent)[0]; if (n) n.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); }")
     pg.wait_for_timeout(600); shot(pg, '2_card.png')

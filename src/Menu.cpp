@@ -41,7 +41,7 @@ namespace
     {
         Config::Set(a_key, a_value);
         const std::string key = a_key;
-        if (key == "worldChat" || key.starts_with("wc")) WorldChat::OnSetting(key);
+        if (key == "worldChat" || key.starts_with("wc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
     }
 
@@ -1259,6 +1259,16 @@ namespace
         Toggle(v, "pauseGame", "Pause the game while typing", "Takes effect the next time the box opens. Only when typing through the UI framework.");
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
 
+        Section("Pop-ups and notices");
+        Toggle(v, "popFriend", "Friend request pop-up",
+            "A window for each friend request someone sends you. Off by default: the chat, the red number and your SkyBook page tell of it. "
+            "While a pop-up is up it has the mouse; Left and Right (or A and D) choose, Enter or E answers, Escape leaves it for later, and every "
+            "other key stays the game's. It never comes up in a fight, a talk or a menu.");
+        Toggle(v, "popParty", "Group invitation pop-up", "The same for an invitation to a group. Off by default: the Party tab and the red number tell of it.");
+        Toggle(v, "noticeBadges", "Red numbers", "How many whispers, answers, mentions, friend requests and invitations wait for you: on your avatar, on Oculory's SkyBook tab and on your page there. "
+            "Whispers and posts are read when you open the chatbox, all of it when you open your page.");
+        Note("The portrait studio's question after a load is its own setting (Pictures > Portraits > Ask after a load), off by default too.");
+
         Section("Oculory, the browser");
         Choice(v, "obKeyMod", "Opens with the open key and",
             { { "shift", "Shift" }, { "ctrl", "Ctrl" }, { "alt", "Alt" }, { "off", "nothing" } },
@@ -1495,9 +1505,11 @@ namespace
             "whom counts them. /friends lists yours; /friend accept|decline|remove Name. Without SkyrimNet, who sends whom a "
             "request and the answer go by who knows whom.");
         if (On(v, "sbFriends")) {
-            Slider(v, "sbFriendMinutes", "A turn every (minutes)", 0.0f, 60.0f, "%.0f", true,
-                "How often the NPCs' friend requests are thought about (0: never; your own requests are still answered).");
-            Slider(v, "sbFriendChance", "Chance a turn sends one", 0.0f, 100.0f, "%.0f%%", true, "Many turns pass with no request at all.");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "sbFriendMinutes", "A turn every (minutes)", 0.0f, 60.0f, "%.0f", true,
+                    "How often the NPCs' friend requests are thought about (0: never; your own requests are still answered).");
+                Slider(v, "sbFriendChance", "Chance a turn sends one", 0.0f, 100.0f, "%.0f%%", true, "Many turns pass with no request at all.");
+            }
             Slider(v, "sbFriendMax", "Friends each keeps at most", 5.0f, 200.0f, "%.0f", true, "A request to someone with this many is turned down.");
             Toggle(v, "sbFriendToPlayer", "NPCs may send you requests", "Only those with a reason to: they travel with you, met you, whispered or wrote with you.");
             Toggle(v, "sbFriendShowRequests", "Show requests in World chat", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own.");
@@ -1609,7 +1621,7 @@ namespace
         Slider(v, "ptMaxPlayer", "Your party at most", 2.0f, 40.0f, "%.0f", true,
             "Your followers are in it whatever the size; above this no one more can be invited.");
         Slider(v, "ptMaxNpc", "An NPC party at most", 2.0f, 40.0f, "%.0f", true, "How many people a party of NPCs can have.");
-        Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: a dialog asks you (60 s to answer).");
+        Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: you have three minutes to answer, on the Party tab, with /accept or /decline, or in its pop-up (The chatbox > Pop-ups).");
         Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
         Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
         Slider(v, "ptInviteChance", "Chance someone invites", 0.0f, 100.0f, "%.0f%%", true,
@@ -1774,7 +1786,9 @@ namespace
             "their meme pictures. Needs the vision row (World chat > Advanced).");
         {
             Dep d(!On(v, "wcEyes"));
-            Slider(v, "wcEyesMinutes", "At most one every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two eye pictures (while you roam).");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "wcEyesMinutes", "At most one every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two eye pictures (while you roam).");
+            }
             Slider(v, "wcEyesCount", "Kept per NPC", 1.0f, 40.0f, "%.0f", true, "Each NPC's newest eye pictures; the oldest go as new ones come.");
             Toggle(v, "wcEyesHold", "Hold the screen while the camera is away",
                 "On, the screen keeps its last frame for the few frames drawn from the NPC's eyes (a short hitch, about 80 ms). Off, "
@@ -1930,6 +1944,10 @@ namespace
             "The camera moves to the NPC's lens and the picture is read this many frames later (10 by default, 3 before 2.1.1). DLSS and "
             "other temporal upscalers build each frame from the ones before, so the first frames after the jump come out soft and low-res; "
             "a depth-of-field effect also focuses over several frames. Raise it if pictures are still soft. The screen keeps its last frame meanwhile.");
+        Toggle(v, "wcKeepHud", "Keep the HUD on",
+            "On: nothing on your screen is hidden while an NPC takes a picture; it is the frame from just before the HUD is drawn. "
+            "Off: the game's menus are switched off for those frames, as before 2.1.6, which makes the HUD, World chat and every "
+            "page drawn through Magelight UI blink. Only for a HUD that gets into pictures.");
         Toggle(v, "wcHoldRefresh", "Keep the screen refreshing",
             "While a picture is taken the screen keeps your view still. On: by showing its last frame again at the normal rate. "
             "Off: by not presenting new frames for a moment (0.1 to 0.4 s), as before 2.0.5; on a G-Sync or FreeSync display, "
@@ -1992,13 +2010,15 @@ namespace
             "they post the best of them in World. Needs the vision row.");
         {
             Dep d(!On(v, "wcSelfies"));
-            Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 25.0f, "%.0f", true, "How many selfies one session takes.");
-            Duration(v, "wcSelfiesSeconds", "Between sessions", 10.0f, 3600.0f, 300.0f,
-                "Real time from the end of one session to the start of the next, 10 seconds to an hour (a paused session resumes "
-                "without waiting, and a follower may start one at once after a notable kill).");
-            Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
-                "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
-                "a session starts or resumes; for a follower, you must have stood still that long too.");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "wcSelfiesPerSession", "Selfies per session", 1.0f, 25.0f, "%.0f", true, "How many selfies one session takes.");
+                Duration(v, "wcSelfiesSeconds", "Between sessions", 10.0f, 3600.0f, 300.0f,
+                    "Real time from the end of one session to the start of the next, 10 seconds to an hour (a paused session resumes "
+                    "without waiting, and a follower may start one at once after a notable kill).");
+                Slider(v, "wcSelfieIdleSeconds", "Free for at least", 0.0f, 120.0f, "%.0f s", true,
+                    "How long an NPC must have stood idle (in an idle or sandbox package, not walking, sitting, talking or fighting) before "
+                    "a session starts or resumes; for a follower, you must have stood still that long too.");
+            }
             Slider(v, "wcSelfieRoam", "They walk up to", 300.0f, 4000.0f, "%.0f units", true,
                 "How far from where the session began an NPC walks to stand by a subject (about 70 units to 1 m).");
             Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
@@ -2009,13 +2029,15 @@ namespace
         }
 
         // 2.0.9: a selfie's pace
-        Section("Taking one");
-        Slider(v, "wcShotLead", "Before: tapping and sliding", 0.0f, 30.0f, "%.0f s", true,
-            "Before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it about this long "
-            "(it varies a little), then line up for it. 0: straight to the pose.");
-        Slider(v, "wcShotAfter", "After: tapping away at it", 0.0f, 60.0f, "%.0f s", true,
-            "After the shot the pose ends, the device comes down to their chest and they tap away at it about this long (posting "
-            "it), then put it away. 0: only the short look of Device time.");
+        if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+            Section("Taking one");
+            Slider(v, "wcShotLead", "Before: tapping and sliding", 0.0f, 30.0f, "%.0f s", true,
+                "Before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it about this long "
+                "(it varies a little), then line up for it. 0: straight to the pose.");
+            Slider(v, "wcShotAfter", "After: tapping away at it", 0.0f, 60.0f, "%.0f s", true,
+                "After the shot the pose ends, the device comes down to their chest and they tap away at it about this long (posting "
+                "it), then put it away. 0: only the short look of Device time.");
+        }
 
         // 2.0.9: the device held by the arm alone
         Section("The device on the move");
@@ -2036,8 +2058,10 @@ namespace
                 "their own body included) raises the device in that hand by the arm alone and takes a selfie with the others, while the "
                 "scene goes on. They are kept as NSFW and described as what they are. Not in your own scenes (OStim holds the camera). "
                 "Needs NSFW on and the vision row.");
-            Slider(v, "wcSceneSelfieMinutes", "At most one per scene every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two selfies in the same scene.");
-            Slider(v, "wcSceneSelfieAfter", "Not before", 5.0f, 300.0f, "%.0f s", true, "Seconds a scene has gone on before the first.");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "wcSceneSelfieMinutes", "At most one per scene every", 1.0f, 60.0f, "%.0f min", true, "Real minutes between two selfies in the same scene.");
+                Slider(v, "wcSceneSelfieAfter", "Not before", 5.0f, 300.0f, "%.0f s", true, "Seconds a scene has gone on before the first.");
+            }
             Note(Scenes::Status());
         }
 
@@ -2159,26 +2183,39 @@ namespace
     // 2.0.9: Oculory Sandbox
     void TabSandbox(const json& v)
     {
-        Section("Oculory Sandbox");
+        Section("What they do, and when");
+        Toggle(v, "wcAuto", "Automatic",
+            "What people do on their device follows what goes on around them. It is out whenever nothing needs their hands. They read what they "
+            "have not read yet, for as long as it takes them; look up whoever wrote it; go to the Flare shop when they have earned points; film "
+            "a short in a place where nobody has yet; take selfies when there is something new around them to take one with, one after another; "
+            "react when the talk has settled over something new; and send friend requests as they get to know each other. No timers, waits, "
+            "chances or limits. Off: the pace is set by hand, and its sliders appear (here, under Sessions, Shorts and The device, on "
+            "Eye pictures, and in World chat).");
+        Toggle(v, "wcPhysical", "Only with the device in hand",
+            "Everyone whose 3D is loaded does what they do on Oculory with their device in hand, step by step: posts, answers, "
+            "reactions, whispers, party and faction chat, friend requests, the shop. While something keeps the device away "
+            "nothing gets done (a line that can't be written for three minutes is dropped), and in a talk they know World chat "
+            "only as it was when they last looked. People far off write as before. Off: they may post unseen, as before 2.1.6.");
+
+        Section("Their free time");
         Toggle(v, "wcSandbox", "NPCs spend time on their device",
-            "People near you with nothing to do now and then spend a while on their device, as people do: standing idle or seated "
-            "(at an inn's table, on a bench, on a throne; not at a workbench), not talking, fighting, eating or sleeping. Only the "
-            "arm holds it, so they go on as they were and may walk off with it; the other hand taps and slides on the screen. In "
-            "a few steps they scroll World chat, look through someone's SkyBook page, browse the Flare shop (and buy something "
-            "now and then), chat (World chat's next turn knows they are on it, so they are likelier to write, and a post of "
-            "theirs is typed there and then) and upload (a quick selfie session where they stand). Needs the arm alone (The "
-            "device on the move, not Off).");
+            "World chat's people near you take their device out whenever nothing needs their hands, and stay on it: standing, "
+            "sitting, walking, running, following you, on guard. It is not an AI package: only their arms are Oculory's, so "
+            "whatever package they run (a follower mod's too) goes on. They put it away for a fight (theirs or yours), a "
+            "drawn weapon, you talking to them, a scene, sleep, work at a bench or a forge, water, a horse, sneaking, an "
+            "alarm or a picture, and take it out again when that is over. On it they scroll World chat, look through SkyBook "
+            "pages, browse the Flare shop (and buy something now and then), chat (a post of theirs is typed there and then) "
+            "and upload a selfie. Needs the arm alone (The device on the move, not Off).");
         {
             Dep d(!On(v, "wcSandbox", true));
             Toggle(v, "wcSandboxEveryone", "Anyone, not only World chat's people",
-                "A guard at their post, a patron at the inn: they scroll too. Only World chat's people post, shop and upload.");
-            Toggle(v, "wcSandboxUploads", "Uploads", "A session may end in a quick selfie session where they stand; its best goes to World chat. Needs selfies on.");
-            SliderOrNone(v, "wcSandboxMax", "At once, at most", 0, 50, 3, "How many people near you may be on their device for the sandbox at the same time: 0 to 50, or Unlimited at the far right.");
-            Slider(v, "wcSandboxEvery", "A look for someone free every", 3.0f, 300.0f, "%.0f s", true, "How often someone near you may take their device out (it varies a little).");
-            Slider(v, "wcSandboxRange", "Within", 300.0f, 6000.0f, "%.0f units", true,
-                "How far from you the sandbox looks for someone free (about 70 units to 1 m). Its own reach: the slate's Within (for "
-                "posts) and the sounds' reach no longer limit it.");
-            Slider(v, "wcSandboxMinutes", "The same person again after", 1.0f, 120.0f, "%.0f min", true, "Real minutes before someone who put their device away takes it out again for the sandbox.");
+                "A guard at their post, a patron at the inn: they scroll too. Only World chat's people post, shop and upload. Off by default since 2.1.6.");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Toggle(v, "wcSandboxUploads", "Uploads", "Now and then a quick selfie session where they stand; its best goes to World chat. Needs selfies on.");
+                SliderOrNone(v, "wcSandboxMax", "At once, at most", 0, 50, -1, "How many people near you may be on their device at the same time: 0 to 50 (the nearest first), or Unlimited at the far right.");
+                Slider(v, "wcSandboxAfter", "Out after", 1.0f, 120.0f, "%.0f s", true, "How long nothing must have needed their hands before the device comes out (it varies a little, so not everyone reaches for it at once).");
+                Slider(v, "wcSandboxShare", "On it", 10.0f, 100.0f, "%.0f%%", true, "How much of their free time they spend on it. 100%: until something needs their hands. Less: they put it away for a break now and then.");
+            }
             Note(Sandbox::Status());
         }
 
@@ -2188,13 +2225,17 @@ namespace
             Toggle(v, "wcSandboxCourt", "Told off at court",
                 "Someone on their device in a jarl's hall (a guard, a courtier, the housecarl) may be told off by the jarl or the "
                 "jarl's housecarl, in a line SkyrimNet voices, and put it away. A jarl on their device gets a word from the "
-                "housecarl or the steward. The jarls World chat knows by name.");
+                "housecarl or the steward. The jarls World chat knows by name. Automatic: when they are seen at it; the others who see it put "
+                "theirs away too, and keep it away while they are watched. A guard caught again gets a smack; anyone told twice keeps it away "
+                "until they leave the hall.");
             {
                 Dep c(!On(v, "wcSandboxCourt", true));
-                Slider(v, "wcCourtScoldChance", "Told off", 0.0f, 100.0f, "%.0f%%", true, "How often someone on their device at court is noticed and told off.");
-                Slider(v, "wcCourtMinutes", "One telling-off per hall every", 1.0f, 60.0f, "%.0f min", true, "Real minutes, at most.");
-                Slider(v, "wcCourtSmackChance", "Guards: a smack too", 0.0f, 100.0f, "%.0f%%", true,
-                    "How often a guard told off by someone close by gets a smack for it and lands on the floor (PushActorAway).");
+                if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                    Slider(v, "wcCourtScoldChance", "Told off", 0.0f, 100.0f, "%.0f%%", true, "How often someone on their device at court is noticed and told off.");
+                    Slider(v, "wcCourtMinutes", "One telling-off per hall every", 1.0f, 60.0f, "%.0f min", true, "Real minutes, at most.");
+                    Slider(v, "wcCourtSmackChance", "Guards: a smack too", 0.0f, 100.0f, "%.0f%%", true,
+                        "How often a guard told off by someone close by gets a smack for it and lands on the floor (PushActorAway).");
+                }
                 Slider(v, "wcCourtSmackForce", "How hard", 1.0f, 10.0f, "%.0f", true, "PushActorAway's force: 2 to 4 knocks them over where they stand; 8 and up sends them flying.");
                 SmackPicker(v);
             }
@@ -2294,7 +2335,7 @@ namespace
             "Phantasm live view over a frame from their lens, softened like a phone's portrait mode. Needs Phantasm and SkyrimNet.");
         {
             Dep d(!On(v, "wcShorts", true));
-            Toggle(v, "wcSandboxShorts", "In the sandbox", "A sandbox session (The device > Sandbox) may end in filming a short where they stand.");
+            Toggle(v, "wcSandboxShorts", "In the sandbox", "People on their device (Phone use) film a short where they stand now and then.");
             Toggle(v, "wcShortsWalking", "Walking shorts",
                 "The plan may have them film it walking, talking into it as they go, when they are near you (the game draws and animates "
                 "people in full only near you): they walk 10 to 14 m on with the device held up, and the background is a new frame from "
@@ -2305,7 +2346,9 @@ namespace
                 Slider(v, "wcShortsBgEvery", "A new background every", 1.0f, 10.0f, "%.1f s", false,
                     "While they walk: each new background frame is a camera hop to their lens, your view held still for three frames.", true);
             }
-            Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "wcShortsMinutes", "One short every", 1.0f, 240.0f, "%.0f min", true, "Real minutes from one short to the next, at the least.");
+            }
             Slider(v, "wcShortsMaxSeconds", "At most", 5.0f, 30.0f, "%.0f s", true, "The longest a short is: what they say, and a moment either side.");
             Toggle(v, "wcShortsSound", "Record Skyrim's sound",
                 "What they say, and the place around them, recorded from Skyrim's own sound while it films, as a phone would: you hear "
@@ -2409,8 +2452,9 @@ namespace
                     });
                 }
             }
-            Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
-            Slider(v, "wcScreenBright", "Screen brightness", 10.0f, 150.0f, "%.0f%%", true,
+            if (!On(v, "wcPhysical", true)) Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out (about 70 units to 1 m).");
+            Slider(v, "wcLiveBright", "Live screen brightness", 20.0f, 300.0f, "%.0f%%", true, "How bright a live screen glows (120% by default). Taken up when the device next comes out.");
+            Slider(v, "wcScreenBright", "Photo brightness", 10.0f, 150.0f, "%.0f%%", true,
                 "How bright the slate's screen glows: the picture just taken, and the live World feed. The screen shows them by its own "
                 "light, not the room's or the device's, so it looks the same anywhere; lower it if bloom makes it glare. Pictures taken "
                 "and screens lit after a change show it.");
@@ -2461,31 +2505,33 @@ namespace
         }
         if (!Poses::EnaPoser()) Note("EnaPoser is not installed: the phone settings wait for it.");
 
-        Section("How long they use it");
-        {
-            Dep d(!On(v, "wcSlate"), false);
-            Toggle(v, "wcDeviceAuto", "Auto: from what they do",
-                "How long an NPC holds the slate follows what they do with it: the letters they type (each NPC at a pace of their own), "
-                "the emojis and tags they pick, the pictures they choose or look at, the words they read, the reactions they add. "
-                "A short post takes a few seconds, a long one with pictures half a minute at most. Also a photo's framing (longer "
-                "with someone else in it, or with the light to come on) and the look at it after. Off: the same time for every use.");
+        if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+            Section("How long they use it");
             {
-                Dep a(!On(v, "wcDeviceAuto"));
-                Slider(v, "wcDeviceScale", "Time scale", 50.0f, 200.0f, "%.0f%%", true,
-                    "All of Auto's times slower (above 100%) or quicker (below).");
+                Dep d(!On(v, "wcSlate"), false);
+                Toggle(v, "wcDeviceAuto", "Auto: from what they do",
+                    "How long an NPC holds the slate follows what they do with it: the letters they type (each NPC at a pace of their own), "
+                    "the emojis and tags they pick, the pictures they choose or look at, the words they read, the reactions they add. "
+                    "A short post takes a few seconds, a long one with pictures half a minute at most. Also a photo's framing (longer "
+                    "with someone else in it, or with the light to come on) and the look at it after. Off: the same time for every use.");
+                {
+                    Dep a(!On(v, "wcDeviceAuto"));
+                    Slider(v, "wcDeviceScale", "Time scale", 50.0f, 200.0f, "%.0f%%", true,
+                        "All of Auto's times slower (above 100%) or quicker (below).");
+                }
+                {
+                    Dep f(On(v, "wcDeviceAuto"));
+                    Slider(v, "wcDeviceSeconds", "Each use", 2.0f, 30.0f, "%.0f s", true,
+                        "How long every use of the device lasts without Auto (a picture's framing and its review take 40% of it each).");
+                }
+                Toggle(v, "wcPostsWait", "Posts wait for the writer",
+                    "A post by an NPC you can see appears when they finish typing it (the slate comes out first), and the rest of that "
+                    "exchange waits as long. Off: posts keep their time, and a writer who took the slate out late puts it away when the "
+                    "post appears. NPCs out of sight post on time either way.");
+                Toggle(v, "wcPoseHold", "Keep the pose until done",
+                    "When the reading or phone pose ends on its own before they are done (their AI moved on), it is played again, three "
+                    "times at most; after that the slate stays in their hand until they finish. Off: they put it away when the pose ends.");
             }
-            {
-                Dep f(On(v, "wcDeviceAuto"));
-                Slider(v, "wcDeviceSeconds", "Each use", 2.0f, 30.0f, "%.0f s", true,
-                    "How long every use of the device lasts without Auto (a picture's framing and its review take 40% of it each).");
-            }
-            Toggle(v, "wcPostsWait", "Posts wait for the writer",
-                "A post by an NPC you can see appears when they finish typing it (the slate comes out first), and the rest of that "
-                "exchange waits as long. Off: posts keep their time, and a writer who took the slate out late puts it away when the "
-                "post appears. NPCs out of sight post on time either way.");
-            Toggle(v, "wcPoseHold", "Keep the pose until done",
-                "When the reading or phone pose ends on its own before they are done (their AI moved on), it is played again, three "
-                "times at most; after that the slate stays in their hand until they finish. Off: they put it away when the pose ends.");
         }
 
         Section("Pictures on the device");
@@ -2549,8 +2595,10 @@ namespace
             "minutes. Posting alone earns nothing.");
         {
             Dep d(!On(v, "wcReactions"));
-            Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
-                "How often the people of the channel react (one model turn each time; sooner after you post).");
+            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
+                Slider(v, "wcReactMinutes", "People react every", 1.0f, 15.0f, "%.0f min", false,
+                    "How often the people of the channel react (one model turn each time; sooner after you post).");
+            }
             Toggle(v, "wcReactAttention", "Reactions draw attention",
                 "As on any real feed: a post people react to (a like, a dislike, an emoji, a boost, yours most of all) gets noticed. "
                 "While it is warm (the heat halves every ten minutes) it is shown again in the next reaction turns to readers who "
@@ -2671,7 +2719,7 @@ namespace
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##sfTabs",
-            { { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Sandbox", TabSandbox }, { "Shorts", TabShorts },
+            { { "Phone use", TabSandbox }, { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Shorts", TabShorts },
                 { "Each NPC's selfies", TabSelfieList, false } },
             v);
     }

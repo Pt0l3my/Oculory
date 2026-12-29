@@ -5,6 +5,7 @@
 
 #include <condition_variable>
 #include <cstring>
+#include <array>
 #include <format>
 #include <fstream>
 #include <list>
@@ -160,10 +161,14 @@ namespace
     {
         std::vector<std::uint8_t> frame;   // RGBA kW x kH, waiting to go up
         bool fresh = false;
-        RE::BSGraphics::Texture* target = nullptr;   // the placeholder's renderer texture (kept alive by g_keep)
         W::ID3D11Texture2D* tex = nullptr;
         W::ID3D11ShaderResourceView* srv = nullptr;
-        RE::BSGraphics::Texture* swapped = nullptr;   // the renderer texture that shows ours
+        // 2.1.6: a renderer texture of Oculory's own, which the placeholder is pointed at (Show). Until 2.1.5 the engine's
+        // was changed in place, once: when the engine finished loading (or streamed) the placeholder after that, its own
+        // near-black picture was back in it for good, and the screen stayed black.
+        RE::BSGraphics::Texture own{};
+        bool ready = false;                           // a first frame is in it
+        int meanCpu = -1;                             // how bright the last frame was, 0 to 255 (the log)
         bool failed = false;
     };
     std::mutex g_gpuMx;
@@ -183,7 +188,9 @@ namespace
         RE::NiColor color{ 1.0f, 1.0f, 1.0f };
         bool glowFeature = false;
         bool phone = false;                 // 2.1.5: EnaPoser's phone's panel (its diffuse, not a glow)
-        bool waiting = true;                // for the engine to load the placeholder
+        bool waiting = true;                // just bound: nothing checked yet
+        int shown = 0;                      // 2.1.6: times the engine's picture was replaced by ours
+        bool told = false;                  // 2.1.6: its two-second line is in the log
         Clock::time_point since{};
     };
     Bound g_bound[kSlots];   // game thread
@@ -200,6 +207,7 @@ namespace
     std::atomic<int> g_live{ 0 };
     std::atomic<bool> g_workerUp{ false };
     std::atomic<int> g_framesDrawn{ 0 }, g_uploads{ 0 };
+    int g_backs = 0, g_told = 0;        // game thread: lines in the log so far
     std::atomic<bool> g_fontsMissing{ false };
 
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
@@ -375,7 +383,7 @@ namespace
         if (lighting->emissiveColor) b.color = *lighting->emissiveColor;
         b.glowFeature = true;
         b.since = Clock::now();
-        const float bright = Setting("wcScreenBright", 45.0f, 10.0f, 150.0f) / 100.0f;
+        const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
         auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(a_i), bright, 0.0f, { 1.0f, 1.0f, 1.0f });
         if (tex) g_keep[a_i].reset(tex);
         b.waiting = true;
@@ -921,6 +929,20 @@ namespace
                     std::scoped_lock lock(g_gpuMx);
                     auto& g = g_gpu[i];
                     g.frame.assign(img->px.begin(), img->px.end());
+                    {   // 2.1.6: the dark parts lifted, as a lit screen's are: the pages' near-black grounds came out
+                        // black after the game's tone mapping, so from a few steps away the whole screen looked off
+                        static const auto kLift = [] {
+                            std::array<std::uint8_t, 256> t{};
+                            for (int v = 0; v < 256; ++v) t[static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(std::lround(255.0 * std::pow(v / 255.0, 0.72)));
+                            return t;
+                        }();
+                        for (std::size_t k = 0; k + 3 < g.frame.size(); k += 4) {
+                            g.frame[k] = kLift[g.frame[k]], g.frame[k + 1] = kLift[g.frame[k + 1]], g.frame[k + 2] = kLift[g.frame[k + 2]];
+                        }
+                        std::uint64_t sum = 0, n = 0;
+                        for (std::size_t k = 0; k + 3 < g.frame.size(); k += 4 * 97, ++n) sum += g.frame[k] + g.frame[k + 1] + g.frame[k + 2];
+                        g.meanCpu = n ? static_cast<int>(sum / (3 * n)) : 0;
+                    }
                     g.fresh = true;
                     ++g_framesDrawn;
                 }
@@ -983,7 +1005,7 @@ namespace
         std::scoped_lock lock(g_gpuMx);
         int uploads = 0;
         for (auto& g : g_gpu) {
-            if (!g.fresh || !g.target || uploads >= 3) continue;
+            if (!g.fresh || uploads >= 3) continue;
             if (!MakeTexture(dev, g)) {
                 g.fresh = false;
                 continue;
@@ -992,19 +1014,48 @@ namespace
             ctx->GenerateMips(g.srv);
             g.fresh = false;
             ++uploads;
-            if (g.swapped != g.target) {   // the placeholder shows ours from now on (the engine holds a reference)
-                g.tex->AddRef();
-                g.srv->AddRef();
-                g.target->texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
-                g.target->resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
-                g.swapped = g.target;
-                if (static bool said = false; !said) {
-                    said = true;
-                    logger::info("Live screens: a screen shows Oculory's frames");
-                }
+            if (!g.ready) {
+                g.own = {};
+                g.own.texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
+                g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
+                g.own.width = static_cast<std::uint16_t>(kW), g.own.height = static_cast<std::uint16_t>(kH);
+                g.own.mips = 11, g.own.format = 28;   // DXGI_FORMAT_R8G8B8A8_UNORM
+                g.own.refCount = 1 << 20;             // never the engine's to free
+                g.ready = true;
             }
         }
         g_uploads += uploads;
+    }
+    // 2.1.6: the texture on this slot's glass is ours, whatever the engine did to it since the last frame. Game thread.
+    void Show(int a_i, const std::string& a_name)
+    {
+        auto& b = g_bound[a_i];
+        auto* src = b.glass ? ScreenTex(b.glass.get(), b.phone) : nullptr;
+        std::scoped_lock lock(g_gpuMx);
+        auto& g = g_gpu[a_i];
+        const double since = std::chrono::duration<double>(Clock::now() - b.since).count();
+        if (src && g.ready && src->rendererTexture != &g.own) {
+            // the engine's record is left as it is (a few hundred bytes a slot, once or twice): it may still be writing to it
+            if (b.shown++ && g_backs++ < 20) logger::info("Live screens: the engine put its own picture back on {}'s screen; ours again", a_name);
+            src->rendererTexture = &g.own;
+            if (static bool said = false; !said) {
+                said = true;
+                logger::info("Live screens: a screen shows Oculory's frames");
+            }
+        }
+        // the first few screens, two seconds on: what is on the glass, for a report of a dark one
+        if (!b.told && since > 2.0) {
+            b.told = true;
+            if (g_told++ < 12) {
+                auto* lighting = b.glass ? b.glass->lightingShaderProp_cast() : nullptr;
+                auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
+                logger::info("Live screens: {}'s after 2 s: texture {}, ours {}, first frame {}, the last frame's brightness {}, glow x{:.2f} ({}), {} frame(s) drawn, {} sent, the glass {}",
+                    a_name, src ? "there" : "MISSING", src && src->rendererTexture == &g.own ? "on it" : "NOT ON IT", g.ready ? "in" : "NOT IN", g.meanCpu,
+                    lighting ? lighting->emissiveMult : -1.0f,
+                    material ? (material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap ? "a glow map" : "no glow map") : "no material", g_framesDrawn.load(), g_uploads.load(),
+                    b.glass && b.glass->GetAppCulled() ? "HIDDEN" : "shown");
+            }
+        }
     }
 }
 
@@ -1194,6 +1245,7 @@ namespace LiveScreens
             if (it == wants.end()) Unbind(i);
         }
         int live = 0;
+        std::vector<std::pair<int, std::string>> shows;
         for (const auto& w : wants) {
             int slot = -1;
             for (int i = 0; i < kSlots; ++i) {
@@ -1219,7 +1271,7 @@ namespace LiveScreens
             auto& b = g_bound[slot];
             // something else put its own texture on the glass (a picture): ours again
             if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
-                const float bright = Setting("wcScreenBright", 45.0f, 10.0f, 150.0f) / 100.0f;
+                const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
                 auto* tex = b.phone ? Retexture(b.glass.get(), SlotPath(slot), {}, b.mult, 0.0f, b.color) :
                                       Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", SlotPath(slot), bright, 0.0f, { 1.0f, 1.0f, 1.0f });
                 if (tex) {
@@ -1227,26 +1279,18 @@ namespace LiveScreens
                     b.waiting = true;
                 }
             }
-            // the placeholder loaded: its renderer texture to the render thread
-            if (b.waiting) {
-                auto* src = g_keep[slot].get();
-                if (src && src->rendererTexture && src->rendererTexture->resourceView) {
-                    b.waiting = false;
-                    std::scoped_lock lock(g_gpuMx);
-                    g_gpu[slot].target = src->rendererTexture;
-                } else if (Clock::now() - b.since > std::chrono::seconds(5)) {
-                    if (static bool said = false; !said) {
-                        said = true;
-                        logger::warn("Live screens: {} did not load (is Oculory's textures folder installed?)", SlotPath(slot));
-                    }
-                }
-            }
+            // 2.1.6: the texture the glass really has shows our frames, checked every frame (Show)
+            b.waiting = false;
+            shows.emplace_back(slot, w.name);
             const int fps = w.dist <= 140.0f ? 30 : w.dist <= 420.0f ? 15 : 4;
             std::scoped_lock lock(g_mx);
             g_shared[slot].fps = fps;
         }
         g_live = live;
-        if (live > 0) Upload();
+        if (live > 0) {
+            Upload();
+            for (const auto& [slot, name] : shows) Show(slot, name);
+        }
         if (live > 0) {
             static auto lastTick = Clock::now() - std::chrono::seconds(2);
             if (Clock::now() - lastTick > std::chrono::seconds(1)) {   // the status bar's clock and the player's name

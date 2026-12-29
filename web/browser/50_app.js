@@ -28,7 +28,7 @@ function titleOf(r) {
   return SITES[SITE_OF[r.p] || r.p].title;
 }
 function drawTabs() {
-  strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
+  strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${t.site === 'skybook' && S.notices.n ? `<span class="favn">${SITES[t.site].fav}${nBadge()}</span>` : SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
   const r = cur.hist[cur.hi];
   urlIn.value = urlOf(r); $('#back').disabled = cur.hi === 0; $('#fwd').disabled = cur.hi >= cur.hist.length - 1;
 }
@@ -61,7 +61,8 @@ function go(t, route, noFocus) {
   paint(t); if (!noFocus) drawTabs();
 }
 let lastWant = { who: '', at: 0 };
-function want(r) {   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
+function want(r) {
+  if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
@@ -89,7 +90,7 @@ function paint(t, keep) {
 }
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
-  if (d.all || d.people) $('#me').innerHTML = av(S.player, 34);
+  if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts) || (r.p === 'flare' && (d.flare || d.people || d.you));
@@ -349,7 +350,7 @@ function restore(st) {
 }
 function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 
 openSite('home');

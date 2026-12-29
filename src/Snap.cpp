@@ -314,16 +314,16 @@ namespace
         });
     }
 
-    // Present, on the thread that renders: the back buffer's rows (tightly packed) and format, or why not.
-    std::string ReadBack(W::IDXGISwapChain* a_sc, std::vector<std::uint8_t>& raw, W::D3D11_TEXTURE2D_DESC& d)
+    // On the thread that renders: a texture's rows (tightly packed) and format, or why not (2.1.6: any texture; the back
+    // buffer through ReadBack). Takes over the reference to it.
+    std::string ReadTexture(W::ID3D11Texture2D* back, std::vector<std::uint8_t>& raw, W::D3D11_TEXTURE2D_DESC& d)
     {
-        W::ID3D11Texture2D* back = nullptr;
         W::ID3D11Device* dev = nullptr;
         W::ID3D11DeviceContext* ctx = nullptr;
         W::ID3D11Texture2D* resolved = nullptr;
         W::ID3D11Texture2D* staging = nullptr;
         std::string why;
-        if (a_sc->GetBuffer(0, W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&back)) < 0 || !back) {
+        if (!back) {
             why = "the game's screen buffer could not be read";
         } else {
             back->GetDesc(&d);
@@ -376,6 +376,12 @@ namespace
         if (dev) dev->Release();
         if (back) back->Release();
         return why;
+    }
+    std::string ReadBack(W::IDXGISwapChain* a_sc, std::vector<std::uint8_t>& raw, W::D3D11_TEXTURE2D_DESC& d)
+    {
+        W::ID3D11Texture2D* back = nullptr;
+        if (a_sc->GetBuffer(0, W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&back)) < 0) back = nullptr;
+        return ReadTexture(back, raw, d);
     }
 
     // The player's picture: the armed frame's back buffer to AfterGrab.
@@ -521,6 +527,156 @@ namespace
         return 0;   // S_OK: not shown
     }
 
+    // 2.1.6: the world before the HUD. Until 2.1.5 the game's menus were switched off while an NPC's picture was taken
+    // (UI::ShowMenus), to keep the HUD out of it. Magelight draws every mod's HUD and pages in the game's UI pass, so all
+    // of them went with it, World chat too, and came back late: the blink at each picture. Now nothing is hidden: the
+    // frame is copied just before the first menu draws (each menu class's PostDisplay is hooked, once), where it is the
+    // world alone. Where the UI is drawn into a buffer of its own (frame generation), that copy is empty and the back
+    // buffer is the world alone instead: told apart at the first picture.
+    W::ID3D11Texture2D* g_preUi = nullptr;
+    W::D3D11_TEXTURE2D_DESC g_preUiDesc{};
+    std::atomic<bool> g_uiSeen{ false };      // the first menu of this frame has come
+    std::atomic<bool> g_preUiReady{ false };  // this frame's copy is there
+    std::atomic<bool> g_hopLive{ false };     // this hop leaves the HUD on
+    std::atomic<bool> g_uiUnknown{ false };   // neither way works here: the menus are switched off as before
+    std::atomic<int> g_uiApart{ -1 };         // -1 not known yet, 0 the UI is drawn over the world, 1 into a buffer of its own
+    std::mutex g_menuMx;
+    std::map<void**, void (*)(RE::IMenu*)> g_menuDraw;   // a menu class's vtable -> its own PostDisplay
+
+    void CopyWorld()
+    {
+        auto* rd = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+        auto* ctx = rd ? reinterpret_cast<W::ID3D11DeviceContext*>(rd->context) : nullptr;
+        auto* dev = rd ? reinterpret_cast<W::ID3D11Device*>(rd->forwarder) : nullptr;
+        if (!ctx || !dev) return;
+        W::ID3D11Resource* res = nullptr;
+        // the target the game has asked for (it binds it only at the next draw), else the one bound
+        if (auto* state = RE::BSGraphics::RendererShadowState::GetSingleton()) {
+            const auto idx = static_cast<std::int32_t>(state->GetRuntimeData().renderTargets[0]);
+            if (idx >= 0 && idx < static_cast<std::int32_t>(RE::RENDER_TARGETS::kTOTAL)) {
+                if (auto* rtv = reinterpret_cast<W::ID3D11RenderTargetView*>(rd->renderTargets[idx].RTV)) rtv->GetResource(&res);
+            }
+        }
+        if (!res) {
+            W::ID3D11RenderTargetView* rtv = nullptr;
+            ctx->OMGetRenderTargets(1, &rtv, nullptr);
+            if (rtv) {
+                rtv->GetResource(&res);
+                rtv->Release();
+            }
+        }
+        if (!res) return;
+        W::ID3D11Texture2D* tex = nullptr;
+        if (res->QueryInterface(W::IID_ID3D11Texture2D, reinterpret_cast<void**>(&tex)) < 0) tex = nullptr;
+        res->Release();
+        if (!tex) return;
+        W::D3D11_TEXTURE2D_DESC d{};
+        tex->GetDesc(&d);
+        if (d.sampleDesc.count == 1 && d.width >= 640 && d.height >= 360) {
+            if (g_preUi && (g_preUiDesc.width != d.width || g_preUiDesc.height != d.height || g_preUiDesc.format != d.format)) {
+                g_preUi->Release();
+                g_preUi = nullptr;
+            }
+            if (!g_preUi) {
+                auto kd = d;
+                kd.mipLevels = 1;
+                kd.arraySize = 1;
+                kd.usage = W::D3D11_USAGE_DEFAULT;
+                kd.bindFlags = 0;
+                kd.cpuAccessFlags = 0;
+                kd.miscFlags = 0;
+                if (dev->CreateTexture2D(&kd, nullptr, &g_preUi) < 0) g_preUi = nullptr;
+                g_preUiDesc = d;
+            }
+            if (g_preUi) {
+                ctx->CopySubresourceRegion(g_preUi, 0, 0, 0, 0, tex, 0, nullptr);
+                g_preUiReady = true;
+            }
+        }
+        tex->Release();
+    }
+    void MenuDraws(RE::IMenu* a_menu)
+    {
+        if (g_hopLive.load() && g_hopActive.load() && g_hopMarked.load() && g_hopSeen.load() + 1 >= g_hopFrames.load() && !g_uiSeen.exchange(true)) {
+            Util::Safely("Pictures: the world before the HUD", [] { CopyWorld(); });
+        }
+        void (*own)(RE::IMenu*) = nullptr;
+        {
+            std::scoped_lock lock(g_menuMx);
+            if (const auto it = g_menuDraw.find(*reinterpret_cast<void***>(a_menu)); it != g_menuDraw.end()) own = it->second;
+        }
+        if (own) own(a_menu);
+    }
+    // Game thread, before a hop: the menus that are up have their PostDisplay hooked (a class once for good).
+    bool WatchMenus()
+    {
+        auto* ui = RE::UI::GetSingleton();
+        if (!ui) return false;
+        int up = 0;
+        for (const auto& menu : ui->menuStack) {
+            if (!menu) continue;
+            auto** vtbl = *reinterpret_cast<void***>(menu.get());
+            void** slot = &vtbl[6];   // PostDisplay
+            if (*slot == reinterpret_cast<void*>(&MenuDraws)) {
+                ++up;
+                continue;
+            }
+            std::scoped_lock lock(g_menuMx);
+            if (g_menuDraw.contains(vtbl)) continue;   // someone hooked it after us: they call ours
+            DWORD old = 0;
+            if (!::VirtualProtect(slot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) continue;
+            g_menuDraw[vtbl] = reinterpret_cast<void (*)(RE::IMenu*)>(*slot);
+            *slot = reinterpret_cast<void*>(&MenuDraws);
+            ::VirtualProtect(slot, sizeof(void*), old, &old);
+            ++up;
+        }
+        return up > 0;
+    }
+    // How much of a picture is nothing at all (exactly 0), 0 to 1, from some 4000 of its pixels.
+    float Empty(const std::vector<std::uint8_t>& a_raw, const W::D3D11_TEXTURE2D_DESC& a_d)
+    {
+        const std::size_t bpp = BytesPerPixel(a_d.format), count = bpp ? a_raw.size() / bpp : 0;
+        if (!count) return 1.0f;
+        const std::size_t step = std::max<std::size_t>(1, count / 4001);
+        std::size_t n = 0, zero = 0;
+        for (std::size_t i = step / 2; i < count; i += step, ++n) {
+            bool none = true;
+            for (std::size_t b = 0; b < (bpp == 4 ? 3 : bpp); ++b) none = none && a_raw[i * bpp + b] == 0;   // the alpha of an 8-bit frame says nothing
+            zero += none;
+        }
+        return n ? static_cast<float>(zero) / static_cast<float>(n) : 1.0f;
+    }
+    // The hop's picture with the HUD left on: the copy from before the menus, or the back buffer where the UI has a
+    // buffer of its own. Render thread.
+    std::string ReadWorld(W::IDXGISwapChain* a_sc, std::vector<std::uint8_t>& a_raw, W::D3D11_TEXTURE2D_DESC& a_d)
+    {
+        if (g_uiApart.load() == 1) return ReadBack(a_sc, a_raw, a_d);
+        if (!g_preUiReady.load() || !g_preUi) {
+            g_uiUnknown = true;
+            logger::warn("Pictures: the frame could not be copied before the HUD; the HUD is hidden for pictures from now on, as before 2.1.6");
+            return "the frame before the HUD was not there";
+        }
+        g_preUi->AddRef();
+        auto why = ReadTexture(g_preUi, a_raw, a_d);
+        if (!why.empty() || g_uiApart.load() == 0) return why;
+        // the first picture: is it the world?
+        const float copy = Empty(a_raw, a_d);
+        std::vector<std::uint8_t> back;
+        W::D3D11_TEXTURE2D_DESC bd{};
+        if (ReadBack(a_sc, back, bd).empty()) {
+            const float screen = Empty(back, bd);
+            const bool apart = copy > 0.5f && screen < copy - 0.25f;
+            g_uiApart = apart ? 1 : 0;
+            logger::info("Pictures: the HUD stays on while an NPC takes one ({}; {}x{}, format {}; empty: {:.0f}% before the HUD, {:.0f}% of the back buffer)",
+                apart ? "it is drawn into a buffer of its own here" : "the frame is taken just before it is drawn", a_d.width, a_d.height, static_cast<int>(a_d.format), copy * 100.0f, screen * 100.0f);
+            if (apart) {
+                a_raw = std::move(back);
+                a_d = bd;
+            }
+        }
+        return {};
+    }
+
     void HopFrame(W::IDXGISwapChain* a_sc)
     {
         const int n = ++g_hopSeen;
@@ -529,7 +685,7 @@ namespace
         W::D3D11_TEXTURE2D_DESC d{};
         std::string why;
         try {
-            why = ReadBack(a_sc, raw, d);
+            why = g_hopLive.load() ? ReadWorld(a_sc, raw, d) : ReadBack(a_sc, raw, d);
         } catch (...) {
             why = "reading the screen threw an error";
         }
@@ -554,6 +710,7 @@ namespace
             }
             std::vector<std::uint8_t> rgba;
             if (!ToRgba(raw, static_cast<int>(d.width), static_cast<int>(d.height), d.format, rgba)) {
+                if (g_hopLive.load() && g_uiApart.load() != 1) g_uiUnknown = true;   // 2.1.6: the back buffer next time
                 done({}, 0, 0, std::format("the screen is in a format Oculory can't read ({})", static_cast<int>(d.format)));
                 return;
             }
@@ -564,11 +721,14 @@ namespace
     W::HRESULT PresentHook(W::IDXGISwapChain* a_this, std::uint32_t a_sync, std::uint32_t a_flags)
     {
         if (a_this == g_swap) {
+            Poses::ArmDrawn();   // 2.1.6
             const auto now = Clock::now().time_since_epoch().count();
             if (g_hopActive.load()) {
                 const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
                 const bool hold = g_hopHold.load() && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
                 if (g_hopMarked.exchange(false)) HopFrame(a_this);
+                g_uiSeen = false;
+                g_preUiReady = false;
                 if (hold) return HeldPresent(a_this, a_sync, a_flags);
             } else if (g_waitRestore.load()) {   // 2.0.4: until the game thread has put everything back (250 ms at most)
                 if (now < g_holdUntil.load()) return HeldPresent(a_this, a_sync, a_flags);
@@ -919,6 +1079,12 @@ namespace Screen
         g_hopSeen = 0;
         g_hopMarked = false;
         g_hopHold = a_hold;
+        g_uiSeen = false;
+        g_preUiReady = false;
+        {   // 2.1.6: the HUD left on
+            const auto live = Config::Get("wcKeepHud");
+            g_hopLive = (!live.is_boolean() || live.get<bool>()) && !g_uiUnknown.load() && WatchMenus();
+        }
         {
             const auto frames = Config::Get("wcHopFrames");
             g_hopFrames = std::clamp(frames.is_number() ? frames.get<int>() : 10, 3, 30);   // 2.1.1: 10 by default
@@ -931,6 +1097,7 @@ namespace Screen
         return true;
     }
     void MarkHopFrame() { g_hopMarked = true; }
+    bool HudStays() { return g_hopLive.load(); }
     void HopRestored()
     {
         if (!g_waitRestore.exchange(false)) return;

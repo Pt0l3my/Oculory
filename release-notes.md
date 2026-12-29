@@ -28,6 +28,18 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.1.6: people who stay on their phones
+
+- **NPCs stay on their device** whenever nothing needs their hands, walking and following you included. A controlled animation of their arms, not an AI package, so follower mods are left alone. A fight, a drawn weapon, you talking to them, a scene, sleep, work, water, a horse, sneaking or an alarm puts it away
+- **The arm really comes up**: the device hung at a lowered hand for most NPCs
+- **Automatic**: what they do on it follows what goes on around them, not timers. The sliders for it are gone from the menu while it is on (Selfies and photos > Phone use)
+- **Nothing unseen**: people near you post, answer, react, whisper, shop and befriend with the device in hand or not at all, and know World chat only as it was when they last looked
+- **Live screens** no longer stay black, and are brighter
+- **No blink** of the HUD and World chat when an NPC takes a picture
+- **Pop-ups** in Oculory's look, with the mouse, the arrows or A and D, Enter or E; off by default (The chatbox > Pop-ups)
+- **Red numbers** for whispers, answers, friend requests and invitations on your avatar, the SkyBook tab and your page, which has Notifications now
+- What NPCs do on their device stands still while the game is paused
+
 ### New in 2.1.5: live screens that follow what NPCs do, steadier reactions, selfie retakes, the scanner's ask
 
 - **Live screens follow what the NPC does.** Writing a post: the keyboard, the text typed key by key, sent as it appears in World chat. Reacting: the post scrolled to, the reaction bar, the emoji tapped as it lands (and a boost from the hype sheet). SkyBook pages with their pictures, the Flare shop and what they buy, the camera and the photo just taken, the SkyTube editor, whispers and party lines as banners, and the lock and home screens when the device comes out.

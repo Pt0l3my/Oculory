@@ -94,6 +94,9 @@ namespace
             { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 } };
     }
 
+    std::atomic<bool> g_askWanted{ false };   // 2.1.6: the HUD page has a pop-up to show
+    std::atomic<bool> g_asking{ false };      // ...and shows it
+
     json InitPayload(Host* host, const std::string& role)
     {
         return { { "settings", Config::PageSettings() }, { "messages", Chat::Backlog() }, { "player", Util::PlayerName() },
@@ -233,6 +236,38 @@ namespace UIState
 
     void StopOwn();
 
+    // 2.1.6: a pop-up only while the player is about and nothing else has the input: no menu, talk or fight, the HUD shown.
+    bool AskOk()
+    {
+        if (g_open.load() || g_pending.load() || g_menuHidden.load() || g_snapHidden.load() || g_snsextrasHidden.load() || g_immersionHidden.load() || g_othersHidden.load()) return false;
+        auto* ui = RE::UI::GetSingleton();
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!ui || !player || player->IsInCombat() || Browser::IsOpen() || EngineBlocksOpen() || CursorMenuUp()) return false;
+        if (ui->IsMenuOpen(RE::DialogueMenu::MENU_NAME)) return false;
+        auto* host = Hosts::Get();
+        return host && !host->OtherUIActive();
+    }
+
+    void AskPump()
+    {
+        auto* host = Hosts::Get();
+        if (!host) return;
+        const bool want = g_askWanted.load() && AskOk();
+        if (want == g_asking.load()) return;
+        g_asking = want;
+        const bool keys = host->CanTypeInGame() && Typing::Available();
+        if (want) {
+            const auto speed = Config::Get("typeMouse");
+            if (keys) Typing::AskStart();
+            host->Raise(true);
+            host->CallRole("feed", "cbAsk", Util::Dump({ { "on", true }, { "keys", keys }, { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 } }));
+        } else {
+            Typing::AskStop();
+            host->Raise(false);
+            host->CallRole("feed", "cbAsk", Util::Dump({ { "on", false } }));
+        }
+    }
+
     bool TryOpen()
     {
         Probe::Start("the open key: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
@@ -258,7 +293,8 @@ namespace UIState
         logger::debug("Open key: opening{}", own ? " (typing in the game)" : "");
         if (own) {
             // 2.1.4: no UI mode, no menu: Oculory takes the keys and the HUD view shows the open box
-            Typing::Start();
+            Typing::Start();   // (a pop-up's input ends with it: the open box shows the pop-up itself)
+            if (g_asking.exchange(false)) host->CallRole("feed", "cbAsk", Util::Dump({ { "on", false } }));
             g_own = true;
             g_open = true;
             if (g_immersionHidden.load()) ApplyVisibility();
@@ -266,6 +302,7 @@ namespace UIState
             HoldIdle(true, "box");
             host->TypeStart(Util::Dump(FocusPayload()));
             Studio::OnBoxOpened();
+            Notices::Seen(false);   // 2.1.6: whispers and posts are read here
             return true;
         }
         g_pending = true;
@@ -298,6 +335,7 @@ namespace UIState
         HoldIdle(true, "box");
         if (auto* host = Hosts::Get()) host->Call("cbFocus", Util::Dump(FocusPayload()));
         Studio::OnBoxOpened();   // 2.0.0: the avatar scanner's window, if one was waiting for the box
+        Notices::Seen(false);    // 2.1.6
     }
 
     void OnUnfocused()
@@ -347,6 +385,12 @@ namespace UIState
         }
         if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"; 2.1.4: "/friend ..."
             if (!Friends::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
+            return;
+        }
+        if (command == "ask") {   // 2.1.6: the HUD page has a pop-up to show, or none any more
+            if (role != "feed" && role != "single") return;
+            g_askWanted = arg == "1";
+            AskPump();
             return;
         }
         if (command == "friendAnswer") {   // 2.1.4: the friend request popup: {name, accept}
@@ -413,6 +457,7 @@ namespace UIState
             WorldChat::PushPage();   // the channel's list, for the name menu, /who and Tab completion
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
             Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
+            Notices::Push(true);     // 2.1.6
             ApplyVisibility();
             return;
         }
@@ -577,6 +622,9 @@ namespace UIState
     void OnPreLoad()
     {
         Close();
+        g_askWanted = false;
+        AskPump();
+        Notices::Clear();
         g_pending = false;
         SetSNSextrasHidden(false);   // a load closes that page too
     }

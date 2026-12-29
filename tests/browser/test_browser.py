@@ -117,11 +117,17 @@ with sync_playwright() as p:
     pg.click('.view.on .ptabs button:has-text("Posts")'); pg.wait_for_timeout(200)
     # 2.1.4: SkyBook friends: Lydia's friends on her page, the Add friend button, your requests on your page
     pg.evaluate("a => window.cbFriends(a)", json.dumps({'on': True, 'friends': [{'name': 'Serana', 'day': 20}], 'incoming': [{'id': 7, 'name': 'Belethor', 'day': 21}], 'outgoing': [], 'today': 22}))
+    # 2.1.6: what waits for you, in red: the tab, your avatar, your page and its Notifications
+    import time as _t
+    pg.evaluate("a => window.cbNotices(a)", json.dumps({'n': 3, 'whispers': 1, 'posts': 1, 'friends': 0, 'requests': 1, 'invites': 0, 'list': [
+        {'kind': 'whisper', 'who': 'Lydia', 'text': 'I am sworn to carry your burdens.', 'ms': _t.time() * 1000 - 300000, 'fresh': True},
+        {'kind': 'post', 'who': 'Belethor', 'text': '@Dragonborn everything is for sale', 'ms': _t.time() * 1000 - 900000, 'fresh': True}]}))
     prof2 = dict(prof, friends={'list': ['Serana', 'Belethor', 'Dragonborn'], 'count': 3, 'you': ''})
     pg.evaluate("a => window.obProfile(a)", json.dumps(prof2)); pg.wait_for_timeout(300)
     assert pg.locator('.view.on .frgrid > div').count() == 3, 'the Friends card shows Lydia\'s friends'
     assert pg.locator('.view.on .ptabs button:has-text("Friends 3")').count() == 1, 'the Friends tab is there with its count'
-    assert pg.locator('.view.on .frbadge').inner_text() == '1', 'a request waiting shows on your avatar'
+    assert pg.locator('.view.on .mebtn .frbadge').inner_text() == '3', 'what waits for you shows on your avatar'
+    assert pg.locator('.favn .frbadge').inner_text() == '3' and pg.locator('#me .frbadge').inner_text() == '3', 'and on the SkyBook tab'
     pg.click('.view.on .btns button:has-text("Add friend")'); pg.wait_for_timeout(100)
     pg.evaluate("a => window.obShop(a)", json.dumps({'name': 'Lydia', 'items': [{'id': 1, 'n': 'Glass Sword', 'price': 820, 'count': 1, 'f': 'demo1.jpg'}, {'id': 2, 'n': 'Soul Gem', 'price': 120, 'count': 3, 'f': ''}]})); pg.wait_for_timeout(200)
     shot(pg, '6_profile.png')

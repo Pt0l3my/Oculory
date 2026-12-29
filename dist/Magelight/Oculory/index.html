@@ -352,20 +352,6 @@ body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
 #ptBar button { font: 600 calc(11px * var(--s))/1 var(--font-ui); padding: 0.3em 0.6em; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18);
   background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; }
 #ptBar button.on { background: rgba(64, 255, 64, 0.22); }
-/* An invite to a group: a dialog in the middle of the screen, in the style of WoW's popups (drawn here, not WoW's art). */
-#ptInvite { display: none; position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 60; min-width: 22em; max-width: 34em;
-  padding: 1.1em 1.4em 1em; text-align: center; font: 600 calc(15px * var(--s, 1))/1.45 'Friz Quadrata TT', 'Friz Quadrata', Georgia, serif;
-  color: #ffd100; text-shadow: 1px 1px 0 #000; border-radius: 6px;
-  background: radial-gradient(120% 140% at 50% 0%, rgba(40, 40, 46, 0.97), rgba(10, 10, 14, 0.97));
-  border: 3px solid #8b8b8b; box-shadow: inset 0 0 0 1px #2b2b2b, inset 0 0 0 4px #4a4a4a, 0 0 0 1px #000, 0 10px 34px rgba(0,0,0,0.7); pointer-events: auto; }
-#ptInvite.on { display: block; }
-#ptInvite .q { margin-bottom: 0.9em; }
-#ptInvite .q b { color: #fff; }
-#ptInvite .btns { display: flex; justify-content: center; gap: 0.8em; }
-#ptInvite button { min-width: 7.5em; padding: 0.32em 1em; font: 700 calc(14px * var(--s, 1))/1.2 'Friz Quadrata TT', Georgia, serif; color: #ffd100;
-  text-shadow: 1px 1px 0 #000; border: 1px solid #000; border-radius: 4px; cursor: pointer;
-  background: linear-gradient(#a8120f, #6e0a08 55%, #4a0605); box-shadow: inset 0 0 0 1px #d9a441, inset 0 1px 0 2px rgba(255, 210, 120, 0.25); }
-#ptInvite button:hover { background: linear-gradient(#c8231b, #8a0e0b 55%, #5c0807); color: #fff; }
 /* The avatar scanner (2.0.0): a window of its own while portraits are taken; it has the input. */
 #scanBox { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; width: calc(560px * var(--s, 1)); max-height: 78vh;
   flex-direction: column; padding: calc(16px * var(--s, 1)) calc(20px * var(--s, 1)); border-radius: calc(10px * var(--s, 1)); pointer-events: auto;
@@ -397,8 +383,6 @@ body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
   color: #2a1400; background: linear-gradient(#ffcf6e, #d99a35); border: 1px solid #6a4512; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 #scanBox button.ghost { color: #efe6d2; background: rgba(255, 255, 255, 0.06); border-color: #5a4a30; }
 #scanBox .keys { margin-top: 0.5em; font-size: 0.82em; color: #9a8c70; text-align: right; }
-#ptInvite .hint { margin-top: 0.7em; font: 400 calc(12px * var(--s, 1))/1.3 var(--font-ui); color: #c9c2b0; text-shadow: none; }
-body.open #ptInvite .hint { display: none; }
 #youPanel .ptwarn { display: none; color: #ff7a5a; font: 800 1em/1 var(--font-ui); }
 #youPanel.over .ptwarn { display: block; }
 #youCard .ptwarn { margin-top: 0.5em; padding: 0.45em 0.55em; border-radius: 6px; background: rgba(255, 110, 80, 0.13); color: #ffb3a1; font-size: 0.9em; }
@@ -1110,23 +1094,35 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
 #vcur.on { display: block; }
 #vcur svg { width: 100%; height: 100%; fill: #f4ecd8; stroke: #1a140c; stroke-width: 1.3; stroke-linejoin: round; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.6)); }
 
-/* 2.1.4: a SkyBook friend request: as the party invite, a little lower */
-#frInvite { display: none; position: fixed; left: 50%; top: 32%; transform: translate(-50%, -50%); z-index: 60; min-width: 22em; max-width: 34em;
-  padding: 1.1em 1.4em 1em; text-align: center; font: 600 calc(15px * var(--s, 1))/1.45 'Friz Quadrata TT', 'Friz Quadrata', Georgia, serif;
-  color: #ffd100; text-shadow: 1px 1px 0 #000; border-radius: 6px;
-  background: radial-gradient(120% 140% at 50% 0%, rgba(40, 40, 46, 0.97), rgba(10, 10, 14, 0.97));
-  border: 3px solid #8b8b8b; box-shadow: inset 0 0 0 1px #2b2b2b, inset 0 0 0 4px #4a4a4a, 0 0 0 1px #000, 0 10px 34px rgba(0,0,0,0.7); pointer-events: auto; }
-#frInvite.on { display: block; }
-#frInvite .q { margin-bottom: 0.9em; }
-#frInvite .q b { color: #fff; }
-#frInvite .btns { display: flex; justify-content: center; gap: 0.8em; }
-#frInvite button { min-width: 7.5em; padding: 0.32em 1em; font: 700 calc(14px * var(--s, 1))/1.2 'Friz Quadrata TT', Georgia, serif; color: #ffd100;
-  text-shadow: 1px 1px 0 #000; border: 1px solid #000; border-radius: 4px; cursor: pointer;
-  background: linear-gradient(#a8120f, #6e0a08 55%, #4a0605); box-shadow: inset 0 0 0 1px #d9a441, inset 0 1px 0 2px rgba(255, 210, 120, 0.25); }
-#frInvite button:hover { background: linear-gradient(#c8231b, #8a0e0b 55%, #5c0807); color: #fff; }
-#frInvite .hint { margin-top: 0.7em; font: 400 calc(12px * var(--s, 1))/1.3 var(--font-ui); color: #c9c2b0; text-shadow: none; }
-body.open #frInvite .hint { display: none; }
-#frInvite { top: 46%; }
+/* 2.1.6: a pop-up (a friend request, an invitation to a group): one card, in the look of your card and the names' card.
+   The choice under the arrow keys, or under the mouse, glows; so do the scanner's window's. */
+#ask { display: none; position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 60; box-sizing: border-box; width: calc(400px * var(--s, 1));
+  padding: calc(12px * var(--s, 1)) calc(16px * var(--s, 1)) calc(10px * var(--s, 1)); border-radius: 8px; pointer-events: auto; color: #d8ccb2;
+  background: linear-gradient(180deg, #17130d, #0e0c09 45%); border: 1px solid rgba(201, 168, 76, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), 0 10px 36px rgba(0, 0, 0, 0.65); font: 400 calc(14px * var(--s, 1))/1.4 var(--font-ui); }
+#ask.on { display: block; }
+#ask .from { display: flex; align-items: center; gap: calc(8px * var(--s, 1)); padding-bottom: calc(7px * var(--s, 1)); margin-bottom: calc(11px * var(--s, 1));
+  border-bottom: 1px solid rgba(201, 168, 76, 0.2); color: #c9a84c; font: 700 calc(12px * var(--s, 1))/1 var(--font-ui); }
+#ask .from .left { margin-left: auto; color: #8f8672; font-weight: 400; }
+#ask .main { display: flex; align-items: center; gap: calc(12px * var(--s, 1)); }
+#ask .av { position: relative; flex: none; width: calc(52px * var(--s, 1)); height: calc(52px * var(--s, 1)); border-radius: 50%; overflow: hidden;
+  border: 2px solid var(--tc, rgba(201, 168, 76, 0.5)); box-shadow: 0 0 8px var(--tg, rgba(0, 0, 0, 0)); background: radial-gradient(circle at 50% 35%, #3a3226, #15120d); }
+#ask .av img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+#ask .av .mono { font-size: calc(19px * var(--s, 1)); }
+#ask .q { min-width: 0; overflow-wrap: anywhere; }
+#ask .q b { display: block; color: #fff3d2; font-size: calc(16px * var(--s, 1)); line-height: 1.3; }
+#ask .btns { display: flex; gap: calc(8px * var(--s, 1)); margin-top: calc(13px * var(--s, 1)); }
+#ask button { flex: 1 1 0; min-width: 0; padding: 0.52em 0.6em; border-radius: 6px; cursor: pointer; font: 600 calc(14px * var(--s, 1))/1.2 var(--font-ui);
+  color: #d8ccb2; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(201, 168, 76, 0.28); transition: box-shadow 120ms ease, background 120ms ease, color 120ms ease; }
+#ask button.sel, #scanBox button.sel { color: #1d1303; background: linear-gradient(#ffd97f, #d8a441); border-color: #ffe6a8;
+  box-shadow: 0 0 0 1px rgba(255, 224, 150, 0.55), 0 0 calc(16px * var(--s, 1)) calc(2px * var(--s, 1)) rgba(255, 196, 84, 0.7); }
+#ask .keys { display: block; margin-top: calc(9px * var(--s, 1)); color: #8f8672; font-size: calc(11.5px * var(--s, 1)); text-align: center; }
+/* 2.1.6: what waits for you, in red on your avatar */
+#youPanel .rail { position: relative; }
+.nbadge { position: absolute; right: 0; top: 0; z-index: 3; box-sizing: border-box; min-width: calc(15px * var(--s) * var(--yas, 1)); height: calc(15px * var(--s) * var(--yas, 1));
+  padding: 0 calc(4px * var(--s) * var(--yas, 1)); border-radius: calc(8px * var(--s) * var(--yas, 1)); background: #e41e3f; color: #fff; text-align: center;
+  font: 700 calc(10px * var(--s) * var(--yas, 1))/calc(15px * var(--s) * var(--yas, 1)) var(--font-ui); box-shadow: 0 0 0 1.5px #0e0c09, 0 0 6px rgba(228, 30, 63, 0.6); }
+#youCard .nlist { width: 100%; margin-top: 0.6em; color: #ff9aa8; font-size: 0.95em; }
 </style>
 </head>
 <body class="hidden">
@@ -4120,6 +4116,7 @@ body.open #frInvite .hint { display: none; }
     var d = parse(arg);
     state.ready = true;
     if (d.role) state.role = d.role;
+    state.hud = d.role !== 'input';   // 2.1.6: this is the view the HUD shows: its pop-ups are the plugin's to give the input
     document.body.classList.toggle('feed', state.role === 'feed');
     if (d.host) {
       hostName = d.host;
@@ -4304,6 +4301,12 @@ body.open #frInvite .hint { display: none; }
     pw.title = 'Your party is over its size limit';
     rail.appendChild(pw);
     p.classList.toggle('over', !!(state.party && state.party.over));
+    var nt = state.notices || {};   // 2.1.6: what waits for you
+    if (nt.n) {
+      var nb = span('nbadge', nt.n > 99 ? '99+' : String(nt.n));
+      nb.title = noticeText(nt);
+      rail.appendChild(nb);
+    }
     p.appendChild(rail);
     fillYouCard();
   }
@@ -4334,6 +4337,7 @@ body.open #frInvite .hint { display: none; }
     var hype = y.hype || { left: 0, daily: 0 };
     youCard.appendChild(statsGrid(y.received, [[RENOWN_ICON, 'Renown', String(y.renown || 0)],
                                                [BOOST_ICON.ember, 'Hype left', hype.left + ' / ' + hype.daily]]));
+    if (state.notices && state.notices.n) youCard.appendChild(span('nlist', noticeText(state.notices)));   // 2.1.6
     youCard.appendChild(badgeRow(y.badges));
     (y.ranks || []).forEach(function (r) { if (r.title) youCard.appendChild(span('rank', r.title)); });   // 2.0.0: faction ranks
     var pt = state.party;
@@ -4438,7 +4442,6 @@ body.open #frInvite .hint { display: none; }
   // ---- parties (2.0.0) -------------------------------------------------------------------------------------------
   // The plugin's party state: {on, name, public, leader, members [{name, invited}], size, max, over, faction, invite
   // {id, from, back, party}, others}. The Party tab's bar, the faction picker, the invite dialog and the card's warning.
-  var ptInvite = null, ptShownId = 0;
   function renderPartyBar() {
     var bar = $('ptBar');
     if (!bar) return;
@@ -4454,6 +4457,17 @@ body.open #frInvite .hint { display: none; }
       var help = span('', ' ?');
       help.title = '/p message, /invite Name, /kick Name, /leave, /pname Name, /ppublic on|off, /accept, /decline. Right-click a name: Invite or Remove from Party.';
       bar.appendChild(help);
+      if (pt.invite) {   // 2.1.6: an invitation waiting, with or without its pop-up
+        bar.appendChild(span('over', ' ' + pt.invite.from + (pt.invite.back ? ' tried to invite you to a group; invite them to yours? ' : ' invites you to a group: ')));
+        [['Accept', true], ['Decline', false]].forEach(function (x) {
+          var ib = document.createElement('button');
+          ib.textContent = x[0];
+          ib.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+          ib.addEventListener('click', function (e) { e.stopPropagation(); answerInvite(x[1]); });
+          bar.appendChild(ib);
+          bar.appendChild(document.createTextNode(' '));
+        });
+      }
     } else if (tab === 'faction') {
       var ranks = (state.worldYou && state.worldYou.ranks) || [], badges = (state.worldYou && state.worldYou.badges) || [];
       if (!badges.length) { bar.appendChild(span('', 'You are not in a faction.')); return; }
@@ -4475,75 +4489,141 @@ body.open #frInvite .hint { display: none; }
     if (!inv) return;
     send('partyAnswer', JSON.stringify({ id: inv.id, accept: !!accept }));
   }
-  function renderInvite() {
-    var inv = state.party && state.party.invite;
-    if (!ptInvite) {
-      ptInvite = document.createElement('div');
-      ptInvite.id = 'ptInvite';
-      ptInvite.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-      document.body.appendChild(ptInvite);
+  // ---- 2.1.6: pop-ups: a friend request, an invitation to a group (popFriend, popParty; off by default) -------------
+  // One at a time, on the HUD view. The plugin gives it the mouse and a few keys while nothing else has the player's
+  // attention (cbAsk; no menu opens and every other key stays the game's): Left and Right, or A and D, move the glow,
+  // Enter or E takes the choice, Escape leaves it for later. With the box open it is there too, for the mouse.
+  var ask = { el: null, on: false, keys: false, sel: 0, item: null, sent: false, later: {}, since: 0, timer: 0 };
+  function askItems() {
+    var out = [], inv = state.party && state.party.invite, f = state.friends || {};
+    if (inv && inv.pop && !ask.later['p' + inv.id]) {
+      out.push({ id: 'p' + inv.id, who: inv.from, from: 'Party', text: inv.back ? 'tried to invite you to a group. Invite them to yours?' : 'invites you to a group' + (inv.party ? ' (' + inv.party + ')' : '') + '.',
+        choices: [[inv.back ? 'Invite' : 'Accept', function () { answerInvite(true); }], ['Decline', function () { answerInvite(false); }]] });
     }
-    if (!inv) { ptInvite.classList.remove('on'); ptShownId = 0; return; }
-    if (ptShownId === inv.id && ptInvite.classList.contains('on')) return;
-    ptShownId = inv.id;
-    ptInvite.innerHTML = '';
-    var q = span('q', '');
-    var b = document.createElement('b');
-    b.textContent = inv.from;
+    if (f.on !== false && f.pop) (f.incoming || []).forEach(function (q) {
+      if (ask.later['f' + q.id]) return;
+      out.push({ id: 'f' + q.id, who: q.name, from: 'SkyBook', text: 'sent you a friend request.',
+        choices: [['Accept', function () { send('friendAnswer', JSON.stringify({ name: q.name, accept: true })); }],
+                  ['Decline', function () { send('friendAnswer', JSON.stringify({ name: q.name, accept: false })); }]] });
+    });
+    return out;
+  }
+  function askLater() {
+    if (!ask.item) return;
+    ask.later[ask.item.id] = true;
+    renderAsk();
+  }
+  function askSelect(i) {
+    var bs = ask.el ? ask.el.querySelectorAll('button') : [];
+    if (!bs.length) return;
+    ask.sel = (i + bs.length) % bs.length;
+    for (var k = 0; k < bs.length; k++) bs[k].classList.toggle('sel', k === ask.sel);
+  }
+  function askTake(i) {
+    var it = ask.item;
+    if (!it) return;
+    if (i >= it.choices.length) { askLater(); return; }
+    ask.later[it.id] = true;   // answered: gone at once, not when the plugin says so
+    it.choices[i][1]();
+    renderAsk();
+  }
+  function renderAsk() {
+    if (!ask.el) {
+      ask.el = document.createElement('div');
+      ask.el.id = 'ask';
+      ask.el.setAttribute('role', 'dialog');
+      ask.el.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      document.body.appendChild(ask.el);
+    }
+    var items = askItems(), it = items[0] || null;
+    // the plugin hears that there is one to show, and gives it the input when it can
+    if (state.hud && !!it !== ask.sent) { ask.sent = !!it; send('ask', it ? '1' : '0'); }
+    var show = !!it && (ask.on || (state.open && state.role !== 'feed'));
+    if (!show) { ask.el.className = ''; ask.item = it; return; }
+    if (ask.item && ask.item.id === it.id && ask.el.className === 'on') return;
+    ask.item = it;
+    ask.since = Date.now();
+    ask.el.innerHTML = '';
+    var head = span('from', it.from);
+    if (items.length > 1) head.appendChild(span('left', (items.length - 1) + ' more'));
+    ask.el.appendChild(head);
+    var main = span('main', ''), m = rosterOf(it.who), q = span('q', ''), b = document.createElement('b');
+    main.appendChild(avatarEl(it.who, m.avatar, m.flare || 0));
+    b.textContent = it.who;
     q.appendChild(b);
-    q.appendChild(document.createTextNode(inv.back ? ' tried to invite you to a group. Do you want to invite them to your group?'
-      : ' invites you to join a group' + (inv.party ? ' (' + inv.party + ')' : '') + '.'));
-    ptInvite.appendChild(q);
+    q.appendChild(document.createTextNode(it.text));
+    main.appendChild(q);
+    ask.el.appendChild(main);
     var btns = span('btns', '');
-    [[inv.back ? 'Invite' : 'Accept', true], ['Decline', false]].forEach(function (x) {
+    it.choices.concat([['Later', null]]).forEach(function (c, i) {
       var bt = document.createElement('button');
-      bt.textContent = x[0];
-      bt.addEventListener('click', function (e) { e.stopPropagation(); answerInvite(x[1]); });
+      bt.textContent = c[0];
+      bt.addEventListener('mouseenter', function () { askSelect(i); });
+      bt.addEventListener('click', function (e) { e.stopPropagation(); askTake(i); });
       btns.appendChild(bt);
     });
-    ptInvite.appendChild(btns);
-    ptInvite.appendChild(span('hint', 'Press Enter to answer (or type /accept or /decline)'));
-    ptInvite.classList.add('on');
+    ask.el.appendChild(btns);
+    ask.el.appendChild(span('keys', ask.keys ? '\u2190 \u2192 or A D to choose \u00b7 Enter or E to answer \u00b7 Escape for later' :
+      it.from === 'Party' ? 'Click, or type /accept or /decline' : 'Click, or type /friend accept ' + it.who + ' or /friend decline ' + it.who));
+    ask.el.className = 'on';
+    askSelect(0);
+    clearTimeout(ask.timer);
+    ask.timer = setTimeout(function () { if (ask.on && ask.item === it) askLater(); }, 45000);   // nobody answers: it waits on SkyBook or the Party tab
   }
-  // ---- 2.1.4: SkyBook friend requests: the oldest one waiting, answered here (or later, on SkyBook) ----------------
-  var frInvite = null, frShown = '', frLater = {};
+  function rosterOf(name) {
+    var k = String(name).toLowerCase(), l = state.worldRoster || [];
+    for (var i = 0; i < l.length; i++) if (String(l[i].name).toLowerCase() === k) return l[i];
+    return {};
+  }
+  window.cbAsk = guarded('cbAsk', function (arg) {
+    var d = parse(arg) || {};
+    ask.on = !!d.on;
+    ask.keys = !!d.keys;
+    renderAsk();
+    if (ask.on && ask.keys && ask.item) {   // the cursor starts below the buttons, so none is under it until it moves
+      var rc = ask.el.getBoundingClientRect();
+      own.speed = typeof d.mouse === 'number' ? d.mouse : 1;
+      own.x = rc.left + rc.width / 2; own.y = Math.min(window.innerHeight - 2, rc.bottom + 18);
+      own.down = null; own.downBtn = -1; own.range = null;
+      showCur();
+    } else if (!own.on) {
+      hoverTo(null);
+      vcur.className = '';
+    }
+  });
+  function askKeys(list) {
+    for (var i = 0; i < list.length && ask.on; i++) {
+      var k = list[i];
+      if (k.t === 'move') ownMove(Number(k.dx) || 0, Number(k.dy) || 0);
+      else if (k.t === 'md') ownButton(Number(k.b) || 0, true);
+      else if (k.t === 'mu') ownButton(Number(k.b) || 0, false);
+      else if (k.t === 'key') {
+        if (k.k === 'ArrowLeft') askSelect(ask.sel - 1);
+        else if (k.k === 'ArrowRight') askSelect(ask.sel + 1);
+        else if (k.k === 'Escape') askLater();
+        else if (k.k === 'Enter' && Date.now() - ask.since > 600) askTake(ask.sel);   // not the key pressed as it came up
+      }
+    }
+  }
   window.cbFriends = guarded('cbFriends', function (arg) {
     state.friends = parse(arg) || {};
-    renderFriendAsk();
+    renderAsk();
   });
-  function renderFriendAsk() {
-    if (!frInvite) {
-      frInvite = document.createElement('div');
-      frInvite.id = 'frInvite';
-      frInvite.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-      document.body.appendChild(frInvite);
-    }
-    var f = state.friends || {}, req = null;
-    if (f.on !== false) (f.incoming || []).forEach(function (r) { if (!req && !frLater[r.id]) req = r; });
-    if (!req) { frInvite.classList.remove('on'); frShown = ''; return; }
-    if (frShown === String(req.id) && frInvite.classList.contains('on')) return;
-    frShown = String(req.id);
-    frInvite.innerHTML = '';
-    var q = span('q', ''), b = document.createElement('b');
-    b.textContent = req.name;
-    q.appendChild(b);
-    q.appendChild(document.createTextNode(' sent you a friend request on SkyBook.'));
-    frInvite.appendChild(q);
-    var btns = span('btns', '');
-    [['Accept', 1], ['Decline', 0], ['Later', -1]].forEach(function (x) {
-      var bt = document.createElement('button');
-      bt.textContent = x[0];
-      bt.addEventListener('click', function (e) {
-        e.stopPropagation();
-        if (x[1] < 0) { frLater[req.id] = true; renderFriendAsk(); return; }
-        send('friendAnswer', JSON.stringify({ name: req.name, accept: x[1] === 1 }));
-      });
-      btns.appendChild(bt);
-    });
-    frInvite.appendChild(btns);
-    frInvite.appendChild(span('hint', 'Open the box to answer, or type /friend accept ' + req.name + ' or /friend decline ' + req.name + ' (also on SkyBook)'));
-    frInvite.classList.add('on');
+  // ---- 2.1.6: what waits for you: {n, whispers, posts, friends, requests, invites} ------------------------------------
+  function noticeText(n) {
+    var a = [], add = function (c, one, many) { if (c) a.push(c + ' ' + (c === 1 ? one : many)); };
+    n = n || {};
+    add(n.whispers, 'whisper', 'whispers');
+    add(n.posts, 'answer or mention', 'answers and mentions');
+    add(n.requests, 'friend request', 'friend requests');
+    add(n.friends, 'friend request answered', 'friend requests answered');
+    add(n.invites, 'group invitation', 'group invitations');
+    return a.join(', ');
   }
+  window.cbNotices = guarded('cbNotices', function (arg) {
+    state.notices = parse(arg) || {};
+    renderPanel();
+  });
 
   // ---- The avatar scanner (2.0.0): the ask, the run with each portrait as it comes, the results ------------------------
   var scan = { state: 'hide', el: null };
@@ -4553,6 +4633,10 @@ body.open #frInvite .hint { display: none; }
       scan.el.id = 'scanBox';
       scan.el.setAttribute('role', 'dialog');
       scan.el.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      scan.el.addEventListener('mouseover', function (e) {
+        var b = e.target.closest ? e.target.closest('button[data-scan]') : null;
+        if (b) scanSelect(b.getAttribute('data-scan'));
+      });
       scan.el.addEventListener('click', function (e) {
         var b = e.target.closest ? e.target.closest('button[data-scan]') : null;
         if (b) scanAct(b.getAttribute('data-scan'));
@@ -4560,6 +4644,11 @@ body.open #frInvite .hint { display: none; }
       document.body.appendChild(scan.el);
     }
     return scan.el;
+  }
+  function scanSelect(a) {   // 2.1.6: the choice under the arrow keys (or the mouse) glows
+    scan.sel = a;
+    var bs = scan.el ? scan.el.querySelectorAll('button[data-scan]') : [];
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sel', bs.length === 1 || bs[i].getAttribute('data-scan') === a);
   }
   function scanAct(a) {
     if (a === 'yes') send('scanAnswer', 'yes');
@@ -4603,7 +4692,8 @@ body.open #frInvite .hint { display: none; }
       var b1 = span('btns', '');
       b1.innerHTML = '<button class="ghost" data-scan="no">No</button><button data-scan="yes">Yes</button>';
       el.appendChild(b1);
-      el.appendChild(span('keys', 'Y or Enter: yes \u00b7 N or Escape: no'));
+      el.appendChild(span('keys', '\u2190 \u2192 or A D to choose \u00b7 Enter or E to answer \u00b7 Escape: no'));
+      scanSelect('yes');
     } else {
       h.textContent = d.state === 'done' ? 'Portraits taken' : 'Taking portraits';
       el.appendChild(h);
@@ -4637,7 +4727,9 @@ body.open #frInvite .hint { display: none; }
     if (scan.state === 'hide' || !scan.el || scan.el.className !== 'on') return;
     var k = e.key;
     if (scan.state === 'ask') {
-      if (k === 'y' || k === 'Y' || k === 'Enter') scanAct('yes');
+      if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'a' || k === 'A' || k === 'd' || k === 'D') scanSelect(scan.sel === 'yes' ? 'no' : 'yes');
+      else if (k === 'Enter' || k === 'e' || k === 'E') scanAct(scan.sel || 'yes');
+      else if (k === 'y' || k === 'Y') scanAct('yes');
       else if (k === 'n' || k === 'N' || k === 'Escape') scanAct('no');
     } else if (scan.state === 'done') {
       if (k === 'Enter' || k === ' ' || k === 'Escape') scanAct('ok');
@@ -4653,7 +4745,7 @@ body.open #frInvite .hint { display: none; }
     if (!d) return;
     state.party = d;
     renderPartyBar();
-    renderInvite();
+    renderAsk();
     renderPanel();
   });
 
@@ -4810,6 +4902,7 @@ body.open #frInvite .hint { display: none; }
     state.open = true;
     state.openedAt = Date.now();
     document.body.classList.add('open');
+    if (ask.item) setTimeout(renderAsk, 0);   // 2.1.6: a pop-up waiting shows with the box
     placeTypeBox();   // 2.1.4: the type box on its own, where it was left (or under the window)
     fadeTick();
     input.value = '';
@@ -4825,6 +4918,7 @@ body.open #frInvite .hint { display: none; }
 
   window.cbBlur = guarded('cbBlur', function () {
     state.open = false;
+    if (ask.item) renderAsk();
     if (snap.want) { snap.want = false; snap.keep = true; snap.draft = snap.wantText; renderSnap(); }   // closed before it was described: the words wait
     if (snap.state === 'pick') { send('snapcancel', ''); resetSnap(); renderSnap(); }
     closeNameMenu();
@@ -5047,7 +5141,7 @@ body.open #frInvite .hint { display: none; }
     vcur.style.top = own.y + 'px';
     vcur.className = 'on';
     clearTimeout(own.curTimer);
-    own.curTimer = setTimeout(function () { if (!own.down && !own.range) vcur.className = ''; }, 3000);
+    own.curTimer = setTimeout(function () { if (!own.down && !own.range && !ask.on) vcur.className = ''; }, 3000);
   }
   function under() { return document.elementFromPoint(own.x, own.y) || document.body; }
   function mev(type, target, btn, related) {
@@ -5195,9 +5289,9 @@ body.open #frInvite .hint { display: none; }
   });
 
   window.cbKeys = guarded('cbKeys', function (arg) {
-    if (!own.on) return;
     var list = parse(arg);
     if (!list || !list.length) return;
+    if (!own.on) { if (ask.on) askKeys(list); return; }   // 2.1.6: a pop-up's
     for (var i = 0; i < list.length; i++) {
       var k = list[i];
       if (typeof k.c === 'boolean') { own.ctrl = k.c; own.shift = !!k.s; own.alt = !!k.a; }

@@ -1532,7 +1532,7 @@ namespace
         }
         // 2.1.5: on a live screen of theirs, the SkyTube editor: the filter picked, the title typed, the upload
         LiveScreens::Edits(g_s.name, g_s.plan.title, g_s.plan.filter, g_s.plan.tags, std::chrono::duration<float>(g_s.postUntil - Clock::now()).count());
-        g_nextShort = Clock::now() + std::chrono::minutes(Num("wcShortsMinutes", 10, 1, 240));
+        g_nextShort = Slate::Auto() ? Clock::now() : Clock::now() + std::chrono::minutes(Num("wcShortsMinutes", 10, 1, 240));
     }
 
     bool Start(RE::Actor* a_actor)
@@ -1578,7 +1578,7 @@ namespace
             auto a = h.get();
             if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
             if (!wanted.contains(Util::Lower(NameOf(a.get()))) || !MayFilmIn(a.get())) continue;
-            if (!Slate::Free(a.get(), 3000.0f) || Slate::Holds(a.get()) || Eyes::Busy(a.get()) || Selfies::Has(a.get())) continue;
+            if (!Slate::Free(a.get(), 3000.0f) || Slate::Taken(a.get()) || Eyes::Busy(a.get()) || Selfies::Has(a.get())) continue;
             const float d = a->GetPosition().GetDistance(player->GetPosition());
             if (d < bestD) bestD = d, best = a.get();
         }
@@ -1631,6 +1631,7 @@ namespace Shorts
     bool Filming() { return g_filming.load(); }
     bool Busy() { return g_s.step != Step::Idle || g_processing.load() > 0; }
     bool Available() { return g_api != nullptr && Flag("wcShorts", true); }
+    // 2.1.6 (Slate::Auto): no wait between two; the sandbox films one a place (g_nextShort: only after one that failed)
     bool Ready() { return Available() && !Busy() && Clock::now() >= g_nextShort; }
 
     bool Film(RE::Actor* a_actor) { return Available() && Clock::now() >= g_nextShort && Start(a_actor); }

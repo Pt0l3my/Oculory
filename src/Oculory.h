@@ -74,6 +74,34 @@ namespace Util
     // 2.0.3: the game is paused (the pause menu, the inventory, the map...), at the main menu or loading: nothing
     // that sends a model request on its own starts then. Game thread.
     bool GameHalted();
+    // 2.1.6: a clock that stands still while the game is paused (a menu, a load), for what NPCs do on their device and
+    // for pictures: by the wall clock a menu left open used up their time, and a shot was given up as lost. Ticked once
+    // a drawn frame (Eyes' camera update). Its time points are steady_clock's, behind it by the time spent paused.
+    struct PlayClock
+    {
+        using duration = std::chrono::steady_clock::duration;
+        using rep = duration::rep;
+        using period = duration::period;
+        using time_point = std::chrono::steady_clock::time_point;
+        static constexpr bool is_steady = true;
+        static inline std::atomic<rep> s_now{ 0 };
+        static time_point now()
+        {
+            const auto v = s_now.load();
+            return v ? time_point(duration(v)) : std::chrono::steady_clock::now();
+        }
+        static void Tick(bool a_running)   // game thread
+        {
+            static time_point last{};
+            const auto real = std::chrono::steady_clock::now();
+            if (!s_now.load()) s_now = real.time_since_epoch().count();
+            else if (a_running) s_now += std::min<duration>(real - last, std::chrono::milliseconds(250)).count();
+            last = real;
+        }
+        static duration Behind() { return std::chrono::steady_clock::now() - now(); }
+        static time_point FromWall(time_point a_t) { return a_t - Behind(); }
+        static time_point ToWall(time_point a_t) { return a_t + Behind(); }
+    };
     // 2.1.1: a loose sound file to play (a_path under Data, "Sound\\FX\\Oculory\\x.wav"): data-relative as the
     // engine's resource IDs are, at priority 128 (2.1.0 and before asked for "Data\\Sound\\..." at priority 0, a handle
     // that came back valid but never sounded). Game thread.
@@ -168,6 +196,15 @@ namespace Sandbox
     void Frame();                                               // game thread, every drawn frame
     void Revert();                                              // ends every session
     void Clear();                                               // a load: everything forgotten
+    // 2.1.6 (wcPhysical): nobody does anything on Oculory unseen. Someone whose 3D is loaded posts, answers, reacts,
+    // whispers, shops and befriends only with their device in hand; while they can't have it out nothing gets done, and
+    // they know only what was there when they last looked. The far away are free, as before.
+    enum class Use { Far, Ready, Wait };                        // not loaded (or the rule is off); in hand now; not yet
+    Use Reach(const std::string& name);                         // game thread: Wait takes the device out when nothing is in the way
+    bool HasOut(const std::string& name);                       // game thread: in hand still (or Far): what they did on it may land
+    const char* Away(const std::string& name);                  // any thread: loaded, and something keeps the device away
+    std::optional<std::int64_t> SeenUntil(const std::string& name);   // any thread: loaded: when they last looked (wall ms)
+    std::vector<RE::FormID> Lookers();                          // any thread: the loaded people with their device out
     std::string Status();
 }
 
@@ -360,6 +397,7 @@ public:
     virtual void OnPainted(const std::string& role, const std::string& what) {}
     // 2.1.4: typing in the game: the HUD view itself shows the open box and takes the keys Oculory sends it
     // (window.cbType with cbFocus's payload, "0" to end). Only where the host's HUD view can (Magelight). Game thread.
+    virtual void Raise(bool) {}                                       // 2.1.6: the HUD view above other mods' (a pop-up on it). Game thread.
     virtual bool CanTypeInGame() const { return false; }
     virtual void TypeStart(const std::string& payload) {}
     virtual void TypeStop() {}
@@ -380,8 +418,23 @@ namespace Hosts
     inline constexpr auto kPrismaBrowser = "Oculory/browser.html";
 }
 
+// 2.1.6: what waits for you, in red on your avatar, the SkyBook tab and your page there (Notices.cpp). kind: "whisper",
+// "post" (an answer to you, or your name called), "friend" (a request of yours answered).
+namespace Notices
+{
+    void Add(const std::string& kind, const std::string& who, const std::string& text);   // any thread
+    void Seen(bool all);                        // any thread: read in the box (all: on SkyBook too)
+    json State();                               // {n, whispers, posts, friends, requests, invites, list}
+    void Touch();                               // any thread: something it counts changed
+    void Push(bool force = false);              // game thread: window.cbNotices, when it changed
+    void Clear();
+}
+
 namespace UIState
 {
+    // 2.1.6: a pop-up of the HUD page (a friend request, an invitation) with the mouse and its few keys, without a menu
+    bool AskOk();                                    // game thread: nothing else has the player's attention or the input
+    void AskPump();                                  // game thread: gives the pop-up its input, or takes it away
     bool TryOpen();                                  // game thread (input sink); false when refused at once
     void Close();                                    // game thread
     bool IsOpen();
@@ -551,6 +604,7 @@ namespace Familiarity
         int since = -1, last = -1;       // game days they first and last had to do with each other
         std::vector<std::string> notes;  // "day 212: first met in person (they talked)", oldest first
     };
+    int Grown();                                                                        // 2.1.6: goes up each time two people come to know each other better
     void NoteOnline(const std::string& a, const std::string& b, const char* what, bool history = false);   // a reply, a mention, a reaction, a whisper
     void NoteTalk(const std::string& a, const std::string& b, bool history = false);    // SkyrimNet: a talk between them
     void NoteShared(const std::string& a, const std::string& b, int sharedEvents);      // SkyrimNet's memory: events together
@@ -900,7 +954,8 @@ namespace Poses
     };
     ArmTouches TakeArmTouches(RE::Actor* actor);
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
-    void ArmFrame(RE::Actor* actor);                            // game thread: after that actor's animation update
+    void ArmFrames();                                // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
+    void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
     void RecordArm(RE::Actor* actor, const std::string& pose, char hand);   // a settled phone pose's grip (pose_arms.json)
     std::size_t RecordedArms();                                 // any thread
     char PropHand(RE::Actor* actor);                            // the hand the pose's prop is in, 0 none
@@ -953,8 +1008,17 @@ namespace Slate
     void Tap(RE::Actor* actor, int mode);
     // 2.0.9, Oculory Sandbox (Sandbox.cpp): a while on the device by the arm alone, no post asked of them. A post or a
     // reaction of theirs that comes meanwhile is written in the same session. Game thread.
-    bool FreeForSandbox(RE::Actor* actor, float range);         // idle, standing or seated (not at a workbench), near enough
-    bool Sandbox(RE::Actor* actor, float seconds, char hand);
+    // 2.1.6: what keeps this NPC from having their device out right now (nullptr: nothing does). soft: it passes by
+    // itself in a moment (sitting down, a sprint, an animation that has them).
+    const char* Blocked(RE::Actor* actor, bool* soft = nullptr);
+    // 2.1.6 (wcAuto): what people do on their device follows what goes on around them, not timers: something new to read,
+    // a new place, points earned, someone they got to know. The settings that set a pace by hand are for when it is off.
+    bool Auto();                                                // any thread
+    float ReadTime(const std::string& name, const std::string& text, bool picture);   // seconds this person takes to read a post
+    std::string PlaceKey(RE::Actor* actor);                     // the named place they are in ("" none: the open country)
+    bool Physical();                                            // any thread: wcPhysical, with a device and the arm alone to hold it
+    bool Taken(RE::Actor* actor);                               // their device is out for something else (a post, a picture)
+    bool Sandbox(RE::Actor* actor, char hand);                  // out until SandboxEnd
     void SandboxDoing(RE::Actor* actor, int tap);               // 1 scrolling, 2 typing
     void SandboxEnd(RE::Actor* actor, const char* why);
     bool InSandbox(RE::Actor* actor);                           // false once the session ended, whatever ended it
@@ -1035,6 +1099,7 @@ namespace Screen
     // 2.1.4: Oculory's box is being shown again after a picture and says when it has drawn (Painted): while a picture's
     // hold is on, it lasts until then (350 ms at most), so the box doesn't blink out and in after it. Any thread.
     void ExpectPaint();
+    bool HudStays();                                 // 2.1.6: the hop just begun leaves the HUD and Oculory's views on (after BeginHop)
     void Painted();
     std::string ReshadeStatus();
     std::vector<std::uint8_t> Fit(const std::vector<std::uint8_t>& rgba, int w, int x, int y, int cw, int ch, int max, int& ow, int& oh);
@@ -1079,6 +1144,7 @@ namespace Friends
     void Hold(std::chrono::steady_clock::duration step);
     // a request made: answer "accept" or "decline" for NPC to NPC (given with it, comes later), "" otherwise. Game thread.
     void Offer(const std::string& from, const std::string& to, const std::string& answer, const std::string& why);
+    void OfferByHand(const std::string& from, const std::string& to, const std::string& answer, const std::string& why);   // game thread, 2.1.6: once the sender has the device in hand
     bool Request(const std::string& name);           // you ask name (game thread)
     void Answer(const std::string& from, bool accept);   // you answer name's request ("" the oldest)
     void Remove(const std::string& name);            // no longer your friend
@@ -1105,6 +1171,11 @@ namespace Typing
     void Start();
     void Stop();
     void Copy(const std::string& text);              // the page copied: Windows' clipboard
+    // 2.1.6: a pop-up: the mouse, left and right (the arrows, A and D), Enter or E, and Escape go to it; every other key
+    // stays the game's. Game thread.
+    void AskStart();
+    void AskStop();
+    bool Asking();
 }
 
 namespace Input

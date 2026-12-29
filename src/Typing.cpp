@@ -25,6 +25,8 @@ namespace
     constexpr std::uint32_t kMouse = 0x100;   // mouse button ids are kept as 0x100 + id beside the keyboard's scancodes
 
     std::atomic<bool> g_active{ false };
+    std::atomic<bool> g_ask{ false };         // 2.1.6: a pop-up has the mouse and its few keys
+    std::set<std::uint32_t> g_padEat;         // gamepad buttons pressed on it: their release is kept from the game
     bool g_installed = false;
     std::mutex g_mx;                          // the sets below (the hook runs on the game's main thread, so does Start)
     std::set<std::uint32_t> g_down;           // keys and buttons down as the game last saw them
@@ -242,11 +244,39 @@ namespace
         a_out.push_back({ { "t", "ch" }, { "c", ToUtf8(buf, n) } });
     }
 
+    // 2.1.6: a pop-up's keys by where they are on the keyboard: Left and A, Right and D, Enter and E, Escape. nullptr: the game's.
+    const char* AskKey(std::uint32_t a_code)
+    {
+        switch (a_code) {
+        case 0xCB:
+        case 0x1E: return "ArrowLeft";
+        case 0xCD:
+        case 0x20: return "ArrowRight";
+        case 0x1C:
+        case 0x9C:
+        case 0x12: return "Enter";
+        case 0x01: return "Escape";
+        default: return nullptr;
+        }
+    }
+    const char* AskPad(std::uint32_t a_code)
+    {
+        using K = RE::BSWin32GamepadDevice::Key;
+        switch (static_cast<K>(a_code)) {
+        case K::kLeft: return "ArrowLeft";
+        case K::kRight: return "ArrowRight";
+        case K::kA: return "Enter";
+        case K::kB: return "Escape";
+        default: return nullptr;
+        }
+    }
+
     // Each frame's events: while typing the keyboard and the mouse come out and go to the page. Always: which keys
     // are down, so their release is right when typing begins or ends.
     RE::InputEvent* Filter(RE::InputEvent* a_head)
     {
         const bool active = g_active.load();
+        const bool ask = !active && g_ask.load();
         std::vector<json> out;
         int dx = 0, dy = 0;
         RE::InputEvent *keepHead = nullptr, *keepTail = nullptr;
@@ -268,18 +298,36 @@ namespace
                             if (b->IsDown()) g_typed.insert(id);
                             Handle(b, dev, id, out);
                         }
+                    } else if (const char* key = ask && dev == Dev::kKeyboard ? AskKey(id) : nullptr; key || (ask && dev == Dev::kMouse)) {
+                        if (!(b->IsUp() && g_passUp.erase(id)) && !g_passUp.contains(id)) {   // held from before: still the game's
+                            pass = false;
+                            if (b->IsDown()) g_typed.insert(id);
+                            if (!key) Handle(b, dev, id, out);
+                            else if (b->IsDown()) out.push_back(Key("key", key));
+                        }
                     } else if (b->IsUp() && g_eatUp.erase(id)) {
                         pass = false;
                     }
                     if (b->IsPressed()) g_down.insert(id);
                     else g_down.erase(id);
+                } else if (type == Type::kButton && dev == Dev::kGamepad) {
+                    const auto* b = e->AsButtonEvent();
+                    if (b->IsUp() && g_padEat.erase(b->GetIDCode())) {
+                        pass = false;
+                    } else if (g_padEat.contains(b->GetIDCode())) {
+                        pass = false;
+                    } else if (const char* key = ask && b->IsDown() ? AskPad(b->GetIDCode()) : nullptr) {
+                        pass = false;
+                        g_padEat.insert(b->GetIDCode());
+                        out.push_back(Key("key", key));
+                    }
                 } else if (type == Type::kChar) {
                     if (active) {
                         pass = false;
                         Char(static_cast<const RE::CharEvent*>(e)->keyCode, out);
                     }
                 } else if (type == Type::kMouseMove) {
-                    if (active) {
+                    if (active || ask) {
                         pass = false;
                         const auto* m = static_cast<const RE::MouseMoveEvent*>(e);
                         dx += m->mouseInputX, dy += m->mouseInputY;
@@ -307,8 +355,8 @@ namespace
                 }
             }
         }
-        if (active && (dx || dy)) out.push_back({ { "t", "move" }, { "dx", dx }, { "dy", dy } });
-        if (active && !out.empty()) {
+        if ((active || ask) && (dx || dy)) out.push_back({ { "t", "move" }, { "dx", dx }, { "dy", dy } });
+        if ((active || ask) && !out.empty()) {
             if (auto* host = Hosts::Get()) host->CallRole("feed", "cbKeys", Util::Dump(json(out)));
         }
         return keepHead;
@@ -323,6 +371,7 @@ namespace
                 return;
             }
             RE::InputEvent* head = *a_events;
+            if (g_ask.load() && !UIState::AskOk()) UIState::AskPump();   // a menu, a fight, a talk: the input goes back at once
             Util::Safely("Typing: the input hook", [&] { head = Filter(*a_events); });
             func(a_source, &head);   // an empty list is a pointer to nothing, as the game sends when nothing happened
         }
@@ -352,6 +401,7 @@ namespace Typing
     void Start()
     {
         if (!g_installed || g_active.load()) return;
+        AskStop();
         {
             std::scoped_lock lock(g_mx);
             g_passUp = g_down;
@@ -386,6 +436,34 @@ namespace Typing
         if (auto* cm = RE::ControlMap::GetSingleton(); cm && g_textInput) cm->AllowTextInput(false);
         g_textInput = false;
         logger::debug("Typing: the keyboard and the mouse go back to the game");
+    }
+
+    bool Asking() { return g_ask.load(); }
+
+    void AskStart()
+    {
+        if (!g_installed || g_active.load() || g_ask.load()) return;
+        {
+            std::scoped_lock lock(g_mx);
+            g_passUp = g_down;
+            g_typed.clear();
+            g_eatUp.clear();
+            g_ctrl = g_shift = g_alt = false;
+        }
+        g_ask = true;
+        logger::debug("Typing: a pop-up has the mouse and its keys");
+    }
+
+    void AskStop()
+    {
+        if (!g_ask.exchange(false)) return;
+        std::scoped_lock lock(g_mx);
+        for (const auto id : g_typed) {
+            if (g_down.contains(id)) g_eatUp.insert(id);
+        }
+        g_typed.clear();
+        g_passUp.clear();
+        logger::debug("Typing: the pop-up's input goes back to the game");
     }
 
     // The page copied or cut: Windows' clipboard gets it. Game thread.

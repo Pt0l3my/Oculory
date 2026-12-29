@@ -164,6 +164,15 @@ window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = 
 // 2.1.4: your SkyBook friends and requests: {on, friends [{name, day}], incoming [{id, name, day}], outgoing, today}
 S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
 window.cbFriends = guard('cbFriends', a => { const d = parse(a); if (d && typeof d === 'object') { S.friends = d; changed('friends'); } });
+// 2.1.6: what waits for you, as on your avatar beside the chatbox: {n, whispers, posts, friends, requests, invites, list}
+S.notices = { n: 0, list: [] };
+window.cbNotices = guard('cbNotices', a => { const d = parse(a); if (d && typeof d === 'object') { S.notices = d; if (typeof drawTabs === 'function' && cur) drawTabs(); changed('friends'); } });
+const nBadge = () => (S.notices.n ? `<b class="frbadge" title="${esc(noticeText(S.notices))}">${S.notices.n > 99 ? '99+' : S.notices.n}</b>` : '');
+function noticeText(n) {
+  const one = (c, a, b) => (c ? c + ' ' + (c === 1 ? a : b) : '');
+  return [one(n.whispers, 'whisper', 'whispers'), one(n.posts, 'answer or mention', 'answers and mentions'), one(n.requests, 'friend request', 'friend requests'),
+    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
+}
 function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'received' or ''
   const k = lower(name), f = S.friends || {};
   if ((f.friends || []).some(x => lower(x.name) === k)) return 'friends';

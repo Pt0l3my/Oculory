@@ -541,6 +541,10 @@ namespace
         std::optional<LiveScreens::Tip> lastTip;       // its last place (eased out from there when the screen goes)
         float lastLift = 9.0f;                         // 2.1.4: the fingertip's height over the glass last frame (units)
         int touches = 0;                               // and the times it came down since TakeArmTouches
+        RE::NiPointer<RE::NiAVObject> handNode;        // 2.1.6 (ArmDrawn): the device hand, where it was put, their feet
+        RE::NiPoint3 put;
+        float feetZ = 0.0f;
+        bool told = false;
     };
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
@@ -1159,7 +1163,7 @@ namespace Poses
         }
     }
 
-    void ArmFrame(RE::Actor* a_actor)
+    static void ArmFrame(RE::Actor* a_actor)
     {
         if (g_armCount.load() == 0 || !a_actor) return;
         const auto fid = a_actor->GetFormID();
@@ -1245,6 +1249,11 @@ namespace Poses
             if (bones[i]) bones[i]->local.rotate = Blend(before[i], bones[i]->local.rotate, h.weight);
         }
         top->Update(ud);
+        if (!h.told) {
+            h.handNode.reset(bones[7]);
+            h.put = bones[7]->world.translate;
+            h.feetZ = feet.z;
+        }
 
         // The other hand on the screen (tapping and sliding): its index finger at the screen's face, the rest curled.
         // Scrolling: slow slides up and down with a tap now and then; typing: quick taps hopping about the lower half.
@@ -1325,6 +1334,44 @@ namespace Poses
                 if (other[i]) other[i]->local.rotate = Blend(otherBefore[i], other[i]->local.rotate, w);
             }
             otherTop->Update(ud);
+        }
+    }
+
+    void ArmFrames()
+    {
+        if (g_armCount.load() == 0) return;
+        std::vector<RE::FormID> held;
+        {
+            std::scoped_lock armLock(g_armMx);
+            for (const auto& h : g_arms) held.push_back(h.fid);
+        }
+        for (const auto fid : held) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid);
+            if (actor && actor->Is3DLoaded()) {
+                ArmFrame(actor);
+                continue;
+            }
+            std::scoped_lock armLock(g_armMx);   // gone or unloaded: let go
+            std::erase_if(g_arms, [&](const ArmHold& h) { return h.fid == fid; });
+            g_armCount = static_cast<int>(g_arms.size());
+        }
+    }
+
+    // 2.1.6: for a report of an arm that hangs: where the hand of the first few held arms is when the frame is shown,
+    // against where it was put. More than a few units apart: something moved it after us.
+    void ArmDrawn()
+    {
+        static std::atomic<int> s_told{ 0 };
+        if (g_armCount.load() == 0 || s_told.load() >= 6) return;
+        std::unique_lock armLock(g_armMx, std::try_to_lock);
+        if (!armLock) return;
+        for (auto& h : g_arms) {
+            if (h.told || h.leaving || h.weight < 1.0f || !h.handNode) continue;
+            h.told = true;
+            ++s_told;
+            const auto at = h.handNode->world.translate;
+            logger::info("Poses: {:08X}'s device arm is up: the hand is {:.0f} units above the feet, {:.1f} from where it was put when the frame is shown", h.fid, at.z - h.feetZ, at.GetDistance(h.put));
+            return;
         }
     }
 

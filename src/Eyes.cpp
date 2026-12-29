@@ -44,7 +44,7 @@
 
 namespace
 {
-    using Clock = std::chrono::steady_clock;
+    using Clock = Util::PlayClock;   // 2.1.6: stands still while the game is paused
     using namespace std::chrono_literals;
 
     struct EyePic
@@ -357,6 +357,13 @@ namespace
                 // 2.0.4: the hop's frame was read: everything back now, before this frame is drawn (the picture is
                 // still being converted on a worker; Restore follows when it is done)
                 if (g_hopOn.load() && !g_visualsBack && !Screen::HopActive()) RestoreVisuals(true);
+                {   // 2.1.6: the clock of what they do on their devices stands still while the game is paused
+                    auto* ui = RE::UI::GetSingleton();
+                    Util::PlayClock::Tick(!(ui && ui->GameIsPaused()));
+                }
+                // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
+                // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
+                Poses::ArmFrames();
                 Slate::Frame();
                 LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
                 Selfies::Frame();
@@ -375,7 +382,6 @@ namespace
         static void thunk(RE::Character* a_this, float a_delta)
         {
             func(a_this, a_delta);
-            Util::Safely("The device arm", [&] { Poses::ArmFrame(a_this); });   // 2.0.9: nothing unless someone holds one
             if (!g_snapOn.load() || !a_this || a_this->GetFormID() != g_snapFid) return;
             Util::Safely("The selfie's arm", [&] {
                 if (auto* root = a_this->Get3D(false)) {
@@ -501,7 +507,7 @@ namespace
             g_prep.review = true;
             // 2.0.3: as long as Device time says they look at it; 2.0.9: a selfie or a photo, the pose down and a good
             // ten seconds of tapping at it (wcShotAfter), the post
-            const int after = Num("wcShotAfter", 10, 0, 60);
+            const int after = Slate::Auto() ? 10 : Num("wcShotAfter", 10, 0, 60);
             g_prep.after = g_prep.shot.selfie && after > 0;
             g_prep.reviewUntil = Clock::now() + Secs(g_prep.after ? Jitter(static_cast<float>(after), 0.8f, 1.25f) : Slate::ReviewSeconds());
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid)) {
@@ -802,7 +808,7 @@ namespace
         // mistakes and all; only eye pictures (what an NPC saw, eyes used to the dark) are brightened.
         if (!a_shot.selfie && !a_shot.photo && Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
         if (a_shot.device && a_shot.fid && (a_shot.selfie || a_shot.photo)) {   // 2.1.5: the look at it on a live screen of theirs
-            const float after = a_shot.selfie && !a_shot.photo ? static_cast<float>(Num("wcShotAfter", 10, 0, 60)) : 3.0f;
+            const float after = a_shot.selfie && !a_shot.photo ? static_cast<float>(Slate::Auto() ? 10 : Num("wcShotAfter", 10, 0, 60)) : 3.0f;
             LiveScreens::Shot(a_shot.name, pic, ow, oh, a_shot.selfie && !a_shot.photo, std::max(2.5f, after));
         }
         if (a_shot.device && a_shot.fid) {   // on the device's screen at once, while they look at it
@@ -999,7 +1005,9 @@ namespace
             })) {
             return false;
         }
-        g_menusShown = ui->IsShowingMenus();
+        // 2.1.6: the HUD and every page stay on: the picture is the frame from before they are drawn (Snap.cpp)
+        const bool hud = Screen::HudStays();
+        g_menusShown = ui->IsShowingMenus() && !hud;
         if (g_menusShown) ui->ShowMenus(false);
         if (Flag("wcHoldExposure", true)) FreezeAdaptation(true);
         if (camera->IsInFirstPerson()) {
@@ -1019,9 +1027,9 @@ namespace
                 }
             }
         }
-        UIState::HideForSnap(true);
+        if (!hud) UIState::HideForSnap(true);
         Pictures::Hold(Pictures::kHoldEyes, true);
-        g_hopStarted = Clock::now();
+        g_hopStarted = std::chrono::steady_clock::now();   // the wall's: a menu that stops the frames ends the hop too
         g_visualsBack = false;
         g_hopOn = true;
         Probe::Start(std::format("{} {}: the camera moves to their {} for the picture", a_shot.name, a_shot.plate ? "films a short (its background)" : a_shot.photo ? "takes a photo" : a_shot.selfie ? "takes a selfie" : "takes an eye picture",
@@ -1745,7 +1753,7 @@ namespace Eyes
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !CanShoot()) return false;
         // 2.0.9: the device out first and a few seconds of tapping and sliding through it, then the pose (LeadFrame)
-        const float lead = Jitter(static_cast<float>(Num("wcShotLead", 4, 0, 30)), 0.7f, 1.4f);
+        const float lead = Jitter(static_cast<float>((Slate::Auto() ? 4 : Num("wcShotLead", 4, 0, 30))), 0.7f, 1.4f);
         if (lead >= 0.5f && Slate::InHand(a_actor, 'r')) {
             Poses::HoldArm(a_actor, Poses::ArmUse::Read, 'r');
             Slate::Tap(a_actor, 1);
@@ -1808,7 +1816,7 @@ namespace Eyes
         prep.shot.phone = Slate::Device().starts_with("phone");
         prep.shot.wearing = WearingOf(a_actor);
         if (Flag("wcDeviceLight", true) && Slate::Dark(a_actor)) prep.shot.light = true;
-        const float lead = Jitter(static_cast<float>(Num("wcShotLead", 4, 0, 30)), 0.7f, 1.4f);
+        const float lead = Jitter(static_cast<float>((Slate::Auto() ? 4 : Num("wcShotLead", 4, 0, 30))), 0.7f, 1.4f);
         if (lead >= 0.5f) {   // 2.0.9: tapping at it first, the device at the chest; raised to the lens after
             prep.leadUntil = prep.started + Secs(lead);
             prep.leadDone = false;
@@ -1846,7 +1854,7 @@ namespace Eyes
     {
         const auto now = Clock::now();
         if (g_hopOn.load()) {   // a hop that never got its frames (the camera held by another mod, a menu)
-            if (now - g_hopStarted > 2s) {
+            if (std::chrono::steady_clock::now() - g_hopStarted > 2s) {
                 logger::info("{}: {}'s picture was not drawn in time; given up", g_shot.selfie ? "Selfies" : "Eye pictures", g_shot.name);
                 Restore(false);
                 ++g_cameraDrift;   // three of these in a row and it waits half an hour
@@ -1878,17 +1886,33 @@ namespace Eyes
         if (!On() || now < g_next || g_describing.load() > 0 || Selfies::Busy() || !CanShoot()) return;
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || player->IsInCombat()) return;
-        g_next = now + std::chrono::minutes(Num("wcEyesMinutes", 5, 1, 120));
+        // 2.1.6 (wcAuto): one a place: the first of them to look round somewhere new; the next when you are somewhere else
+        const bool automatic = Slate::Auto();
+        static std::string s_place;
+        const auto place = automatic ? Slate::PlaceKey(player) : std::string{};
+        if (automatic && (place.empty() || place == s_place)) {
+            if (place.empty()) s_place.clear();   // out in the open again: coming back counts as new
+            g_next = now + 3s;
+            return;
+        }
+        g_next = now + (automatic ? 5s : std::chrono::duration_cast<std::chrono::seconds>(std::chrono::minutes(Num("wcEyesMinutes", 5, 1, 120))));
         const auto pick = Candidate(a_wanted);
         if (!pick) {
-            g_next = now + 45s;
+            g_next = now + (automatic ? 5s : 45s);
             return;
         }
         // With EnaPoser, a free NPC holds up the slate in a photo pose first; otherwise from their eyes at once.
-        if (!Poses::EnaPoses(Poses::Use::Photo).empty() && Flag("wcEyesPoses", true) && Slate::Free(pick->actor, 3500.0f) && !Slate::Holds(pick->actor) &&
+        if (!Poses::EnaPoses(Poses::Use::Photo).empty() && Flag("wcEyesPoses", true) && Slate::Free(pick->actor, 3500.0f) && !Slate::Taken(pick->actor) &&
             BeginPrep(pick->actor, false)) {
+            s_place = place;
             return;
         }
+        // 2.1.6 (wcPhysical): not from their bare eyes: only with the device in hand
+        if (Slate::Physical() && !Slate::InSandbox(pick->actor)) {
+            g_next = now + 5s;
+            return;
+        }
+        s_place = place;
         Shot shot;
         shot.name = pick->name;
         shot.key = Util::Lower(pick->name);

@@ -337,7 +337,7 @@ img{display:block;max-width:100%}
 .knows .kp.frq{align-items:center}.knows .kp .frb{margin-left:auto;display:flex;gap:6px}.knows .kp .frb button{padding:6px 12px;border-radius:6px;font-weight:700;background:#e4e6eb}.knows .kp .frb .pri{background:#2f5f93;color:#fff}
 .sb.dark .knows .kp .frb button{background:#3a3b3c;color:#e4e6eb}.sb.dark .knows .kp .frb .pri{background:#2f5f93;color:#fff}
 .knows .kl.fr{background:#fff1d6;color:#8a5a00;margin-left:4px}
-.mebtn{position:relative;display:inline-block}.frbadge{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e41e3f;color:#fff;font-size:11px;line-height:18px;text-align:center;box-sizing:border-box}
+.mebtn{position:relative;display:inline-block}.prof .head .pic,#me{position:relative}#me{overflow:visible!important}.prof .head .pic .frbadge{right:12px;top:10px;min-width:30px;height:30px;line-height:30px;border-radius:15px;font-size:16px;z-index:2}.favn{position:relative;display:inline-flex}.favn .frbadge{right:-8px;top:-6px;min-width:15px;height:15px;line-height:15px;font-size:10px;padding:0 4px}.ntc p{margin:3px 0 0;font-size:14px;overflow-wrap:anywhere}.ntc.fresh{background:rgba(228,30,63,.09);box-shadow:inset 3px 0 0 #e41e3f}.frbadge{position:absolute;right:-4px;top:-4px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e41e3f;color:#fff;font-size:11px;line-height:18px;text-align:center;box-sizing:border-box}
 .lnav .frcount{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;background:#e41e3f;color:#fff;font-size:11px;line-height:17px}
 .knows{padding:2px 16px 10px}.knows .kp{display:flex;gap:10px;align-items:flex-start;padding:6px 0;cursor:pointer}.knows .kp>div{min-width:0}
 .knows .kp b{margin-right:6px}.knows .kp small{display:block;color:#65676b;font-size:12px}.knows .kp ul{margin:4px 0 0;padding-left:16px;font-size:12px;color:#65676b}
@@ -1679,6 +1679,15 @@ window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = 
 // 2.1.4: your SkyBook friends and requests: {on, friends [{name, day}], incoming [{id, name, day}], outgoing, today}
 S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
 window.cbFriends = guard('cbFriends', a => { const d = parse(a); if (d && typeof d === 'object') { S.friends = d; changed('friends'); } });
+// 2.1.6: what waits for you, as on your avatar beside the chatbox: {n, whispers, posts, friends, requests, invites, list}
+S.notices = { n: 0, list: [] };
+window.cbNotices = guard('cbNotices', a => { const d = parse(a); if (d && typeof d === 'object') { S.notices = d; if (typeof drawTabs === 'function' && cur) drawTabs(); changed('friends'); } });
+const nBadge = () => (S.notices.n ? `<b class="frbadge" title="${esc(noticeText(S.notices))}">${S.notices.n > 99 ? '99+' : S.notices.n}</b>` : '');
+function noticeText(n) {
+  const one = (c, a, b) => (c ? c + ' ' + (c === 1 ? a : b) : '');
+  return [one(n.whispers, 'whisper', 'whispers'), one(n.posts, 'answer or mention', 'answers and mentions'), one(n.requests, 'friend request', 'friend requests'),
+    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
+}
 function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'received' or ''
   const k = lower(name), f = S.friends || {};
   if ((f.friends || []).some(x => lower(x.name) === k)) return 'friends';
@@ -1854,7 +1863,7 @@ function sbTop(active) {
   const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
   return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
     <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
-    ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : ''}" style="cursor:pointer" title="${(S.friends.incoming || []).length ? 'Friend requests waiting' : 'Your page'}">${av(S.player, 40)}${(S.friends.incoming || []).length ? `<b class="frbadge">${S.friends.incoming.length}</b>` : ''}</span></div>`;
+    ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
@@ -1908,7 +1917,7 @@ function profileHtml(name, sec) {
   const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
   const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
   const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -1920,7 +1929,15 @@ function profileHtml(name, sec) {
   const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
   const frCard = frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
   let body = '', full = false;
-  if (sec === 'friends') {
+  if (sec === 'notices' && you) {   // 2.1.6: whispers to you, answers and mentions, friend requests answered
+    full = true;
+    const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
+    const what = { whisper: 'whispered to you', post: 'wrote to you in World chat', friend: '' };
+    const list = S.notices.list || [];
+    body = `<section class="card"><h5>Notifications <small style="font-weight:400;color:#8a8d91">whispers, answers and mentions, friend requests</small></h5><div class="knows">
+      ${(S.friends.incoming || []).length ? `<div class="kp frq" data-go="book:@you:friends" style="cursor:pointer"><span>\uD83E\uDD1D</span><div><b>${S.friends.incoming.length} friend request${S.friends.incoming.length > 1 ? 's' : ''} waiting</b><small>Answer them under Friends</small></div></div>` : ''}
+      ${list.map(n => `<div class="kp ntc${n.fresh ? ' fresh' : ''}" ${goP(n.who)}>${av(n.who, 44)}<div><b>${nt(n.who, { badge: false })}</b> ${what[n.kind] || ''}<small>${esc(ago(n.ms))}</small><p>${textHtml(n.text)}</p></div></div>`).join('') || ((S.friends.incoming || []).length ? '' : empty('Nothing yet.'))}</div></section>`;
+  } else if (sec === 'friends') {
     full = true;
     const ago = d => d == null || S.friends.today == null ? '' : S.friends.today - d <= 0 ? ' today' : S.friends.today - d === 1 ? ' yesterday' : ' ' + (S.friends.today - d) + ' days ago';
     const reqRow = (r, mine) => `<div class="kp frq"><span ${goP(r.name)}>${av(r.name, 44)}</span><div><b ${goP(r.name)}>${nt(r.name, { badge: false })}</b><small>${mine ? 'waiting for an answer' : 'sent you a friend request'}${esc(ago(r.day))}</small></div><span class="frb">${mine
@@ -1955,7 +1972,7 @@ function profileHtml(name, sec) {
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
-    <div class="headw"><div class="head"><div class="pic">${av(name, 168)}</div>
+    <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
@@ -2253,7 +2270,7 @@ function titleOf(r) {
   return SITES[SITE_OF[r.p] || r.p].title;
 }
 function drawTabs() {
-  strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
+  strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${t.site === 'skybook' && S.notices.n ? `<span class="favn">${SITES[t.site].fav}${nBadge()}</span>` : SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
   const r = cur.hist[cur.hi];
   urlIn.value = urlOf(r); $('#back').disabled = cur.hi === 0; $('#fwd').disabled = cur.hi >= cur.hist.length - 1;
 }
@@ -2286,7 +2303,8 @@ function go(t, route, noFocus) {
   paint(t); if (!noFocus) drawTabs();
 }
 let lastWant = { who: '', at: 0 };
-function want(r) {   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
+function want(r) {
+  if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
@@ -2314,7 +2332,7 @@ function paint(t, keep) {
 }
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
-  if (d.all || d.people) $('#me').innerHTML = av(S.player, 34);
+  if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts) || (r.p === 'flare' && (d.flare || d.people || d.you));
@@ -2574,7 +2592,7 @@ function restore(st) {
 }
 function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 
 openSite('home');

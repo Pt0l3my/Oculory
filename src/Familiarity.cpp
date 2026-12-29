@@ -102,6 +102,7 @@ namespace
         }
         return p;
     }
+    std::atomic<int> g_grown{ 0 };
     // g_mx held: something happened between them; the first of its kind is written down (what: "" none)
     void Happened(Pair& a_p, bool a_first, const std::string& a_what)
     {
@@ -109,6 +110,7 @@ namespace
         if (a_p.since < 0) a_p.since = today;
         a_p.last = today;
         if (!a_first || a_what.empty()) return;
+        ++g_grown;
         a_p.notes.push_back(std::format("day {}: {}", today, a_what));
         while (a_p.notes.size() > 6) a_p.notes.pop_front();
     }
@@ -117,6 +119,7 @@ namespace
     {
         // only the game's relationships (a marriage, a new friend), not the guild or town, which two looks may see differently
         if (a_p.game >= 0 && a_level > a_p.game && !a_how.empty() && !a_how.starts_with("fellow ") && !a_how.starts_with("both of ")) {
+            ++g_grown;
             a_p.notes.push_back(std::format("day {}: now {} ({}{})", Today(), a_level >= Level::kClose ? "close" : "known in person", a_how,
                 a_back.empty() || a_back == a_how ? std::string{} : " and " + a_back));
             while (a_p.notes.size() > 6) a_p.notes.pop_front();
@@ -218,6 +221,8 @@ namespace Familiarity
         const bool fromA = Util::Lower(a_a) == Util::Lower(p.a);
         GameIs(p, a_level, fromA ? a_how : a_back, fromA ? a_back : a_how);
     }
+
+    int Grown() { return g_grown.load(); }
 
     void NoteOnline(const std::string& a_a, const std::string& a_b, const char* a_what, bool a_history)
     {

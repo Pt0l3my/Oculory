@@ -97,7 +97,11 @@ namespace
             { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
             { "ptInviteChance", 35 },         // 2.1.1: of those passes, how many ask at all (the mod rolls, not the model)
             { "ptPlayerInviteMinutes", 45 },  // 2.1.1: at most one invitation to the player in this many minutes
-            { "stAsk", true },                // 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
+            { "popFriend", false },           // 2.1.6: pop-ups, off by default: a friend request...
+            { "popParty", false },            // ...an invitation to a group (the chat, the red number and SkyBook tell of both)
+            { "popReset", false },            // 2.1.6: stAsk turned off once on the upgrade (Load)
+            { "noticeBadges", true },         // 2.1.6: the red number on your avatar, the SkyBook tab and your page
+            { "stAsk", false },               // (2.1.6: off by default) 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
             { "stAskOver", 10 },              // ...when more than this many portraits can be taken
             { "stBackground", false },        // one portrait every 90 seconds at a quiet moment (2.0.2: off by default; it
                                               // switches SkyrimNet off for a few seconds each time)
@@ -108,6 +112,7 @@ namespace
             { "stSkyrimNetPaused", { { "events", false }, { "ai", false } } },   // what the studio turned off (put back after a crash)
             { "wcHoldRefresh", true },        // 2.0.5: the screen held by showing its last frame again (no stall for VRR displays)
             { "wcHoldExposure", true },
+            { "wcKeepHud", true },            // 2.1.6: the HUD and pages stay on while an NPC takes a picture
             // 2.0.9: the device held by the arm alone, over whatever the body does (Poses::HoldArm)
             { "wcArmHold", "auto" },          // "auto" (when they cannot stop for a pose: walking, running, sitting), "always", "off"
             // 2.0.9: selfies in OStim scenes (Scenes.cpp; NSFW only)
@@ -118,13 +123,15 @@ namespace
             // away at it (the post), then put away
             { "wcShotLead", 4 },              // seconds before the pose (0: straight to it)
             { "wcShotAfter", 10 },            // seconds after the shot (0: the short look of Device time)
-            // 2.0.9: Oculory Sandbox (Sandbox.cpp)
+            // Oculory Sandbox (Sandbox.cpp): on their device whenever nothing needs their hands (2.1.6)
             { "wcSandbox", true },
-            { "wcSandboxEveryone", true },    // anyone near, not only World chat's people (they only scroll)
-            { "wcSandboxMax", 3 },            // at once (2.1.1: 0 to 50, -1 for no limit)
-            { "wcSandboxEvery", 15 },         // seconds between looks for someone free
-            { "wcSandboxRange", 2000 },       // 2.1.4: how far from you (game units) the sandbox looks for someone free
-            { "wcSandboxMinutes", 4 },        // the same NPC again only after this
+            { "wcSandboxEveryone", false },   // anyone near, not only World chat's people (they only scroll)
+            { "wcSandboxMax", -1 },           // at once (0 to 50, -1 for no limit)
+            { "wcAuto", true },               // 2.1.6: what people do on their device follows what goes on around them (no timers, waits or chances)
+            { "wcPhysical", true },           // 2.1.6: people whose 3D is loaded do everything on Oculory with the device in hand, or not at all
+            { "wcSandboxAfter", 3 },          // 2.1.6: seconds with nothing in the way before the device comes out
+            { "wcSandboxShare", 100 },        // 2.1.6: how much of that time they are on it, in percent (less: breaks)
+            { "wcSandboxAlways", false },     // 2.1.6: the old limits lifted once on the upgrade (Load)
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
             { "wcCourtScoldChance", 60 },     // % of sessions at court that get a telling-off
@@ -197,6 +204,7 @@ namespace
             { "wcLiveScreens", true },        // 2.1.4: the World feed live on the slate while an NPC scrolls it, with their finger
             { "wcLiveApps", true },           // 2.1.5: the screen follows what they do: writing, reacting, SkyBook, the Flare shop, the camera, SkyTube, banners
             { "wcLiveIntro", true },          // 2.1.5: a device just taken out opens from its lock screen and home screen
+            { "wcLiveBright", 120 },         // 2.1.6: how bright a live screen glows, in percent (a photo on the screen: wcScreenBright)
             { "wcLivePhone", true },          // 2.1.5: EnaPoser's phone (wcDevicePhone) gets the live screen on its panel too
             { "wcLiveMax", 4 },               // 2.1.4: live screens at once at most (1 to 8), the nearest first
             { "wcLiveRange", 840 },           // 2.1.4: within this distance of the camera (game units; about 12 m)
@@ -381,6 +389,21 @@ namespace Config
             g_cfg["stBackgroundReset"] = true;
             if (g_cfg.value("stBackground", false)) logger::info("Config: stBackground turned off once (2.0.2: off by default)");
             g_cfg["stBackground"] = false;
+            WriteLocked();
+        }
+        // 2.1.6: pop-ups are off by default, the avatar studio's question too: turned off once; on again in the menu, it stays.
+        if (!g_cfg.value("popReset", false)) {
+            g_cfg["popReset"] = true;
+            g_cfg["stAsk"] = false;
+            WriteLocked();
+        }
+        // 2.1.6: people are on their device whenever nothing needs their hands. A settings file from before holds the
+        // short sessions' limits (three at once, anyone near), so they are lifted once; set again in the menu, they stay.
+        if (!g_cfg.value("wcSandboxAlways", false)) {
+            g_cfg["wcSandboxAlways"] = true;
+            g_cfg["wcSandboxMax"] = -1;
+            g_cfg["wcSandboxEveryone"] = false;
+            logger::info("Config: the device habit's old limits are lifted once (2.1.6)");
             WriteLocked();
         }
         // 2.0.8: Oculory's own row is oculory_network. A settings file that names one of its old rows (oculory_world_chat,

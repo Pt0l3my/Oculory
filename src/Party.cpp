@@ -43,6 +43,7 @@ namespace Party
             std::string faction;       // a faction line's badge id
             std::string who;           // "" the player
             std::string text;
+            std::int64_t ms = 0;       // 2.1.6: when it was said (this session's lines)
         };
         struct Pending
         {
@@ -144,7 +145,8 @@ namespace Party
         // 2.1.4: why someone can't write in a chat or answer now (asleep, unconscious, in a fight...), or nullptr
         const char* AwayWhy(const std::string& a_name)
         {
-            return Util::Unavailable(ActorNamed(a_name));
+            if (const char* why = Util::Unavailable(ActorNamed(a_name))) return why;
+            return Sandbox::Away(a_name);   // 2.1.6: near you, and the device can't be in their hand
         }
         // those of a_names who can write now; the others, with why, into a_away
         std::vector<std::string> Awake(const std::vector<std::string>& a_names, json* a_away = nullptr)
@@ -254,6 +256,7 @@ namespace Party
         void PushNow();
         void Keep(Said a_s)   // g_mx held
         {
+            if (!a_s.ms) a_s.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
             g_said.push_back(std::move(a_s));
             while (g_said.size() > 240) g_said.pop_front();
         }
@@ -285,6 +288,8 @@ namespace Party
             std::string who, text;
             bool waited = false;       // held once for its writer to type it
             bool quick = false;        // a fight's call-out: no slate
+            bool typed = false;        // 2.1.6 (wcPhysical): being typed on the device in their hand
+            Clock::time_point held{};  // 2.1.6: waiting for it to be there since then
         };
         std::deque<Staged> g_staged;                              // g_mx; in time order
         std::map<std::string, Clock::time_point> g_channelLast;   // g_mx; "p<id>" or "f<badge>": its last staged line
@@ -381,11 +386,38 @@ namespace Party
                     g_staged.pop_front();
                 }
             }
+            const bool physical = Slate::Physical();
             for (auto& d : due) {
-                if (!d.waited && !d.quick && (d.kind != 1 || Flag("ptSeeOtherParties", false)) && !Slate::Typing(d.who)) {
+                std::optional<Clock::time_point> until;
+                if (physical && !d.who.empty() && Key(d.who) != Key(Util::PlayerName())) {   // 2.1.6: with the device in hand, or not at all
+                    if (d.typed && Sandbox::HasOut(d.who)) {
+                        Show(d);
+                        continue;
+                    }
+                    d.typed = false;
+                    const auto use = Sandbox::Reach(d.who);
+                    if (use == Sandbox::Use::Far) {
+                        Show(d);
+                        continue;
+                    }
+                    if (use == Sandbox::Use::Ready) {
+                        const auto where = d.kind == 2 ? d.faction : d.g.name.empty() ? std::string("Party") : "Party: " + d.g.name;
+                        until = Slate::BeginPost(d.who, d.text, 0, {}, where);
+                        d.typed = until && *until > now;
+                    }
+                    if (!d.typed) {
+                        if (d.held == Clock::time_point{} || Util::GameHalted()) d.held = now;
+                        if (now - d.held > 3min) {
+                            Activity::Note(d.who, "never got to write in the chat: something kept the device away for three minutes");
+                            continue;
+                        }
+                        until = now + 1500ms;
+                    }
+                }
+                if (until || !d.waited && !d.quick && (d.kind != 1 || Flag("ptSeeOtherParties", false)) && !Slate::Typing(d.who)) {
                     d.waited = true;
                     const auto where = d.kind == 2 ? d.faction : d.g.name.empty() ? std::string("Party") : "Party: " + d.g.name;   // 2.1.5
-                    if (const auto at = Slate::BeginPost(d.who, d.text, 0, {}, where); at && *at > now) {
+                    if (const auto at = until ? until : Slate::BeginPost(d.who, d.text, 0, {}, where); at && *at > now) {
                         const auto shift = *at - d.at;
                         std::scoped_lock lock(g_mx);
                         const auto key = Channel(d.kind, d.g, d.faction);
@@ -673,10 +705,10 @@ namespace Party
                 std::scoped_lock lock(g_mx);
                 if (g_pending || Has(g_mine.members, a_from)) return;
                 back = !g_mine.members.empty();
-                g_pending = Pending{ g_nextInvite++, a_from, a_party, back, Clock::now() + 60s };
+                g_pending = Pending{ g_nextInvite++, a_from, a_party, back, Clock::now() + 3min };   // 2.1.6: a minute before; without the pop-up it takes a moment longer to see
             }
             Chime();
-            Notice(back ? a_from + " tried to invite you to a group." : a_from + " invites you to a group.");
+            Notice((back ? a_from + " tried to invite you to a group." : a_from + " invites you to a group.") + " Answer on the Party tab, or with /accept or /decline.");
             PushNow();
         }
         // An NPC invites another NPC (the groups turn): into the inviter's party, or a new one.
@@ -853,6 +885,7 @@ namespace Party
 
         void PushNow()
         {
+            Notices::Touch();   // 2.1.6: an invitation waiting is counted
             auto* host = Hosts::Get();
             if (!host) return;
             host->Call("cbParty", Util::Dump(State()));
@@ -955,7 +988,7 @@ namespace Party
         json out = { { "on", Flag("ptParty", true) }, { "name", g_mine.name }, { "public", g_mine.pub }, { "leader", g_mine.leader }, { "members", members },
             { "size", size }, { "max", max }, { "over", size > max }, { "faction", g_faction } };
         if (g_pending) {
-            out["invite"] = { { "id", g_pending->id }, { "from", g_pending->from }, { "back", g_pending->back },
+            out["invite"] = { { "pop", Flag("popParty", false) }, { "id", g_pending->id }, { "from", g_pending->from }, { "back", g_pending->back },
                 { "party", [&] { auto* g = NpcParty(g_pending->party); return g ? g->name : std::string{}; }() } };
         }
         if (Flag("ptSeeInvites", false) || Flag("ptSeeOtherParties", false)) {
@@ -1007,8 +1040,9 @@ namespace Party
             if (g != &g_mine && Key(g->leader) != Key(a_name)) with += (with.empty() ? "" : ", ") + g->leader;
             out += a_name + " is in a party" + (g->name.empty() ? std::string{} : " called " + g->name) + (with.empty() ? std::string{} : " with " + with) + ".\n";
             std::vector<const Said*> lines;
+            const auto until = Sandbox::SeenUntil(a_name);   // 2.1.6: what came after they put the device away they don't know
             for (auto it = g_said.rbegin(); it != g_said.rend() && lines.size() < 6; ++it) {
-                if (it->party == g->id) lines.push_back(&*it);
+                if (it->party == g->id && !(until && it->ms > *until)) lines.push_back(&*it);
             }
             if (!lines.empty()) {
                 out += "Their party chat lately (private to the party):\n";

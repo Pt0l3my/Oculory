@@ -697,6 +697,8 @@ namespace
         bool last = false;      // the last line of its turn
         Clock::duration tail{}; // last line of answers: the rest of the answers' time, before more answers may come
         bool waited = false;    // 2.0.3: held once for its writer to finish typing on the device (Slate::BeginPost)
+        bool typed = false;     // 2.1.6 (wcPhysical): being typed on the device in their hand
+        Clock::time_point held{};   // 2.1.6: waiting for them to have it in hand since then
     };
     std::deque<Pending> g_posting;   // in time order
     Clock::time_point g_lastTick{};
@@ -1242,6 +1244,7 @@ namespace
             Chat::Add(Chat::kWhisper, WhisperSpeaker(a_line), a_line.text, WhisperTarget(a_line));
             if (a_line.type == "npc" && Flag("wcFamiliarity")) Familiarity::NoteOnline(a_line.who, a_line.with, "a whisper");   // 2.1.4
             // 2.1.5: a whisper to an NPC comes in as a banner on a live screen of theirs (yours, and between NPCs)
+            if (!a_line.player && a_line.type != "npc") Notices::Add("whisper", a_line.with, a_line.text);   // 2.1.6
             if (a_line.player) LiveScreens::Notify(a_line.with, Util::PlayerName(), a_line.text, "whisper");
             else if (a_line.type == "npc") LiveScreens::Notify(a_line.with, a_line.who, a_line.text, "whisper");
             if (a_line.type != "npc") {   // 2.1.4: SkyrimNet events: a whisper between you and someone, heard by the two
@@ -1278,6 +1281,10 @@ namespace
                 for (const auto& m : line.more) Pictures::NotePosted(line.who, m, line.id, GameDay(), line.text, std::string{});
             }
         }
+        if (!line.player && !line.who.empty() && line.type != "system") {   // 2.1.6: an answer to you, or your name called
+            const auto me = Util::Lower(Util::PlayerName());
+            if (Util::Lower(line.reWho) == me || (!me.empty() && Util::Lower(line.text).find("@" + me) != std::string::npos)) Notices::Add("post", line.who, line.text.empty() ? std::string("posted a picture") : line.text);
+        }
         // A picture without words: the page reads kNoCaption as none (an empty line would be dropped as nothing).
         Chat::Add(Chat::kWorld, line.who, line.text.empty() && !line.pic.empty() ? std::string(kNoCaption) : line.text, WorldTarget(line));
         // 2.1.4: SkyrimNet events: a post by you or someone in the loaded world goes in the history of those near
@@ -1297,6 +1304,10 @@ namespace
     // them): it is taken off. A message that starts with "@Name" right after one of that person's posts (among the last
     // eight) answers it: it becomes a reply to their latest post, without the @. Any other @Name stays: talking to someone
     // in public. g_lock held.
+    bool Possessive(std::string_view a_text, std::size_t a_at)   // an apostrophe at a_at: ' or the curly one
+    {
+        return a_at < a_text.size() && (a_text[a_at] == '\'' || a_text.substr(a_at).starts_with("\xE2\x80\x99"));
+    }
     void TidyReply(Line& a_l)
     {
         if (!a_l.with.empty() || a_l.player) return;
@@ -1304,12 +1315,12 @@ namespace
             if (a_name.empty() || a_l.text.size() < a_name.size() + 1 || a_l.text[0] != '@') return 0;
             const auto low = Util::Lower(a_l.text.substr(1, a_name.size()));
             const auto end = 1 + a_name.size();
-            const bool cut = end >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[end])) || a_l.text[end] == '\'');
+            const bool cut = end >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[end])) || Possessive(a_l.text, end));
             if (low == Util::Lower(a_name) && cut) return end;
             const auto first = a_name.substr(0, a_name.find(' '));   // "@Elisif" for Elisif the Fair
             if (first.size() >= 4 && first.size() < a_name.size()) {
                 const auto fend = 1 + first.size();
-                const bool fcut = fend >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[fend])) || a_l.text[fend] == '\'');
+                const bool fcut = fend >= a_l.text.size() || !(std::isalnum(static_cast<unsigned char>(a_l.text[fend])) || Possessive(a_l.text, fend));
                 if (Util::Lower(a_l.text.substr(1, first.size())) == Util::Lower(first) && fcut) return fend;
             }
             return 0;
@@ -1724,6 +1735,7 @@ namespace
     }
 
     // The name a message's "@Name" in front stands for, lowercase ("" when none): the longest of a_names after the @.
+    // "@Lydia's", with either apostrophe: a word about her, not a call to her. Taken off, it left "'s" at the front.
     std::string LeadMention(const std::string& a_text, const std::vector<std::string>& a_names)
     {
         if (a_text.size() < 2 || a_text.front() != '@') return {};
@@ -1732,7 +1744,7 @@ namespace
         for (const auto& n : a_names) {
             const auto ln = Util::Lower(n);
             if (ln.size() > best.size() && rest.starts_with(ln) &&
-                (rest.size() == ln.size() || !std::isalnum(static_cast<unsigned char>(rest[ln.size()])))) best = ln;
+                (rest.size() == ln.size() || (!std::isalnum(static_cast<unsigned char>(rest[ln.size()])) && !Possessive(rest, ln.size())))) best = ln;
         }
         return best;
     }
@@ -2232,6 +2244,7 @@ namespace
     const char* AwayWhy(const Member& a_m)
     {
         if (a_m.group == "divine") return nullptr;
+        if (const char* why = Sandbox::Away(a_m.name)) return why;   // 2.1.6: near you, and the device can't be in their hand
         RE::FormID base = a_m.base;
         if (!base) {
             if (const auto it = g_uniqueByName.find(Util::Lower(a_m.name)); it != g_uniqueByName.end()) base = it->second;
@@ -2244,6 +2257,7 @@ namespace
     const char* AwayWhy(const std::string& a_name)   // g_lock held
     {
         if (const auto* m = MemberOf(a_name)) return AwayWhy(*m);
+        if (const char* why = Sandbox::Away(a_name)) return why;
         if (const auto it = g_uniqueByName.find(Util::Lower(a_name)); it != g_uniqueByName.end()) return Util::UnavailableBase(it->second);
         return nullptr;
     }
@@ -4348,6 +4362,10 @@ namespace
         const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 100) : std::min(6, num("wcRecallOwn", 20, 0, 100));
         const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 100) : std::min(5, num("wcRecallChannel", 15, 0, 100));
         const int aboutMax = a_full ? 10 : 3;
+        // 2.1.6 (wcPhysical): someone near you knows the channel as it was when they last had the device in hand
+        const auto until = Sandbox::SeenUntil(a_name);
+        const auto unseen = [&](const Line& l) { return until && l.ms > *until; };
+        int missed = 0;
         const int today = GameDay();
         const auto player = Util::PlayerName();
         std::string out;
@@ -4361,7 +4379,7 @@ namespace
         std::vector<const Line*> about;   // to or about them in the log, newest last
         std::set<const Line*> listed;
         for (auto it = g_log.rbegin(); it != g_log.rend() && static_cast<int>(about.size()) < aboutMax; ++it) {
-            if (Util::Lower(it->who) == key) continue;
+            if (Util::Lower(it->who) == key || unseen(*it)) continue;
             const auto low = Util::Lower(it->text + " " + it->cap);
             const bool named = Names(low, a_name) || low.find("@" + key) != std::string::npos;
             const bool answers = it->re && Util::Lower(it->reWho) == key;
@@ -4378,7 +4396,7 @@ namespace
         }
         std::vector<const Line*> whispers;
         for (auto it = g_whispers.rbegin(); it != g_whispers.rend() && whispers.size() < 6; ++it) {
-            if (it->type == "npc") continue;
+            if (it->type == "npc" || (it->player && unseen(*it))) continue;
             if (Util::Lower(it->with) == key) whispers.push_back(&*it);
         }
         if (!whispers.empty()) {
@@ -4392,10 +4410,15 @@ namespace
             std::vector<const Line*> latest;
             for (auto it = g_log.rbegin(); it != g_log.rend() && static_cast<int>(latest.size()) < chanMax; ++it) {
                 if (it->type == "system" || listed.contains(&*it) || Util::Lower(it->who) == key) continue;
+                if (unseen(*it)) {
+                    ++missed;
+                    continue;
+                }
                 latest.push_back(&*it);
             }
             if (!latest.empty()) {
-                out += "The latest in the world chat, which everyone with a resonator reads (oldest first):\n";
+                out += missed ? "The latest in the world chat as " + a_name + " last saw it (oldest first); their resonator has been put away since, so they don't know what was posted after:\n"
+                              : std::string("The latest in the world chat, which everyone with a resonator reads (oldest first):\n");
                 for (auto it = latest.rbegin(); it != latest.rend(); ++it) {
                     const auto* l = *it;
                     out += "- [" + std::string(TypeTag(l->type.empty() ? "chat" : l->type)) + "] " +
@@ -4565,6 +4588,8 @@ namespace
         std::string emoji;
         bool device = false;   // 2.0.3: offered to the device once (someone in view reads it on theirs first)
         int hype = -2;         // 2.1.5: a boost decided ahead (for a live screen): -2 not yet, -1 none, else its kind
+        Clock::time_point held{};   // 2.1.6 (wcPhysical): waiting for the device in their hand since then
+        bool dropped = false;       // ...in vain
     };
     std::vector<QueuedReaction> g_reactQueue;   // g_lock
     std::unordered_map<std::string, Clock::time_point> g_reactedAt;   // 2.1.5: lower-case name -> their last reaction (g_lock)
@@ -4714,7 +4739,20 @@ namespace
         }
         // 2.0.3 (Device time): a reactor the player can see takes the device out, reads the post and reacts as they tap
         // it; the others react unseen, as before.
+        const bool physical = Slate::Physical();
         for (auto& r : due) {
+            if (physical && !r.who.empty()) {   // 2.1.6: someone loaded reacts with the device in hand, or not at all
+                if (r.device && Sandbox::HasOut(r.who)) continue;
+                r.device = false;
+                const auto use = Sandbox::Reach(r.who);
+                if (use == Sandbox::Use::Far) continue;
+                if (use == Sandbox::Use::Wait) {
+                    if (r.held == Clock::time_point{} || g_paused.load()) r.held = now;
+                    if (now - r.held > 3min) r.dropped = true;
+                    else r.due = now + 1500ms;
+                    continue;
+                }
+            }
             if (r.device || r.who.empty()) continue;
             r.device = true;
             std::string text;
@@ -4744,6 +4782,7 @@ namespace
         {
             std::scoped_lock lock(g_lock);
             for (auto& r : due) {
+                if (r.dropped) continue;
                 if (r.due > now) g_reactQueue.push_back(std::move(r));
                 else ApplyReaction(r, states);
             }
@@ -5726,6 +5765,8 @@ namespace
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         SnLink::Tick();   // 2.1.4
+        Notices::Push();        // 2.1.6: the red numbers, when they changed
+        UIState::AskPump();     // 2.1.6: a pop-up waiting for a quiet moment
         if (On() && g_worldReady.load()) {   // 2.0.0
             WorldChat::KeepSessions(now);   // 2.1.4: play sessions in step with SkyrimNet's history
             Party::Tick();
@@ -5744,6 +5785,21 @@ namespace
                 else if (g_nextReactions == Clock::time_point::max()) ScheduleReactions(Rand(60.0f, 120.0f));
                 else if (g_paused.load()) {   // 2.0.3: reactions wait while the game is paused (they sent requests from the pause menu)
                     if (now >= g_nextReactions) g_nextReactions = now + 5s;
+                } else if (Slate::Auto()) {   // 2.1.6: when the talk has settled over something new, not every so many minutes
+                    int fresh = 0;
+                    std::int64_t last = 0;
+                    for (auto it = g_log.rbegin(); it != g_log.rend() && fresh < 10; ++it) {
+                        if (it->id && it->id <= g_reactedUpTo) break;
+                        if (!it->id || !it->with.empty() || it->type == "system" || it->type == "hardcore") continue;
+                        ++fresh;
+                        last = std::max(last, it->ms);
+                    }
+                    const bool settled = WallMs() - last > 12000 && std::none_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial && !p.line.who.empty(); });
+                    const bool asked = now >= g_nextReactions;   // a post is taking off, or you wrote one (ScheduleReactions)
+                    if (!g_reacting.load() && ((fresh > 0 && settled) || fresh >= 8 || asked)) {
+                        react = true;
+                        g_nextReactions = now + 24h;   // until something asks
+                    }
                 } else if (now >= g_nextReactions && !g_reacting.load()) {
                     react = true;
                     g_nextReactions = now + std::chrono::duration_cast<Clock::duration>(Seconds(minutes * 60.0f * Rand(0.8f, 1.2f)));
@@ -5804,21 +5860,58 @@ namespace
         }
         // 2.0.3 (Device time, wcPostsWait): a writer the player can see, not already typing it, takes the device out now
         // and the post appears when they finish; the rest of that turn's lines wait as long, so the talk keeps its order.
+        const bool physical = Slate::Physical();
         for (auto it = due.begin(); it != due.end();) {
-            if (it->waited || it->line.who.empty() || it->line.type == "system" || !it->line.with.empty() || Slate::Typing(it->line.who)) {
+            // 2.1.6 (wcPhysical): a writer whose 3D is loaded types every line, whispers too, with the device in hand. It
+            // waits until they have it out, starts again when they had to put it away over it, and is never written when
+            // that takes longer than three minutes.
+            std::optional<Clock::time_point> until;
+            bool typing = false;
+            if (physical && !it->line.who.empty() && it->line.type != "system" && !it->line.player) {
+                if (it->typed) {
+                    if (Sandbox::HasOut(it->line.who)) {
+                        ++it;
+                        continue;
+                    }
+                    it->typed = false;
+                    logger::debug("World chat: {} put the device away before the post was sent; they start again", it->line.who);
+                }
+                const auto use = Sandbox::Reach(it->line.who);
+                if (use == Sandbox::Use::Far) {
+                    ++it;
+                    continue;
+                }
+                if (use == Sandbox::Use::Ready) {
+                    until = Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {},
+                        it->line.with.empty() ? "World" : "Whisper", it->line.pic);
+                    typing = until && *until > now;
+                }
+                if (!typing) {
+                    if (it->held == Clock::time_point{} || g_paused.load()) it->held = now;
+                    if (now - it->held > 3min) {
+                        logger::info("World chat: {} never got to write a post (the device was not in their hand for three minutes)", it->line.who);
+                        Activity::Note(it->line.who, "never got to write in World chat: something kept the device away for three minutes");
+                        AfterPosted(*it, now);
+                        it = due.erase(it);
+                        continue;
+                    }
+                    until = now + 1500ms;
+                }
+            } else if (it->waited || it->line.who.empty() || it->line.type == "system" || !it->line.with.empty() || Slate::Typing(it->line.who)) {
                 ++it;
                 continue;
             }
-            const auto at = Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {}, "World", it->line.pic);
+            const auto at = until ? until : Slate::BeginPost(it->line.who, it->line.text, it->line.pic.empty() ? 0 : 1 + static_cast<int>(it->line.more.size()), {}, "World", it->line.pic);
             it->waited = true;
             if (!at || *at <= now) {
                 ++it;
                 continue;
             }
+            it->typed = typing;
             const auto shift = *at - it->at;
             const auto from = it->at;
             const std::size_t index = static_cast<std::size_t>(it - due.begin());
-            logger::debug("World chat: {}'s post waits {:.1f} s for them to type it", it->line.who, std::chrono::duration<float>(*at - now).count());
+            if (!until || typing) logger::debug("World chat: {}'s post waits {:.1f} s for them to type it", it->line.who, std::chrono::duration<float>(*at - now).count());
             Pending p = std::move(*it);
             due.erase(it);
             p.at = *at;
@@ -6658,6 +6751,14 @@ namespace WorldChat
 
     void OnSetting(const std::string& a_key)
     {
+        if (a_key == "popFriend" || a_key == "popParty" || a_key == "noticeBadges") {   // 2.1.6
+            Util::Task("Pop-ups and notices", []() {
+                Friends::PushPage();
+                Party::PushPage();
+                Notices::Push(true);
+            });
+            return;
+        }
         if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore") EnsureKnowledge();
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||

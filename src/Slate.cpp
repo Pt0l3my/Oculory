@@ -39,7 +39,7 @@
 
 namespace
 {
-    using Clock = std::chrono::steady_clock;
+    using Clock = Util::PlayClock;   // 2.1.6: stands still while the game is paused
     using namespace std::chrono_literals;
 
     enum class Why { Typing, Reading };
@@ -970,8 +970,9 @@ namespace
         }
         return { (3.0f + static_cast<float>(h % 1000) / 1000.0f * 3.5f) * 1.25f, 2.8f + static_cast<float>((h >> 10) % 1000) / 1000.0f * 1.8f };
     }
-    bool AutoTime() { return Flag("wcDeviceAuto", true); }
-    float TimeScale() { return static_cast<float>(Num("wcDeviceScale", 100, 50, 200)) / 100.0f; }
+    bool Automatic() { return Flag("wcAuto", true); }   // 2.1.6
+    bool AutoTime() { return Automatic() || Flag("wcDeviceAuto", true); }
+    float TimeScale() { return Automatic() ? 1.0f : static_cast<float>(Num("wcDeviceScale", 100, 50, 200)) / 100.0f; }
     float FixedTime() { return static_cast<float>(Num("wcDeviceSeconds", 8, 2, 30)); }
     int Words(const std::string& a_s)
     {
@@ -1074,10 +1075,11 @@ namespace Slate
 
     void Writes(const std::string& a_name, std::chrono::steady_clock::time_point a_at, const std::string& a_text, int a_pics)
     {
-        if (!On() || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return;
+        if (!On() || Physical() || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return;   // 2.1.6: they write it when it is due
         float lead = 0.0f, after = 0.0f;
         WriteTimes(a_name, a_text, a_pics, {}, lead, after);
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
+        a_at = Clock::FromWall(a_at);
         // too late to type it all before the post is due: with wcPostsWait the post waits for them instead (BeginPost)
         if (a_at - secs(lead) < Clock::now() - 1s && Flag("wcPostsWait", true)) return;
         std::scoped_lock lock(g_mx);
@@ -1091,7 +1093,7 @@ namespace Slate
     std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& a_name, const std::string& a_text, int a_pics, const std::string& a_answers,
         const std::string& a_where, const std::string& a_picture)
     {
-        if (!On() || !Flag("wcPostsWait", true) || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return std::nullopt;
+        if (!On() || (!Flag("wcPostsWait", true) && !Physical()) || a_name.empty() || Util::Lower(a_name) == Util::Lower(Util::PlayerName())) return std::nullopt;
         float lead = 0.0f, after = 0.0f;
         WriteTimes(a_name, a_text, a_pics, a_answers, lead, after);
         const auto now = Clock::now();
@@ -1106,12 +1108,12 @@ namespace Slate
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 2);
             Activity::Note(u.name, std::format("writes a post on the {} ({:.1f} s)", PhoneMode() ? "phone" : "slate", lead));
             LiveScreens::Writes(a_name, a_where, a_text, lead, a_picture);   // 2.1.5: typed key by key on its screen
-            return now + secs(lead);
+            return Clock::ToWall(now + secs(lead));
         }
         // the post goes out at now + lead; the slate stays out a little past it in case the post is late a tick
         if (!Start({ Util::Lower(a_name), now, now + secs(lead + after + 2.0f), Why::Typing, after })) return std::nullopt;
         LiveScreens::Writes(a_name, a_where, a_text, lead, a_picture);   // 2.1.5
-        return now + secs(lead);
+        return Clock::ToWall(now + secs(lead));
     }
 
     bool Typing(const std::string& a_name)
@@ -1132,16 +1134,16 @@ namespace Slate
         for (auto& u : g_users) {   // 2.0.9: on the device already (Oculory Sandbox)
             if (!u.sandbox || u.key != Util::Lower(a_name)) continue;
             u.until = std::max(u.until, now + secs(total + 1.0f));
-            return now + secs(std::max(1.0f, total - 0.6f - react * 0.5f));
+            return Clock::ToWall(now + secs(std::max(1.0f, total - 0.6f - react * 0.5f)));
         }
         if (!Start({ Util::Lower(a_name), now, now + secs(total), Why::Reading, 0.6f })) return std::nullopt;
-        return now + secs(std::max(1.0f, total - 0.6f - react * 0.5f));   // the reaction lands as they tap it, near the end
+        return Clock::ToWall(now + secs(std::max(1.0f, total - 0.6f - react * 0.5f)));   // the reaction lands as they tap it, near the end
     }
 
     // 2.0.3: someone near buys a Flare item: they browse the shop on the device first (longer for dearer things).
     void Browses(const std::string& a_name, int a_tier)
     {
-        if (!On() || a_name.empty()) return;
+        if (!On() || Physical() || a_name.empty()) return;
         const float raw = 1.0f + 4.0f + static_cast<float>(std::clamp(a_tier, 0, 10)) + 1.0f + 1.0f;
         const float total = Settle(raw, 3.0f, 25.0f);
         const auto key = Util::Lower(a_name);
@@ -1178,6 +1180,7 @@ namespace Slate
                 // 2.1.4: the chime only from a device they really hold out
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid); actor && DeviceOut(u, actor)) PlayAt(u.sound, "slate_sent.wav", actor, 0.85f);
             }
+            if (Physical()) return;   // 2.1.6: people read it on the device they have in hand (Sandbox.cpp)
             // Someone near who is named reads it; now and then someone near checks the hum anyway.
             auto* lists = RE::ProcessLists::GetSingleton();
             if (!lists) return;
@@ -1284,7 +1287,8 @@ namespace Slate
             // 2.1.1: which check broke it goes in the activity log (it said only "they moved, fought or left you")
             const char* breaker = nullptr;
             const char* pause = nullptr;
-            if (!gone && !u.external) {
+            // 2.1.6: someone on their device of their own accord is Sandbox.cpp's to judge (Slate::Blocked)
+            if (!gone && !u.external && !u.sandbox) {
                 if (apart > kFollowerLeft) breaker = "you walked away from them";
                 else if (actor->IsInCombat()) breaker = "they are in a fight";
                 else if (pc && pc->IsInCombat()) breaker = "you are in a fight";
@@ -1295,28 +1299,6 @@ namespace Slate
                     (soft ? pause : breaker) = why;
                 }
                 if (!breaker && actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn()) breaker = "they drew a weapon";
-                // 2.1.1: the sandbox is put away only for a fight or to catch up with you (a follower running after you, or
-                // left far behind); anything else (water, a horse, a scene, you talking to them, sleep) puts the device down
-                // until it is over, however long
-                if (u.sandbox && breaker && !gone) {
-                    const bool fight = actor->IsInCombat() || (pc && pc->IsInCombat()) || (actor->AsActorState() && actor->AsActorState()->IsWeaponDrawn());
-                    const bool catchUp = apart > kFollowerLeft;
-                    if (!fight && !catchUp) {
-                        pause = breaker;
-                        breaker = nullptr;
-                    }
-                }
-                if (u.sandbox && !breaker && pause && actor->IsPlayerTeammate() && actor->AsActorState() && actor->AsActorState()->IsSprinting()) {
-                    breaker = "they ran to catch up with you";
-                    pause = nullptr;
-                }
-                // 2.1.1: in the sandbox they keep the device through what passes in a moment (an animation or furniture taking
-                // them over, sitting down or getting up, someone else's sprint): put down and up again every few seconds, it
-                // looked frozen and broken. Only water, a horse, a scene, you talking to them or sleep put it down.
-                if (u.sandbox && pause && (std::strcmp(pause, "an animation had them") == 0 || std::strcmp(pause, "they sat down or got up") == 0 ||
-                                              std::strcmp(pause, "they sprinted") == 0)) {
-                    pause = nullptr;
-                }
             }
             // 2.1.1: a short interruption puts the device away for a moment; it comes back when it is over
             if (!breaker && u.arm && !gone) {
@@ -1329,7 +1311,7 @@ namespace Slate
                         Hush(u, 150);
                         Detach(u);
                         logger::debug("Slate: {} puts the device down a moment ({})", u.name, pause);
-                    } else if (!u.sandbox && now - u.pausedSince > kPauseLimit) {   // 2.1.1: the sandbox waits however long
+                    } else if (now - u.pausedSince > kPauseLimit) {
                         breaker = u.pausedWhy ? u.pausedWhy : pause;
                     }
                 } else if (u.paused) {
@@ -1367,6 +1349,15 @@ namespace Slate
                     u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, u.hoverAt, u.hoverLook, u.phone ? 1.0f : 0.62f);
                     RE::NiUpdateData ud{};
                     u.slate->Update(ud);
+                }
+                // 2.1.6: they look at it, with a glance up now and then (more of them on the move)
+                if (u.sandbox && u.slate) {
+                    const float t = std::chrono::duration<float>(now - u.started).count() + static_cast<float>(u.fid % 97);
+                    const bool glance = std::fmod(t, actor->IsMoving() ? 5.0f : 13.0f) < (actor->IsMoving() ? 1.8f : 1.6f);
+                    if (auto* process = actor->GetActorRuntimeData().currentProcess; process && !glance) {
+                        auto at = u.slate->world.translate;
+                        process->SetHeadtrackTarget(actor, at);
+                    }
                 }
                 Tend(u);
                 WantLive(u, actor);   // 2.1.4: the feed on its glass, with the finger; 2.1.5: whatever they do on it
@@ -1488,6 +1479,7 @@ namespace Slate
     // A picture's pose (Eyes.cpp): the pose's prop (EnaPoser's phone) becomes the slate until Release.
     void Swap(RE::Actor* a_actor)
     {
+        SandboxEnd(a_actor, "for a picture");   // 2.1.6: the same device, now in the picture's pose
         if (!a_actor || !Flag("wcSlate", true) || PhoneMode() || Holds(a_actor)) return;   // with the smartphone chosen, it stays
         User u;
         u.fid = a_actor->GetFormID();
@@ -1536,6 +1528,7 @@ namespace Slate
 
     bool Hover(RE::Actor* a_actor)
     {
+        SandboxEnd(a_actor, "for a picture");   // 2.1.6
         if (!a_actor || Holds(a_actor)) return false;
         User u;
         u.fid = a_actor->GetFormID();
@@ -1565,6 +1558,7 @@ namespace Slate
 
     bool InHand(RE::Actor* a_actor, char a_hand)
     {
+        SandboxEnd(a_actor, "for a picture");   // 2.1.6
         if (!a_actor || Holds(a_actor)) return false;
         User u;
         u.fid = a_actor->GetFormID();
@@ -1593,21 +1587,81 @@ namespace Slate
     }
 
     // ---- Oculory Sandbox (2.0.9) ------------------------------------------------------------------------------------
-    bool FreeForSandbox(RE::Actor* a_actor, float a_range)
+    // 2.1.6: the one list of what makes someone put their device away, or not take it out. Whatever is not on it is
+    // fine: standing, walking, running, sitting, leaning, following you, travelling, waiting, being on guard.
+    const char* Blocked(RE::Actor* a_actor, bool* a_soft)
     {
-        if (!On() || ArmMode() == 0 || !a_actor || a_actor->IsPlayerRef() || a_actor->IsMoving() || Holds(a_actor) || Eyes::Busy(a_actor) || Selfies::Has(a_actor)) return false;
-        if (!FreeForArm(a_actor, a_range)) return false;
-        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair or a bench, not a forge or an alchemy table
+        if (a_soft) *a_soft = false;
+        const auto soft = [&](const char* a_why) {
+            if (a_soft) *a_soft = true;
+            return a_why;
+        };
+        if (!a_actor || a_actor->IsPlayerRef()) return "nobody";
+        bool passing = false;
+        if (const char* why = ArmBlock(a_actor, 1.0e9f, &passing)) return passing ? soft(why) : why;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (player && player->IsInCombat()) return "you are in a fight";
+        if (a_actor->IsHostileToActor(player)) return "they are hostile to you";
+        if (a_actor->IsSneaking()) return "they are sneaking";
+        if (Eyes::Busy(a_actor) || Selfies::Has(a_actor)) return "they are taking a picture";
+        if (Taken(a_actor)) return "their device is out for something else";
+        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair, a bench or a wall to lean on, not work
             auto* base = furniture->GetBaseObject();
             auto* f = base ? base->As<RE::TESFurniture>() : nullptr;
-            if (!f || f->workBenchData.benchType.get() != RE::TESFurniture::WorkBenchData::BenchType::kNone) return false;
+            if (f) {
+                using F = RE::TESFurniture::ActiveMarker;
+                if (f->workBenchData.benchType.get() != RE::TESFurniture::WorkBenchData::BenchType::kNone) return "they are working";
+                if (!f->furnFlags.any(F::kCanSit, F::kCanLean)) return "they are working";
+            }
         }
-        return true;
+        if (const auto* pkg = a_actor->GetCurrentPackage()) {
+            using P = RE::PACKAGE_PROCEDURE_TYPE;
+            switch (pkg->procedureType.get()) {
+            case P::kSleep: return "they are going to bed";
+            case P::kAlarm:
+            case P::kObserveCombat:
+            case P::kFlee:
+            case P::kFleeNotCombat:
+            case P::kTrespass:
+            case P::kAmbush:
+            case P::kAmbushFollow:
+            case P::kSearchForAttacker:
+            case P::kStealWarning:
+            case P::kPickPocketWarning:
+            case P::kReactToDestroyedObject:
+            case P::kReactToGrenadeOrMine: return "something alarmed them";
+            case P::kVampireFeed: return "they are feeding";
+            case P::kMountActor:
+            case P::kDismountActor: return "they are at a horse";
+            case P::kDialogue:
+            case P::kGreet: return soft("they are talking to someone");
+            case P::kUseItemAt:
+            case P::kActivate:
+            case P::kGetUpFromChairBed: return soft("their hands are busy");
+            default: break;
+            }
+        }
+        return nullptr;
     }
 
-    bool Sandbox(RE::Actor* a_actor, float a_seconds, char a_hand)
+    bool Auto() { return Automatic(); }
+    float ReadTime(const std::string& a_name, const std::string& a_text, bool a_picture) { return ReadSeconds(a_name, a_text, a_picture ? 1 : 0, 0, 0.0f); }
+    std::string PlaceKey(RE::Actor* a_actor)
     {
-        if (!FreeForSandbox(a_actor, 1.0e9f)) return false;
+        auto* loc = a_actor ? a_actor->GetCurrentLocation() : nullptr;
+        return loc ? std::format("{:08X}", loc->GetFormID()) : std::string{};
+    }
+
+    bool Physical() { return Flag("wcPhysical", true) && On() && ArmMode() != 0; }
+
+    bool Taken(RE::Actor* a_actor)
+    {
+        return a_actor && std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return !u.sandbox && u.fid == a_actor->GetFormID(); });
+    }
+
+    bool Sandbox(RE::Actor* a_actor, char a_hand)
+    {
+        if (!On() || ArmMode() == 0 || Holds(a_actor) || Blocked(a_actor)) return false;
         User u;
         u.fid = a_actor->GetFormID();
         u.name = Util::GameText(a_actor->GetDisplayFullName());
@@ -1618,7 +1672,7 @@ namespace Slate
         u.sandbox = true;
         u.tap = 1;
         u.started = Clock::now();
-        u.until = u.started + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(std::clamp(a_seconds, 5.0f, 600.0f)));
+        u.until = u.started + std::chrono::hours(1000);   // 2.1.6: until something needs their hands (Sandbox.cpp)
         u.grip = Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand == 'l' ? 'l' : 'r');
         Poses::SetArmTap(a_actor, 1);
         u.poseAt = u.started;

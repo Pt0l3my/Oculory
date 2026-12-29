@@ -171,6 +171,7 @@ namespace Browser
             host->CallBrowser("obInit", Util::Dump(InitPayload()));
             WorldChat::PushPage();   // the roster, badges, reactions and you (cbWorld reaches the browser too)
             Friends::PushPage();     // 2.1.4: your SkyBook friends and requests (cbFriends)
+            Notices::Push(true);     // 2.1.6
             return;
         }
         if (a_command == "log") {
@@ -185,6 +186,8 @@ namespace Browser
                 auto j = json::parse(a_arg);
                 if (j.is_object() && a_arg.size() < 16384) Config::Set("obPage", j);
             } catch (...) {}
+        } else if (a_command == "noticesSeen") {   // 2.1.6: your own page on SkyBook is open
+            Notices::Seen(true);
         } else if (a_command == "profile") {
             json p = WorldChat::Profile(a_arg);
             const auto pics = Pictures();

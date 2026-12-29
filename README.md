@@ -105,6 +105,19 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.1.6
+
+- **NPCs stay on their device.** World chat's people whose 3D is loaded have it out whenever nothing needs their hands: standing, sitting, walking, running, following you. It is a controlled animation, not an AI package: only their arms are Oculory's, so whatever package they run (a follower mod's too) goes on. One list puts it away: a fight (theirs or yours), a drawn weapon, you talking to them, a scene, sleep, work at a bench or a forge, water, a horse, sneaking, an alarm, a picture. Sitting down, a sprint or an animation puts it away only when it lasts. **Phone use** in the menu shows who is on theirs and what keeps the others' away.
+- **The arm really comes up.** The arm that holds the device was set in an animation call most NPCs never go through, so the device hung at a lowered hand. It is now set once a frame, after the game's animation, for everyone holding one. They look at the screen, with a glance up now and then.
+- **Automatic** (`wcAuto`, on). What they do on it follows what goes on around them, not timers: they read what they have not read yet for as long as that takes; look up who wrote it; go to the Flare shop when they have earned points; film a short where nobody has yet; take selfies while there is something new around them to take one with; react when the talk has settled over something new; send friend requests as they get to know each other. At court they are told off when they are seen at it; those who see it put theirs away too. The sliders for all that are gone from the menu while it is on.
+- **Nothing unseen** (**Only with the device in hand**, `wcPhysical`, on). Everyone whose 3D is loaded posts, answers, reacts, whispers, shops and befriends with the device in hand, or not at all; a line put off for three minutes is dropped. In a talk they know World chat, whispers and party chat only as they were when they last looked, and SkyrimNet's note of a post goes only to those with their device out. People far off write as before.
+- **What they do stands still while the game is paused.** Their time on the device and a shot under way were counted by the clock on the wall, so a menu left open used them up.
+- **Screens that stayed black.** A live screen's texture was put behind the placeholder once; when the engine loaded or streamed that placeholder again, its own near-black picture was back for good. It is Oculory's own texture now, checked every frame, and the screens are brighter (**Live screen brightness**, `wcLiveBright`). The log says what is on the first few screens two seconds after they come on.
+- **No more blink at a picture.** The game's menus were switched off for the frames an NPC's picture is read from, and Magelight UI draws every mod's HUD in that same pass, so all of it went too. Nothing is hidden now: the picture is the frame from just before the HUD is drawn (**Keep the HUD on**, `wcKeepHud`).
+- **Pop-ups** (friend requests, group invitations; both off by default) in Oculory's own look, with the mouse: Left and Right or A and D choose, Enter or E answers, Escape leaves it for later, and the choice glows. They take no other key and never come up in a fight, a talk or a menu. The scanner's window takes the same keys, and its question after a load is off by default too.
+- **Red numbers.** Whispers to you, answers and mentions, friend requests and invitations are counted on your avatar, on Oculory's SkyBook tab and on your page there, which has a **Notifications** tab. Whispers and posts are read when you open the chatbox, everything when you open your page.
+- **"'s" at the front of a post.** "@Name's ..." lost the name when the @ was taken off a reply.
+
 ## 2.1.5
 
 - **Live screens follow what the NPC does (phases 2 to 4).** The screen of a device in view shows what its holder is doing on it, in time with the hand: the post they write typed key by key on its keyboard (a slip and a backspace now and then) and sent as it goes out in World chat (or into party or faction chat, or a whisper); the post they react to scrolled to and held, the reaction bar opening and the emoji tapped as the reaction lands, its count going up (a boost picked from the hype sheet); the SkyBook page they look through, with that person's pictures (one opened full screen) and posts; the Flare shop, the item they look at and what they buy, their points going down; the camera open while they line up a selfie or a photo, the shutter, then the photo itself and a filter or two tried before they keep it; the SkyTube editor for a short they post (the filter picked, the title typed, the upload); and whispers and party lines sliding in as banners. A device that has just come out opens from its lock screen (the game's time and date, what came in) with a swipe up and its home screen. Drawn by Oculory from the game's own data; `tests/live/apps.cpp` films every screen with no game. Settings: **The screen follows what they do**, **Lock and home screens**.
@@ -1053,7 +1066,7 @@ switched off.
 | `obKey` | 0 | 2.0.1: Oculory's own key (a scan code; 0 none) |
 | `wcLightMistakes`, `wcJudgePictures`, `wcDeviceLightAuto` | 15, true, true | 2.0.0: the device's metered light and how often it misjudges; NPCs judge their pictures |
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
-| `stAsk`, `stAskOver` | true, 10 | The avatar scanner asks after a load, a rest or a fast travel when more than this many portraits can be taken |
+| `stAsk`, `stAskOver` | false, 10 | The avatar scanner asks after a load, a rest or a fast travel when more than this many portraits can be taken |
 | `stBackground` | false | Take one missing portrait now and then (one every 90 seconds at a quiet moment; switches SkyrimNet off for several seconds each time). 2.0.2: off by default, turned off once on the upgrade |
 | `stCopies` | 4 | The scanner's copies at once (1 to 8; 2.0.4: up to 8, 4 by default) |
 | `stPauseSkyrimNet` | true | 2.0.2: SkyrimNet's master switch and event processing are turned off while studio copies are out (a scan, or Take one now and then), and put back after (only what was on) |
@@ -1100,7 +1113,7 @@ switched off.
 | `wcDeviceLamp` | true | A small glowing lamp on the device while its light is on (hidden for the picture itself; 2.0.6) |
 | `wcSlateVolume` | 100 | The device's sounds: typing, the chime and the shutter (10 to 100%; 2.0.6) |
 | `wcSoundReach` | 210 | How far a device's sounds carry (game units; 3 m), fading to barely heard at the edge (2.1.4). They follow what the NPC does: a tap when the finger lands on the screen, typing while they type |
-| `wcScreenBright` | 45 | How bright the slate's screen glows, by its own light only: the picture just taken, and the live feed (10 to 150%; 2.0.6) |
+| `wcScreenBright` | 45 | How bright the slate's screen glows, by its own light only: the picture just taken (10 to 150%; 2.0.6; the live screens: `wcLiveBright`) |
 | `wcLiveScreens` | true | Live screens: while an NPC scrolls World chat on the slate, its glass shows the World feed scrolling with their fingertip (2.1.4) |
 | `wcLiveMax`, `wcLiveRange` | 4, 840 | Live screens at once at most, the nearest first (1 to 8); how far from the camera (game units; 30 frames a second within 2 m, 15 to 6 m, 4 beyond) |
 | `wcLiveApps` | true | 2.1.5: the screen follows what they do (writing, reacting and boosting, SkyBook, the Flare shop, the camera and the photo, the SkyTube editor, banners); off: the feed while they scroll |
@@ -1116,9 +1129,14 @@ switched off.
 | `wcShortsGroups`, `wcShortsFactions` | {} | Who films: groups ticked (defaults in the text above; guards off), factions unticked |
 | `wcShortsVolume` | 100 | How loud SkyTube plays a short's sound |
 | `wcShotLead`, `wcShotAfter` | 4, 10 | Seconds of tapping before a selfie or photo, and after it (2.0.9) |
-| `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, true, true | Oculory Sandbox; anyone near, not only World chat's people; uploads |
-| `wcSandboxMax`, `wcSandboxEvery`, `wcSandboxMinutes` | 3, 15, 4 | At once; seconds between looks; minutes before the same person again |
-| `wcSandboxRange` | 2000 | How far from you the sandbox looks for someone free (game units; 2.1.4, its own reach, no longer `wcSlateRange`) |
+| `wcAuto` | true | 2.1.6: what people do on their device follows what goes on around them. Off: the paces below count (`wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare`, `wcSandboxUploads`, `wcCourt...Chance`, `wcCourtMinutes`, `wcSelfiesSeconds`, `wcSelfiesPerSession`, `wcSelfieIdleSeconds`, `wcShotLead`, `wcShotAfter`, `wcSceneSelfie...`, `wcEyesMinutes`, `wcShortsMinutes`, `wcReactMinutes`, `sbFriendMinutes`, `sbFriendChance`, Device time) |
+| `wcPhysical` | true | 2.1.6: everyone whose 3D is loaded does everything on Oculory with the device in hand, or not at all |
+| `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, false, true | People on their device in their free time; anyone near, not only World chat's people; uploads |
+| `wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare` | -1, 3, 100 | At once (-1: no limit); seconds with nothing in the way before it comes out; how much of their free time (%) |
+| `popFriend`, `popParty` | false, false | 2.1.6: pop-ups for friend requests and group invitations |
+| `noticeBadges` | true | 2.1.6: the red numbers |
+| `wcKeepHud` | true | 2.1.6: the HUD stays on while an NPC takes a picture |
+| `wcLiveBright` | 120 | 2.1.6: how bright a live screen glows (20 to 300%) |
 | `wcSandboxCourt`, `wcCourtScoldChance`, `wcCourtMinutes` | true, 60, 3 | Told off at court; how often; one per hall every so many minutes |
 | `wcCourtSmackChance`, `wcCourtSmackForce`, `wcCourtSmackAnims` | 20, 3, "" | Guards: a smack; PushActorAway's force; animations tried for it |
 | `wcArmHold` | "auto" | The device held by the arm alone: `auto` (walking, running, sitting), `always`, `off` (2.0.9) |

@@ -6,20 +6,27 @@
 #    undef GetObject   // <windows.h>'s, over BSScript::Variable::GetObject
 #endif
 
-// Oculory Sandbox (2.0.9, wcSandbox): people near the player who have nothing to do spend a while on their device, as
-// people do. Only the arm holds it (Slate::Sandbox, Poses::HoldArm), so their AI goes on: they may walk off with it,
-// sit down, turn to someone, and the other hand taps and slides on the screen.
-//  - Who: someone near (wcSandboxRange, 2.1.4; wcSlateRange before) standing idle or seated (at an inn's table, on a
-//    bench, on a throne; not at a workbench), in an idle, sandbox or wait package (2.1.4: a follower told to wait, as
-//    SeverActions and other follower mods do it, counts as idle), not talking, fighting, eating, sleeping, unconscious,
-//    paralysed or in a scene. The people of
-//    World chat first; with wcSandboxEveryone anyone else too (a guard, a patron), who only scrolls. At most
-//    wcSandboxMax at a time, each again only after wcSandboxMinutes.
-//  - What they do, in a few steps: scroll World chat, look through someone's SkyBook page, browse the Flare shop (and
-//    buy something now and then, with the points they have), chat (World chat's next turn knows they are on their
-//    device, so they are likelier to write; a post of theirs that comes is typed there and then, Slate::BeginPost), and
-//    upload: a quick selfie session where they stand (Selfies::TakeFor), whose best goes to World chat; and, since
-//    2.1.0, film a SkyTube short where they stand (Shorts::Film).
+// Oculory Sandbox: the people of World chat are on their device whenever nothing needs their hands (2.1.6; a short
+// session now and then from 2.0.9 to 2.1.5). Despite its name it is not an AI package: a package that kept them on
+// their device would have to win over the one that makes them follow you, keep a shop or play a scene, and end it. Only
+// their arms are Oculory's (Slate::Sandbox, Poses::HoldArm), whatever package they run, so they follow, walk, run, sit
+// and trade as always with the device in hand.
+//  - Who: everyone of World chat's people whose 3D is loaded, and with wcSandboxEveryone anyone else (who only
+//    scrolls), wcSandboxMax at most (no limit by default).
+//  - When: one list of what puts the device away (Slate::Blocked): a fight (theirs or yours), a weapon out, a scene, you
+//    talking to them, sleep, work at a bench or a forge, water, a horse, sneaking, an alarm, a picture being taken...
+//    Nothing on it: the device comes out at once and stays out. What passes in a moment
+//    (sitting down, a sprint, an animation) puts it away only when it lasts (kSoftFor). Checked a few times a second.
+//    The clock stands still while the game is paused (Util::PlayClock).
+//  - What they do on it follows what is new to them (wcAuto, NextByState), not timers: posts they have not read, for as
+//    long as reading them takes; points earned, the Flare shop; a place nobody filmed yet, a short; someone they have just
+//    read, their SkyBook page; else a look back over the channel. A post of theirs that comes is typed there and then
+//    (Slate::BeginPost). Selfies start by themselves where there is something new to take one with (Selfies::Tick).
+//    With wcAuto off, by chance and the waits of the menu, as before 2.1.6 (Next).
+//  - Nothing unseen (wcPhysical): everyone whose 3D is loaded does what they do on Oculory with the device in hand, or not
+//    at all. World chat, the parties, SkyBook and the shop ask Reach first: Ready (it is out: go on), Wait (it is being
+//    taken out, or something is in the way: later) or Far (not loaded: as they like). A line that cannot be written for
+//    three minutes is not written. What they know of the channel ends where they last looked (SeenUntil).
 //  - A jarl's hall (wcSandboxCourt): someone on their device at court may be told off by the jarl or the jarl's
 //    housecarl (a line SkyrimNet voices, from a direct narration aimed at them; SNC:SN-WORLD-API), and put it away. Now and then a guard
 //    gets a smack for it and lands on the floor (an animation from wcCourtSmackAnims, then PushActorAway). A jarl on
@@ -27,7 +34,7 @@
 
 namespace
 {
-    using Clock = std::chrono::steady_clock;
+    using Clock = Util::PlayClock;   // 2.1.6: stands still while the game is paused
     using namespace std::chrono_literals;
 
     enum class Kind { World, Book, Flare, Chat, Upload, Short };
@@ -35,26 +42,63 @@ namespace
     {
         Kind kind = Kind::World;
         float secs = 15.0f;
+        std::string whose;     // 2.1.6: whose SkyBook page ("": someone they know)
     };
     struct Session
     {
         RE::FormID fid = 0;
         std::string name;
         bool member = false;   // one of World chat's people (posts, shops, uploads); else they only scroll
-        std::vector<Step> steps;
-        std::size_t i = 0;
+        bool once = false;     // out for one thing (Reach), not for the pastime
+        Step step;             // what they do on it now
         Clock::time_point started{}, stepEnd{};
+        Clock::time_point softSince{};   // something that passes by itself has them since then
         std::string bought;    // 2.1.5: what this step's shop visit bought (decided as it begins, for the live screen)
         // court (wcSandboxCourt)
         RE::FormID scolder = 0;
         bool offenderJarl = false, guard = false, scolded = false, smack = false;
         Clock::time_point scoldAt{}, smackAt{}, pushAt{}, putAwayAt{};
     };
+    // Someone near who may be on their device, on it or not.
+    struct Person
+    {
+        std::string name;
+        bool member = false, hands = true;
+        const char* why = nullptr;      // what keeps the device away now (nullptr: nothing)
+        Clock::time_point freeSince{};  // nothing has kept it away since then
+        float after = 3.0f;             // seconds until it comes out this time (each time a little different)
+        Clock::time_point notBefore{};  // a break, a telling-off
+        const char* rest = nullptr;     // ...and which
+        Clock::time_point shop{}, upload{}, film{};   // the next of each no sooner
+        Clock::time_point seen{};
+        // 2.1.6 (wcAuto): what is new to them
+        std::uint32_t read = 0;         // the newest post they have read
+        std::string author;             // who wrote something they have just read: a page to look at
+        int points = -1;                // Flare points when they last looked at the shop
+        // told off at court: in which hall, how often, by whom
+        RE::FormID toldCell = 0, toldBy = 0;
+        int told = 0;
+        std::int64_t looked = 0;        // when they last had the channel before them (wall clock, ms)
+    };
+    struct Snap   // g_statusMx: what other threads may ask (Away, SeenUntil, Lookers)
+    {
+        RE::FormID fid = 0;
+        bool out = false, away = false;
+        std::int64_t looked = 0;
+    };
+    std::map<std::string, Snap> g_snaps;   // g_statusMx; lower-case name -> the loaded people now
+    std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
     std::vector<Session> g_sessions;                        // game thread
-    std::map<RE::FormID, Clock::time_point> g_rest;         // game thread: not again before
+    std::string g_here, g_filmed;                           // game thread: the place you are in, and one where a short was filmed this visit
+    std::map<RE::FormID, Person> g_people;                  // game thread
     std::map<RE::FormID, Clock::time_point> g_courtRest;    // game thread: a hall's next telling-off, by cell
-    Clock::time_point g_nextLook{};
+    std::unordered_set<std::string> g_wanted;               // game thread: World chat's people (Tick)
+    Clock::time_point g_nextLook{}, g_nextCheck{};
     std::mt19937 g_rng{ std::random_device{}() };
+    std::mutex g_statusMx;
+    std::string g_status;                                    // g_statusMx
+    constexpr auto kSoftFor = 2500ms, kAnimationFor = 6000ms;
+    constexpr float kShopEvery = 420.0f, kUploadEvery = 600.0f, kShortEvery = 1200.0f;   // seconds of play, a little varied
 
     bool Flag(const char* a_key, bool a_default)
     {
@@ -69,6 +113,9 @@ namespace
     float Rand(float a_lo, float a_hi) { return std::uniform_real_distribution<float>(a_lo, a_hi)(g_rng); }
     bool Chance(int a_percent) { return std::uniform_int_distribution<int>(0, 99)(g_rng) < a_percent; }
     Clock::duration Secs(float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); }
+
+    // How long nothing must have been in the way before it comes out: with wcAuto a moment, not the same for everyone.
+    float After() { return Slate::Auto() ? Rand(0.5f, 2.5f) : static_cast<float>(Num("wcSandboxAfter", 3, 1, 120)) * Rand(0.7f, 1.8f); }
 
     std::string NameOf(RE::Actor* a_actor)
     {
@@ -88,45 +135,6 @@ namespace
         return "on their device";
     }
 
-    // The packages someone is busy in: not the time to take a device out.
-    bool BusyPackage(RE::Actor* a_actor)
-    {
-        auto* pkg = a_actor->GetCurrentPackage();
-        if (!pkg) return false;
-        using P = RE::PACKAGE_PROCEDURE_TYPE;
-        switch (pkg->procedureType.get()) {
-        case P::kSleep:
-        case P::kEat:
-        case P::kDialogue:
-        case P::kAlarm:
-        case P::kGreet:
-        case P::kObserveCombat:
-        case P::kTalkToDead:
-        case P::kFlee:
-        case P::kTrespass:
-        case P::kEscortActor:
-        case P::kEscortObject:
-        case P::kAccompany:
-        case P::kUseItemAt:
-        case P::kVampireFeed:
-        case P::kAmbush:
-        case P::kAmbushFollow:
-        case P::kFleeNotCombat:
-        case P::kSearchForAttacker:
-        case P::kMountActor:
-        case P::kDismountActor:
-        case P::kExploreTravel:
-        case P::kActivate:
-        case P::kGetUpFromChairBed:
-        case P::kStealWarning:
-        case P::kPickPocketWarning:
-        case P::kReactToDestroyedObject:
-        case P::kReactToGrenadeOrMine:
-            return true;
-        default:
-            return false;
-        }
-    }
     bool Humanoid(RE::Actor* a_actor)
     {
         auto* race = a_actor->GetRace();
@@ -173,6 +181,25 @@ namespace
         return a->GetPosition().GetDistance(a_offender->GetPosition()) < 3000.0f;
     }
 
+    Clock::time_point g_scoldFree{};   // the words of the last telling-off are over
+    // Whether the one who tells people off has them in view.
+    bool Watches(RE::FormID a_scolder, RE::Actor* a_actor)
+    {
+        auto* a = a_scolder ? RE::TESForm::LookupByID<RE::Actor>(a_scolder) : nullptr;
+        if (!a || !a->Is3DLoaded() || a->IsDead() || a->GetParentCell() != a_actor->GetParentCell() || a->GetPosition().GetDistance(a_actor->GetPosition()) > 3000.0f) return false;
+        bool unused = false;
+        return a->HasLineOfSight(a_actor, unused);
+    }
+    // wcAuto: told once, they (and whoever saw it) keep the device away while they are watched; told twice, until they
+    // leave the hall. nullptr: nothing keeps it away.
+    const char* KeptAway(const Person& a_p, RE::Actor* a_actor)
+    {
+        auto* cell = a_actor->GetParentCell();
+        if (!a_p.told || !cell || cell->GetFormID() != a_p.toldCell) return nullptr;
+        if (a_p.told >= 2) return "told off twice at court";
+        return Watches(a_p.toldBy, a_actor) ? "told off at court, and watched" : nullptr;
+    }
+
     // The telling-off, at its time: SkyrimNet's direct narration makes the scolder speak to them (bystanders hear it).
     void Scold(Session& a_s, RE::Actor* a_offender)
     {
@@ -196,6 +223,25 @@ namespace
         const auto now = Clock::now();
         // a guard close by may get a smack for it (after the words have started); else the device goes away
         const float apart = scolder->GetPosition().GetDistance(a_offender->GetPosition());
+        if (Slate::Auto()) {   // the first time a word, and the others see it; a guard caught again gets a smack
+            g_scoldFree = now + 12s;
+            auto* cell = a_offender->GetParentCell();
+            int times = 1;
+            for (auto& s : g_sessions) {
+                auto* a = RE::TESForm::LookupByID<RE::Actor>(s.fid);
+                const auto it = g_people.find(s.fid);
+                if (!a || !cell || it == g_people.end() || a->GetParentCell() != cell || (a != a_offender && (s.offenderJarl || !Watches(a_s.scolder, a)))) continue;
+                auto& p = it->second;
+                if (p.toldCell != cell->GetFormID()) p.told = 0;
+                p.toldCell = cell->GetFormID(), p.toldBy = a_s.scolder;
+                p.told = a == a_offender ? p.told + 1 : std::max(p.told, 1);
+                if (a == a_offender) times = p.told;
+                else if (s.putAwayAt == Clock::time_point{}) s.putAwayAt = now + Secs(Rand(1.0f, 4.0f));
+            }
+            if (a_s.guard && !a_s.offenderJarl && times >= 2 && apart < 600.0f) a_s.smack = true, a_s.smackAt = now + Secs(Rand(2.5f, 4.0f));
+            else a_s.putAwayAt = now + Secs(Rand(2.5f, 5.0f));
+            return;
+        }
         if (a_s.guard && !a_s.offenderJarl && apart < 600.0f && Chance(Num("wcCourtSmackChance", 20, 0, 100))) {
             a_s.smack = true;
             a_s.smackAt = now + Secs(Rand(2.5f, 4.0f));
@@ -262,42 +308,69 @@ namespace
         Activity::Note(NameOf(a_offender), "was knocked to the floor by " + NameOf(scolder) + " for being on the device at court");
     }
 
-    // ---- Sessions ---------------------------------------------------------------------------------------------------
-    std::vector<Step> Plan(bool a_member, bool a_shorts)
+    // ---- On their device --------------------------------------------------------------------------------------------
+    // 2.1.6 (wcAuto): the next thing they do on it, from what is new to them: posts they have not read (as long as reading
+    // them takes), points to spend, a place nobody filmed yet, the page of someone they have just read; else a look round.
+    Step NextByState(Person& a_p, Kind a_last, RE::Actor* a_actor)
     {
-        std::vector<Step> steps;
-        const bool shop = a_member && Flag("wcFlare", true);
-        const bool upload = a_member && Flag("wcSandboxUploads", true) && Flag("wcSelfies", true) && Flag("wcPictures", true);
-        const bool shorts = a_member && a_shorts && Flag("wcSandboxShorts", true) && Shorts::Ready();
-        const int count = a_member ? std::uniform_int_distribution<int>(2, 4)(g_rng) : std::uniform_int_distribution<int>(1, 2)(g_rng);
-        for (int n = 0; n < count; ++n) {
-            std::vector<std::pair<Kind, double>> pool = { { Kind::World, 3.0 }, { Kind::Book, 2.0 } };
-            if (a_member) pool.emplace_back(Kind::Chat, 2.0);
-            if (shop) pool.emplace_back(Kind::Flare, 1.0);
-            if (upload && n == count - 1) pool.emplace_back(Kind::Upload, 1.2);   // an upload ends the session
-            if (shorts && n == count - 1) pool.emplace_back(Kind::Short, 1.0);    // 2.1.0: so does a short
-            std::vector<double> w;
-            for (const auto& p : pool) w.push_back(p.second);
-            const auto kind = pool[std::discrete_distribution<std::size_t>(w.begin(), w.end())(g_rng)].first;
-            if (!steps.empty() && steps.back().kind == kind && kind != Kind::World) continue;
-            const float secs = kind == Kind::World ? Rand(12.0f, 30.0f) : kind == Kind::Book ? Rand(10.0f, 25.0f) : kind == Kind::Chat ? Rand(15.0f, 35.0f) :
-                               kind == Kind::Flare ? Rand(8.0f, 20.0f) : 0.0f;
-            steps.push_back({ kind, secs });
+        const auto me = Util::Lower(a_p.name);
+        float reading = 0.0f;
+        std::uint32_t newest = a_p.read;
+        for (const auto& f : WorldChat::Recent(24)) {   // newest first
+            if (!f.id) continue;   // a death's notice: nothing to read on
+            if (f.id <= a_p.read) break;
+            newest = std::max(newest, f.id);
+            if (Util::Lower(f.who) == me) continue;
+            if (reading < 60.0f) reading += Slate::ReadTime(a_p.name, f.text, !f.pic.empty());
+            if (a_p.author.empty() && !f.player && !f.who.empty()) a_p.author = f.who;
         }
-        if (steps.empty()) steps.push_back({ Kind::World, Rand(12.0f, 30.0f) });
-        return steps;
+        a_p.read = newest;
+        if (reading > 0.0f) return { Kind::World, std::clamp(reading, 4.0f, 60.0f) };
+        if (a_p.member) {
+            if (Flag("wcSandboxShorts", true) && !g_here.empty() && g_filmed != g_here && !a_actor->IsMoving() && Slate::PlaceKey(a_actor) == g_here && Shorts::Ready() &&
+                Shorts::MayFilm(a_actor)) {
+                g_filmed = g_here;
+                return { Kind::Short, 0.0f };
+            }
+            if (Flag("wcFlare", true)) {
+                const int points = Shop::PointsOf(a_p.name);
+                if (points > a_p.points) {   // earned some since they last looked
+                    a_p.points = points;
+                    return { Kind::Flare, Rand(12.0f, 24.0f) };
+                }
+                a_p.points = points;
+            }
+        }
+        if (!a_p.author.empty() || a_last != Kind::Book) return { Kind::Book, Rand(12.0f, 26.0f), std::exchange(a_p.author, {}) };
+        return { Kind::World, Rand(20.0f, 45.0f) };   // back over the older ones
     }
 
-    float Total(const std::vector<Step>& a_steps)
+    // The next thing they do on it, after a_last.
+    Step Next(Person& a_p, Kind a_last, RE::Actor* a_actor)
     {
-        float t = 2.0f;
-        for (const auto& s : a_steps) t += s.secs;
-        return t;
+        if (Slate::Auto()) return NextByState(a_p, a_last, a_actor);
+        const auto now = Clock::now();
+        std::vector<std::pair<Kind, double>> pool = { { Kind::World, 3.0 }, { Kind::Book, a_last == Kind::Book ? 0.4 : 2.0 } };
+        if (a_p.member) {
+            pool.emplace_back(Kind::Chat, a_last == Kind::Chat ? 0.6 : 2.0);
+            if (Flag("wcFlare", true) && now >= a_p.shop) pool.emplace_back(Kind::Flare, 1.0);
+            if (Flag("wcSandboxUploads", true) && Flag("wcSelfies", true) && Flag("wcPictures", true) && now >= a_p.upload) pool.emplace_back(Kind::Upload, 0.8);
+            if (Flag("wcSandboxShorts", true) && now >= a_p.film && Shorts::Ready() && Shorts::MayFilm(a_actor)) pool.emplace_back(Kind::Short, 0.6);
+        }
+        std::vector<double> w;
+        for (const auto& p : pool) w.push_back(p.second);
+        const auto kind = pool[std::discrete_distribution<std::size_t>(w.begin(), w.end())(g_rng)].first;
+        const float secs = kind == Kind::World ? Rand(15.0f, 40.0f) : kind == Kind::Book ? Rand(12.0f, 30.0f) : kind == Kind::Chat ? Rand(20.0f, 45.0f) :
+                           kind == Kind::Flare ? Rand(12.0f, 25.0f) : 0.0f;
+        if (kind == Kind::Flare) a_p.shop = now + Secs(kShopEvery * Rand(0.7f, 1.5f));
+        if (kind == Kind::Upload) a_p.upload = now + Secs(kUploadEvery * Rand(0.7f, 1.5f));
+        if (kind == Kind::Short) a_p.film = now + Secs(kShortEvery * Rand(0.7f, 1.5f));
+        return { kind, secs };
     }
 
     void BeginStep(Session& a_s, RE::Actor* a_actor)
     {
-        const auto& step = a_s.steps[a_s.i];
+        const auto& step = a_s.step;
         const auto now = Clock::now();
         a_s.stepEnd = now + Secs(step.secs);
         // 2.1.5: with live screens they read the channel until a post of theirs is asked for (Slate::BeginPost turns the
@@ -315,8 +388,8 @@ namespace
         case Kind::Book:
             {
                 // 2.1.4 (Who knows whom): mostly the page of someone they know, now and then anyone's
-                std::string whose;
-                if (const auto on = Config::Get("wcFamiliarity"); on.is_boolean() && on.get<bool>() && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.7f) {
+                std::string whose = step.whose;
+                if (const auto on = Config::Get("wcFamiliarity"); whose.empty() && on.is_boolean() && on.get<bool>() && std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.7f) {
                     if (const auto known = Familiarity::Of(a_s.name, 12); !known.empty()) {
                         whose = known[std::uniform_int_distribution<std::size_t>(0, known.size() - 1)(g_rng)].other;
                     }
@@ -348,72 +421,31 @@ namespace
 
     void EndStep(Session& a_s, RE::Actor* a_actor)
     {
-        const auto& step = a_s.steps[a_s.i];
+        const auto& step = a_s.step;
         if (step.kind == Kind::Flare && !a_s.bought.empty()) Activity::Note(a_s.name, "bought " + a_s.bought + " in the Flare shop (Oculory Sandbox)");
         (void)a_actor;
     }
 
-    void Rest(RE::FormID a_fid)
-    {
-        const int minutes = Num("wcSandboxMinutes", 4, 1, 120);
-        g_rest[a_fid] = Clock::now() + Secs(static_cast<float>(minutes) * 60.0f * Rand(0.8f, 1.3f));
-    }
-
-    // Who of those near may take their device out now, and the pick (the people of World chat, and court, first).
-    RE::Actor* Pick(const std::unordered_set<std::string>& a_wanted, bool& a_member)
-    {
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        auto* lists = RE::ProcessLists::GetSingleton();
-        if (!player || !lists) return nullptr;
-        // 2.1.4: its own reach (wcSandboxRange), no longer the slate's: Within for posts set to 400 to quiet the device
-        // sounds left the sandbox nobody farther than 6 m from you
-        const float range = static_cast<float>(Num("wcSandboxRange", 2000, 300, 6000));
-        const bool everyone = Flag("wcSandboxEveryone", true);
-        const auto now = Clock::now();
-        std::vector<std::pair<RE::Actor*, bool>> cands;
-        std::vector<double> w;
-        for (auto& h : lists->highActorHandles) {
-            auto a = h.get();
-            if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
-            const auto name = NameOf(a.get());
-            if (name.empty()) continue;
-            const bool member = a_wanted.contains(Util::Lower(name));
-            if (!member && !everyone) continue;
-            if (const auto it = g_rest.find(a->GetFormID()); it != g_rest.end() && now < it->second) continue;
-            const float apart = a->GetPosition().GetDistance(player->GetPosition());
-            if (apart > range || BusyPackage(a.get()) || !Humanoid(a.get())) continue;
-            if (Util::Unavailable(a.get())) continue;   // 2.1.4: asleep, out cold, paralysed, held captive
-            if (a->IsPlayerTeammate() && apart > 2000.0f) continue;   // 2.1.1: as far as a follower keeps it out (Slate's kFollowerLeft)
-            if (!Slate::FreeForSandbox(a.get(), range)) continue;
-            double weight = member ? 2.0 : 1.0;
-            const auto* st = a->AsActorState();
-            if (st && st->GetSitSleepState() == RE::SIT_SLEEP_STATE::kIsSitting) weight *= 1.5;   // seated at an inn's table, on a bench
-            if (Flag("wcSandboxCourt", true) && CourtOf(a.get()).Valid()) weight *= 1.5;
-            cands.emplace_back(a.get(), member);
-            w.push_back(weight);
-        }
-        if (cands.empty()) return nullptr;
-        const auto& c = cands[std::discrete_distribution<std::size_t>(w.begin(), w.end())(g_rng)];
-        a_member = c.second;
-        return c.first;
-    }
-
-    void Start(RE::Actor* a_actor, bool a_member)
+    void Start(RE::Actor* a_actor, Person& a_p, bool a_once = false)
     {
         Session s;
+        s.once = a_once;
         s.fid = a_actor->GetFormID();
-        s.name = NameOf(a_actor);
-        s.member = a_member;
-        s.steps = Plan(a_member, a_member && Shorts::MayFilm(a_actor));
+        s.name = a_p.name;
+        s.member = a_p.member;
         s.started = Clock::now();
-        if (!Slate::Sandbox(a_actor, Total(s.steps) + 30.0f, Chance(15) ? 'l' : 'r')) return;   // the session ends it; the slate's own end is a backstop
+        if (!Slate::Sandbox(a_actor, Chance(15) ? 'l' : 'r')) return;
+        // the first thing is never a picture: they have only just taken it out
+        s.step = Next(a_p, Kind::World, a_actor);
+        if (s.step.kind == Kind::Upload || s.step.kind == Kind::Short) s.step = { Kind::World, Rand(15.0f, 40.0f) };
+        if (a_once) s.step = { Kind::World, 8.0f };
         // court: someone on their device in a jarl's hall may be told off
         if (Flag("wcSandboxCourt", true)) {
             const auto c = CourtOf(a_actor);
             auto* cell = a_actor->GetParentCell();
             const auto cellId = cell ? cell->GetFormID() : 0;
-            const bool rested = !g_courtRest.contains(cellId) || s.started >= g_courtRest[cellId];
-            if (c.Valid() && rested && Chance(Num("wcCourtScoldChance", 60, 0, 100))) {
+            const bool rested = Slate::Auto() || !g_courtRest.contains(cellId) || s.started >= g_courtRest[cellId];
+            if (c.Valid() && rested && (Slate::Auto() || Chance(Num("wcCourtScoldChance", 60, 0, 100)))) {
                 s.offenderJarl = s.fid == c.jarl;
                 s.guard = a_actor->IsGuard();
                 if (s.offenderJarl) {
@@ -429,18 +461,133 @@ namespace
                 }
             }
         }
-        logger::debug("Sandbox: {} takes the {} out ({} step(s), {:.0f} s{})", s.name, Slate::Device(), s.steps.size(), Total(s.steps),
-            s.scolder ? ", at court" : "");
+        logger::debug("Sandbox: {} takes the {} out{}", s.name, Slate::Device(), s.scolder ? " (at court)" : "");
+        Activity::Note(s.name, std::format("took the {} out ({})", Slate::Device(), a_once ? "something to do on it" : "nothing else to do, Oculory Sandbox"));
         BeginStep(s, a_actor);
         g_sessions.push_back(std::move(s));
     }
 
-    void Finish(Session& a_s, RE::Actor* a_actor, const char* a_why)
+    // Put away. a_rest: not out again before that many seconds, for that reason (a break, a telling-off); else as soon as
+    // nothing is in the way.
+    void Finish(Session& a_s, RE::Actor* a_actor, const char* a_why, float a_rest = 0.0f, const char* a_restWhy = nullptr)
     {
         if (a_actor && Slate::InSandbox(a_actor)) Slate::SandboxEnd(a_actor, a_why);
         if (a_s.member) WorldChat::OnDevice(a_s.name, "", 0.0f);
-        Rest(a_s.fid);
+        if (const auto it = g_people.find(a_s.fid); it != g_people.end()) {
+            auto& p = it->second;
+            const auto now = Clock::now();
+            p.freeSince = {};
+            p.after = After();
+            if (a_rest > 0.0f) p.notBefore = now + Secs(a_rest), p.rest = a_restWhy;
+        }
         a_s.fid = 0;
+    }
+
+    // For the menu (its own thread): who is on theirs, and what keeps the others' away.
+    void KeepStatus()
+    {
+        std::string out;
+        for (const auto& s : g_sessions) out += (out.empty() ? "On their device now: " : ", ") + s.name + " (" + Doing(s.step.kind) + (s.scolder && !s.scolded ? ", at court" : "") + ")";
+        out += out.empty() ? "Nobody near you is on their device right now." : ".";
+        std::string away;
+        int more = 0, n = 0;
+        const auto now = Clock::now();
+        for (const auto& [fid, p] : g_people) {
+            if (!p.member || now - p.seen > 2s) continue;
+            if (!p.why) continue;
+            if (n++ < 12) away += (away.empty() ? "" : "; ") + p.name + ": " + p.why;
+            else ++more;
+        }
+        if (!away.empty()) out += "\nPut away: " + away + (more ? std::format(" (and {} more)", more) : std::string{}) + ".";
+        std::scoped_lock lock(g_statusMx);
+        g_status = std::move(out);
+    }
+
+    // A few times a second: who is near, what is in whose way, and whose device comes out.
+    void Look()
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* lists = RE::ProcessLists::GetSingleton();
+        if (!player || !lists || !player->Is3DLoaded()) return;
+        const auto now = Clock::now();
+        const bool pastime = Flag("wcSandbox", true);
+        const bool everyone = Flag("wcSandboxEveryone", false);
+        const int cap = Slate::Auto() ? -1 : Num("wcSandboxMax", -1, -1, 50);
+        struct Ready
+        {
+            RE::Actor* actor;
+            float dist;
+        };
+        if (const auto here = Slate::PlaceKey(player); here != g_here) g_here = here, g_filmed.clear();   // somewhere else: another short may be filmed
+        std::vector<Ready> ready;
+        std::map<std::string, Snap> snaps;
+        for (auto& h : lists->highActorHandles) {
+            auto a = h.get();
+            if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
+            const float dist = a->GetPosition().GetDistance(player->GetPosition());
+            const auto fid = a->GetFormID();
+            auto it = g_people.find(fid);
+            if (it == g_people.end()) {
+                const auto name = NameOf(a.get());
+                if (name.empty()) continue;
+                Person p;
+                p.hands = Humanoid(a.get());
+                p.looked = WallMs();   // until now they were far off, and read along
+                for (const auto& f : WorldChat::Recent(24)) p.read = std::max(p.read, f.id);
+                p.points = p.member ? Shop::PointsOf(name) : 0;
+                p.name = name;
+                p.after = After();
+                p.upload = now + Secs(kUploadEvery * Rand(0.1f, 1.0f));   // not all of them at once
+                p.film = now + Secs(kShortEvery * Rand(0.2f, 1.0f));
+                p.shop = now + Secs(kShopEvery * Rand(0.0f, 0.7f));
+                it = g_people.emplace(fid, std::move(p)).first;
+            }
+            auto& p = it->second;
+            if (now - p.seen > 5s) p.looked = WallMs();   // back from far off
+            p.seen = now;
+            p.member = g_wanted.contains(Util::Lower(p.name));
+            const bool out = Slate::InSandbox(a.get());
+            auto& snap = snaps[Util::Lower(p.name)];
+            snap.fid = fid;
+            snap.out = out;
+            if (out) {
+                const auto on = std::find_if(g_sessions.begin(), g_sessions.end(), [&](const Session& x) { return x.fid == fid; });
+                if (on != g_sessions.end() && now - on->started > 3s) p.looked = WallMs();
+                snap.looked = p.looked;
+                p.why = nullptr;
+                continue;
+            }
+            snap.looked = p.looked;
+            const char* why = p.hands ? Slate::Blocked(a.get()) : "no hands to hold it";
+            snap.away = why != nullptr;
+            if (!why && !p.member && !everyone) why = "not one of World chat's people";
+            if (!why && Slate::Auto()) why = KeptAway(p, a.get());
+            if (!why && now < p.notBefore) why = p.rest ? p.rest : "a break";
+            // back from a picture or a post: the device stays out rather than going away and coming up again
+            if (!why && p.why && (std::strcmp(p.why, "they are taking a picture") == 0 || std::strcmp(p.why, "their device is out for something else") == 0)) p.after = 0.1f;
+            if (why != p.why) {
+                if (why) logger::debug("Sandbox: {} keeps it away: {}", p.name, why);
+                p.why = why;
+            }
+            if (why) {
+                p.freeSince = {};
+                continue;
+            }
+            if (p.freeSince == Clock::time_point{}) p.freeSince = now;
+            if (pastime && now - p.freeSince >= Secs(p.after)) ready.push_back({ a.get(), dist });
+        }
+        std::erase_if(g_people, [&](const auto& e) { return now - e.second.seen > 10min; });
+        {
+            std::scoped_lock lock(g_statusMx);
+            g_snaps = std::move(snaps);
+        }
+        std::sort(ready.begin(), ready.end(), [](const Ready& a, const Ready& b) { return a.dist < b.dist; });   // the nearest first, when only so many may
+        int count = Slate::SandboxCount();
+        for (const auto& r : ready) {
+            if (cap >= 0 && count >= cap) break;
+            Start(r.actor, g_people[r.actor->GetFormID()]);
+            ++count;
+        }
     }
 }
 
@@ -448,66 +595,94 @@ namespace Sandbox
 {
     void Tick(const std::unordered_set<std::string>& a_wanted)
     {
-        if (!Flag("wcSandbox", true)) {
-            if (!g_sessions.empty()) Revert();
+        if (!Flag("wcSandbox", true) && !Slate::Physical()) {
+            if (!g_people.empty()) Revert();
             return;
         }
-        const auto now = Clock::now();
-        if (now < g_nextLook || Util::GameHalted()) return;
-        g_nextLook = now + Secs(static_cast<float>(Num("wcSandboxEvery", 15, 3, 300)) * Rand(0.7f, 1.3f));
-        // 2.1.1: 0 to 50 at once, or no limit (-1)
-        if (const int cap = Num("wcSandboxMax", 3, -1, 50); cap >= 0 && Slate::SandboxCount() >= cap) return;
-        bool member = false;
-        if (auto* a = Pick(a_wanted, member)) Start(a, member);
+        g_wanted = a_wanted;
     }
 
     void Frame()
     {
-        if (g_sessions.empty()) return;
+        if (g_wanted.empty() && g_sessions.empty()) return;
         const auto now = Clock::now();
+        const bool on = (Flag("wcSandbox", true) || Slate::Physical()) && !Util::GameHalted();
+        const bool check = now >= g_nextCheck;   // what is in their way: ten times a second
+        if (check) g_nextCheck = now + 100ms;
         for (auto& s : g_sessions) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid);
-            if (!actor || !Slate::InSandbox(actor)) {   // put away by the slate (they fought, talked, left, were gone...)
+            if (!actor || !Slate::InSandbox(actor)) {   // gone, unloaded, or the device went to a picture
                 Finish(s, actor, nullptr);
                 continue;
             }
+            if (check) {
+                bool soft = false;
+                const char* why = Slate::Blocked(actor, &soft);
+                if (!why) s.softSince = {};
+                else if (soft) {
+                    if (s.softSince == Clock::time_point{}) s.softSince = now;
+                    if (now - s.softSince < (std::strcmp(why, "an animation had them") == 0 ? kAnimationFor : kSoftFor)) why = nullptr;
+                }
+                if (why) {
+                    Finish(s, actor, why);
+                    continue;
+                }
+            }
             // court
-            if (s.scolder && !s.scolded && now >= s.scoldAt) Scold(s, actor);
+            // (2.1.6, wcAuto: when the scolder sees them at it, and not while busy telling another off)
+            if (s.scolder && !s.scolded && now >= s.scoldAt && (!Slate::Auto() || (now >= g_scoldFree && Watches(s.scolder, actor)))) Scold(s, actor);
             if (s.smack && now >= s.smackAt) Smack(s, actor);
             if (s.pushAt != Clock::time_point{} && now >= s.pushAt) {
                 Push(s, actor);
-                Finish(s, actor, nullptr);
+                Finish(s, actor, nullptr, Slate::Auto() ? 0.0f : Rand(60.0f, 180.0f), "told off at court");
                 continue;
             }
             if (s.putAwayAt != Clock::time_point{} && now >= s.putAwayAt && !Slate::Writing(actor)) {
-                Finish(s, actor, "told off at court");
+                Finish(s, actor, "told off at court", Slate::Auto() ? 0.0f : Rand(60.0f, 180.0f), "told off at court");
                 continue;
             }
-            // the steps
+            // what they do on it, one thing after another
             if (now < s.stepEnd || Slate::Writing(actor)) continue;   // a post being written is finished first
             EndStep(s, actor);
-            if (++s.i >= s.steps.size()) {
+            const auto it = g_people.find(s.fid);
+            if (it == g_people.end() || s.once) {
                 Finish(s, actor, "done");
                 continue;
             }
-            if (s.steps[s.i].kind == Kind::Short) {   // 2.1.0: a SkyTube short where they stand
+            const int share = Slate::Auto() ? 100 : Num("wcSandboxShare", 100, 10, 100);
+            if (share < 100 && Chance(35)) {   // breaks, so that over time they are on it about this much
+                const float spent = std::chrono::duration<float>(now - s.started).count();
+                Finish(s, actor, "a break", std::max(10.0f, spent * static_cast<float>(100 - share) / static_cast<float>(share)), "a break");
+                continue;
+            }
+            s.step = Next(it->second, s.step.kind, actor);
+            if (s.step.kind == Kind::Short) {   // 2.1.0: a SkyTube short where they stand
                 const auto name = s.name;
                 Finish(s, actor, "to film a short");
                 if (!Shorts::Film(actor)) Activity::Note(name, "wanted to film a short, but could not here (Oculory Sandbox)");
                 continue;
             }
-            if (s.steps[s.i].kind == Kind::Upload) {   // a selfie session where they stand; its best goes to World chat
-                const auto name = s.name;
-                Finish(s, actor, "to take a selfie to upload");
-                const int count = std::uniform_int_distribution<int>(1, 2)(g_rng);
+            if (s.step.kind == Kind::Upload) {   // a selfie session where they stand; its best goes to World chat
                 std::string why;
-                Activity::Note(name, Selfies::TakeFor(actor, count, WorldChat::Wanted(), &why) ? std::string("goes to take a selfie to upload (Oculory Sandbox)") :
-                                                                                                std::format("wanted to upload a selfie, but could not take one here: {} (Oculory Sandbox)", why));
-                continue;
+                const int count = std::uniform_int_distribution<int>(1, 2)(g_rng);
+                if (Selfies::TakeFor(actor, count, g_wanted, &why)) {
+                    Activity::Note(s.name, "goes to take a selfie to upload (Oculory Sandbox)");
+                    Finish(s, actor, "to take a selfie to upload");
+                    continue;
+                }
+                // not here, not now: they go on scrolling, and try again in a few minutes
+                Activity::Note(s.name, std::format("wanted to upload a selfie, but could not take one here: {} (Oculory Sandbox)", why));
+                it->second.upload = now + Secs(Rand(120.0f, 300.0f));
+                s.step = { Kind::World, Rand(15.0f, 40.0f) };
             }
             BeginStep(s, actor);
         }
         std::erase_if(g_sessions, [](const Session& s) { return s.fid == 0; });
+        if (on && now >= g_nextLook) {
+            g_nextLook = now + 300ms;
+            Look();
+            KeepStatus();
+        }
     }
 
     void Revert()
@@ -518,23 +693,96 @@ namespace Sandbox
             if (s.member) WorldChat::OnDevice(s.name, "", 0.0f);
         }
         g_sessions.clear();
+        g_people.clear();
+        g_wanted.clear();
+        std::scoped_lock lock(g_statusMx);
+        g_snaps.clear();
+        g_status.clear();
     }
 
     void Clear()
     {
         g_sessions.clear();
-        g_rest.clear();
+        g_people.clear();
         g_courtRest.clear();
+        g_wanted.clear();
+        std::scoped_lock lock(g_statusMx);
+        g_snaps.clear();
+        g_status.clear();
+    }
+
+    // ---- nothing unseen (wcPhysical) --------------------------------------------------------------------------------
+    RE::Actor* Loaded(const std::string& a_name)
+    {
+        auto* lists = RE::ProcessLists::GetSingleton();
+        if (!lists || a_name.empty()) return nullptr;
+        const auto key = Util::Lower(a_name);
+        for (auto& h : lists->highActorHandles) {
+            auto a = h.get();
+            if (Util::Gone(a.get()) || !a->Is3DLoaded()) continue;
+            if (Util::Lower(NameOf(a.get())) == key) return a.get();
+        }
+        return nullptr;
+    }
+
+    Use Reach(const std::string& a_name)
+    {
+        if (!Slate::Physical()) return Use::Far;
+        auto* actor = Loaded(a_name);
+        if (!actor) return Use::Far;
+        if (Util::GameHalted()) return Use::Wait;
+        const auto fid = actor->GetFormID();
+        if (Slate::InSandbox(actor)) {
+            const auto it = std::find_if(g_sessions.begin(), g_sessions.end(), [&](const Session& s) { return s.fid == fid; });
+            const bool settled = it != g_sessions.end() && Clock::now() - it->started > 1500ms;   // up, unlocked, the channel open
+            return settled && !Slate::Writing(actor) ? Use::Ready : Use::Wait;
+        }
+        const auto it = g_people.find(fid);
+        if (it == g_people.end() || !it->second.hands || Slate::Blocked(actor)) return Use::Wait;
+        Start(actor, it->second, !Flag("wcSandbox", true) || (!it->second.member && !Flag("wcSandboxEveryone", false)));
+        return Use::Wait;
+    }
+
+    bool HasOut(const std::string& a_name)
+    {
+        if (!Slate::Physical()) return true;
+        auto* actor = Loaded(a_name);
+        return !actor || Slate::InSandbox(actor);
+    }
+
+    const char* Away(const std::string& a_name)
+    {
+        if (!Slate::Physical()) return nullptr;
+        std::scoped_lock lock(g_statusMx);
+        const auto it = g_snaps.find(Util::Lower(a_name));
+        return it != g_snaps.end() && it->second.away ? "away from their resonator" : nullptr;
+    }
+
+    std::optional<std::int64_t> SeenUntil(const std::string& a_name)
+    {
+        if (!Slate::Physical()) return std::nullopt;
+        std::scoped_lock lock(g_statusMx);
+        const auto it = g_snaps.find(Util::Lower(a_name));
+        if (it == g_snaps.end() || it->second.out) return std::nullopt;
+        return it->second.looked;
+    }
+
+    std::vector<RE::FormID> Lookers()
+    {
+        std::vector<RE::FormID> out;
+        std::scoped_lock lock(g_statusMx);
+        for (const auto& [name, s] : g_snaps) {
+            if (s.out) out.push_back(s.fid);
+        }
+        return out;
     }
 
     std::string Status()
     {
-        if (g_sessions.empty()) return "Nobody near you is on their device for the sandbox right now.";
-        std::string out;
-        for (const auto& s : g_sessions) {
-            if (!out.empty()) out += ", ";
-            out += s.name + " (" + (s.i < s.steps.size() ? Doing(s.steps[s.i].kind) : "putting it away") + (s.scolder && !s.scolded ? ", at court" : "") + ")";
-        }
-        return "On their device now: " + out + ".";
+        if (!Flag("wcSandbox", true) && !Slate::Physical()) return "Off.";
+        if (Flag("wcSlate", true) == false) return "Off: the device itself is switched off (The device).";
+        if (const auto v = Config::Get("wcArmHold"); v.is_string() && Util::Lower(v.get<std::string>()) == "off") return "Off: \"On the move\" is Off (The device), and it needs the arm alone.";
+        std::scoped_lock lock(g_statusMx);
+        return g_status.empty() ? std::string("Nobody near you yet.") : g_status;
     }
 }

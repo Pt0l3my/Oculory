@@ -224,6 +224,10 @@ namespace
         // 2.1.4: typing in the game: the HUD view shows the open box and takes the keys Oculory sends (Typing). No UI
         // mode, so no menu opens and nothing is swapped. Over other mods' HUD views while it is typed into.
         bool CanTypeInGame() const override { return true; }
+        void Raise(bool up) override
+        {
+            if (_canOrder && _below) _api->SetViewOrder(_feed, up ? _feedOrder : 0);
+        }
         void TypeStart(const std::string& payload) override
         {
             Note("typing in the game: the HUD view takes the box");

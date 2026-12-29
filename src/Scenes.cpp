@@ -24,6 +24,7 @@ namespace
         std::vector<RE::FormID> actors;
         Clock::time_point started{};
         Clock::time_point lastSelfie{};
+        std::set<RE::FormID> took;   // 2.1.6 (wcAuto): who has had theirs
     };
     std::mutex g_mx;
     std::map<int, Scene> g_scenes;      // under g_mx
@@ -161,8 +162,10 @@ namespace Scenes
         static std::mt19937 rng{ std::random_device{}() };
         for (const auto& s : scenes) {
             if (s.thread == 0 || s.actors.empty()) continue;            // the player's own scene: OStim holds the camera
-            if (now - s.started < after) continue;
-            if (s.lastSelfie != Clock::time_point{} && now - s.lastSelfie < every) continue;
+            // 2.1.6 (wcAuto): each of them once a scene, as soon as a hand of theirs is free
+            const bool automatic = Slate::Auto();
+            if (now - s.started < (automatic ? 25s : after)) continue;
+            if (!automatic && s.lastSelfie != Clock::time_point{} && now - s.lastSelfie < every) continue;
             std::vector<RE::Actor*> actors;
             for (const auto fid : s.actors) {
                 if (auto* a = RE::TESForm::LookupByID<RE::Actor>(fid); a && a->Is3DLoaded() && !a->IsDead()) actors.push_back(a);
@@ -170,10 +173,10 @@ namespace Scenes
             if (actors.size() != s.actors.size()) continue;
             if (actors.front()->GetPosition().GetDistance(player->GetPosition()) > static_cast<float>(Num("wcSlateRange", 2000, 300, 6000)) * 1.75f) continue;
             // A chance each look, so a scene's selfie comes at a time of its own; who takes it, by a free hand.
-            if (std::uniform_int_distribution<int>(0, 99)(rng) >= 35) continue;
+            if (!automatic && std::uniform_int_distribution<int>(0, 99)(rng) >= 35) continue;
             std::shuffle(actors.begin(), actors.end(), rng);
             for (auto* a : actors) {
-                if (a->IsPlayerRef() || a->IsChild() || Slate::Holds(a)) continue;
+                if (a->IsPlayerRef() || a->IsChild() || Slate::Taken(a) || (automatic && s.took.contains(a->GetFormID()))) continue;
                 const char hand = Poses::SceneFreeHand(a, actors);
                 if (!hand) continue;
                 std::vector<RE::Actor*> others;
@@ -182,7 +185,7 @@ namespace Scenes
                 }
                 if (Eyes::SceneSelfie(a, hand, others)) {
                     std::scoped_lock lock(g_mx);
-                    if (auto it = g_scenes.find(s.thread); it != g_scenes.end()) it->second.lastSelfie = now;
+                    if (auto it = g_scenes.find(s.thread); it != g_scenes.end()) it->second.lastSelfie = now, it->second.took.insert(a->GetFormID());
                     std::string with;
                     for (auto* o : others) with += (with.empty() ? "" : ", ") + NameOf(o);
                     logger::info("Scenes: {} takes a selfie in an OStim scene with {} ({} hand free)", NameOf(a), with, hand == 'r' ? "right" : "left");
