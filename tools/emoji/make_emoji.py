@@ -2,7 +2,7 @@
 stands idle. The one drawing goes to the pages as an SVG (OcCos.emojiArt in web/cosmetics.js) and to the live device
 screens as a small colour font (src/live/OwnEmoji.h). Run it from the repository's root; needs fontTools.
 """
-import io, math, re
+import io, math, random, re
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.cu2quPen import Cu2QuPen
 from fontTools.pens.transformPen import TransformPen
@@ -19,8 +19,14 @@ def dot(x, y, r):
             f"C{x + r:.2f} {y + k:.2f} {x + k:.2f} {y + r:.2f} {x:.2f} {y + r:.2f}C{x - k:.2f} {y + r:.2f} {x - r:.2f} {y + k:.2f} {x - r:.2f} {y:.2f}Z")
 
 
-def grain(x, y, r, turn):   # a crystal: a small square on edge
-    pts = [(x + r * math.cos(math.radians(turn + a)), y + r * math.sin(math.radians(turn + a))) for a in (0, 90, 180, 270)]
+def grain(x, y, r, corners, grow=0.0):
+    """A crystal of its own shape: 6 to 20 corners, unevenly spaced and cut, a little longer one way."""
+    dice = random.Random(round(x * 1000 + y * 10 + corners))   # the same crystal every time
+    turn, long, pts = math.radians(dice.uniform(0, 360)), dice.uniform(1.0, 1.4), []
+    for k in range(corners):
+        a, out = math.radians((k + dice.uniform(-.32, .32)) * 360 / corners), r * dice.uniform(.7, 1.15) + grow
+        u, v = math.cos(a) * out * long, math.sin(a) * out / long
+        pts.append((x + u * math.cos(turn) - v * math.sin(turn), y + u * math.sin(turn) + v * math.cos(turn)))
     return "M" + "L".join(f"{px:.2f} {py:.2f}" for px, py in pts) + "Z"
 
 
@@ -33,14 +39,15 @@ LID = "M-2.4 -2.6C-2.4 -4.7 -1.4 -5.6 0 -5.6C1.4 -5.6 2.4 -4.7 2.4 -2.6Z"
 RIM = "M-2.9 -3L2.9 -3L2.95 -1.9L-2.95 -1.9Z"
 HOLES = [dot(-1.05, -4.3, 0.36), dot(0, -4.85, 0.36), dot(1.05, -4.3, 0.36)]
 TILT, AT, GROW = 222, (10.35, 5.6), 0.84
-GRAINS = [(5.7, 9.3, .36, 10), (4.4, 8.7, .3, 40), (6.3, 10.9, .34, 70), (4.7, 10.4, .38, 25), (3.0, 9.4, .32, 60), (5.3, 12.2, .34, 5), (3.6, 11.6, .38, 50),
-          (1.7, 10.6, .3, 20), (6.7, 12.9, .3, 35), (4.3, 13.5, .34, 65), (2.4, 13.0, .36, 15), (.9, 12.1, .3, 45), (5.7, 14.6, .3, 30), (3.2, 14.9, .32, 55), (1.4, 14.4, .3, 10)]
+# x, y, size, corners
+GRAINS = [(5.7, 9.3, .44, 7), (4.4, 8.7, .27, 11), (6.3, 10.9, .33, 9), (4.7, 10.4, .50, 13), (3.0, 9.4, .36, 6), (5.3, 12.2, .28, 16), (3.6, 11.6, .42, 8),
+          (1.7, 10.6, .24, 10), (6.7, 12.9, .38, 12), (4.3, 13.5, .30, 20), (2.4, 13.0, .47, 9), (.9, 12.1, .22, 6), (5.7, 14.6, .34, 7), (3.2, 14.9, .26, 14), (1.4, 14.4, .35, 11)]
 
 c, s = math.cos(math.radians(TILT)) * GROW, math.sin(math.radians(TILT)) * GROW
 SHAKER = (c, s, -s, c, AT[0], AT[1])
 STILL = (1, 0, 0, 1, 0, 0)
 LAYERS = [("#33414d", [OUTLINE], SHAKER), ("#a9d3e6", [GLASS], SHAKER), ("#ffffff", [SALT], SHAKER), ("#dff3fb", [SHINE], SHAKER), ("#aab4be", [LID], SHAKER),
-          ("#dfe5ea", [RIM], SHAKER), ("#33414d", HOLES, SHAKER), ("#7f94a3", [grain(x, y, r + .14, t) for x, y, r, t in GRAINS], STILL),
+          ("#dfe5ea", [RIM], SHAKER), ("#33414d", HOLES, SHAKER), ("#7f94a3", [grain(*g, grow=.13) for g in GRAINS], STILL),
           ("#ffffff", [grain(*g) for g in GRAINS], STILL)]
 
 

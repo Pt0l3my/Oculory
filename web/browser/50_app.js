@@ -18,13 +18,15 @@ const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'skyrim.net/';
   if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return r.v === 'short' ? 'skyrim.net/skytube/' + r.id : 'skyrim.net/skytube';
+  if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
+  if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
+  if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
   return SITES[SITE_OF[r.p] || r.p].title;
 }
 function drawTabs() {
@@ -93,7 +95,7 @@ function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;
@@ -106,6 +108,10 @@ function routeFrom(text) {
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/@(.+)/))) { const c = creators().find(x => slug(x.who) === m[1]); return ['skytube', c ? { p: 'tube', v: 'ch', who: c.who } : { p: 'tube' }]; }   // 2.2.1
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/search\?(.+)/))) { let q = m[1].replace(/\+/g, ' '); try { q = decodeURIComponent(q); } catch (x) { /* as typed */ } return ['skytube', { p: 'tube', v: 'search', q }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/tag\/(.+)/))) { const t = tubeTags().find(x => slug(x) === m[1]); return ['skytube', t ? { p: 'tube', v: 'tag', tag: t } : { p: 'tube' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -139,7 +145,7 @@ $('#addr').addEventListener('submit', e => {
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
 function goTo(v) {
-  const [k, a, b] = v.split(':');
+  const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
   if (k === 'book') {
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
@@ -147,6 +153,10 @@ function goTo(v) {
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
+  if (k === 'tube') {   // 2.2.1: SkyTube's own pages: home, trend, friends, liked, ch:<who>[:sort], tag:<tag>
+    const x = decodeURIComponent(b || '');
+    return openSite('skytube', a === 'ch' ? { p: 'tube', v: 'ch', who: x, sort: c || 'new' } : a === 'tag' ? { p: 'tube', v: 'tag', tag: x } : a === 'home' ? { p: 'tube' } : { p: 'tube', v: a });
+  }
   if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
@@ -171,7 +181,7 @@ page.addEventListener('click', e => {
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
       shortMuted = !shortMuted;
-      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.querySelector('i').innerHTML = tubeIcon(shortMuted ? 'mute' : 'sound', 24);
       if (shortMuted) send('tubeStop', ''); else if (player.s) fromStart();
       break;
     }
@@ -182,6 +192,7 @@ page.addEventListener('click', e => {
       send('tubeVote', { id: s.id, v });
       break;
     }
+    case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);
@@ -229,10 +240,12 @@ page.addEventListener('submit', e => {
       break;
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
+    case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
 });
+page.addEventListener('wheel', e => { if (e.target.closest('.sp .stage') && Math.abs(e.deltaY) > 4) { e.preventDefault(); tubeStep(e.deltaY > 0 ? 1 : -1); } }, { passive: false });   // 2.2.1
 page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() => { const a = document.activeElement; if (!(a && a.value)) { cur.later = false; paint(cur, true); } }, 50); } });
 
 // ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
@@ -281,6 +294,7 @@ addEventListener('keydown', e => {
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
     send('close', ''); return;
   }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target.closest && e.target.closest('input,textarea')) && tubeStep(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); return; }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
   if (mod && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
     e.preventDefault(); send('close', ''); return;
@@ -320,6 +334,8 @@ win.querySelectorAll('[data-rz]').forEach(h => h.addEventListener('mousedown', e
 // classes on #page, set whenever the window is moved, resized, zoomed or made full screen.
 function fitWidth() {
   const w = page.clientWidth || 0;
+  page.style.setProperty('--ph', (page.clientHeight || 700) + 'px');   // 2.2.1: SkyTube's player is as tall as the window lets it
+  page.classList.toggle('n1100', w < 1100); page.classList.toggle('n800', w < 800); page.classList.toggle('low', (page.clientHeight || 700) < 660);
   [['w1560', 1560], ['w1700', 1700], ['w1900', 1900], ['w2300', 2300]].forEach(([c, n]) => page.classList.toggle(c, w >= n));
 }
 addEventListener('resize', fitWidth);
@@ -332,7 +348,7 @@ function saveState() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     const st = { win: { x: win.style.getPropertyValue('--x'), y: win.style.getPropertyValue('--y'), w: win.style.getPropertyValue('--w'), h: win.style.getPropertyValue('--h'), full: win.classList.contains('full'), ui: uiSize },
-      theme: THEME, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
+      theme: THEME, tubeMini, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
     send('save', st);
   }, 400);
 }
@@ -344,6 +360,7 @@ function restore(st) {
   win.classList.toggle('full', !!w.full);
   win.style.setProperty('--uis', w.full ? 1 : uiSize);
   $('#fullBtn').textContent = w.full ? '\u2750' : '\u26F6';
+  tubeMini = !!st.tubeMini;
   if (st.theme) Object.keys(THEME).forEach(k => { if (st.theme[k] === 'dark' || st.theme[k] === 'light') THEME[k] = st.theme[k]; });
   (st.tabs || []).forEach(x => { if (x.site !== 'home' && SITES[x.site] && x.route && x.route.p) openSite(x.site, x.route); });
   const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);

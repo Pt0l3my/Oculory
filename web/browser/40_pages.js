@@ -270,33 +270,6 @@ function shopHtml(name, wares) {
     <p class="npcnote" style="padding:12px 0 0">Each piece is drawn on its own by Phantasm the first time a shop shows it, and kept.</p></div></section>`;
 }
 
-// ---- SkyTube -------------------------------------------------------------------------------------------------------------
-function fmtViews(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n); }
-function shortThumb(s, who) {
-  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">0:${String(Math.round(s.secs || 0)).padStart(2, '0')}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
-}
-function pageTube(r) {
-  const head = `<div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>`;
-  if (r && r.v === 'short') {   // 2.1.0: one short in the player
-    const i = S.shorts.findIndex(s => s.id === r.id), s = S.shorts[i];
-    if (!s) return `<div class="tube ${THEME.tube}">${head}<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tab:skytube">All shorts</button></div></div>`;
-    const prev = S.shorts[i - 1], next = S.shorts[i + 1];
-    return `<div class="tube ${THEME.tube}">${head}<div class="sp" data-short="${esc(s.id)}">
-      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
-        <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
-      <div class="side"><h2>${esc(s.title)}</h2>
-        <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
-        <div class="votes"><button class="${s.vote > 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="1" title="Like">\uD83D\uDC4D ${s.likes || 0}</button><button class="${s.vote < 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="-1" title="Dislike">\uD83D\uDC4E ${s.dislikes || 0}</button>${s.walk ? '<span class="meta">\uD83D\uDEB6 filmed walking</span>' : ''}</div>
-        ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
-        ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
-        <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>
-        <div class="nav">${prev ? `<button class="btn" data-go="short:${esc(prev.id)}">\u2190 Newer</button>` : ''}<button class="btn" data-go="tab:skytube">All shorts</button>${next ? `<button class="btn" data-go="short:${esc(next.id)}">Older \u2192</button>` : ''}</div></div></div></div>`;
-  }
-  return `<div class="tube ${THEME.tube}">${head}
-    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => shortThumb(s, true)).join('')}</div>`
-      : `<div class="tempty">${tubeLogo(64)}<h2>No shorts yet</h2><p>Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.</p></div>`}</div></div>`;
-}
-
 // ---- 2.1.0: the short player: the frames at their rate, the words on screen and the captions over them; the plugin
 // plays the sound (the page has none) from the start whenever the short does.
 let shortMuted = false;

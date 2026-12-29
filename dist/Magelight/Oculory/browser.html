@@ -657,41 +657,89 @@ img{display:block;max-width:100%}
 .s-stone{background:radial-gradient(circle at 30% 20%,#8a8a86,#5d5d59 60%,#45453f)}
 .s-velvet{background:radial-gradient(circle at 50% 30%,#7a1f34,#4c0f1f 70%)}
 .s-brass{background:radial-gradient(circle at 50% 40%,#d9b56a,#a07a34 55%,#6a4d1c)}
-/* SkyTube */
-.tube{min-height:100%;background:#0f0f0f;color:#f1f1f1}.tube.light{background:#fff;color:#0f0f0f}
-.ttop{display:flex;align-items:center;justify-content:space-between;padding:10px 18px;border-bottom:1px solid rgba(127,127,127,.2)}
-.ttop .tl{display:flex;align-items:center;gap:8px;font-size:20px;cursor:pointer}
-.tin{padding:18px}
+/* SkyTube (2.2.1: the menu, search, cards, channels and the player's page) */
+.tube{--tbg:#0f0f0f;--tfg:#f1f1f1;--tdim:#aaa;--tline:#303030;--tfill:#272727;--thov:#3f3f3f;--tdesc:#212121;min-height:100%;background:var(--tbg);color:var(--tfg)}
+.tube.light{--tbg:#fff;--tfg:#0f0f0f;--tdim:#606060;--tline:#dcdcdc;--tfill:#f0f0f0;--thov:#e2e2e2;--tdesc:#f2f2f2}
+.tube button{color:inherit}
+.ttop{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:20px;height:56px;padding:0 16px;background:var(--tbg)}
+.tleft,.tright{display:flex;align-items:center;gap:12px;flex:none}
+.tib{width:40px;height:40px;border-radius:50%;display:grid;place-items:center}.tib:hover,.tube .thm:hover{background:var(--tfill)}
+.ttop .tl{display:flex;align-items:center;gap:7px;font-size:20px;letter-spacing:-.4px;cursor:pointer}
+.tsearch{display:flex;flex:0 1 600px;height:40px}
+.tsearch input{flex:1;min-width:0;height:40px;box-sizing:border-box;padding:0 16px;border:1px solid var(--tline);border-right:0;border-radius:20px 0 0 20px;background:transparent;color:inherit;font:16px var(--ui);outline:none}
+.tsearch input:focus{border-color:#3d8fe0}
+.tsearch button{width:62px;height:40px;box-sizing:border-box;border:1px solid var(--tline);border-radius:0 20px 20px 0;background:var(--tfill);display:grid;place-items:center}
+.tme{cursor:pointer;display:grid}
+.tmain{display:flex;align-items:flex-start}
+.tside{position:sticky;top:56px;flex:none;width:224px;height:calc(var(--ph,700px) - 56px);overflow:auto;padding:12px;box-sizing:border-box}
+.tside button{display:flex;align-items:center;gap:20px;width:100%;height:40px;padding:0 12px;border-radius:10px;font-size:14px;text-align:left}
+.tside button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tside button:hover{background:var(--tfill)}.tside button.on{background:var(--tfill);font-weight:600}
+.tside i{width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--thov);font:700 13px var(--lore);flex:none}
+.tside hr{border:0;border-top:1px solid var(--tline);margin:12px 0}.tside h4{margin:4px 12px 8px;font-size:15px;font-weight:600}
+.tube.mini .tside,#page.n1100 .tside{width:72px;padding:4px}
+.tube.mini .tside .wide,#page.n1100 .tside .wide{display:none}
+.tube.mini .tside button,#page.n1100 .tside button{flex-direction:column;gap:5px;height:72px;justify-content:center;padding:0;font-size:10px;font-weight:400}
+#page.n800 .tside{display:none}
+.tin{flex:1;min-width:0;padding:0 24px 40px}
+.chips{position:sticky;top:56px;z-index:4;display:flex;gap:12px;padding:12px 0;margin-bottom:12px;overflow:hidden;background:var(--tbg)}
+.chips button{flex:none;height:32px;padding:0 12px;border-radius:8px;background:var(--tfill);font-size:14px;font-weight:500}
+.chips button:hover{background:var(--thov)}.chips button.on{background:var(--tfg);color:var(--tbg)}
+.th{margin:14px 0 20px;font-size:22px;font-weight:700}.th small{font-size:14px;font-weight:400;color:var(--tdim)}
+.tnote{color:var(--tdim)}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:36px 16px}
+.vcard{cursor:pointer;min-width:0}
+.vt{position:relative;overflow:hidden;border-radius:12px;background:#000}
+.vcard .vt{padding-top:56.25%}.vcard .vt img{position:absolute;inset:0;width:100%;height:100%}
+.vcard .vt .bg{object-fit:cover;filter:blur(18px) brightness(.6);transform:scale(1.2)}.vcard .vt .fg{object-fit:contain;transition:transform .2s}
+.vcard:hover .vt .fg{transform:scale(1.03)}
+.vt .dur{position:absolute;right:8px;bottom:8px;padding:1px 5px;border-radius:4px;background:rgba(0,0,0,.8);color:#fff;font-size:12px;font-weight:600}
+.vm{display:flex;gap:12px;margin-top:12px}.vm>div{min-width:0}.va{flex:none}
+.vtl{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:16px;line-height:22px;font-weight:600}
+.vw,.vs{display:block;color:var(--tdim);font-size:14px;line-height:20px}.vw:hover{color:var(--tfg)}
+.tshelf{margin:36px 0;padding:24px 0 28px;border-top:1px solid var(--tline);border-bottom:1px solid var(--tline)}
+.tshelf h2{display:flex;align-items:center;gap:10px;margin:0 0 18px;font-size:20px}.tshelf svg{color:#e0463a}
 .sgrid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.tube .sthumb{border-radius:12px;color:#fff}
 .tempty{max-width:520px;margin:60px auto;text-align:center;color:#aaa}.tempty h2{color:inherit;margin:14px 0 6px}
-/* 2.1.0: shorts, their player */
+.chrow{display:flex;align-items:center;gap:24px;padding:14px 0 26px;cursor:pointer}.chrow b{font-size:18px}
+.chan .chb{position:relative;height:150px;border-radius:14px;overflow:hidden;background:#2a2318}
+.chan .chb img{width:100%;height:100%;object-fit:cover;filter:blur(26px) saturate(1.2) brightness(.75);transform:scale(1.25)}
+.chh{display:flex;align-items:center;gap:24px;margin:20px 0 8px}.chh h1{margin:0;font-size:32px}.chh p{margin:8px 0 14px;color:var(--tdim);font-size:14px}
+.chbtn{display:flex;gap:8px;flex-wrap:wrap}.chbtn button{height:36px;padding:0 16px;border-radius:18px;background:var(--tfill);font-size:14px;font-weight:600}
+.chbtn button:hover{background:var(--thov)}.chbtn .pri,.chbtn [data-a="add"]{background:var(--tfg);color:var(--tbg)}
 .sthumb .dur{position:absolute;right:8px;top:8px;font-size:12px;font-weight:700;background:rgba(0,0,0,.6);padding:2px 7px;border-radius:9px}
 .sthumb small{position:absolute;left:8px;right:8px;bottom:-1px;font-size:11px;opacity:.85;padding-bottom:4px}
 .sthumb .cap{padding-bottom:22px}
-.sp{display:flex;gap:22px;justify-content:center;align-items:flex-start;padding:18px}
-.sp .stage{position:relative;height:72vh;width:40.5vh;background:#000;border-radius:16px;overflow:hidden;flex:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+/* the player (2.1.0), as tall as the window lets it: --su is a 72nd of its height */
+.sp{--su:calc((var(--ph,760px) - 96px)/72);flex:1;min-width:0;display:flex;gap:18px;justify-content:center;align-items:flex-start;padding:12px 24px 24px 0}
+.sp .stage{position:relative;height:calc(var(--su)*72);width:calc(var(--su)*40.5);background:#000;border-radius:14px;overflow:hidden;flex:none}
 .sp .stage .fr{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 .sp .tx{position:absolute;left:6%;right:6%;text-align:center;font-weight:900;color:#fff;text-shadow:0 0 3px #000,0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;line-height:1.15;pointer-events:none}
-.sp .tx.pov{top:7%;text-align:left;font-size:2.4vh;font-weight:800}
-.sp .tx.bold{top:33%;font-size:3.6vh}
-.sp .tx.neon{top:23%;font-size:3.6vh;color:#5affeb;text-shadow:0 0 6px #19e6d0,0 0 14px #19e6d0,0 0 2px #000}
-.sp .tx.caption{top:67%;font-size:2.3vh;font-weight:700;background:rgba(18,18,22,.86);padding:.6vh 1vh;border-radius:6px;text-shadow:none}
-.sp .tx.subtle{top:88%;font-size:1.8vh;font-weight:600}
-.sp .cc{position:absolute;left:5%;right:5%;top:75%;text-align:center;font-size:2.8vh;font-weight:900;color:#ffec78;text-shadow:0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;pointer-events:none}
+.sp .tx.pov{top:7%;text-align:left;font-size:calc(var(--su)*2.4);font-weight:800}
+.sp .tx.bold{top:33%;font-size:calc(var(--su)*3.6)}
+.sp .tx.neon{top:23%;font-size:calc(var(--su)*3.6);color:#5affeb;text-shadow:0 0 6px #19e6d0,0 0 14px #19e6d0,0 0 2px #000}
+.sp .tx.caption{top:67%;font-size:calc(var(--su)*2.3);font-weight:700;background:rgba(18,18,22,.86);padding:calc(var(--su)*.6) calc(var(--su));border-radius:6px;text-shadow:none}
+.sp .tx.subtle{top:88%;font-size:calc(var(--su)*1.8);font-weight:600}
+.sp .cc{position:absolute;left:5%;right:5%;top:75%;text-align:center;font-size:calc(var(--su)*2.8);font-weight:900;color:#ffec78;text-shadow:0 0 3px #000,2px 2px 0 #000,-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000;pointer-events:none}
 .sp .bar{position:absolute;left:0;bottom:0;height:3px;background:#d8352a}
-.sp .ctl{position:absolute;right:10px;bottom:12px;display:flex;flex-direction:column;gap:10px}
-.sp .ctl button{width:40px;height:40px;border-radius:20px;background:rgba(0,0,0,.55);color:#fff;font-size:18px}
-.sp .side{max-width:360px;min-width:240px}
-.sp .side h2{margin:0 0 8px;font-size:20px}
-.sp .side .who{display:flex;align-items:center;gap:10px;margin:10px 0;cursor:pointer}
-.sp .side .meta{color:#aaa;font-size:13px;margin:6px 0}
-.sp .side .tags{color:#3ea6ff;font-size:14px;margin:8px 0}
-.sp .side .line{font-size:14px;line-height:1.45;margin:10px 0;padding:10px 12px;border-radius:10px;background:rgba(127,127,127,.14)}
-.sp .side .nav{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
-.tube.light .sp .side .meta{color:#555}
-.sp .side .votes{display:flex;gap:8px;align-items:center;margin:8px 0}
-.sp .side .votes button{padding:6px 12px;border-radius:16px;background:rgba(127,127,127,.18);color:inherit;font-size:14px}
-.sp .side .votes button.on{background:#3ea6ff;color:#fff}
+.sp .rail{display:flex;flex-direction:column;gap:14px;flex:none;width:52px;height:calc(var(--su)*72);justify-content:flex-end}
+.sp .rail .gap{flex:0 0 10px}
+.sp .ra{display:flex;flex-direction:column;align-items:center;gap:5px;font-size:12px;font-weight:600}
+.sp .ra i{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--tfill)}.sp .ra:hover i{background:var(--thov)}
+.sp .ra.on i{background:var(--tfg);color:var(--tbg)}.sp .ra .down svg{transform:rotate(180deg)}.sp .ra:disabled{opacity:.35;pointer-events:none}
+.sp .side{flex:0 1 420px;min-width:0;height:calc(var(--su)*72);overflow:auto}
+.sp .side h1{margin:0 0 12px;font-size:20px;line-height:28px;font-weight:700}
+.sp .chl{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.sp .side .who{display:flex;align-items:center;gap:12px;cursor:pointer}
+.sp .side .vs{font-size:13px;line-height:18px}
+.sp .desc{padding:12px;border-radius:12px;background:var(--tdesc);font-size:14px;line-height:20px}.sp .desc p{margin:8px 0 0}.sp .desc a{color:#3ea6ff;cursor:pointer}.tube.light .sp .desc a{color:#065fd4}
+.sp .side h3{margin:20px 0 10px;font-size:16px}
+.vrow{display:flex;gap:10px;margin-bottom:10px;cursor:pointer;border-radius:10px}.vrow:hover{background:var(--tfill)}.vrow>div{min-width:0}
+.vrow .vt{flex:none;width:72px;height:96px;border-radius:8px}.vrow .vt img{width:100%;height:100%;object-fit:cover}.vrow .vt .dur{right:4px;bottom:4px}
+.vrow .vtl{font-size:14px;line-height:20px;margin-top:4px}.vrow .vw,.vrow .vs{font-size:12px;line-height:18px}
+#page.low .sp .rail{gap:7px}#page.low .sp .rail .gap{display:none}#page.low .sp .ra i{width:36px;height:36px}#page.low .sp .ra span{display:none}
+#page.n1100 .sp{flex-wrap:wrap}#page.n1100 .sp .side{flex:1 1 100%;height:auto;max-width:560px;padding-left:16px}
 /* Oculory's own pages */
 .segs{display:flex;gap:4px}.segs button{padding:6px 12px;border-radius:8px;background:#2a241a;color:var(--dim)}.segs button.on{background:var(--brass2);color:#fff}
 .btn{padding:6px 14px;border-radius:8px;background:#2a241a;color:var(--ink)}
@@ -769,7 +817,7 @@ img{display:block;max-width:100%}
   function nid(p) { uid += 1; return p + uid; }
   function col(v, d) { return /^#[0-9a-f]{3,8}$/i.test(String(v || '')) ? v : d; }
   // The salt shaker tipped over and pouring (the system's stands idle); written by tools/emoji/make_emoji.py.
-  var SALT = '<svg viewBox="0 0 16 16"><path d="M10.7 8.85C9.36 10.47 7.93 10.43 6.87 9.47C5.8 8.51 5.61 7.1 7.08 5.59L10.39 0.66C10.94 -0.08 11.77 -0.13 12.4 0.44L15.27 3.02C15.89 3.58 15.94 4.41 15.26 5.05L10.7 8.85z" fill="#33414d"/><path d="M10.61 8.32L7.62 5.62L10.73 0.97C11.15 0.44 11.62 0.42 12.12 0.87L14.87 3.34C15.37 3.79 15.4 4.26 14.91 4.74L10.61 8.32z" fill="#a9d3e6"/><path d="M10.61 8.32L7.62 5.62L9.41 2.94C10.98 2.89 11.59 5.36 13.86 5.59L10.61 8.32z" fill="#ffffff"/><path d="M8.57 5.69L8.23 5.38L11.05 1.37L11.69 1.6L8.57 5.69z" fill="#dff3fb"/><path d="M10.39 8.57C9.21 9.88 8.08 9.88 7.2 9.1C6.33 8.31 6.21 7.18 7.39 5.87L10.39 8.57z" fill="#aab4be"/><path d="M10.47 9.1L6.85 5.84L7.44 5.13L11.12 8.44L10.47 9.1z" fill="#dfe5ea"/><path d="M8.81 9.08C8.7 9.2 8.51 9.21 8.39 9.1C8.26 8.99 8.25 8.8 8.36 8.67C8.48 8.55 8.67 8.54 8.79 8.65C8.92 8.76 8.93 8.95 8.81 9.08zM7.85 8.83C7.74 8.95 7.55 8.96 7.42 8.85C7.3 8.74 7.29 8.55 7.4 8.43C7.51 8.3 7.7 8.29 7.83 8.4C7.95 8.52 7.96 8.71 7.85 8.83zM7.5 7.9C7.39 8.02 7.2 8.03 7.08 7.92C6.95 7.81 6.94 7.62 7.05 7.49C7.17 7.37 7.36 7.36 7.48 7.47C7.6 7.58 7.61 7.77 7.5 7.9z" fill="#33414d"/><path d="M6.19 9.39L5.61 9.79L5.21 9.21L5.79 8.81L6.19 9.39zM4.74 8.98L4.12 9.04L4.06 8.42L4.68 8.36L4.74 8.98zM6.46 11.35L5.85 11.06L6.14 10.45L6.75 10.74L6.46 11.35zM5.17 10.62L4.48 10.87L4.23 10.18L4.92 9.93L5.17 10.62zM3.23 9.8L2.6 9.63L2.77 9L3.4 9.17L3.23 9.8zM5.78 12.24L5.26 12.68L4.82 12.16L5.34 11.72L5.78 12.24zM3.93 12L3.2 11.93L3.27 11.2L4 11.27L3.93 12zM2.11 10.75L1.55 11.01L1.29 10.45L1.85 10.19L2.11 10.75zM7.06 13.15L6.45 13.26L6.34 12.65L6.95 12.54L7.06 13.15zM4.5 13.94L3.86 13.7L4.1 13.06L4.74 13.3L4.5 13.94zM2.88 13.13L2.27 13.48L1.92 12.87L2.53 12.52L2.88 13.13zM1.21 12.41L0.59 12.41L0.59 11.79L1.21 11.79L1.21 12.41zM6.08 14.82L5.48 14.98L5.32 14.38L5.92 14.22L6.08 14.82zM3.46 15.28L2.82 15.16L2.94 14.52L3.58 14.64L3.46 15.28zM1.83 14.48L1.32 14.83L0.97 14.32L1.48 13.97L1.83 14.48z" fill="#7f94a3"/><path d="M6.05 9.36L5.64 9.65L5.35 9.24L5.76 8.95L6.05 9.36zM4.63 8.89L4.21 8.93L4.17 8.51L4.59 8.47L4.63 8.89zM6.42 11.22L5.98 11.02L6.18 10.58L6.62 10.78L6.42 11.22zM5.04 10.56L4.54 10.74L4.36 10.24L4.86 10.06L5.04 10.56zM3.16 9.68L2.72 9.56L2.84 9.12L3.28 9.24L3.16 9.68zM5.64 12.23L5.27 12.54L4.96 12.17L5.33 11.86L5.64 12.23zM3.84 11.89L3.31 11.84L3.36 11.31L3.89 11.36L3.84 11.89zM1.98 10.7L1.6 10.88L1.42 10.5L1.8 10.32L1.98 10.7zM6.95 13.07L6.53 13.15L6.45 12.73L6.87 12.65L6.95 13.07zM4.44 13.81L3.99 13.64L4.16 13.19L4.61 13.36L4.44 13.81zM2.75 13.09L2.31 13.35L2.05 12.91L2.49 12.65L2.75 13.09zM1.11 12.31L0.69 12.31L0.69 11.89L1.11 11.89L1.11 12.31zM5.96 14.75L5.55 14.86L5.44 14.45L5.85 14.34L5.96 14.75zM3.38 15.16L2.94 15.08L3.02 14.64L3.46 14.72L3.38 15.16zM1.7 14.45L1.35 14.7L1.1 14.35L1.45 14.1L1.7 14.45z" fill="#ffffff"/></svg>';
+  var SALT = '<svg viewBox="0 0 16 16"><path d="M10.7 8.85C9.36 10.47 7.93 10.43 6.87 9.47C5.8 8.51 5.61 7.1 7.08 5.59L10.39 0.66C10.94 -0.08 11.77 -0.13 12.4 0.44L15.27 3.02C15.89 3.58 15.94 4.41 15.26 5.05L10.7 8.85z" fill="#33414d"/><path d="M10.61 8.32L7.62 5.62L10.73 0.97C11.15 0.44 11.62 0.42 12.12 0.87L14.87 3.34C15.37 3.79 15.4 4.26 14.91 4.74L10.61 8.32z" fill="#a9d3e6"/><path d="M10.61 8.32L7.62 5.62L9.41 2.94C10.98 2.89 11.59 5.36 13.86 5.59L10.61 8.32z" fill="#ffffff"/><path d="M8.57 5.69L8.23 5.38L11.05 1.37L11.69 1.6L8.57 5.69z" fill="#dff3fb"/><path d="M10.39 8.57C9.21 9.88 8.08 9.88 7.2 9.1C6.33 8.31 6.21 7.18 7.39 5.87L10.39 8.57z" fill="#aab4be"/><path d="M10.47 9.1L6.85 5.84L7.44 5.13L11.12 8.44L10.47 9.1z" fill="#dfe5ea"/><path d="M8.81 9.08C8.7 9.2 8.51 9.21 8.39 9.1C8.26 8.99 8.25 8.8 8.36 8.67C8.48 8.55 8.67 8.54 8.79 8.65C8.92 8.76 8.93 8.95 8.81 9.08zM7.85 8.83C7.74 8.95 7.55 8.96 7.42 8.85C7.3 8.74 7.29 8.55 7.4 8.43C7.51 8.3 7.7 8.29 7.83 8.4C7.95 8.52 7.96 8.71 7.85 8.83zM7.5 7.9C7.39 8.02 7.2 8.03 7.08 7.92C6.95 7.81 6.94 7.62 7.05 7.49C7.17 7.37 7.36 7.36 7.48 7.47C7.6 7.58 7.61 7.77 7.5 7.9z" fill="#33414d"/><path d="M5.85 9.93L5.58 9.8L5.19 9.33L5.46 8.87L5.73 8.78L6.21 9.08L6.12 9.46L5.85 9.93zM4.88 8.95L4.75 9.03L4.49 9.03L4.18 8.9L4.05 8.81L3.99 8.59L4.04 8.46L4.2 8.32L4.49 8.43L4.64 8.5L4.83 8.75L4.88 8.95zM6.73 10.86L6.7 11.09L6.34 11.33L6.05 11.24L5.93 11.09L5.77 10.83L6.07 10.5L6.37 10.56L6.63 10.7L6.73 10.86zM5.19 10.51L5.22 10.8L5.11 10.94L4.65 10.95L4.34 10.9L4.18 10.65L4.11 10.42L4.06 10.27L4.28 10.06L4.52 9.78L4.87 9.87L5.07 9.99L5.28 10.28L5.19 10.51zM2.41 9.52L2.82 9.06L3.18 9.12L3.64 9.36L3.19 9.74L2.72 9.74L2.41 9.52zM5.76 12.43L5.67 12.54L5.55 12.55L5.31 12.54L5.19 12.49L5 12.4L4.82 12.26L4.86 12.18L4.84 11.98L4.9 11.86L5.06 11.81L5.25 11.9L5.47 11.93L5.56 12L5.7 12.08L5.68 12.23L5.76 12.43zM3.39 11.1L3.7 11.03L3.91 11.38L3.99 11.91L3.79 12.15L3.37 12.06L3.26 11.79L3.19 11.41L3.39 11.1zM1.52 11.07L1.48 10.87L1.46 10.62L1.49 10.44L1.7 10.11L1.85 10.19L1.98 10.33L2 10.54L1.85 10.81L1.8 10.98L1.52 11.07zM7.17 12.78L7.18 12.95L7.01 13.22L6.7 13.23L6.45 13.25L6.29 13.17L6.06 13.05L6.14 12.74L6.42 12.59L6.54 12.54L6.99 12.56L7.16 12.7L7.17 12.78zM4.63 13.95L4.55 13.98L4.45 13.94L4.31 13.92L4.19 13.85L4.04 13.72L4.03 13.54L3.89 13.4L3.85 13.22L3.85 13.07L4 13.11L4.08 13.08L4.14 12.99L4.31 13.15L4.4 13.12L4.61 13.34L4.68 13.47L4.65 13.58L4.7 13.76L4.7 13.91L4.63 13.95zM3 12.62L3 12.99L2.64 13.36L2.21 13.44L1.78 13.39L1.67 13.14L1.82 12.84L2.22 12.54L2.8 12.58L3 12.62zM1.4 12.17L1 12.35L0.78 12.33L0.41 12L0.74 11.89L1.19 11.98L1.4 12.17zM5.19 14.97L5.28 14.73L5.71 14.22L6.17 14.08L6.24 14.34L6.02 14.69L5.5 15.03L5.19 14.97zM3.19 14.53L3.38 14.53L3.42 14.67L3.53 14.85L3.58 14.97L3.52 15.12L3.32 15.23L3.21 15.31L3.07 15.29L2.98 15.14L2.85 14.94L2.85 14.77L2.95 14.62L3 14.51L3.19 14.53zM1.15 14.72L1.06 14.61L0.96 14.27L1.1 14.17L1.24 14.03L1.57 13.95L1.73 14.06L1.92 14.43L1.79 14.59L1.53 14.75L1.44 14.81L1.15 14.72z" fill="#7f94a3"/><path d="M5.81 9.79L5.61 9.67L5.31 9.33L5.53 8.99L5.72 8.92L6.1 9.13L6 9.41L5.81 9.79zM4.74 8.88L4.64 8.92L4.46 8.91L4.26 8.82L4.17 8.77L4.15 8.63L4.17 8.55L4.26 8.44L4.46 8.53L4.56 8.57L4.68 8.74L4.74 8.88zM6.58 10.87L6.58 11.03L6.33 11.22L6.13 11.14L6.06 11.03L5.91 10.85L6.13 10.6L6.35 10.68L6.51 10.77L6.58 10.87zM5.06 10.48L5.11 10.72L5.03 10.83L4.66 10.83L4.41 10.8L4.3 10.59L4.25 10.41L4.2 10.29L4.38 10.14L4.55 9.89L4.83 9.98L4.99 10.08L5.15 10.31L5.06 10.48zM2.57 9.48L2.87 9.15L3.12 9.21L3.46 9.37L3.14 9.64L2.79 9.65L2.57 9.48zM5.62 12.36L5.56 12.44L5.47 12.44L5.31 12.43L5.23 12.39L5.09 12.34L4.96 12.25L5.01 12.18L4.98 12.05L5.02 11.96L5.13 11.92L5.27 12.01L5.42 12.02L5.47 12.07L5.57 12.12L5.53 12.22L5.62 12.36zM3.45 11.24L3.67 11.17L3.82 11.44L3.89 11.83L3.74 12.01L3.43 11.95L3.36 11.74L3.31 11.46L3.45 11.24zM1.58 10.91L1.57 10.75L1.56 10.61L1.57 10.5L1.7 10.27L1.79 10.35L1.88 10.43L1.89 10.56L1.79 10.72L1.76 10.84L1.58 10.91zM7.02 12.82L7.03 12.93L6.93 13.14L6.7 13.12L6.52 13.14L6.41 13.09L6.22 13.01L6.28 12.78L6.5 12.67L6.59 12.64L6.91 12.66L7.02 12.76L7.02 12.82zM4.52 13.81L4.47 13.82L4.4 13.79L4.31 13.79L4.22 13.75L4.11 13.66L4.13 13.52L4.01 13.43L3.98 13.3L3.98 13.19L4.11 13.25L4.16 13.23L4.19 13.14L4.31 13.28L4.37 13.22L4.52 13.38L4.58 13.48L4.53 13.55L4.57 13.68L4.57 13.78L4.52 13.81zM2.87 12.7L2.86 12.99L2.58 13.26L2.26 13.32L1.91 13.31L1.81 13.11L1.95 12.88L2.26 12.65L2.7 12.68L2.87 12.7zM1.23 12.15L0.96 12.25L0.83 12.25L0.58 12.04L0.81 11.99L1.06 12.03L1.23 12.15zM5.33 14.87L5.42 14.69L5.71 14.34L6.05 14.21L6.1 14.41L5.92 14.66L5.56 14.9L5.33 14.87zM3.19 14.67L3.32 14.65L3.33 14.76L3.41 14.87L3.46 14.95L3.41 15.05L3.27 15.1L3.21 15.17L3.11 15.16L3.07 15.04L2.97 14.92L2.97 14.81L3.04 14.72L3.06 14.63L3.19 14.67zM1.23 14.62L1.17 14.54L1.08 14.3L1.2 14.25L1.29 14.15L1.52 14.07L1.64 14.16L1.79 14.42L1.67 14.54L1.49 14.63L1.43 14.68L1.23 14.62z" fill="#ffffff"/></svg>';
   var SALT_RX = /\uD83E\uDDC2\uFE0F?/g;
   function get(cos, kind) { var v = cos && cos[kind]; return v && v.length && v[0] ? v : null; }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -2014,33 +2062,6 @@ function shopHtml(name, wares) {
     <p class="npcnote" style="padding:12px 0 0">Each piece is drawn on its own by Phantasm the first time a shop shows it, and kept.</p></div></section>`;
 }
 
-// ---- SkyTube -------------------------------------------------------------------------------------------------------------
-function fmtViews(n) { n = n || 0; return n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n); }
-function shortThumb(s, who) {
-  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">0:${String(Math.round(s.secs || 0)).padStart(2, '0')}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
-}
-function pageTube(r) {
-  const head = `<div class="ttop"><span class="tl" data-go="tab:skytube">${tubeLogo(24)} <b>SkyTube</b></span>${themeBtn('tube')}</div>`;
-  if (r && r.v === 'short') {   // 2.1.0: one short in the player
-    const i = S.shorts.findIndex(s => s.id === r.id), s = S.shorts[i];
-    if (!s) return `<div class="tube ${THEME.tube}">${head}<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tab:skytube">All shorts</button></div></div>`;
-    const prev = S.shorts[i - 1], next = S.shorts[i + 1];
-    return `<div class="tube ${THEME.tube}">${head}<div class="sp" data-short="${esc(s.id)}">
-      <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div>
-        <div class="ctl"><button data-act="shortSound" title="Sound">${shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A'}</button><button data-act="shortRestart" title="From the start">\u21BA</button></div></div>
-      <div class="side"><h2>${esc(s.title)}</h2>
-        <div class="who" data-go="p:${encodeURIComponent(s.who)}">${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><div class="meta">${fmtViews(s.views)} views${s.place ? ' \u00b7 ' + esc(s.place) : ''}</div></div></div>
-        <div class="votes"><button class="${s.vote > 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="1" title="Like">\uD83D\uDC4D ${s.likes || 0}</button><button class="${s.vote < 0 ? 'on' : ''}" data-act="shortVote" data-id="${esc(s.id)}" data-v="-1" title="Dislike">\uD83D\uDC4E ${s.dislikes || 0}</button>${s.walk ? '<span class="meta">\uD83D\uDEB6 filmed walking</span>' : ''}</div>
-        ${s.tags && s.tags.length ? `<div class="tags">${s.tags.map(esc).join(' ')}</div>` : ''}
-        ${s.line ? `<div class="line">\u201C${esc(s.line)}\u201D</div>` : ''}
-        <div class="meta">${s.audio ? 'Their voice and the place, as their resonator heard it.' : 'No sound: Skyrim\u2019s sound is recorded on Windows 11.'}</div>
-        <div class="nav">${prev ? `<button class="btn" data-go="short:${esc(prev.id)}">\u2190 Newer</button>` : ''}<button class="btn" data-go="tab:skytube">All shorts</button>${next ? `<button class="btn" data-go="short:${esc(next.id)}">Older \u2192</button>` : ''}</div></div></div></div>`;
-  }
-  return `<div class="tube ${THEME.tube}">${head}
-    <div class="tin">${S.shorts.length ? `<div class="sgrid">${S.shorts.map(s => shortThumb(s, true)).join('')}</div>`
-      : `<div class="tempty">${tubeLogo(64)}<h2>No shorts yet</h2><p>Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.</p></div>`}</div></div>`;
-}
-
 // ---- 2.1.0: the short player: the frames at their rate, the words on screen and the captions over them; the plugin
 // plays the sound (the page has none) from the start whenever the short does.
 let shortMuted = false;
@@ -2140,6 +2161,138 @@ function openLightbox(src, who, kind, desc, postId) {
   lb.querySelector('aside').innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(who, 40)}<div><b ${goP(who)}>${nt(who)}</b><div style="font-size:13px;color:#8a8d91">${esc(kind)}</div></div></div>
     ${p && p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}<div class="desc">${esc(desc || '')}</div>${p ? reactsHtml(p.id) + commentsHtml(p.id) : ''}`;
   lb.classList.add('on');
+}
+
+// ===================================================================================================================
+// SkyTube (2.1.0; 2.2.1: a video site as people know them: a menu, search, filters, cards, channels, a player with what
+// to watch next). Routes: { p: 'tube' } with v: 'trend', 'friends', 'liked', 'tag' (tag), 'search' (q), 'ch' (who, sort),
+// 'short' (id); no v: the front page. Its drawings are SkyTube's own.
+// ===================================================================================================================
+let tubeMini = false, tubeWide = false;   // the menu folded to its icons; beside the player it is, unless opened there
+const TI = (d, s) => `<svg viewBox="0 0 24 24" width="${s || 24}" height="${s || 24}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const TICON = {
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', search: '<circle cx="11" cy="11" r="6"/><path d="M15.5 15.5L20 20"/>',
+  home: '<path d="M4 11.2L12 4l8 7.2V20h-5.5v-5.5h-5V20H4z"/>', reel: '<rect x="6.5" y="3.5" width="11" height="17" rx="3"/><path d="M10.6 9.2v5.6l4.4-2.8z"/>',
+  trend: '<path d="M12 3.5c.6 3.4 5 5 5 10a5 5 0 01-10 0c0-2 1-3.2 2-4 .3 1.4 1 2 1.6 2 .5-2.8-.4-5 1.4-8z"/>',
+  friends: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3 19.5c.5-3.7 3-5.5 6-5.5s5.5 1.8 6 5.5M16 5.8a3 3 0 010 5.6M17.5 14.5c2 .7 3.2 2.4 3.5 5"/>',
+  liked: '<path d="M12 19.5C6 15.5 3.8 12.5 3.8 9.3A4.2 4.2 0 0112 7.8a4.2 4.2 0 018.2 1.5c0 3.2-2.2 6.2-8.2 10.2z"/>',
+  up: '<path d="M7.5 10.5V20H4.8a1 1 0 01-1-1v-7.5a1 1 0 011-1zM7.5 10.5L11.4 4c1.5 0 2.5 1.1 2.2 2.6L13 9.7h5.3a1.7 1.7 0 011.7 2.1l-1.5 6.7A2 2 0 0116.5 20h-9"/>',
+  sound: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M15.8 9a4.2 4.2 0 010 6M18.3 6.5a7.7 7.7 0 010 11"/>', mute: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
+  again: '<path d="M5.5 9.5A7.2 7.2 0 1112 19.2a7.2 7.2 0 01-6.7-4.5M5 4.8v4.9h4.9"/>', prev: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>', next: '<path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/>',
+  walk: '<circle cx="13" cy="4.8" r="1.8"/><path d="M12.5 8.5l-1 6 3 2.3 1 3.7M11.5 14.5L9 20.5M8.5 12l1.2-3 2.8-.6 2 2.6 2.5.7"/>',
+};
+const tubeIcon = (k, s) => TI(TICON[k] || '', s);
+function fmtViews(n) { n = n || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'K' : String(n); }
+const madeAgo = s => { const t = ago((s.made || 0) * 1000); return !t || t === 'just now' ? t : t + ' ago'; };
+const durOf = s => { const n = Math.max(1, Math.round(s.secs || 0)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+// a short upright, as on a shelf, on Skyrim.net's front page and on SkyBook
+function shortThumb(s, who) {
+  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">${durOf(s)}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
+}
+const chGo = who => `data-go="tube:ch:${encodeURIComponent(who)}"`;
+// a card of the front page: the short on a wide frame, blurred out to its sides, and below it who, what and when
+function tubeCard(s, noWho) {
+  return `<div class="vcard" data-go="short:${esc(s.id)}"><div class="vt"><img class="bg" src="${esc(s.thumb)}" alt=""><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div>
+    <div class="vm">${noWho ? '' : `<span class="va" ${chGo(s.who)}>${av(s.who, 36)}</span>`}<div><b class="vtl">${esc(s.title)}</b>${noWho ? '' : `<span class="vw" ${chGo(s.who)}>${nt(s.who, { badge: false })}</span>`}<span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div></div>`;
+}
+// a row beside the player
+function tubeRow(s) {
+  return `<div class="vrow" data-go="short:${esc(s.id)}"><div class="vt"><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div><div><b class="vtl">${esc(s.title)}</b><span class="vw">${esc(s.who)}</span><span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div>`;
+}
+const tubeHeat = s => (s.views || 0) * (1 + 0.04 * ((s.likes || 0) - (s.dislikes || 0))) / Math.pow(Math.max(1, (Date.now() / 1000 - (s.made || 0)) / 86400) + 1, 0.6);
+const byHeat = list => [...list].sort((a, b) => tubeHeat(b) - tubeHeat(a));
+const isFriend = who => friendRel(who) === 'friends';
+function creators() {   // who films, the most watched first: { who, n, views }
+  const m = new Map();
+  S.shorts.forEach(s => { const k = lower(s.who), c = m.get(k) || { who: s.who, n: 0, views: 0 }; c.n++; c.views += s.views || 0; m.set(k, c); });
+  return [...m.values()].sort((a, b) => b.views - a.views);
+}
+function tubeTags() {   // what the shorts are tagged with, the commonest first
+  const m = new Map();
+  S.shorts.forEach(s => (s.tags || []).forEach(t => { const k = lower(t); const c = m.get(k) || { t, n: 0 }; c.n++; m.set(k, c); }));
+  return [...m.values()].sort((a, b) => b.n - a.n).map(c => c.t);
+}
+const hasTag = (s, tag) => (s.tags || []).some(t => lower(t) === lower(tag));
+function tubeFind(q) {
+  const words = lower(q).split(/\s+/).filter(Boolean);
+  return S.shorts.filter(s => { const all = lower([s.title, s.who, s.place, s.line, (s.tags || []).join(' ')].join(' ')); return words.every(w => all.includes(w)); });
+}
+function tubeHead(r) {
+  return `<div class="ttop"><div class="tleft"><button class="tib" data-act="tubemenu" title="Menu" aria-label="Menu">${tubeIcon('menu')}</button><span class="tl" data-go="tube:home">${tubeLogo(24)}<b>SkyTube</b></span></div>
+    <form class="tsearch" data-form="tubesearch"><input name="q" aria-label="Search SkyTube" placeholder="Search" value="${r && r.v === 'search' ? esc(r.q) : ''}" autocomplete="off"><button title="Search" aria-label="Search">${tubeIcon('search', 22)}</button></form>
+    <div class="tright">${themeBtn('tube')}<span class="tme" data-go="book:@you" title="Your SkyBook page">${av(S.player, 32)}</span></div></div>`;
+}
+function tubeSide(r) {
+  const v = r.v || 'home', item = (k, icon, name) => `<button class="${v === k ? 'on' : ''}" data-go="tube:${k}" title="${name}">${tubeIcon(icon)}<span>${name}</span></button>`;
+  const list = creators(), newest = S.shorts[0];
+  return `<nav class="tside">${item('home', 'home', 'Home')}${newest ? `<button class="${v === 'short' ? 'on' : ''}" data-go="short:${esc(newest.id)}" title="Shorts">${tubeIcon('reel')}<span>Shorts</span></button>` : ''}${item('trend', 'trend', 'Trending')}
+    <div class="wide"><hr>${item('friends', 'friends', 'Friends')}${item('liked', 'liked', 'Liked shorts')}
+    ${list.length ? `<hr><h4>Creators</h4>${list.slice(0, 10).map(c => `<button class="${v === 'ch' && lower(r.who) === lower(c.who) ? 'on' : ''}" ${chGo(c.who)}>${av(c.who, 24)}<span>${esc(c.who)}</span></button>`).join('')}` : ''}
+    <hr><h4>More from the network</h4><button data-go="tab:home"><i>S</i><span>Skyrim.net</span></button><button data-go="tab:skybook"><i>s</i><span>SkyBook</span></button><button data-go="tab:world"><i>W</i><span>World chat</span></button></div></nav>`;
+}
+const tubeGrid = (list, noWho) => `<div class="vgrid">${list.map(s => tubeCard(s, noWho)).join('')}</div>`;
+const tubeNone = (h, p) => `<div class="tempty">${tubeLogo(64)}<h2>${h}</h2><p>${p}</p></div>`;
+function tubeBody(r) {
+  const v = r.v || 'home', all = S.shorts;
+  if (v === 'ch') return tubeChannel(r);
+  if (!all.length) return tubeNone('No shorts yet', 'Nobody has filmed a short yet. When people of the channel film one, it shows here, and on their SkyBook page.');
+  const chip = (go, name, on) => `<button class="${on ? 'on' : ''}" data-go="${go}">${esc(name)}</button>`;
+  const chips = `<div class="chips">${chip('tube:home', 'All', v === 'home')}${chip('tube:trend', 'Trending', v === 'trend')}${chip('tube:friends', 'Friends', v === 'friends')}${tubeTags().slice(0, 12).map(t => chip('tube:tag:' + encodeURIComponent(t), t.replace(/^#/, ''), v === 'tag' && lower(r.tag) === lower(t))).join('')}</div>`;
+  if (v === 'trend') return `${chips}<h2 class="th">Trending in Skyrim</h2>${tubeGrid(byHeat(all).slice(0, 24))}`;
+  if (v === 'tag') { const l = all.filter(s => hasTag(s, r.tag)); return `${chips}<h2 class="th">${esc(r.tag)} <small>${plural(l.length, 'short')}</small></h2>${tubeGrid(l)}`; }
+  if (v === 'friends') { const l = all.filter(s => isFriend(s.who)); return `${chips}<h2 class="th">From your friends</h2>${l.length ? tubeGrid(l) : `<p class="tnote">None of your SkyBook friends has filmed a short yet.</p>`}`; }
+  if (v === 'liked') { const l = all.filter(s => s.vote > 0); return `<h2 class="th">Liked shorts</h2>${l.length ? tubeGrid(l) : `<p class="tnote">Shorts you like are kept here.</p>`}`; }
+  if (v === 'search') {
+    const l = tubeFind(r.q), who = creators().filter(c => lower(c.who).includes(lower(r.q)));
+    return `<h2 class="th">${plural(l.length, 'result')} for \u201C${esc(r.q)}\u201D</h2>${who.slice(0, 3).map(c => `<div class="chrow" ${chGo(c.who)}>${av(c.who, 88)}<div><b>${nt(c.who)}</b><span class="vs">${plural(c.n, 'short')} \u00b7 ${fmtViews(c.views)} views</span></div></div>`).join('')}${l.length ? tubeGrid(l) : `<p class="tnote">Try a name, a place, a tag or a word of a title.</p>`}`;
+  }
+  // the front page: what is worth watching, a shelf of the newest among it, then the rest
+  const top = byHeat(all), lead = top.slice(0, 8), rest = all.filter(s => !lead.includes(s));
+  if (rest.length < 3) return chips + tubeGrid(top);
+  return `${chips}${tubeGrid(lead)}<section class="tshelf"><h2>${tubeIcon('reel', 26)} New shorts</h2><div class="sgrid">${rest.slice(0, 8).map(s => shortThumb(s, true)).join('')}</div></section>${rest.length > 8 ? tubeGrid(rest.slice(8)) : ''}`;
+}
+function tubeChannel(r) {
+  const key = lower(r.who), mine = S.shorts.filter(s => lower(s.who) === key), P = personOf(r.who), name = (mine[0] || {}).who || r.who;
+  const views = mine.reduce((n, s) => n + (s.views || 0), 0), sort = r.sort || 'new';
+  const list = sort === 'pop' ? [...mine].sort((a, b) => (b.views || 0) - (a.views || 0)) : sort === 'old' ? [...mine].reverse() : mine;
+  const cbg = OcCos.bgCss(P.cos), sortBtn = (k, n) => `<button class="${k === sort ? 'on' : ''}" data-go="tube:ch:${encodeURIComponent(name)}:${k}">${n}</button>`;
+  return `<div class="chan"><div class="chb"${cbg ? ` style="background:${cbg}"` : ''}>${!cbg && mine[0] ? `<img src="${esc(mine[0].thumb)}" alt="">` : ''}</div>
+    <div class="chh">${av(name, 140)}<div><h1>${nt(name)}</h1><p>${[P.title || P.role, plural(mine.length, 'short'), fmtViews(views) + ' views'].filter(Boolean).map(esc).join(' \u00b7 ')}</p><div class="chbtn">${S.friends.on !== false && P.group !== 'divine' && !isYou(name) ? friendBtns(name) : ''}<button class="sec" ${goP(name)}>SkyBook page</button></div></div></div>
+    <div class="chips">${sortBtn('new', 'Latest')}${sortBtn('pop', 'Popular')}${sortBtn('old', 'Oldest')}</div>
+    ${list.length ? `<div class="sgrid">${list.map(s => shortThumb(s, false)).join('')}</div>` : `<p class="tnote">${esc(name)} has not filmed a short yet.</p>`}</div>`;
+}
+function tubeWatch(s, i) {   // one short in the player, the ones around it a step away
+  const prev = S.shorts[i - 1], next = S.shorts[i + 1], act = (k, icon, n, on, attrs) => `<button class="ra${on ? ' on' : ''}" ${attrs}><i class="${k}">${tubeIcon(icon, 24)}</i><span>${n}</span></button>`;
+  const theirs = S.shorts.filter(x => x !== s && lower(x.who) === lower(s.who)).slice(0, 3);
+  const after = S.shorts.slice(i + 1).concat(S.shorts.slice(0, i)).filter(x => !theirs.includes(x)).slice(0, 8);
+  const vote = v => `data-act="shortVote" data-id="${esc(s.id)}" data-v="${v}"`;
+  return `<div class="sp" data-short="${esc(s.id)}">
+    <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
+    <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}
+      <button class="ra" data-act="shortSound" title="Sound"><i>${tubeIcon(shortMuted ? 'mute' : 'sound', 24)}</i><span>Sound</span></button>${act('', 'again', 'Again', false, 'data-act="shortRestart" title="From the start"')}
+      <span class="gap"></span><button class="ra step" ${prev ? `data-go="short:${esc(prev.id)}"` : 'disabled'} title="Newer" aria-label="Newer"><i>${tubeIcon('prev', 24)}</i></button><button class="ra step" ${next ? `data-go="short:${esc(next.id)}"` : 'disabled'} title="Older" aria-label="Older"><i>${tubeIcon('next', 24)}</i></button></div>
+    <div class="side"><h1>${esc(s.title)}</h1>
+      <div class="chl"><div class="who" ${chGo(s.who)}>${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><span class="vs">${plural(theirs.length ? S.shorts.filter(x => lower(x.who) === lower(s.who)).length : 1, 'short')}</span></div></div>${S.friends.on !== false && personOf(s.who).group !== 'divine' ? `<div class="chbtn">${friendBtns(s.who)}</div>` : ''}</div>
+      <div class="desc"><b>${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</b>${s.tags && s.tags.length ? ` ${s.tags.map(t => `<a data-go="tube:tag:${encodeURIComponent(t)}">${esc(t)}</a>`).join(' ')}` : ''}
+        ${s.line ? `<p>\u201C${esc(s.line)}\u201D</p>` : ''}<p class="vs">${[s.place ? 'Filmed at ' + s.place + (s.when ? ', ' + s.when : '') : s.when ? 'Filmed ' + s.when : '', s.walk ? 'filmed walking' : '', s.audio ? 'their own voice and the place, as their resonator heard it' : 'no sound: Skyrim\u2019s sound is recorded on Windows 11'].filter(Boolean).map(esc).join(' \u00b7 ')}</p></div>
+      ${theirs.length ? `<h3>More from ${esc(s.who)}</h3>${theirs.map(tubeRow).join('')}` : ''}${after.length ? `<h3>Up next</h3>${after.map(tubeRow).join('')}` : ''}</div></div>`;
+}
+function pageTube(r) {
+  let body;
+  if (r.v === 'short') {
+    const i = S.shorts.findIndex(s => s.id === r.id);
+    body = i >= 0 ? tubeWatch(S.shorts[i], i) : `<div class="tempty"><h2>This short is gone</h2><p>It was deleted, or older ones made room for newer.</p><button class="btn" data-go="tube:home">All shorts</button></div>`;
+  } else body = `<div class="tin">${tubeBody(r)}</div>`;
+  return `<div class="tube ${THEME.tube}${(r.v === 'short' ? !tubeWide : tubeMini) ? ' mini' : ''}">${tubeHead(r)}<div class="tmain">${tubeSide(r)}${body}</div></div>`;
+}
+// A step to the short before or after with the wheel over the player, or the arrow keys.
+let tubeStepAt = 0;
+function tubeStep(by) {
+  const r = cur && cur.hist[cur.hi]; if (!r || r.p !== 'tube' || r.v !== 'short' || Date.now() - tubeStepAt < 450) return false;
+  const s = S.shorts[S.shorts.findIndex(x => x.id === r.id) + by]; if (!s || !S.shorts.some(x => x.id === r.id)) return false;
+  tubeStepAt = Date.now();
+  go(cur, { p: 'tube', v: 'short', id: s.id });
+  return true;
 }
 
 // ===================================================================================================================
@@ -2285,13 +2438,15 @@ const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'skyrim.net/';
   if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return r.v === 'short' ? 'skyrim.net/skytube/' + r.id : 'skyrim.net/skytube';
+  if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
+  if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
+  if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
   return SITES[SITE_OF[r.p] || r.p].title;
 }
 function drawTabs() {
@@ -2360,7 +2515,7 @@ function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
   tabs.forEach(t => {
     const r = t.hist[t.hi];
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && d.shorts) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;
@@ -2373,6 +2528,10 @@ function routeFrom(text) {
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/@(.+)/))) { const c = creators().find(x => slug(x.who) === m[1]); return ['skytube', c ? { p: 'tube', v: 'ch', who: c.who } : { p: 'tube' }]; }   // 2.2.1
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/search\?(.+)/))) { let q = m[1].replace(/\+/g, ' '); try { q = decodeURIComponent(q); } catch (x) { /* as typed */ } return ['skytube', { p: 'tube', v: 'search', q }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/tag\/(.+)/))) { const t = tubeTags().find(x => slug(x) === m[1]); return ['skytube', t ? { p: 'tube', v: 'tag', tag: t } : { p: 'tube' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
@@ -2406,7 +2565,7 @@ $('#addr').addEventListener('submit', e => {
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
 function goTo(v) {
-  const [k, a, b] = v.split(':');
+  const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
   if (k === 'book') {
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
@@ -2414,6 +2573,10 @@ function goTo(v) {
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
+  if (k === 'tube') {   // 2.2.1: SkyTube's own pages: home, trend, friends, liked, ch:<who>[:sort], tag:<tag>
+    const x = decodeURIComponent(b || '');
+    return openSite('skytube', a === 'ch' ? { p: 'tube', v: 'ch', who: x, sort: c || 'new' } : a === 'tag' ? { p: 'tube', v: 'tag', tag: x } : a === 'home' ? { p: 'tube' } : { p: 'tube', v: a });
+  }
   if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
@@ -2438,7 +2601,7 @@ page.addEventListener('click', e => {
     case 'themeset': THEME[d.s] = d.v; saveState(); tabs.forEach(t => t.dirty = true); paint(cur, true); break;
     case 'shortSound': {   // 2.1.0: the short's sound on or off (from the start when on again)
       shortMuted = !shortMuted;
-      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.textContent = shortMuted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
+      const b = cur.el.querySelector('[data-act="shortSound"]'); if (b) b.querySelector('i').innerHTML = tubeIcon(shortMuted ? 'mute' : 'sound', 24);
       if (shortMuted) send('tubeStop', ''); else if (player.s) fromStart();
       break;
     }
@@ -2449,6 +2612,7 @@ page.addEventListener('click', e => {
       send('tubeVote', { id: s.id, v });
       break;
     }
+    case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
     case 'chan': wcChan = d.c; paint(cur); break;
     case 'hlpost': {   // 2.0.4: the post a reply answers, found and lit up a moment
       let el = cur.el.querySelector(`.msg[data-post="${+d.id}"]`);
@@ -2496,10 +2660,12 @@ page.addEventListener('submit', e => {
       break;
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
+    case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
 });
+page.addEventListener('wheel', e => { if (e.target.closest('.sp .stage') && Math.abs(e.deltaY) > 4) { e.preventDefault(); tubeStep(e.deltaY > 0 ? 1 : -1); } }, { passive: false });   // 2.2.1
 page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() => { const a = document.activeElement; if (!(a && a.value)) { cur.later = false; paint(cur, true); } }, 50); } });
 
 // ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
@@ -2548,6 +2714,7 @@ addEventListener('keydown', e => {
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
     send('close', ''); return;
   }
+  if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target.closest && e.target.closest('input,textarea')) && tubeStep(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); return; }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
   if (mod && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
     e.preventDefault(); send('close', ''); return;
@@ -2587,6 +2754,8 @@ win.querySelectorAll('[data-rz]').forEach(h => h.addEventListener('mousedown', e
 // classes on #page, set whenever the window is moved, resized, zoomed or made full screen.
 function fitWidth() {
   const w = page.clientWidth || 0;
+  page.style.setProperty('--ph', (page.clientHeight || 700) + 'px');   // 2.2.1: SkyTube's player is as tall as the window lets it
+  page.classList.toggle('n1100', w < 1100); page.classList.toggle('n800', w < 800); page.classList.toggle('low', (page.clientHeight || 700) < 660);
   [['w1560', 1560], ['w1700', 1700], ['w1900', 1900], ['w2300', 2300]].forEach(([c, n]) => page.classList.toggle(c, w >= n));
 }
 addEventListener('resize', fitWidth);
@@ -2599,7 +2768,7 @@ function saveState() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     const st = { win: { x: win.style.getPropertyValue('--x'), y: win.style.getPropertyValue('--y'), w: win.style.getPropertyValue('--w'), h: win.style.getPropertyValue('--h'), full: win.classList.contains('full'), ui: uiSize },
-      theme: THEME, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
+      theme: THEME, tubeMini, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
     send('save', st);
   }, 400);
 }
@@ -2611,6 +2780,7 @@ function restore(st) {
   win.classList.toggle('full', !!w.full);
   win.style.setProperty('--uis', w.full ? 1 : uiSize);
   $('#fullBtn').textContent = w.full ? '\u2750' : '\u26F6';
+  tubeMini = !!st.tubeMini;
   if (st.theme) Object.keys(THEME).forEach(k => { if (st.theme[k] === 'dark' || st.theme[k] === 'light') THEME[k] = st.theme[k]; });
   (st.tabs || []).forEach(x => { if (x.site !== 'home' && SITES[x.site] && x.route && x.route.p) openSite(x.site, x.route); });
   const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);
