@@ -150,6 +150,7 @@ namespace
         if (a_d.kind == "beating") {
             if (kept) {
                 Economy::LaidUp(a_d.victim, static_cast<int>(Rand(2, 6)));
+                Whereabouts::Hide(a_d.victim, 14);   // found once: not again
                 Ledger::Count(a_d.victim, "beaten"), Ledger::Count(a_d.buyer, "ordered");
                 Activity::Note(a_d.victim, "was beaten up on someone's orders");
                 static constexpr const char* kHow[] = { "was jumped last night by someone in a hood, and has a black eye, a loose tooth and no idea who sent them", "was beaten up behind the stables and is walking with a stick for some days; nothing was stolen, which is the odd part",

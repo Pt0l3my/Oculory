@@ -1445,6 +1445,20 @@ namespace
             "who writes may quote it: the words turn blue, and a click opens the entry in a window, with a button to its page. "
             "You can quote it too: [[spam]] or [[spam|your own words]].");
 
+        Section("Where people are");
+        Toggle(v, "plOn", "Show where people are",
+            "SkyBook pages and the card on a name show where somebody is, as openly as each of them wants: everyone, friends only or "
+            "nobody. An innkeeper wants to be found, a thief does not, and some change their mind. In World chat nobody knows where "
+            "another person is unless that shows it, they are together, or it was said.");
+        {
+            Dep d(!On(v, "plOn"));
+            Choice(v, "plShare", "Who sees where you are", { { "public", "Everyone" }, { "friends", "Friends on SkyBook" }, { "private", "Nobody" } },
+                "Your place on your own page and card. Those who travel with you never show more than you do.");
+            Toggle(v, "plDox", "Telling a hidden place is doxxing",
+                "Whoever tells World where somebody is who keeps it back (you too) loses renown, the person hides for some days and holds "
+                "it against them, and a god soon speaks up about it. Where somebody lives or works is no secret.");
+        }
+
         Section("Whispers");
         Toggle(v, "wcNpcWhispers", "NPCs whisper to you",
             "Someone whispers to you unasked only when there is a reason: you wrote to or about them in World, or someone wrote "

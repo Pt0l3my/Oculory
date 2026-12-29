@@ -227,6 +227,7 @@ page.addEventListener('click', e => {
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
+    case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'flitem': flOpen = d.id; paint(cur, true); break;
     case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;

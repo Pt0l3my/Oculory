@@ -51,6 +51,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Deals.cpp
     src/Lexicon.cpp
     src/Offers.cpp
+    src/Whereabouts.cpp
     src/Studio.cpp
     src/Activity.cpp
     src/Familiarity.cpp

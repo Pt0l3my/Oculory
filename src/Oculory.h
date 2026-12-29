@@ -383,6 +383,24 @@ namespace Deals
     void Clear();
 }
 
+// Whereabouts (Whereabouts.cpp, 2.3.0): where people are, and who may know it. "" or your name is you. Any thread unless said.
+namespace Whereabouts
+{
+    bool On();
+    bool Tick();                                      // game thread; true: the pages should hear of it
+    std::string ShareOf(const std::string& name);     // "public", "friends" or "private"
+    std::string PlaceOf(const std::string& name);     // "The Bee and Barb, Riften", whoever may know it; "" not known
+    bool Shown(const std::string& name, const std::string& to);   // may "to" know where name is?
+    json For(const std::string& name);                // for the pages: {share, place ("" when kept from you)}
+    void SetYours(const std::string& share);
+    void Hide(const std::string& name, int days);     // they show it to nobody for so long
+    // Whose hidden place a_text (by a_by) gives away, "" nobody's; named: whether it speaks of somebody.
+    std::string GivenAway(const std::string& by, const std::string& text, const std::function<bool(const std::string&)>& named);
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
 // The Lexicon (Lexicon.cpp, 2.3.0): Oculory's guide, for its page and for people who look something up. Any thread.
 namespace Lexicon
 {
@@ -676,6 +694,8 @@ namespace WorldChat
     std::unordered_map<RE::FormID, std::string> VendorRoles();   // 2.3.0: merchants and trainers by base: "merchant at ..."
     // 2.3.0: a post (Trade) or a whisper with an offer card on it; who "" you. Game thread.
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
+    struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };
+    std::vector<Walker> Walkers();                               // 2.3.0: everybody of the channel who is somewhere
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
     json DealWindow();                                           // 2.3.0: {on, side, pos} of the offer window beside your avatar
     std::vector<std::string> MetNames();                         // 2.3.0: whom you have talked to

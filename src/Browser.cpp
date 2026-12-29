@@ -233,6 +233,13 @@ namespace Browser
             try {
                 Util::RunOnGameThread([j = json::parse(a_arg)]() { Offers::Act(j); });
             } catch (...) {}
+        } else if (a_command == "place") {   // 2.3.0: who may see where you are
+            Whereabouts::SetYours(a_arg);
+            WorldChat::PushPage();
+            auto p = WorldChat::Profile(Util::PlayerName());
+            const auto pics = Pictures();
+            p["pictures"] = pics.contains(Util::PlayerName()) ? pics[Util::PlayerName()] : json::array();
+            host->CallBrowser("obProfile", Util::Dump(p));
         } else if (a_command == "lexEntry") {   // 2.3.0: the window of an entry quoted in chat
             host->CallBrowser("cbLexEntry", Util::Dump(Lexicon::Entry(a_arg)));
         } else if (a_command == "lexicon") {   // 2.3.0

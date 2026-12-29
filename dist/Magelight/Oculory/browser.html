@@ -316,6 +316,7 @@ img{display:block;max-width:100%}
 .prof .who{flex:1;padding:16px 0 14px}
 .prof .who h1{margin:0;font:800 32px/1.1 var(--ui)}
 .prof .who .role{color:#65676b;font-size:16px;margin-top:4px}
+.plc{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:5px;font-weight:600;color:#4b5a70}.plc svg{width:15px;height:15px}.plc.hid{color:#8a8d91;font-weight:400;font-style:italic}.plc small{color:#8a8d91;font-weight:400}.plc .shr{display:inline-flex;margin-left:8px;border-radius:7px;overflow:hidden;border:1px solid rgba(130,140,155,.45);font-style:normal}.plc .shr button{border:0;background:none;color:inherit;font:600 13px var(--ui);padding:4px 10px;cursor:pointer}.plc .shr button.on{background:#1b74e4;color:#fff}.dark .plc{color:#b9c6da}
 .prof .who .fr{color:#65676b;font-weight:700;margin-top:6px}
 .prof .faces{display:flex;margin-top:6px}
 .prof .faces img{width:32px;height:32px;border-radius:50%;border:2px solid #fff;margin-right:-8px}
@@ -2365,10 +2366,19 @@ function profileHtml(name, sec) {
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
-      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
+      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+// 2.3.0: where somebody is, as openly as they show it; on your own page, who sees it
+const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2a4.9 4.9 0 0 0-4.9 4.9C3.1 9.7 8 14.8 8 14.8s4.9-5.1 4.9-8.7A4.9 4.9 0 0 0 8 1.2zm0 6.7a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z" fill="currentColor"/></svg>';
+function placeHtml(at, you) {
+  if (!at) return '';
+  const words = at.place || (you ? 'Somewhere in Skyrim' : at.share === 'friends' ? 'Shows friends where they are' : at.share === 'private' ? 'Keeps to themselves where they are' : 'Somewhere in Skyrim');
+  const seg = you ? `<span class="shr" title="Who sees where you are">${[['public', 'Everyone'], ['friends', 'Friends'], ['private', 'Nobody']].map(([k, n]) => `<button class="${at.share === k ? 'on' : ''}" data-act="place" data-v="${k}">${n}</button>`).join('')}</span>` : at.place && at.share === 'friends' ? '<small>shown to friends</small>' : '';
+  return `<div class="plc${at.place ? '' : ' hid'}">${PIN}${esc(words)}${seg}</div>`;
 }
 
 // 2.1.4: SkyBook friends: the buttons on someone's profile for you and them
@@ -3079,6 +3089,7 @@ page.addEventListener('click', e => {
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
+    case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'flitem': flOpen = d.id; paint(cur, true); break;
     case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;

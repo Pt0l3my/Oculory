@@ -356,8 +356,8 @@
     "report"
    ],
    "needs": [],
-   "text": "The Architects had one rule: do not disturb the tone.\n\nThose who keep the lattice now have found that insufficient. In short:\n\n- Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.\n- Do not post the same thing again and again: see [[spam]].\n- Do not come back and back to one person only to wound them: see [[cruelty]].\n- Someone's dead, someone's child and someone's grief are not material.\n- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.",
-   "brief": "The network's rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, nobody's dead, children or grief as material; wares belong in Trade and a whisper needs a reason.",
+   "text": "The Architects had one rule: do not disturb the tone.\n\nThose who keep the lattice now have found that insufficient. In short:\n\n- Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.\n- Do not post the same thing again and again: see [[spam]].\n- Do not come back and back to one person only to wound them: see [[cruelty]].\n- Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].\n- Someone's dead, someone's child and someone's grief are not material.\n- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.",
+   "brief": "The network's rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody's dead, children or grief as material; wares belong in Trade and a whisper needs a reason.",
    "notes": [
     {
      "by": "Stendarr",
@@ -365,7 +365,7 @@
     },
     {
      "by": "Boethiah",
-     "text": "I would strike the third. I have been outvoted."
+     "text": "I would strike the fourth. I have been outvoted."
     },
     {
      "by": "Molag Bal",
@@ -418,6 +418,36 @@
    ]
   },
   {
+   "id": "whereabouts",
+   "title": "Whereabouts",
+   "chapter": "Conduct",
+   "keys": [
+    "doxxing",
+    "dox",
+    "doxx",
+    "whereabouts",
+    "location",
+    "where is",
+    "where are you",
+    "stalk"
+   ],
+   "needs": [
+    "plOn"
+   ],
+   "text": "Every plate knows where it is. Whether anyone else does is for its holder to say: on their page on [[skybook|SkyBook]] a person shows their place to everyone, to their [[friends]], or to nobody. Innkeepers tend to the first. Certain guilds tend to the last, and the Architects told no one anything.\n\nTo tell the channel where someone is who keeps it back is called doxxing. It is no joke, no favour and no news. Those who keep the network take it up with whoever did it, and it costs them [[flare|renown]].\n\nThat a smith is found at the smithy is not a secret, and saying so is not a crime.",
+   "brief": "People show where they are on SkyBook to everyone, to friends or to nobody. Telling the channel where someone is who keeps it back is doxxing: it costs renown, and the gods who keep the network step in.",
+   "notes": [
+    {
+     "by": "Nocturnal",
+     "text": "Ask me where anyone is. I will not say, and I will know that you asked."
+    },
+    {
+     "by": "Hircine",
+     "text": "A trail is found. It is not handed over."
+    }
+   ]
+  },
+  {
    "id": "skybook",
    "title": "SkyBook",
    "chapter": "SkyBook and SkyTube",
@@ -427,7 +457,7 @@
     "page"
    ],
    "needs": [],
-   "text": "A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, and what they have [[achievements|earned]]. One's own page is one's own fault.",
+   "text": "A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.",
    "brief": "SkyBook gives everyone a page: posts, pictures, friends, their work and since when, and their achievements.",
    "notes": []
   },

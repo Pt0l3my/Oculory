@@ -37,6 +37,9 @@ namespace
             { "wcEventDragonSouls", true },   // dragon souls the player absorbs
             { "wcNews", true },               // the Network's own gossip about people in the channel
             { "wcNewsMinutes", 8.0 },         // about every so many minutes (0 = never)
+            { "plOn", true },                 // 2.3.0: SkyBook shows where people are, as openly as each wants
+            { "plShare", "friends" },         // yours: public, friends or private
+            { "plDox", true },                // telling where somebody is who keeps it back: a god speaks up, renown is lost
             { "lxQuote", true },              // 2.3.0: the gods quote the Lexicon in chat (blue words that open the entry)
             { "wcDivineComments", true },     // a Prince or a Divine speaks of a mortal and their deeds
             { "wcDivineMinutes", 15.0 },      // about every so many minutes (0 = never)

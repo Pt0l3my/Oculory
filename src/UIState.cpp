@@ -456,6 +456,11 @@ namespace UIState
             Studio::OnPage(command, arg);
             return;
         }
+        if (command == "place") {   // 2.3.0: who may see where you are
+            Whereabouts::SetYours(arg);
+            WorldChat::PushPage();
+            return;
+        }
         if (command == "lexEntry") {   // 2.3.0: the window of an entry quoted in chat
             host->Call("cbLexEntry", Util::Dump(Lexicon::Entry(arg)));
             return;

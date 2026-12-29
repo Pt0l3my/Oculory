@@ -246,10 +246,19 @@ function profileHtml(name, sec) {
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
-      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div><div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
+      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div></div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
+}
+
+// 2.3.0: where somebody is, as openly as they show it; on your own page, who sees it
+const PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2a4.9 4.9 0 0 0-4.9 4.9C3.1 9.7 8 14.8 8 14.8s4.9-5.1 4.9-8.7A4.9 4.9 0 0 0 8 1.2zm0 6.7a1.8 1.8 0 1 1 0-3.6 1.8 1.8 0 0 1 0 3.6z" fill="currentColor"/></svg>';
+function placeHtml(at, you) {
+  if (!at) return '';
+  const words = at.place || (you ? 'Somewhere in Skyrim' : at.share === 'friends' ? 'Shows friends where they are' : at.share === 'private' ? 'Keeps to themselves where they are' : 'Somewhere in Skyrim');
+  const seg = you ? `<span class="shr" title="Who sees where you are">${[['public', 'Everyone'], ['friends', 'Friends'], ['private', 'Nobody']].map(([k, n]) => `<button class="${at.share === k ? 'on' : ''}" data-act="place" data-v="${k}">${n}</button>`).join('')}</span>` : at.place && at.share === 'friends' ? '<small>shown to friends</small>' : '';
+  return `<div class="plc${at.place ? '' : ' hid'}">${PIN}${esc(words)}${seg}</div>`;
 }
 
 // 2.1.4: SkyBook friends: the buttons on someone's profile for you and them

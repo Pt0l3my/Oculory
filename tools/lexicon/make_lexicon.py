@@ -107,10 +107,11 @@ Those who keep the lattice now have found that insufficient. In short:
 - Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.
 - Do not post the same thing again and again: see [[spam]].
 - Do not come back and back to one person only to wound them: see [[cruelty]].
+- Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].
 - Someone's dead, someone's child and someone's grief are not material.
 - Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.''',
-  'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
-  [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the third. I have been outvoted.'), ('Molag Bal', 'As have I.')])
+  'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
+  [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the fourth. I have been outvoted.'), ('Molag Bal', 'As have I.')])
 entry('spam', 'Spam', C, ['spam', 'spamming', 'too many posts'], '''
 The same tone struck without pause. It is any of these: one message sent again and again, also in slightly other words; wares pressed on people in [[whisper|whispers]] who asked for none; a name called until its owner answers; a row of signs without a word among them.
 
@@ -122,8 +123,17 @@ An insult that lands is an art, and the channel has always kept a place for it. 
 It stops being one when it has no point but pain: when it follows one person from post to post, when it mocks what they were born as or whom they have buried. Then others may say so, and should.''',
   'A sharp insult is part of the talk. Following one person to hurt them, or mocking whom they buried or what they were born as, is not.', [('Mara', 'You may always simply not send it.'), ('Vaermina', 'I am asked to add: agreed. I have better hours for that.')])
 
+entry('whereabouts', 'Whereabouts', C, ['doxxing', 'dox', 'doxx', 'whereabouts', 'location', 'where is', 'where are you', 'stalk'], '''
+Every plate knows where it is. Whether anyone else does is for its holder to say: on their page on [[skybook|SkyBook]] a person shows their place to everyone, to their [[friends]], or to nobody. Innkeepers tend to the first. Certain guilds tend to the last, and the Architects told no one anything.
+
+To tell the channel where someone is who keeps it back is called doxxing. It is no joke, no favour and no news. Those who keep the network take it up with whoever did it, and it costs them [[flare|renown]].
+
+That a smith is found at the smithy is not a secret, and saying so is not a crime.''',
+  'People show where they are on SkyBook to everyone, to friends or to nobody. Telling the channel where someone is who keeps it back is doxxing: it costs renown, and the gods who keep the network step in.',
+  [('Nocturnal', 'Ask me where anyone is. I will not say, and I will know that you asked.'), ('Hircine', 'A trail is found. It is not handed over.')], ['plOn'])
+
 entry('skybook', 'SkyBook', B, ['skybook', 'profile', 'page'], '''
-A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, and what they have [[achievements|earned]]. One's own page is one's own fault.''',
+A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.''',
   'SkyBook gives everyone a page: posts, pictures, friends, their work and since when, and their achievements.')
 entry('friends', 'Friends', B, ['friend', 'friend request', 'unfriend'], '''
 One asks, the other accepts or does not. The word is used loosely here, but not meaninglessly: friends hear of one another first, and answer one another sooner. The same friends count on [[skytube|SkyTube]].

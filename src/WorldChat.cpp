@@ -1330,6 +1330,28 @@ namespace
         if (p.reply && !p.self && !a_line.reWho.empty()) Ledger::Took(Util::Lower(a_line.reWho) == Util::Lower(me) ? std::string{} : a_line.reWho, 1, 0, "an answer to a post");
     }
 
+    // 2.3.0: somebody told World where a person is who keeps that back: it costs renown, whoever it was about hides and holds
+    // it against them, and the next god to speak has something to say about it.
+    std::string g_doxBy, g_doxWhom, g_doxShare;   // g_lock: for that god (PickDivine)
+    void GiveRenown(const std::string& a_name, int a_points);
+    void Doxxed(const Line& a_line, const std::string& a_whom)
+    {
+        const auto by = a_line.player ? Util::PlayerName() : a_line.who;
+        const bool you = Util::Lower(a_whom) == Util::Lower(Util::PlayerName());
+        logger::info("World chat: {} told everyone where {} is, who shows it to {}", by, a_whom, Whereabouts::ShareOf(a_whom) == "friends" ? "friends only" : "nobody");
+        const auto share = Whereabouts::ShareOf(a_whom);
+        Whereabouts::Hide(a_whom, 10);
+        Deals::Wronged(a_whom, by, "told all of World where they were hiding their head");
+        Activity::Note(by, "told World where " + a_whom + " is, who keeps it back");
+        if (you) Notices::Add("post", by, "told everyone in World where you are", a_line.id);
+        std::scoped_lock lock(g_lock);
+        const auto* m = a_line.player ? nullptr : MemberOf(a_line.who);
+        if (m && m->group == "divine") return;   // who would tell them off?
+        GiveRenown(a_line.player ? std::string{} : a_line.who, -12);
+        g_doxBy = by, g_doxWhom = a_whom, g_doxShare = share;
+        if (g_nextDivine != Clock::time_point::max()) g_nextDivine = std::min(g_nextDivine, Clock::now() + Seconds(Rand(15.0f, 40.0f)));
+    }
+
     void Post(const Line& a_line)
     {
         if (!a_line.with.empty()) {
@@ -1392,6 +1414,12 @@ namespace
             if (const auto seen = !line.pic.empty() ? PictureText(line.pic) : std::string{}; !seen.empty()) what += " (" + Util::Utf8Prefix(seen, 160) + ")";
             OcEvents::NoteNamed(line.player ? std::string{} : line.who, "post", what);
         }
+        std::string given;   // 2.3.0: whose hidden place this gives away
+        if (Whereabouts::On() && Flag("plDox") && !line.text.empty() && (line.player || !line.who.empty()) && line.type != "system" && line.type != "news" && line.type != "hardcore") {
+            const auto low = Util::Lower(line.text);
+            given = Whereabouts::GivenAway(line.player ? std::string{} : line.who, line.text, [&](const std::string& n) { return Names(low, n); });
+        }
+        if (!given.empty()) Doxxed(line, given);
         std::scoped_lock lock(g_lock);
         Remember(line);
         TellLedger(line);   // 2.3.0
@@ -2611,6 +2639,7 @@ namespace
         you["received"] = Flare::ReceivedOf("", GameDay());
         you["avatar"] = Pictures::AvatarOf(Util::PlayerName());
         you["name"] = Util::PlayerName();
+        if (Whereabouts::On()) you["at"] = Whereabouts::For({});   // 2.3.0
         if (const auto tag = Party::PublicTagOf(Util::PlayerName()); !tag.empty()) you["party"] = tag;   // 2.0.0
         you["ranks"] = Party::PlayerRanks();
         if (auto cos = Shop::Cos(""); !cos.is_null()) you["cos"] = std::move(cos);
@@ -3455,6 +3484,15 @@ namespace
         for (const auto& p : people) {
             if (p.actor) out["people"].push_back({ { "name", p.name }, { "fid", p.actor->GetFormID() } });
         }
+        if (Whereabouts::On()) {   // the others whose page tells everybody where they are
+            json seen = json::array();
+            for (const auto& p : people) {
+                if (seen.size() >= 6 || p.group == "divine" || p.withPlayer || Whereabouts::ShareOf(p.name) != "public") continue;
+                if (std::any_of(a_writers.begin(), a_writers.end(), [&](const std::string& n) { return Util::Lower(n) == Util::Lower(p.name); })) continue;
+                if (const auto at = Whereabouts::PlaceOf(p.name); !at.empty()) seen.push_back(p.name + " (" + at + ")");
+            }
+            out["seen"] = seen;
+        }
         const auto catalog = Flare::BadgeCatalog();
         for (const auto& wname : a_writers) {
             const auto it = std::find_if(people.begin(), people.end(), [&](const P& x) { return Util::Lower(x.name) == Util::Lower(wname); });
@@ -3466,6 +3504,24 @@ namespace
                 if (!loc) loc = w.actor->GetEditorLocation();
                 where = PlaceName(loc);
                 if (const auto town = PlaceName(TownOf(loc)); !town.empty() && town != where) where += ", " + town;
+            }
+            // 2.3.0: one model writes for all of them, so what one's line says all of them know: a place that is kept to oneself
+            // is not in it unless they are the only one who writes.
+            std::string whereNote;
+            if (Whereabouts::On() && w.group != "divine") {
+                const auto share = Whereabouts::ShareOf(w.name);
+                if (share == "private" && a_writers.size() > 1) where.clear();
+                if (share == "public") {
+                    whereNote = where.empty() ? "" : "their page shows it to everyone";
+                } else if (share == "private") {
+                    whereNote = "they show nobody where they are, and do not say";
+                } else if (!where.empty()) {
+                    std::string knows;
+                    for (const auto& o : people) {
+                        if (&o != &w && Whereabouts::Shown(w.name, o.name)) knows += (knows.empty() ? "" : ", ") + o.name;
+                    }
+                    whereNote = "their page shows it to friends only" + (knows.empty() ? std::string(": nobody else here knows") : ": here only " + knows + " may know");
+                }
             }
             json ties = json::object();
             for (const auto& o : people) {
@@ -3488,7 +3544,7 @@ namespace
                 if (tie == kStranger && w.withPlayer && o.withPlayer) how = "near them right now";
                 ties[o.name] = json::array({ static_cast<int>(tie), how });
             }
-            out["writers"].push_back({ { "name", w.name }, { "where", where }, { "with_player", w.withPlayer }, { "ties", ties },
+            out["writers"].push_back({ { "name", w.name }, { "where", where }, { "where_note", whereNote }, { "with_player", w.withPlayer }, { "ties", ties },
                 { "friend_of_player", Friends::On() && Friends::Are({}, w.name) } });   // 2.1.4
         }
         return out;
@@ -3542,11 +3598,12 @@ namespace
                 default: strangers.push_back(entry); break;
                 }
             }
-            info.push_back({ { "name", wname }, { "where", w.value("where", std::string{}) }, { "with_player", w.value("with_player", false) },
+            info.push_back({ { "name", wname }, { "where", w.value("where", std::string{}) }, { "where_note", w.value("where_note", std::string{}) }, { "with_player", w.value("with_player", false) },
                 { "friend_of_player", w.value("friend_of_player", false) },
                 { "close", close }, { "in_person", inPerson }, { "online", onlineOnly }, { "know_of", knowOf }, { "strangers", strangers } });
         }
         a_ctx["writers_info"] = info;
+        a_ctx["places_seen"] = fam.value("seen", json::array());   // 2.3.0
     }
 
     json BuildContext(const std::string& a_kind, const std::string& a_text, const std::string& a_to, const json& a_ad)
@@ -3560,6 +3617,8 @@ namespace
             }
         }
         ctx["location"] = location;
+        ctx["places"] = Whereabouts::On();   // 2.3.0: where people are is shown on SkyBook, as openly as each wants
+        ctx["player_share"] = Whereabouts::On() ? Whereabouts::ShareOf({}) : std::string("private");
         {   // who is with the player: followers travel together, the others are close by
             std::scoped_lock lock(g_lock);
             json party = json::array(), nearby = json::array();
@@ -3668,9 +3727,11 @@ namespace
                 }
                 bool lately = false;
                 for (std::size_t i = g_log.size() > 8 ? g_log.size() - 8 : 0; i < g_log.size(); ++i) lately = lately || !g_log[i].lex.empty();
+                const bool scolds = a_ad.is_object() && a_ad.value("reprimand", false);   // somebody was given away: the entry on that
+                if (scolds) asked = Util::JStr(a_ad, "deed"), lately = false;
                 if (!god.empty() && !lately && !(a_kind == "divine" && a_ad.is_object() && a_ad.value("self", false))) {
-                    if (a_ad.is_object()) asked += "\n" + Util::JStr(a_ad, "deed");
-                    if (auto refs = Lexicon::About(asked, 3); !refs.empty()) ctx["lexicon_god"] = { { "who", god }, { "entries", refs } };
+                    if (a_ad.is_object() && !scolds) asked += "\n" + Util::JStr(a_ad, "deed");
+                    if (auto refs = Lexicon::About(asked, scolds ? 1 : 3); !refs.empty()) ctx["lexicon_god"] = { { "who", god }, { "entries", refs } };
                 }
             }
             ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
@@ -4338,6 +4399,7 @@ namespace
         if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
         if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
         t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
+        if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
         if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
         return t;
     }
@@ -6103,6 +6165,12 @@ namespace
         }
         if (gods.empty()) return std::nullopt;
         const auto* god = gods[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(gods.size()) - 0.001f))];
+        if (!g_doxBy.empty()) {   // 2.3.0: somebody was given away
+            const json out = { { "god", god->name }, { "target", g_doxBy }, { "self", false }, { "reprimand", true },
+                { "deed", g_doxBy + " has just told the whole channel where " + g_doxWhom + " is, though " + g_doxWhom + " shows that to " + (g_doxShare == "friends" ? "friends only" : "nobody") + ". That is doxxing, and those who keep the network do not allow it." } };
+            g_doxBy.clear(), g_doxWhom.clear();
+            return out;
+        }
         const auto player = Util::PlayerName();
         std::vector<std::string> playerDeeds;
         std::vector<std::pair<std::string, std::string>> others;   // name, deed
@@ -6429,6 +6497,7 @@ namespace
             Ledger::Tick();
             Deals::Tick();
             Offers::Tick();
+            if (Whereabouts::Tick()) PushPageNow();
             if (Deals::Waiting()) {   // those who settle something do not wait for the next whisper's turn
                 std::scoped_lock lock(g_lock);
                 if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
@@ -6840,6 +6909,7 @@ namespace
                 if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
+                if (Whereabouts::On() && m.group != "divine") r["at"] = Whereabouts::For(m.name);   // 2.3.0
                 roster.push_back(std::move(r));
                 seen.insert(Util::Lower(m.name));
             }
@@ -7284,6 +7354,7 @@ namespace WorldChat
         // 2.1.4 (Who knows whom): whom they know and how, closest first [{name, level, how, since, last, notes}]
         if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         if (Friends::On() && p.value("group", std::string{}) != "divine") p["friends"] = Friends::ProfileOf(p.value("name", a_name));   // 2.1.4
+        if (Whereabouts::On() && p.value("group", std::string{}) != "divine" && !p.contains("dead")) p["at"] = Whereabouts::For(p.value("name", a_name));   // 2.3.0
         if (auto work = Economy::WorkOf(p.value("name", a_name)); !work.is_null()) p["work"] = std::move(work);   // 2.3.0
         if (Ledger::On() && p.value("group", std::string{}) != "divine") p["deeds"] = Ledger::Page(p.value("name", a_name));
         return p;
@@ -7312,6 +7383,20 @@ namespace WorldChat
             if (const auto* m = MemberOf(a_who); m && Flag("wcAds") && FlareTierOf(a_who) >= static_cast<int>(Num("wcAdFlare")) && !a_re) l.group = "ad";
         }
         ::Post(l);
+    }
+    std::vector<Walker> Walkers()
+    {
+        std::vector<Walker> out;
+        std::scoped_lock lock(g_lock);
+        for (const auto& m : g_roster) {
+            if (m.group == "divine" || g_dead.contains(Util::Lower(m.name))) continue;
+            Walker w{ m.name, m.role, m.group, m.base, m.ref };
+            if (!w.base) {
+                if (const auto it = g_uniqueByName.find(Util::Lower(m.name)); it != g_uniqueByName.end()) w.base = it->second;
+            }
+            out.push_back(std::move(w));
+        }
+        return out;
     }
     std::vector<std::string> Shoppers()
     {
@@ -7984,6 +8069,7 @@ namespace WorldChat
         j["economy"] = Economy::Save();
         j["deals"] = Deals::Save();
         j["offers"] = Offers::Save();
+        j["places"] = Whereabouts::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         return j;
@@ -8298,6 +8384,7 @@ namespace WorldChat
                 Economy::Load(j.value("economy", json::object()));
                 Deals::Load(j.value("deals", json::object()));
                 Offers::Load(j.value("offers", json::object()), a_intfc);
+                Whereabouts::Load(j.value("places", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 g_questAds.clear();
@@ -8329,6 +8416,7 @@ namespace WorldChat
         Economy::Clear();
         Deals::Clear();
         Offers::Clear();
+        Whereabouts::Clear();
         Familiarity::Revert();
         Friends::Clear();
         std::scoped_lock lock(g_lock);

@@ -1095,6 +1095,13 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
 #nameCard .top { display: flex; gap: calc(10px * var(--s)); align-items: center; }
 #nameCard .who { min-width: 0; flex: 1; }
 #nameCard .prole { color: #8f8672; font-size: 0.92em; margin-top: 0.15em; }
+/* 2.3.0: where they are */
+.pplace { display: block; color: #d8c79c; font-size: 0.92em; margin-top: 0.2em; }
+.pplace.hid { color: #8f8672; font-style: italic; }
+.pplace .pi svg { width: 0.95em; height: 0.95em; vertical-align: -0.12em; margin-right: 0.3em; }
+.pshare { display: flex; gap: 0.25em; margin: 0.3em 0 0.35em; }
+.pshare button { flex: 1 1 auto; font: 600 0.85em/1 var(--font-ui); padding: 0.35em 0.4em; border-radius: 4px; border: 1px solid rgba(201, 168, 76, 0.35); background: rgba(201, 168, 76, 0.08); color: #bdb09a; cursor: pointer; }
+.pshare button.on { background: rgba(201, 168, 76, 0.3); color: #fff0cc; }
 #nameCard .pbadge { display: flex; align-items: center; gap: 0.35em; margin-top: 0.35em; font-weight: 600; }
 #nameCard .pbadge svg { width: 1.4em; height: 1.4em; display: block; }
 /* 2.1.4: the type box on its own (out of the chat window, where you drag it; the lock keeps it there) */
@@ -2934,10 +2941,20 @@ var OcLex = (function () {
 
   // Oculory style: the writer's face beside a post (the Phantasm portrait the plugin keeps under avatars/, else their
   // initials on their colour), ringed in their flare tier's colour. WoW style hides it.
+  // 2.3.0: where somebody is, as openly as they show it ({share, place} from the plugin; Whereabouts.cpp)
+  var PIN = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2a4.9 4.9 0 0 0-4.9 4.9C3.1 9.7 8 14.8 8 14.8s4.9-5.1 4.9-8.7A4.9 4.9 0 0 0 8 1.2z" fill="currentColor"/><circle cx="8" cy="6" r="1.8" fill="rgba(0,0,0,.6)"/></svg>';
+  function placeLine(at, you) {
+    if (!at) return null;
+    var s = span('pplace' + (at.place ? '' : ' hid'), ''), i = span('pi', '');
+    i.innerHTML = PIN; s.appendChild(i);
+    s.appendChild(document.createTextNode(at.place || (you ? 'Somewhere in Skyrim' : at.share === 'friends' ? 'Shows friends where they are' : at.share === 'private' ? 'Keeps to themselves where they are' : 'Somewhere in Skyrim')));
+    return s;
+  }
   function postAvatar(who, you) {
     var e = you ? null : rosterEntry(who), src = you ? (state.worldYou && state.worldYou.avatar) : (e && e.avatar);
     var av = avatarEl(you ? (state.player || who) : who, src || '', flareOf(you ? state.player : who));
     av.className += ' wav';
+    av.dataset.name = you ? (state.player || who) : who;   // 2.3.0: the card opens on the face too
     return av;
   }
   // The Network's own posts: a herald's horn over a broadsheet for news (2.1.1: avatars/emblem_news.png, painted by
@@ -4940,6 +4957,18 @@ var OcLex = (function () {
     youCard.appendChild(avatarEl(name, y.avatar, f));
     youCard.appendChild(namePlate(name, true, false));
     youCard.appendChild(span('ptier', tierText(f)));
+    if (y.at) {   // 2.3.0: where you are, and who may see it
+      youCard.appendChild(placeLine(y.at, true));
+      var seg = span('pshare', '');
+      [['public', 'Everyone'], ['friends', 'Friends'], ['private', 'Nobody']].forEach(function (o) {
+        var b = document.createElement('button');
+        b.textContent = o[1]; b.className = y.at.share === o[0] ? 'on' : ''; b.title = 'Who sees where you are';
+        b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+        b.addEventListener('click', function (ev) { ev.stopPropagation(); y.at.share = o[0]; send('place', o[0]); fillYouCard(); });
+        seg.appendChild(b);
+      });
+      youCard.appendChild(seg);
+    }
     if (typeof y.score === 'number') {
       var bar = span('bar', ''), fill = document.createElement('i');
       fill.style.width = tierFill(y, f) + '%';
@@ -5623,7 +5652,7 @@ var OcLex = (function () {
     if (!d || typeof d !== 'object') return;
     state.worldYou = { flare: d.flare || 0, fx: d.fx || 0, badges: Array.isArray(d.badges) ? d.badges : [], hype: d.hype || { left: 0, daily: 0 },
                        renown: d.renown || 0, score: d.score, next: d.next || 0, from: d.from || 0, received: d.received || {},
-                       avatar: d.avatar || '', name: d.name || '', party: d.party || '', ranks: Array.isArray(d.ranks) ? d.ranks : [], cos: d.cos || null };
+                       avatar: d.avatar || '', name: d.name || '', party: d.party || '', ranks: Array.isArray(d.ranks) ? d.ranks : [], cos: d.cos || null, at: d.at || null };
     var mine = log.querySelectorAll('.wname.you');   // your name in the log: its tier now
     for (var i = 0; i < mine.length; i++) refreshName(mine[i]);
     renderPanel();
@@ -5654,6 +5683,8 @@ var OcLex = (function () {
     col.appendChild(namePlate(who, you, divine));
     var role = you ? 'You' : e ? [e.title, e.role].filter(Boolean).join(' \u00b7 ') : '';
     if (role) col.appendChild(span('prole', role));
+    var at = placeLine(you ? y.at : e && e.at, you);   // 2.3.0
+    if (at) col.appendChild(at);
     var t = span('ptier', tierText(f));
     if (TIER_RING[f]) t.style.color = TIER_RING[f];
     col.appendChild(t);
@@ -5680,7 +5711,7 @@ var OcLex = (function () {
     nameCard.style.top = Math.max(2, Math.min(yy, r.height - h - 2)) + 'px';
   }
   log.addEventListener('mouseover', function (ev) {
-    var t = ev.target && ev.target.closest ? ev.target.closest('.wname') : null;
+    var t = ev.target && ev.target.closest ? ev.target.closest('.wname, .wav[data-name]') : null;
     if (t === cardFor) return;
     hideCard();
     if (!t || !t.closest('.msg')) return;
@@ -5703,7 +5734,7 @@ var OcLex = (function () {
                                                                 hype: d.you.hype || { left: 0, daily: 0 }, renown: d.you.renown || 0, score: d.you.score,
                                                                 next: d.you.next || 0, from: d.you.from || 0, received: d.you.received || {},
                                                                 avatar: d.you.avatar || '', name: d.you.name || '', party: d.you.party || '',
-                                                                ranks: Array.isArray(d.you.ranks) ? d.you.ranks : [], cos: d.you.cos || null };
+                                                                ranks: Array.isArray(d.you.ranks) ? d.you.ranks : [], cos: d.you.cos || null, at: d.you.at || null };
     if (Array.isArray(d.boosts) && d.boosts.length) BOOSTS = d.boosts;
     if (typeof d.reactions === 'boolean') document.body.classList.toggle('reacting', d.reactions);
     if (typeof d.showBadges === 'boolean') document.body.classList.toggle('hide-badges', !d.showBadges);
