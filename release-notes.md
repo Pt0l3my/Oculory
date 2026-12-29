@@ -28,6 +28,18 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.6.1
+
+- **NPCs' pictures no longer freeze or flicker your screen** with Community Shaders: your view stands still for two frames, about a twentieth of a second, instead of up to 0.9 s. (Pictures > Camera > Quick pictures; the old way gives slightly sharper pictures.)
+- **Fewer stutters**: a hitch of about a third of a second every 20 seconds or so is gone when many people are in the channel
+- **The chatbox and the browser react quickly**, also with a long chat history
+- **The cursor in the chatbox is Windows' own**: it follows your hand at your monitor's rate, with frame generation or without
+- **Click a face or a name**: `@Name` in the chatbox, their SkyBook page in Oculory's browser. Clicks there no longer get lost
+- **NPCs understand your pictures better**: they know who is in them, also when the face is not, and stop talking about the light
+- **Whoever you speak to answers**, also when an older post of theirs is still waiting
+- **The avatar scanner takes nearly everybody**, Valerica included
+- Fixed: the chat jumped to the end while you were reading further up, a whisper turned into Say while you were writing it, and the notices' switches on the gear page did nothing
+
 ### New in 2.6.0
 
 - **Crash fixed**: the game could stop a moment after an NPC asked for something in Trade (WTB). It was there since 2.2.1

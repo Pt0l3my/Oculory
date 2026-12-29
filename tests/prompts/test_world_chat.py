@@ -426,6 +426,10 @@ check_d("describe picture with place and people", dict(DCTX, place="Bee and Barb
         want=["Dragonborn took this picture at Bee and Barb, Riften in the evening, in the rain and posted it in the chat.",
               "People in it, from left to right: Keerava, Talen-Jei.", 'never "screenshot", "image", "game", "character"'],
         absent=["{{", "{%"])
+# 2.6.1: who is in it is known, a part of them too; and nothing about its light
+check_d("describe picture of a part of somebody", dict(DCTX, people=["Hulda (a Nord woman; their face is not in it)"]),
+        want=["left to right: Hulda (a Nord woman; their face is not in it).", "say whose picture it is, by name", "not a word about light, shadow"], absent=["{{", "{%"])
+check_d("describe picture of nobody", DCTX, want=["not a word about light, shadow"], absent=["the people listed above are the ones in it"])
 
 # The character bio part (submodules/character_bio/7150_oculory_world_recall.prompt): what the speaker recalls of World.
 TPL_D_SAVE = TPL_D

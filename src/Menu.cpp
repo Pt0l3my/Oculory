@@ -2273,7 +2273,13 @@ namespace
     void TabCamera(const json& v)
     {
         Section("Reading the picture from the screen");
-        Slider(v, "wcHopFrames", "Frames before the picture", 3.0f, 30.0f, "%.0f", true,
+        Toggle(v, "wcQuick", "Quick pictures",
+            "Your view stands still for two frames for a picture (a twentieth of a second at 40 frames a second) instead of up to a whole second. The picture is taken before the game's effects and "
+            "the upscaler and finished by Oculory, and what those, frame generation included, are given in its place is your own last frame: nothing flickers and nothing has to settle. "
+            "With an upscaler the picture comes from the smaller image it works from, enlarged, so it is a little softer. Off: the slow way below. (Only where the hidden camera further down isn't at work.)");
+        if (On(v, "wcQuick", true)) Slider(v, "wcQuickFrames", "Frames of a quick picture", 1.0f, 6.0f, "%.0f", true,
+            "The first frame from the lens can still have shadows and lights as they were for your own place; the second is right. More only if pictures come out with something missing.");
+        Slider(v, "wcHopFrames", "Frames before a slow picture", 3.0f, 30.0f, "%.0f", true,
             "The camera moves to the NPC's lens and the picture is read this many frames later (10 by default, 3 before 2.1.1). DLSS and "
             "other temporal upscalers build each frame from the ones before, so the first frames after the jump come out soft and low-res; "
             "a depth-of-field effect also focuses over several frames. Raise it if pictures are still soft. The screen keeps its last frame meanwhile.");

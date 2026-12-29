@@ -1511,7 +1511,9 @@ namespace Screen
     std::string ExtraWhyNot();                       // why there is no second camera here, once tried
     void WatchOwn(int frames);                       // how much your own view changes from frame to frame, for so many frames
     std::vector<float> OwnMoved();
-    void MarkHopFrame();                             // the camera hook: this frame is drawn from the NPC's eyes
+    void MarkHopFrame(bool good = true);             // the camera hook: this frame is drawn from the NPC's eyes (good: from where it should be)
+    bool Quick();                                    // 2.6.1: the hop just begun is a quick one: two frames, your own frame kept for them
+    bool LensNow();                                  // 2.6.1: the camera may go to the lens (a quick one waits a frame)
     bool HopActive();
     void EndHop();                                   // give up a hop
     void HopRestored();                              // 2.0.4: the game thread put the HUD and all back: show frames again

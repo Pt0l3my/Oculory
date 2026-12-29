@@ -76,6 +76,8 @@ namespace Studio
             RE::FormID copyId = 0;
             Clock::time_point placed{}, loaded{}, asked{};
             RE::FormID blank = 0;   // 2.1.5: its base's name made blank while the copy is out (Blank)
+            std::string scripts;    // 2.6.1: its base's, and the makings the shield had caught before its own
+            int inits = 0;
             int phase = 0;        // 0 to place, 1 waiting for its 3D, 2 shot asked, 3 answered
             int tries = 0;        // shots asked (a classic-pose answer is asked again)
             bool ok = false;
@@ -202,6 +204,19 @@ namespace Studio
             }
             return s_known[key] = acts;
         }
+        // 2.6.1: scripts are no reason to stay out any more. Papyrus hears of an actor's making, loading, dressing and moving
+        // from the same event sources the shield below stands first in (its virtual machine is one of their listeners), so a
+        // copy's scripts are never told anything and never run a line; with its AI off nothing else would wake them. It is
+        // not taken on trust: each such copy's making has to have been caught by the shield, or the copy goes at once and
+        // the others of its kind stay out for the session (then as 2.6.0 had it). Mannequins stay out: they are no people.
+        std::atomic<bool> g_quiet{ true };
+        std::atomic<int> g_inits{ 0 };            // makings of copies the shield has kept back
+        std::string KeptOut(const std::string& a_scripts)   // "" they may be copied
+        {
+            if (a_scripts.empty()) return {};
+            if (Util::Lower(a_scripts).find("mannequin") != std::string::npos) return "a mannequin";
+            return g_quiet.load() ? std::string{} : "has scripts of its own (" + a_scripts + "): a copy would run them";
+        }
         // What a copy of this base would run, as read from its plugin record: "" none; nullopt not known (with why).
         std::optional<std::string> CopyScripts(RE::FormID a_base, std::string* a_why = nullptr)   // any thread
         {
@@ -249,7 +264,7 @@ namespace Studio
                 std::string why;
                 const auto scripts = CopyScripts(npc->GetFormID(), &why);
                 if (!scripts) return "its scripts could not be read (" + why + ")";
-                if (!scripts->empty()) return "has scripts of its own (" + *scripts + "): a copy would run them";
+                if (const auto out = KeptOut(*scripts); !out.empty()) return out;
             }
             a_npc = npc;
             return {};
@@ -316,7 +331,8 @@ namespace Studio
             public RE::BSTEventSink<RE::TESMagicEffectApplyEvent>,
             public RE::BSTEventSink<RE::TESObjectLoadedEvent>,
             public RE::BSTEventSink<RE::TESInitScriptEvent>,
-            public RE::BSTEventSink<RE::TESMoveAttachDetachEvent>
+            public RE::BSTEventSink<RE::TESMoveAttachDetachEvent>,
+            public RE::BSTEventSink<RE::TESActorLocationChangeEvent>
         {
             using C = RE::BSEventNotifyControl;
             static C Stop(bool a_hide, Kind a_kind)
@@ -364,6 +380,7 @@ namespace Studio
                 Front<RE::TESObjectLoadedEvent>(h, this);
                 Front<RE::TESInitScriptEvent>(h, this);
                 Front<RE::TESMoveAttachDetachEvent>(h, this);
+                Front<RE::TESActorLocationChangeEvent>(h, this);   // 2.6.1
             }
 
             C ProcessEvent(const RE::TESActivateEvent* e, RE::BSTEventSource<RE::TESActivateEvent>*) override
@@ -420,11 +437,17 @@ namespace Studio
             }
             C ProcessEvent(const RE::TESInitScriptEvent* e, RE::BSTEventSource<RE::TESInitScriptEvent>*) override
             {
-                return Stop(e && Hidden(e->objectInitialized), kInit);
+                const auto c = Stop(e && Hidden(e->objectInitialized), kInit);
+                if (c == C::kStop) ++g_inits;   // 2.6.1
+                return c;
             }
             C ProcessEvent(const RE::TESMoveAttachDetachEvent* e, RE::BSTEventSource<RE::TESMoveAttachDetachEvent>*) override
             {
                 return Stop(e && Hidden(e->movedRef), kMove);
+            }
+            C ProcessEvent(const RE::TESActorLocationChangeEvent* e, RE::BSTEventSource<RE::TESActorLocationChangeEvent>*) override
+            {
+                return Stop(e && Hidden(e->actor), kMove);
             }
         };
 
@@ -1011,7 +1034,7 @@ namespace Studio
                     else if (IsDragon(npc)) refusal = "a dragon: drawn emblem";
                     else if (!Pictures::CreatureKind(s.t.name, s.t.role).empty()) refusal = "a creature: drawn emblem";
                     else if (std::string why; (known = CopyScripts(npc->GetFormID(), &why)), !known) refusal = "its scripts could not be read (" + why + ")";
-                    else if (!known->empty()) refusal = "has scripts of its own (" + *known + ")";
+                    else refusal = KeptOut(*known);
                     if (!refusal.empty()) {
                         logger::info("Studio: {} is not copied: {}", s.t.name, refusal);
                         Note(s.t, "skip", refusal.starts_with("has scripts") ? std::string("has scripts of its own") : refusal, 0);
@@ -1027,6 +1050,7 @@ namespace Studio
                     Shield::Get()->Install();             // 2.0.3: still first, in case a sink was put in front since
                     g_placingBase = npc->GetFormID();     // its first events come before PlaceObjectAtMe returns
                     s.blank = Blank(npc) ? npc->GetFormID() : 0;   // 2.1.5: nameless while it is out (no SkyrimNet row)
+                    s.scripts = *known, s.inits = g_inits.load();   // 2.6.1
                     auto ref = player->PlaceObjectAtMe(npc, false);
                     if (!ref) {
                         g_placingBase = 0;
@@ -1063,6 +1087,11 @@ namespace Studio
                     auto ref = s.copy.get();
                     if (!ref) {
                         Note(s.t, "fail", "the copy vanished", 0);
+                        done = true;
+                    } else if (ref->Is3DLoaded() && !s.scripts.empty() && g_inits.load() == s.inits) {   // 2.6.1: nobody caught its making: its scripts may have
+                        g_quiet = false;
+                        logger::warn("Studio: the shield did not catch the making of {}'s copy; people with scripts of their own ({}) are not copied this session", s.t.name, s.scripts);
+                        Note(s.t, "skip", "has scripts of its own", 0);
                         done = true;
                     } else if (ref->Is3DLoaded()) {
                         if (s.loaded == Clock::time_point{}) s.loaded = now;

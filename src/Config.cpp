@@ -219,6 +219,8 @@ namespace
             { "hcWay", 0 },                   // 2.6.0: how its view is begun (Snap.cpp's g_way): found by itself
             { "hcUnlit", "" },               // 2.6.0: the version in which none of them gave a lit view: pictures the old way
             { "hcCrashed", false },           // it switched itself off after a crash
+            { "wcQuick", true },              // 2.6.1: a picture in two frames, taken before the effects, your own frame given to them
+            { "wcQuickFrames", 2 },
             { "wcHopFrames", 10 },            // frames before an NPC's picture is read (2.1.1: 10, was 3: a temporal upscaler's history settles)
             { "wcReshadeMode", "dof" },       // ReShade while a picture is read: dof (its depth of field off), all (every effect off), off
             { "obKeyMod", "shift" },

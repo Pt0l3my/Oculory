@@ -105,6 +105,27 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.6.1
+
+**Smooth again**
+
+- **Quick pictures** (Pictures > Camera, `wcQuick`, `wcQuickFrames`). Where the hidden camera cannot be used (Community Shaders lights nothing in a second view of a frame), an NPC's picture stopped your view for 0.7 to 0.9 s and could flicker over the whole screen. Now it is two frames: one more frame of yours is drawn, and everything the effects, the upscaler and frame generation read of it is kept; two whole frames are drawn from the lens; the picture is taken as their effects would begin, and your own frame's data goes back in their place. Nothing has to settle before or after. The picture comes from before the upscaler, so it is enlarged and a little softer than a slow one; switch it off for those.
+- **Stutters.** The turn in which people send friend requests held the game for about a third of a second with several hundred people in the channel, every 20 seconds or so. It is gone. The channel's list is made on a thread of its own and sent as what changed; it was the whole list to three pages each time somebody walked somewhere. Whatever holds the game's thread for 12 ms or more is now named in the log (`Slow: ...`).
+- **The pages are quick.** The chatbox lays out the last 80 lines and brings the older ones as you scroll up (a thousand lines were laid out again at every reaction: 30 to 90 ms each time). Oculory's World page shows the newest 100 with a button for earlier ones (a third of a second a change before), and a closed browser draws nothing.
+- **Windows' own cursor in the box** (The chatbox > Windows' own cursor, `typeWinCursor`). It moves at your monitor's rate, right with your hand, whatever the game's frame rate and with frame generation or without. Where Windows won't show it, the box draws its own as before, and the log says why.
+
+**Clicks**
+
+- **Names and faces.** A left click on a name in the chat puts `@Name` in your line, and so does the face beside the post now; Shift+click whispers and a right click opens the menu on both. The line you type in lights up for a moment. A click at the end of a quick move no longer misses, and Shift+click works while typing in the game.
+- **In Oculory's browser** every name and face leads to that person's page, in posts, comments and World too. Clicks were lost when the page was drawn again between press and release.
+- What the channel sends no longer ends the whisper you are writing or scrolls the chat back down while you read. The chatbox's **Notices** switches work.
+
+**Pictures and people**
+
+- **Your pictures are understood better.** The vision model is told who is in your cut and what they are (also when only a part of them is in it), and to leave light and angle out. Whoever comments goes by who is in it and by what you wrote with it. A remark on the light of a picture that has nothing wrong with it is left out.
+- **The one you speak to answers**, also when an older post of theirs is still on its way.
+- **The avatar scanner takes nearly everybody**, Valerica too. Scripts of their own no longer keep people out: Papyrus is never told that a copy exists. Each such copy is checked, and if one ever slipped through, the scanner goes back to leaving them out.
+
 ## 2.6.0
 
 - **A crash is fixed**: the game could stop a moment after somebody asked for something in Trade (WTB). It was there since 2.2.1.
@@ -423,9 +444,9 @@ People of World chat near you film shorts on their device and post them to SkyTu
 | `/quests` | What the gods want today, and how far you are (2.5.0) |
 | `/r text` (or `/reply`) | Answer whoever whispered to you last; the box turns to them at the space |
 | `/who Name` | Who someone in World chat is: their role and group |
-| Click a name | Puts `@Name ` in your line, to answer that person in public in World (the box switches to World) |
-| Shift+click a name | Whisper to that person (names in World chat, whispers and NPC lines) |
-| Right-click a name | WoW's name menu: Whisper, Who Is, Mention (`@Name ` into your line), Ignore / Unignore |
+| Click a name or a face | Puts `@Name ` in your line, to answer that person in public in World (the box switches to World) |
+| Shift+click a name or a face | Whisper to that person (names in World chat, whispers and NPC lines) |
+| Right-click a name or a face | WoW's name menu: Whisper, Who Is, Mention (`@Name ` into your line), Ignore / Unignore |
 | 📷 by the input, or Ctrl on its own with the box open | Post a picture to World: the box steps aside, aim the camera, press Enter (the open key) to take the screen, then drag to cut a part out (a click takes it all, Esc gives up). It waits by the input, pulsing while SkyrimNet describes it, then shows a green tick; type something or press Enter to post it |
 | Close Photo Mode | Your newest Photo Mode photo goes to the picture slot by the input, described; open the box to post it |
 | Rest the pointer on a picture in World | Shows what it shows (its description) |
@@ -1253,6 +1274,8 @@ switched off.
 | `sbWalls`, `sbWallsDay` | true, 6 | 2.5.0: friends write on each other's pages, so many posts a game day |
 | `hcOn`, `hcPictures`, `hcShorts` | true, 3, 1 | 2.5.0: the hidden camera; selfies and photos, and shorts, at once |
 | `hcRange`, `hcFps`, `hcFinish` | 2100, 30, own | 2.5.0: how far from you, wait below so many frames a second, whose finish (`own` or `game`) |
+| `wcQuick`, `wcQuickFrames` | true, 2 | 2.6.1: a picture in so many frames, taken before the effects; off: `wcHopFrames` of them |
+| `typeWinCursor` | true | 2.6.1: Windows' own cursor while typing in the game |
 | `hcWay`, `hcUnlit` | 0, "" | 2.6.0: how the hidden camera's view is begun (0 to 2, found by itself); the version in which no way gave a lit picture |
 | `mdMotd`, `mdMotdSay` | true | 2.6.0: the message of the day; read out in World |
 | `wcShowLeft` | true | 2.6.0: World says who left the channel |

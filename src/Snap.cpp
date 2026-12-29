@@ -45,7 +45,14 @@ namespace
     struct OnScreen
     {
         std::string name;
-        float x = 0.0f, y = 0.0f;
+        float x = 0.0f, y = 0.0f;          // their head
+        std::string what;                  // 2.6.1: "a Dark Elf woman"
+        float bx = -1.0f, by = -1.0f;      // their chest, and their hips: a cut may leave the head out
+        float hx = -1.0f, hy = -1.0f;
+        std::string Told(bool a_head) const
+        {
+            return name + (what.empty() ? "" : " (" + what + (a_head ? ")" : "; their face is not in it)"));
+        }
     };
     std::vector<OnScreen> g_onScreen;
     std::string g_place, g_when;
@@ -292,7 +299,7 @@ namespace
                     auto seen = g_onScreen;
                     std::sort(seen.begin(), seen.end(), [](const OnScreen& a, const OnScreen& b) { return a.x < b.x; });
                     for (const auto& o : seen) {
-                        if (people.size() < 6) people.push_back(o.name);
+                        if (people.size() < 6 && o.x >= 0.0f) people.push_back(o.Told(true));
                     }
                     g_step = Step::Idle;
                 }
@@ -630,10 +637,24 @@ namespace
         a_k.valid = true;
         return true;
     }
+    // 2.6.1: a quick picture. The one above draws ten frames and more from the lens so that the upscaler and the effects
+    // settle on it, and your view stood still for all of them and until they had let go of it again, 0.7 to 0.9 s; and
+    // Community Shaders hands the depth and the motion of whatever was drawn to frame generation before the effects run,
+    // so the frames made up in between were bent by the lens's: the flicker over everything, Oculory's browser too.
+    // Now: one more frame of yours, of which everything the effects, the upscaler and frame generation read is kept as
+    // they begin; two whole frames from the lens (whole ones of their own, so every renderer lights them), the picture
+    // taken as their effects would begin, and what was kept put in the place of what they drew: from there on, for whoever
+    // reads it, the frame is yours again, standing still. Nothing has to settle, before or after.
+    std::atomic<bool> g_brief{ false }, g_quickKept{ false }, g_hopBad{ false };   // g_hopBad: the marked frame is no use, but not yours either
+    std::atomic<int> g_quickFails{ 0 };
+    float g_shotW = 1.0f, g_shotH = 1.0f;      // the part of it the world was drawn in
+    bool LensFrame() { return g_hopActive.load() && (!g_brief.load() || g_hopMarked.load()); }
+    void QuickBefore();
+    void QuickAfter(bool a_lens);
     // Frames not to be shown now: a hop's own, and those after it until everything is back (as PresentHook has it).
     bool NotYours(std::int64_t a_now)
     {
-        if (g_hopActive.load()) return true;
+        if (g_hopActive.load()) return LensFrame();
         if (g_waitRestore.load()) return a_now < g_holdUntil.load();
         return g_holdAfter.load() > 0 || a_now < g_holdUntil.load();
     }
@@ -653,7 +674,7 @@ namespace
             return;
         }
         if (!g_sourceHop.load()) return;
-        if (g_hopActive.load() && g_hopMarked.load() && g_hopSeen.load() + 1 >= g_hopFrames.load()) g_shotReady = KeepCopy(g_shot, b);
+        if (!g_brief.load() && g_hopActive.load() && g_hopMarked.load() && !g_hopBad.load() && g_hopSeen.load() + 1 >= g_hopFrames.load()) g_shotReady = KeepCopy(g_shot, b);
         if (!g_world.valid || !Fits(g_world, b.desc)) return;
         b.ctx->CopySubresourceRegion(b.tex, 0, 0, 0, 0, g_world.tex, 0, nullptr);
         // nothing moves in it, whatever the camera's jump says (frame generation goes by this)
@@ -730,8 +751,11 @@ namespace
                 return;
             }
             Util::Safely("The second camera: your world's bindings", [] { WorldSlots(); });   // 2.6.0
+            const bool quick = g_brief.load() && g_hopActive.load(), lens = quick && LensFrame();   // 2.6.1
+            if (quick) Util::Safely("Pictures: a quick one", [] { QuickBefore(); });
             func(a_this, a_2, a_target, a_4, a_5);
             Util::Safely("Pictures: the finished scene", [] { SceneDone(); });
+            if (quick) Util::Safely("Pictures: a quick one's end", [&] { QuickAfter(lens); });
         }
         static inline REL::Relocation<decltype(thunk)> func;
     };
@@ -1002,11 +1026,70 @@ namespace
         std::int64_t since = 0, used = 0;
         Screen::Pixels done;
         std::uint32_t w = 0, h = 0;    // 2.5.0: the part of it that was drawn (an upscaler draws the world smaller), 0 all of it
+        bool dark = false;             // 2.6.0: a black one is no picture (the hidden camera's)
         bool tone = false;             // 2.5.0: the main colour, taken before the game's effects: Oculory's own tone curve
     };
     Late g_late, g_extraLate;          // a hop's picture; the hidden camera's
     bool ToneToRgba(const std::vector<std::uint8_t>& a_raw, int a_w, int a_h, W::DXGI_FORMAT a_fmt, std::vector<std::uint8_t>& a_out);
     float DarkShare(const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h, int a_pw, int a_ph);   // 2.6.0
+    // 2.6.1: the world as an upscaler has it drawn, smaller than the screen, made as large as the screen: a sharp curve
+    // through four pixels (Lanczos, clamped to them so nothing rings), across and then down. A worker thread.
+    std::vector<std::uint8_t> Enlarged(const std::vector<std::uint8_t>& a_in, int a_w, int a_h, int a_ow, int a_oh)
+    {
+        struct Tap
+        {
+            int at[4];
+            float w[4];
+        };
+        const auto taps = [](int a_from, int a_to) {
+            std::vector<Tap> out(static_cast<std::size_t>(a_to));
+            const auto curve = [](float x) {
+                x = std::abs(x);
+                if (x < 1e-4f) return 1.0f;
+                if (x >= 2.0f) return 0.0f;
+                const float p = 3.14159265f * x;
+                return 2.0f * std::sin(p) * std::sin(p * 0.5f) / (p * p);
+            };
+            for (int i = 0; i < a_to; ++i) {
+                const float c = (static_cast<float>(i) + 0.5f) * static_cast<float>(a_from) / static_cast<float>(a_to) - 0.5f;
+                const int base = static_cast<int>(std::floor(c)) - 1;
+                float sum = 0.0f;
+                for (int k = 0; k < 4; ++k) out[i].at[k] = std::clamp(base + k, 0, a_from - 1), sum += out[i].w[k] = curve(c - static_cast<float>(base + k));
+                for (float& w : out[i].w) w /= sum;
+            }
+            return out;
+        };
+        const auto mix = [](const std::uint8_t* const (&a_p)[4], const float (&a_w)[4], int a_c) {
+            float v = 0.0f;
+            for (int k = 0; k < 4; ++k) v += static_cast<float>(a_p[k][a_c]) * a_w[k];
+            const float lo = std::min(a_p[1][a_c], a_p[2][a_c]), hi = std::max(a_p[1][a_c], a_p[2][a_c]);
+            return static_cast<std::uint8_t>(std::clamp(v, std::max(0.0f, lo - 12.0f), std::min(255.0f, hi + 12.0f)) + 0.5f);
+        };
+        const auto tx = taps(a_w, a_ow), ty = taps(a_h, a_oh);
+        std::vector<std::uint8_t> wide(static_cast<std::size_t>(a_ow) * a_h * 4), out(static_cast<std::size_t>(a_ow) * a_oh * 4);
+        for (int y = 0; y < a_h; ++y) {
+            const auto* row = &a_in[static_cast<std::size_t>(y) * a_w * 4];
+            auto* to = &wide[static_cast<std::size_t>(y) * a_ow * 4];
+            for (int x = 0; x < a_ow; ++x, to += 4) {
+                const auto& t = tx[x];
+                const std::uint8_t* const p[4] = { row + t.at[0] * 4, row + t.at[1] * 4, row + t.at[2] * 4, row + t.at[3] * 4 };
+                for (int c = 0; c < 3; ++c) to[c] = mix(p, t.w, c);
+                to[3] = 255;
+            }
+        }
+        for (int y = 0; y < a_oh; ++y) {
+            const auto& t = ty[y];
+            const std::uint8_t* const r[4] = { &wide[static_cast<std::size_t>(t.at[0]) * a_ow * 4], &wide[static_cast<std::size_t>(t.at[1]) * a_ow * 4],
+                &wide[static_cast<std::size_t>(t.at[2]) * a_ow * 4], &wide[static_cast<std::size_t>(t.at[3]) * a_ow * 4] };
+            auto* to = &out[static_cast<std::size_t>(y) * a_ow * 4];
+            for (int x = 0; x < a_ow; ++x, to += 4) {
+                const std::uint8_t* const p[4] = { r[0] + x * 4, r[1] + x * 4, r[2] + x * 4, r[3] + x * 4 };
+                for (int c = 0; c < 3; ++c) to[c] = mix(p, t.w, c);
+                to[3] = 255;
+            }
+        }
+        return out;
+    }
     bool LateStart(Late& a_l, const Kept& a_shot, Screen::Pixels& a_done)
     {
         if (a_l.state.load() != 0 || !a_shot.tex || !a_shot.valid) return false;
@@ -1072,9 +1155,10 @@ namespace
             const auto hr = ctx->Map(a_l.staging, 0, W::D3D11_MAP_READ, waited > 500 ? 0 : kDontWait, &m);
             if (hr >= 0 && m.data) {
                 a_l.state = 2;
-                Util::Spawn("Snap.cpp: a picture's pixels", [l = &a_l, tone = a_l.tone, w = a_l.w, h = a_l.h, m, d = a_l.desc, looked = a_l.looked, waited, done = std::move(a_l.done)]() mutable {
+                Util::Spawn("Snap.cpp: a picture's pixels", [l = &a_l, tone = a_l.tone, check = a_l.dark, w = a_l.w, h = a_l.h, m, d = a_l.desc, looked = a_l.looked, waited, done = std::move(a_l.done)]() mutable {
                     std::vector<std::uint8_t> raw;
                     std::string why;
+                    const int fullW = static_cast<int>(d.width), fullH = static_cast<int>(d.height);
                     if (w && w < d.width) d.width = w;
                     if (h && h < d.height) d.height = h;
                     try {
@@ -1090,10 +1174,11 @@ namespace
                     std::vector<std::uint8_t> rgba;
                     const int iw = static_cast<int>(d.width), ih = static_cast<int>(d.height);
                     if (why.empty() && !ToneToRgba(raw, iw, ih, d.format, rgba)) why = std::format("a format Oculory can't read ({})", static_cast<int>(d.format));
-                    if (why.empty()) {   // 2.6.0
+                    if (why.empty() && check) {   // 2.6.0
                         const float dark = DarkShare(rgba, iw, ih, iw, ih);
                         if (dark > 0.62f) why = std::format("{} ({:.0f}% of it black)", Screen::kUnlit, dark * 100.0f);
                     }
+                    if (why.empty() && (iw < fullW || ih < fullH)) return done(Enlarged(rgba, iw, ih, fullW, fullH), fullW, fullH, {});   // 2.6.1
                     done(std::move(rgba), why.empty() ? iw : 0, why.empty() ? ih : 0, why);
                 });
             } else if (hr != kStillDrawing) {
@@ -1109,6 +1194,11 @@ namespace
     void ExtraIdle(std::int64_t a_now);
     void HopOver()
     {
+        if (g_brief.exchange(false)) {   // 2.6.1: nothing to wait for: the next frame is yours, and nobody has seen another
+            g_quickKept = false;
+            g_hopActive = false;
+            return;
+        }
         if (g_hopHold.load() || g_sourceHop.load()) {   // set before the hop ends, so no present slips through between
             g_holdAfter = 2;
             g_holdUntil = (Clock::now() + std::chrono::milliseconds(250)).time_since_epoch().count();
@@ -1141,6 +1231,12 @@ namespace
     {
         const int n = ++g_hopSeen;
         if (n < g_hopFrames.load()) return;
+        const bool quick = g_brief.load();
+        if (g_late.state.load() == 0) {   // 2.6.1: a quick one is from before the effects
+            const auto part = [&](std::uint32_t a_n, float a_s) { return quick && a_s > 0.2f && a_s < 0.999f ? static_cast<std::uint32_t>(static_cast<float>(a_n) * a_s) & ~1u : 0u; };
+            g_late.tone = quick, g_late.dark = false;
+            g_late.w = part(g_shot.desc.width, g_shotW), g_late.h = part(g_shot.desc.height, g_shotH);
+        }
         if (g_sourceHop.load() && g_shotReady) {   // 2.2.0: read later, nothing waits
             Screen::Pixels done;
             {
@@ -1158,6 +1254,19 @@ namespace
             }
             std::scoped_lock lock(g_hopMx);
             g_hopDone = std::move(done);
+        }
+        if (quick) {   // (nothing else could read it)
+            Screen::Pixels done;
+            {
+                std::scoped_lock lock(g_hopMx);
+                done = std::move(g_hopDone);
+                g_hopDone = nullptr;
+            }
+            const bool drawn = g_shotReady;
+            HopOver();
+            if (!drawn && ++g_quickFails == 2) logger::warn("Pictures: the quick way gave nothing twice; pictures are taken the slow way until the game is started again");
+            if (done) Util::Spawn("Snap.cpp: no quick picture", [done = std::move(done), drawn] { done({}, 0, 0, drawn ? "the picture before it is still being read" : "nothing was drawn"); });
+            return;
         }
         std::vector<std::uint8_t> raw;
         W::D3D11_TEXTURE2D_DESC d{};
@@ -1188,12 +1297,13 @@ namespace
             // 2.1.8: a frame whose world was covered with yours goes out as it is, its HUD live; one that was not is held
             const bool covered = g_covered.exchange(false);
             Util::Safely("Pictures: the pixels", [&] { LateTick(g_late, now), LateTick(g_extraLate, now), ExtraIdle(now); });   // 2.2.0
-            StillFrame(now, g_hopActive.load() || (g_waitRestore.load() && now < g_holdUntil.load()) || g_holdAfter.load() > 0);
+            const bool lens = LensFrame();
+            StillFrame(now, lens || (g_waitRestore.load() && now < g_holdUntil.load()) || g_holdAfter.load() > 0);
             const auto held = [&] { return covered ? g_present(a_this, a_sync, a_flags) : HeldPresent(a_this, a_sync, a_flags); };
             if (g_hopActive.load()) {
                 const auto holdFor = std::chrono::milliseconds(std::max(400, g_hopFrames.load() * 45));
-                const bool hold = (g_hopHold.load() || g_sourceHop.load()) && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
-                if (g_hopMarked.exchange(false)) HopFrame(a_this);
+                const bool hold = lens && (g_hopHold.load() || g_sourceHop.load()) && now - g_hopSince.load() < std::chrono::duration_cast<Clock::duration>(holdFor).count();
+                if (g_hopMarked.exchange(false) && !g_hopBad.exchange(false)) HopFrame(a_this);
                 g_uiSeen = false;
                 g_preUiReady = false;
                 g_shotReady = false;
@@ -1390,6 +1500,87 @@ namespace
             return true;
         }
     };
+
+    // ---- 2.6.1: a quick picture (see g_brief) -----------------------------------------------------------------------
+    struct OwnFrameSet   // what the effects, the upscaler and frame generation read of a frame: the render thread's
+    {
+        static constexpr std::array kColors{ RE::RENDER_TARGETS::kMAIN, RE::RENDER_TARGETS::kMOTION_VECTOR, RE::RENDER_TARGETS::kNORMAL_TAAMASK_SSRMASK,
+            RE::RENDER_TARGETS::kUNDERWATER_MASK, RE::RENDER_TARGETS::kREFRACTION_NORMALS, RE::RENDER_TARGETS::kSAO_CAMERAZ, RE::RENDER_TARGETS::kTEMPORAL_AA_MASK };
+        static constexpr std::array kDepths{ RE::RENDER_TARGETS_DEPTHSTENCIL::kMAIN, RE::RENDER_TARGETS_DEPTHSTENCIL::kMAIN_COPY, RE::RENDER_TARGETS_DEPTHSTENCIL::kPOST_ZPREPASS_COPY };
+        std::array<Kept, kColors.size()> colors;
+        std::array<Kept, kDepths.size()> depths;
+        CameraCache cameras;
+        std::int64_t used = 0;
+        bool there = false;
+        static W::ID3D11Texture2D* Depth(std::size_t i)
+        {
+            auto* r = RE::BSGraphics::Renderer::GetSingleton();
+            return r ? reinterpret_cast<W::ID3D11Texture2D*>(r->GetDepthStencilData().depthStencils[kDepths[i]].texture) : nullptr;
+        }
+        bool Keep(const Buffer& a_b)
+        {
+            there = true;
+            for (std::size_t i = 0; i < colors.size(); ++i) KeepWhole(colors[i], Target(a_b.rd, kColors[i]), a_b);
+            for (std::size_t i = 0; i < depths.size(); ++i) KeepWhole(depths[i], Depth(i), a_b);
+            return colors[0].valid && colors[1].valid && depths[0].valid;   // the world's colour, motion and depth it must be
+        }
+        void Put(const Buffer& a_b) const
+        {
+            for (std::size_t i = 0; i < colors.size(); ++i) PutWhole(colors[i], Target(a_b.rd, kColors[i]), a_b);
+            for (std::size_t i = 0; i < depths.size(); ++i) PutWhole(depths[i], Depth(i), a_b);
+        }
+        void Drop()
+        {
+            for (auto& k : colors) ::Drop(k);
+            for (auto& k : depths) ::Drop(k);
+            there = false;
+        }
+    } g_ownSet;
+    void QuickBefore()   // the effects of a frame are about to begin
+    {
+        Buffer b;
+        FrameBuffer(b);
+        if (!b) return;
+        if (!LensFrame()) {   // yours, the last one before the lens: kept (again, if the camera could not go yet)
+            g_ownSet.used = Clock::now().time_since_epoch().count();
+            if (!g_ownSet.Keep(b)) {
+                g_quickFails = 2;
+                g_quickKept = false;
+                logger::warn("Pictures: no room on the graphics card to keep a frame of yours; pictures are taken the slow way");
+            }
+            return;
+        }
+        if (!g_hopBad.load() && g_hopSeen.load() + 1 >= g_hopFrames.load()) {
+            const auto& scale = RE::BSGraphics::State::GetSingleton()->GetRuntimeData();
+            g_shotW = scale.dynamicResolutionWidthRatio, g_shotH = scale.dynamicResolutionHeightRatio;
+            g_shotReady = KeepWhole(g_shot, Target(b.rd, RE::RENDER_TARGETS::kMAIN), b);
+        }
+        g_ownSet.Put(b);
+        if (auto* mv = reinterpret_cast<W::ID3D11RenderTargetView*>(b.rd->renderTargets[RE::RENDER_TARGETS::kMOTION_VECTOR].RTV)) {
+            const float still[4]{};   // nothing moves: it is the same frame again
+            b.ctx->ClearRenderTargetView(mv, still);
+        }
+    }
+    void QuickAfter(bool a_lens)   // and have ended
+    {
+        if (a_lens) {
+            g_ownSet.cameras.Put();   // the next frame's motion goes from your last view, not from the lens
+            return;
+        }
+        g_ownSet.cameras.Keep();
+        g_quickKept = g_quickFails.load() < 2 && g_world.valid;
+        static bool s_said = false;
+        if (g_quickKept.load() && !std::exchange(s_said, true)) {
+            int colors = 0, depths = 0;
+            for (const auto& k : g_ownSet.colors) colors += k.valid;
+            for (const auto& k : g_ownSet.depths) depths += k.valid;
+            const auto& d = g_ownSet.colors[0].desc;
+            const auto& scale = RE::BSGraphics::State::GetSingleton()->GetRuntimeData();
+            logger::info("Pictures: quick ones, {} frame(s) from the lens (kept of your frame: {} image(s), {} depth(s), cameras {}; {}x{} format {}, scale {:.3f} x {:.3f})", g_hopFrames.load(), colors, depths,
+                g_ownSet.cameras.bytes.empty() ? "no" : "yes", d.width, d.height, static_cast<int>(d.format), scale.dynamicResolutionWidthRatio, scale.dynamicResolutionHeightRatio);
+            spdlog::default_logger()->flush();   // should the game stop in the first one, this is the last line
+        }
+    }
 
     // What a second view cost the graphics card: two timestamps round it, read some frames later without waiting.
     struct GpuClock
@@ -1656,7 +1847,7 @@ namespace
             if (job.pixels) {   // 2.5.0
                 const int n = ++g_extraViews;
                 g_extraCost = g_extraCost.load() + (r.allMs - g_extraCost.load()) / static_cast<float>(std::min(n, 20));
-                g_extraLate.tone = !job.post;
+                g_extraLate.tone = !job.post, g_extraLate.dark = true;
                 const auto part = [&](std::uint32_t a_n, float a_s) { return !job.post && a_s > 0.2f && a_s < 0.999f ? static_cast<std::uint32_t>(static_cast<float>(a_n) * a_s) & ~1u : 0u; };
                 g_extraLate.w = part(g_extraShot.desc.width, sw), g_extraLate.h = part(g_extraShot.desc.height, sh);
                 if (!g_extraShotReady || !LateStart(g_extraLate, g_extraShot, job.pixels)) return refuse("nothing was drawn, or it could not be copied");
@@ -1669,6 +1860,7 @@ namespace
     // Render thread, each present: two minutes without a picture, and the textures it needs are given back.
     void ExtraIdle(std::int64_t a_now)
     {
+        if (g_ownSet.there && !g_hopActive.load() && Clock::duration(a_now - g_ownSet.used) > std::chrono::minutes(2)) g_ownSet.Drop();   // 2.6.1
         if (!g_extraInUse.load() || g_extraWanted.load() || g_extraAfter.on || g_extraLate.state.load() != 0) return;
         if (Clock::duration(a_now - g_extraUsed) < std::chrono::minutes(2)) return;
         for (auto* k : { &g_extraShot, &g_extraOwn, &g_extraMain, &g_extraDepth, &g_extraMotion }) Drop(*k);
@@ -1857,11 +2049,28 @@ namespace Snap
         auto* camera = RE::PlayerCamera::GetSingleton();
         const auto look = [&](RE::Actor* a, const std::string& name) {
             if (!a || !cam || name.empty() || a->IsDead() || !a->Is3DLoaded()) return;
-            float x = 0.0f, y = 0.0f, z = 0.0f;
-            if (!cam->WorldPtToScreenPt3(Eyes::Head(a), x, y, z, 1e-5f) || z < 0.0f || x < 0.0f || x > 1.0f || y < 0.0f || y > 1.0f) return;
+            const auto place = [&](const RE::NiPoint3& a_at, float& a_x, float& a_y) {
+                float x = 0.0f, y = 0.0f, z = 0.0f;
+                if (!cam->WorldPtToScreenPt3(a_at, x, y, z, 1e-5f) || z < 0.0f || x < 0.0f || x > 1.0f || y < 0.0f || y > 1.0f) return false;
+                a_x = x, a_y = 1.0f - y;
+                return true;
+            };
+            OnScreen o{ name, -1.0f, -1.0f };
+            bool any = place(Eyes::Head(a), o.x, o.y);
+            if (auto* body = a->Get3D(false)) {   // 2.6.1: a picture of somebody without their head is still one of them
+                if (const auto* chest = body->GetObjectByName("NPC Spine2 [Spn2]")) any = place(chest->world.translate, o.bx, o.by) || any;
+                if (const auto* hips = body->GetObjectByName("NPC Pelvis [Pelv]")) any = place(hips->world.translate, o.hx, o.hy) || any;
+            }
+            if (!any) return;
             bool unused = false;
             if (a != player && player && !player->HasLineOfSight(a, unused)) return;
-            seen.push_back({ name, x, 1.0f - y });
+            if (const auto* race = a->GetRace(); race && race->GetFullName() && *race->GetFullName()) {
+                const auto kind = Util::GameText(race->GetFullName());
+                const auto* npc = a->GetActorBase();
+                const char* sex = race->IsChildRace() ? " child" : !npc ? "" : npc->GetSex() == RE::SEX::kFemale ? " woman" : npc->GetSex() == RE::SEX::kMale ? " man" : "";
+                o.what = (std::string("AEIOUaeiou").find(kind.front()) != std::string::npos ? "an " : "a ") + kind + sex;
+            }
+            seen.push_back(std::move(o));
         };
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             for (auto& handle : lists->highActorHandles) {
@@ -1930,9 +2139,12 @@ namespace Snap
         const int px = static_cast<int>(x * fw), py = static_cast<int>(y * fh);
         const int pw = std::clamp(static_cast<int>(w * fw), 1, fw - px), ph = std::clamp(static_cast<int>(h * fh), 1, fh - py);
         std::vector<std::string> people;   // those inside the cut, left to right
-        std::sort(onScreen.begin(), onScreen.end(), [](const OnScreen& a, const OnScreen& b) { return a.x < b.x; });
+        const auto across = [](const OnScreen& o) { return o.x >= 0.0f ? o.x : o.bx >= 0.0f ? o.bx : o.hx; };
+        std::sort(onScreen.begin(), onScreen.end(), [&](const OnScreen& a, const OnScreen& b) { return across(a) < across(b); });
         for (const auto& o : onScreen) {
-            if (o.x >= x && o.x <= x + w && o.y >= y - 0.05 && o.y <= y + h + 0.05 && people.size() < 6) people.push_back(o.name);
+            const bool head = o.x >= x && o.x <= x + w && o.y >= y - 0.05 && o.y <= y + h + 0.05;
+            const auto in = [&](float a_x, float a_y) { return a_x >= x && a_x <= x + w && a_y >= y && a_y <= y + h; };
+            if ((head || in(o.bx, o.by) || in(o.hx, o.hy)) && people.size() < 6) people.push_back(o.Told(head));
         }
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
@@ -2037,6 +2249,12 @@ namespace Screen
         if (!hidden && (g_source.load() == 1 || !MayHop())) return false;
         g_sourceHop = hidden;
         g_shotReady = false;
+        {   // 2.6.1
+            const auto quick = Config::Get("wcQuick");
+            g_brief = hidden && g_sourceHooked.load() && g_quickFails.load() < 2 && (!quick.is_boolean() || quick.get<bool>());
+            g_quickKept = false;
+            g_hopBad = false;
+        }
         {
             std::scoped_lock lock(g_hopMx);
             g_hopDone = std::move(a_done);
@@ -2053,6 +2271,10 @@ namespace Screen
         {
             const auto frames = Config::Get("wcHopFrames");
             g_hopFrames = a_frames > 0 ? a_frames : std::clamp(frames.is_number() ? frames.get<int>() : 10, 3, 30);   // 2.1.1: 10 by default
+            if (g_brief.load()) {   // 2.6.1: the first has its shadows and lists of lights still from your place; the second is right
+                const auto few = Config::Get("wcQuickFrames");
+                g_hopFrames = std::clamp(few.is_number() ? few.get<int>() : 2, 1, 6);
+            }
             const auto mode = Config::Get("wcReshadeMode");
             const auto m = mode.is_string() ? mode.get<std::string>() : std::string("dof");
             g_hopDof = !hidden && m != "off" &&   // (2.1.8: the picture is taken before ReShade, which goes on over your own view)
@@ -2068,7 +2290,13 @@ namespace Screen
         const auto never = Config::Get("wcPictureHidden");
         return never.is_boolean() && !never.get<bool>();
     }
-    void MarkHopFrame() { g_hopMarked = true; }
+    void MarkHopFrame(bool a_good)
+    {
+        g_hopBad = !a_good;
+        g_hopMarked = true;
+    }
+    bool Quick() { return g_brief.load(); }
+    bool LensNow() { return !g_brief.load() || g_quickKept.load(); }   // 2.6.1: a quick picture's camera waits until a frame of yours is kept
     void Prepare()
     {
         if (g_source.load() == 1 || !::Hook()) return;
@@ -2190,6 +2418,7 @@ namespace Screen
         g_waitRestore = false;
         g_hopActive = false;
         g_hopMarked = false;
+        g_brief = g_quickKept = false;
         if (g_hopDof.exchange(false)) Reshade::DofRestore();
         std::scoped_lock lock(g_hopMx);
         g_hopDone = nullptr;

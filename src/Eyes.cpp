@@ -364,6 +364,7 @@ namespace
     // game's next camera update. The game's camera states read the root's place from the frame before (the third-person
     // camera eases from it), so after a hop the view eased back from the NPC's lens to you: a zoom for a split second,
     // then back, at every picture.
+    std::function<void()> g_atLens;   // 2.6.1: done as the camera first goes to the lens (what your own frame before it still shows)
     RE::NiTransform g_rootBefore;
     bool g_rootMoved = false;
     void PutRootBack()
@@ -441,7 +442,7 @@ namespace
     void HopFrame(RE::PlayerCamera* a_this)
     {
         {
-            if (!g_hopOn.load() || !Screen::HopActive()) return;
+            if (!g_hopOn.load() || !Screen::HopActive() || !Screen::LensNow()) return;
             auto* root = a_this ? a_this->cameraRoot.get() : nullptr;
             auto* cam = RE::Main::WorldRootCamera();
             if (!root || !cam) return;
@@ -449,6 +450,8 @@ namespace
             if (!cam->WindowPointToRay(1, 1, origin, nowFwd, 2.0f, 2.0f)) return;
             const auto rot = LookRotation(root->world.rotate, Unit(nowFwd), g_fwd);
             if (!rot) return;
+            const Sit sit(*g_hopSeat);
+            if (g_atLens) std::exchange(g_atLens, nullptr)();   // 2.6.1: the first frame from there: out of it what is not to be in it
             RE::NiTransform world;
             world.rotate = *rot;
             world.translate = g_eye;
@@ -463,9 +466,9 @@ namespace
             const auto p = cam->world.translate;
             if (std::abs(p.x - g_eye.x) + std::abs(p.y - g_eye.y) + std::abs(p.z - g_eye.z) > 60.0f) {
                 ++g_cameraDrift;   // something else holds the camera: not this frame
+                Screen::MarkHopFrame(false);
                 return;
             }
-            const Sit sit(*g_hopSeat);
             if (g_prep.on && g_prep.shot.selfie) {   // a selfie: the eyes stay on the lens (and those of whoever is in it)
                 HeadToLens(g_prep.fid, g_eye);
                 HeadToLens(g_prep.with, g_eye);
@@ -811,6 +814,7 @@ namespace
         const Sit sit(*g_hopSeat);
         if (g_visualsBack) return;
         g_visualsBack = true;
+        g_atLens = nullptr;
         FreezeAdaptation(false);
         if (auto* ui = RE::UI::GetSingleton(); ui && g_menusShown && !ui->IsShowingMenus()) ui->ShowMenus(true);
         if (g_taker) {
@@ -1294,7 +1298,8 @@ namespace
     }
 
     // Game thread: the camera to a_eye looking along a_fwd for the frames drawn, then the picture to Keep.
-    bool StartHop(const Shot& a_shot, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd)
+    // a_atLens: what goes out of the picture (the device), or into it (an arm), as the first frame from there is drawn.
+    bool StartHop(const Shot& a_shot, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::function<void()> a_atLens = nullptr)
     {
         auto* ui = RE::UI::GetSingleton();
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1324,13 +1329,18 @@ namespace
             }, a_shot.plate ? 3 : 0)) {   // 2.1.8: a short's background is softened anyway: three frames, not a third of a second of them
             return false;
         }
+        const bool quick = Screen::Quick();   // 2.6.1: your own frame is drawn once more before the camera goes: nothing leaves it yet
         // 2.1.6: the HUD and every page stay on: the picture is the frame from before they are drawn (Snap.cpp)
         const bool hud = Screen::HudStays();
         g_menusShown = ui->IsShowingMenus() && !hud;
         if (g_menusShown) ui->ShowMenus(false);
-        if (Flag("wcHoldExposure", true)) FreezeAdaptation(true);
-        if (camera->IsInFirstPerson()) {
-            if (auto* fp = player->Get3D(true); fp && !fp->GetAppCulled()) {
+        if (!quick && Flag("wcHoldExposure", true)) FreezeAdaptation(true);   // (a quick one's effects never see the lens's light)
+        g_atLens = [fid = a_shot.fid, hide = !a_shot.selfie, more = std::move(a_atLens)]() {
+        if (more) more();
+        auto* me = RE::PlayerCharacter::GetSingleton();
+        auto* mine = RE::PlayerCamera::GetSingleton();
+        if (me && mine && mine->IsInFirstPerson()) {
+            if (auto* fp = me->Get3D(true); fp && !fp->GetAppCulled()) {
                 fp->SetAppCulled(true);
                 g_firstPerson = fp;
             }
@@ -1338,14 +1348,16 @@ namespace
         // A photo or an eye picture is taken from their device or their eyes, looking away from them: their own body is
         // hidden for those frames. 1.17.0 left it, and the hands round the device sat right in front of the lens, lit
         // white by the device's light: a bright blur at the bottom of each photo.
-        if (!a_shot.selfie && a_shot.fid) {
-            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(a_shot.fid); taker && taker->Is3DLoaded()) {
+        if (hide && fid) {
+            if (auto* taker = RE::TESForm::LookupByID<RE::Actor>(fid); taker && taker->Is3DLoaded()) {
                 if (auto* body = taker->Get3D(false); body && !body->GetAppCulled()) {
                     body->SetAppCulled(true);
                     g_taker.reset(body);
                 }
             }
         }
+        };
+        if (!quick) std::exchange(g_atLens, nullptr)();
         if (!hud) UIState::HideForSnap(true);
         Pictures::Hold(Pictures::kHoldEyes, true);
         g_hopStarted = std::chrono::steady_clock::now();   // the wall's: a menu that stops the frames ends the hop too
@@ -1969,17 +1981,14 @@ namespace
         RE::NiPoint3 eye, fwd;
         std::optional<Poses::SnapPlan> arm;
         if (g_prep.photo) {
-            eye = lens;
+            eye = lens;   // the device is the camera: not in its own picture (`out` below)
             fwd = look;
-            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);   // the device is the camera: not in its own picture
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         } else if (g_prep.shot.selfie) {
-            eye = lens;
+            eye = lens;   // the slate is at the lens: out of the picture
             fwd = look;
-            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);   // the slate is at the lens: out of the picture
             if (!g_prep.ena && !g_prep.scene) {   // 2.0.9: a scene's selfie has its arm held already
                 arm = { SelfieLens(actor, false), g_prep.shot.gesture };
-                if (!hidden) g_snapFid = actor->GetFormID(), g_snapPlan = *arm, g_snapOn = true;
             }
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         } else {   // EnaPoser's photo pose: from the slate held up, looking where they face
@@ -1989,7 +1998,6 @@ namespace
             const float yaw = actor->GetAngleZ();
             fwd = Unit(RE::NiPoint3{ std::sin(yaw), std::cos(yaw), -0.08f });
             eye = c && c->GetDistance(head) < 90.0f ? *c + fwd * 3.0f : head + Unit(RE::NiPoint3{ fwd.x, fwd.y, 0.0f }) * 18.0f;
-            if (!hidden) Slate::Show(actor, false), Poses::HideProps(actor, true);
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
         }
         g_prep.shot.wearing = WearingOf(actor);   // as they are at the shot (something may have come off since the pose began)
@@ -2004,7 +2012,13 @@ namespace
             if (!g_prep.taking) EndPrep(false, "the hidden camera could not be used");
             return;
         }
-        if (!StartHop(g_prep.shot, eye, fwd)) {
+        const auto out = [fid = actor->GetFormID(), arm]() {   // 2.6.1: as the camera goes, not before: your own view still had a frame to come
+            auto* who = RE::TESForm::LookupByID<RE::Actor>(fid);
+            if (!who || !who->Is3DLoaded()) return;
+            Slate::Show(who, false), Poses::HideProps(who, true);
+            if (arm) g_snapFid = fid, g_snapPlan = *arm, g_snapOn = true;
+        };
+        if (!StartHop(g_prep.shot, eye, fwd, out)) {
             g_snapOn = false;
             EndPrep(false, "the camera could not hop");
         }
@@ -2297,7 +2311,10 @@ namespace Eyes
     void HiddenInit()   // kDataLoaded: a marker left behind: the game went down in it
     {
         Screen::SetWay(Num("hcWay", 0, 0, Screen::kWays - 1));   // 2.6.0
-        g_hiddenUnlit = Config::Get("hcUnlit") == json(PLUGIN_VERSION);
+        // 2.6.1: Community Shaders lights nothing in a second view of a frame, whatever is tried: not asked again at each new
+        // version (it cost each game its first six pictures); a quick picture does without it
+        const auto unlit = Config::Get("hcUnlit");
+        g_hiddenUnlit = unlit == json(PLUGIN_VERSION) || (GetModuleHandleW(L"CommunityShaders.dll") && unlit.is_string() && !unlit.get<std::string>().empty());
         std::error_code ec;
         if (!std::filesystem::exists(HiddenMarker(), ec)) return;
         std::filesystem::remove(HiddenMarker(), ec);
@@ -2311,7 +2328,7 @@ namespace Eyes
         const auto [n, ms] = Screen::HiddenCost();
         if (!Flag("hcOn", true)) return Flag("hcCrashed", false) ? "Switched off: the game stopped while it was drawing last time. That need not have been its fault: turn it on to try again." : "Off: your own camera jumps to the lens for each picture.";
         if (const auto why = Screen::ExtraWhyNot(); !why.empty()) return "It cannot be used here: " + why + ". Pictures are taken the old way.";
-        if (g_hiddenUnlit.load()) return "Its pictures come out without light with this renderer, whichever way they are begun, so they are taken the old way. Switch it off and on to have it try again; the test below saves what each way gives.";   // 2.6.0
+        if (g_hiddenUnlit.load()) return "Its pictures come out without light with this renderer, whichever way they are begun, so your own camera takes them (Quick pictures, above). Switch it off and on to have it try again; the test below saves what each way gives.";   // 2.6.0
         if (g_hiddenFails.load() >= 3) return "It failed three times in a row this session; pictures are taken the old way until the game is started again.";
         return std::format("{} picture(s) this session{}. The game runs at {:.0f} frames a second{}.", n, n ? std::format(", {:.1f} ms of a frame each", ms) : std::string{}, g_fps, g_slow ? ": too slow, so pictures wait" : "");
     }

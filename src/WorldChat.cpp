@@ -3106,7 +3106,7 @@ namespace
     bool AboutTheLight(const std::string& a_text)
     {
         const auto low = Util::Lower(a_text);
-        for (const char* w : { "lighting", "good light", "bad light", "the light ", "dim ", "too dark", "darkness", "candlelight", "candle light", "torchlight", "washed out", "overexposed", "blurry", "blurred",
+        for (const char* w : { "lighting", "light is", "light's", "that light", "this light", "too much shadow", "more light", "good light", "bad light", "the light ", "dim ", "too dark", "darkness", "candlelight", "candle light", "torchlight", "washed out", "overexposed", "blurry", "blurred",
                  "crooked", "camera angle", "bad angle", "the angle", "well-lit", "badly lit", "poorly lit", "half in shadow", "in shadow", "grainy", "exposure", "good side", "firelight", "glow behind", "underexposed" }) {
             if (low.find(w) != std::string::npos) return true;
         }
@@ -4414,8 +4414,13 @@ namespace
                         // Not for a selfie post, an ad, news or a god's word: those are posts of their own.
                         if (!selfies && !ad && !news && !divine && !entry) {
                             std::set<std::string> waiting;
+                            // 2.6.1: what you said is answered whatever else of theirs is still on its way: only another
+                            // answer to you counts then (the one you spoke to was silent because of an old post in the queue)
+                            const bool toYou = kind == "player";
+                            const auto you = Util::Lower(Util::PlayerName());
+                            const auto counts = [&](const Line& a_l) { return !toYou || (a_l.re && Util::Lower(a_l.reWho) == you) || Names(Util::Lower(a_l.text), you); };
                             for (const auto& q : queued) {
-                                if (!q.who.empty()) waiting.insert(Util::Lower(q.who));
+                                if (!q.who.empty() && counts(q)) waiting.insert(Util::Lower(q.who));
                             }
                             std::set<std::pair<std::string, std::uint32_t>> replied;
                             int seen = 0;
@@ -4423,7 +4428,7 @@ namespace
                                 if (it->re && !it->who.empty()) replied.insert({ Util::Lower(it->who), it->re });
                                 // posted since this turn was sent (still waiting then): the model did not see it, so a
                                 // second line from them answers the same thing again
-                                if (!it->who.empty() && it->ms >= sentMs && it->with.empty()) waiting.insert(Util::Lower(it->who));
+                                if (!it->who.empty() && it->ms >= sentMs && it->with.empty() && counts(*it)) waiting.insert(Util::Lower(it->who));
                             }
                             const auto before = lines.size();
                             std::erase_if(lines, [&](const Line& l) {
@@ -4439,6 +4444,13 @@ namespace
                             });
                             repeats += before - lines.size();
                         }
+                        // 2.6.1: a word on the light under a picture whose own description has none is about nothing there
+                        std::erase_if(lines, [](const Line& l) {
+                            const auto* at = l.re ? LineById(l.re) : nullptr;
+                            if (!at || at->pic.empty() || !AboutTheLight(l.text + " ") || AboutTheLight(PictureText(at->pic) + " " + at->text + " ")) return false;
+                            logger::debug("World chat: left out a remark on a picture's light by {} ({})", l.who, l.text.substr(0, 80));
+                            return true;
+                        });
                         TrimMentions(lines, g_log, queued);
                         DropSpotlight(lines, kind);
                         PlaceEmojis(lines, g_log, queued);
