@@ -306,7 +306,7 @@ namespace
         return best;
     }
 
-    // 2.5.1: its screen in the world: the middle and the way it looks. Until 2.5.0 the right-hand phone's angle stood for
+    // 2.6.0: its screen in the world: the middle and the way it looks. Until 2.5.0 the right-hand phone's angle stood for
     // every one of them, and the mesh's own middle (the grip in the hand) for the screen's.
     struct PhoneScreen { RE::NiPoint3 at, normal; };
     std::optional<PhoneScreen> ScreenOf(RE::NiAVObject* a_prop)
@@ -316,7 +316,7 @@ namespace
         const auto n = a_prop->world.rotate * p->face;
         return PhoneScreen{ a_prop->world * p->middle, n / std::max(1e-4f, n.Length()) };
     }
-    // Its cameras (2.5.1, measured from the same meshes): the rear one's light under the lens, the front one above the screen.
+    // Its cameras (2.6.0, measured from the same meshes): the rear one's light under the lens, the front one above the screen.
     RE::NiPoint3 PhoneFlash(const PhoneAxes& a_p, bool a_rear) { return a_rear ? a_p.middle + a_p.across * 1.6f + a_p.up * 3.0f - a_p.face * 0.6f : a_p.middle + a_p.up * 6.3f + a_p.face * 0.1f; }
 
     RE::NiPointer<RE::NiNode> g_lampModel;

@@ -174,7 +174,7 @@ namespace
             std::ifstream in(HandsPath(), std::ios::binary);
             const auto j = json::parse(in, nullptr, false);
             if (!j.is_object()) return;
-            const bool screens = j.value("screens", std::string{}) == "2";   // 2.5.1: verdicts on screens from before are not kept: left-hand phones were judged by the right-hand one's angle
+            const bool screens = j.value("screens", std::string{}) == "2";   // 2.6.0: verdicts on screens from before are not kept: left-hand phones were judged by the right-hand one's angle
             for (const auto& [k, v] : j.items()) {
                 if (k == "screens" || (!screens && k.starts_with("screen:"))) continue;
                 if (v.is_string() && v.get<std::string>().size() == 1) g_hands[Util::Lower(k)] = v.get<std::string>()[0];
@@ -822,7 +822,7 @@ namespace Poses
             fresh->ClearTextures();
             fresh->materialAlpha = 1.0f;
             fresh->specularColorScale = 0.0f;   // 2.0.5: no shine on the glass
-            if (name == "picture") {   // 2.5.1: the phone's panel shows 92% of a texture's width and wraps round at the bottom: the picture is fitted to it
+            if (name == "picture") {   // 2.6.0: the phone's panel shows 92% of a texture's width and wraps round at the bottom: the picture is fitted to it
                 for (int i = 0; i < 2; ++i) {
                     fresh->texCoordScale[i] = { 1.0f / (0.928711f - 0.008377f), 1.0f / (1.02637f + 0.002554f) };
                     fresh->texCoordOffset[i] = { -0.008377f * fresh->texCoordScale[i].x, 0.002554f * fresh->texCoordScale[i].y };

@@ -980,7 +980,7 @@ namespace
     std::string ScreenTexture(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, bool a_phone, std::uint32_t a_serial, RE::FormID a_fid)
     {
         // 2.1.3: the slate's glass is a phone's shape now (7.28 x 15.88; 512 x 712 for its old one)
-        const int tw = a_phone ? 496 : 472, th = 1024;   // (2.5.1: the phone's panel is 6.70 x 13.87)
+        const int tw = a_phone ? 496 : 472, th = 1024;   // (2.6.0: the phone's panel is 6.70 x 13.87)
         int cw = a_w, ch = a_h;
         if (cw * th > ch * tw) cw = ch * tw / th;
         else ch = cw * th / tw;

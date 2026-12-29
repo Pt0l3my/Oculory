@@ -92,7 +92,7 @@ namespace
         bool ok = false;
         RE::NiPoint3 a, b, c, normal{ 0.0f, 0.0f, 1.0f };
         float u0 = 0.0f, v0 = 0.0f, u1 = 1.0f, v1 = 1.0f;
-        RE::NiPoint2 scale{ 1.0f, 1.0f }, offset{ 0.0f, 0.0f };   // 2.5.1: the material's, for the texture to fill it
+        RE::NiPoint2 scale{ 1.0f, 1.0f }, offset{ 0.0f, 0.0f };   // 2.6.0: the material's, for the texture to fill it
     };
 
     struct Shared   // g_mx
@@ -374,7 +374,7 @@ namespace
             }
         }
         p.a = { out[0][0], out[0][1], out[0][2] }, p.b = { out[1][0], out[1][1], out[1][2] }, p.c = { out[2][0], out[2][1], out[2][2] };
-        // 2.5.1: EnaPoser's panel shows 92% of a texture's width and goes round to its top again at the bottom: the material's
+        // 2.6.0: EnaPoser's panel shows 92% of a texture's width and goes round to its top again at the bottom: the material's
         // own offset and scale (Retexture) fit the picture to it, and from here on the panel is the whole texture.
         p.a = p.a + p.b * u0 + p.c * v0;
         p.b = p.b * (u1 - u0), p.c = p.c * (v1 - v0);
