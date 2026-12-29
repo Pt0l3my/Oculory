@@ -336,15 +336,22 @@ namespace
     // wcLore: why the network exists, in Elder Scrolls terms (the prompt, and the world knowledge entry). It is
     // already there in a new game: nothing the player does wakes it.
     constexpr auto kLore =
-        "The world chat runs on the Dwemer machinery beneath Skyrim, which never stopped when the Dwemer vanished. "
-        "Blackreach and the tonal works between the old Dwemer cities still hum with a resonance that carries sound "
+        "The world chat runs on Dwemer machinery beneath Skyrim. Their tonal architects built it over some two thousand years, "
+        "from the Merethic Era until the whole people vanished in the year 700 of the First Era, and not quite alone: the Dwemer "
+        "knelt to nobody, but they argued, wagered and traded with Daedra and Aedra as they would with any clever neighbour, now "
+        "with one, now with another, for a secret, a stretch of time or a voice that carries, and built the answers in. When they "
+        "were gone within the hour the machines went on, and the gods who had a hand in them became the keepers of the lattice; "
+        "that was some thirty-seven centuries ago. They keep it in tune, go on writing in the guide the Dwemer began (the Lexicon), "
+        "and speak in the hum when they please, as they reach mortals through shrines and dreams. None of them has ever said why "
+        "they go to the trouble. Some priests and scholars remark that the network carries the gods' deeds to every hearth in "
+        "Skyrim, and that shrines are fuller for it; it is thought unwise to say so too loudly. "
+        "Blackreach and the tonal works between the old Dwemer cities hum with a resonance that carries sound "
         "across the whole province. Dwemer resonators, small brass slates with a glowing glass face, found in the ruins, catch that hum and "
         "send words through it: what is spoken or written into one reaches every other at once, and a resonator can "
         "also be tuned to a single other for a private whisper. Resonators are common now: salvaged from the ruins and "
         "copied by smiths and tinkerers, sold by merchants, and kept in homes, shops, inns and courts all over Skyrim, "
         "so anyone who wants one can join. Scholars such as Calcelmo of Markarth and the mages of the College of "
-        "Winterhold study them without fully understanding them. The Daedric Princes and the Divines can speak into "
-        "the hum when they please, as they reach mortals through shrines and dreams. Few have ever seen Blackreach "
+        "Winterhold study them without fully understanding them. Few have ever seen Blackreach "
         "itself. Guilds, courts and orders tune their sigil into their members' resonators, so a badge shows beside a "
         "member's name: the Companions, the College, a jarl's court, the Legion or the Stormcloaks, the Bards, even the "
         "Thieves Guild for those who know how to read it; a badge cannot be claimed, only given. The lattice also tunes "
@@ -377,7 +384,8 @@ namespace
     constexpr auto kAware =
         "Skyrim has a world chat that everyone knows and anyone can join: what is written in it is read at once by "
         "everyone in it, wherever they are, and two can also whisper privately. It is widely used, from jarls and guild "
-        "leaders to merchants, adventurers and townsfolk; even Daedric Princes and gods speak in it now and then. "
+        "leaders to merchants, adventurers and townsfolk. The Dwemer built what carries it; since they vanished the Divines and "
+        "the Daedric Princes keep it, and speak in it now and then. "
         "Through it people also use Oculory's sites: Skyrim.net for news, SkyBook for everyone's page, posts, pictures "
         "and shops, SkyTube for short films, and Flare, a market of embellishments bought with Flare points. People form "
         "parties with a private party chat (some with a public name), and every guild, court and order has a "
@@ -3641,6 +3649,9 @@ namespace
                 if (!talk || Rand(0.0f, 1.0f) > 0.25f) continue;
                 if (const auto g = Ledger::Goals(n, 2); !g.empty()) goals.push_back({ { "who", n }, { "goals", g } });
             }
+            std::string asked = a_text;   // what the newest lines ask about the network itself, looked up in the Lexicon
+            for (std::size_t i = g_log.size() > 3 ? g_log.size() - 3 : 0; i < g_log.size(); ++i) asked += "\n" + g_log[i].text;
+            ctx["lexicon"] = a_kind == "ad" || a_kind == "news" || a_kind == "divine" ? json::array() : Lexicon::Look(asked);
             ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
         }
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
@@ -4296,6 +4307,11 @@ namespace
         }
         t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
              "and a merchant who has it in stock may then whisper an offer.";
+        if (Flag("wcTradeChannel")) t += " Buying and selling have a channel of their own, Trade: WTS offers a thing, WTB asks for one; World is for everything else.";   // 2.3.0
+        if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
+        if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
+        if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
+        t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to.";
         if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
         return t;
     }
@@ -6091,7 +6107,7 @@ namespace
         } else {
             target = player;
         }
-        return json{ { "god", god->name }, { "target", target }, { "deed", deed } };
+        return json{ { "god", god->name }, { "target", target }, { "deed", deed }, { "self", Rand(0.0f, 1.0f) < 0.3f } };   // 2.3.0: self: of their own fame
     }
 
     // 2.2.1: work people ask for: what is asked, the words that give it away in a post, who does it (words of their role),
@@ -7422,7 +7438,7 @@ namespace WorldChat
             return;
         }
         if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
-            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();
+            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
             a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld")

@@ -502,6 +502,10 @@ namespace UIState
                 }
             }
             const auto lower = Util::Lower(text);
+            if (Util::Trim(lower) == "/deal") {   // 2.3.0: takes the offer last whispered to you
+                Util::RunOnGameThread([]() { Deals::Take(); });
+                return;
+            }
             static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/worldchat ", "chat" }, { "/world ", "chat" }, { "/1 ", "chat" },
                 { "/chat ", "chat" }, { "/2 ", "trade" }, { "/trade ", "trade" }, { "/3 ", "lfm" }, { "/lfm ", "lfm" },
                 { "/4 ", "lfg" }, { "/lfg ", "lfg" }, { "/5 ", "defense" }, { "/defense ", "defense" }, { "/6 ", "guild" },

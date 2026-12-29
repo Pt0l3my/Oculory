@@ -61,19 +61,19 @@ namespace Notices
 
     json State()
     {
-        int whispers = 0, posts = 0, friends = 0;
+        int whispers = 0, posts = 0, friends = 0, honours = 0;   // 2.3.0: honours: achievements of yours
         json list = json::array();
         {
             std::scoped_lock lock(g_mx);
             for (auto it = g_items.rbegin(); it != g_items.rend(); ++it) {
-                if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" ? posts : friends);
+                if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" ? posts : it->kind == "achievement" ? honours : friends);
                 list.push_back({ { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh }, { "id", it->post } });
             }
         }
         const int requests = Friends::On() ? static_cast<int>(Friends::State().value("incoming", json::array()).size()) : 0;
         const int invites = Party::State().contains("invite") ? 1 : 0;
-        const int total = On() ? whispers + posts + friends + requests + invites : 0;
-        return { { "n", total }, { "whispers", whispers }, { "posts", posts }, { "friends", friends }, { "requests", requests }, { "invites", invites }, { "list", list } };
+        const int total = On() ? whispers + posts + friends + honours + requests + invites : 0;
+        return { { "n", total }, { "whispers", whispers }, { "posts", posts }, { "friends", friends }, { "honours", honours }, { "requests", requests }, { "invites", invites }, { "list", list } };
     }
 
     void Touch() { g_dirty = true; }

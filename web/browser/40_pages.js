@@ -80,6 +80,7 @@ function pageHome() {
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
     <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
+    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div></div>
     <div class="box"><h2>Flare</h2><div class="row" data-go="fl:featured"><span>${FL_SPARK}${(FL.state.points || 0).toLocaleString('en-GB')} points</span><span>Open the market</span></div>${FL.state.season ? `<p style="margin:8px 0 0;color:#ffcf8a">${esc(FL.state.season.name)} wares are on sale.</p>` : ''}</div>
     <div class="box"><h2>Oculory</h2><p style="margin:0;color:#bcd0da">${keyText()} opens and closes this window; Escape closes it too. Pages open as tabs beside this one.</p></div>
   </aside></div></div>`;
@@ -127,19 +128,21 @@ function pageWorld() {
 // ---- SkyBook -------------------------------------------------------------------------------------------------------------
 let bookAll = false, bookQuery = '';
 function sbTop(active) {
-  const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
+  const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], firms: ['book:firms', '<path d="M4 9l1.5-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
   return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
     <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
     ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
+  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
   if (r.v === 'profile') return `<div class="sb ${THEME.book}">${sbTop('')}${profileHtml(r.who, r.sec || 'posts')}</div>`;
   const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
   const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
   return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
-    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
       ${posts.length ? `<div class="posts">${posts.map(postHtml).join('')}</div>` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
@@ -175,7 +178,7 @@ function profileHtml(name, sec) {
   const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
   const score = you ? S.you.score || 0 : (prof.renown || P.renown || 0) + (prof.standing || 0);
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
-  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
+  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
@@ -184,7 +187,7 @@ function profileHtml(name, sec) {
   const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
   const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
   const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], prof.deeds && prof.deeds.on ? [['deeds', 'Achievements']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -219,8 +222,11 @@ function profileHtml(name, sec) {
     const by = l => knows.filter(k => (k.level >= 4 ? 4 : k.level) === l);
     body = `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">how ${esc(name)} knows people, as Oculory keeps it: it changes as they meet</small></h5>
       ${[[4, 'Close'], [3, 'In person'], [2, 'Only from the network']].map(([l, h]) => by(l).length ? `<h6 class="kh">${h}</h6><div class="knows">${by(l).map(k => knowsRow(k, prof.today, true)).join('')}</div>` : '').join('')}</section>`;
+  } else if (sec === 'deeds') {   // 2.3.0
+    full = true;
+    body = deedsHtml(name, prof.deeds, you);
   } else if (sec === 'posts') {
-    body = `<div>${stand}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+    body = `<div>${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
       <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
@@ -235,7 +241,7 @@ function profileHtml(name, sec) {
     body = shopHtml(name, wares);
   } else {
     full = true;
-    body = `<div>${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
+    body = `<div>${workCard(name, prof.work)}${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>

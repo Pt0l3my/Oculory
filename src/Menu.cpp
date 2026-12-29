@@ -42,6 +42,8 @@ namespace
         Config::Set(a_key, a_value);
         const std::string key = a_key;
         if (key == "worldChat" || key.starts_with("wc") || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
+        if (key == "ecOn" || key == "dlOn" || key == "lgOn") WorldChat::OnSetting("wcAware");   // what NPCs are told of it
+        if (key == "ecOn" || key == "ecNsfw" || key == "ecCourtesans" || key == "wcNsfw") Economy::LookAgain();   // 2.3.0
         if (key == "historyLines") {   // 2.3.0: the box follows (and its gear page shows it)
             Chat::Trim();
             WorldChat::PushPage();
@@ -1656,6 +1658,88 @@ namespace
         }
         if (const auto note = WorldChat::MenuNote(); !note.empty()) Note(note);
     }
+    // 2.3.0: what people live from, and what they agree on
+    void TabWork(const json& v)
+    {
+        Section("Work and trade");
+        Toggle(v, "ecOn", "Everyone has a living",
+            "Smiths, farmers, innkeepers, hunters, bards and the rest work, buy and sell by the game's clock, wherever you are: goods, "
+            "prices, good weeks and bad ones, kept in Oculory's own books. No shop, chest or purse of the game is touched and no request goes "
+            "to the model. SkyBook shows each one's work and since when, and has a page for every shop, inn, mill and mine.");
+        {
+            Dep d(!On(v, "ecOn"));
+            Toggle(v, "ecAds", "They sell what they make", "Makers offer their goods in Trade at the market's price, and ask for what their trade runs short of.");
+            Toggle(v, "ecTroubles", "Things go wrong", "Every 3 to 9 days of the game somewhere a mine floods, wolves drive off the game or a cart goes in a river, and prices follow.");
+            Toggle(v, "ecNews", "Shortages and prices are news", "The Network tells of them.");
+            Toggle(v, "ecEnterprises", "SeverActions: Enterprises",
+                "With SeverActions' Enterprises installed: whoever works for you, or for another NPC, has that job here too, with the date they "
+                "were hired. They join World chat, sell for the business in Trade, and the business has a page on SkyBook, which you can name there.");
+        }
+        Section("Deals");
+        Toggle(v, "dlOn", "Requests end in deals",
+            "Whoever asks for a thing or for work, and whoever answers, settle it in a whisper: they haggle, agree or not, and the gold changes "
+            "hands in Oculory's books. Most deals are kept; the others have a story. An offer whispered to you: /deal takes it, for your real gold "
+            "and the real thing from that merchant's chest.");
+        {
+            Dep d(!On(v, "dlOn") || !On(v, "ecOn"));
+            Toggle(v, "dlBeatings", "Grudges in other hands",
+                "Someone cheated or mocked may whisper to a sellsword or a thief to give the other a beating. Whoever gets one is laid up for some days "
+                "and complains about it in World. Nothing happens to them in the game itself. Never children, the gods or you.");
+            Toggle(v, "dlBounties", "Bounties on bandits", "People pay sellswords to deal with nameless bandits, and the Network tells how it went.");
+            Toggle(v, "dlDeaths", "Some of them really die",
+                "Off by default, and not undone but by an older save. Now and then a bounty falls on a named bandit far from you, who is not of the channel, "
+                "essential to nothing, in no quest, sells nothing and is nobody you have met.");
+        }
+        Section("After dark");
+        {
+            Dep d(!On(v, "wcNsfw") || !On(v, "ecOn"), false);
+            Toggle(v, "ecNsfw", "Company for coin",
+                "Needs NSFW (Writing). Courtesans are a trade like any other: they advertise with a wink, people ask for them, and the rest is settled in a "
+                "whisper. Grown-ups only, by their own choice, and nothing is described. SeverActions' courtesans come by themselves; others by name:");
+            static char names[256] = {};
+            const auto now = Config::Get("ecCourtesans");
+            if (!IsAnyItemActive()) {
+                std::string all;
+                for (const auto& n : now.is_array() ? now : json::array()) {
+                    if (n.is_string()) all += (all.empty() ? "" : ", ") + n.get<std::string>();
+                }
+                std::snprintf(names, sizeof(names), "%s", all.c_str());
+            }
+            const auto row = RowName("Who");
+            InputText("##ecCourtesans", names, sizeof(names));
+            if (IsItemDeactivatedAfterEdit()) {
+                json list = json::array();
+                std::stringstream in{ std::string(names) };
+                for (std::string n; std::getline(in, n, ',');) {
+                    if (n = Util::Trim(n); !n.empty()) list.push_back(n);
+                }
+                Save("ecCourtesans", list);
+            }
+            RowEnd(row, "Who", "Names with commas between them. Children are never taken, whatever is written here.");
+        }
+    }
+    // 2.3.0
+    void TabDeeds(const json& v)
+    {
+        Section("Achievements");
+        Toggle(v, "lgOn", "Achievements",
+            "62 ladders and 40 secrets, for people of the channel and for you: posts, likes, friends, pictures, things sold, forged and brewed, dungeons, "
+            "dragons. Each step gives Flare points, a little renown, and for good 0.1 to 1 % (a secret 1 to 3 %) more of either. On SkyBook, a "
+            "page's Achievements.");
+        Dep d(!On(v, "lgOn"));
+        Toggle(v, "lgPlayer", "Yours too", "What the game has counted so far (dungeons, quests, locks...) counts, quietly, the next time each goes up.");
+        Toggle(v, "lgNews", "Great ones are news", "Gold, Aetherium, secrets, and whatever nobody in Skyrim had before.");
+        Toggle(v, "lgBrag", "People bring theirs up", "Now and then someone lets World know what they have just earned, in their own way.");
+        Toggle(v, "lgGoals", "They know what is close", "Writers now and then hear what they are close to, which makes them a little keener on it: another selfie, a friend request.");
+        Section("Taking part");
+        Toggle(v, "lgActive", "Taking part is worth something",
+            "A new friend +2 renown and 50 points, a reply +1 to both, a picture 10 points, a short 50, a hundred views +2, joining a party 25, leading a full one +3 and 100, "
+            "the day's first post 25 to 100. Told off at court: -1.");
+        Slider(v, "lgRenownDaily", "Renown a day, at most", 0.0f, 100.0f, "%.0f", true, "From taking part and from achievements together, each person alike. Likes, hype and deeds in the news are not limited.");
+        Section("The bonus for good, at most");
+        Slider(v, "lgBonusMax", "Flare points", 0.0f, 150.0f, "%.0f%%", true, "However many achievements someone has.");
+        Slider(v, "lgRenownBonusMax", "Renown", 0.0f, 100.0f, "%.0f%%", true, "However many achievements someone has.");
+    }
     void TabParties(const json& v)
     {
         SnNote("Party and faction chat are written through SkyrimNet");
@@ -2835,7 +2919,7 @@ namespace
         g_pageOff = !v.value("worldChat", true);
         TabRow("##wcTabs",
             { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "People", TabPeople },
-                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
+                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
             v);
     }
 

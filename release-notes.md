@@ -28,6 +28,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.3.0
+
+- **Achievements** for everyone of the channel and for you: 62 ladders from Bronze to Aetherium and 40 secrets. They give Flare points, a little renown and a small bonus for good; the great ones are news, and people brag about theirs
+- **Everyone has a living**: sixteen trades work, buy and sell by the game's clock, with prices, shortages and good and bad weeks. No shop or purse of the game is touched. SkyBook shows someone's work and since when, and has a page for every business
+- **SeverActions' Enterprises**, when installed: your retainers have their jobs here too, sell for the business in Trade, and the business has a page you can name
+- **Trade** is a channel of its own (/2 or /trade); World stays the global one
+- **Requests end in deals**, haggled over in a whisper; some go wrong. An offer whispered to you: `/deal` takes it, for real gold and the real thing
+- **Grudges and bounties**: someone wronged may hire a sellsword. Only on paper, and never on children, the gods or you
+- **The Lexicon**: a guide to all of it, begun by the Dwemer, with the gods' notes in the margins. NPCs look things up in it too
+- **Longer history**: up to 1,000 lines kept in each channel, with the save; set it in the menu or on the chatbox's gear page. NPCs recall up to 250
+
 ### New in 2.2.1
 
 - **DLSS NR as soon as possible**, while you play, with a wait of 0 to 60 seconds between pictures (10 by default). If you feel a stutter, raise the wait or turn it off: NR then waits until the game is paused or loading

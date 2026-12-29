@@ -135,7 +135,7 @@ function av(name, size = 40, cls = '') {
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
 const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : encodeURIComponent(f));
 window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
-const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', trader: 'Trader' };
+const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
 
 // ---- what changed reaches the page ---------------------------------------------------------------------------------
 let pend = 0;
@@ -182,7 +182,7 @@ const nBadge = () => (S.notices.n ? `<b class="frbadge" title="${esc(noticeText(
 function noticeText(n) {
   const one = (c, a, b) => (c ? c + ' ' + (c === 1 ? a : b) : '');
   return [one(n.whispers, 'whisper', 'whispers'), one(n.posts, 'answer or mention', 'answers and mentions'), one(n.requests, 'friend request', 'friend requests'),
-    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
+    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.honours, 'new achievement', 'new achievements'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
 }
 function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'received' or ''
   const k = lower(name), f = S.friends || {};

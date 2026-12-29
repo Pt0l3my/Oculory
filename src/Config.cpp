@@ -450,6 +450,18 @@ namespace Config
             logger::info("Config: the device habit's old limits are lifted once (2.1.6)");
             WriteLocked();
         }
+        // 2.3.0: the faces in the chat are twice as big and their ring a thin line by default. A file still at the old
+        // defaults (100 % each) follows once; any other value is the player's.
+        if (!g_cfg.value("avatarLookSet", false)) {
+            g_cfg["avatarLookSet"] = true;
+            if (g_cfg.contains("page") && g_cfg["page"].is_object() && g_cfg["page"].contains("style") && g_cfg["page"]["style"].is_object()) {
+                auto& style = g_cfg["page"]["style"];
+                const auto at = [&](const char* a_key) { return !style.contains(a_key) || (style[a_key].is_number() && style[a_key].get<double>() == 100.0); };
+                if (at("avatarSize")) style["avatarSize"] = 200;
+                if (at("avatarRing")) style["avatarRing"] = 10;
+            }
+            WriteLocked();
+        }
         // 2.0.8: Oculory's own row is oculory_network. A settings file that names one of its old rows (oculory_world_chat,
         // SNChatbox's snchatbox_world_chat) as "another row" means Oculory's own: emptied, so it follows the new name.
         if (const auto v = g_cfg.value("wcVariant", std::string{}); v == "oculory_world_chat" || v == "snchatbox_world_chat") {

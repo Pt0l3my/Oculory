@@ -379,6 +379,14 @@ namespace Deals
     void Clear();
 }
 
+// The Lexicon (Lexicon.cpp, 2.3.0): Oculory's guide, for its page and for people who look something up. Any thread.
+namespace Lexicon
+{
+    void Init();                                      // kDataLoaded
+    json Page();                                      // {chapters, entries} of what is switched on
+    json Look(const std::string& text);               // [{title, brief}] on what the text asks about
+}
+
 // Flare, the points shop (Shop.cpp, 2.0.0): Flare points, the catalogue, purchases, what each person wears, NPC
 // shoppers, faction fame and Tamriel's holiday wares.
 namespace Shop

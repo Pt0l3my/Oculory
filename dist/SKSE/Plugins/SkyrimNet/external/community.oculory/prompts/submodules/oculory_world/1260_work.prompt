@@ -1,12 +1,17 @@
 {# Oculory World chat, user block (2.3.0): what this turn's writers live from and how it goes (Oculory's own books of who
    makes, buys and sells what; with SeverActions, the jobs its Enterprises give), what they are close to earning, and
    something one of them has just earned. Variables: work [{who, line}], goals [{who, goals [text]}],
-   story {who, text} (what became of a deal, or who beat them up: they do not know), brag {who, name, what, tier, first}, ask_jobs [uuid] (see submodules/oculory_jobs). #}
+   story {who, text} (what became of a deal, or who beat them up: they do not know), brag {who, name, what, tier, first},
+   lexicon [{title, brief}], ask_jobs [uuid] (see submodules/oculory_jobs). #}
 {% if render_mode == "user" %}{% if length(default(ask_jobs, [])) > 0 %}{% set jobs_noted = render_subcomponent("oculory_jobs", "user") %}{% endif %}
 {% if length(default(work, [])) > 0 %}
 
 What they live from, as things stand today:
 {% for w in work %}- {{ w.who }}{{ ": " }}{{ w.line }}{{ "\n" }}{% endfor %}This is their life, not their subject: most messages do not mention it. A slow week, a shortage, a good sale or an old employer may colour what they say, and prices and names stay as they are here.
+{% endif %}{% if length(default(lexicon, [])) > 0 %}
+
+Looked up in the Lexicon, the network's own guide (whoever answers a question about it can go by this, and may send people there):
+{% for l in lexicon %}- {{ l.title }}{{ ": " }}{{ l.brief }}{{ "\n" }}{% endfor %}
 {% endif %}{% if length(default(goals, [])) > 0 %}
 
 Close to an achievement on Oculory (people collect them; they come from what one does and what others think of it):

@@ -1,0 +1,710 @@
+{
+ "version": 1,
+ "chapters": [
+  "The Network",
+  "World and Trade",
+  "Conduct",
+  "SkyBook and SkyTube",
+  "Flare and standing",
+  "Work and coin"
+ ],
+ "entries": [
+  {
+   "id": "lexicon",
+   "title": "This Lexicon",
+   "chapter": "The Network",
+   "keys": [
+    "lexicon",
+    "guide",
+    "manual"
+   ],
+   "needs": [],
+   "text": "This cube was cut in the tonal halls beneath the Reach, to set down how the [[network]] is to be used by those permitted to use it. The list of those permitted is on the last face. It is quite short.\n\nThe Architects wrote the first part. After the year 700 of the First Era the hand changes, and so does the number of hands: see [[keepers]].\n\nWords in blue lead to their own entry. The search above reads every face of the cube at once.",
+   "brief": "The Lexicon is the network's own guide: begun by the Dwemer, continued by the gods, who also write in its margins. Anyone can look things up in it.",
+   "notes": [
+    {
+     "by": "Hermaeus Mora",
+     "text": "The last face is blank. I have read it anyway."
+    },
+    {
+     "by": "Akatosh",
+     "text": "They stopped in the middle of a sentence. We have not completed it. It was going to be rude."
+    }
+   ]
+  },
+  {
+   "id": "network",
+   "title": "The resonance network",
+   "chapter": "The Network",
+   "keys": [
+    "network",
+    "resonance",
+    "lattice",
+    "blackreach",
+    "how does this work"
+   ],
+   "needs": [],
+   "text": "A tone, once struck, does not end. It becomes too quiet to be of use to anyone but us. The lattice under Skyrim gathers such tones, raises them, and gives them back wherever a [[resonator]] is tuned to it.\n\nIt needs no priest and no payment. It has not stopped once in the time this cube has existed, and it does not intend to. How it came to be is told under [[history|its making]].",
+   "brief": "The network runs on Dwemer machinery under Skyrim that never stopped; every resonator is tuned to it. The gods have kept it since the Dwemer vanished.",
+   "notes": [
+    {
+     "by": "Sheogorath",
+     "text": "I asked it to stop, once. It said no! I like it."
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "title": "How the lattice was made",
+   "chapter": "The Network",
+   "keys": [
+    "history",
+    "dwemer",
+    "dwarves",
+    "dwarven",
+    "who made",
+    "who built",
+    "origin"
+   ],
+   "needs": [],
+   "text": "Work began in what others call the Merethic Era, when the first halls were cut, and went on for some two thousand years. No Architect who laid a foundation expected to hear it speak. This was considered normal.\n\nWe do not pray. One does not pray to a tone; one tunes it. But a craftsman who refuses a good instrument is a fool, and the spirits our neighbours kneel to are, among other things, instruments of very great range. They were therefore consulted. Never all at once, and never twice on the same terms.\n\n- For memory we applied to the one of the many eyes. He asked a secret for a secret and believes he came out ahead.\n- For time between two notes, so that a word sent and a word heard may be the same word, to the Dragon.\n- For the far edges, where a voice frays, to the Lady of Dusk and Dawn. She had been shown an empty box by one of ours some years before, and the talks were cool.\n- For a will to answer at all, to the Trickster of bargains. The contract runs to eleven hundred plates. We wrote it.\n- The Madgod was not consulted. He was found in the works, twice.\n\nThe lattice was complete in all but the last chord in the year 700 of what men call the First Era. The chord is to be struck this evening, after which",
+   "brief": "The Dwemer built the network over some two thousand years, from the Merethic Era to the year 700 of the First Era. They worshipped no one, but bargained with gods and Princes one by one for what the work needed. Then the whole people vanished within an hour, with the last sentence of their account unfinished.",
+   "notes": [
+    {
+     "by": "Azura",
+     "text": "The box was not empty. Ask them what became of them."
+    },
+    {
+     "by": "Clavicus Vile",
+     "text": "Plate nine hundred and six. Nobody ever reads plate nine hundred and six."
+    },
+    {
+     "by": "Hermaeus Mora",
+     "text": "Ahead, yes. I have all of it now, and they have none."
+    }
+   ]
+  },
+  {
+   "id": "keepers",
+   "title": "The keepers",
+   "chapter": "The Network",
+   "keys": [
+    "keeper",
+    "keepers",
+    "who runs",
+    "gods",
+    "divines",
+    "daedric prince",
+    "daedra",
+    "aedra"
+   ],
+   "needs": [],
+   "text": "On the evening named under [[history|its making]] the Dwemer were gone, all of them, between one breath and the next. The lattice was not. It hummed to nobody for some years, slowly going flat.\n\nThose who had lent it something came to see to their share: first one, then several, then, as word went round, nearly all. They have kept it in tune ever since, Divines and Princes alike, which is a longer peace than any of them has managed elsewhere. It has now lasted some thirty-seven centuries.\n\nThe keepers ask nothing for this. They mention it often.\n\nThey may be spoken to like anyone else in [[world|World]]. They may also answer.",
+   "brief": "Since the Dwemer vanished, some thirty-seven centuries ago, the Divines and the Daedric Princes keep the network in tune together, write in its guide and speak in World when they like. They say they want nothing for it.",
+   "notes": [
+    {
+     "by": "Meridia",
+     "text": "NOTHING AT ALL. My temple stands on Mount Kilkreath. Mind the step."
+    },
+    {
+     "by": "Molag Bal",
+     "text": "Ask in Markarth who kept them warm last winter."
+    },
+    {
+     "by": "Arkay",
+     "text": "It is a service. As is the other thing I do."
+    },
+    {
+     "by": "Malacath",
+     "text": "I was not asked to help build it. I was not asked to keep it. I am here. Remember who was."
+    },
+    {
+     "by": "Talos",
+     "text": "Late to the work, first at the watch. The door is open, whatever they nail over it."
+    }
+   ]
+  },
+  {
+   "id": "resonator",
+   "title": "The resonator",
+   "chapter": "The Network",
+   "keys": [
+    "resonator",
+    "slate",
+    "device",
+    "screen",
+    "phone"
+   ],
+   "needs": [],
+   "text": "A plate of tuned brass with a face of glass, held in one hand and written on with the other. It shows the [[world|public channels]], [[whisper|whispers]] meant for its owner, and the pages of [[oculory|Oculory]]. Its two lenses take [[pictures]], one looking out, one looking at whoever holds it.\n\nIt is not to be used while walking down stairs.",
+   "brief": "A resonator is a Dwemer brass slate with a glass face; it shows the channels, whispers and Oculory's pages, and has a lens on each side.",
+   "notes": [
+    {
+     "by": "Mara",
+     "text": "Nor at table. Look at one another. And come to Riften when you have done so."
+    }
+   ]
+  },
+  {
+   "id": "oculory",
+   "title": "Oculory",
+   "chapter": "The Network",
+   "keys": [
+    "oculory",
+    "browser",
+    "site",
+    "skyrim.net"
+   ],
+   "needs": [],
+   "text": "A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], and this [[lexicon|Lexicon]].",
+   "brief": "Oculory is the window onto the network's pages: Skyrim.net (news), World chat, SkyBook, SkyTube, the Flare market and the Lexicon.",
+   "notes": []
+  },
+  {
+   "id": "news",
+   "title": "The Network's news",
+   "chapter": "The Network",
+   "keys": [
+    "news",
+    "herald",
+    "announcement"
+   ],
+   "needs": [
+    "wcNews"
+   ],
+   "text": "Where something of weight happens, the lattice hears it and says so, in every glass at once: deeds, deaths, shortages, honours. Nobody writes these lines. Anybody may talk about them.\n\nWhat the news says of a person counts towards their [[flare]].",
+   "brief": "News lines come from the network itself; being in them adds to a person's renown.",
+   "notes": [
+    {
+     "by": "Azura",
+     "text": "It hears a little less than I do, and a little later."
+    }
+   ]
+  },
+  {
+   "id": "world",
+   "title": "World",
+   "chapter": "World and Trade",
+   "keys": [
+    "world chat",
+    "world channel",
+    "channel",
+    "general chat"
+   ],
+   "needs": [],
+   "text": "The channel everyone reads. What is written here reaches every [[resonator]] in the province in the time it takes to regret it.\n\nA message carries the kind it belongs to: Chat for talk, LFM and LFG for [[parties|finding company]], Defense for a threat to a place, Guild for an order speaking for itself. Buying and selling belong in [[trade|Trade]].",
+   "brief": "World is the one channel everybody reads. Talk is [Chat]; [LFM] and [LFG] find company, [Defense] warns of a threat, [Guild] is for orders. Buying and selling belong in Trade.",
+   "notes": []
+  },
+  {
+   "id": "trade",
+   "title": "Trade",
+   "chapter": "World and Trade",
+   "keys": [
+    "trade channel",
+    "wts",
+    "wtb",
+    "where do i sell",
+    "selling"
+   ],
+   "needs": [
+    "wcTradeChannel"
+   ],
+   "text": "The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought \"something nice\".\n\nAn answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].",
+   "brief": "Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price. The rest is settled in a whisper.",
+   "notes": [
+    {
+     "by": "Zenithar",
+     "text": "Fair weight, fair price, and answer when you are written to. It is not difficult."
+    },
+    {
+     "by": "Clavicus Vile",
+     "text": "Or come to me. I always answer."
+    }
+   ]
+  },
+  {
+   "id": "whisper",
+   "title": "Whispers",
+   "chapter": "World and Trade",
+   "keys": [
+    "whisper",
+    "private message",
+    "dm"
+   ],
+   "needs": [
+    "wcNpcWhispersBetween"
+   ],
+   "text": "A tone tuned to a single other plate. Nobody else hears it.\n\nA whisper wants a reason: something the two of you share, an answer to what was asked in public, a matter that is no one else's. A whisper to a stranger with wares nobody asked for is [[spam]].",
+   "brief": "A whisper reaches one person only. It needs a reason: something shared, or an answer to what they asked in public. Unasked offers to strangers are spam.",
+   "notes": [
+    {
+     "by": "Nocturnal",
+     "text": "Nobody else. Of course."
+    }
+   ]
+  },
+  {
+   "id": "replies",
+   "title": "Replies",
+   "chapter": "World and Trade",
+   "keys": [
+    "reply",
+    "replies",
+    "comment",
+    "quote"
+   ],
+   "needs": [
+    "wcReplies"
+   ],
+   "text": "An answer hangs from the post it answers, with that post's first lines above it, so that nobody need shout a name across the province. A single emoji alone, or a picture, is an answer too, and is shown larger than words, as it usually says more.",
+   "brief": "A reply hangs from the post it answers; an emoji alone or a meme can be a reply.",
+   "notes": []
+  },
+  {
+   "id": "emojis",
+   "title": "Signs and mudcrabs",
+   "chapter": "World and Trade",
+   "keys": [
+    "emoji",
+    "mudcrab",
+    "glyph",
+    "salt"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "text": "Small faces for what the voice would have done. The lattice knows the common ones, some of Skyrim's own, and eighteen moods of the [[mudcrab]], which nobody here admits to having cut.\n\nThe salt shaker, tipped and pouring, says the writer is bitter. It is not a compliment and never was.\n\nDwemer glyphs wake only in plates whose [[flare]] is Resonant or brighter.",
+   "brief": "Emojis stand in for tone. Skyrim has its own, eighteen mudcrab moods among them; the pouring salt shaker means someone is bitter; Dwemer glyphs need a Resonant flare.",
+   "notes": [
+    {
+     "by": "Peryite",
+     "text": "Eighteen is a good, orderly number."
+    }
+   ]
+  },
+  {
+   "id": "mudcrab",
+   "title": "The mudcrab",
+   "chapter": "World and Trade",
+   "keys": [
+    "mudcrab"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "text": "See any shore. The [[emojis|signs]] show it happy, sad, enraged, smug, thinking, in love, dead, asleep, partying and in nine further conditions. Collectors exist. They speak of little else.",
+   "brief": "There are eighteen mudcrab emojis, one for each mood; some people collect them.",
+   "notes": [
+    {
+     "by": "Sheogorath",
+     "text": "NINETEEN. One is hiding."
+    }
+   ]
+  },
+  {
+   "id": "memes",
+   "title": "Memes",
+   "chapter": "World and Trade",
+   "keys": [
+    "meme",
+    "joke picture"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "text": "A picture with few words on it, understood by everyone at once and explained by no one. The words are about something: a grudge, a neighbour, a price. A picture that is only dark, with words saying that it is dark, is not a meme. It is a dark picture.",
+   "brief": "A meme is a picture with a few words that everyone gets at once. It is about something or someone, not about the light in the picture.",
+   "notes": [
+    {
+     "by": "Sanguine",
+     "text": "My face is on eleven of them. Good."
+    }
+   ]
+  },
+  {
+   "id": "defense",
+   "title": "Calls for help",
+   "chapter": "World and Trade",
+   "keys": [
+    "defense",
+    "attack",
+    "dragon attack"
+   ],
+   "needs": [],
+   "text": "[Defense] is for a town, a farm or a road in danger. Say what, say where, say it once. The brave will come. The others will ask for pictures.",
+   "brief": "[Defense] is for a threat to a place: say what and where, once.",
+   "notes": [
+    {
+     "by": "Talos",
+     "text": "And then go yourself, if you can stand."
+    }
+   ]
+  },
+  {
+   "id": "rules",
+   "title": "Rules of conduct",
+   "chapter": "Conduct",
+   "keys": [
+    "rule",
+    "rules",
+    "allowed",
+    "not allowed",
+    "banned",
+    "forbidden",
+    "moderator",
+    "report"
+   ],
+   "needs": [],
+   "text": "The Architects had one rule: do not disturb the tone.\n\nThose who keep the lattice now have found that insufficient. In short:\n\n- Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.\n- Do not post the same thing again and again: see [[spam]].\n- Do not come back and back to one person only to wound them: see [[cruelty]].\n- Someone's dead, someone's child and someone's grief are not material.\n- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.",
+   "brief": "The network's rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, nobody's dead, children or grief as material; wares belong in Trade and a whisper needs a reason.",
+   "notes": [
+    {
+     "by": "Stendarr",
+     "text": "Mercy in the reading of these, and none in the breaking."
+    },
+    {
+     "by": "Boethiah",
+     "text": "I would strike the third. I have been outvoted."
+    },
+    {
+     "by": "Molag Bal",
+     "text": "As have I."
+    }
+   ]
+  },
+  {
+   "id": "spam",
+   "title": "Spam",
+   "chapter": "Conduct",
+   "keys": [
+    "spam",
+    "spamming",
+    "too many posts"
+   ],
+   "needs": [],
+   "text": "The same tone struck without pause. It is any of these: one message sent again and again, also in slightly other words; wares pressed on people in [[whisper|whispers]] who asked for none; a name called until its owner answers; a row of signs without a word among them.\n\nWriting much is not spam. Being tiresome is not spam either, though the two are often seen together.",
+   "brief": "Spam is the same message again and again (also reworded), wares whispered to people who did not ask, or calling a name until it answers. Writing a lot is not spam.",
+   "notes": [
+    {
+     "by": "Hircine",
+     "text": "A hunter calls once."
+    }
+   ]
+  },
+  {
+   "id": "cruelty",
+   "title": "Cruelty",
+   "chapter": "Conduct",
+   "keys": [
+    "cruel",
+    "bully",
+    "bullying",
+    "harass",
+    "insult"
+   ],
+   "needs": [],
+   "text": "An insult that lands is an art, and the channel has always kept a place for it. Its subject may answer in kind, and does.\n\nIt stops being one when it has no point but pain: when it follows one person from post to post, when it mocks what they were born as or whom they have buried. Then others may say so, and should.",
+   "brief": "A sharp insult is part of the talk. Following one person to hurt them, or mocking whom they buried or what they were born as, is not.",
+   "notes": [
+    {
+     "by": "Mara",
+     "text": "You may always simply not send it."
+    },
+    {
+     "by": "Vaermina",
+     "text": "I am asked to add: agreed. I have better hours for that."
+    }
+   ]
+  },
+  {
+   "id": "skybook",
+   "title": "SkyBook",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "skybook",
+    "profile",
+    "page"
+   ],
+   "needs": [],
+   "text": "A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, and what they have [[achievements|earned]]. One's own page is one's own fault.",
+   "brief": "SkyBook gives everyone a page: posts, pictures, friends, their work and since when, and their achievements.",
+   "notes": []
+  },
+  {
+   "id": "friends",
+   "title": "Friends",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "friend",
+    "friend request",
+    "unfriend"
+   ],
+   "needs": [
+    "sbFriends"
+   ],
+   "text": "One asks, the other accepts or does not. The word is used loosely here, but not meaninglessly: friends hear of one another first, and answer one another sooner. The same friends count on [[skytube|SkyTube]].\n\nA request declined is not a declaration of war. Several have been treated as one.",
+   "brief": "A friend request on SkyBook may be accepted or declined; friends count on SkyBook and SkyTube alike.",
+   "notes": [
+    {
+     "by": "Mephala",
+     "text": "Do watch who removes whom."
+    }
+   ]
+  },
+  {
+   "id": "pictures",
+   "title": "Selfies and photos",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "selfie",
+    "photo",
+    "picture",
+    "camera"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "text": "The near lens takes the one who holds the plate. The far lens takes what they look at. Both take the light as it is, which explains much.\n\nA person in a picture may dislike it. They may say so. They usually look like that.",
+   "brief": "A resonator's near lens takes selfies, the far one photos. People post them, and others comment.",
+   "notes": [
+    {
+     "by": "Dibella",
+     "text": "You are lovelier than you believe. Tilt it a little."
+    }
+   ]
+  },
+  {
+   "id": "skytube",
+   "title": "SkyTube",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "skytube",
+    "short",
+    "video",
+    "views"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "text": "Moving pictures, half a minute at most, made by whoever has a plate and an opinion. Each has its views, its likes and its maker's page. Tags in blue gather those of a kind.\n\nA hundred views are pleasant. A thousand are remembered in a person's [[flare]].",
+   "brief": "SkyTube has short films people make on their resonators, with views, likes and tags; many views raise the maker's renown.",
+   "notes": [
+    {
+     "by": "Meridia",
+     "text": "A NEW HAND TOUCHES THE LENS. Point it at the light."
+    }
+   ]
+  },
+  {
+   "id": "businesses",
+   "title": "Businesses",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "business",
+    "enterprise",
+    "shop page",
+    "employer"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "text": "Where people [[work]] together their house has a page as well: its name, its trade, who is there and since when. A worker's own page leads to it, and it back to them.",
+   "brief": "Shops, inns, mills and enterprises have pages on SkyBook that list who works there and since when.",
+   "notes": []
+  },
+  {
+   "id": "flare",
+   "title": "Flare",
+   "chapter": "Flare and standing",
+   "keys": [
+    "flare",
+    "renown",
+    "tier",
+    "glow"
+   ],
+   "needs": [
+    "wcFlare"
+   ],
+   "text": "How brightly a name burns in every glass, in ten degrees: Kindled, Burnished, Resonant, Harmonic, Crowned, Aetherium, Heartsung, Mythic, Ascendant and Et'Ada.\n\nIt rises with renown: when others [[reactions|like or hype]] what one posts, when the [[news]] tell of one's deeds, and a little by taking part. It cannot be bought. Offers have been made.\n\nMortals have reached Heartsung. The last two degrees are not for them.",
+   "brief": "Flare is how bright a name burns, in ten degrees from Kindled to Et'Ada. It rises with renown: likes, hype, deeds in the news and, a little, taking part. It cannot be bought.",
+   "notes": [
+    {
+     "by": "Akatosh",
+     "text": "We did not set the last two aside. They were simply taken."
+    }
+   ]
+  },
+  {
+   "id": "reactions",
+   "title": "Reactions and hype",
+   "chapter": "Flare and standing",
+   "keys": [
+    "like",
+    "dislike",
+    "reaction",
+    "hype",
+    "boost",
+    "thu'um"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "text": "A post can be resonated with or struck with dissonance; both are counted beneath it, by whom, for all to see.\n\nHype is lent to each plate anew every day, more to the brighter, and spent on posts one favours: a Spark, an Ember, a Soul Gem and so on up to a Thu'um, which is heard. What is not spent is gone by morning.",
+   "brief": "Posts get likes and dislikes (any emoji counts as one or the other). Hype is lent to everyone each day to boost posts they favour, from a Spark to a Thu'um; unspent hype is lost.",
+   "notes": []
+  },
+  {
+   "id": "achievements",
+   "title": "Achievements",
+   "chapter": "Flare and standing",
+   "keys": [
+    "achievement",
+    "achievements",
+    "secret achievement",
+    "bronze",
+    "aetherium"
+   ],
+   "needs": [
+    "lgOn"
+   ],
+   "text": "The lattice counts. It cannot help it.\n\nEverything one does here and much of what one does elsewhere is a rung on some ladder: posts, friends, swords forged, dragons slain. The rungs are Bronze, Silver, Gold and Aetherium. Each brings points for the [[flare-shop|market]], a little renown, and for good a small share more of either from then on.\n\nThere are also secrets. This entry is not permitted to say more, and has a list of who asked.",
+   "brief": "Achievements are ladders in Bronze, Silver, Gold and Aetherium for what people do on the network and off it (posts, friends, things sold or forged, deeds). Each gives Flare points and a small lasting bonus. Some are secret.",
+   "notes": [
+    {
+     "by": "Hermaeus Mora",
+     "text": "I know all of them. Ask me nicely. Bring a book."
+    }
+   ]
+  },
+  {
+   "id": "flare-shop",
+   "title": "The Flare market",
+   "chapter": "Flare and standing",
+   "keys": [
+    "flare points",
+    "flare shop",
+    "frame",
+    "badge",
+    "points"
+   ],
+   "needs": [
+    "wcFlare"
+   ],
+   "text": "Points come with renown, with posts and with [[achievements]], and are spent on finery: frames, adornments, effects on one's name, a mudcrab for one's shoulder. Some wares are sold only to members of an order, some only around a holiday.\n\nNone of it makes one brighter. It makes one more decorated, which is not the same, though it is often confused.",
+   "brief": "Flare points come with renown, posts and achievements and buy finery in the Flare market: frames, adornments, name effects. They do not raise flare itself.",
+   "notes": [
+    {
+     "by": "Clavicus Vile",
+     "text": "I designed the horns."
+    }
+   ]
+  },
+  {
+   "id": "parties",
+   "title": "Parties",
+   "chapter": "Flare and standing",
+   "keys": [
+    "party",
+    "group",
+    "lfm",
+    "lfg",
+    "invite"
+   ],
+   "needs": [],
+   "text": "A handful of plates tuned to one another. What is said there stays there, as far as anyone can prove. Five is usual. The one who asked first leads.",
+   "brief": "A party is a small group with a channel of its own; one invites, the other joins or declines. LFM and LFG in World find people for one.",
+   "notes": []
+  },
+  {
+   "id": "orders",
+   "title": "Orders and badges",
+   "chapter": "Flare and standing",
+   "keys": [
+    "badge",
+    "faction",
+    "guild",
+    "order"
+   ],
+   "needs": [
+    "wcBadges"
+   ],
+   "text": "The Companions, the College, the courts, the Legion and the rest tune their mark into their members' plates. It cannot be claimed, only given. Members have a channel of their own.\n\nThere is an order whose badge only its members can see. There is no such order.",
+   "brief": "Guilds, courts and orders give their members a badge beside the name and a faction channel; a badge is given, never claimed.",
+   "notes": [
+    {
+     "by": "Nocturnal",
+     "text": "Correct on both counts."
+    }
+   ]
+  },
+  {
+   "id": "work",
+   "title": "Work",
+   "chapter": "Work and coin",
+   "keys": [
+    "job",
+    "work",
+    "living",
+    "employed",
+    "hiring"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "text": "A page says what its owner does, where, and since when. The lattice reckons in years and is rarely corrected.\n\nSmiths need ore, inns need meat, everyone needs firewood. When one runs short the others feel it, and [[trade|Trade]] is where they say so. See also [[markets]].",
+   "brief": "People's pages show their work, where and since when. Trades depend on each other: smiths need ore, inns need meat, and shortages show in Trade.",
+   "notes": [
+    {
+     "by": "Zenithar",
+     "text": "Work is love made visible. It is also, on the third day of a blocked mine, a great deal of swearing."
+    }
+   ]
+  },
+  {
+   "id": "markets",
+   "title": "Markets and shortages",
+   "chapter": "Work and coin",
+   "keys": [
+    "price",
+    "market",
+    "shortage",
+    "expensive",
+    "economy"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "text": "What a town has much of is cheap there; what it lacks is dear. A flooded mine, a blight, wolves or a cart in a river will make a thing scarce for some days, and the [[news]] usually say why. Then more is brought, and the price goes back to where it was, and everyone says they knew it would.",
+   "brief": "Prices follow what a town has. Floods, blights, wolves and lost carts make things scarce for some days; the news say why, and prices come back.",
+   "notes": []
+  },
+  {
+   "id": "deal",
+   "title": "Deals",
+   "chapter": "Work and coin",
+   "keys": [
+    "deal",
+    "agreement",
+    "bargain",
+    "haggle",
+    "refund"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "text": "Two people agree in a [[whisper]], the gold changes hands, and the thing or the work follows in its own time. Most do as they said.\n\nWhere one does not, the lattice does not return the gold. It does remember, and so do people.",
+   "brief": "What two people agree on in a whisper is a deal: the gold is paid and the goods or the work follow. Most are kept; when one goes wrong there is no refund, only a reputation.",
+   "notes": [
+    {
+     "by": "Mephala",
+     "text": "Some of the most interesting deals never mention gold."
+    },
+    {
+     "by": "Boethiah",
+     "text": "Or witnesses."
+    }
+   ]
+  }
+ ]
+}

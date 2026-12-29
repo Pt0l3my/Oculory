@@ -196,6 +196,8 @@ namespace Browser
             host->CallBrowser("obProfile", Util::Dump(p));
         } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
             host->CallBrowser("obDeeds", Util::Dump(Ledger::Page(a_arg.size() > 80 ? std::string{} : a_arg)));
+        } else if (a_command == "lexicon") {   // 2.3.0
+            host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses
             host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
         } else if (a_command == "firmName") {

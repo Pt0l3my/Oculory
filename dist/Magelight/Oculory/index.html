@@ -88,7 +88,14 @@ body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"]
 }
 .tab:hover { color: var(--accent); }
 .tab.on { color: var(--accent); background: rgba(201, 168, 76, 0.14); box-shadow: inset 0 -1px 0 var(--accent); }
-#dragHint { margin-right: auto; opacity: 0.55; }
+#dragHint { margin-right: auto; opacity: 0.55; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
+#tabs { flex: 0 1 auto; min-width: 0; overflow: hidden; }   /* 2.3.0: seven tabs: in a narrow box they close up, the icons keep their place */
+#head .icon { flex: none; }
+.tab { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#head.tight #dragHint { display: none; }
+#head.tight #tabs { margin-right: auto; }
+#head.tight .tab { letter-spacing: 0; text-transform: none; padding-left: calc(4px * var(--s)); padding-right: calc(4px * var(--s)); font-size: calc(10.5px * var(--s)); }
+#head.tight { gap: calc(5px * var(--s)); }
 .icon {
   cursor: pointer; color: var(--muted); font-size: calc(15px * var(--s)); line-height: 1;
   padding: 0 calc(2px * var(--s));
@@ -1691,7 +1698,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       layout: { x: 0.015, y: 0.55, w: 0.21, h: 0.23 },
       filters: {},
       // style: the log's own options (fade, timestamps). Its text and backdrop values only seed styles/backdrops once.
-      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 100, yourAvatarSize: 100, avatarRing: 100, avatarFlare: true, quoteRows: 2, quoteFlare: true },
+      style: { fontSize: 11, font: 'serif', textOpacity: 1, textOutline: 0.7, bgIdle: 0.30, bgFocus: 0.80, fadeAfter: 0, showTimestamps: false, avatarSize: 200, avatarRing: 10, yourAvatarSize: 100, avatarRing: 100, avatarFlare: true, quoteRows: 2, quoteFlare: true },
       tab: 'general',            // 'general' | 'world' | 'fmr' | 'split'
       palette: 'wow',            // line colours: 'wow' (World of Warcraft's chat colours) or 'classic' (SkyrimNet's)
       chatStyle: 'oculory',      // World chat and whispers: 'oculory' (posts with a face, as Oculory's World chat page) or 'wow' ([Chat] [Name]: text)
@@ -1785,6 +1792,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var x = clamp(l.x * W, 0, W - w), y = clamp(l.y * H, 0, H - h);
     box.style.left = x + 'px'; box.style.top = y + 'px';
     box.style.width = w + 'px'; box.style.height = h + 'px';
+    fitHead();
     if (state.panel) placePanel();   // 2.0.0: a floating avatar not yet dragged stays beside the box
     placeTypeBox();                  // 2.1.4: the type box on its own
   }
@@ -1794,6 +1802,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     state.settings.layout = {
       x: box.offsetLeft / W, y: box.offsetTop / H, w: box.offsetWidth / W, h: box.offsetHeight / H
     };
+    fitHead();
     if (state.panel) placePanel();
   }
 
@@ -1903,6 +1912,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var bd = st.backdrops[backdropTab(tab)];
     box.style.setProperty('--bg-idle', String(bd.idle));
     box.style.setProperty('--bg-focus', String(bd.focus));
+    fitHead();
     applySplit();
 
     // Settings page: the controls show the scope being edited.
@@ -1952,7 +1962,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     var times = log.querySelectorAll('.time');
     for (var i = 0; i < times.length; i++) times[i].style.display = st.style.showTimestamps ? '' : 'none';
     // 2.0.3: avatar sizes, for the whole page (the chat's faces; your rail or floating avatar)
-    var avs = clamp(Math.round(num(st.style.avatarSize, 100)), 50, 300), yas = clamp(Math.round(num(st.style.yourAvatarSize, 100)), 50, 300);
+    var avs = clamp(Math.round(num(st.style.avatarSize, 200)), 50, 300), yas = clamp(Math.round(num(st.style.yourAvatarSize, 100)), 50, 300);
     document.documentElement.style.setProperty('--avs', (avs / 100).toFixed(2));
     document.documentElement.style.setProperty('--yas', (yas / 100).toFixed(2));
     // 2.0.4: a reply's quote: how many lines of the post, and whether the name keeps its flare
@@ -1964,7 +1974,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     $('avSize').value = avs;
     $('avSizeVal').textContent = avs + '%';
     // 2.1.1: the ring's thickness (--rw: its solid part in % of the radius, 11 at 100%) and the flares on it
-    var ring = clamp(Math.round(num(st.style.avatarRing, 100) / 10) * 10, 0, 300);
+    var ring = clamp(Math.round(num(st.style.avatarRing, 10) / 10) * 10, 0, 300);
     document.documentElement.style.setProperty('--rw', (11 * ring / 100).toFixed(2));
     document.body.classList.toggle('noring', ring === 0);
     document.body.classList.toggle('avfl', st.style.avatarFlare !== false && ring > 0);
@@ -3630,6 +3640,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     m = /^\/(f|faction|factionchat)(\s+|$)/i.exec(v);
     if (m) return { ch: 'faction', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
     if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };   // 2.1.4: /friend, /friends, /unfriend
+    if (/^\/deal\s*$/i.test(v)) return { ch: 'say', text: v, bare: false };   // 2.3.0: takes the offer last whispered to you
     m = /^\/([1-6]|worldchat|world|chat|general|trade|lfm|lfg|defense|guild|s|say)(\s+|$)/i.exec(v);
     if (!m) return { ch: state.channel, to: state.whisperTo, type: state.worldType, text: v, bare: false };
     var rest = v.slice(m[0].length);
@@ -4151,6 +4162,14 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   var rzEls = document.querySelectorAll('.rz');
   for (var rzi = 0; rzi < rzEls.length; rzi++) dragger(rzEls[rzi], resizeFrom(rzEls[rzi].getAttribute('data-rz')));
 
+  // 2.3.0: seven tabs do not always fit the box's width: then they close up (the drag hint goes first)
+  function fitHead() {
+    var head = $('head'), tabs = $('tabs');
+    head.classList.remove('tight');
+    var hint = $('dragHint');
+    if (tabs.scrollWidth > tabs.clientWidth + 1 || head.scrollWidth > head.clientWidth + 1 || hint.scrollWidth > hint.clientWidth + 1) head.classList.add('tight');
+    else if ([].some.call(tabs.children, function (t) { return t.scrollWidth > t.clientWidth + 1; })) head.classList.add('tight');
+  }
   // 2.3.0: {on, inWorld} from the plugin
   function setTrade(t) {
     var was = JSON.stringify(state.trade || {});
@@ -5002,6 +5021,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     add(n.posts, 'answer or mention', 'answers and mentions');
     add(n.requests, 'friend request', 'friend requests');
     add(n.friends, 'friend request answered', 'friend requests answered');
+    add(n.honours, 'new achievement', 'new achievements');
     add(n.invites, 'group invitation', 'group invitations');
     return a.join(', ');
   }

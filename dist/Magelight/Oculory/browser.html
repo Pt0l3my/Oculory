@@ -580,6 +580,31 @@ img{display:block;max-width:100%}
 .sb h1 .ntag{gap:8px}.sb h1 .fmk{width:.8em;height:.8em}.sb h1 .bdg{font-size:.36em}
 .wc .msg .ntag{gap:5px}
 .info .ch .nm{display:inline-flex;align-items:center;gap:5px}
+/* 2.3.0: work, businesses, achievements, the Lexicon */
+.lk{cursor:pointer}.lk:hover{text-decoration:underline}
+.work{padding:4px 16px 12px}.work .wk{display:flex;gap:10px;padding:6px 0}.work .wk i{font-style:normal;width:22px;text-align:center}.work small{display:block;color:#65676b;font-size:13px;line-height:1.4}.work .old b{font-weight:600}
+.firmav{width:56px;height:56px;border-radius:12px;flex:none;display:grid;place-items:center;font:800 28px/1 var(--lore);color:#fff;background:linear-gradient(140deg,hsl(var(--fh) 34% 38%),hsl(calc(var(--fh) + 30) 40% 22%))}
+.firmav.big{width:100%;height:100%;font-size:84px;border-radius:50%}
+.firm .btns input{padding:9px 12px;border-radius:7px;border:1px solid #ccd0d5;background:#fff;color:#1c1e21;min-width:180px}.sb.dark .firm .btns input{background:#3a3b3c;border-color:#4a4b4d;color:#e4e6eb}
+.medal{width:34px;height:34px;flex:none}
+.medals{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:6px 12px 8px;text-align:center}.medals small{display:block;font-size:12px;color:#65676b;line-height:1.25}
+.deeds{display:grid;gap:16px}.dsum .stat{flex-wrap:wrap}.dnote{margin:4px 16px 14px;color:#65676b;font-size:13px}.dnote .lk{color:#3b76b8}
+.achs{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px 18px;padding:6px 16px 16px}
+.ach{display:flex;gap:10px;align-items:flex-start}.ach>div{flex:1;min-width:0}.ach small{display:block;color:#65676b;font-size:13px}.ach.none b{color:#7c8087}.ach em{margin-left:7px;font:700 11px var(--ui);color:#1c1e21;background:#ffd766;border-radius:9px;padding:1px 7px}
+.ach .bar{height:5px;border-radius:3px;background:#dfe2e7;margin-top:5px;overflow:hidden}.ach .bar i{display:block;height:100%}
+.sb.dark .ach .bar{background:#3a3b3c}.sb.dark .ach small,.sb.dark .work small,.sb.dark .medals small,.sb.dark .dnote{color:#b0b3b8}.rk{width:22px;text-align:right;color:#8a8d91;align-self:center;font-weight:700}
+.lxfav svg{width:16px;height:16px;display:block}
+.lx{min-height:100%;background:#15120e;color:#d9cfba;font:16px/1.65 var(--lore)}
+.lx header{display:flex;align-items:center;gap:20px;padding:14px 28px;border-bottom:1px solid #3a2f1d;background:#1b1711}.lxlogo{display:flex;align-items:center;gap:10px;cursor:pointer;font-size:22px;color:#e2c78c}.lxlogo svg{width:36px}
+.lx header form{margin-left:auto}.lx header input{background:#0f0d0a;border:1px solid #4a3c24;border-radius:4px;color:#e8dfca;padding:8px 12px;width:min(300px,38vw);font:15px var(--lore)}
+.lxwrap{display:grid;grid-template-columns:230px minmax(0,1fr);max-width:1160px;margin:0 auto}
+.lx nav{padding:18px 10px 40px 20px;border-right:1px solid #2c2417}.lx nav h4{margin:16px 0 4px;font:600 13px var(--lore);color:#9a8659}.lx nav button{display:block;width:100%;text-align:left;color:#b9ad93;padding:4px 10px;border-radius:4px;font:15px/1.35 var(--lore)}.lx nav button:hover{background:#221c13;color:#eadfc6}.lx nav button.on{background:#2b2316;color:#f0dcae}
+.lxin{padding:26px 44px 70px;max-width:760px}.lxin h1{font:600 34px/1.15 var(--lore);color:#f0dcae;margin:2px 0 16px}.lxin h3{margin:0 0 6px;color:#e2c78c;font-weight:600}.lxin ul{padding-left:20px}.lxin li{margin:5px 0}
+.lxch{color:#9a8659;font-size:14px}.lxl{color:#6fb7f2;cursor:pointer}.lxl:hover{text-decoration:underline}
+.lxn{margin:18px 0 0 34px;padding:8px 0 8px 16px;border-left:2px solid #6b2b2b;font-style:italic;color:#d8a79a}.lxn p{margin:0}.lxn span{font-size:13px;color:#a06f63;cursor:pointer;font-style:normal}
+.lxsee{margin-top:28px;padding-top:12px;border-top:1px solid #2c2417;font-size:14px;color:#9a8f79}
+.lxgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:22px;margin-top:24px}.lxgrid a{display:block;padding:2px 0}.lxhit{margin:0 0 14px}.lxhit p{margin:2px 0;color:#a89d86;font-size:15px}
+@media(max-width:760px){.lxwrap{grid-template-columns:1fr}.lx nav{display:none}.lxin{padding:20px}}
 </style>
 <style>
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
@@ -1768,7 +1793,7 @@ function av(name, size = 40, cls = '') {
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
 const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : encodeURIComponent(f));
 window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
-const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', trader: 'Trader' };
+const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
 
 // ---- what changed reaches the page ---------------------------------------------------------------------------------
 let pend = 0;
@@ -1815,7 +1840,7 @@ const nBadge = () => (S.notices.n ? `<b class="frbadge" title="${esc(noticeText(
 function noticeText(n) {
   const one = (c, a, b) => (c ? c + ' ' + (c === 1 ? a : b) : '');
   return [one(n.whispers, 'whisper', 'whispers'), one(n.posts, 'answer or mention', 'answers and mentions'), one(n.requests, 'friend request', 'friend requests'),
-    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
+    one(n.friends, 'friend request answered', 'friend requests answered'), one(n.honours, 'new achievement', 'new achievements'), one(n.invites, 'group invitation', 'group invitations')].filter(Boolean).join(', ');
 }
 function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'received' or ''
   const k = lower(name), f = S.friends || {};
@@ -1947,6 +1972,7 @@ function pageHome() {
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
     <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
+    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div></div>
     <div class="box"><h2>Flare</h2><div class="row" data-go="fl:featured"><span>${FL_SPARK}${(FL.state.points || 0).toLocaleString('en-GB')} points</span><span>Open the market</span></div>${FL.state.season ? `<p style="margin:8px 0 0;color:#ffcf8a">${esc(FL.state.season.name)} wares are on sale.</p>` : ''}</div>
     <div class="box"><h2>Oculory</h2><p style="margin:0;color:#bcd0da">${keyText()} opens and closes this window; Escape closes it too. Pages open as tabs beside this one.</p></div>
   </aside></div></div>`;
@@ -1994,19 +2020,21 @@ function pageWorld() {
 // ---- SkyBook -------------------------------------------------------------------------------------------------------------
 let bookAll = false, bookQuery = '';
 function sbTop(active) {
-  const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
+  const ic = { home: ['book:feed', '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'], people: ['book:people', '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-4 3-6 7-6s7 2 7 6M16 4a3.5 3.5 0 0 1 0 7M18 14c2.5.6 4 2.5 4 6"/>'], guilds: ['book:groups', '<path d="M12 3l8 4v5c0 5-4 8-8 9-4-1-8-4-8-9V7z"/>'], firms: ['book:firms', '<path d="M4 9l1.5-5h13L20 9M5 9v11h14V9M4 9h16M10 20v-6h4v6"/>'], shorts: ['tab:skytube', '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10 9l5 3-5 3z"/>'] };
   return `<div class="top"><div class="lg" data-go="book:feed"><i>s</i></div><form class="q" data-form="booksearch">\u2315<input name="q" aria-label="Search SkyBook" placeholder="Search SkyBook" value="${esc(bookQuery)}"></form>
     <div class="mid">${Object.entries(ic).map(([k, [go, d]]) => `<button class="${k === active ? 'on' : ''}" data-go="${go}" aria-label="${k}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">${d}</svg></button>`).join('')}</div>
     ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
+  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
   if (r.v === 'profile') return `<div class="sb ${THEME.book}">${sbTop('')}${profileHtml(r.who, r.sec || 'posts')}</div>`;
   const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
   const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
   return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
-    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
       ${posts.length ? `<div class="posts">${posts.map(postHtml).join('')}</div>` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
@@ -2042,7 +2070,7 @@ function profileHtml(name, sec) {
   const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
   const score = you ? S.you.score || 0 : (prof.renown || P.renown || 0) + (prof.standing || 0);
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
-  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
+  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
@@ -2051,7 +2079,7 @@ function profileHtml(name, sec) {
   const frOn = S.friends.on !== false && P.group !== 'divine' && (prof.group || '') !== 'divine';
   const frList = !frOn ? [] : you ? (S.friends.friends || []).map(f => f.name) : ((prof.friends || {}).list || []);
   const incoming = you ? S.friends.incoming || [] : [], outgoing = you ? S.friends.outgoing || [] : [];
-  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
+  const tabs = [['posts', 'Posts'], ['photos', 'Pictures'], ['selfies', 'Selfies']].concat(theirShorts.length ? [['shorts', 'Shorts']] : [], wares.length ? [['shop', 'Shop']] : [], frOn && (frList.length || you) ? [['friends', 'Friends' + (frList.length ? ' ' + frList.length : '') + (incoming.length ? ' \u00b7 ' + incoming.length + ' new' : '')]] : [], knows.length ? [['knows', 'Knows']] : [], prof.deeds && prof.deeds.on ? [['deeds', 'Achievements']] : [], [['about', 'About']]).concat(you ? [['notices', 'Notifications' + (S.notices.n ? ' \u00b7 ' + S.notices.n + ' new' : '')]] : []);
   const next = FLARE_NEED[Math.min(flare + 1, 10)], prev = FLARE_NEED[flare] || 0, pct = flare >= 10 ? 100 : Math.max(0, Math.min(100, Math.round(100 * (score - prev) / Math.max(1, next - prev))));
   const stand = `<section class="card"><h5>Standing <small style="font-weight:400;color:#8a8d91">flare and factions, as in World chat</small></h5><div class="stand"><div class="row1">${flare ? flareMark(flare) : '<span class="fmk none">\u00b7</span>'}<div><b class="flr${flare ? ' flare' + flare : ''}">${flare ? 'Flare ' + flare + ' \u00b7 ' + esc(FLARE_NAMES[flare]) : 'No flare yet'}</b>
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
@@ -2086,8 +2114,11 @@ function profileHtml(name, sec) {
     const by = l => knows.filter(k => (k.level >= 4 ? 4 : k.level) === l);
     body = `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">how ${esc(name)} knows people, as Oculory keeps it: it changes as they meet</small></h5>
       ${[[4, 'Close'], [3, 'In person'], [2, 'Only from the network']].map(([l, h]) => by(l).length ? `<h6 class="kh">${h}</h6><div class="knows">${by(l).map(k => knowsRow(k, prof.today, true)).join('')}</div>` : '').join('')}</section>`;
+  } else if (sec === 'deeds') {   // 2.3.0
+    full = true;
+    body = deedsHtml(name, prof.deeds, you);
   } else if (sec === 'posts') {
-    body = `<div>${stand}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+    body = `<div>${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
       <div>${posted.map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
@@ -2102,7 +2133,7 @@ function profileHtml(name, sec) {
     body = shopHtml(name, wares);
   } else {
     full = true;
-    body = `<div>${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
+    body = `<div>${workCard(name, prof.work)}${stand}<section class="card"><h5>About</h5><div class="intro">${role ? `<div><i>\uD83D\uDCBC</i>${esc(role)}</div>` : ''}${P.group ? `<div><i>\uD83D\uDC65</i>${esc(GROUPS[P.group] || P.group)}</div>` : ''}${prof.dead || P.dead ? '<div><i>\u2620</i>Dead</div>' : ''}<div><i>\uD83D\uDCDD</i>${posted.length + archive.length} posts in World chat</div><div><i>\uD83D\uDDBC</i>${pics.length} pictures</div></div></section>${today}</div>`;
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
@@ -2374,6 +2405,77 @@ function tubeStep(by) {
 }
 
 // ===================================================================================================================
+// 2.3.0: what people do for a living and what they have earned: the work card and the Achievements tab of a SkyBook
+// page, and SkyBook's businesses (obFirms: {id, name, town, kind, owner, staff, sells}).
+// ===================================================================================================================
+S.firms = null; S.deeds = {};
+window.obFirms = guard('obFirms', a => { S.firms = (parse(a) || {}).firms || []; changed('people'); });
+window.obDeeds = guard('obDeeds', a => { const d = parse(a); if (d && 'ladders' in d) { S.deeds[lower(d.who)] = d; changed('people'); } });
+
+const TIERS = ['Bronze', 'Silver', 'Gold', 'Aetherium'], TIER_COL = ['#b87b4b', '#aeb8c2', '#e0b23c', '#6fe0ff'];
+const medal = (t, n) => `<svg class="medal" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 2h4l2 6H9zM17 2h-4l-2 6h4z" fill="${t < 0 ? '#5a5f66' : '#3f6fa5'}"/><circle cx="12" cy="15" r="7.4" fill="${t < 0 ? '#43474d' : TIER_COL[t]}"/><circle cx="12" cy="15" r="5.5" fill="none" stroke="rgba(0,0,0,.28)"/>${n ? `<text x="12" y="18.2" font-size="8.5" font-weight="800" text-anchor="middle" fill="rgba(0,0,0,.62)">${n}</text>` : ''}</svg>`;
+const short = n => n >= 10000 ? Math.round(n / 1000) + 'k' : Number(n || 0).toLocaleString('en-GB');
+
+function workLine(w) { return `${esc(w.role)}${w.place ? ' at ' + esc(w.place) : w.town ? ' in ' + esc(w.town) : ''}`; }
+function workCard(name, w) {
+  if (!w) return '';
+  const boss = w.kind === 'retainer' ? S.player : w.employer;
+  return `<section class="card"><h5>Work</h5><div class="work">
+    <div class="wk"><i>\uD83D\uDCBC</i><div><b${w.page ? ` data-go="firm:${encodeURIComponent(w.page)}" class="lk"` : ''}>${workLine(w)}</b>
+      <small>${w.time === 'since today' ? 'Since today' : esc(w.time) + ' \u00b7 since ' + (w.atLeast ? 'before ' : '') + esc(w.since)}</small>${boss ? `<small>Works for <a ${goP(boss)} class="lk">${esc(boss)}</a></small>` : ''}${w.fortune ? `<small>Business: ${esc(w.fortune)}</small>` : ''}</div></div>
+    ${(w.before || []).map(b => `<div class="wk old"><i>\u2022</i><div><b>${esc(b.role)}${b.place ? ', ' + esc(b.place) : ''}</b><small>${esc(b.time)} \u00b7 ${esc(b.from)} to ${esc(b.to)}${b.for ? ' \u00b7 for ' + esc(b.for) : ''}</small></div></div>`).join('')}
+  </div></section>`;
+}
+
+// ---- businesses -----------------------------------------------------------------------------------------------------
+const FIRM_KIND = { yours: 'Your business', employer: 'Business', place: 'Workplace' };
+function firmsHtml() {
+  if (!S.firms) return `<div class="groups">${empty('Asking around...')}</div>`;
+  const q = lower(bookQuery), hit = f => !q || lower(f.name).includes(q) || lower(f.town).includes(q) || f.staff.some(s => lower(s.name).includes(q) || lower(s.role).includes(q));
+  const list = S.firms.filter(hit).sort((a, b) => (b.kind === 'yours') - (a.kind === 'yours') || (b.kind === 'employer') - (a.kind === 'employer') || b.staff.length - a.staff.length || a.name.localeCompare(b.name));
+  return `<div class="groups"><h2>Businesses <small>${list.length} with somebody at work: shops, inns, mills, mines and enterprises</small></h2>
+    <div class="pdir">${list.map(f => `<div class="pdc" data-go="firm:${encodeURIComponent(f.id)}"><span class="firmav" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span><div><b>${esc(f.name)}</b><span>${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}</span><small>${plural(f.staff.length, 'person', 'people')}${f.sells.length ? ' \u00b7 ' + esc(f.sells.slice(0, 3).join(', ')) : ''}</small></div></div>`).join('') || empty('Nobody at work anywhere you know of yet.')}</div></div>`;
+}
+function firmHtml(id) {
+  const f = (S.firms || []).find(x => x.id === id);
+  if (!f) return `<div class="groups">${empty(S.firms ? 'That business has closed.' : 'Asking around...')}</div>`;
+  const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => p.type === 'trade' && names.has(lower(p.who))).reverse().slice(0, 12);
+  return `<div class="prof firm"><div class="cover"><img src="${photo({ scene: ['tavern', 'vista', 'forest', 'night'][hash(f.name) % 4], seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
+    <div class="headw"><div class="head"><div class="pic"><span class="firmav big" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span></div>
+      <div class="who"><h1>${esc(f.name)}</h1><div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div><div class="fr">${plural(f.staff.length, 'person', 'people')} at work</div></div>
+      ${f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button></form>` : ''}</div></div>
+    <div class="pbody"><div><section class="card"><h5>About</h5><div class="intro">${f.town ? `<div><i>\uD83D\uDCCD</i>${esc(f.town)}</div>` : ''}${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Makes ${esc(f.sells.join(', '))}</div>` : ''}<div><i>\uD83D\uDD70\uFE0F</i>Longest here: ${esc(f.staff[0].name)}, ${esc(f.staff[0].time)}</div></div></section>
+      <section class="card"><h5>People</h5><div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div></section></div>
+      <div>${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('Nothing of theirs in Trade lately.')}</div>`}</div></div></div>`;
+}
+
+// ---- achievements ---------------------------------------------------------------------------------------------------
+const FIRST_OF = (d, id, step) => (d.firsts || []).includes(id + '#' + step);
+function ladderHtml(d, l) {
+  const top = l.done >= l.steps.length, from = l.done ? l.steps[l.done - 1] : 0, to = top ? l.steps[l.steps.length - 1] : l.steps[l.done];
+  const pct = top ? 100 : Math.max(0, Math.min(100, 100 * (l.have - from) / Math.max(1, to - from)));
+  return `<div class="ach${l.done ? '' : ' none'}" title="${esc(l.steps.map((s, i) => (i < l.done ? '\u2713 ' : '') + s.toLocaleString('en-GB')).join('  '))}">${medal(l.done ? l.tier : -1, l.done || '')}
+    <div><b>${esc(l.name)}${FIRST_OF(d, l.id, l.done) ? '<em>first in Skyrim</em>' : ''}</b><small>${esc(l.what.replace('{n}', top ? short(l.have) : short(l.have) + ' of ' + short(to)))}</small><div class="bar"><i style="width:${pct}%;background:${TIER_COL[Math.min(3, Math.max(0, l.tier + (top ? 0 : 1)))]}"></i></div></div></div>`;
+}
+function deedsSum(d) { return d ? d.ladders.reduce((a, l) => a + l.done, 0) + d.secrets.filter(s => s.name).length : 0; }
+function deedsCard(name, d, you) {   // on the profile's front: the best few
+  if (!d || !d.on || !deedsSum(d)) return '';
+  const best = d.ladders.filter(l => l.done).sort((a, b) => b.tier - a.tier || b.done - a.done).slice(0, 6);
+  return `<section class="card"><h5>Achievements <small style="font-weight:400;color:#8a8d91">${deedsSum(d)}${d.place ? ' \u00b7 ' + d.place + ' of ' + d.of + ' in Skyrim' : ''}</small></h5><div class="medals">${best.map(l => `<span title="${esc(l.name + ': ' + l.what.replace('{n}', short(l.have)))}">${medal(l.tier, l.done)}<small>${esc(l.name)}</small></span>`).join('')}</div><button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:deeds">See all</button></section>`;
+}
+function deedsHtml(name, d, you) {
+  if (!d) return `<section class="card">${empty('Counting...')}</section>`;
+  if (!d.on) return `<section class="card">${empty('Achievements are off (Oculory > World chat > Achievements).')}</section>`;
+  const groups = [...new Set(d.ladders.map(l => l.group))], found = d.secrets.filter(s => s.name), hidden = d.secrets.filter(s => !s.name);
+  const pct = (v, m) => `${Math.min(v, m).toFixed(2).replace(/\.?0+$/, '')} %`;
+  return `<div class="deeds"><section class="card dsum"><h5>Achievements</h5><div class="stat"><div><b>${deedsSum(d)}</b><span>earned</span></div><div><b>${d.place || '\u2013'}</b><span>of ${d.of} in Skyrim</span></div><div><b>+${pct(d.points, d.bonusMax)}</b><span>Flare points, for good</span></div><div><b>+${pct(d.renown, d.renownMax)}</b><span>renown, for good</span></div>${d.streak ? `<div><b>${d.streak}</b><span>${d.streak === 1 ? 'day' : 'days in a row'}</span></div>` : ''}</div>
+      <p class="dnote">Today: ${d.today.points} points, ${d.today.renown} of at most ${d.today.limit} renown from taking part. <a class="lk" data-go="lex:achievements">How this works</a></p></section>
+    ${groups.map(g => `<section class="card"><h5>${esc(g)}</h5><div class="achs">${d.ladders.filter(l => l.group === g).sort((a, b) => (b.done > 0) - (a.done > 0)).map(l => ladderHtml(d, l)).join('')}</div></section>`).join('')}
+    <section class="card"><h5>Secrets <small style="font-weight:400;color:#8a8d91">${found.length} of ${d.secrets.length} found</small></h5><div class="achs">${found.map(s => `<div class="ach">${medal(3, '\u2605')}<div><b>${esc(s.name)}${(d.firsts || []).includes(s.id) ? '<em>first in Skyrim</em>' : ''}</b><small>${esc(s.what)}</small></div></div>`).join('')}${hidden.map(s => `<div class="ach none">${medal(-1, '?')}<div><b>?</b><small>${esc(you ? s.hint || 'Nobody will say.' : 'Not found yet.')}</small></div></div>`).join('')}</div></section>
+    <section class="card"><h5>Skyrim's most decorated</h5><div class="knows">${d.top.map(([n, k], i) => `<div class="kp" ${goP(n)}><span class="rk">${i + 1}</span>${av(n, 36)}<div><b>${nt(n, { badge: false })}</b><small>${k} achievements</small></div></div>`).join('') || empty('Nobody yet.')}</div></section></div>`;
+}
+
+// ===================================================================================================================
 // Flare, the points shop (2.0.0): laid out like a points shop (a left menu, a banner, cards of wares, the balance in
 // the corner). Its catalogue, the player's points and items come from the plugin (obFlare, obFlareState); buying and
 // wearing go back (flareBuy, flareEquip). cosmetics.js draws every ware.
@@ -2497,6 +2599,31 @@ function pageFlare(r) {
 }
 
 // ===================================================================================================================
+// The Lexicon (2.3.0): Oculory's guide, a page of its own: entries by chapter, blue words that lead to other entries,
+// notes the gods left in the margins. obLexicon: {chapters, entries [{id, title, chapter, text, notes}]}.
+// ===================================================================================================================
+const LEX = { chapters: [], entries: null, q: '' };
+window.obLexicon = guard('obLexicon', a => { const d = parse(a) || {}; LEX.chapters = d.chapters || []; LEX.entries = d.entries || []; changed('all'); });
+const lexOf = id => (LEX.entries || []).find(e => e.id === id);
+function lexText(text) {
+  const links = s => esc(s).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, id, words) => { const e = lexOf(id); return e ? `<a class="lxl" data-go="lex:${id}" title="${esc(e.title)}">${words || id}</a>` : words || id; });
+  return text.split(/\n\s*\n/).map(p => p.trim().startsWith('- ') ? `<ul>${p.trim().split('\n').map(l => `<li>${links(l.replace(/^- /, ''))}</li>`).join('')}</ul>` : `<p>${links(p)}</p>`).join('');
+}
+const LEX_CUBE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 8.5v17L20 37 5 28.5V11.5z" fill="#2a2115" stroke="#c9a35a" stroke-width="1.6"/><path d="M5 11.5L20 20l15-8.5M20 20v17" fill="none" stroke="#c9a35a" stroke-width="1.2"/><circle cx="12.5" cy="23.5" r="3.2" fill="none" stroke="#5fd8f0" stroke-width="1.3"/><path d="M24 25l7-4M24 29l7-4M16 9.5l4 2.3 4-2.3" stroke="#5fd8f0" stroke-width="1.2" fill="none"/></svg>';
+function pageLexicon(r) {
+  if (!LEX.entries) return `<div class="lx"><div class="lxin">${empty('The cube turns...')}</div></div>`;
+  const q = lower(LEX.q), hits = q ? LEX.entries.filter(e => lower(e.title + ' ' + e.text).includes(q)) : null, e = lexOf(r.v);
+  const from = e ? LEX.entries.filter(x => x.id !== e.id && x.text.includes('[[' + e.id)) : [];
+  const nav = LEX.chapters.map(c => ({ c, list: LEX.entries.filter(x => x.chapter === c) })).filter(x => x.list.length);
+  const main = hits ? `<h1>${plural(hits.length, 'entry', 'entries')} on \u201C${esc(LEX.q)}\u201D</h1>${hits.map(x => `<div class="lxhit"><a class="lxl" data-go="lex:${x.id}">${esc(x.title)}</a><p>${esc(x.text.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, id, w) => w || id).slice(0, 170))}...</p></div>`).join('')}`
+    : e ? `<div class="lxch">${esc(e.chapter)}</div><h1>${esc(e.title)}</h1>${lexText(e.text)}${(e.notes || []).map(n => `<aside class="lxn"><p>${esc(n.text)}</p><span ${goP(n.by)}>${esc(n.by)}, in the margin</span></aside>`).join('')}
+      ${from.length ? `<div class="lxsee">Named in: ${from.map(x => `<a class="lxl" data-go="lex:${x.id}">${esc(x.title)}</a>`).join(', ')}</div>` : ''}`
+    : `<h1>The Lexicon</h1>${lexText((lexOf('lexicon') || { text: '' }).text)}<div class="lxgrid">${nav.map(({ c, list }) => `<div><h3>${esc(c)}</h3>${list.map(x => `<a class="lxl" data-go="lex:${x.id}">${esc(x.title)}</a>`).join('')}</div>`).join('')}</div>`;
+  return `<div class="lx"><header><span class="lxlogo" data-go="lex:">${LEX_CUBE}<b>The Lexicon</b></span><form data-form="lexsearch"><input name="q" placeholder="Search every face" aria-label="Search the Lexicon" value="${esc(LEX.q)}"></form></header>
+    <div class="lxwrap"><nav>${nav.map(({ c, list }) => `<h4>${esc(c)}</h4>${list.map(x => `<button class="${e && !hits && x.id === e.id ? 'on' : ''}" data-go="lex:${x.id}">${esc(x.title)}</button>`).join('')}`).join('')}</nav><main class="lxin">${main}</main></div></div>`;
+}
+
+// ===================================================================================================================
 // The browser: tabs, history, the address bar, the window (moved, sized, full screen, its text size), and what it keeps
 // between games (the plugin saves it: obPage). Mouse events, not pointer events: the game's web view knows these.
 // ===================================================================================================================
@@ -2507,10 +2634,11 @@ const SITES = {
   skybook: { title: 'SkyBook', fav: '<span class="fav" style="background:#2f5f93;color:#fff;font:800 13px var(--ui)">s</span>', start: { p: 'book', v: 'feed' } },
   skytube: { title: 'SkyTube', fav: `<span class="fav">${tubeLogo(16)}</span>`, start: { p: 'tube' } },
   flare: { title: 'Flare', fav: `<span class="fav" style="background:#2a2036">${FL_SPARK}</span>`, start: { p: 'flare', v: 'featured' } },
+  lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -2518,10 +2646,15 @@ function urlOf(r) {
   if (r.p === 'world') return 'skyrim.net/world';
   if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'lexicon') return 'skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
+  if (r.p === 'book' && r.v === 'firm') return 'skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
+  if (r.p === 'book' && r.v === 'firms') return 'skyrim.net/skybook/businesses';
   if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'oculory/' + r.p;
 }
 function titleOf(r) {
+  if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
+  if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
   if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
@@ -2564,6 +2697,8 @@ let lastWant = { who: '', at: 0 };
 function want(r) {
   if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
+  if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
+  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -2578,7 +2713,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   t.el.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   const sc = t.el.firstChild;
   if (keep) sc.scrollTop = top;
@@ -2612,6 +2747,8 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
+  if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
     if (!m[1]) return ['skybook', { p: 'book', v: 'feed' }];
     if (m[1] === 'groups' || m[1] === 'people') return ['skybook', { p: 'book', v: m[1] }];
@@ -2646,10 +2783,13 @@ function goTo(v) {
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
   if (k === 'book') {
+    if (a === 'firms') { bookQuery = ''; return openSite('skybook', { p: 'book', v: a }); }
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
     return openSite('skybook', { p: 'book', v: 'profile', who: a, sec: b || 'posts' });   // "book:@you[:sec]"
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
+  if (k === 'lex') { LEX.q = ''; return openSite('lexicon', { p: 'lexicon', v: a || '' }); }   // 2.3.0
+  if (k === 'firm') return openSite('skybook', { p: 'book', v: 'firm', id: decodeURIComponent(v.slice(5)) });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
   if (k === 'tube') {   // 2.2.1: SkyTube's own pages: home, trend, friends, liked, ch:<who>[:sort], tag:<tag>
     const x = decodeURIComponent(b || '');
@@ -2741,6 +2881,8 @@ page.addEventListener('submit', e => {
     case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
+    case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
+    case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
