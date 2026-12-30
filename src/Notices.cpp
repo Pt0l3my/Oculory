@@ -1,25 +1,19 @@
 #include "Oculory.h"
+#include "NoticesCore.h"
 
 // Notices (2.1.6): what waits for you on Oculory, counted in red on your avatar beside the chatbox, on Oculory's SkyBook
-// tab and on your own page there: whispers to you, answers to your posts and posts that call you (@your name), friend
-// requests, friend requests answered, and invitations to a group.
-//  - Whispers and posts count until you have the chatbox open; everything until you open your page on SkyBook (or its
-//    Notifications). A friend request or an invitation counts until it is answered or runs out.
+// tab and on the small avatar there: whispers to you, answers to your posts and posts that call you (@your name), what
+// people write on your page, friend requests, friend requests answered, invitations to a group, achievements of yours.
+//  - 2.7.1: the number stands until you have seen what it counts: its list beside your avatar or SkyBook's Notifications
+//    opened, a post or whisper answered, "Mark as read". Opening the chatbox changes nothing. A friend request or an
+//    invitation counts until it is answered; an invitation that runs out leaves a line that says so.
 //  - 2.2.0: a click on the number beside the chatbox lists them there, with their answers.
-//  - Kept for this game session, the last forty.
+//  - The last sixty, kept with the save (2.7.1).
 
 namespace
 {
-    struct Item
-    {
-        std::string kind;   // whisper, post, friend
-        std::string who, text;
-        std::int64_t ms = 0;
-        bool fresh = true;
-        std::uint32_t post = 0;   // 2.2.0: the post's number, to show it
-    };
     std::mutex g_mx;
-    std::deque<Item> g_items;   // g_mx; oldest first
+    NoticesCore::Box g_box;   // g_mx
     std::atomic<bool> g_dirty{ true };
 
     bool On()
@@ -36,11 +30,7 @@ namespace Notices
         if (a_who.empty()) return;
         {
             std::scoped_lock lock(g_mx);
-            Item i{ a_kind, a_who, Util::Utf8Prefix(a_text, 200), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), true, a_post };
-            // read as it comes: the box is open
-            if (a_kind != "friend" && UIState::IsOpen()) i.fresh = false;
-            g_items.push_back(std::move(i));
-            while (g_items.size() > 40) g_items.pop_front();
+            g_box.Add(a_kind, a_who, Util::Utf8Prefix(a_text, 200), std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), a_post);
         }
         Touch();
     }
@@ -71,33 +61,48 @@ namespace Notices
         });
     }
 
-    void Seen(bool a_all)
+    // From a page: "" everything ("Mark as read"), or the numbers of those whose list has been looked at: [3, 5].
+    void Seen(const std::string& a_which)
+    {
+        bool changed = false;
+        if (a_which.empty()) {
+            std::scoped_lock lock(g_mx);
+            changed = g_box.SeenAll();
+        } else {
+            std::set<std::uint32_t> ids;
+            try {
+                for (const auto& i : json::parse(a_which)) {
+                    if (i.is_number_unsigned()) ids.insert(i.get<std::uint32_t>());
+                }
+            } catch (...) {}
+            std::scoped_lock lock(g_mx);
+            changed = g_box.Seen(ids);
+        }
+        if (changed) Touch();
+    }
+    void Answered(const std::string& a_who, std::uint32_t a_post)
     {
         bool changed = false;
         {
             std::scoped_lock lock(g_mx);
-            for (auto& i : g_items) {
-                if (!i.fresh || (!a_all && i.kind == "friend")) continue;
-                i.fresh = false;
-                changed = true;
-            }
+            changed = g_box.Answered(a_who, a_post);
         }
         if (changed) Touch();
     }
 
     json State()
     {
-        int whispers = 0, posts = 0, friends = 0, honours = 0;   // 2.3.0: honours: achievements of yours
+        int whispers = 0, posts = 0, friends = 0, honours = 0, over = 0;   // 2.3.0: honours: achievements of yours
         json list = json::array();
         {
             std::scoped_lock lock(g_mx);
-            for (auto it = g_items.rbegin(); it != g_items.rend(); ++it) {
-                if (it->fresh) ++(it->kind == "whisper" ? whispers : it->kind == "post" || it->kind == "wall" ? posts : it->kind == "achievement" ? honours : friends);
-                list.push_back({ { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh }, { "id", it->post } });
+            whispers = g_box.Fresh({ "whisper" }), posts = g_box.Fresh({ "post", "wall" }), friends = g_box.Fresh({ "friend" }), honours = g_box.Fresh({ "achievement" }), over = g_box.Fresh({ "invite" });
+            for (auto it = g_box.Items().rbegin(); it != g_box.Items().rend(); ++it) {
+                list.push_back({ { "n", it->id }, { "kind", it->kind }, { "who", it->who }, { "text", it->text }, { "ms", it->ms }, { "fresh", it->fresh }, { "id", it->post } });
             }
         }
         const int requests = Friends::On() ? static_cast<int>(Friends::State().value("incoming", json::array()).size()) : 0;
-        const int invites = Party::State().contains("invite") ? 1 : 0;
+        const int invites = (Party::State().contains("invite") ? 1 : 0) + over;
         const int total = On() ? whispers + posts + friends + honours + requests + invites : 0;
         return { { "n", total }, { "whispers", whispers }, { "posts", posts }, { "friends", friends }, { "honours", honours }, { "requests", requests }, { "invites", invites }, { "list", list } };
     }
@@ -114,7 +119,32 @@ namespace Notices
     void Clear()
     {
         std::scoped_lock lock(g_mx);
-        g_items.clear();
+        g_box.Clear();
+        g_dirty = true;
+    }
+
+    // 2.7.1: with the save: the unread ones, and a few of those before them.
+    json Save()
+    {
+        json out = json::array();
+        std::scoped_lock lock(g_mx);
+        const auto& items = g_box.Items();
+        for (std::size_t i = 0; i < items.size(); ++i) {
+            const auto& it = items[i];
+            if (it.fresh || i + 10 >= items.size()) out.push_back({ { "kind", it.kind }, { "who", it.who }, { "text", it.text }, { "ms", it.ms }, { "fresh", it.fresh }, { "post", it.post } });
+        }
+        return out;
+    }
+    void Load(const json& a_j)
+    {
+        std::scoped_lock lock(g_mx);
+        g_box.Clear();
+        for (const auto& i : a_j.is_array() ? a_j : json::array()) {
+            NoticesCore::Item it;
+            it.kind = Util::JStr(i, "kind"), it.who = Util::JStr(i, "who"), it.text = Util::JStr(i, "text");
+            it.ms = i.value("ms", std::int64_t{ 0 }), it.fresh = i.value("fresh", false), it.post = i.value("post", 0u);
+            if (!it.kind.empty() && !it.who.empty()) g_box.Put(std::move(it));
+        }
         g_dirty = true;
     }
 }

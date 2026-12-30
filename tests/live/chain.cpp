@@ -1,8 +1,9 @@
-// Checks that one screen script carries on from the last (2.1.4), as LiveScreens.cpp chains them: the fingertip and the
-// feed where the last one left them, and with new posts on top the posts in view stay where they were.
+// Checks that one screen program carries on from the last (2.1.4), as LiveScreens.cpp chains them: the fingertip where the
+// last one left it, and with new posts in World the ones being read stay where they were (2.7.1: World is the chatbox, the
+// newest at the bottom; who is at the bottom sees the new one glide in).
 //
 // Build (from the repository):
-//   g++ -std=c++20 -O2 -Iinclude -Isrc tests/live/chain.cpp src/live/ScreenCore.cpp -o live_chain
+//   g++ -std=c++20 -O2 -Iinclude -Isrc tests/live/chain.cpp src/live/ScreenCore.cpp src/live/ScreenApps.cpp -o live_chain
 // Run:
 //   ./live_chain FONT_REGULAR FONT_BOLD FONT_EMOJI
 #include "live/ScreenCore.h"
@@ -31,54 +32,57 @@ int main(int argc, char** argv)
     Device dev;
     dev.Size(472, 1024);
     const Rect view = dev.View();
-    int failures = 0;
-    std::vector<Post> older;
-    for (std::uint32_t i = 0; i < 14; ++i) older.push_back(Make(100 - i, "post number " + std::to_string(i) + ", long enough to wrap onto a second line of the card"));
+    int failures = 0, stayed = 0, glided = 0;
+    std::vector<Post> posts;
+    for (std::uint32_t i = 0; i < 40; ++i) posts.push_back(Make(100 - i, "post number " + std::to_string(i) + ", long enough to wrap onto a second line of the chat, as most of them are"));
+    Activity read;
+    read.seconds = 14.0f;
     std::uint32_t seed = 12345;
-    for (int round = 0; round < 40; ++round) {
-        Feed a;
-        a.Set(older);
-        const auto first = dev.MakeScrolling(fonts, a, seed++, 30.0f);
-        // the next feed: two new posts on top
-        auto newer = older;
-        newer.insert(newer.begin(), Make(200 + round * 2, "a new post on top"));
-        newer.insert(newer.begin(), Make(201 + round * 2, "another new post on top, with a few more words in it"));
-        Feed b;
-        b.Set(newer);
-        dev.Lay(fonts, b);
-        const auto f = first.FingerAt(first.Length());
-        float scroll0 = first.ScrollEnd();
-        Rect was, now;
-        const auto id = a.Posts().front().id;
-        if (a.CardOf(id, was) && b.CardOf(id, now)) scroll0 += now.y - was.y;
-        const auto second = dev.MakeScrolling(fonts, b, seed++, 30.0f, f.x, f.y, scroll0);
-        // the fingertip carries on
-        const auto g = second.FingerAt(0.0f);
+    auto feed = std::make_shared<Feed>();
+    feed->AsChat();
+    feed->Set(posts);
+    auto last = Program::Build(fonts, dev, feed, read, seed++);
+    for (int round = 0; round < 60; ++round) {
+        const float at = last.Length();
+        const auto f = last.FingerAt(at);
+        const float before = last.ChatScroll(last.SpanAt(at), at);
+        // two new posts
+        posts.insert(posts.begin(), Make(200 + round * 2, "a new post"));
+        posts.insert(posts.begin(), Make(201 + round * 2, "another new post, with a few more words in it than the one before had"));
+        if (posts.size() > 60) posts.resize(60);
+        auto next = std::make_shared<Feed>();
+        next->AsChat();
+        next->From(*feed);
+        next->Set(posts);
+        dev.Lay(fonts, *next);
+        const auto [scroll, arrive] = next->Follow(*feed, before, view.h);
+        auto now = Program::Build(fonts, dev, next, read, seed++, f.x, f.y, scroll, arrive);
+        const auto g = now.FingerAt(0.0f);
         if (std::fabs(g.x - f.x) > 0.5f || std::fabs(g.y - f.y) > 0.5f || f.lift < 0.99f || g.lift < 0.99f) {
             std::printf("round %d: the fingertip jumped (%.1f, %.1f lift %.2f) -> (%.1f, %.1f lift %.2f)\n", round, f.x, f.y, f.lift, g.x, g.y, g.lift);
             ++failures;
         }
-        // the posts in view stay put: a card that was on screen is at the same place on screen
-        const float endA = first.StateAt(first.Length(), &a, view).scroll, startB = second.StateAt(0.0f, &b, view).scroll;
-        Rect ca, cb;
-        const auto anchor = a.At(view.w / 2, view.h / 2, endA, &ca);
-        if (anchor && b.CardOf(anchor, cb) && a.CardOf(anchor, was)) {
-            const float yA = was.y - endA, yB = cb.y - startB;
-            // a feed scrolled past its end is held at the end (a few pixels of give)
-            if (std::fabs(yA - yB) > 3.0f) {
-                std::printf("round %d: post %u moved on screen by %.1f px (scroll %.1f -> %.1f)\n", round, anchor, yB - yA, endA, startB);
-                ++failures;
-            }
+        // every post on the glass is where it was as the new program begins
+        Rect a, b;
+        const auto id = feed->At(view.w / 2, view.h / 2, before, view.h);
+        if (id && feed->CardOf(id, a) && next->CardOf(id, b)) {
+            const float y0 = feed->YAt(a.y, before, view.h), y1 = next->YAt(b.y, now.ChatScroll(0, 0.0f), view.h);
+            const bool oldest = before + 700 > next->Height() - view.h;   // up there the oldest ones are gone meanwhile
+            if (std::fabs(y0 - y1) > 2.0f && !oldest) std::printf("round %d: post %u moved on screen by %.1f px\n", round, id, y1 - y0), ++failures;
         }
-        // the first script ends at rest: no glide cut short
-        const float before = first.StateAt(first.Length() - 0.2f, &a, view).scroll;
-        if (std::fabs(before - endA) > 3.0f) {
-            std::printf("round %d: the feed was still moving at the end (%.1f px in the last 0.2 s)\n", round, endA - before);
-            ++failures;
+        const float settled = now.ChatScroll(0, 0.5f);
+        if (before < 40.0f) {   // they were at the newest: they see the new ones
+            ++glided;
+            if (settled > 1.0f) std::printf("round %d: the new posts stay out of sight (%.1f)\n", round, settled), ++failures;
+        } else {
+            ++stayed;
         }
-        older = newer;
-        if (older.size() > 24) older.resize(24);
+        if (std::fabs(last.ChatScroll(last.SpanAt(at), at - 0.2f) - before) > 3.0f) std::printf("round %d: still moving at the end\n", round), ++failures;
+        feed = next;
+        last = std::move(now);
     }
-    std::printf(failures ? "%d failures\n" : "chained scripts carry on cleanly (40 rounds)\n", failures);
+    if (!stayed || !glided) std::printf("both ways were not seen (%d, %d)\n", stayed, glided), ++failures;
+    if (failures) std::printf("%d failures\n", failures);
+    else std::printf("programs carry on cleanly (60 rounds: %d read on above, %d saw the new ones come in)\n", stayed, glided);
     return failures ? 1 : 0;
 }

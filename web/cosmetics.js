@@ -9,7 +9,8 @@
 //   avatar(av, cos) / wrap(html, cos, size)          a frame, an adornment and a filter on a portrait
 //   badgeHtml(cos)                                   a bought badge, after the faction badge
 //   emojify(el, cos) / emojiHtml(html, cos)          an emoji pack's :tokens: drawn in a message
-//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker)
+//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker);
+//                                                    2.7.1: and one of yours, by its :code:
 //   bgCss(cos)                                       a background for a card or a cover
 //   preview(item, opts)                              a ware drawn for the shop's card
 (function () {
@@ -386,11 +387,16 @@
       if (!b || !BADGES[b[0]]) return '';
       return '<span class="cbadge" title="' + esc(b[3] || '') + '">' + svg16(BADGES[b[0]](col(b[1], '#c9a35a'))) + '</span>';
     },
-    emojiArt: function (e) { return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : ''; },
+    emojiArt: function (e) {
+      var own = /^:([a-z0-9]{3,20}):$/.exec(String(e));   // 2.7.1: one of yours (emojis.js)
+      if (own) return window.OcEmo ? OcEmo.img(own[1]) : '';
+      return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : '';
+    },
     SKYRIM: SKYRIM,
     artHtml: function (html) {
-      return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>').replace(/:([a-z_\-]{3,20}):/gi, function (all, c) {
-        var code = c.toLowerCase().replace(/[_\-]/g, '');
+      return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>').replace(/:([a-z][a-z0-9_\-]{2,23}):/gi, function (all, c) {
+        var code = c.toLowerCase().replace(/[_\-]/g, ''), own = window.OcEmo ? OcEmo.img(code) : '';
+        if (own) return '<span class="oemo own" data-c="' + code + '" title="' + esc(OcEmo.words(code)) + '">' + own + '</span>';
         return SKYRIM.hasOwnProperty(code) ? '<span class="oemo" data-c="' + code + '">' + SKYRIM[code] + '</span>' : all;
       });
     },

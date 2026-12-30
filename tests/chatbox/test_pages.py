@@ -107,6 +107,20 @@ with sync_playwright() as p:
     for t, want in (('/p over here', (['party\x1f{"text":"over here"}'], '')), ('/2 WTB a broom', (['world\x1f{"type":"trade","text":"WTB a broom"}'], '')), ('/friend add Hod', (['partycmd\x1f/friend add Hod'], '')), ('/w Hod our secret', ([], '/w Hod our secret'))):
         got = say(t)
         if got != want: problems.append('%s sent %r' % (t, got))
+    # 2.7.1: the red number: on your small avatar and SkyBook's tab, over any frame, and not on the big portrait of your page;
+    # only the Notifications opened for a moment take what they show off it
+    call('cbNotices', dict(n=2, whispers=1, posts=1, list=[dict(n=5, kind='whisper', who='Ysolda', text='Psst.', ms=1, fresh=True, id=0), dict(n=6, kind='post', who='Hod', text='@Dragonborn hello', ms=1, fresh=True, id=9)]))
+    pg.evaluate("() => { window.__sent.length = 0; }"); go('book:@you')
+    if pg.locator('.view.on .prof .pic .frbadge').count(): problems.append('the number is on the big portrait')
+    small = pg.evaluate("() => [...document.querySelectorAll('.mebtn,#me')].filter(e => e.offsetWidth).map(e => { const n = e.querySelector('.frbadge'); if (!n) return 'none'; const r = n.getBoundingClientRect(), h = document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2), z = x => { for (; x && x !== e; x = x.parentElement) { const s = getComputedStyle(x).zIndex; if (s !== 'auto') return +s; } return 0; }; return [...e.querySelectorAll('.cos-fr,.cos-ad')].some(f => z(f) >= z(n)) ? 'under the frame' : 'over it'; })")
+    if len(small) < 2 or set(small) != {'over it'}: problems.append('the number on the small avatars: %r' % small)
+    pg.wait_for_timeout(1700)
+    if any(x.startswith('noticesSeen') for x in pg.evaluate("() => window.__sent")): problems.append('your page alone marks things as read')
+    go('book:@you:notices'); pg.wait_for_timeout(1700)
+    seen = [x for x in pg.evaluate("() => window.__sent") if x.startswith('noticesSeen')]
+    if len(seen) != 1 or json.loads(seen[0].split('\x1f', 1)[1]) != [5, 6]: problems.append('the Notifications tell of %r' % seen)
+    call('cbNotices', dict(n=0, list=[dict(n=5, kind='whisper', who='Ysolda', text='Psst.', ms=1, fresh=False, id=0)]))
+    if pg.locator('.view.on .ntc.fresh').count() != 1: problems.append('what was new does not stay marked while they are open')
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 for want in ('firms\x1f', 'firmSuggest\x1f', 'firmName\x1fHonest Timber', 'lexicon\x1f'):

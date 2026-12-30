@@ -77,8 +77,20 @@ function go(t, route, noFocus) {
   paint(t); if (!noFocus) drawTabs();
 }
 let lastWant = { who: '', at: 0 };
+const noticesOpen = r => !!r && r.p === 'book' && r.v === 'profile' && isYou(r.who) && r.sec === 'notices';
+function noticesSeen() {   // looked at for a moment: off the number
+  if (S.seenTimer || !(S.notices.list || []).some(n => n.fresh)) return;
+  S.seenTimer = setTimeout(() => {
+    S.seenTimer = 0;
+    if (document.hidden || !cur || !noticesOpen(cur.hist[cur.hi])) return;
+    const ids = (S.notices.list || []).filter(n => n.fresh).map(n => n.n);
+    ids.forEach(n => { S.noticeWas[n] = true; });
+    if (ids.length) send('noticesSeen', JSON.stringify(ids));
+  }, 1500);
+}
 function want(r) {
-  if (r.p === 'book' && r.v === 'profile' && isYou(r.who) && S.notices.n && !S.seenTimer) S.seenTimer = setTimeout(() => { S.seenTimer = 0; send('noticesSeen', ''); }, 4000);   // 2.1.6: read   // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
+  if (!noticesOpen(r)) S.noticeWas = {}; else noticesSeen();   // 2.1.6; 2.7.1: only the Notifications themselves
+  // what a page asks the plugin for when it opens (once for a profile, not again for each of its tabs)
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
   if (r.p === 'mods') { send('mods', ''); return; }

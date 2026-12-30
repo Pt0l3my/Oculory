@@ -1318,7 +1318,7 @@
   {
    "id": "robbed",
    "name": "Robbed",
-   "what": "the crowd chose you, and the host did not",
+   "what": "the crowd liked their entry best in a challenge, and the host picked somebody else",
    "hint": "The most liked does not always win.",
    "stat": "robbed",
    "pct": 2.5

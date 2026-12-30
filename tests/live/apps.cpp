@@ -66,7 +66,7 @@ struct Clip
 int main(int argc, char** argv)
 {
     if (argc < 5) {
-        std::fprintf(stderr, "usage: live_apps REGULAR BOLD EMOJI raw|stills OUTDIR|check\n");
+        std::fprintf(stderr, "usage: live_apps REGULAR BOLD EMOJI raw|stills OUTDIR [READING]|check\n");
         return 2;
     }
     Fonts fonts;
@@ -88,11 +88,16 @@ int main(int argc, char** argv)
         p.avatar = avatar, p.picture = pic, p.likes = likes, p.dislikes = dislikes, p.reactions = std::move(reacts);
         posts.push_back(std::move(p));
     };
+    const auto answers = [&](std::string who, std::string text, std::uint32_t color, std::shared_ptr<const Image> avatar) {   // the last one added answers this
+        auto& p = posts.back();
+        p.reWho = std::move(who), p.reText = std::move(text), p.reColor = color, p.reAvatar = std::move(avatar);
+    };
     add(41, "Ysolda", "chat", "anyone else hear the bards practising all night? i swear they only know three songs \U0001F602", "10:02", 0xF2A6C8, mara, nullptr, 4, 0, { { "\U0001F602", 3 } });
     add(40, "", "news", "A dragon was sighted over the Western Watchtower at dawn. The Jarl has doubled the guard on the walls.", "10:01", 0xF5D76E, news, dragon, 9, 1, { { "\U0001F62E", 5 }, { "\U0001F525", 2 } });
     add(39, "Belethor", "trade", "Everything's for sale, my friend! Everything! If I had a sister, I'd sell her in a second. :cog: DM me", "09:58", 0xF0A848, zenithar, nullptr, 1, 3, { { "\U0001F921", 4 } });
     add(38, "Adrianne Avenicci", "trade", "Fresh steel at Warmaiden's. Swords, axes, the lot. Come by before the Companions buy it all.", "09:55", 0xFF8A65, talos, nullptr, 6, 0);
     add(37, "Lydia", "chat", "I am sworn to carry your burdens. All of them. Every single cabbage. \U0001F612", "09:52", 0x9FD3FF, hound, nullptr, 12, 0, { { "\U0001F602", 7 } });
+    answers("Farengar Secret-Fire", "Has anyone seen my notes on dragonstones? I left them on the table.", 0xB39DFF, julianos);
     add(36, "Farengar Secret-Fire", "chat", "Has anyone seen my notes on dragonstones? I left them on the table. They are not on the table.", "09:50", 0xB39DFF, julianos, nullptr, 2, 0);
     add(35, "Nazeem", "chat", "Do you get to the Cloud District very often? Oh, what am I saying, of course you don't.", "09:47", 0xFFD54F, azura, nullptr, 0, 14, { { "\U0001F621", 9 } });
     add(34, "Aela the Huntress", "lfg", "Looking for two to hunt something bigger than a wolf tonight. Bring a bow and keep up.", "09:45", 0x7BE07B, hound, nullptr, 5, 0);
@@ -105,7 +110,15 @@ int main(int argc, char** argv)
     dev.Status().unread = 3;
     dev.date = "Morndas, 17th of Last Seed";
     dev.owner = "Ysolda";
+    const auto dozen = posts;   // what a dozen posts look like...
+    for (std::uint32_t i = 0; i < 26; ++i) {   // ...and a morning's worth, as the screens in the game show them
+        auto p = dozen[1 + i % (dozen.size() - 1)];
+        p.id = 31 - i, p.picture = nullptr, p.time = "09:" + std::to_string(37 - i);
+        posts.push_back(std::move(p));
+    }
+    if (argc > 6) fonts.Reading(argv[6]);
     auto feed = std::make_shared<Feed>();
+    feed->AsChat();
     feed->Set(posts);
 
     std::vector<Clip> clips;
@@ -221,6 +234,70 @@ int main(int argc, char** argv)
 
     if (mode == "check") {
         int bad = 0;
+        {   // 2.7.1: an emoji of the player's own stands in a line as a picture, no wider than half as much again; a sign without one is nothing
+            Image red;
+            red.w = 128, red.h = 32, red.px.assign(128 * 32 * 4, 255);
+            for (std::size_t i = 0; i < red.px.size(); i += 4) red.px[i + 1] = red.px[i + 2] = 0;
+            fonts.Picture(0xF0000, red);
+            Canvas c(200, 60);
+            const float w = fonts.Draw(c, 10, 40, "\xF3\xB0\x80\x80", 30, Hex(0xFFFFFF), false);
+            int seen = 0;
+            for (std::size_t i = 0; i < c.Img().px.size(); i += 4) if (c.Img().px[i + 3] > 200 && c.Img().px[i] > 200 && c.Img().px[i + 1] < 40) ++seen;
+            if (w < 40 || w > 60 || seen < 300 || fonts.Width("\xF3\xB0\x80\x85", 30, false) != 0) std::printf("FAIL an emoji of the player's own (%.1f wide, %d)\n", w, seen), ++bad;
+        }
+        {   // 2.7.1: World is read as the chatbox is: from the newest up and down again, never pushed where it cannot go
+            Activity a;
+            a.kind = Activity::Kind::Scroll;
+            a.seconds = 30.0f;
+            const Rect view = dev.View();
+            int swipes = 0, back = 0;
+            for (int round = 0; round < 60; ++round) {
+                auto f = std::make_shared<Feed>();
+                f->AsChat();
+                f->From(*feed);
+                f->Set(posts);
+                const auto p = Program::Build(fonts, dev, f, a, ++seed);
+                bool down = false;
+                float from = 0, y0 = 0;
+                const float most = f->Height() - view.h;
+                for (float t = 0; t <= p.Length(); t += 1.0f / 60) {
+                    const auto g = p.FingerAt(t);
+                    const float at = p.ChatScroll(0, t);
+                    if (at < -1.0f || at > most + 1.0f) std::printf("FAIL reading: past the end at %.1f (%.0f of %.0f)\n", t, at, most), ++bad, t = 1e6f;
+                    if (g.touching && !down) from = at, y0 = g.y;
+                    if (!g.touching && down && std::fabs(g.y - y0) > 20) {
+                        const float went = p.ChatScroll(0, t + 0.35f) - from;
+                        ++swipes, back += went < 0;
+                        if (std::fabs(went) < 25) std::printf("FAIL reading: a swipe that moves nothing at %.1f (%.1f)\n", t, went), ++bad;
+                        if ((g.y - y0 > 0) != (went > 0)) std::printf("FAIL reading: the posts go against the finger at %.1f\n", t), ++bad;
+                    }
+                    down = g.touching;
+                }
+            }
+            if (swipes < 200 || back < swipes / 5) std::printf("FAIL reading: %d swipes, %d back to the newest\n", swipes, back), ++bad;
+            for (int round = 0; round < 30; ++round) {   // two posts: nowhere to go, so nothing is swiped
+                auto f = std::make_shared<Feed>();
+                f->AsChat();
+                f->Set({ posts[0], posts[2] });
+                const auto p = Program::Build(fonts, dev, f, a, ++seed);
+                float y0 = 0;
+                bool down = false;
+                for (float t = 0; t <= p.Length(); t += 1.0f / 60) {
+                    const auto g = p.FingerAt(t);
+                    if (g.touching && !down) y0 = g.y;
+                    if (g.touching && std::fabs(g.y - y0) > 20) {
+                        std::printf("FAIL reading: a swipe over two posts at %.1f\n", t), ++bad;
+                        break;
+                    }
+                    down = g.touching;
+                }
+            }
+            // the newest post stands right over the line one types in, the one before over it
+            Rect first, second;
+            feed->CardOf(41, first), feed->CardOf(40, second);
+            const float y1 = feed->YAt(first.y, 0, view.h), y2 = feed->YAt(second.y, 0, view.h);
+            if (std::fabs(y1 + first.h - view.h) > 12 || y2 + second.h > y1) std::printf("FAIL the newest at the bottom (%.0f + %.0f of %.0f)\n", y1, first.h, view.h), ++bad;
+        }
         for (const auto& c : clips) {
             const auto& p = c.program;
             const float len = p.Length();

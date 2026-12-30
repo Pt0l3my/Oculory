@@ -484,7 +484,7 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     void Push();                                      // game thread: the pages again
     std::optional<json> NextEntry(const std::vector<std::string>& can);   // game thread: the next entry due, for World chat's turn
     void EntryMade(const std::string& key, bool ok);
-    json Open();                                      // 2.7.0: what people can go for: [{key, name, host, what, until, stat, contest}]
+    json Open();                                      // 2.7.0: what people can go for: [{key, name, host, what, until, reward, stat, contest}]
     std::string Progress(const std::string& who, const std::string& key);   // "", "2 of 3", "done" or "entered"
     void Posted(const std::string& tag, std::uint32_t id, const std::string& who, const std::string& text, const std::string& cap, const std::string& pic, std::uint32_t re);
     std::uint32_t EnterWhere();                       // the post "/enter words" answers, 0 none
@@ -495,7 +495,13 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     json TakeStory(const std::vector<std::string>& can);
     std::string ChampionOf(const std::string& who);
     json Brief();
-    json Asked(std::size_t max);                      // 2.6.0: what is asked of people now, a line each
+    // 2.7.1: the hosts, whoever has set something that is on. World chat's lock may be held.
+    bool Hosting(const std::string& who);
+    std::string HostsText(bool whole);                // "Today's hosts on the network: Mara (one of the Divines) has set ..."; "" none
+    json AskedOf(const std::string& text, const std::string& who, const std::string& to);   // a question about them: who answers it and with what, or null
+    std::optional<json> HostTurn(bool busy);          // a host's word of their own accord, as a god's turn
+    void NoHostNext();
+    void HostSaid(const std::string& host, const std::string& text);
     json Page();
     std::string Status();
     void SetNow();
@@ -784,11 +790,14 @@ namespace Notices
     void Add(const std::string& kind, const std::string& who, const std::string& text, std::uint32_t post = 0);   // any thread (post: the post's number)
     // 2.6.6: any thread: somebody calls you, answers you or whispers to you: a sound, and a card while the box is closed
     void Ping(const std::string& kind, const std::string& who, const std::string& text, const std::string& where);
-    void Seen(bool all);                        // any thread: read in the box (all: on SkyBook too)
+    void Seen(const std::string& which);        // any thread: "" all of them, or the numbers a page has shown: [3, 5]
+    void Answered(const std::string& who, std::uint32_t post);   // any thread, 2.7.1: you answered that post; post 0: you whispered to them
     json State();                               // {n, whispers, posts, friends, requests, invites, list}
     void Touch();                               // any thread: something it counts changed
     void Push(bool force = false);              // game thread: window.cbNotices, when it changed
     void Clear();
+    json Save();                                // 2.7.1: with the save
+    void Load(const json& j);
 }
 
 namespace UIState
@@ -927,6 +936,8 @@ namespace WorldChat
     void PlayerDeletes(const std::string& id);       // 2.6.6: your own post taken back
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
     std::vector<std::string> Dead();
+    bool EmojiTaken(const std::string& code);        // 2.7.1: a name of Oculory's own drawings
+    void EmojiGone(const std::string& code);         // one of yours was deleted: reactions with it go
     std::string LanesNote();                         // 2.7.0: how many requests World chat made this session, and what came of them
     std::string MenuNote();
     void Add(const std::string& name);
@@ -966,6 +977,7 @@ namespace WorldChat
         std::int64_t ms = 0;             // when it was posted (unix ms; 0 not known)
         int likes = 0, dislikes = 0, boosts = 0;
         std::vector<std::pair<std::string, int>> emoji;   // the other reactions: emoji, how many
+        std::string reWho, reText;       // 2.7.1: what it answers: whose ("" the Network's or nothing), its words ("" nothing)
     };
     std::vector<FeedPost> Recent(std::size_t max);
     std::optional<FeedPost> PostById(std::uint32_t id);   // 2.1.5: one of them by its number, while it is in the log
@@ -1090,6 +1102,7 @@ namespace Pictures
     void Rewritten(const std::string& file);         // 2.2.1, a worker: a picture's file has new pixels (NR): the pages and the copies get them
     void PushRewritten();                            // game thread: all of this session's, for a page that has just loaded
     std::vector<std::uint8_t> Jpeg(const std::uint8_t* rgba, int w, int h, int quality);   // empty on failure; any thread
+    std::vector<std::uint8_t> Png(const std::uint8_t* rgba, int w, int h);   // 2.7.1: the same, see-through kept
     void ForgetPerson(const std::string& name);      // one NPC's pictures are taken again
     void Remove(const std::string& name, const std::string& id);   // one picture out
     std::string AvatarOf(const std::string& name, const std::string& role = {});   // "avatars/<file>.png" beside the page, or ""
@@ -1175,9 +1188,38 @@ namespace Flare
 // 2.6.6: pictures from your own PC in the same slot (Share.cpp).
 namespace Share
 {
-    void Pick();                                     // any thread: Windows' window to choose one
-    void Paste(bool asked);                          // any thread: the picture in the clipboard (asked: and told when there is none)
+    void Pick(bool emoji = false);                   // any thread: Windows' window to choose one (2.7.1 emoji: for an emoji of yours, not to post)
+    void Paste(bool asked, bool emoji = false);      // any thread: the picture in the clipboard (asked: and told when there is none)
     bool InClipboard();
+}
+
+// 2.7.1: emojis of your own (Emojis.cpp): a small picture with a name (":code:"), what it means and a kind, used wherever
+// Oculory's own are, by you and by the people of the channel. Any thread, everything here; WorldChat's lock may be held but for
+// Page, Draft and Push.
+namespace Emojis
+{
+    bool Page(const std::string& command, const std::string& arg);   // what the pages' form asks for; false: not one of its commands
+    void Draft(std::vector<std::uint8_t> px, int w, int h, const std::string& name);   // the picture chosen (colours times alpha), its file's name for a first guess at a code
+    void Fail(const std::string& why);               // none was chosen: why
+    json Catalog();                                  // [{c code, f file, m meaning, k kind, r as a reaction (1, 0, -1; 2 not one), was}]
+    void Push();                                     // to every page (cbEmojis)
+    std::size_t Count();
+    bool Knows(const std::string& code);
+    struct Kind
+    {
+        std::string emoji;                           // ":code:" as it is now
+        bool feeling = false;                        // a face or a gesture (else a thing)
+        std::vector<std::string> names;              // a thing's: the words it goes beside
+        std::optional<int> react;                    // what it counts as in a reaction; none: not one
+    };
+    std::optional<Kind> Of(const std::string& emoji);   // ":code:" of one of yours
+    std::string InWords(const std::string& text);    // for whoever does not see them: "[emoji: a frog in tears]"
+    std::string Signs(const std::string& text);      // for the device's screens: a sign for each (AllSigns)
+    std::uint32_t Version();                         // another number after each change
+    std::vector<std::pair<std::uint32_t, std::filesystem::path>> AllSigns();   // sign, picture
+    // [{code, meaning, kind}] for the writers, or [{code, meaning, counts}] of those that are reactions: the ones in what they
+    // read first, then others in turn
+    json ForPrompt(const std::string& read, std::size_t most, bool reactions);
 }
 
 namespace Snap

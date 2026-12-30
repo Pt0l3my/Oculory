@@ -106,6 +106,9 @@ body:not(.open) #ocBtn { display: none; }
 
 /* Panes: General (the log) and FMR (the report). The Split tab shows both with a divider between them. */
 #panes { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
+/* 2.7.1: the chat's own column beside your avatar: the posts, and under them the line you type in, as on Discord */
+#feedCol { order: 1; flex: 1 1 0px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#paneRow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .pane { display: none; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0px; }
 body.tab-faction #paneGeneral, body.tab-party #paneGeneral, body.tab-trade #paneGeneral,
 body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr { display: flex; }
@@ -770,7 +773,7 @@ body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 .txt.jumbo { display: inline-block; font-size: 2.5em; line-height: 1.2; vertical-align: middle; }
 /* 2.6.6: what you answer or forward, a strip on top of the line you type in, as on Discord */
 #replyChip { position: absolute; left: 0; right: 0; bottom: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 0.4em; height: calc(30px * var(--s)); padding: 0 calc(12px * var(--s)) 0 calc(14px * var(--s));
-  border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0; background: rgba(28, 22, 15, 0.98); border: 1px solid rgba(201, 168, 76, 0.28); border-bottom: none; color: #dbdee1; font: calc(12.5px * var(--s))/1 var(--font-ui); white-space: nowrap; overflow: hidden; }
+  border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0; background: rgba(28, 22, 15, 0.98); border: 1px solid rgba(201, 168, 76, 0.28); border-bottom: none; color: #dbdee1; font: max(calc(12.5px * var(--s)), 10px)/1 var(--font-ui); white-space: nowrap; overflow: hidden; }
 #inputRow.strip { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 #replyChip i { flex: none; font-style: normal; color: #b5bac1; }
 #replyChip span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
@@ -843,7 +846,7 @@ body.tbfold #tbBtns:not(.over) > #foldBtn { display: inline-flex; }
 #memeBtn b { padding: calc(4px * var(--s)) calc(3px * var(--s)); border-radius: calc(4px * var(--s)); background: currentColor; font: 800 calc(9px * var(--s))/1 var(--font-ui); -webkit-text-fill-color: var(--pi); }
 #mode {
   flex: none; padding: calc(3px * var(--s)) calc(6px * var(--s)); border-radius: calc(4px * var(--s)); background: rgba(255, 235, 200, 0.07);
-  font: 600 calc(11px * var(--s))/1.2 var(--font-ui); white-space: nowrap; color: var(--accent);
+  font: 600 max(calc(11px * var(--s)), 9px)/1.2 var(--font-ui); white-space: nowrap; color: var(--accent);
 }
 #mode.narrate { color: var(--narration); }
 #mode.transform { color: #c9964c; }
@@ -854,7 +857,7 @@ body.hasworld #mode { cursor: pointer; }
 #input {
   flex: 1 1 auto; min-width: 0; background: transparent; color: var(--text);
   border: none; outline: none;
-  font-family: var(--font-ui); font-size: calc(14.5px * var(--s)); padding: calc(9px * var(--s)) 0;
+  font-family: var(--font-ui); font-size: max(calc(14.5px * var(--s)), 11px); padding: calc(9px * var(--s)) 0;
   caret-color: var(--accent);
 }
 #input::placeholder { color: #918876; }
@@ -1107,15 +1110,15 @@ body.filming #snapHint::before { content: ''; display: inline-block; width: 0.7e
 /* The emoji button by the input, and the panel it opens upwards. */
 #emoPick {
   display: none; flex-direction: column; position: absolute; right: calc(8px * var(--s)); bottom: calc(36px * var(--s)); z-index: 7;
-  width: calc(350px * var(--s)); max-width: calc(100% - 16px * var(--s));
+  width: calc(400px * var(--s)); max-width: calc(100% - 16px * var(--s));
   background: rgba(16, 13, 9, 0.97); border: 1px solid rgba(201, 168, 76, 0.35); border-radius: 4px;
   font-family: var(--font-ui); user-select: none;
 }
 #emoPick.on { display: flex; }
 #emoTabs { display: flex; flex: none; border-bottom: 1px solid rgba(201, 168, 76, 0.2); }
 #emoTabs span {
-  flex: 1 1 0; text-align: center; cursor: pointer; padding: calc(4px * var(--s)) 0; color: var(--muted);
-  font-size: calc(11px * var(--s)); letter-spacing: 0.04em;
+  flex: 1 1 auto; text-align: center; cursor: pointer; padding: calc(4px * var(--s)) calc(2px * var(--s)); color: var(--muted);
+  font-size: calc(11px * var(--s)); letter-spacing: 0.02em; white-space: nowrap;
 }
 #emoTabs span:hover { color: var(--text); }
 #emoTabs span.on { color: var(--accent); background: rgba(201, 168, 76, 0.12); }
@@ -1129,6 +1132,10 @@ body.filming #snapHint::before { content: ''; display: inline-block; width: 0.7e
 }
 #emoGrid span:hover { background: rgba(201, 168, 76, 0.2); }
 #emoGrid .semo { width: calc(20px * var(--s)); height: calc(20px * var(--s)); margin: 0; vertical-align: 0; }
+#emoGrid.own { display: block; }
+#emoGrid .oce span { width: auto; height: auto; font-size: inherit; display: inline-block; border-radius: 1em; }
+#emoGrid .oce .oce-t, #emoGrid .oce .oce-t:hover { background: none; cursor: default; }
+#emoGrid .oce .oce-x { display: flex; width: 5.6em; height: 5.6em; border-radius: 0.4em; }
 /* Your panel: a slim rail at one end of the chat window, beside the text (never over it), on the General and World tabs,
    as Discord's user area: your avatar in your tier's ring, your flare mark, a thin bar to the next tier and your badge.
    The pointer on it (or a click, which pins it) opens your card over the chat: the big avatar, your name in your flare,
@@ -1149,12 +1156,6 @@ body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 
   display: flex; flex-direction: column-reverse; }
 #youPanel .rail .rbar i { display: block; width: 100%; background: var(--tc, #c9a84c); box-shadow: 0 0 5px var(--tc, #c9a84c); }
 #youPanel .rail .rbadge { width: calc(16px * var(--s) * var(--yas, 1)); height: calc(16px * var(--s) * var(--yas, 1)); }
-/* 2.2.0: a photo and a selfie, at once: under your avatar while the box is open */
-#youPanel .ract { display: none; align-items: center; justify-content: center; width: calc(24px * var(--s) * var(--yas, 1)); height: calc(24px * var(--s) * var(--yas, 1)); border-radius: 50%; cursor: pointer;
-  color: #c9a84c; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(201, 168, 76, 0.35); box-sizing: border-box; }
-body.open:not(.feed) #youPanel .ract { display: flex; }
-#youPanel .ract:hover { color: #1d1303; background: linear-gradient(#ffd97f, #d8a441); border-color: #ffe6a8; }
-#youPanel .ract svg { width: 62%; height: 62%; display: block; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 /* 2.0.0: floating (wcPanelFloat, on): your rail on its own outside the chat window, dragged anywhere while the box is open;
    the chat keeps the window's whole width. Its card opens beside it. */
 body.panel-float #youPanel { position: fixed; z-index: 30; display: none; flex: none; order: 0; height: auto; overflow: visible;
@@ -1231,7 +1232,8 @@ body.open.tbdock-top #box, body.open.tbdock-top #head { border-top-left-radius: 
 body.tbsnap #inputRow { box-shadow: 0 0 0 2px rgba(230, 195, 92, 0.75), 0 0 calc(14px * var(--s)) rgba(230, 195, 92, 0.4); }
 body.tbdock-bottom #tbRz, body.tbdock-top #tbRz, body.tbdock-left #tbRz { display: none !important; }
 body.tbapart #suggest, body.tbapart #emoPick { position: fixed; z-index: 41; }
-body.tbapart #hint { display: none; }   /* the field gets the room; Enter sends and Esc closes all the same */
+#hint { display: none; }   /* the field gets the room; Enter sends and Esc closes all the same */
+body:not(.tbapart) #inputRow.strip { margin-top: calc(30px * var(--s)); }   /* 2.7.1: what is answered stands over the line, not over a post */
 body.tbapart #tbGrip { display: inline-flex; align-items: center; cursor: move; color: var(--muted); }
 body.tbapart #tbGrip svg { width: calc(8px * var(--s)); height: calc(14px * var(--s)); fill: currentColor; opacity: 0.8; }
 body.tbapart.tblocked #tbGrip { opacity: 0.25; cursor: default; }
@@ -1323,7 +1325,7 @@ body.open #pings { display: none; }
 #ask .keys { display: block; margin-top: calc(9px * var(--s, 1)); color: #8f8672; font-size: calc(11.5px * var(--s, 1)); text-align: center; }
 /* 2.1.6: what waits for you, in red on your avatar */
 #youPanel .rail { position: relative; }
-.nbadge { position: absolute; right: 0; top: 0; z-index: 3; box-sizing: border-box; min-width: calc(15px * var(--s) * var(--yas, 1)); height: calc(15px * var(--s) * var(--yas, 1));
+.nbadge { position: absolute; right: 0; top: 0; z-index: 9; box-sizing: border-box; min-width: calc(15px * var(--s) * var(--yas, 1)); height: calc(15px * var(--s) * var(--yas, 1));
   padding: 0 calc(4px * var(--s) * var(--yas, 1)); border-radius: calc(8px * var(--s) * var(--yas, 1)); background: #e41e3f; color: #fff; text-align: center;
   font: 700 calc(10px * var(--s) * var(--yas, 1))/calc(15px * var(--s) * var(--yas, 1)) var(--font-ui); box-shadow: 0 0 0 1.5px #0e0c09, 0 0 6px rgba(228, 30, 63, 0.6); }
 body.open:not(.feed) .nbadge { cursor: pointer; }
@@ -1379,9 +1381,11 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       <div class="section" id="bdSection">Window</div>
       <div class="row"><span>Backdrop (idle)</span><span class="ctl"><input type="range" min="0" max="100" id="bgIdle"><span class="val" id="bgIdleVal"></span></span></div>
       <div class="row"><span>Backdrop (typing)</span><span class="ctl"><input type="range" min="0" max="100" id="bgFocus"><span class="val" id="bgFocusVal"></span></span></div>
+      <div class="row" title="The tabs, buttons, menus, cards and this page. The posts keep the size of their own text (Text size, Avatar size)"><span>UI size</span><span class="ctl"><input type="range" min="60" max="160" step="5" id="uiSize"><span class="val" id="uiSizeVal"></span></span></div>
+      <div class="row" title="The line you type in with its buttons (100%: as large as it was before 2.7.1)"><span>Input bar size</span><span class="ctl"><input type="range" min="40" max="150" step="5" id="barSize"><span class="val" id="barSizeVal"></span></span></div>
       <div class="row" title="Selfie, photo, snip, short, memes and emojis at the end of the line you type in: one button until the pointer is on it"><span>Buttons fold into one</span><span class="toggle" id="tbFold"></span></div>
       <div class="row" id="profRow" style="display:none" title="Named sets of settings (Oculory > Profiles in the SKSE menu: there you make your own). The ready made ones change only how much of Oculory goes into prompts"><span>Settings profile</span><span class="ctl"><button class="btn" id="profPrev">&lsaquo;</button><span class="val" id="profName" style="width:auto;min-width:13em;text-align:center"></span><button class="btn" id="profNext">&rsaquo;</button><button class="btn" id="profUse">Use</button></span></div>
-      <div class="row" title="The line you type in: inside the chat window, attached to one of its edges (it moves and grows with it), or on its own where you drag it. Dragged close to an edge it attaches by itself; its lock keeps it where it is"><span>Type box</span><span class="seg" id="tbSeg"><button data-tb="in">In the window</button><button data-tb="dock">Attached</button><button data-tb="apart">On its own</button></span></div>
+      <div class="row" title="The line you type in: under the posts as on Discord, attached to an edge of the chat window from outside (it moves and grows with it), or on its own where you drag it. Dragged close to an edge it attaches by itself; its lock keeps it where it is"><span>Input bar</span><span class="seg" id="tbSeg"><button data-tb="in">Under the posts</button><button data-tb="dock">Attached</button><button data-tb="apart">On its own</button></span></div>
       <div class="row hide" id="uitRow"><span>Hide with Ultimate Immersion Toggle</span><span class="toggle" id="uitToggle"></span></div>
       <div id="genOpts">
         <div class="section">Avatars</div>
@@ -1416,22 +1420,26 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       </div>
     </div>
     <div id="panes">
-      <div class="pane" id="paneGeneral"><div id="ptBar"></div><div id="log" class="lines textpane"></div></div>
-      <div id="splitter" title="Drag to resize"><button id="swapBtn" title="Swap sides">&#8644;</button></div>
-      <div class="pane" id="paneFmr"><div id="fmrScroll" class="textpane"><div id="fmrSum"></div><div id="fmrMsg"></div><div id="fmrList"></div></div></div>
+      <div id="feedCol">
+        <div id="paneRow">
+          <div class="pane" id="paneGeneral"><div id="ptBar"></div><div id="log" class="lines textpane"></div></div>
+          <div id="splitter" title="Drag to resize"><button id="swapBtn" title="Swap sides">&#8644;</button></div>
+          <div class="pane" id="paneFmr"><div id="fmrScroll" class="textpane"><div id="fmrSum"></div><div id="fmrMsg"></div><div id="fmrList"></div></div></div>
+        </div>
+        <div id="inputRow">
+          <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
+          <span id="plusBtn" class="tbx" title="Share a picture: one from your PC, or one taken before"></span>
+          <span id="mode">Say</span>
+          <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
+          <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
+          <span id="hint">Enter send &middot; Esc close</span>
+          <span id="tbBtns"><span id="foldBtn" class="tbx" title="Selfie, photo, snip, short, memes, emojis"></span><span id="selfieBtn" class="tbx pics" title="Selfie: you, with what is behind you"></span><span id="quickBtn" class="tbx pics" title="Photo: what you are looking at, at once"></span><span id="snapBtn" class="tbx pics" title="Snip: aim, take the picture, cut out the part you want (Ctrl on its own does the same)"></span><span id="shortBtn" class="tbx pics" title="Short: films what you see, for SkyTube"></span><span class="tbsep pics"></span><span id="memeBtn" class="tbx" title="Memes: everyone's meme pictures, to post or to answer with"><b>MEME</b></span><span id="emoBtn" class="tbx" title="Emojis"></span></span>
+          <span id="replyChip" style="display:none"><i></i><span></span><em></em><b title="Not after all">&times;</b></span>
+          <span id="tbLock" title="Lock the type box where it is"></span>
+          <div id="tbRz" title="Drag to set its width"></div>
+        </div>
+      </div>
       <div id="youPanel"></div>
-    </div>
-    <div id="inputRow">
-      <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
-      <span id="plusBtn" class="tbx" title="Share a picture: one from your PC, or one taken before"></span>
-      <span id="mode">Say</span>
-      <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
-      <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
-      <span id="hint">Enter send &middot; Esc close</span>
-      <span id="tbBtns"><span id="foldBtn" class="tbx" title="Selfie, photo, snip, short, memes, emojis"></span><span id="selfieBtn" class="tbx pics" title="Selfie: you, with what is behind you"></span><span id="quickBtn" class="tbx pics" title="Photo: what you are looking at, at once"></span><span id="snapBtn" class="tbx pics" title="Snip: aim, take the picture, cut out the part you want (Ctrl on its own does the same)"></span><span id="shortBtn" class="tbx pics" title="Short: films what you see, for SkyTube"></span><span class="tbsep pics"></span><span id="memeBtn" class="tbx" title="Memes: everyone's meme pictures, to post or to answer with"><b>MEME</b></span><span id="emoBtn" class="tbx" title="Emojis"></span></span>
-      <span id="replyChip" style="display:none"><i></i><span></span><em></em><b title="Not after all">&times;</b></span>
-      <span id="tbLock" title="Lock the type box where it is"></span>
-      <div id="tbRz" title="Drag to set its width"></div>
     </div>
     <div id="suggest"></div>
     <div id="emoPick"><div id="emoTabs"></div><div id="emoGrid"></div></div>
@@ -1460,7 +1468,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
 //   avatar(av, cos) / wrap(html, cos, size)          a frame, an adornment and a filter on a portrait
 //   badgeHtml(cos)                                   a bought badge, after the faction badge
 //   emojify(el, cos) / emojiHtml(html, cos)          an emoji pack's :tokens: drawn in a message
-//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker)
+//   emojiArt(e) / artHtml(html)                     2.2.1: an ordinary emoji of Oculory's own drawing (the salt shaker);
+//                                                    2.7.1: and one of yours, by its :code:
 //   bgCss(cos)                                       a background for a card or a cover
 //   preview(item, opts)                              a ware drawn for the shop's card
 (function () {
@@ -1837,11 +1846,16 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       if (!b || !BADGES[b[0]]) return '';
       return '<span class="cbadge" title="' + esc(b[3] || '') + '">' + svg16(BADGES[b[0]](col(b[1], '#c9a35a'))) + '</span>';
     },
-    emojiArt: function (e) { return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : ''; },
+    emojiArt: function (e) {
+      var own = /^:([a-z0-9]{3,20}):$/.exec(String(e));   // 2.7.1: one of yours (emojis.js)
+      if (own) return window.OcEmo ? OcEmo.img(own[1]) : '';
+      return String(e).replace('\uFE0F', '') === '\uD83E\uDDC2' ? SALT : '';
+    },
     SKYRIM: SKYRIM,
     artHtml: function (html) {
-      return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>').replace(/:([a-z_\-]{3,20}):/gi, function (all, c) {
-        var code = c.toLowerCase().replace(/[_\-]/g, '');
+      return String(html).replace(SALT_RX, '<span class="oemo">' + SALT + '</span>').replace(/:([a-z][a-z0-9_\-]{2,23}):/gi, function (all, c) {
+        var code = c.toLowerCase().replace(/[_\-]/g, ''), own = window.OcEmo ? OcEmo.img(code) : '';
+        if (own) return '<span class="oemo own" data-c="' + code + '" title="' + esc(OcEmo.words(code)) + '">' + own + '</span>';
         return SKYRIM.hasOwnProperty(code) ? '<span class="oemo" data-c="' + code + '">' + SKYRIM[code] + '</span>' : all;
       });
     },
@@ -2076,7 +2090,7 @@ var OcDeals = (function () {
 // It closes with its button, a click beside it, or Escape. Both pages: OcLex.init(ask, open), OcLex.link(element, lex).
 var OcLex = (function () {
   var ask = function () {}, go = function () {}, known = {}, win = null, now = '';
-  var CSS = 'a.lexref{color:#6fb7f2!important;-webkit-text-fill-color:#6fb7f2;text-decoration:underline;text-decoration-color:rgba(111,183,242,.45);text-underline-offset:.15em;cursor:pointer;pointer-events:auto}a.lexref:hover{color:#a5d6ff!important;-webkit-text-fill-color:#a5d6ff}'
+  var CSS = 'a.lexref{color:#6fb7f2!important;-webkit-text-fill-color:#6fb7f2;text-decoration:none;border-bottom:1px solid rgba(111,183,242,.45);line-height:1;cursor:pointer;pointer-events:auto}a.lexref:hover{color:#a5d6ff!important;-webkit-text-fill-color:#a5d6ff}'
     + '.lexpop{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9000;background:rgba(0,0,0,.42);pointer-events:auto;font:400 calc(15px*var(--s,1))/1.55 var(--font-book,var(--lore,serif))}'
     + '.lexpop .c{position:absolute;box-sizing:border-box;width:min(30em,94vw);max-height:72vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#1d1811,#14110c);color:#d9cfba;border:1px solid #6d5527;border-radius:.5em;box-shadow:0 1em 3em rgba(0,0,0,.7);text-shadow:none;cursor:default}'
     + '.lexpop .h{display:flex;align-items:center;gap:.7em;padding:.7em .9em .6em;border-bottom:1px solid #3a2f1d}.lexpop .h svg{width:2em;height:2em;flex:none}.lexpop .h div{flex:1;min-width:0}.lexpop .h small{display:block;color:#9a8659;font-size:.8em;line-height:1.2}.lexpop .h b{color:#f0dcae;font-size:1.2em;line-height:1.25;font-weight:600}'
@@ -2385,6 +2399,216 @@ window.OcTags = (function () {
   var api = { watch: watch, put: put, raw: raw, load: load, draw: draw, marks: marks, plain: plain, self: function () { return false; }, caret: function (f, at) { f.setSelectionRange(at, at); }, scroll: function (f) { return f.scrollLeft; } };
   return api;
 })();
+// Emojis of your own (2.7.1), for the chatbox and Oculory's browser page alike (tools/browser/build.py puts this file into
+// both): the list the plugin keeps (src/Emojis.cpp), how one is drawn, and the panel's tab "Yours", where they are made. A
+// picture from your PC or the clipboard (the plugin asks Windows for it and makes it small), a name, what it means, a kind
+// and what it counts as when somebody reacts with it.
+//   OcEmo.start({ send, show, changed, drawn })   send(command, argument) to the plugin; show() brings the tab up; changed()
+//                                          after the list did; drawn() after the tab, which is as high as it needs to be
+//   OcEmo.img(code)                        its drawing, '' when it is none of yours
+//   OcEmo.of(kind), OcEmo.reactions()      [':code:'] of a kind; [[':code:', 1 | 0 | -1, words]]
+//   OcEmo.draw(root, pick)                 the tab's inside; pick(':code:', event) when one is taken
+window.OcEmo = (function () {
+  'use strict';
+  var list = [], by = {}, page = { send: function () {}, show: function () {}, changed: function () {} };
+  var form = null, waiting = false, sure = 0, at = null;   // at: { root, pick } drawn last
+  var KINDS = [['faces', 'Faces', 'Face'], ['hands', 'Hands', 'Gesture'], ['things', 'Things', 'Thing'], ['skyrim', 'Skyrim', 'Skyrim'], ['memes', 'Memes', 'Meme']];
+  var COUNTS = [[1, 'Like', 'It counts as a like: +1 renown to the writer'], [0, 'Neither', 'No renown either way'], [-1, 'Dislike', 'It counts as a dislike: -1 renown to the writer'], [2, 'Not offered', 'Left out of the reactions']];
+  var CSS = 'img.ocemo{display:inline-block;height:1.35em;width:auto;max-width:2.1em;object-fit:contain;vertical-align:-.3em}'
+    + '.semo.own,.oemo.own{width:auto;height:auto;margin:0 .05em;vertical-align:baseline}.rx img.ocemo{height:1.15em;vertical-align:-.2em}'
+    + '.oce{width:100%;box-sizing:border-box;padding:.35em .45em .5em;text-align:left;font-size:12px;line-height:1.35;color:#d9cfb6}#emoGrid .oce{font-size:calc(12px * var(--s))}'
+    + '.oce small{display:block;margin:.55em 0 .2em;color:#a59a80;font-size:.92em}.oce p{margin:.5em 0;color:#b8ad94}.oce .oce-g{display:flex;flex-wrap:wrap;gap:.15em}'
+    + '.oce b.oce-b{display:inline-block;box-sizing:border-box;padding:.36em .8em;border:1px solid rgba(201,168,76,.45);border-radius:.35em;background:rgba(201,168,76,.1);color:#ecd9a2;font-weight:600;cursor:pointer;white-space:nowrap;user-select:none}'
+    + '.oce b.oce-b:hover,.oce b.oce-b.hv{background:rgba(201,168,76,.26)}.oce b.oce-b.main{background:linear-gradient(#ffd97f,#d8a441);border-color:#ffe6a8;color:#1d1303}.oce b.oce-b.bad{border-color:rgba(224,92,72,.6);background:rgba(224,92,72,.12);color:#f0a99c}.oce b.oce-b.off{opacity:.45;cursor:default}'
+    + '.oce i.oce-c{position:relative;display:flex;align-items:center;justify-content:center;width:2.9em;height:2.9em;border-radius:.3em;cursor:pointer;font-style:normal}.oce i.oce-c:hover,.oce i.oce-c.hv{background:rgba(201,168,76,.2)}'
+    + '.oce i.oce-c img{width:2.1em;height:2.1em;max-width:none;vertical-align:0}.oce u.oce-p{position:absolute;right:-.1em;top:-.1em;width:1.45em;height:1.45em;border-radius:50%;display:none;align-items:center;justify-content:center;background:#17120b;border:1px solid rgba(201,168,76,.6);color:#ecd9a2;text-decoration:none}'
+    + '.oce i.oce-c:hover u.oce-p,.oce i.oce-c.hv u.oce-p{display:flex}.oce u.oce-p svg{width:.85em;height:.85em;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}.oce u.oce-p:hover{background:#c9a84c;color:#17120b}'
+    + '.oce .oce-r{display:flex;align-items:center;gap:.5em;margin:.5em 0}.oce .oce-r>em{flex:none;width:7.4em;font-style:normal;color:#a59a80}.oce .oce-r>div{flex:1 1 0;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:.3em}'
+    + '.oce .oce-x{flex:none;width:5.6em;height:5.6em;display:flex;align-items:center;justify-content:center;border-radius:.4em;border:1px dashed rgba(201,168,76,.45);background:rgba(255,255,255,.045);color:#8f8468;font-size:1em;cursor:pointer}.oce .oce-x img{max-width:4.8em;max-height:4.8em;width:auto;height:auto}'
+    + '.oce input{flex:1 1 6em;width:auto;min-width:0;box-sizing:border-box;margin:0;padding:.4em .6em;border:1px solid rgba(201,168,76,.35);border-radius:.35em;background:#0d0a07;color:#f0e6cc;font:inherit;outline:0}.oce input:focus{border-color:#e3bd63}'
+    + '.oce .oce-o{padding:.24em .6em;border:1px solid rgba(255,255,255,.16);border-radius:1em;color:#cfc4aa;cursor:pointer;font-weight:400;white-space:nowrap}.oce .oce-o:hover,.oce .oce-o.hv{border-color:rgba(201,168,76,.7)}.oce .oce-o.on{background:rgba(201,168,76,.28);border-color:#e3bd63;color:#fff3d2}'
+    + '.oce .oce-w{margin:.4em 0;color:#f0a08f}.oce .oce-e{display:flex;gap:.4em;margin-top:.7em}.oce .oce-e s{flex:1;text-decoration:none}.oce .oce-t{color:#d9cfb6;font-size:1.1em}';
+  var PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>';
+  (function () { var s = document.createElement('style'); s.textContent = CSS; document.head.appendChild(s); })();
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function read(a) { return typeof a === 'string' ? JSON.parse(a) : a; }
+  function clean(t) { return String(t || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^[0-9]+/, '').slice(0, 20); }
+  function url(f) { return 'pictures/emojis/' + f; }
+
+  // ---- the list
+  function set(a) {
+    list = []; by = {};
+    (Array.isArray(a) ? a : []).forEach(function (e) {
+      if (!e || !/^[a-z][a-z0-9]{2,19}$/.test(e.c) || !/^[a-z0-9_]+\.png$/.test(e.f)) return;
+      var x = { c: e.c, f: e.f, m: String(e.m || ''), k: e.k, r: e.r === 1 || e.r === 0 || e.r === -1 ? e.r : 2, was: Array.isArray(e.was) ? e.was : [] };
+      list.push(x); by[x.c] = x;
+    });
+    list.forEach(function (x) { x.was.forEach(function (w) { if (!by.hasOwnProperty(w)) by[w] = x; }); });
+    // those drawn already: another picture, or the name in words when it is gone
+    [].slice.call(document.querySelectorAll('img.ocemo[data-own]')).forEach(function (g) {
+      var c = g.getAttribute('data-own'), x = get(c);
+      if (x) { if (g.getAttribute('src') !== url(x.f)) g.setAttribute('src', url(x.f)); return; }
+      var t = document.createTextNode(':' + c + ':'), p = g.parentNode;
+      if (p && /(^|\s)own(\s|$)/.test(p.className)) p.parentNode.replaceChild(t, p); else if (p) p.replaceChild(t, g);
+    });
+    page.changed();
+    again();
+  }
+  function get(c) { return by.hasOwnProperty(c) ? by[c] : null; }
+  function img(c) { var x = get(c); return x ? '<img class="ocemo" data-own="' + c + '" alt=":' + c + ':" src="' + url(x.f) + '">' : ''; }
+  function words(c) { var x = get(c); return ':' + c + ':' + (x && x.m ? ' ' + x.m : ''); }
+
+  // ---- the tab
+  function again() { if (at && at.root.isConnected && at.root.querySelector('.oce')) draw(at.root, at.pick); }
+  function button(text, cls, fn, title) {
+    var b = el('b', 'oce-b' + (cls ? ' ' + cls : ''), text);
+    if (title) b.title = title;
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });   // the line you type in keeps the keys
+    b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (!/\boff\b/.test(b.className)) fn(e); });
+    return b;
+  }
+  function draw(root, pick) {
+    at = { root: root, pick: pick };
+    var was = document.activeElement, id = was && root.contains(was) ? was.getAttribute('data-id') : '', a = id ? was.selectionStart : 0;
+    root.innerHTML = '';
+    var o = el('div', 'oce');
+    root.appendChild(o);
+    if (form) drawForm(o); else drawList(o, pick);
+    var f = id && o.querySelector('input[data-id="' + id + '"]');
+    if (f) { f.focus(); try { f.setSelectionRange(a, a); } catch (x) {} }
+    if (page.drawn) page.drawn();
+  }
+  function drawList(o, pick) {
+    o.appendChild(button('+ Add an emoji', '', function () { form = blank(); again(); }, 'A picture from your PC, or one you copied'));
+    if (!list.length) o.appendChild(el('p', '', 'None yet. Any picture will do: say what it means, and the people of the channel use it too.'));
+    KINDS.forEach(function (k) {
+      var some = list.filter(function (x) { return x.k === k[0]; });
+      if (!some.length) return;
+      o.appendChild(el('small', '', k[1]));
+      var g = el('div', 'oce-g');
+      some.forEach(function (x) {
+        var c = el('i', 'oce-c'), p = el('u', 'oce-p');
+        c.title = words(x.c);
+        c.innerHTML = img(x.c);
+        p.innerHTML = PEN;
+        p.title = 'Change or delete it';
+        c.appendChild(p);
+        c.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+        c.addEventListener('click', function (e) { e.stopPropagation(); if (p.contains(e.target)) edit(x); else pick(':' + x.c + ':', e); });
+        c.addEventListener('contextmenu', function (e) { e.preventDefault(); e.stopPropagation(); edit(x); });
+        g.appendChild(c);
+      });
+      o.appendChild(g);
+    });
+  }
+
+  // ---- the form
+  function blank() { sure = 0; return { f: '', code: '', m: '', k: 'faces', r: 0, was: '', why: '', busy: false, look: false, chose: false }; }
+  function edit(x) { sure = 0; form = { f: x.f, code: x.c, m: x.m, k: x.k, r: x.r, was: x.c, why: '', busy: false, look: false, chose: true }; again(); }
+  function row(o, name) { var r = el('div', 'oce-r'), d = el('div'); r.appendChild(el('em', '', name)); r.appendChild(d); o.appendChild(r); return d; }
+  function field(id, value, hint, most, fn) {
+    var i = document.createElement('input');
+    i.type = 'text'; i.value = value; i.placeholder = hint; i.maxLength = most; i.autocomplete = 'off'; i.spellcheck = false;
+    i.setAttribute('data-id', id);
+    i.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    i.addEventListener('input', function () { fn(i); });
+    i.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter') { e.preventDefault(); save(); }
+      else if (e.key === 'Escape') { e.preventDefault(); leave(); }
+      else if (e.key === 'Tab') { e.preventDefault(); var next = i.parentNode.parentNode.parentNode.querySelector('input:not([data-id="' + id + '"])'); if (next) next.focus(); }
+    });
+    return i;
+  }
+  function choices(o, all, now, fn) {
+    all.forEach(function (x) {
+      var c = el('span', 'oce-o' + (x[0] === now ? ' on' : ''), x[x.length > 2 && typeof x[0] === 'string' ? 2 : 1]);
+      if (typeof x[0] === 'number') c.title = x[2];
+      c.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+      c.addEventListener('click', function (e) { e.stopPropagation(); fn(x[0]); again(); });
+      o.appendChild(c);
+    });
+  }
+  function ask(how) { waiting = true; form.why = ''; page.send(how, ''); }
+  function drawForm(o) {
+    var top = el('div', 'oce-r'), x = el('span', 'oce-x', form.f ? undefined : 'Picture'), side = el('div'), said;
+    if (form.f) { var g = document.createElement('img'); g.alt = ''; g.src = url(form.f); x.appendChild(g); }
+    x.title = 'Choose a picture from your PC';
+    x.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    x.addEventListener('click', function (e) { e.stopPropagation(); ask('emojipick'); });
+    top.appendChild(x);
+    side.appendChild(button(form.f ? 'Another picture...' : 'Choose a picture...', form.f ? '' : 'main', function () { ask('emojipick'); }, 'From your PC: JPG, PNG, GIF (its first frame), WebP, BMP, TIFF'));
+    side.appendChild(button('Paste', '', function () { ask('emojipaste'); }, 'The picture you copied'));
+    if (form.f) {   // as it stands in a line
+      said = el('span', 'oce-t', 'In a line: ');
+      var s = document.createElement('img'); s.className = 'ocemo'; s.alt = ''; s.src = url(form.f);
+      said.appendChild(s); said.appendChild(document.createTextNode(' like that'));
+      side.appendChild(said);
+    }
+    top.appendChild(side);
+    o.appendChild(top);
+    var d = row(o, 'Name');
+    d.appendChild(document.createTextNode(':'));
+    d.appendChild(field('code', form.code, 'sadfrog', 24, function (i) { var c = clean(i.value); if (c !== i.value) i.value = c; form.code = c; }));
+    d.appendChild(document.createTextNode(':'));
+    d = row(o, 'What it means');
+    d.appendChild(field('m', form.m, 'a frog in tears, sorry for itself', 90, function (i) { form.m = i.value; }));
+    if (form.f) d.appendChild(button(form.look ? 'Looking...' : 'Suggest', form.look ? 'off' : '', function () { form.look = true; form.why = ''; page.send('emojilook', form.f); again(); }, 'SkyrimNet\u2019s vision model looks at the picture and says what it means. Left empty, it does so once you save.'));
+    choices(row(o, 'Category'), KINDS, form.k, function (k) { form.k = k; form.chose = true; });
+    choices(row(o, 'As a reaction'), COUNTS, form.r, function (r) { form.r = r; });
+    if (form.why) o.appendChild(el('div', 'oce-w', form.why));
+    var e = el('div', 'oce-e');
+    if (form.was) e.appendChild(button(sure ? 'Click again to delete it' : 'Delete', 'bad', function () { if (!sure) { sure = 1; again(); return; } page.send('emojidel', form.was); form = null; again(); }, 'Posts with it show its name from then on'));
+    e.appendChild(el('s'));
+    e.appendChild(button('Cancel', '', leave));
+    e.appendChild(button(form.busy ? 'Saving...' : form.was ? 'Save' : 'Add it', form.f && !form.busy ? 'main' : 'main off', save));
+    o.appendChild(e);
+  }
+  function leave() { form = null; waiting = false; sure = 0; again(); }
+  function save() {
+    if (!form || form.busy) return;
+    if (!form.f) form.why = 'Choose a picture first.';
+    else if (form.code.length < 3) form.why = 'Give it a name: 3 to 20 letters or digits, a letter first.';
+    else { form.why = ''; form.busy = true; page.send('emojisave', JSON.stringify({ f: form.f, code: form.code, meaning: form.m, kind: form.k, react: form.r, was: form.was })); }
+    again();
+  }
+
+  // ---- the plugin's answers (every page gets them: the one that asked takes them)
+  function guard(fn) { return function (a) { try { fn(read(a)); } catch (x) { if (window.console) console.error(x); } }; }
+  window.cbEmojis = guard(set);
+  window.cbEmojiDraft = guard(function (d) {
+    if (!waiting) return;
+    waiting = false;
+    if (!form) form = blank();
+    if (d.f) { form.f = d.f; form.why = ''; if (!form.code && d.code && !get(d.code)) form.code = clean(d.code); } else form.why = d.why || '';
+    page.show();
+    again();
+  });
+  window.cbEmojiLook = guard(function (d) {
+    if (!form || !form.look || form.f !== d.f) return;
+    form.look = false;
+    if (d.why) form.why = 'No suggestion: ' + d.why + '.';
+    else {
+      form.m = d.meaning || form.m;
+      if (form.code.length < 3 && d.code && !get(d.code)) form.code = d.code;
+      if (d.kind && !form.chose) form.k = d.kind;
+    }
+    again();
+  });
+  window.cbEmojiSaved = guard(function (d) {
+    if (!form || !form.busy) return;
+    form.busy = false;
+    if (d.ok) form = null; else form.why = d.why || 'It couldn\u2019t be kept.';
+    again();
+  });
+  return {
+    start: function (p) { page = p; }, set: set, img: img, words: words, draw: draw,
+    has: function (c) { return !!get(c); }, making: function () { return !!form; },
+    of: function (kind) { return list.filter(function (x) { return x.k === kind; }).map(function (x) { return ':' + x.c + ':'; }); },
+    reactions: function () { return list.filter(function (x) { return x.r !== 2; }).map(function (x) { return [':' + x.c + ':', x.r, x.m || x.c]; }); },
+    value: function (e) { var x = get(String(e).replace(/:/g, '')); return x && x.r !== 2 ? x.r : 0; }
+  };
+})();
 </script>
 <!--/@COSMETICS-->
 <script>
@@ -2490,11 +2714,17 @@ window.OcTags = (function () {
   // ---- layout / style -----------------------------------------------------------------------------------------
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
+  // 2.7.1: three sizes: the screen's own (the posts, whose text has its slider), the window's (tabs, buttons, menus, cards:
+  // UI size) and the line you type in (its own slider; 100% is what it was before 2.7.1).
+  function baseScale() { return window.innerHeight / 1080; }
+  function uiSize() { return clamp(Math.round(num(state.settings.style && state.settings.style.uiSize, 100)), 60, 160); }
+  function barSize() { return clamp(Math.round(num(tbSettings().size, 60)), 40, 150); }
+  function uiScale() { return baseScale() * uiSize() / 100; }
   function applyScale() {
-    document.documentElement.style.setProperty('--s', String(window.innerHeight / 1080));
+    document.documentElement.style.setProperty('--s', String(uiScale()));
+    ['log', 'fmrScroll', 'preview'].forEach(function (id) { $(id).style.setProperty('--s', String(baseScale())); });
+    $('inputRow').style.setProperty('--s', String(baseScale() * barSize() / 100));
   }
-
-  function uiScale() { return window.innerHeight / 1080; }
   // 2.3.0: the least the window can be: an offer card in its taller form (buttons under the thing) stays whole beside the
   // avatar, and one post with its card fits between the header and the type box. Both follow the text's size, the avatars'
   // and the screen's.
@@ -2503,7 +2733,7 @@ window.OcTags = (function () {
     var fs = num(g.fontSize, 11);
     if (st.styles && fmrAvailable()) fs = Math.max(fs, num(sg.fontSize, 11));
     var av = st.chatStyle === 'wow' ? 0 : 2.1 * clamp(num(st.style.avatarSize, 200), 50, 300) / 100;
-    return { px: clamp(fs, 5, 32) * uiScale(), av: av };
+    return { px: clamp(fs, 5, 32) * baseScale(), av: av };
   }
   var headWas = { key: '', px: 0 };
   function headNeed() {   // the tabs at their closest, their names whole, and the two buttons; measured once per set of tabs
@@ -2517,7 +2747,7 @@ window.OcTags = (function () {
     return px;
   }
   function minW() { var e = leastEm(); return Math.min(window.innerWidth * 0.9, Math.max(180 * uiScale(), headNeed(), (18 + e.av) * e.px + 24 * uiScale())); }
-  function minH() { var e = leastEm(); return Math.min(window.innerHeight * 0.9, Math.max(80 * uiScale(), 15.2 * e.px + 64 * uiScale())); }
+  function minH() { var e = leastEm(); return Math.min(window.innerHeight * 0.9, Math.max(80 * uiScale(), 15.2 * e.px + 64 * uiScale() + (tbSettings().apart ? 0 : 48 * baseScale() * barSize() / 100))); }   // 2.7.1: and the line you type in, when it is under the posts
   var leastWas = '';
   function keepLeast() {   // the text or the avatars grew: the window grows with them (and goes back when they shrink)
     var now = Math.round(minW()) + 'x' + Math.round(minH());
@@ -2715,6 +2945,9 @@ window.OcTags = (function () {
     $('quoteRows').value = qr;
     $('quoteRowsVal').textContent = qr + (qr === 1 ? ' line' : ' lines');
     $('quoteFlareToggle').classList.toggle('on', st.style.quoteFlare !== false);
+    applyScale();
+    $('uiSize').value = uiSize(); $('uiSizeVal').textContent = uiSize() + '%';
+    $('barSize').value = barSize(); $('barSizeVal').textContent = barSize() + '%';
     $('avSize').value = avs;
     keepLeast();
     $('avSizeVal').textContent = avs + '%';
@@ -2963,7 +3196,7 @@ window.OcTags = (function () {
   // 2.6.0: the Network's own notices, each shown or not (the menu's World chat > Activity > Notices has the same switches).
   // Known by their words, which the plugin alone writes, so the lines already here come and go too.
   var NOTICE_KINDS = [
-    ['motd', 'The message of the day', 'From the Divine and the Prince on duty', /^Message of the day, from /],
+    ['motd', 'The message of the day', 'From the day\'s two moderators, a Divine and a Prince', /^Message of the day, from /],
     ['friends', 'Friend requests', 'Friend request: Lydia > Ysolda', /^Friend request: /],
     ['answers', 'Answers to them', "Ysolda accepted Lydia's friend request.", / (accepted|declined) .+'s friend request\.$/],
     ['blocks', 'Who blocks whom', 'Hulda blocked Nazeem on SkyBook.', / blocked .+ on SkyBook\.$/],
@@ -2971,7 +3204,6 @@ window.OcTags = (function () {
     ['left', 'Who left the channel', 'Nazeem left the channel.', / left the channel\.$/],
     ['flares', 'Whose flare rises', "Lydia's resonator now burns Burnished (flare 2).", /'s resonator now (burns|carries) /],
     ['feats', 'Great achievements as news', 'Ysolda has earned Gold: ...', / has earned (Bronze|Silver|Gold|Aetherium|a secret achievement): /],
-    ['begins', 'Quests and challenges beginning', 'What is asked, by whom, until when', null],
     ['whispers', 'NPCs whispering to each other', 'Shown a little faded', null],
     ['cards', 'Trade windows on posts', 'Off: only in the Trade channel', null]
   ];
@@ -3287,6 +3519,7 @@ window.OcTags = (function () {
     var c = $('replyChip');
     c.style.display = replyTo || fwd ? '' : 'none';
     $('inputRow').classList.toggle('strip', !!(replyTo || fwd));
+    if (!tbSettings().apart) scrollToEnd(false);   // 2.7.1: the posts make room for it
     c.classList.toggle('fwd', !!fwd);
     c.querySelector('i').textContent = fwd ? 'Forwarding' : 'Replying to';
     if (fwd) {   // 2.6.6
@@ -3338,7 +3571,7 @@ window.OcTags = (function () {
     ['\uD83E\uDEE1', 1, 'Respect'], ['\uD83D\uDC4F', 1, 'Well done'], ['\uD83D\uDE2E', 0, 'Surprised'], ['\uD83D\uDE22', 0, 'Sad'],
     ['\uD83E\uDD14', 0, 'Doubtful'], ['\uD83C\uDF7F', 0, 'Here for the drama'], ['\uD83D\uDC4E', -1, 'Dislike'], ['\uD83D\uDE21', -1, 'Angry'], ['\uD83E\uDD21', -1, 'Ridiculous'],
     ['\uD83E\uDDE2', -1, 'Cap (a lie)'], ['\uD83E\uDDC2', -1, 'Salty']];
-  function rxValue(e) { for (var i = 0; i < RX_EMOJIS.length; i++) if (RX_EMOJIS[i][0] === e) return RX_EMOJIS[i][1]; return 0; }
+  function rxValue(e) { for (var i = 0; i < RX_EMOJIS.length; i++) if (RX_EMOJIS[i][0] === e) return RX_EMOJIS[i][1]; return OcEmo.value(e); }
   function emojiPill(cls, e, count, title, onClick) {
     var p = span('rx emo ' + cls, '');
     p.appendChild(setEmoji(span('re', ''), e));
@@ -3402,7 +3635,7 @@ window.OcTags = (function () {
     rxPick.appendChild(h);
     var row = document.createElement('div');
     row.className = 'row emos';
-    RX_EMOJIS.forEach(function (o) {
+    RX_EMOJIS.concat(OcEmo.reactions()).forEach(function (o) {   // 2.7.1: and those of your own
       var opt = document.createElement('span');
       opt.className = 'emo' + (d.myEmoji === o[0] ? ' on' : '') + (o[1] > 0 ? ' pos' : o[1] < 0 ? ' neg' : '');
       setEmoji(opt, o[0]);
@@ -4332,7 +4565,7 @@ window.OcTags = (function () {
   }
   // The reactions you use most, first of all of them; until you have used some, these.
   function quickRx(n) {
-    var used = state.settings.style.rxUsed || {}, all = RX_EMOJIS.map(function (e) { return e[0]; }).filter(function (e) { return used[e] > 0; });
+    var used = state.settings.style.rxUsed || {}, all = RX_EMOJIS.concat(OcEmo.reactions()).map(function (e) { return e[0]; }).filter(function (e) { return used[e] > 0; });
     all.sort(function (a, b) { return used[b] - used[a]; });
     ['\uD83D\uDD25', '\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02'].forEach(function (e) { if (all.indexOf(e) < 0) all.push(e); });
     return all.slice(0, n);
@@ -4944,16 +5177,17 @@ window.OcTags = (function () {
 
   // :code: (any case, _ or - allowed: :arrow_knee:) becomes its drawing; unknown codes stay text.
   function appendWorldText(parent, text) {
-    var re = /:([a-z_\-]{3,20}):/gi, last = 0, m;
+    var re = /:([a-z][a-z0-9_\-]{2,23}):/gi, last = 0, m;
     while ((m = re.exec(text)) !== null) {
-      var code = m[1].toLowerCase().replace(/[_\-]/g, '');
+      var code = m[1].toLowerCase().replace(/[_\-]/g, ''), mine = OcEmo.img(code);   // 2.7.1: one of yours
       var flareGlyph = FLARE_EMOJI.hasOwnProperty(code);
-      if (!SKYRIM_EMOJI.hasOwnProperty(code) && !flareGlyph) { re.lastIndex = m.index + 1; continue; }
+      if (!mine && !SKYRIM_EMOJI.hasOwnProperty(code) && !flareGlyph) { re.lastIndex = m.index + 1; continue; }
       appendRichText(parent, text.slice(last, m.index));
       var e = document.createElement('span');
-      e.className = 'semo' + (flareGlyph ? ' fglyph' : '');
-      e.title = ':' + code + ':';
-      e.innerHTML = flareGlyph ? FLARE_EMOJI[code] : SKYRIM_EMOJI[code];   // the fixed drawings above, never chat text
+      e.className = 'semo' + (mine ? ' own' : flareGlyph ? ' fglyph' : '');
+      e.title = mine ? OcEmo.words(code) : ':' + code + ':';
+      if (mine) e.setAttribute('data-t', ':' + code + ':');
+      e.innerHTML = mine ? mine : flareGlyph ? FLARE_EMOJI[code] : SKYRIM_EMOJI[code];   // the fixed drawings above, never chat text
       parent.appendChild(e);
       last = re.lastIndex;
     }
@@ -4962,9 +5196,9 @@ window.OcTags = (function () {
 
   // 2.2.1: nothing but emojis (12 at most, Skyrim's and the flare glyphs too): drawn big, as on Discord.
   function onlyEmojis(text) {
-    var n = 0, t = String(text).replace(/:([a-z_\-]{3,20}):/gi, function (all, c) {
+    var n = 0, t = String(text).replace(/:([a-z][a-z0-9_\-]{2,23}):/gi, function (all, c) {
       var code = c.toLowerCase().replace(/[_\-]/g, '');
-      if (!SKYRIM_EMOJI.hasOwnProperty(code) && !FLARE_EMOJI.hasOwnProperty(code)) return all;
+      if (!SKYRIM_EMOJI.hasOwnProperty(code) && !FLARE_EMOJI.hasOwnProperty(code) && !OcEmo.has(code)) return all;
       n += 1;
       return '';
     });
@@ -5364,6 +5598,7 @@ window.OcTags = (function () {
     ['Memes', null, 'memes'],   // 2.2.1: everyone's meme pictures, to post or to reply with
     ['Selfies', null, 'selfies'],   // 2.6.6: yours, then everyone's
     ['Photos', null, 'photos'],   // 2.6.4: the pictures you took, the same way; 2.6.6: then those of others
+    ['Yours', null, 'yours'],   // 2.7.1: emojis you made, and where they are made (web/emojis.js)
     ['Flare \u2726', null, 'flare'],
     ['Faces', '❤️ 🫡 😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😙 😚 🤩 🤗 🤭 🫢 🫣 🤫 🤐 😋 😛 😜 🤪 😝 🤑 ' +
               '😎 🤓 🧐 🤔 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 😵‍💫 🤯 🫠 🫨 🤠 🥳 ' +
@@ -5387,6 +5622,9 @@ window.OcTags = (function () {
     input.selectionStart = input.selectionEnd = a + add.length;
     updateMode();
   }
+  function sizeGrid() {   // 2.1.4: above (or below) the type box on its own too; 2.7.1: the form of an emoji needs more
+    emoGrid.style.maxHeight = Math.max(60, Math.min((EMOJI_PICK[emoTab][2] === 'yours' ? 330 : 170) * uiScale(), tbRoom())) + 'px';
+  }
   function fillEmoji() {
     emoTabs.innerHTML = '';
     EMOJI_PICK.forEach(function (t, i) {
@@ -5396,6 +5634,13 @@ window.OcTags = (function () {
     });
     emoGrid.innerHTML = '';
     emoGrid.scrollTop = 0;
+    emoGrid.classList.toggle('own', EMOJI_PICK[emoTab][2] === 'yours');
+    sizeGrid();
+    if (EMOJI_PICK[emoTab][2] === 'yours') {
+      emoGrid.classList.remove('locked', 'memes');
+      OcEmo.draw(emoGrid, function (code, ev) { insertText(code, true); if (!ev.shiftKey) closeEmoji(); });
+      return;
+    }
     var pics = ofPhotos() || EMOJI_PICK[emoTab][2] === 'memes';
     emoGrid.classList.toggle('memes', pics);
     if (pics) { emoGrid.classList.remove('locked'); fillMemes(); return; }
@@ -5408,9 +5653,14 @@ window.OcTags = (function () {
         : 'Dwemer glyphs wake at a Resonant flare (tier 3). ' + (you ? 'Yours is ' + FLARE_NAMES[you] + ' (tier ' + you + ').' : 'You have no flare yet.') + ' Renown brings it: be talked about in the hum, rise in the world.'));
     }
     var items = list ? list.split(' ') : Object.keys(flareTab ? FLARE_EMOJI : SKYRIM_EMOJI);
+    if (!flareTab) items = OcEmo.of(EMOJI_PICK[emoTab][0].toLowerCase()).concat(items);   // yours of this kind first
     items.forEach(function (it) {
-      var cell = document.createElement('span');
-      if (list) {
+      var cell = document.createElement('span'), mine = /^:/.test(it);
+      if (mine) {
+        cell.className = 'emo';
+        setEmoji(cell, it);
+        cell.title = OcEmo.words(it.slice(1, -1));
+      } else if (list) {
         cell.className = 'emo';
         setEmoji(cell, it);
       } else {
@@ -5423,12 +5673,18 @@ window.OcTags = (function () {
       cell.addEventListener('mousedown', function (ev) {
         ev.preventDefault();
         if (!unlocked) { ev.stopPropagation(); return; }
-        if (list) insertText(it, false); else insertText(':' + it + ':', true);
+        if (mine) insertText(it, true); else if (list) insertText(it, false); else insertText(':' + it + ':', true);
         if (!ev.shiftKey) closeEmoji();
       });
       emoGrid.appendChild(cell);
     });
   }
+  OcEmo.start({
+    send: send,
+    drawn: function () { if (emoOpen()) placeTbPopups(); },
+    show: function () { if (!emoOpen() || EMOJI_PICK[emoTab][2] !== 'yours') openPanelAt('yours'); },
+    changed: function () { if (emoOpen() && EMOJI_PICK[emoTab][2] !== 'yours' && EMOJI_PICK[emoTab][2] !== 'memes' && !ofPhotos()) fillEmoji(); }
+  });
   var memes = null, memeQuery = '';   // [{ f file, d what it shows, w whose, i the meme's id }], asked of the plugin when the tab opens
   window.cbMemes = guarded('cbMemes', function (arg) {
     var d = parse(arg);
@@ -5508,8 +5764,6 @@ window.OcTags = (function () {
     closeNameMenu();
     suggest.style.display = 'none';
     fillEmoji();
-    var room = tbRoom();   // 2.1.4: above (or below) the type box on its own too
-    emoGrid.style.maxHeight = Math.max(60, Math.min(170 * uiScale(), room)) + 'px';
     emoPick.classList.add('on');
     markTabs();
     placeTbPopups();
@@ -5848,7 +6102,7 @@ window.OcTags = (function () {
     if (e.button !== 0 || !state.open) return;
     e.preventDefault();
     e.stopPropagation();
-    var sp = $('splitter'), panes = $('panes');
+    var sp = $('splitter'), panes = $('paneRow');
     sp.classList.add('drag');
     function move(ev) {
       var r = panes.getBoundingClientRect();
@@ -5977,6 +6231,9 @@ window.OcTags = (function () {
   });
   $('histLines').addEventListener('input', function () { $('histLinesVal').textContent = this.value; });
   $('histLines').addEventListener('change', function () { setHistory(this.value); send('history', String(this.value)); });
+  function resized() { applyScale(); headWas.key = ''; leastWas = ''; keepLeast(); applyLayout(); drawCaret(); }
+  $('uiSize').addEventListener('input', function () { state.settings.style.uiSize = Number(this.value); resized(); saveStyle(); });   // 2.7.1
+  $('barSize').addEventListener('input', function () { tbSettings().size = Number(this.value); resized(); saveStyle(); });
   [['avSize', 'avatarSize', 300], ['youSize', 'yourAvatarSize', 300]].forEach(function (a) {
     $(a[0]).addEventListener('input', function () {
       state.settings.style[a[1]] = clamp(Math.round(Number($(a[0]).value) || 100), 50, a[2]);
@@ -6083,6 +6340,7 @@ window.OcTags = (function () {
     // dropped, so a settings file from before tabs seeds them from its own "style".
     state.settings.styles = null;
     state.settings.backdrops = null;
+    state.settings.typeBox = null;   // 2.7.1: (its place from before is told by what is not in it)
     merge(state.settings, d.settings || {});
     if (d.fmr !== undefined) state.fmrDetected = !!d.fmr;
     if (d.uit !== undefined) state.uitDetected = !!d.uit;
@@ -6093,6 +6351,7 @@ window.OcTags = (function () {
     if (d.history) setHistory(d.history);
     if (d.player) state.player = d.player;
     window.cbClear();
+    OcEmo.set(d.emojis || []);   // 2.7.1: before the posts that have them
     addMany(d.messages || []);
     renderChips();
     applyStyle();
@@ -6234,17 +6493,11 @@ window.OcTags = (function () {
   }
   // The rail (always shown with the panel) and your card (on the pointer, or pinned by a click).
   var youCard = null, youPinned = false, youTimer = 0;
-  var note = { el: null, done: {} };   // 2.2.0: the red number's list (openNotes)
+  var note = { el: null, done: {}, was: {}, timer: 0 };   // 2.2.0: the red number's list (openNotes)
   function tierFill(y, f) {
     var from = y.from || 0, next = y.next || 0;
     return next > from ? Math.max(0, Math.min(100, (y.score - from) * 100 / (next - from))) : 100;
   }
-  var RACT = [
-    ['snapquick', 'Photo: what you are looking at, at once', '<svg viewBox="0 0 24 24"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1V18a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.500a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.400"/></svg>'],
-    ['snap', 'Snip: aim, take the picture, cut out the part you want', '<svg viewBox="0 0 24 24"><circle cx="6.500" cy="17.500" r="2.700"/><circle cx="17.500" cy="17.500" r="2.700"/><path d="M8.300 15.500L16.800 4M15.700 15.500L7.200 4"/></svg>'],
-    ['selfie', 'Selfie: you, with what is behind you', '<svg viewBox="0 0 24 24"><rect x="6" y="2.500" width="12" height="19" rx="2.400"/><circle cx="12" cy="10" r="2.600"/><path d="M7.800 17.500c.6-2.400 2.200-3.600 4.200-3.600s3.600 1.200 4.200 3.600"/></svg>'],
-    ['filmshort', 'Short: films what you see, for SkyTube', '<svg viewBox="0 0 24 24"><rect x="2.500" y="6.500" width="12.500" height="11" rx="2"/><path d="M15 10.600l6-3.400v9.600l-6-3.400z"/></svg>']
-  ];
   function quickPicture(cmd) {
     if (cmd === 'snap' || cmd === 'filmshort') {   // 2.6.3: the camera by the input, here too; your own short
       closeNotes(); hideYouCard();
@@ -6291,14 +6544,6 @@ window.OcTags = (function () {
       youPinned = !youPinned;
       renderPanel();
       if (youPinned) showYouCard(); else hideYouCard();
-    });
-    if (worldAvailable()) RACT.forEach(function (a) {   // 2.2.0: a photo of what you look at, a selfie
-      var bt = span('ract', '');
-      bt.innerHTML = a[2];   // the fixed drawings, never chat text
-      bt.title = a[1];
-      bt.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
-      bt.addEventListener('click', function (e) { e.stopPropagation(); quickPicture(a[0]); });
-      rail.appendChild(bt);
     });
     var pw = span('ptwarn', '!');   // 2.0.0: the party is over its limit (the card says so and offers to raise it)
     pw.title = 'Your party is over its size limit';
@@ -6642,7 +6887,7 @@ window.OcTags = (function () {
   // Friend requests and an invitation with Accept and Decline; whispers with Reply; answers and mentions with the post
   // itself and a mention back; friend requests answered. What was read already follows, dimmed.
   function noteOpen() { return !!(note.el && note.el.classList.contains('on')); }
-  function closeNotes() { if (note.el) note.el.classList.remove('on'); }
+  function closeNotes() { if (note.el) note.el.classList.remove('on'); clearTimeout(note.timer); note.timer = 0; note.was = {}; }
   // ---- offers (2.3.0) ---------------------------------------------------------------------------------------------
   // The window beside your avatar for whatever is offered to you (or bid for something of yours): the same card as in the
   // chat. It stands where the setting says: dragged anywhere (at first left of the avatar, right of it when there is no
@@ -6885,17 +7130,18 @@ window.OcTags = (function () {
       var say = function (yes) { return function () { send('friendAnswer', JSON.stringify({ name: q.name, accept: yes })); }; };
       rows.push(noteRow(q.name, 'sent you a friend request.', '', [['Accept', answered('f' + q.id, say(true)), true], ['Decline', answered('f' + q.id, say(false))]]));
     });
-    var list = nt.list || [], unread = 0;
-    [true, false].forEach(function (fresh) {
-      list.filter(function (x) { return !!x.fresh === fresh; }).slice(0, fresh ? 40 : 8).forEach(function (x) {
-        if (fresh) unread++;
+    var list = nt.list || [], unread = 0, shown = [];
+    [true, false].forEach(function (fresh) {   // 2.7.1: what was new as the list opened stays marked as new while it is open
+      list.filter(function (x) { return !!(x.fresh || note.was[x.n]) === fresh; }).slice(0, fresh ? 40 : 8).forEach(function (x) {
+        if (x.fresh) unread++, shown.push(x.n);
         var who = String(x.who || ''), bs = [];
         if (x.kind === 'whisper') bs.push(['Reply', function () { closeNotes(); startWhisper(who); }]);
         if (x.kind === 'post') {
           if (x.id) bs.push(['Show it', function () { closeNotes(); gotoPost(x.id); }]);
           bs.push(['Answer', function () { closeNotes(); insertName(who); }]);
         }
-        rows.push(noteRow(who, x.kind === 'whisper' ? 'whispered to you:' : x.kind === 'post' ? 'answered or mentioned you:' : String(x.text || ''), x.kind === 'friend' ? '' : String(x.text || ''), bs, !fresh));
+        var plain = x.kind === 'friend' || x.kind === 'invite';
+        rows.push(noteRow(who, x.kind === 'whisper' ? 'whispered to you:' : x.kind === 'post' ? 'answered or mentioned you:' : x.kind === 'wall' ? 'wrote on your page:' : x.kind === 'achievement' ? 'earned an achievement:' : String(x.text || ''), plain ? '' : String(x.text || ''), bs, !fresh));
       });
     });
     var top = el.scrollTop;
@@ -6908,6 +7154,12 @@ window.OcTags = (function () {
       seen.addEventListener('click', function (e) { e.stopPropagation(); send('noticesSeen', ''); });
       head.appendChild(seen);
     }
+    if (shown.length && !note.timer) note.timer = setTimeout(function () {   // 2.7.1: seen, once it has been open a moment: only now they go off the number
+      note.timer = 0;
+      if (!noteOpen()) return;
+      shown.forEach(function (n) { note.was[n] = true; });
+      send('noticesSeen', JSON.stringify(shown));
+    }, 1200);
     el.appendChild(head);
     if (!rows.length) el.appendChild(span('none', 'Nothing more.'));
     rows.forEach(function (x) { el.appendChild(x); });
@@ -7303,7 +7555,10 @@ window.OcTags = (function () {
   function tbSettings() {
     var t = state.settings.typeBox;
     if (!t || typeof t !== 'object') t = state.settings.typeBox = {};
-    if (typeof t.apart !== 'boolean') t.apart = true;
+    if (t.v !== 2) {   // 2.7.1: under the posts in the chat's own column, unless it was dragged to a place of its own
+      if (typeof t.apart !== 'boolean' || dockOf(t) === 'bottom') t.apart = false;
+      t.v = 2;
+    }
     if (typeof t.locked !== 'boolean') t.locked = false;
     return t;
   }
@@ -7322,7 +7577,11 @@ window.OcTags = (function () {
     var dock = t.apart ? dockOf(t) : '';
     ['bottom', 'top', 'left', 'right'].forEach(function (d) { document.body.classList.toggle('tbdock-' + d, d === dock); });
     if (seg) for (var k = 0; k < seg.children.length; k++) seg.children[k].classList.toggle('on', seg.children[k].getAttribute('data-tb') === (!t.apart ? 'in' : dock ? 'dock' : 'apart'));
-    if (!t.apart) { row.style.left = row.style.top = row.style.width = ''; placeTbPopups(); return; }
+    if (!t.apart) {
+      row.style.left = row.style.top = row.style.width = '';
+      placeTbPopups();
+      return;
+    }
     if (!box.offsetWidth && (dock || typeof t.x !== 'number')) return;   // the window isn't laid out yet (hidden): placed when it opens
     if (dock) {   // 2.6.6: flush with the window's edge, wherever that goes
       var bx = box.offsetLeft, by = box.offsetTop, bw = box.offsetWidth, bh = box.offsetHeight, rh = row.offsetHeight || 40 * uiScale(), flat = dock === 'bottom' || dock === 'top';
@@ -7343,8 +7602,16 @@ window.OcTags = (function () {
   // The name suggestions and the emoji panel open above the type box on its own (below it near the top of the screen).
   function placeTbPopups() {
     var row = $('inputRow'), list = [$('suggest'), $('emoPick')];
-    if (!tbSettings().apart) { list.forEach(function (el) { el.style.left = el.style.right = el.style.top = el.style.bottom = ''; }); return; }
-    var strip = $('replyChip'), r = row.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, up = r.top > H - r.bottom, gap = 4 * uiScale() + (up && strip.style.display !== 'none' ? strip.offsetHeight : 0);
+    var strip = $('replyChip'), r = row.getBoundingClientRect(), b0 = box.getBoundingClientRect();
+    if (!tbSettings().apart) {   // over the line, within the window
+      var over = b0.bottom - r.top + 4 * uiScale() + (strip.style.display !== 'none' ? strip.offsetHeight : 0);
+      list.forEach(function (el) {
+        el.style.top = ''; el.style.bottom = over + 'px';
+        el.style.left = el === emoPick ? '' : (r.left - b0.left) + 'px'; el.style.right = el === emoPick ? Math.max(0, b0.right - r.right) + 'px' : '';
+      });
+      return;
+    }
+    var W = window.innerWidth, H = window.innerHeight, up = r.top > H - r.bottom, gap = 4 * uiScale() + (up && strip.style.display !== 'none' ? strip.offsetHeight : 0);
     list.forEach(function (el) {
       if (el === emoPick) { el.style.right = Math.max(0, W - r.right) + 'px'; el.style.left = ''; }
       else { el.style.left = (r.left + 10 * uiScale()) + 'px'; el.style.right = ''; }
@@ -7353,7 +7620,7 @@ window.OcTags = (function () {
     });
   }
   function tbRoom() {   // the emoji panel's height to fit
-    if (!tbSettings().apart) return box.clientHeight - $('inputRow').offsetHeight - 70 * uiScale();
+    if (!tbSettings().apart) return $('inputRow').getBoundingClientRect().top - box.getBoundingClientRect().top - 62 * uiScale();
     var r = $('inputRow').getBoundingClientRect();
     return Math.max(r.top, window.innerHeight - r.bottom) - 40 * uiScale();
   }
@@ -7569,7 +7836,7 @@ window.OcTags = (function () {
     if (old === t) return;
     var oc = chainOf(old), nc = chainOf(t);
     // (:hover follows the engine's own pointer, which stands still here: what lights up under ours is marked)
-    var lit = '.pb, .pmi, .q, .fb, .tbx, .nmItem, .pea, .mention, #suggest > div', a = old && old.closest && old.closest(lit), z = t && t.closest && t.closest(lit);
+    var lit = '.pb, .pmi, .q, .fb, .tbx, .nmItem, .pea, .mention, #suggest > div, .oce-b, .oce-c, .oce-o', a = old && old.closest && old.closest(lit), z = t && t.closest && t.closest(lit);
     if (a && a !== z) a.classList.remove('hv');
     if (z) z.classList.add('hv');
     if (old && old.isConnected) mev('mouseout', old, 0, t);

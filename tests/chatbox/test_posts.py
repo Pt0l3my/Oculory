@@ -6,7 +6,7 @@ In both: the bar over a post and its menu; reactions, the most used first; answe
 stands, deleting (asked twice); words selected over two posts and copied, a drawing as its code; marks drawn, a spoiler
 opened by a click; @ brings the people, the one taken stands there by the name alone, a backspace takes the whole name, and
 the @ goes with what is sent; a post that calls you stands out; the + and its four things; a picture from the PC waits,
-is described and goes out with the words; the buttons folded into one. In the chatbox besides: the line you type in attached
+is described and goes out with the words; the buttons folded into one. In the chatbox besides: the line you type in under the posts, or attached
 to each edge of the window, going along with it; the settings profiles; the ping's card."""
 import json, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
@@ -102,7 +102,11 @@ with sync_playwright() as p:
     want(shown() == ['foldBtn'], 'folded: %r' % shown()); move(*mid('#foldBtn')); want('memeBtn' in shown() and 'foldBtn' not in shown(), 'under the pointer: %r' % shown()); move(5, 5); pg.wait_for_timeout(450); want(shown() == ['foldBtn'], 'folded again: %r' % shown()); pg.evaluate("() => document.getElementById('tbFold').click()")
     # attached to the window's edges, going along with it
     side = lambda: next((c[7:] for c in pg.evaluate("() => document.body.className").split() if c.startswith('tbdock-')), '')
-    want(side() == 'bottom', 'not attached from the start: %r' % side())
+    # 2.7.1: from the start it is the last row of the chat itself, under the posts, as wide as they are
+    lg, ir, bx0 = R('#log'), R('#inputRow'), R('#box')
+    want(side() == '' and not pg.evaluate("() => document.body.classList.contains('tbapart')") and lg[3] <= ir[1] + 1 and ir[3] <= bx0[3] and ir[0] >= bx0[0] and ir[2] <= bx0[2], 'the line is not under the posts: %r %r %r' % (lg, ir, bx0))
+    you = R('#youPanel'); want(you[0] >= ir[2] - 1 or you[2] <= ir[0] + 1 or you[3] - you[1] == 0, 'it runs under your avatar: %r %r' % (you, ir))
+    pg.evaluate("() => document.querySelector('#tbSeg [data-tb=dock]').click()"); pg.wait_for_timeout(120); want(side() == 'bottom', 'Attached does not attach it: %r' % side())
     grip = lambda: mid('#tbGrip')
     drag(*grip(), 1000, 780); want(side() == '', 'dragged away it is still attached: %r' % side())
     bx = R('#box'); drag(*grip(), bx[0] + 30, bx[1] - 18); want(side() == 'top' and abs(R('#inputRow')[3] - R('#box')[1]) < 3, 'on top: %r' % side())

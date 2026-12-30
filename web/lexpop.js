@@ -3,7 +3,7 @@
 // It closes with its button, a click beside it, or Escape. Both pages: OcLex.init(ask, open), OcLex.link(element, lex).
 var OcLex = (function () {
   var ask = function () {}, go = function () {}, known = {}, win = null, now = '';
-  var CSS = 'a.lexref{color:#6fb7f2!important;-webkit-text-fill-color:#6fb7f2;text-decoration:underline;text-decoration-color:rgba(111,183,242,.45);text-underline-offset:.15em;cursor:pointer;pointer-events:auto}a.lexref:hover{color:#a5d6ff!important;-webkit-text-fill-color:#a5d6ff}'
+  var CSS = 'a.lexref{color:#6fb7f2!important;-webkit-text-fill-color:#6fb7f2;text-decoration:none;border-bottom:1px solid rgba(111,183,242,.45);line-height:1;cursor:pointer;pointer-events:auto}a.lexref:hover{color:#a5d6ff!important;-webkit-text-fill-color:#a5d6ff}'
     + '.lexpop{position:fixed;left:0;top:0;right:0;bottom:0;z-index:9000;background:rgba(0,0,0,.42);pointer-events:auto;font:400 calc(15px*var(--s,1))/1.55 var(--font-book,var(--lore,serif))}'
     + '.lexpop .c{position:absolute;box-sizing:border-box;width:min(30em,94vw);max-height:72vh;display:flex;flex-direction:column;background:linear-gradient(180deg,#1d1811,#14110c);color:#d9cfba;border:1px solid #6d5527;border-radius:.5em;box-shadow:0 1em 3em rgba(0,0,0,.7);text-shadow:none;cursor:default}'
     + '.lexpop .h{display:flex;align-items:center;gap:.7em;padding:.7em .9em .6em;border-bottom:1px solid #3a2f1d}.lexpop .h svg{width:2em;height:2em;flex:none}.lexpop .h div{flex:1;min-width:0}.lexpop .h small{display:block;color:#9a8659;font-size:.8em;line-height:1.2}.lexpop .h b{color:#f0dcae;font-size:1.2em;line-height:1.25;font-weight:600}'

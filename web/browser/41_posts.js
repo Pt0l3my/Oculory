@@ -65,7 +65,7 @@ wcl.addEventListener('contextmenu', e => e.preventDefault());
 
 // ---- the bar over a post
 const quickRx = n => {
-  const all = [...EMOJI_PICK.find(x => x[0] === 'Faces')[1].split(' '), ...REACT_PICK, ...Object.keys(wcp.used)].filter((e, i, a) => wcp.used[e] > 0 && a.indexOf(e) === i).sort((a, b) => wcp.used[b] - wcp.used[a]);
+  const all = [...EMOJI_PICK.find(x => x[0] === 'Faces')[1].split(' '), ...REACT_PICK, ...Object.keys(wcp.used)].filter((e, i, a) => wcp.used[e] > 0 && (!/^:/.test(e) || OcEmo.has(e.slice(1, -1))) && a.indexOf(e) === i).sort((a, b) => wcp.used[b] - wcp.used[a]);
   ['\uD83D\uDD25', '\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02'].forEach(e => { if (!all.includes(e)) all.push(e); });
   return all.slice(0, n);
 };
@@ -179,7 +179,7 @@ function wcPicker(id, r) {
   shut(wcPick);
   pickFor = id;
   const own = (S.posts.get(id) || S.lines.find(l => l.id === id) || {}).you, first = quickRx(4);
-  [...first, ...REACT_PICK.filter(e => !first.includes(e))].forEach(e => button(wcPick, '', '', OcCos.artHtml(e), () => { react(id, e); shut(wcPick); barOff(); }));
+  [...first, ...[...REACT_PICK, ...OcEmo.reactions().map(x => x[0])].filter(e => !first.includes(e))].forEach(e => button(wcPick, '', '', OcCos.artHtml(e), () => { react(id, e); shut(wcPick); barOff(); }));
   if (!own && S.boosts.length) {
     wcPick.appendChild(document.createElement('i'));
     S.boosts.forEach((b, k) => button(wcPick, 'h', b.name + ': ' + b.cost + ' hype', '\u2728' + esc(b.name), () => { hype(id, k); shut(wcPick); barOff(); }));
@@ -302,12 +302,22 @@ function panelOn(tab) {
   g.className = 'g' + (kind ? ' pics' : '');
   wcPanel.appendChild(g);
   if (kind) { send(kind === 'memes' ? 'memes' : 'photos', ''); drawPics(kind); }
-  else (tab === 'Skyrim' ? Object.keys(OcCos.SKYRIM).map(c => ':' + c + ':') : EMOJI_PICK.find(x => x[0] === tab)[1].split(' ')).forEach(e =>
-    button(g, '', /^:/.test(e) ? e : '', OcCos.artHtml(e), (b, ev) => { putIn(e); if (!ev.shiftKey) panelOff(); }));
-  const r = at.getBoundingClientRect();
+  else if (tab === 'Yours') { g.className = 'g mine'; OcEmo.draw(g, (e, ev) => { putIn(e); if (!ev.shiftKey) panelOff(); }); }   // 2.7.1: emojis of your own (web/emojis.js)
+  else [...OcEmo.of(lower(tab)), ...(tab === 'Skyrim' ? Object.keys(OcCos.SKYRIM).map(c => ':' + c + ':') : EMOJI_PICK.find(x => x[0] === tab)[1].split(' '))].forEach(e =>
+    button(g, '', /^:/.test(e) ? OcEmo.words(e.slice(1, -1)) : '', OcCos.artHtml(e), (b, ev) => { putIn(e); if (!ev.shiftKey) panelOff(); }));
+  panelAt();
+}
+function panelAt() {
+  const r = cur.el.querySelector('.tbtns').getBoundingClientRect();
   put(wcPanel, 0, 0);
   put(wcPanel, r.right - wcPanel.offsetWidth + 14, r.top - 16, true);
 }
+OcEmo.start({
+  send,
+  drawn: () => { if (lit(wcPanel) && cur && cur.el.querySelector('.tbtns')) panelAt(); },
+  show: () => { if (cur && cur.el.querySelector('.tbtns') && !(lit(wcPanel) && wcp.tab === 'Yours')) panelOn('Yours'); },
+  changed: () => { if (S.ready) changed('lines'); if (lit(wcPanel) && wcp.tab !== 'Yours' && !{ Memes: 1, Photos: 1, Selfies: 1 }[wcp.tab]) panelOn(wcp.tab); }
+});
 function drawPics(kind) {
   const g = wcPanel.querySelector('.g'), own = kind !== 'memes', all = own ? wcp.photos && wcp.photos.filter(p => (p.k === 'selfie') === (kind === 'selfies')) : wcp.memes, words = lower(wcp.q[kind]).split(/\s+/).filter(Boolean);
   if (!g) return;
@@ -418,6 +428,7 @@ addEventListener('keydown', e => {
     if (cur.el.querySelector('.lb.on')) return;
     if (menuAt) { menuOff(); barOff(); done(); }
     else if (lit(wcPick)) { shut(wcPick); done(); }
+    else if (lit(wcPanel) && OcEmo.making() && wcPanel.contains(e.target)) return;   // its own (the form of an emoji)
     else if (lit(wcPanel)) { panelOff(); const i = cur.el.querySelector('#wcIn'); if (i) i.focus(); done(); }
     else if (wcp.ed) { edOff(); done(); }
     else if (wcRe || wcp.fwd) { wcRe = 0; wcp.fwd = null; wcAgain(true); done(); }

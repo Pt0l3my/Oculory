@@ -10,18 +10,20 @@
 #include <format>
 #include <fstream>
 #include <list>
+#include <tuple>
 
 // Live device screens (2.1.4, phase 1), the game's side. While an NPC scrolls World chat on the resonance slate, its
 // glass shows the World feed as it is, moving with their fingertip: the hand that taps and slides on the screen
-// (Poses::ArmFrame) and the feed on it read the same screen script (ScreenCore.h), so a swipe drags the posts with it
+// (Poses::ArmFrame) and the feed on it read the same program (ScreenCore.h), so a swipe drags the posts with it
 // and a tap presses the post under the finger.
 //  - Slots: at most wcLiveMax screens (4; 8 at most) at once, the nearest to the camera within wcLiveRange. Each slot
 //    has a D3D11 texture of Oculory's own (472 x 1024 with mips) in a texture object of its own (2.1.8, OwnSource), put on
 //    the slate's glass as its picture and its glow, the way Poses::ShowOnScreen puts a photo there; the frames go into it.
 //  - Frames are drawn on one worker thread (fonts from Windows: Segoe UI, Segoe UI Emoji; Arial if missing), and put in
 //    the textures on the game's main thread between its frames: 30 a second within 2 m, 15 to 6 m, 4 beyond.
-//  - The feed is World chat's newest posts with their writers' avatars and pictures. It is refreshed when a script ends
-//    (about every 30 s), the posts in view kept in place when new ones come in on top.
+//  - The feed is World chat's newest posts with their writers' avatars and pictures, drawn as the chatbox draws them
+//    (2.7.1). It is refreshed when a program ends (about every 30 s): the posts being read stay in place when new ones
+//    come in under them, and who is at the newest sees them come in.
 //  - The slot's clock stands still while the game is paused, as the finger does.
 // 2.1.5 (phases 2 to 4): the screen follows what they do on it (ScreenApps.cpp). Slate, Sandbox, World chat, Party, Eyes
 // and Shorts tell it (Writes, Reacts, Shops, Visits, Camera, Shot, Edits, Notify): the post typed key by key and sent as
@@ -615,6 +617,19 @@ namespace
         }
     }
 
+    // Words as the screen shows them: the marks left out (2.6.6), emojis of the player's own by their signs (2.7.1).
+    std::string Shown(const std::string& a_text) { return Emojis::Signs(MarkCore::Strip(a_text)); }
+    void OwnEmojis(Live::Fonts& a_fonts, std::uint32_t& a_seen)   // the worker: their pictures, again after a change
+    {
+        const auto now = Emojis::Version();
+        if (now == a_seen) return;
+        a_seen = now;
+        Images read;
+        for (const auto& [sign, file] : Emojis::AllSigns()) {
+            if (const auto img = read.Get(file, 128)) a_fonts.Picture(sign, *img);
+        }
+    }
+
     std::string Age(std::int64_t a_ms)
     {
         if (a_ms <= 0) return {};
@@ -626,7 +641,54 @@ namespace
         return std::format("{}d", s / 86400);
     }
 
+    using Roles = std::unordered_map<std::string, std::string>;
+    std::shared_ptr<const Live::Image> FaceOf(const std::string& a_who, const Roles& a_roles, Images& a_images)
+    {
+        const auto it = a_roles.find(Util::Lower(a_who));
+        const auto av = Pictures::AvatarOf(a_who, it == a_roles.end() ? std::string{} : it->second);
+        return av.empty() ? nullptr : a_images.Get(Hosts::Root() / std::filesystem::path(av), 128);
+    }
+    // A post of World's as a screen draws it. Worker thread.
+    Live::Post PostOf(const WorldChat::FeedPost& a_f, const Roles& a_roles, Images& a_images, const std::string& a_player)
+    {
+        Live::Post p;
+        p.id = a_f.id;
+        p.who = a_f.player ? (a_player.empty() ? std::string("You") : a_player) : a_f.who;
+        p.type = a_f.type;
+        p.text = Shown(a_f.text);
+        p.time = Age(a_f.ms);
+        p.likes = a_f.likes, p.dislikes = a_f.dislikes;
+        for (const auto& [e, n] : a_f.emoji) p.reactions.emplace_back(Emojis::Signs(e), n);
+        if (a_f.boosts > 0) p.reactions.emplace_back("\u2728", a_f.boosts);
+        if (a_f.who.empty() && !a_f.player) {   // the Network's own line
+            p.nameColor = a_f.type == "hardcore" ? 0xE0483C : 0xC9A35A;
+            if (a_f.type == "news") p.avatar = a_images.Get(Hosts::Root() / L"avatars" / L"emblem_news.png", 128);
+        } else {
+            p.nameColor = ParseColor(Flare::ColorOf(p.who));
+            p.avatar = FaceOf(p.who, a_roles, a_images);
+        }
+        if (!a_f.reText.empty()) {   // 2.7.1: what it answers, over it
+            p.reWho = a_f.reWho.empty() ? std::string("The Network") : a_f.reWho;
+            p.reText = Shown(a_f.reText);
+            p.reColor = a_f.reWho.empty() ? 0xC9A35A : ParseColor(Flare::ColorOf(a_f.reWho));
+            if (!a_f.reWho.empty()) p.reAvatar = FaceOf(a_f.reWho, a_roles, a_images);
+        }
+        if (!a_f.pic.empty()) {
+            const auto pictures = Pictures::FolderFs();
+            p.picture = a_images.Get(pictures / std::filesystem::path(a_f.pic), 480);
+            if (!p.picture && a_f.id) p.picture = a_images.Get(pictures / L"posted" / std::filesystem::path(std::format("{}_{}", a_f.id, a_f.pic)), 480);
+        }
+        return p;
+    }
+    Roles RolesNow()
+    {
+        Roles roles;
+        for (const auto& p : WorldChat::Network()) roles[Util::Lower(p.name)] = p.role;
+        return roles;
+    }
+
     // The feed as it is now: World chat's newest posts with their writers' avatars and pictures. Worker thread.
+    constexpr std::size_t kPosts = 60;   // 2.7.1: as far up as anybody reads (24 before: they came to the end in two swipes)
     std::vector<Live::Post> BuildPosts(Images& a_images)
     {
         std::string player;
@@ -634,37 +696,34 @@ namespace
             std::scoped_lock lock(g_mx);
             player = g_player;
         }
-        std::unordered_map<std::string, std::string> roles;
-        for (const auto& p : WorldChat::Network()) roles[Util::Lower(p.name)] = p.role;
-        const auto root = Hosts::Root();
-        const auto pictures = Pictures::FolderFs();
+        const auto roles = RolesNow();
         std::vector<Live::Post> out;
-        for (const auto& f : WorldChat::Recent(24)) {
-            Live::Post p;
-            p.id = f.id;
-            p.who = f.player ? (player.empty() ? std::string("You") : player) : f.who;
-            p.type = f.type;
-            p.text = MarkCore::Strip(f.text);   // 2.6.6
-            p.time = Age(f.ms);
-            p.likes = f.likes, p.dislikes = f.dislikes;
-            p.reactions = f.emoji;
-            if (f.boosts > 0) p.reactions.emplace_back("\u2728", f.boosts);
-            if (f.who.empty() && !f.player) {   // the Network's own line
-                p.nameColor = f.type == "hardcore" ? 0xE0483C : 0xC9A35A;
-                if (f.type == "news") p.avatar = a_images.Get(root / L"avatars" / L"emblem_news.png", 128);
-            } else {
-                p.nameColor = ParseColor(Flare::ColorOf(p.who));
-                const auto rit = roles.find(Util::Lower(p.who));
-                const auto av = Pictures::AvatarOf(p.who, rit == roles.end() ? std::string{} : rit->second);
-                if (!av.empty()) p.avatar = a_images.Get(root / std::filesystem::path(av), 128);
-            }
-            if (!f.pic.empty()) {
-                p.picture = a_images.Get(pictures / std::filesystem::path(f.pic), 480);
-                if (!p.picture && f.id) p.picture = a_images.Get(pictures / L"posted" / std::filesystem::path(std::format("{}_{}", f.id, f.pic)), 480);
-            }
-            out.push_back(std::move(p));
-        }
+        for (const auto& f : WorldChat::Recent(kPosts)) out.push_back(PostOf(f, roles, a_images, player));
         return out;
+    }
+
+    // 2.7.1: the chat on the screens in the face and with the avatars the chatbox has it in (Appearance).
+    void AsChatbox(Live::Fonts& a_fonts, Live::Device& a_dev)
+    {
+        const auto page = Config::PageSettings();
+        const auto part = [](const json& a_j, const char* a_k) { return a_j.is_object() && a_j.contains(a_k) && a_j[a_k].is_object() ? a_j[a_k] : json::object(); };
+        const auto style = part(page, "style");
+        const auto own = part(part(page, "styles"), "general");
+        const auto font = Util::JStr(own, "font").empty() ? Util::JStr(style, "font") : Util::JStr(own, "font");
+        static const auto s_windows = [] {
+            wchar_t dir[MAX_PATH]{};
+            const auto n = ::GetWindowsDirectoryW(dir, MAX_PATH);
+            return std::filesystem::path(n ? std::wstring(dir, n) : std::wstring(L"C:\\Windows")) / L"Fonts";
+        }();
+        const auto file = font == "sans" ? s_windows / L"bahnschrift.ttf" : font == "book" ? Hosts::Root() / L"fonts" / L"EBGaramond-Regular.ttf" : s_windows / L"georgia.ttf";
+        std::error_code ec;
+        std::string path;
+        Util::Safely("Live screens: the chat's face", [&] {
+            if (std::filesystem::is_regular_file(file, ec)) path = file.string();   // a path this code page cannot say: the text face instead
+        });
+        a_fonts.Reading(path);
+        const auto size = style.contains("avatarSize") && style["avatarSize"].is_number() ? style["avatarSize"].get<float>() : 200.0f;
+        a_dev.Avatars(std::clamp(size, 50.0f, 300.0f) / 100.0f);
     }
 
     bool LoadFonts(Live::Fonts& a_fonts)
@@ -697,30 +756,6 @@ namespace
     };
 
     // ---- 2.1.5: an activity's data, gathered on the worker -----------------------------------------------------------
-    Live::Post PostOf(const WorldChat::FeedPost& a_f, Images& a_images, const std::string& a_player)
-    {
-        Live::Post p;
-        p.id = a_f.id;
-        p.who = a_f.player ? (a_player.empty() ? std::string("You") : a_player) : a_f.who;
-        p.type = a_f.type;
-        p.text = MarkCore::Strip(a_f.text);
-        p.time = Age(a_f.ms);
-        p.likes = a_f.likes, p.dislikes = a_f.dislikes;
-        p.reactions = a_f.emoji;
-        if (a_f.boosts > 0) p.reactions.emplace_back("\u2728", a_f.boosts);
-        const auto root = Hosts::Root();
-        if (a_f.who.empty() && !a_f.player) {
-            p.nameColor = a_f.type == "hardcore" ? 0xE0483C : 0xC9A35A;
-            if (a_f.type == "news") p.avatar = a_images.Get(root / L"avatars" / L"emblem_news.png", 128);
-        } else {
-            p.nameColor = ParseColor(Flare::ColorOf(p.who));
-            const auto av = Pictures::AvatarOf(p.who);
-            if (!av.empty()) p.avatar = a_images.Get(root / std::filesystem::path(av), 128);
-        }
-        if (!a_f.pic.empty()) p.picture = a_images.Get(Pictures::FolderFs() / std::filesystem::path(a_f.pic), 480);
-        return p;
-    }
-
     std::uint32_t KindColor(const std::string& a_kind, const std::string& a_style)
     {
         static const std::pair<const char*, std::uint32_t> styles[] = { { "ember", 0xFF8A3C }, { "frost", 0x8AD8FF }, { "verdant", 0x7BE07B }, { "gold", 0xF0C060 },
@@ -789,7 +824,7 @@ namespace
             if (per.posts.size() >= 4 || !p.is_object()) break;
             Live::Post q;
             q.id = 0xFF000000u + static_cast<std::uint32_t>(per.posts.size());
-            q.who = per.name, q.type = p.value("type", std::string("chat")), q.text = MarkCore::Strip(p.value("text", std::string{}));
+            q.who = per.name, q.type = p.value("type", std::string("chat")), q.text = Shown(p.value("text", std::string{}));
             q.nameColor = per.color, q.avatar = per.avatar;
             if (!q.text.empty()) per.posts.push_back(std::move(q));
         }
@@ -801,6 +836,7 @@ namespace
     void Worker()
     {
         Live::Fonts fonts;
+        std::uint32_t emojisSeen = 0;
         bool fontsTried = false, fontsOk = false;
         Live::Device dev;
         dev.Size(kW, kH);
@@ -812,30 +848,30 @@ namespace
             seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
             return seed;
         };
+        std::shared_ptr<Live::Feed> latest;
         // a program for an activity, from where the finger and the feed of the one before are at a_local
         const auto make = [&](const Episode* a_prev, float a_local, Live::Activity a_act) {
+            AsChatbox(fonts, dev);
             auto feed = std::make_shared<Live::Feed>();
+            feed->AsChat();
+            if (latest) feed->From(*latest);   // 2.7.1: the posts drawn already, for any screen
             feed->Set(BuildPosts(images));
-            float hx = -1, hy = -1, scroll0 = 0;
+            dev.Lay(fonts, *feed);
+            latest = feed;
+            float hx = -1, hy = -1, scroll0 = 0, arrive = 0;
             if (a_prev) {
                 const auto& pp = a_prev->program;
                 const float at = std::clamp(a_local, 0.0f, pp.Length());
                 const auto f = pp.FingerAt(at);
                 hx = f.x, hy = f.y;
                 const int span = pp.SpanAt(at);
-                if (!pp.Spans().empty() && pp.Spans()[static_cast<std::size_t>(span)].page == Live::Page::Feed) {
-                    scroll0 = pp.ScrollAt(span, at);
-                    // new posts on top: the posts that were in view stay where they were
-                    dev.Lay(fonts, *feed);
-                    if (auto* was = pp.FeedOf(at); was && !was->Posts().empty()) {
-                        Live::Rect r0, r1;
-                        const auto id = was->Posts().front().id;
-                        if (was->CardOf(id, r0) && feed->CardOf(id, r1)) scroll0 += r1.y - r0.y;
-                    }
+                if (!pp.Spans().empty() && pp.Spans()[static_cast<std::size_t>(span)].page <= Live::Page::Compose && pp.Spans()[static_cast<std::size_t>(span)].page >= Live::Page::Feed) {
+                    // new posts under the others: what they were reading stays where it was; at the newest, they see them come in
+                    if (auto* was = pp.FeedOf(at); was && !was->Posts().empty()) std::tie(scroll0, arrive) = feed->Follow(*was, pp.ChatScroll(span, at), dev.View().h);
                 }
             }
             auto ep = std::make_shared<Episode>();
-            ep->program = Live::Program::Build(fonts, dev, feed, a_act, nextSeed(), hx, hy, scroll0);
+            ep->program = Live::Program::Build(fonts, dev, feed, a_act, nextSeed(), hx, hy, scroll0, arrive);
             return ep;
         };
         for (;;) {
@@ -868,6 +904,7 @@ namespace
                         g_fontsMissing = !fontsOk;
                     }
                     if (!fontsOk) continue;
+                    OwnEmojis(fonts, emojisSeen);   // 2.7.1
                     auto& w = work[i];
                     if (w.gen != gen) w = { gen, 0.0, 0 };
                     dev.owner = name;
@@ -899,7 +936,7 @@ namespace
                             if (!pend->picture.empty()) act.picture = images.Get(Pictures::FolderFs() / std::filesystem::path(pend->picture), 480);
                             break;
                         case Live::Activity::Kind::React:
-                            if (const auto fp = WorldChat::PostById(act.post)) act.target = PostOf(*fp, images, player);
+                            if (const auto fp = WorldChat::PostById(act.post)) act.target = PostOf(*fp, RolesNow(), images, player);
                             break;
                         case Live::Activity::Kind::Shop: FillShop(act, name, pend->bought); break;
                         case Live::Activity::Kind::Profile: FillPerson(act, pend->whose.empty() ? name : pend->whose, images); break;
@@ -1174,7 +1211,7 @@ namespace LiveScreens
         Live::Activity a;
         a.kind = Live::Activity::Kind::Write;
         a.where = a_where.empty() ? std::string("World") : a_where;
-        a.text = MarkCore::Strip(a_text);
+        a.text = Shown(a_text);
         a.pace = Slate::TypeSpeed();   // 2.6.6
         a.seconds = a_seconds;
         Queue(a_name, std::move(a), a_picture);
@@ -1185,7 +1222,7 @@ namespace LiveScreens
         Live::Activity a;
         a.kind = Live::Activity::Kind::React;
         a.post = a_post;
-        a.emoji = a_emoji.empty() ? std::string("\U0001F44D") : a_emoji;
+        a.emoji = a_emoji.empty() ? std::string("\U0001F44D") : Emojis::Signs(a_emoji);
         a.boost = a_boost;
         a.seconds = a_seconds;
         Queue(a_name, std::move(a));
@@ -1278,7 +1315,7 @@ namespace LiveScreens
         n.key = Util::Lower(a_name);
         n.at = ClockNow();
         n.n.from = a_from.empty() ? std::string("the Network") : a_from;
-        n.n.text = MarkCore::Strip(a_text);
+        n.n.text = Shown(a_text);
         n.n.kind = a_kind;
         {
             std::scoped_lock lock(g_pendMx);

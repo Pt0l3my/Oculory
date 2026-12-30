@@ -71,7 +71,7 @@ namespace Browser
             }
             const auto openKey = Config::OpenKey();
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
-                { "page", PageState() }, { "backlog", backlog }, { "world", WorldChat::Enabled() }, { "history", Config::HistoryLines() }, { "sn", SkyNet::Available() },
+                { "page", PageState() }, { "backlog", backlog }, { "emojis", Emojis::Catalog() }, { "world", WorldChat::Enabled() }, { "history", Config::HistoryLines() }, { "sn", SkyNet::Available() },
                 { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() },
                 { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
                 { "quote", QuoteStyle() }, { "closed", !g_open.load() } };
@@ -241,8 +241,8 @@ namespace Browser
                 auto j = json::parse(a_arg);
                 if (j.is_object() && a_arg.size() < 16384) Config::Set("obPage", j);
             } catch (...) {}
-        } else if (a_command == "noticesSeen") {   // 2.1.6: your own page on SkyBook is open
-            Notices::Seen(true);
+        } else if (a_command == "noticesSeen") {   // 2.1.6: your Notifications on SkyBook are open
+            Notices::Seen(a_arg);
         } else if (a_command == "profile") {
             ProfileAgain(a_arg);
         } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
@@ -355,6 +355,7 @@ namespace Browser
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
             WorldChat::PlayerSays(text, type, pic, re);
             Snap::Posted(pic);
+        } else if (Emojis::Page(a_command, a_arg)) {   // 2.7.1: emojis of your own
         } else if (a_command == "shareimg") {   // 2.6.6: a picture from your PC
             Share::Pick();
         } else if (a_command == "pasteimg") {

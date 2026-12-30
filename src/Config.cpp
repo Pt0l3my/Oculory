@@ -48,7 +48,9 @@ namespace
             { "qsModel", true },              // the hosts choose and announce with the model (else drawn, with ready words)
             { "qsDragons", "all" },           // living dragons as hosts: all, met (only those you have met) or off
             { "qsNews", true },               // the Network tells who was first and who won
-            { "qsNotices", true },            // a line in World with what is asked and until when
+            { "qsNotices", true },            // the plain facts under a host's announcement (2.7.1; a line of the Network's before)
+            { "qsHostPosts", 2 },             // 2.7.1: a host's own posts a game day, at most (0 none)
+            { "qsShare", 40 },                // 2.7.1: of a hundred people who write here, how many go for a quest or a contest on a day
             { "chEntries", 6 },               // about how many NPCs take part in a challenge
             { "chVision", true },             // the host sees the three best pictures (the vision row)
             { "hallComments", true },         // NPCs comment in the Hall of Echoes
@@ -293,6 +295,7 @@ namespace
             { "wcMemeTalk", false },          // 2.2.1: in SkyrimNet's talks too, said out loud
             { "wcMemeTalkChance", 15 },       // 2.2.1: in how many of a hundred answers the speaker gets some
             { "wcEmoji", true },
+            { "wcOwnEmojis", true },          // 2.7.1: people use the emojis you made (Emojis.cpp) too
             { "wcRemember", true },           // SkyrimNet memories of the chat for those who wrote and followers
             { "wcAware", true },              // world knowledge: the network exists
             { "wcLore", true },               // world knowledge: why it exists (the Dwemer machinery under Skyrim)

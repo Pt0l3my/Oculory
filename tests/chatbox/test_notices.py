@@ -12,6 +12,8 @@ OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-notices-'))
 shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html', WORK / 'index.html')
 problems, errors = [], []
+FL = {i['id']: i for i in json.loads((ROOT / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'flare_shop.json').read_text(encoding='utf-8'))['items']}
+COS = {'frame': [FL['frame_gold']['style'], *FL['frame_gold'].get('colors', [])], 'adorn': [FL['adorn_crown']['style'], *FL['adorn_crown'].get('colors', [])]}
 
 
 def check(ok, what):
@@ -35,24 +37,38 @@ with sync_playwright() as p:
         asks = [{'id': 1, 'name': 'Lydia', 'day': 3}, {'id': 2, 'name': 'Belethor', 'day': 3}]
         call('cbFriends', {'on': True, 'pop': False, 'incoming': asks, 'friends': [], 'outgoing': []})
         notices = {'n': 4, 'requests': 2, 'whispers': 1, 'posts': 1, 'friends': 0, 'invites': 0, 'list': [
-            {'kind': 'whisper', 'who': 'Ysolda', 'text': 'Do you still have that mammoth tusk?', 'ms': 1, 'fresh': True, 'id': 0},
-            {'kind': 'post', 'who': 'Belethor', 'text': '@Dragonborn everything is for sale, my friend. Everything!', 'ms': 1, 'fresh': True, 'id': 7},
-            {'kind': 'friend', 'who': 'Lydia', 'text': 'accepted your friend request.', 'ms': 1, 'fresh': False, 'id': 0}]}
+            {'kind': 'whisper', 'who': 'Ysolda', 'text': 'Do you still have that mammoth tusk?', 'ms': 1, 'fresh': True, 'id': 0, 'n': 11},
+            {'kind': 'post', 'who': 'Belethor', 'text': '@Dragonborn everything is for sale, my friend. Everything!', 'ms': 1, 'fresh': True, 'id': 7, 'n': 12},
+            {'kind': 'friend', 'who': 'Lydia', 'text': 'accepted your friend request.', 'ms': 1, 'fresh': False, 'id': 0, 'n': 13}]}
         call('cbNotices', notices)
         if not pg.evaluate("() => document.body.classList.contains('open')"):
             pg.evaluate("() => window.cbFocus('{}')")
             pg.wait_for_timeout(200)
         check(pg.locator('.nbadge').inner_text() == '4', label + ': the number is 4')
-        for title, cmd in (('Photo', 'snapquick'), ('Selfie', 'selfie')):   # the two buttons under the avatar
+        # 2.7.1: nothing of a frame or an adornment lies over it
+        over = lambda: pg.evaluate("() => { const n = document.querySelector('.nbadge'), r = n.getBoundingClientRect(), z = e => { let k = 0; for (; e && e !== n.parentElement; e = e.parentElement) { const s = getComputedStyle(e).zIndex; if (s !== 'auto') k = Math.max(k, +s); } return k; }; return [...n.parentElement.querySelectorAll('.cos-fr,.cos-ad,.cos-ft')].filter(e => { const q = e.getBoundingClientRect(); return q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top && z(e) >= z(n); }).length; }")
+        call('cbWorld', {'enabled': True, 'roster': [], 'panel': {'show': True, 'float': floats}, 'you': {'name': 'Dragonborn', 'flare': 3, 'cos': COS}})
+        check(pg.locator('#youPanel .cos-fr').count() > 0 and over() == 0, label + ': a frame lies over the number: %r' % over())
+        call('cbWorld', {'enabled': True, 'roster': [{'name': n, 'flare': f} for n, f in (('Lydia', 4), ('Ysolda', 2), ('Belethor', 0))], 'panel': {'show': True, 'float': floats}, 'you': {'name': 'Dragonborn'}})
+        check(pg.locator('#youPanel .ract').count() == 0, label + ': no buttons under the avatar')   # 2.7.1: the line you type in has them
+        for title, cmd in (('quickBtn', 'snapquick'), ('selfieBtn', 'selfie')):
             pg.evaluate("() => { window.__sent.length = 0; }")
-            pg.locator('#youPanel .ract[title^="%s"]' % title).click()
-            check(any(x.startswith(cmd) for x in pg.evaluate("() => window.__sent")), label + ': the %s button asks for one' % title.lower())
+            pg.evaluate("i => document.getElementById(i).click()", title)
+            check(any(x.startswith(cmd) for x in pg.evaluate("() => window.__sent")), label + ': %s asks for one' % title)
         pg.locator('.nbadge').click()
         pg.wait_for_timeout(120)
         on = lambda: pg.evaluate("() => { var c = document.getElementById('noteCard'); return !!(c && c.classList.contains('on')); }")
         check(on(), label + ': a click opens the list')
         check(not pg.evaluate("() => { var c = document.getElementById('youCard'); return !!(c && c.classList.contains('on')); }"), label + ': your card stays away')
         check(pg.locator('#noteCard .nr').count() == 5 and pg.locator('#noteCard .nr.old').count() == 1, label + ': five rows, the read one dimmed')
+        # 2.7.1: they go off the number once the list has been open for a moment, by their numbers, and stay marked as new while it is open
+        check(not any(x.startswith('noticesSeen') for x in pg.evaluate("() => window.__sent")), label + ': opening it alone tells nothing yet')
+        pg.wait_for_timeout(1300)
+        seen = [x for x in pg.evaluate("() => window.__sent") if x.startswith('noticesSeen')]
+        check(len(seen) == 1 and json.loads(seen[0].split('\x1f', 1)[1]) == [11, 12], label + ': what was looked at is told: %r' % seen)
+        call('cbNotices', dict(notices, n=2, whispers=0, posts=0, list=[dict(x, fresh=False) for x in notices['list']]))
+        check(pg.locator('.nbadge').inner_text() == '2' and pg.locator('#noteCard .nr.old').count() == 1, label + ': the two requests are left on the number, the new ones still look new')
+        call('cbNotices', notices)
         r = pg.evaluate("() => { var c = document.getElementById('noteCard').getBoundingClientRect(); return [c.left, c.top, c.right, c.bottom]; }")
         check(r[0] >= 0 and r[1] >= 0 and r[2] <= 1920 and r[3] <= 1080, label + ': the list is on the screen')
         if OUT:

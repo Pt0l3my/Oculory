@@ -2044,7 +2044,7 @@ namespace Selfies
             if (!resume && !retake && !cooled && !(trophy && a->IsPlayerTeammate())) continue;
             const auto turn = s_turn.find(fid);
             const float waited = !automatic ? 0.0f : turn == s_turn.end() ? 600.0f : 60.0f * static_cast<float>(std::min(10, s_turns - turn->second));
-            options.push_back({ waited + (resume ? 500.0f : 0.0f) + (retake ? 800.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });
+            options.push_back({ waited + (resume ? 500.0f : 0.0f) + (retake ? 800.0f : 0.0f) + (a->IsPlayerTeammate() ? 120.0f : 0.0f) + (Minds::Drive(Util::GameText(a->GetDisplayFullName()), "picture") > 1.0 ? 300.0f : 0.0f) - d * 0.02f + jitter(rng), a, resume });   // 2.7.1: a quest of theirs asks for pictures
         }
         std::sort(options.begin(), options.end(), [](const Option& x, const Option& y) { return x.score > y.score; });
         for (const auto& o : options) {

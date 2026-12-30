@@ -1,5 +1,5 @@
 // ===================================================================================================================
-// The moderators' page (2.4.0): who is on duty, who is cursed or silenced, what was done lately, and the book of curses.
+// The moderators' page (2.4.0): who moderates today, who is cursed or silenced, what was done lately, and the book of curses.
 // obMods: {on, divine, prince, log [{ago, god, who, what, why}], silent, cursed, book} (src/Moderators.cpp).
 // ===================================================================================================================
 S.mods = null; let modGod = '';
@@ -13,11 +13,11 @@ function pageMods() {
   if (!M) return `<div class="md"><div class="mdin">${empty('Asking the gods...')}</div></div>`;
   if (!M.on) return `<div class="md"><div class="mdin"><h1>The moderators</h1><p>The gods look the other way: moderation is switched off (the menu: World chat > The moderators).</p></div></div>`;
   const when = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
-  const duty = (n, k, w) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} on duty</small><b>${nt(n)}</b>${w ? `<p class="mdsay">\u201C${esc(w)}\u201D</p>` : ''}</div></div>`;
+  const duty = (n, k, w) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} moderating today</small><b>${nt(n)}</b>${w ? `<p class="mdsay">\u201C${esc(w)}\u201D</p>` : ''}</div></div>`;
   const gods = [...new Set(M.book.map(c => c.god))], kinds = { Chat: '\uD83D\uDCAC', Page: '\uD83D\uDCD6', Looks: '\uD83D\uDC41', Sound: '\uD83D\uDD14', Body: '\uD83E\uDD38', Animal: '\uD83D\uDC14' };
   const book = M.book.filter(c => !modGod || c.god === modGod);
   return `<div class="md"><div class="mdin"><h1>The moderators</h1>
-    <p>Each day a Divine and a Daedric Prince look after World chat. A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
+    <p>All the gods and Princes keep order in World chat, and each day two of them, a Divine and a Daedric Prince, are the day\u2019s moderators. (Whoever has set the day\u2019s quests and challenges is a <a class="lxl" data-go="lex:hosts">host</a>, which is something else.) A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
     <div class="mdduties">${duty(M.divine, 'The Divine', (M.motd || {}).divine)}${duty(M.prince, 'The Prince', (M.motd || {}).prince)}</div>
     <h2>Cursed now</h2>${M.cursed.length ? `<div class="mdnow">${M.cursed.map(c => `<div class="mdc" ${goP(c.who)}>${av(c.who, 48)}<div><b>${esc(c.who)}</b><span>${esc(c.name)} <small>by ${esc(c.god)}, ${c.left > 1 ? c.left + ' hours' : 'an hour'} to go</small></span><p>${esc(c.what)}.</p><small>For: ${esc(c.why)}</small></div></div>`).join('')}</div>` : '<p class="mdnone">Nobody. Give it a day.</p>'}
     ${M.silent.length ? `<h2>Silenced</h2><p>${M.silent.map(s => `${esc(personOf(s.who).name)}, ${plural(s.hours, 'hour')}`).join('; ')}</p>` : ''}

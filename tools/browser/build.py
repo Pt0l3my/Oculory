@@ -19,11 +19,12 @@ DEALS = ROOT / 'web' / 'deals.js'   # 2.3.0: the offer cards, in both pages too
 HALL = ROOT / 'web' / 'halllink.js'   # 2.5.0: codes of the Hall of Echoes as links
 CURSES = ROOT / 'web' / 'curses.js'   # 2.4.0: what a curse does to a face and a name
 TAGS = ROOT / 'web' / 'tags.js'   # 2.6.6: people called in the line you type
+EMOJIS = ROOT / 'web' / 'emojis.js'   # 2.7.1: emojis of your own: how they are drawn, and the panel's tab where they are made
 LEXPOP = ROOT / 'web' / 'lexpop.js'   # 2.3.0: the Lexicon quoted in chat, and its window
 
 
 def shared():
-    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8') + HALL.read_text(encoding='utf-8') + TAGS.read_text(encoding='utf-8')
+    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8') + HALL.read_text(encoding='utf-8') + TAGS.read_text(encoding='utf-8') + EMOJIS.read_text(encoding='utf-8')
 
 
 MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)

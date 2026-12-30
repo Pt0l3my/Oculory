@@ -28,6 +28,13 @@ int main()
     fits("that sword was ugly", "Iron Sword", false);
     fits("anyone got a gold ingot to spare", "Gold Ingot", true);
     fits("LF leather strips pls", "Leather Strips", true);
+    fits("WTB lavender, any amount", "Soap - Lavender", false);   // 2.7.1: what it is, not a word in its name
+    fits("WTB lavender soap", "Soap - Lavender", true);
+    fits("WTB paralysis poison", "Paralysis Poison Recipe", false);
+    fits("WTB a recipe for vegetable soup", "Cooking Recipe: Vegetable Soup", true);
+    fits("WTB garlic", "Garlic Bread", false);
+    fits("WTB some flour", "Sack of Flour", true);
+    if (Requests::Best({ "sword" }, { "Test Sword", "Iron Sword", "Sword" }) != 2 || Requests::Best({ "sword" }, { "Test Sword", "Iron Dagger", "Iron Sword" }) != 2 || Requests::Best({ "sword" }, { "Test Sword" }) != std::string::npos) ++bad, std::cout << "WRONG: the best of them\n";
     const auto ad = [&](const char* a_text, bool a_want) {
         if (Requests::Offers(a_text) == a_want) return;
         ++bad;

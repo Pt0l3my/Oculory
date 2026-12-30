@@ -1349,8 +1349,8 @@ namespace
             "other key stays the game's. It never comes up in a fight, a talk or a menu.");
         Toggle(v, "popParty", "Group invitation pop-up", "The same for an invitation to a group. Off by default: the Party tab and the red number tell of it.");
         Toggle(v, "noticeBadges", "Red numbers", "How many whispers, answers, mentions, friend requests and invitations wait for you: on your avatar, on Oculory's SkyBook tab and on your page there. "
-            "Whispers and posts are read when you open the chatbox, all of it when you open your page. Click the number beside the chatbox for the list: "
-            "accept or decline there, or answer.");
+            "The number stands until you have seen them: click it beside the chatbox for the list (accept, decline or answer there), open the Notifications on your page, "
+            "or answer the post or whisper itself. A request or an invitation counts until it is answered.");
         Note("The portrait studio's question after a load is its own setting (Pictures > Portraits > Ask after a load), off by default too.");
 
         Section("Oculory, the browser");
@@ -1498,7 +1498,7 @@ namespace
         }
 
         Section("Notices in World");   // 2.6.0: together; the box's gear page has them too
-        Toggle(v, "mdMotdSay", "The message of the day", "From the Divine and the Daedric Prince on duty, each morning of the game.");
+        Toggle(v, "mdMotdSay", "The message of the day", "From the day's two moderators, a Divine and a Daedric Prince, each morning of the game.");
         Toggle(v, "sbFriendShowRequests", "Friend requests between NPCs", "\"Friend request: Lydia > Mjoll the Lioness\" as a line of the Network's own. Requests to you always reach you.");
         Toggle(v, "sbFriendShowBlocks", "Who blocks whom", "\"Hulda blocked Nazeem on SkyBook.\" People who can't stand each other do, seldom: with their answer to a friend request, or out of the blue. "
             "Their friendship ends with it, and for three weeks neither sends the other a request or whispers to them.");
@@ -1507,7 +1507,6 @@ namespace
         Toggle(v, "wcShowLeft", "Who left the channel", "\"Nazeem left the channel.\"");
         Toggle(v, "wcFlareNotices", "Whose flare rises", "\"Lydia's resonator now burns Burnished (flare 2).\" At most one every 90 seconds.");
         Toggle(v, "lgNews", "Great achievements as news", "Gold, Aetherium, secrets, and whatever nobody in Skyrim had before.");
-        Toggle(v, "qsNotices", "Quests and challenges beginning", "What is asked, by whom and until when. Off: only what the hosts themselves write.");
         Note("The same switches are on the chatbox's gear page, and they hide the lines already there. NPCs' whispers to each other: Whispers, above.");
 
         Section("News and the gods");
@@ -1535,12 +1534,12 @@ namespace
 
         Section("The moderators");   // 2.4.0
         Toggle(v, "mdOn", "The gods keep order in World chat",
-            "Each game day a Divine and a Daedric Prince are on duty. They step in when somebody posts the same thing over and over, keeps "
+            "All the gods and Princes keep order in World; each game day a Divine and a Daedric Prince are the day's moderators. They step in when somebody posts the same thing over and over, keeps "
             "after one person only to hurt them, or tells where somebody is who keeps it back, and when you report someone (the menu on a "
             "name, or /report Name why). A warning first, then a curse; silence for three hours only the third time in a week. Nobody is banned.");
         {
             Dep d(!On(v, "mdOn"));
-            Toggle(v, "mdMotd", "Message of the day", "Each morning of the game the Divine and the Prince on duty each have a word for everybody: on Skyrim.net's front page, on the moderators' page and as lines in World. One request to the model a game day; without one, they say something of their own.");
+            Toggle(v, "mdMotd", "Message of the day", "Each morning of the game the day's two moderators, a Divine and a Prince, each have a word for everybody: on Skyrim.net's front page, on the moderators' page and as lines in World. One request to the model a game day; without one, they say something of their own.");
             Toggle(v, "mdStrict", "Strict", "They step in sooner. Off: quarrels and insults are what the channel is for.");
             Choice(v, "mdCurses", "Curses", { { "off", "Off: warnings only" }, { "looks", "Words, pages and looks" }, { "all", "All of them" } },
                 "All: they also happen to people: falls, dances, a chicken that pecks. Never to children, and never to anyone with a part in a "
@@ -1628,6 +1627,7 @@ namespace
                 "(Standing page).");
         }
     }
+    void FolderButton(const char* a_label, const char* a_kind);
     void TabWriting(const json& v)
     {
         SnNote("How World chat's people write goes to SkyrimNet");
@@ -1655,6 +1655,15 @@ namespace
         if (On(v, "wcModernMemes") || On(v, "wcMemeTalk")) Note(std::format("{} memes in modern_memes.json.", ModernMemes::Count()));
         Toggle(v, "wcEmoji", "Emojis",
             "Ordinary emojis and 50 Skyrim ones, a mudcrab in 18 moods among them (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
+        {
+            Dep d(!On(v, "wcEmoji"));
+            Toggle(v, "wcOwnEmojis", "Your own emojis too",
+                "People use the emojis you made, in what they write and as reactions, by what you said they mean. Off: only you do, and "
+                "people read what they mean in place of them.");
+        }
+        FolderButton(std::format("Emojis of your own: {}", Emojis::Count()).c_str(), "emojis");
+        Note("To make one: the smile at the end of the line you type in, then Yours, then the + (a picture from your PC or the clipboard, a "
+             "name, what it means, a category). The pencil on one of them changes or deletes it.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcMarks", "Marked words", "People mark a word now and then, as on Discord: bold, italic, underlined, struck out for a joke, hidden until clicked, or a quote. Off: only you do.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
@@ -1948,7 +1957,12 @@ namespace
             "Each morning of the game a god, a Prince or a living dragon asks everybody for something, and once a week for something bigger: sell ten things, post three "
             "photos, make two friends, clear a dungeon. Whoever does it gets Flare points and renown, you and the people of the channel alike; where only you can do a thing, "
             "for them a good day at their own trade counts. The list is SKSE/Plugins/Oculory/games.json: change it or add your own.");
-        Toggle(v, "qsNotices", "A line in World when something begins", "What is asked, by whom and until when. Off: only what the hosts themselves write.");
+        Toggle(v, "qsNotices", "The plain facts under the host's words", "Whoever sets something announces it, in World and in their own words. Under them, in brackets: its name, what is to be done, until when and what it is worth. Off: their words alone.");
+        {
+            Dep dq(!On(v, "cmQuests", true) || !On(v, "cmOn", true));
+            Slider(v, "qsShare", "People who go for one", 0.0f, 100.0f, "%.0f%%", true,
+                "Of those who write in World, how many at most take on a quest or a contest on a game day (40% by default). They choose by who they are and what they want points for, really work on it, say how it goes, ask, compare and brag. 0: none. Needs What people decide for themselves.");
+        }
         Toggle(v, "qsNews", "Winners are news", "The Network tells who was first and who won.");
         Section("Challenges");
         Toggle(v, "chOn", "Challenges of the day and the week",
@@ -1972,6 +1986,8 @@ namespace
         Section("The hosts");
         Toggle(v, "qsModel", "They choose and announce in their own words",
             "One request to the model each time something new is set: the host picks from what can really be done today and writes the announcement. Off: drawn at random, with ready words.");
+        Slider(v, "qsHostPosts", "Posts of their own a game day", 0.0f, 6.0f, "%.0f", true,
+            "Whoever has set something looks after it: each host says something about it unasked, at most so often a game day (2 by default): how it is done, how it stands, a nudge before the end, praise, a tease. Never two hosts in a row, not in a busy channel, and in place of another god's word. 0: none. Whoever asks what there is to do is answered by a host whatever is set here.");
         Choice(v, "qsDragons", "Dragons", { { "all", "Every one that lives" }, { "met", "Those you have met" }, { "off", "None" } },
             "Alduin, Paarthurnax, Odahviing and Durnehviir, as long as they live. They only set quests and challenges: no moderating, no curses.");
         Note("Win or finish often for the same host and you are their champion, until somebody pleases them more.");

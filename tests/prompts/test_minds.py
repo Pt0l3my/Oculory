@@ -41,13 +41,13 @@ NAZEEM = person(1, "Nazeem", role="merchant", faction="Court of Whiterun", flare
                 wares=[{"k": "a", "name": "Gilded Laurel", "kind": "portrait frame", "price": 900, "state": "later"}, {"k": "b", "name": "Old Portrait", "kind": "portrait filter", "price": 400, "state": "can"},
                        {"k": "c", "name": "Frostbite", "kind": "name effect", "price": 0, "state": "own"}])
 BASE = {"player_name": "Dragonborn", "hour": "14:00", "nsfw": False, "busy": 1, "may": ALL,
-        "games": [{"k": "a", "name": "Well Liked", "host": "Dibella", "what": "collect 3 likes", "until": "until tomorrow, 6 in the morning", "contest": False},
+        "games": [{"k": "a", "name": "Well Liked", "host": "Dibella", "what": "collect 3 likes", "until": "until tomorrow, 6 in the morning", "reward": "80 Flare points and 4 renown for everyone who does it", "contest": False},
                   {"k": "b", "name": "Meme of the Day", "host": "Sheogorath", "what": "the funniest meme", "until": "for an hour yet", "contest": True}],
         "people": [NAZEEM, person(2, "Hulda", uuid=0)]}
 check("everything", BASE,
       want=["N | answer | name | yes, no or block | why", "N | friend | name | why", "N | whisper | name | what about", "N | invite | name |", "N | buy | letter", "N | save | letter", "N | quest | letter", "N | status |", "N | about |", "N | aim |", "N | page | name |",
             "About a third of them do nothing this time", "- Dragonborn is one of the people there: nobody decides for Dragonborn, and only those who know Dragonborn may turn to them (a friend request, a whisper, an invitation), when they have a reason to.\n",
-            "No real swearing", "It is 14:00 in Skyrim.\n", "a) Well Liked, by Dibella: collect 3 likes, until tomorrow, 6 in the morning\nb) Meme of the Day, by Sheogorath: the funniest meme, for an hour yet (a contest: one winner)\n",
+            "No real swearing", "It is 14:00 in Skyrim.\n", "a) Well Liked, by Dibella: collect 3 likes, until tomorrow, 6 in the morning; 80 Flare points and 4 renown for everyone who does it\nb) Meme of the Day, by Sheogorath: the funniest meme, for an hour yet (a contest)\n", "- Of a hundred people about 40 go for a quest or a contest on a day",
             "### 1. Nazeem (merchant; Court of Whiterun)\n<bio_summary profile of 101>\n<bio_personality profile of 101>\nWAITING FOR",
             "WAITING FOR THEIR ANSWER:\n- a friend request from Belethor (both of Whiterun): he smells money\n- an invitation to a party, Lute Crew from Mikael (a stranger to them)\n",
             "Lately:\n- they wrote in World chat: \"The market smells today.\" (1 like, 2 dislikes: Ysolda", "- Ysolda turned down their friend request on SkyBook\n",

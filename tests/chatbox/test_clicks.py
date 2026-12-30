@@ -108,8 +108,8 @@ with sync_playwright() as p:
     want(pg.locator('#log .nk-friends').count() == 1, 'a friend request is not known as one'); want(pg.locator('#log .n-skill').count() == 1, "the game's notifications lost their kinds")
     call('cbWorld', dict(after=20, rev=21, shows={'friends': False})); want(pg.evaluate("() => document.querySelector('#log .nk-friends').offsetHeight") == 0, 'the switch hides nothing')
 
-    # 2.6.6: a post's words: a right click opens the post's menu (test_posts.py has the rest), a click alone does nothing; 2.6.3: blocks are a kind of notice; the buttons
-    # under your avatar; the hotkeys' switch; the faces in the middle of their column
+    # 2.6.6: a post's words: a right click opens the post's menu (test_posts.py has the rest), a click alone does nothing; 2.6.3: blocks are a kind of notice; the
+    # buttons of the line; the hotkeys' switch; the faces in the middle of their column
     call('cbWorld', dict(after=21, rev=22, shows={'friends': True, 'blocks': True})); call('cbAdd', dict(id=9003, cat='world', speaker='', text='Hulda blocked Nazeem on SkyBook.', target='system', time=now))
     want(pg.locator('#log .nk-blocks').count() == 1 and pg.locator('#noticeRows [data-notice=blocks]').count() == 1, 'a block is not a kind of notice of its own')
     pg.evaluate("() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; const i = document.getElementById('input'); i.value = ''; }"); pg.wait_for_timeout(150)
@@ -122,11 +122,11 @@ with sync_playwright() as p:
     if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-reply.png')
     typed('so true'); key('Enter'); s = json.loads(sent('world')[-1]); want(s.get('re') == words['id'] and s['text'] == 'so true', 'the answer went as %r' % s); want(chip() == '', 'the quote stayed')
     call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0, 'only': True})
-    want(pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')].map(e => e.title.split(':')[0])") == ['Photo', 'Snip', 'Selfie', 'Short'], 'the buttons under your avatar')
+    want(pg.locator('#youPanel .ract').count() == 0, 'buttons under your avatar still')   # 2.7.1: the line you type in has them
     want(pg.evaluate("() => getComputedStyle(document.getElementById('onlyRow')).display + document.getElementById('onlyToggle').className") == 'blocktoggle on', 'the switch for other hotkeys'); pg.evaluate("() => document.getElementById('onlyToggle').click()"); want(sent('only') == ['0'], 'its click sends %r' % sent('only'))
-    pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')].pop().click()"); want(sent('filmshort') == [''], 'the film button sends nothing')
+    pg.evaluate("() => document.getElementById('shortBtn').click()"); want(sent('filmshort') == [''], 'the film button sends nothing')
     call('cbSnap', dict(state='film', left=12, key='Enter')); want('12 s left' in pg.inner_text('#snapHint'), 'nothing says that it films'); call('cbSnap', dict(state='filmed')); want(not pg.is_visible('#snapHint'), 'the film goes on')
-    pg.evaluate("() => [...document.querySelectorAll('#youPanel .ract')][1].click()"); want(sent('snap') == [''], 'the snip button sends nothing'); call('cbSnap', dict(state='cancel'))
+    pg.evaluate("() => document.getElementById('snapBtn').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))"); want(sent('snap') == [''], 'the snip button sends nothing'); call('cbSnap', dict(state='cancel'))
     gap = pg.evaluate("() => { const m = [...document.querySelectorAll('#log .msg[data-wid]')].filter(e => e.offsetHeight).pop(), a = m.querySelector('.wav').getBoundingClientRect(), t = m.querySelector('.txt').getBoundingClientRect(), b = document.getElementById('log').getBoundingClientRect(); return [a.left - b.left, t.left - a.right]; }"); want(abs(gap[0] - gap[1]) < 3, 'the faces are not in the middle: %r' % gap)
     if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-buttons.png')
 

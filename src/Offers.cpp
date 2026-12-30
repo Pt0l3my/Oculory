@@ -193,19 +193,26 @@ namespace
     {
         std::vector<AdText::Good> goods;
         std::unordered_map<std::string, std::vector<std::uint32_t>> by;
-        void Add(AdText::Good a_g)
+        AdText::Names names;
+        void Add(const std::string& a_name, AdText::Good a_g)
         {
+            names.Add(a_name, a_g.form);
             const auto n = static_cast<std::uint32_t>(goods.size());
             for (const auto& w : std::set<std::string>(a_g.words.begin(), a_g.words.end())) by[w].push_back(n);
             goods.push_back(std::move(a_g));
         }
-        const AdText::Good* Find(const AdText::Thing& a_t) const
+        const AdText::Good* Of(std::uint32_t a_form) const
+        {
+            const auto it = std::find_if(goods.begin(), goods.end(), [&](const auto& g) { return g.form == a_form; });
+            return it == goods.end() ? nullptr : &*it;
+        }
+        AdText::Found Find(const AdText::Thing& a_t, const Index& a_all) const   // a_all: the game, whose names tell things apart
         {
             return AdText::Match(a_t, [&](const std::string& a_word, auto a_f) {
                 if (const auto it = by.find(a_word); it != by.end()) {
                     for (const auto n : it->second) a_f(goods[n]);
                 }
-            });
+            }, [&](const std::string& a_word) { return a_all.names.words.contains(a_word); });
         }
     };
     std::atomic<std::shared_ptr<const Index>> g_index;
@@ -215,7 +222,7 @@ namespace
         if (const auto* kw = a_obj->As<RE::BGSKeywordForm>(); kw && kw->HasKeywordString("VendorNoSale")) return false;
         if (const auto* e = a_obj->As<RE::TESEnchantableForm>(); e && e->formEnchanting) return false;
         const auto* n = a_obj->GetName();
-        return n && n[0] && n[0] != '[' && n[0] != '<' && std::strlen(n) < 60;
+        return n && n[0] && n[0] != '[' && n[0] != '<' && std::strlen(n) < 60 && Requests::Sellable(n);
     }
     void Learn()
     {
@@ -224,7 +231,9 @@ namespace
         auto index = std::make_shared<Index>();
         const auto all = [&]<class T>(RE::BSTArray<T*>& a_of) {
             for (auto* f : a_of) {
-                if (Common(f)) index->Add(AdText::GoodOf(Util::GameText(f->GetName()), f->GetFormID(), f->GetGoldValue()));
+                if (!Common(f)) continue;
+                const auto name = Util::GameText(f->GetName());
+                index->Add(name, AdText::GoodOf(name, f->GetFormID(), f->GetGoldValue(), f->Is(RE::FormType::Book)));
             }
         };
         all(dh->GetFormArray<RE::AlchemyItem>()), all(dh->GetFormArray<RE::IngredientItem>()), all(dh->GetFormArray<RE::TESObjectMISC>()), all(dh->GetFormArray<RE::TESObjectWEAP>());
@@ -584,10 +593,7 @@ namespace Offers
     {
         const auto index = g_index.load();
         if (!On() || !Flag("dcPlain") || !index || a_who.empty() || a_text.empty()) return 0;
-        const auto ad = AdText::Read(a_text);
-        if (!ad.mode) return 0;
-        if (!ad.service.empty()) return ServiceCard(a_who, ad, WorldChat::TraderOf(a_who));
-        auto* chest = ad.mode == 1 ? WorldChat::ChestOf(a_who) : nullptr;
+        auto* chest = WorldChat::ChestOf(a_who);
         Index own;   // their own shelf goes before the rest of the game
         std::map<std::uint32_t, std::pair<int, std::string>> shelf;
         if (chest) {
@@ -595,18 +601,27 @@ namespace Offers
                 if (!obj || data.first <= 0 || obj->GetFormID() == 0xF || obj->GetGoldValue() <= 0 || (data.second && data.second->IsQuestObject())) continue;
                 const char* n = data.second && data.second->GetDisplayName() ? data.second->GetDisplayName() : obj->GetName();
                 const auto name = Util::GameText(n ? n : "");
-                if (name.empty()) continue;
-                auto g = AdText::GoodOf(name, obj->GetFormID(), obj->GetGoldValue());
+                if (name.empty() || !Requests::Sellable(name)) continue;
+                auto g = AdText::GoodOf(name, obj->GetFormID(), obj->GetGoldValue(), obj->Is(RE::FormType::Book));
                 g.have = data.first;
                 shelf[g.form] = { data.first, name };
-                own.Add(std::move(g));
+                own.Add(name, std::move(g));
             }
         }
+        const auto ad = AdText::Read(a_text, { &own.names, &index->names });
+        if (!ad.mode) return 0;
+        if (!ad.service.empty()) return ServiceCard(a_who, ad, WorldChat::TraderOf(a_who));
+        if (ad.mode != 1) chest = nullptr, own = {}, shelf.clear();   // what they ask for need not be what they have
         std::vector<Card> cards;
         std::set<std::uint32_t> had;
         for (const auto& t : ad.things) {
-            const auto* g = own.Find(t);
-            if (!g) g = index->Find(t);
+            // 2.7.1: the very thing they name, theirs or the game's; only then something of theirs that the words fit
+            const auto* g = t.form ? own.Of(t.form) : nullptr;
+            if (!g && t.form) g = index->Of(t.form);
+            if (!g) {
+                const auto theirs = own.Find(t, *index), any = theirs.score >= AdText::kVery ? AdText::Found{} : index->Find(t, *index);
+                g = theirs.good && any.score < AdText::kVery ? theirs.good : any.good;
+            }
             auto* obj = g ? RE::TESForm::LookupByID<RE::TESBoundObject>(g->form) : nullptr;
             if (!obj || !had.insert(g->form).second) continue;
             const auto on = shelf.find(g->form);
@@ -625,7 +640,7 @@ namespace Offers
             c.left = c.qty, c.floor = c.price;
             cards.push_back(std::move(c));
         }
-        if (cards.empty() && ad.mode == 1) cards = Shelf(a_who, chest, 4, {});   // "decent stuff, DM for a list": some of what is on it
+        if (cards.empty() && ad.mode == 1 && AdText::Vague(ad)) cards = Shelf(a_who, chest, 4, {});   // "decent stuff, DM for a list": some of what is on it
         if (cards.empty()) {
             logger::debug("Offers: nothing the game has in {}'s post: {}", a_who, a_text.substr(0, 120));
             return 0;

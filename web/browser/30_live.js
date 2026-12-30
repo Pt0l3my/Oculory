@@ -181,6 +181,7 @@ window.obInit = guard('obInit', a => {
   S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || [];
   S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear();
   if (d.history) S.history = d.history;
+  OcEmo.set(d.emojis || []);   // 2.7.1: emojis of your own, before the posts that have them
   (d.backlog || []).forEach(m => addLine(m, true));
   S.closed = d.closed === true;
   S.ready = true;
@@ -207,7 +208,8 @@ S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
 window.cbFriends = guard('cbFriends', a => { const d = parse(a); if (d && typeof d === 'object') { S.friends = d; changed('friends'); } });
 // 2.1.6: what waits for you, as on your avatar beside the chatbox: {n, whispers, posts, friends, requests, invites, list}
 S.notices = { n: 0, list: [] };
-window.cbNotices = guard('cbNotices', a => { const d = parse(a); if (d && typeof d === 'object') { S.notices = d; if (typeof drawTabs === 'function' && cur) drawTabs(); changed('friends'); } });
+S.noticeWas = {};   // 2.7.1: those that were new as the Notifications opened, marked as new while they are open
+window.cbNotices = guard('cbNotices', a => { const d = parse(a); if (d && typeof d === 'object') { S.notices = d; if (typeof drawTabs === 'function' && cur) { drawTabs(); if (noticesOpen(cur.hist[cur.hi])) noticesSeen(); } changed('friends'); } });
 const nBadge = () => (S.notices.n ? `<b class="frbadge" title="${esc(noticeText(S.notices))}">${S.notices.n > 99 ? '99+' : S.notices.n}</b>` : '');
 function noticeText(n) {
   const one = (c, a, b) => (c ? c + ' ' + (c === 1 ? a : b) : '');

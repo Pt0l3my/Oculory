@@ -133,7 +133,7 @@ def judge(**kw):   # 2.4.0: a god on duty looks at a case
           "can": [{"id": "footnotes", "what": "Every claim gets three footnotes"}, {"id": "overdue", "what": "A book floats behind them"}]}
     ad.update(kw); return ctx(trigger={"kind": "divine", "text": "", "to": "Hermaeus Mora", "ad": ad}, lexicon_god={"who": "Hermaeus Mora", "entries": [{"id": "whereabouts", "title": "Whereabouts", "brief": "People show where they are."}]})
 check("a god judges", judge(),
-      want=["Hermaeus Mora is on duty today as one of the two gods who keep order in World chat, and looks at this: Nazeem has just told the whole channel where Lydia is.\nWhat Nazeem wrote:\n- Lydia is asleep at Breezehome\n",
+      want=["Hermaeus Mora is one of the day's two moderators in World chat, and looks at this: Nazeem has just told the whole channel where Lydia is.\nWhat Nazeem wrote:\n- Lydia is asleep at Breezehome\n",
             "How often Nazeem was told off in the week before this: 1. Quarrels", "Write exactly two lines, as\n[Chat] Hermaeus Mora: <to Nazeem by name", "VERDICT: <nothing, or warning, or curse and the name of one below>", "- footnotes (Every claim gets three footnotes)\n- overdue (A book floats behind them)\n",
             "never repeats a place that was given away", "as [[whereabouts|"], absent=["speaks into the hum", "{{", "{%", "A report can be nonsense"])
 check("a god judges, no curses", judge(can=[], lines=[], kind="report"), want=["VERDICT: <nothing, or warning>", "There is no curse yet this time; Hermaeus Mora may say", "A report can be nonsense"], absent=["The curses Hermaeus Mora can lay", "What Nazeem wrote", "{{", "{%"])
@@ -292,6 +292,11 @@ check("marks", ctx(styles={"marks": True}), want=["\n## Marks\nWords can be mark
 check("no marks", ctx(styles={"marks": False}), absent=["## Marks", "Forwarded from", "~~"])
 check("no marks, replies", ctx(replies=True), want=["Forwarded from Name"], absent=["## Marks"])
 check("text faces", ctx(styles={"ascii": True}), want=["\n## Text faces\n", "¯\\_(ツ)_/¯ (shrug)", "(╯°□°)╯︵ ┻━┻", "ಠ_ಠ", ":sweetroll:"])
+# 2.7.1: emojis the player made
+OWN = [{"code": "sadfrog", "meaning": "a frog in tears", "kind": "a face"}, {"code": "cart2", "meaning": "a carriage", "kind": "a thing"}]
+check("emojis of your own", ctx(own_emojis=OWN), want=[". The channel has emojis of its own besides,", ":sadfrog: (a face: a frog in tears), :cart2: (a thing: a carriage). The mudcrabs are the network's favourite faces"])
+check("no emojis of your own", ctx(own_emojis=[]), want=["). The mudcrabs are the network's favourite faces", "(re #4 :crabsmug:).\n"], absent=["emojis of its own besides"])
+check("no emojis at all", ctx(own_emojis=OWN, styles={"emoji": False}), absent=[":sadfrog:"])
 check("text faces, no emojis", ctx(styles={"ascii": True, "emoji": False}), want=["No emojis.", "## Text faces"], absent=[":sweetroll:"])
 check("brainrot only", ctx(styles={"wow": False, "brainrot": True}), want=["## Chat language: brainrot", "skibidi", "soygoi", "## Using slang", "rent free"],
       absent=["## Chat language: WoW", "No modern slang"])
@@ -421,6 +426,10 @@ check_r("reactions", RCTX,
               "about every second post gets one or two", "about as many reactions as there are posts, unevenly spread", "a reader reacts to two posts at most", "How reactions gather:", "New posts in World:", "[ system ]", "[ user ]",
               "for a like \U0001F602 (funny)", "Agreeing with a post is never a reason to dislike it"],
         absent=["{{", "{%", "Earlier in World"])
+# 2.7.1: reactions with emojis the player made
+check_r("reactions, emojis of your own", dict(RCTX, own_reactions=[{"code": "sadfrog", "meaning": "a frog in tears", "counts": "neither"}, {"code": "toadking", "meaning": "a proud toad", "counts": "a like"}, {"code": "boo", "meaning": "a ghost", "counts": "a dislike"}]),
+        want=["counts neither way. The channel has emojis of its own, which do as well", "colons: :sadfrog: (a frog in tears; counts neither way), :toadking: (a proud toad; for a like), :boo: (a ghost; for a dislike). For example: Lydia: "], absent=["{{", "{%"])
+check_r("reactions, none of your own", dict(RCTX, own_reactions=[]), want=["counts neither way. For example: Lydia: "], absent=["emojis of its own"])
 # 2.2.1: how freely people react (Reactions, How freely), and who has hype left
 check_r("reactions, few", dict(RCTX, level="few"), want=["an ordinary one gets none", "about one reaction for every two or three posts", "Now and then a post earns one."], absent=["{{", "{%", "a whole row"])
 check_r("reactions, lots", dict(RCTX, level="lots"), want=["most posts get one or two", "about two reactions for every post", "a reader reacts to three posts at most"], absent=["{{", "{%"])
@@ -466,6 +475,10 @@ check_d("describe picture with place and people", dict(DCTX, place="Bee and Barb
 # 2.6.1: who is in it is known, a part of them too; and nothing about its light
 check_d("describe picture of a part of somebody", dict(DCTX, people=["Hulda (a Nord woman; their face is not in it)"]),
         want=["left to right: Hulda (a Nord woman; their face is not in it).", "say whose picture it is, by name", "not a word about light, shadow"], absent=["{{", "{%"])
+TPL_D, PICTURE = os.path.join(PROMPTS, "oculory_describe_emoji.prompt"), TPL_D   # 2.7.1: what an emoji the player made means
+check_d("describe an emoji", {"imageDataUrl": "data:image/jpeg;base64,AAAA", "nsfw": False}, want=["\nname: one word", "\nmeaning: what it shows", "\nkind: one of faces", "without detail.\n[ image ]\ndata:image/jpeg;base64,AAAA\n[ end image ]"], absent=["{{", "{%"])
+check_d("describe an emoji nsfw", {"imageDataUrl": "data:image/jpeg;base64,AAAA", "nsfw": True}, want=["what can be seen of them.\n[ image ]\n"], absent=["without detail"])
+TPL_D = PICTURE
 check_d("describe picture of nobody", DCTX, want=["not a word about light, shadow"], absent=["the people listed above are the ones in it"])
 
 # The character bio part (submodules/character_bio/7150_oculory_world_recall.prompt): what the speaker recalls of World.

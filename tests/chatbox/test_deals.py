@@ -69,7 +69,7 @@ with sync_playwright() as p:
     # left at its smallest with small text, it grows with the text and goes back with it
     def drag(w, h): g = pg.locator('#grip').bounding_box(); n = box(); x, y = g['x'] + g['width'] / 2, g['y'] + g['height'] / 2; pg.mouse.move(x, y); pg.mouse.down(); pg.mouse.move(x + w - n[2], y + h - n[3], steps=6); pg.mouse.up(); pg.mouse.move(5, 5); pg.wait_for_timeout(100)
     look(5, 100); drag(10, 10); look(24, 300); up = box(); look(5, 100); want(abs(up[2] - least[3][2]) < 3 and abs(box()[2] - least[0][2]) < 3, 'the window does not grow and shrink with the text: %s %s' % (up, box()))
-    look(11, 200); drag(was[2], was[3]); t = pg.locator('#inputRow').bounding_box(); n = box(); want(abs(t['width'] - n[2]) < 3 and abs(t['y'] - n[1] - n[3]) < 3, 'the type box does not follow the window: %s %s' % (t, n))
+    look(11, 200); drag(was[2], was[3]); t = pg.locator('#inputRow').bounding_box(); n = box(); want(abs(t['x'] - n[0]) < 9 and abs(t['x'] + t['width'] - n[0] - n[2]) < 9 and 0 < n[1] + n[3] - t['y'] - t['height'] < 9, 'the line you type in is not at the bottom of the window: %s %s' % (t, n))
     # Buy: more than one: how many first, the sum done
     click(1, 'Buy')
     want('How many' in text(1) and '1 \u00d7 5 = 5 gold' in text(1), 'Buy asks: ' + text(1))

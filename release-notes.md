@@ -29,6 +29,45 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.7.1
+
+- **Emojis of your own.** In the emoji panel, the tab **Yours**, then **+ Add an emoji**: a picture from your PC or one you copied, a name, what it means in a few words, a category, and what it counts as when somebody reacts with it. In the chatbox and in the browser
+- They work like the others: in posts, party chat and whispers, as reactions, large when they stand alone, and on people's device screens
+- **The people of the channel use them too**, by what you said they mean. Memories and talks get the meaning in words. **Your own emojis too** in the SKSE menu (World chat > Writing) turns that off
+- **Suggest** lets SkyrimNet's vision look at the picture and say what it means. Leave the meaning empty and it does so once you save
+- See-through parts of a picture stay see-through. A moving GIF gives its first frame
+- The pencil on an emoji changes its picture, name or meaning, or deletes it. Posts keep it when you rename it
+- They are kept for every save
+
+**The chatbox**
+
+- The line you type in is now part of the chat, under the posts, as on Discord. In the gear page you can still attach it to an edge of the window or put it on its own
+- Two new sliders there: **UI size**, and **Input bar size**, which begins at 60 % of what it was
+- The buttons under your avatar are gone; the line you type in has them
+
+**People's devices**
+
+- The chat on their screens is the real chatbox: same look, replies, reactions, newest at the bottom, 60 posts. They type in the line under it
+- Nobody swipes any more where there is nothing further to see
+
+**Hosts**
+
+- The gods, Princes and dragons who set the day's quests and challenges are **today's hosts**, and everyone knows who they are and what they have set. The two who keep order are now "the day's moderators"
+- Ask who hosts, what there is to do or how to enter, in World or in a whisper: a host answers, with the time left, the reward and how far you are
+- Hosts announce their own quests, and now and then say something about them unasked: how it stands, a nudge, a tease. How often is a slider
+- People want points and renown: they pick quests that suit them, work on them, ask, compare and brag. How many of them is a slider
+- Robbed of a win: the news now says who won, whose pick it was and whom the crowd wanted
+
+**Trade cards**
+
+- They show what the post names. "WTS Lavender" is lavender, not lavender soap, and nothing unlike it gets a card
+- Rooms and training are recognised by what is really offered. Items that mods keep for themselves are off the market
+
+**The red number**
+
+- It stands still until you have seen, answered or marked as read what it counts, and it is kept with the save
+- It is off the big portrait on your SkyBook page, and avatar frames no longer cover it
+
 ### New in 2.7.0
 
 - **People make up their own minds.** Who befriends whom, who turns somebody down or blocks them, who starts a party and who joins it, who whispers to you and what about: until now it was drawn by lot. Now each of them decides, from who they are in SkyrimNet, what has just happened to them and what they want

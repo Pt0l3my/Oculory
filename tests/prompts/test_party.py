@@ -61,5 +61,9 @@ check("party, no ties", dict(base, kind="party", party={"name": "", "mine": Fals
 check("faction, ties", dict(base, kind="faction", faction={"label": "Companions", "leader": "Kodlak Whitemane", "members": [{"name": "Vilkas", "role": "", "rank": ""}, {"name": "Farkas", "role": "", "rank": ""}]},
                             chat=[], said="", ties=[{"a": "Vilkas", "b": "Farkas", "how": "close: Farkas is Vilkas's brother"}]),
       want=["Kodlak Whitemane leads the faction; members treat their leader as their station demands. \nHow they know each other:\n- Vilkas and Farkas: close: Farkas is Vilkas's brother\n"])
+# 2.7.1: the day's hosts
+HOSTS = "Today's hosts on the network: Mara (one of the Divines) has set the quest of the day, \"Well Liked\": collect 3 likes, until tomorrow; 80 Flare points for everyone who does it."
+check("party, the day's hosts", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="", hosts=HOSTS), want=[HOSTS + " (Everyone knows it. It comes up when it fits"])
+check("party, nothing set", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="", hosts=""), absent=["hosts", "Everyone knows it"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

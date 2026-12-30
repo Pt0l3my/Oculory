@@ -103,7 +103,7 @@ function pageHome() {
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
     <div class="box"><h2>You</h2><div class="row" data-go="book:@you"><span>${nt(S.player)}</span><span>${S.you.flare ? esc(FLARE_NAMES[S.you.flare]) : 'no flare yet'}</span></div><p style="margin:8px 0 0;color:#bcd0da">${S.you.score || 0} renown and standing${S.you.next ? ' \u00b7 ' + (S.you.next - (S.you.score || 0)) + ' to the next tier' : ''}</p></div>
-    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div><div class="row" data-go="tab:games"><span>Quests and challenges</span><span>What the gods want today</span></div><div class="row" data-go="tab:hall"><span>The Hall of Echoes</span><span>Everyone who ever won</span></div><div class="row" data-go="tab:mods"><span>The moderators</span><span>Who is on duty, and who is cursed</span></div></div>
+    <div class="box"><h2>New here?</h2><div class="row" data-go="lex:"><span>The Lexicon</span><span>How all of this works</span></div><div class="row" data-go="tab:games"><span>Quests and challenges</span><span>What the gods want today</span></div><div class="row" data-go="tab:hall"><span>The Hall of Echoes</span><span>Everyone who ever won</span></div><div class="row" data-go="tab:mods"><span>The moderators</span><span>Who moderates today, and who is cursed</span></div></div>
     <div class="box"><h2>Flare</h2><div class="row" data-go="fl:featured"><span>${FL_SPARK}${(FL.state.points || 0).toLocaleString('en-GB')} points</span><span>Open the market</span></div>${FL.state.season ? `<p style="margin:8px 0 0;color:#ffcf8a">${esc(FL.state.season.name)} wares are on sale.</p>` : ''}</div>
     <div class="box"><h2>Oculory</h2><p style="margin:0;color:#bcd0da">${keyText()} opens and closes this window; Escape closes it too. Pages open as tabs beside this one.</p></div>
   </aside></div></div>`;
@@ -134,7 +134,7 @@ function quoteHtml(l) {
   return `<div class="quote" data-act="hlpost" data-id="${l.re}" style="--qr:${rows}" title="${title}">${img}<div class="qb"><div class="qh">\u21AA ${name}</div><div class="qt">${words}</div></div></div>`;
 }
 // 2.2.1: nothing but emojis: drawn big, as on Discord
-const onlyEmojis = t => { const s = String(t).replace(/:([a-z_-]{3,20}):/gi, (all, c) => OcCos.SKYRIM[c.toLowerCase().replace(/[_-]/g, '')] ? '\u2B50' : all), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
+const onlyEmojis = t => { const s = String(t).replace(/:([a-z][a-z0-9_-]{2,23}):/gi, (all, c) => { const k = c.toLowerCase().replace(/[_-]/g, ''); return OcCos.SKYRIM[k] || OcEmo.has(k) ? '\u2B50' : all; }), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
 let wcRe = 0;   // the post the next message answers
 const mentionsYou = l => !l.you && !!S.player && ((l.re && lower(l.reWho) === lower(S.player)) || lower(l.text).includes('@' + lower(S.player)));   // 2.6.6
 // 2.6.4: what you type goes to the channel you look at. (It went out as what the list beside the box said, Chat, whatever
@@ -250,11 +250,11 @@ function profileHtml(name, sec) {
   if (sec === 'notices' && you) {   // 2.1.6: whispers to you, answers and mentions, friend requests answered
     full = true;
     const ago = ms => { const m = Math.max(0, Math.round((Date.now() - ms) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago'; };
-    const what = { wall: 'wrote on your page', whisper: 'whispered to you', post: 'wrote to you in World chat', friend: '' };
+    const what = { wall: 'wrote on your page', whisper: 'whispered to you', post: 'wrote to you in World chat', achievement: 'earned an achievement', friend: '' };
     const list = S.notices.list || [];
     body = `<section class="card"><h5>Notifications <small style="font-weight:400;color:#8a8d91">whispers, answers and mentions, friend requests</small></h5><div class="knows">
       ${(S.friends.incoming || []).length ? `<div class="kp frq" data-go="book:@you:friends" style="cursor:pointer"><span>\uD83E\uDD1D</span><div><b>${S.friends.incoming.length} friend request${S.friends.incoming.length > 1 ? 's' : ''} waiting</b><small>Answer them under Friends</small></div></div>` : ''}
-      ${list.map(n => `<div class="kp ntc${n.fresh ? ' fresh' : ''}" ${goP(n.who)}>${av(n.who, 44)}<div><b>${nt(n.who, { badge: false })}</b> ${what[n.kind] || ''}<small>${esc(ago(n.ms))}</small><p>${textHtml(n.text)}</p></div></div>`).join('') || ((S.friends.incoming || []).length ? '' : empty('Nothing yet.'))}</div></section>`;
+      ${list.map(n => `<div class="kp ntc${n.fresh || S.noticeWas[n.n] ? ' fresh' : ''}" ${goP(n.who)}>${av(n.who, 44)}<div><b>${nt(n.who, { badge: false })}</b> ${what[n.kind] || ''}<small>${esc(ago(n.ms))}</small><p>${textHtml(n.text)}</p></div></div>`).join('') || ((S.friends.incoming || []).length ? '' : empty('Nothing yet.'))}</div></section>`;
   } else if (sec === 'friends') {
     full = true;
     const ago = d => d == null || S.friends.today == null ? '' : S.friends.today - d <= 0 ? ' today' : S.friends.today - d === 1 ? ' yesterday' : ' ' + (S.friends.today - d) + ' days ago';
@@ -293,7 +293,7 @@ function profileHtml(name, sec) {
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
-    <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, av(name, 40).includes('cosw') ? 138 : 168)}${you ? nBadge() : ''}</div>
+    <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}">${av(name, av(name, 40).includes('cosw') ? 138 : 168)}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${mind.status ? `<div class="stat7">\u201C${esc(mind.status)}\u201D</div>` : ''}${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button>` : ''}`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>

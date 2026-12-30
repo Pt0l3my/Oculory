@@ -91,13 +91,13 @@ function pageHall(r) {
     ${all.length ? `<div class="hlf">${chip('m', '', 'All')}${ms.map(m => chip('m', m, `${MEDIUM[m] || ''} ${M_NAME[m] || m}`)).join('')}<i></i>${chip('w', '', 'Day and week')}${chip('w', 'day', 'Of the day')}${chip('w', 'week', 'Of the week')}<i></i>${pick('host', 'Any host', hosts)}${pick('who', 'Any winner', whos)}</div>
     <div class="hlwrap"><div class="hlg">${list.map(hallCard).join('') || empty('None like that.')}</div><aside>${hallStandings(all)}</aside></div>` : empty('Empty, for now. The first winner will hang here.')}</div></div>`;
 }
-// the front page: what is asked now and who is on duty, right under its head (2.6.0; further down, and only the quests, before)
+// the front page: what is asked now and who moderates today, right under its head (2.6.0; further down, and only the quests, before)
 const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
 function askCard({ x, k }) {
   const n = +x.n || 0, bar = k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1;
   const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
   return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" role="button" data-go="tab:games">
-    <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">set by ${nt(x.host)}</span></div></div>
+    <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
     ${bar >= 0 ? `<div class="gmbar"><i style="width:${bar}%"></i><span>${x.mine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
     ${lead ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads, ${plural(x.entries.length, 'entry', 'entries')}</span></div>` : (x.done || []).length ? `<div class="ld">${x.done.slice(0, 5).map(w => av(w, 26)).join('')}<span>${plural(x.count || x.done.length, 'person', 'people')} did it</span></div>` : ''}
@@ -106,7 +106,7 @@ function askCard({ x, k }) {
 function todayBox() {
   const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
   const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 6);
-  const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} on duty</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
+  const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} moderating today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
   const D = M && M.motd || {};
   return `<div class="today">
     <section class="tdm"><header><h2>The moderators today${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>

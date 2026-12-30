@@ -105,7 +105,7 @@ namespace
     {
         return { { "settings", Config::PageSettings() }, { "messages", Chat::Backlog() }, { "player", Util::PlayerName() },
             { "host", host->Name() }, { "sn", SkyNet::Available() }, { "role", role }, { "fmr", FMR::Detected() }, { "uit", Immersion::Detected() },
-            { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() },
+            { "emojis", Emojis::Catalog() }, { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() },
             { "open", role != "feed" && g_open.load() } };
     }
 }
@@ -306,7 +306,6 @@ namespace UIState
             HoldIdle(true, "box");
             host->TypeStart(Util::Dump(FocusPayload()));
             Studio::OnBoxOpened();
-            Notices::Seen(false);   // 2.1.6: whispers and posts are read here
             return true;
         }
         g_pending = true;
@@ -339,7 +338,6 @@ namespace UIState
         HoldIdle(true, "box");
         if (auto* host = Hosts::Get()) host->Call("cbFocus", Util::Dump(FocusPayload()));
         Studio::OnBoxOpened();   // 2.0.0: the avatar scanner's window, if one was waiting for the box
-        Notices::Seen(false);    // 2.1.6
     }
 
     void OnUnfocused()
@@ -406,7 +404,7 @@ namespace UIState
             return;
         }
         if (command == "noticesSeen") {   // 2.2.0: the red number's list, marked as read
-            Notices::Seen(true);
+            Notices::Seen(arg);
             return;
         }
         if (command == "partyAnswer") {   // {id, accept}
@@ -620,6 +618,7 @@ namespace UIState
             PlayerSelfie::Take();
         } else if (command == "filmshort") {   // 2.6.3: your own short
             Shorts::FilmYours();
+        } else if (Emojis::Page(command, arg)) {   // 2.7.1: emojis of your own
         } else if (command == "shareimg") {   // 2.6.6: a picture from your PC
             Share::Pick();
         } else if (command == "pasteimg") {

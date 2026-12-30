@@ -302,6 +302,14 @@ namespace Live
         return Ready();
     }
     bool Fonts::Ready() const { return m_reg != nullptr; }
+    void Fonts::Reading(const std::string& a_file)
+    {
+        if (a_file == m_reading) return;
+        m_reading = a_file;
+        m_cache.clear();
+        m_read = std::make_unique<Face>();
+        if (a_file.empty() || !m_read->Load(a_file)) m_read.reset();
+    }
 
     Fonts::Glyph Fonts::MakeEmoji(const Face& a_face, int a_glyph, float a_px, Rgba a_fg)
     {
@@ -347,13 +355,53 @@ namespace Live
         return g;
     }
 
-    const Fonts::Glyph* Fonts::Get(std::uint32_t a_cp, float a_px, bool a_bold)
+    void Fonts::Picture(std::uint32_t a_cp, Image a_img) { m_pictures[a_cp] = std::move(a_img); }
+
+    // A picture as a sign in a line: as high as the line's emojis, no wider than half as much again, its foot a little below
+    // the baseline.
+    Fonts::Glyph Fonts::MakePicture(const Image& a_img, float a_px)
+    {
+        Glyph g;
+        const float side = a_px * 1.12f, f = std::min(side / a_img.h, side * 1.5f / a_img.w);
+        g.w = std::max(1, static_cast<int>(std::lround(a_img.w * f))), g.h = std::max(1, static_cast<int>(std::lround(a_img.h * f)));
+        g.x0 = std::max(1, static_cast<int>(std::lround(a_px * 0.05f)));
+        g.y0 = -static_cast<int>(std::lround(a_px * 0.36f + g.h / 2.0f));
+        g.advance = g.w + 2.0f * g.x0;
+        g.color.w = g.w, g.color.h = g.h;
+        g.color.px.assign(static_cast<std::size_t>(g.w) * g.h * 4, 0);
+        for (int y = 0; y < g.h; ++y) {   // each pixel the average of what it covers, the see-through ones without a say in its colour
+            const int sy0 = y * a_img.h / g.h, sy1 = std::max(sy0 + 1, (y + 1) * a_img.h / g.h);
+            for (int x = 0; x < g.w; ++x) {
+                const int sx0 = x * a_img.w / g.w, sx1 = std::max(sx0 + 1, (x + 1) * a_img.w / g.w);
+                std::uint32_t sum[4]{}, n = 0;
+                for (int sy = sy0; sy < sy1; ++sy) {
+                    for (int sx = sx0; sx < sx1; ++sx, ++n) {
+                        const auto* p = &a_img.px[(static_cast<std::size_t>(sy) * a_img.w + sx) * 4];
+                        for (int c = 0; c < 3; ++c) sum[c] += p[c] * p[3];
+                        sum[3] += p[3];
+                    }
+                }
+                auto* d = &g.color.px[(static_cast<std::size_t>(y) * g.w + x) * 4];
+                if (!sum[3]) continue;
+                for (int c = 0; c < 3; ++c) d[c] = static_cast<std::uint8_t>(sum[c] / sum[3]);
+                d[3] = static_cast<std::uint8_t>(sum[3] / n);
+            }
+        }
+        return g;
+    }
+
+    const Fonts::Glyph* Fonts::Get(std::uint32_t a_cp, float a_px, int a_face)
     {
         if (!m_reg) return nullptr;
         const auto q = static_cast<std::uint64_t>(std::lround(a_px * 4));
-        const std::uint64_t key = (std::uint64_t(a_cp) << 24) | (q << 1) | (a_bold ? 1 : 0);
+        const std::uint64_t key = (std::uint64_t(a_cp) << 24) | (q << 2) | static_cast<std::uint64_t>(a_face);
         if (const auto it = m_cache.find(key); it != m_cache.end()) return &it->second;
-        Face* text = a_bold && m_bold ? m_bold.get() : m_reg.get();
+        if (a_cp >= 0xF0000 && a_cp < 0x100000) {   // 2.7.1
+            const auto pic = m_pictures.find(a_cp);
+            return &m_cache.emplace(key, pic != m_pictures.end() && !pic->second.Empty() ? MakePicture(pic->second, a_px) : Glyph{}).first->second;
+        }
+        Face* text = a_face == kBold && m_bold ? m_bold.get() : a_face == kRead && m_read ? m_read.get() : m_reg.get();
+        if (a_face == kRead && !stbtt_FindGlyphIndex(&text->info, static_cast<int>(a_cp))) text = m_reg.get();   // a sign that face has not
         const int tg = stbtt_FindGlyphIndex(&text->info, static_cast<int>(a_cp));
         const int eg = m_emoji ? stbtt_FindGlyphIndex(&m_emoji->info, static_cast<int>(a_cp)) : 0;
         const int own = m_own ? stbtt_FindGlyphIndex(&m_own->info, static_cast<int>(a_cp)) : 0;
@@ -379,24 +427,24 @@ namespace Live
         return &m_cache.emplace(key, std::move(g)).first->second;
     }
 
-    float Fonts::Width(const std::string& a_utf8, float a_px, bool a_bold)
+    float Fonts::Width(const std::string& a_utf8, float a_px, int a_face)
     {
         float w = 0;
         for (std::size_t i = 0; i < a_utf8.size();) {
             const auto cp = NextCp(a_utf8, i);
             if (Invisible(cp)) continue;
-            if (const auto* g = Get(cp, a_px, a_bold)) w += g->advance;
+            if (const auto* g = Get(cp, a_px, a_face)) w += g->advance;
         }
         return w;
     }
 
-    float Fonts::Draw(Canvas& a_c, float a_x, float a_baseline, const std::string& a_utf8, float a_px, Rgba a_color, bool a_bold)
+    float Fonts::Draw(Canvas& a_c, float a_x, float a_baseline, const std::string& a_utf8, float a_px, Rgba a_color, int a_face)
     {
         float x = a_x;
         for (std::size_t i = 0; i < a_utf8.size();) {
             const auto cp = NextCp(a_utf8, i);
             if (Invisible(cp)) continue;
-            const auto* g = Get(cp, a_px, a_bold);
+            const auto* g = Get(cp, a_px, a_face);
             if (!g) continue;
             const int gx = static_cast<int>(std::lround(x)) + g->x0, gy = static_cast<int>(std::lround(a_baseline)) + g->y0;
             if (!g->color.Empty()) {
@@ -413,7 +461,7 @@ namespace Live
         return x - a_x;
     }
 
-    std::vector<std::string> Fonts::Wrap(const std::string& a_utf8, float a_px, bool a_bold, float a_width, int a_maxLines)
+    std::vector<std::string> Fonts::Wrap(const std::string& a_utf8, float a_px, int a_face, float a_width, int a_maxLines)
     {
         std::vector<std::string> words, lines;
         {
@@ -429,7 +477,7 @@ namespace Live
             }
             if (!cur.empty()) words.push_back(cur);
         }
-        const float space = Width(" ", a_px, a_bold);
+        const float space = Width(" ", a_px, a_face);
         std::string line;
         float lw = 0;
         const auto flush = [&]() {
@@ -442,7 +490,7 @@ namespace Live
                 flush();
                 continue;
             }
-            float ww = Width(w, a_px, a_bold);
+            float ww = Width(w, a_px, a_face);
             if (ww > a_width) {   // a word wider than the line: broken where it must
                 if (!line.empty()) flush();
                 std::string part;
@@ -450,7 +498,7 @@ namespace Live
                 for (std::size_t i = 0; i < w.size();) {
                     const std::size_t at = i;
                     const auto cp = NextCp(w, i);
-                    const auto* g = Invisible(cp) ? nullptr : Get(cp, a_px, a_bold);
+                    const auto* g = Invisible(cp) ? nullptr : Get(cp, a_px, a_face);
                     const float cw = g ? g->advance : 0;
                     if (pw + cw > a_width && !part.empty()) {
                         lines.push_back(part);
@@ -471,7 +519,7 @@ namespace Live
         if (static_cast<int>(lines.size()) > a_maxLines) {
             lines.resize(a_maxLines);
             auto& last = lines.back();
-            while (!last.empty() && Width(last + "\u2026", a_px, a_bold) > a_width) {
+            while (!last.empty() && Width(last + "\u2026", a_px, a_face) > a_width) {
                 std::size_t cut = last.size() - 1;
                 while (cut > 0 && (static_cast<unsigned char>(last[cut]) & 0xC0) == 0x80) --cut;
                 last.erase(cut);
@@ -544,8 +592,133 @@ namespace Live
     }
 
     void Feed::Set(std::vector<Post> a_posts) { m_posts = std::move(a_posts); }
+    std::pair<float, float> Feed::Follow(const Feed& a_was, float a_scroll, float a_viewH) const
+    {
+        Rect r0, r1;
+        for (const auto& p : a_was.m_posts) {   // the newest of them that is still here
+            if (!a_was.CardOf(p.id, r0) || !CardOf(p.id, r1)) continue;
+            const float keep = std::max(0.0f, ScrollFor(r1.y, a_was.YAt(r0.y, a_scroll, a_viewH), a_viewH));
+            return m_chat && a_scroll < 40 * m_s ? std::pair{ 0.0f, keep } : std::pair{ keep, 0.0f };
+        }
+        return { 0.0f, 0.0f };
+    }
+    void Feed::From(const Feed& a_other)
+    {
+        if (a_other.m_chat != m_chat) return;
+        m_cards = a_other.m_cards, m_width = a_other.m_width, m_s = a_other.m_s;
+    }
 
-    Image Feed::DrawCard(Fonts& a_fonts, const Post& a_p, int a_width, float a_s, const Theme& a_theme, bool a_pressed)
+    namespace
+    {
+        // the colours of the chat types, as in the page: the tag's letters, its ground, the words
+        struct TypeLook { Rgba tag, ground, words; };
+        TypeLook LookOf(const std::string& a_type)
+        {
+            if (a_type == "trade") return { Hex(0xFF9A52), Hex(0xD6682C, 61), Hex(0xE8915A) };
+            if (a_type == "lfm") return { Hex(0x66E6D2), Hex(0x3CC8B4, 46), Hex(0x7FE8D6) };
+            if (a_type == "lfg") return { Hex(0x8CC8FF), Hex(0x6EAAFF, 46), Hex(0x9FD0FF) };
+            if (a_type == "defense") return { Hex(0xFF7A66), Hex(0xFF5A46, 51), Hex(0xFF8F7A) };
+            if (a_type == "guild") return { Hex(0x7FE38A), Hex(0x6EE378, 46), Hex(0x92E89B) };
+            if (a_type == "news") return { Hex(0xFFD36E), Hex(0xE6B446, 56), Hex(0xF6D98A) };
+            if (a_type == "hardcore") return { Hex(0xFF7A6A), Hex(0xFF4040, 38), Hex(0xFFB0A6) };
+            if (a_type == "whisper") return { Hex(0xFF9FE0), Hex(0xFF80DF, 33), Hex(0xFF9CE6) };
+            return { Hex(0xE8DCC4), Hex(0xFFF0D2, 23), Chat().text };
+        }
+        void Square(Canvas& a_c, const Image& a_img, const Rect& a_r, float a_radius)   // cut from the middle, a little above it for a face
+        {
+            const float side = static_cast<float>(std::min(a_img.w, a_img.h)), k = a_r.h / a_r.w;
+            Rect from{ (a_img.w - side) / 2, 0, side, std::min(side * k, static_cast<float>(a_img.h)) };
+            from.y = (a_img.h - from.h) * 0.35f;
+            a_c.Draw(a_img, a_r, 1.0f, a_radius, &from);
+        }
+    }
+
+    // A post as the chatbox has it (its Oculory style, a reply on one line): everything in ems of the words' size.
+    Image Feed::DrawPost(Fonts& a_fonts, const Post& a_p, int a_width, float a_s, const Theme& a_theme)
+    {
+        const auto& look = Chat();
+        const float em = 21 * a_s, A = std::min(2.1f * a_theme.avatar * em, 76 * a_s), left = 0.5f * em, tx = left + A + 0.6f * em, tw = a_width - tx - 0.6f * em;
+        const auto text = Glyphs(a_p.text);
+        const bool big = OnlyEmojis(text), re = !a_p.reWho.empty();
+        const float px = big ? 2.3f * em : em, lh = px * (big ? 1.2f : 1.38f);
+        const auto lines = a_p.text.empty() ? std::vector<std::string>{} : a_fonts.Wrap(text, px, Fonts::kRead, tw, 12);
+        const float quote = re ? 1.35f * em : 0.0f, head = 1.42f * em, pad = 0.36f * em;
+        const float pic = a_p.picture && !a_p.picture->Empty() ? std::min(tw, 12.6f * em) : 0.0f;
+        // the reactions, as many rows of them as they need
+        std::vector<std::pair<std::string, int>> chips = a_p.reactions;
+        if (a_p.dislikes > 0) chips.insert(chips.begin(), { "\U0001F44E", a_p.dislikes });
+        if (a_p.likes > 0) chips.insert(chips.begin(), { "\U0001F44D", a_p.likes });
+        const float cp = 0.85f * em, ch = 1.6f * cp;
+        std::vector<Rect> spots;
+        float cx = 0, cy = 0;
+        for (const auto& [e, n] : chips) {
+            const float w = a_fonts.Width(e + " " + std::to_string(n), cp, Fonts::kBold) + 0.95f * cp;
+            if (cx > 0 && cx + w > tw) cx = 0, cy += ch + 0.3f * em;
+            spots.push_back({ cx, cy, w, ch });
+            cx += w + 0.3f * em;
+        }
+        float h = pad + quote + head + lines.size() * lh + (pic > 0 ? pic + 0.25f * em : 0.0f) + (chips.empty() ? 0.0f : cy + ch + 0.3f * em) + pad;
+        h = std::max(h, quote + A + 0.8f * em);
+        Canvas c(a_width, static_cast<int>(std::ceil(h)));
+        c.Clear(look.bg);
+        // what it answers, over it, with a hook from the face
+        if (re) {
+            const float mid = pad + quote * 0.45f, ax = left + A / 2, thick = std::max(1.0f, 2 * a_s), qp = 0.8f * em;
+            const Rgba hook = { look.accent.r, look.accent.g, look.accent.b, 128 };
+            c.Fill({ ax, mid + thick, thick, quote + 0.2f * em - mid }, hook);
+            c.Fill({ ax, mid, tx - 0.35f * em - ax, thick }, hook);
+            float x = tx;
+            const float d = 1.35f * qp;
+            if (a_p.reAvatar && !a_p.reAvatar->Empty()) Square(c, *a_p.reAvatar, { x, mid - d / 2, d, d }, d / 2);
+            else c.Disc(x + d / 2, mid, d / 2, Hex(0x2A2318));
+            x += d + 0.35f * qp;
+            const auto who = a_fonts.Wrap(a_p.reWho, qp, Fonts::kBold, tw * 0.45f, 1);
+            if (!who.empty()) x += a_fonts.Draw(c, x, mid + qp * 0.32f, who[0], qp, Hex(a_p.reColor), Fonts::kBold) + 0.4f * qp;
+            const auto said = a_fonts.Wrap(Glyphs(a_p.reText), qp, Fonts::kText, std::max(10.0f, tx + tw - x), 1);
+            if (!said.empty()) a_fonts.Draw(c, x, mid + qp * 0.32f, said[0], qp, look.said, Fonts::kText);
+        }
+        // the face, in its writer's ring
+        const float ay = quote + 0.4f * em;
+        const bool network = a_p.who.empty();
+        if (a_p.avatar && !a_p.avatar->Empty()) Square(c, *a_p.avatar, { left, ay, A, A }, A / 2);
+        else c.Disc(left + A / 2, ay + A / 2, A / 2, Hex(0x2A2318));
+        if (!network) c.Ring(left + A / 2, ay + A / 2, A / 2, std::max(1.5f, 0.055f * A), Hex(a_p.nameColor));
+        // the tag, the name, the time
+        const auto type = LookOf(a_p.type);
+        const auto label = TypeLabel(a_p.type);
+        const float base = pad + quote + em * 1.02f, tag = 0.7f * em, lw = a_fonts.Width(label, tag, Fonts::kBold) + 0.92f * tag;
+        c.Fill({ tx, base - tag * 1.08f, lw, tag * 1.5f }, type.ground, 4 * a_s);
+        a_fonts.Draw(c, tx + 0.46f * tag, base - tag * 0.04f, label, tag, type.tag, Fonts::kBold);
+        float x = tx + lw + 0.42f * em;
+        const float tiny = 0.72f * em, timeW = a_fonts.Width(a_p.time, tiny, Fonts::kText);
+        if (!network) {
+            const auto name = a_fonts.Wrap(a_p.who, em, Fonts::kBold, std::max(40 * a_s, tx + tw - x - timeW - 0.5f * em), 1);
+            if (!name.empty()) x += a_fonts.Draw(c, x, base, name[0], em, Hex(a_p.nameColor), Fonts::kBold) + 0.42f * em;
+        }
+        a_fonts.Draw(c, x, base, a_p.time, tiny, look.quiet, Fonts::kText);
+        // the words, the picture, the reactions
+        float y = pad + quote + head;
+        for (const auto& l : lines) {
+            y += lh;
+            a_fonts.Draw(c, tx, y - lh * 0.3f, l, px, type.words, Fonts::kRead);
+        }
+        if (pic > 0) {
+            y += 0.25f * em;
+            Square(c, *a_p.picture, { tx, y, pic, pic }, 5 * a_s);
+            c.Frame({ tx, y, pic, pic }, { look.accent.r, look.accent.g, look.accent.b, 89 }, 5 * a_s, std::max(1.0f, a_s));
+            y += pic;
+        }
+        if (!chips.empty()) y += 0.3f * em;
+        for (std::size_t i = 0; i < chips.size(); ++i) {
+            const Rect r{ tx + spots[i].x, y + spots[i].y, spots[i].w, spots[i].h };
+            c.Fill(r, Hex(0xFFFFFF, 15), 0.55f * cp);
+            c.Frame(r, Hex(0xFFFFFF, 26), 0.55f * cp, std::max(1.0f, a_s));
+            a_fonts.Draw(c, r.x + 0.45f * cp, r.y + ch * 0.68f, chips[i].first + " " + std::to_string(chips[i].second), cp, Hex(0xD8CFB8), Fonts::kBold);
+        }
+        return std::move(c.Img());
+    }
+
+    Image Feed::DrawCard(Fonts& a_fonts, const Post& a_p, int a_width, float a_s, const Theme& a_theme)
     {
         const float pad = 14 * a_s, av = 54 * a_s, nameSize = 24 * a_s, textSize = (OnlyEmojis(Glyphs(a_p.text)) ? 56 : 25) * a_s, smallPx = 17 * a_s;
         const float tx = pad + av + 12 * a_s, textW = a_width - tx - pad;
@@ -565,7 +738,7 @@ namespace Live
         if (!chips.empty()) h += 10 * a_s + chipH;
         h = std::max(h + pad, pad * 2 + av);
         Canvas c(a_width, static_cast<int>(std::ceil(h)));
-        const Rgba bg = a_pressed ? a_theme.press : a_p.whisper ? Hex(0x1A1426) : a_theme.card;
+        const Rgba bg = a_p.whisper ? Hex(0x1A1426) : a_theme.card;
         c.Fill({ 0, 0, static_cast<float>(a_width), h }, bg, 16 * a_s);
         c.Frame({ 0, 0, static_cast<float>(a_width), h }, a_p.whisper ? Hex(0x3C2A5A) : a_theme.cardEdge, 16 * a_s, 1.5f * a_s);
         // the avatar, round, with a thin ring
@@ -623,26 +796,27 @@ namespace Live
             m_cards.clear();
             m_width = a_width, m_s = a_s;
         }
-        m_gap = 10 * a_s;
+        m_gap = m_chat ? 4 * a_s : 10 * a_s;
         std::vector<Card> next;
         next.reserve(m_posts.size());
         float top = m_gap;
-        for (const auto& p : m_posts) {
+        for (std::size_t i = 0; i < m_posts.size(); ++i) {
+            const auto& p = m_posts[m_chat ? m_posts.size() - 1 - i : i];
             std::string key = p.who + '\x1f' + p.type + '\x1f' + p.text + '\x1f' + p.time + '\x1f' + std::to_string(p.likes) + '/' + std::to_string(p.dislikes) + '\x1f' +
                               std::to_string(p.nameColor) + '\x1f' + std::to_string(reinterpret_cast<std::uintptr_t>(p.avatar.get())) + '\x1f' +
-                              std::to_string(reinterpret_cast<std::uintptr_t>(p.picture.get()));
+                              std::to_string(reinterpret_cast<std::uintptr_t>(p.picture.get())) + '\x1f' + p.reWho + '\x1f' + p.reText + '\x1f' +
+                              std::to_string(reinterpret_cast<std::uintptr_t>(p.reAvatar.get())) + '\x1f' + std::to_string(a_theme.avatar) + a_fonts.ReadingFile();
             for (const auto& [e, n] : p.reactions) key += '\x1f' + e + std::to_string(n);
             Card card;
             const auto old = std::find_if(m_cards.begin(), m_cards.end(), [&](const Card& c) { return c.id == p.id && c.key == key; });
             if (old != m_cards.end()) {
                 card = std::move(*old);
             } else {
-                card.id = p.id, card.key = key;
-                card.img = DrawCard(a_fonts, p, a_width, a_s, a_theme, false);
-                card.pressed = DrawCard(a_fonts, p, a_width, a_s, a_theme, true);
+                card.id = p.id, card.key = std::move(key);
+                card.img = std::make_shared<const Image>(m_chat ? DrawPost(a_fonts, p, a_width, a_s, a_theme) : DrawCard(a_fonts, p, a_width, a_s, a_theme));
             }
             card.top = top;
-            top += card.img.h + m_gap;
+            top += card.img->h + m_gap;
             next.push_back(std::move(card));
         }
         m_cards = std::move(next);
@@ -654,17 +828,18 @@ namespace Live
         a_c.Clip(a_view);
         const float x = a_view.x + (a_view.w - m_width) / 2;
         for (const auto& card : m_cards) {
-            const float y = a_view.y + card.top - a_scroll;
-            if (y + card.img.h < a_view.y || y > a_view.y + a_view.h) continue;
-            a_c.Paste(card.id == a_pressed ? card.pressed : card.img, static_cast<int>(std::lround(x)), static_cast<int>(std::lround(y)));
+            const float y = a_view.y + YAt(card.top, a_scroll, a_view.h), h = static_cast<float>(card.img->h);
+            if (y + h < a_view.y || y > a_view.y + a_view.h) continue;
+            a_c.Paste(*card.img, static_cast<int>(std::lround(x)), static_cast<int>(std::lround(y)));
+            if (card.id == a_pressed) a_c.Fill({ std::round(x), std::round(y), static_cast<float>(card.img->w), h }, m_chat ? Hex(0xFFEBC8, 28) : Hex(0x5AD8FF, 40), m_chat ? 6 * m_s : 16 * m_s);
         }
         a_c.NoClip();
     }
 
-    std::uint32_t Feed::At(float a_x, float a_y, float a_scroll, Rect* a_card) const
+    std::uint32_t Feed::At(float a_x, float a_y, float a_scroll, float a_viewH, Rect* a_card) const
     {
         for (const auto& card : m_cards) {
-            const Rect r{ 0, card.top - a_scroll, static_cast<float>(card.img.w), static_cast<float>(card.img.h) };
+            const Rect r{ 0, YAt(card.top, a_scroll, a_viewH), static_cast<float>(card.img->w), static_cast<float>(card.img->h) };
             if (a_y >= r.y && a_y < r.y + r.h) {
                 if (a_card) *a_card = r;
                 return card.id;
@@ -678,170 +853,11 @@ namespace Live
     {
         for (const auto& card : m_cards) {
             if (card.id == a_id) {
-                a_out = { 0, card.top, static_cast<float>(card.img.w), static_cast<float>(card.img.h) };
+                a_out = { 0, card.top, static_cast<float>(card.img->w), static_cast<float>(card.img->h) };
                 return true;
             }
         }
         return false;
-    }
-
-    // ---- the script -----------------------------------------------------------------------------------------------------
-    void Script::Scrolling(std::uint32_t a_seed, float a_seconds, const Rect& a_view, float a_content, float a_s, float a_hx, float a_hy, float a_scroll0)
-    {
-        m_steps.clear();
-        m_s = a_s;
-        m_max = std::max(0.0f, a_content - a_view.h);
-        m_scroll0 = std::clamp(a_scroll0, 0.0f, m_max);
-        std::uint32_t st = a_seed ? a_seed : 0x9E3779B9u;
-        const auto rnd = [&]() {   // xorshift32, 0..1
-            st ^= st << 13, st ^= st >> 17, st ^= st << 5;
-            return (st & 0xFFFFFF) / 16777216.0f;
-        };
-        const auto range = [&](float a, float b) { return a + (b - a) * rnd(); };
-        float t = 0, hx = a_hx >= 0 ? a_hx : a_view.x + a_view.w * 0.62f, hy = a_hy >= 0 ? a_hy : a_view.y + a_view.h * 0.62f;
-        long last = -1;                     // the last swipe so far (an index: the vector grows)
-        const auto scrollAt = [&](float a_t) {   // where the feed is under it
-            if (last < 0) return m_scroll0;
-            const auto& sw = m_steps[static_cast<std::size_t>(last)];
-            if (a_t <= sw.touch1) return sw.scrollLift;
-            const float k = 1.0f - std::exp(-(a_t - sw.touch1) / kTau);
-            return Lerp(sw.scrollLift, sw.scrollEnd, k);
-        };
-        while (t < a_seconds) {
-            {   // reading: the finger hovers, drifting a little
-                Step r;
-                r.kind = Kind::Read;
-                r.t0 = t, r.t1 = t + range(0.9f, 2.4f);
-                r.hx = hx, r.hy = hy;
-                r.x1 = std::clamp(hx + range(-18, 18) * a_s, a_view.x + a_view.w * 0.35f, a_view.x + a_view.w * 0.85f);
-                r.y1 = std::clamp(hy + range(-24, 24) * a_s, a_view.y + a_view.h * 0.3f, a_view.y + a_view.h * 0.85f);
-                r.x0 = hx, r.y0 = hy;
-                m_steps.push_back(r);
-                t = r.t1, hx = r.x1, hy = r.y1;
-            }
-            if (t >= a_seconds) break;
-            const float now = scrollAt(t);
-            const float pick = rnd();
-            const bool nearEnd = now > m_max - 160 * a_s, nearTop = now < 80 * a_s;
-            Kind kind = pick < 0.72f ? Kind::Swipe : pick < 0.88f ? Kind::Swipe : Kind::Tap;
-            bool down = pick >= 0.72f && pick < 0.88f;   // the feed back toward the top
-            if (kind == Kind::Swipe && !down && nearEnd) down = true;
-            if (kind == Kind::Swipe && down && nearTop) down = false;
-            if (m_max <= 1.0f) kind = Kind::Tap;
-            Step g;
-            g.kind = kind;
-            g.t0 = t, g.hx = hx, g.hy = hy;
-            if (kind == Kind::Swipe) {
-                const float travel = range(250, 380) * a_s;
-                const float dy = down ? travel : -travel;   // the finger's own move on the glass
-                g.x0 = std::clamp(hx + range(-30, 30) * a_s, a_view.x + a_view.w * 0.3f, a_view.x + a_view.w * 0.8f);
-                g.y0 = down ? a_view.y + a_view.h * range(0.22f, 0.35f) : a_view.y + a_view.h * range(0.68f, 0.82f);
-                g.x1 = g.x0 + range(-20, 20) * a_s + (down ? -12 : 12) * a_s;
-                g.y1 = g.y0 + dy;
-                g.touch0 = t + range(0.20f, 0.28f);
-                g.touch1 = g.touch0 + range(0.26f, 0.38f);
-                g.t1 = g.touch1 + 0.16f;
-                g.scroll0 = scrollAt(g.touch0);
-                const float raw = g.scroll0 - dy;               // the feed follows the fingertip
-                g.scrollLift = std::clamp(raw, -40.0f * a_s, m_max + 40.0f * a_s);
-                const float v = -dy / (g.touch1 - g.touch0) * 0.85f;   // its speed as the finger lifts
-                g.scrollEnd = std::clamp(g.scrollLift + v * kTau, 0.0f, m_max);
-                m_steps.push_back(g);
-                last = static_cast<long>(m_steps.size()) - 1;
-                hx = g.x1, hy = g.y1 + (down ? 1 : -1) * 20 * a_s;
-            } else {
-                g.x1 = a_view.x + a_view.w * range(0.25f, 0.75f);
-                g.y1 = a_view.y + a_view.h * range(0.3f, 0.7f);
-                g.x0 = g.x1, g.y0 = g.y1;
-                g.touch0 = t + range(0.22f, 0.30f);
-                g.touch1 = g.touch0 + 0.11f;
-                g.t1 = g.touch1 + 0.18f;
-                m_steps.push_back(g);
-                hx = g.x1, hy = g.y1;
-            }
-            t = g.t1;
-        }
-        if (!m_steps.empty() && m_steps.back().kind != Kind::Read) {   // the end: hovering while a flung feed comes to rest
-            Step r;
-            r.kind = Kind::Read;
-            r.t0 = t, r.t1 = t + range(1.3f, 2.0f);
-            r.hx = r.x0 = r.x1 = hx, r.hy = r.y0 = r.y1 = hy;
-            m_steps.push_back(r);
-            t = r.t1;
-        }
-        if (last >= 0) {   // long enough after the last swipe for its glide to be over (the next script starts at rest)
-            const float settled = m_steps[static_cast<std::size_t>(last)].touch1 + 6.0f * kTau;
-            if (t < settled) {
-                m_steps.back().t1 = settled;
-                t = settled;
-            }
-        }
-        m_length = t;
-    }
-
-    float Script::ScrollAt(float a_t) const
-    {
-        const Step* sw = nullptr;
-        for (const auto& s : m_steps) {
-            if (s.kind == Kind::Swipe && s.touch0 <= a_t) sw = &s;
-            if (s.t0 > a_t) break;
-        }
-        if (!sw) return m_scroll0;
-        if (a_t <= sw->touch1) {   // on the glass: 1:1 with the fingertip, a soft stop past the ends
-            const float u = (a_t - sw->touch0) / std::max(sw->touch1 - sw->touch0, 1e-3f);
-            const float fy = Lerp(sw->y0, sw->y1, Smooth(u));
-            float raw = sw->scroll0 - (fy - sw->y0);
-            if (raw < 0) raw *= 0.35f;
-            if (raw > m_max) raw = m_max + (raw - m_max) * 0.35f;
-            return raw;
-        }
-        const float k = 1.0f - std::exp(-(a_t - sw->touch1) / kTau);   // flung: glides on and slows
-        return Lerp(sw->scrollLift, sw->scrollEnd, k);
-    }
-
-    Finger Script::FingerAt(float a_t) const
-    {
-        Finger f;
-        if (m_steps.empty()) return f;
-        const Step* s = &m_steps.back();
-        for (const auto& st : m_steps) {
-            if (a_t < st.t1) {
-                s = &st;
-                break;
-            }
-        }
-        if (s->kind == Kind::Read) {
-            const float u = Smooth((a_t - s->t0) / std::max(s->t1 - s->t0, 1e-3f));
-            f.x = Lerp(s->x0, s->x1, u), f.y = Lerp(s->y0, s->y1, u), f.lift = 1.0f;
-            return f;
-        }
-        if (a_t < s->touch0) {   // coming down onto the glass
-            const float u = Smooth((a_t - s->t0) / std::max(s->touch0 - s->t0, 1e-3f));
-            f.x = Lerp(s->hx, s->x0, u), f.y = Lerp(s->hy, s->y0, u), f.lift = 1.0f - u;
-            return f;
-        }
-        if (a_t <= s->touch1) {   // on it
-            const float u = Smooth((a_t - s->touch0) / std::max(s->touch1 - s->touch0, 1e-3f));
-            f.x = Lerp(s->x0, s->x1, u), f.y = Lerp(s->y0, s->y1, u), f.lift = 0.0f, f.touching = true;
-            return f;
-        }
-        const float u = Smooth((a_t - s->touch1) / std::max(s->t1 - s->touch1, 1e-3f));   // lifting off, carrying on a little
-        const float dx = (s->x1 - s->x0) * 0.12f, dy = s->kind == Kind::Swipe ? (s->y1 - s->y0) * 0.12f : -8.0f * m_s;
-        f.x = s->x1 + dx * u, f.y = s->y1 + dy * u, f.lift = u;
-        return f;
-    }
-
-    ScreenState Script::StateAt(float a_t, const Feed* a_feed, const Rect& a_view) const
-    {
-        ScreenState st;
-        st.scroll = ScrollAt(a_t);
-        for (const auto& s : m_steps) {
-            if (s.t0 > a_t) break;
-            if (s.kind == Kind::Tap && a_t >= s.touch0 && a_t <= s.touch1 + 0.08f && a_feed) {
-                st.pressed = a_feed->At(s.x1 - a_view.x, s.y1 - a_view.y, st.scroll);
-            }
-        }
-        return st;
     }
 
     // ---- a device -------------------------------------------------------------------------------------------------------
@@ -849,52 +865,12 @@ namespace Live
     {
         m_canvas.Resize(a_width, a_height);
         m_s = a_width / 472.0f;
-        const float top = 136 * m_s, bottom = 26 * m_s;
+        const float top = 118 * m_s, bottom = 92 * m_s;   // under the tabs, above the line one types in
         m_view = { 0, top, static_cast<float>(a_width), a_height - top - bottom };
     }
 
     void Device::Lay(Fonts& a_fonts, Feed& a_feed) const
     {
-        a_feed.Layout(a_fonts, static_cast<int>(m_view.w - 24 * m_s), m_s, m_theme);
-    }
-
-    Script Device::MakeScrolling(Fonts& a_fonts, Feed& a_feed, std::uint32_t a_seed, float a_seconds, float a_hx, float a_hy, float a_scroll0) const
-    {
-        Lay(a_fonts, a_feed);
-        Script script;
-        script.Scrolling(a_seed, a_seconds, m_view, a_feed.Height(), m_s, a_hx, a_hy, a_scroll0);
-        return script;
-    }
-
-    const Image& Device::Render(Fonts& a_fonts, Feed& a_feed, const Script* a_script, float a_t)
-    {
-        const float s = m_s;
-        Lay(a_fonts, a_feed);
-        m_canvas.NoClip();
-        m_canvas.Clear(m_theme.bg);
-        // the status bar: the time left of the camera's island, the hum's signal and unread count right of it
-        m_canvas.Fill({ 0, 0, static_cast<float>(W()), 72 * s }, m_theme.bar);
-        a_fonts.Draw(m_canvas, 34 * s, 50 * s, m_status.time, 24 * s, m_theme.text, true);
-        for (int i = 0; i < 4; ++i) {
-            const float bh = (8 + i * 5) * s;
-            m_canvas.Fill({ (360 + i * 9) * s, 52 * s - bh, 6 * s, bh }, i < 3 ? m_theme.accent : Hex(0x355060), 1.5f * s);
-        }
-        if (m_status.unread > 0) {
-            const auto n = std::to_string(std::min(m_status.unread, 99));
-            const float w = std::max(26 * s, a_fonts.Width(n, 16 * s, true) + 12 * s);
-            m_canvas.Fill({ 404 * s, 33 * s, w, 22 * s }, m_theme.accent, 11 * s);
-            a_fonts.Draw(m_canvas, 404 * s + (w - a_fonts.Width(n, 16 * s, true)) / 2, 50 * s, n, 16 * s, m_theme.bg, true);
-        }
-        // the page's header
-        a_fonts.Draw(m_canvas, 24 * s, 118 * s, "World", 32 * s, m_theme.text, true);
-        a_fonts.Draw(m_canvas, 24 * s + a_fonts.Width("World", 32 * s, true) + 12 * s, 118 * s, "the hum", 20 * s, m_theme.quiet, false);
-        m_canvas.Fill({ 0, 134 * s, static_cast<float>(W()), 1.5f * s }, m_theme.cardEdge);
-        // the feed, where the script has it
-        auto state = a_script ? a_script->StateAt(a_t, &a_feed, m_view) : ScreenState{};
-        state.scroll = std::clamp(state.scroll, -60.0f * s, std::max(0.0f, a_feed.Height() - m_view.h) + 60.0f * s);   // the feed may have changed
-        a_feed.Draw(m_canvas, m_view, state.scroll, state.pressed);
-        // the home bar
-        m_canvas.Fill({ W() / 2.0f - 60 * s, H() - 14 * s, 120 * s, 5 * s }, Hex(0x5A6E7A), 2.5f * s);
-        return m_canvas.Img();
+        a_feed.Layout(a_fonts, static_cast<int>(a_feed.IsChat() ? m_view.w : m_view.w - 24 * m_s), m_s, m_theme);
     }
 }

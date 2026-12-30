@@ -67,6 +67,7 @@ namespace Lexicon
     {
         json out = json::array();
         const auto low = Util::Lower(a_text);
+        const auto today = Word(low, "host") || Word(low, "hosts") || Word(low, "hosting") || Word(low, "on duty") ? Contests::HostsText(false) : std::string{};   // 2.7.1: who they are today
         std::scoped_lock lock(g_mx);
         std::vector<std::pair<std::size_t, const json*>> found;   // the longest word that brings it up
         if (!g_doc.contains("entries")) return out;
@@ -81,7 +82,8 @@ namespace Lexicon
         std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         for (std::size_t i = 0; i < found.size() && i < a_most; ++i) {
             const auto& e = *found[i].second;
-            out.push_back({ { "id", e.value("id", std::string{}) }, { "title", e.value("title", std::string{}) }, { "brief", e.value("brief", std::string{}) } });
+            const auto id = e.value("id", std::string{});
+            out.push_back({ { "id", id }, { "title", e.value("title", std::string{}) }, { "brief", e.value("brief", std::string{}) + (id == "hosts" && !today.empty() ? " " + today : "") } });
         }
         return out;
     }

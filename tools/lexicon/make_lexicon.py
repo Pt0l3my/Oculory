@@ -97,8 +97,10 @@ Small faces for what the voice would have done. The lattice knows the common one
 
 The salt shaker, tipped and pouring, says the writer is bitter. It is not a compliment and never was.
 
-Dwemer glyphs wake only in plates whose [[flare]] is Resonant or brighter.''',
-  'Emojis stand in for tone. Skyrim has its own, eighteen mudcrab moods among them; the pouring salt shaker means someone is bitter; Dwemer glyphs need a Resonant flare.', [('Peryite', 'Eighteen is a good, orderly number.')], ['wcEmoji'])
+Dwemer glyphs wake only in plates whose [[flare]] is Resonant or brighter.
+
+Anyone may cut a sign of their own: a picture, a name, a word on what it means. The lattice carries it to every plate, and by evening somebody has used it wrongly.''',
+  'Emojis stand in for tone. People can make their own from a picture, with a name and a meaning, and everyone can use them. Skyrim has its own, eighteen mudcrab moods among them; the pouring salt shaker means someone is bitter; Dwemer glyphs need a Resonant flare.', [('Peryite', 'Eighteen is a good, orderly number.')], ['wcEmoji'])
 entry('mudcrab', 'The mudcrab', F, ['mudcrab'], '''
 See any shore. The [[emojis|signs]] show it happy, sad, enraged, smug, thinking, in love, dead, asleep, partying and in nine further conditions. Collectors exist. They speak of little else.''',
   'There are eighteen mudcrab emojis, one for each mood; some people collect them.', [('Sheogorath', 'NINETEEN. One is hiding.')], ['wcEmoji'])
@@ -124,8 +126,8 @@ Those who keep the lattice now have found that insufficient. In short:
 What becomes of those who disagree is set down under [[moderators]].''',
   'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
   [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the fourth. I have been outvoted.'), ('Molag Bal', 'As have I.')])
-entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'on duty', 'banned'], '''
-Two of the [[keepers]] are on duty each day, one Divine and one Prince, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]].
+entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'moderating', "day's moderators", 'banned'], '''
+All of the [[keepers]] keep order here. Two of them, one Divine and one Prince, are the day's moderators, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]]. Whoever asks something of the channel that day is another matter: see [[hosts]].
 
 Each morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.
 
@@ -134,15 +136,15 @@ They read. When someone is plainly at [[spam]], at [[cruelty]] or at telling whe
 Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
 
 An apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.''',
-  'Each day one Divine and one Daedric Prince keep order in World chat. First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse. Nobody is banned.',
-  [('Molag Bal', 'I asked for longer duty. I was told it is a turn.'), ('Stendarr', 'He was told by me.'), ('Clavicus Vile', 'For the record, the turn could be bribed. Nobody asked nicely.')], ['mdOn'])
+  'All the gods and Daedric Princes moderate World chat; each day two of them, a Divine and a Prince, are the day\'s moderators (the hosts, who set quests, are something else). First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse. Nobody is banned.',
+  [('Molag Bal', 'I asked for longer hours. I was told it is a turn.'), ('Stendarr', 'He was told by me.'), ('Clavicus Vile', 'For the record, the turn could be bribed. Nobody asked nicely.')], ['mdOn'])
 entry('curses', 'Curses', C, ['curse', 'curses', 'cursed', 'cheese head', 'hex'], '''
 What a keeper lays on somebody who was warned and went on. It lasts a day. Each of them has at least three, and is vain about them.
 
 Some touch only the words: they come out backwards, as cheese, with a bill. Some touch the page on [[skybook|SkyBook]]. Some can be seen by all who pass: a halo that slips, a cloud with one customer, a hilt between the shoulders of someone who has not noticed. A few make a person fall over, dance, or be followed by a chicken. Whoever earns a second within the week may find the first one was the gentle form.
 
 None of it harms, and none of it lasts. Children are left alone, and so is anyone who has something important to do that day. The book of all of them stands on the page of the [[moderators]].''',
-  'A curse is laid by the god on duty on whoever goes on after a warning. It lasts a day and does no harm: words that come out as cheese, a spoiled avatar, a halo that slips, a dagger hilt in the back, falling over, a chicken that follows. An apology in World shortens it or ends it.',
+  'A curse is laid by one of the day\'s moderators on whoever goes on after a warning. It lasts a day and does no harm: words that come out as cheese, a spoiled avatar, a halo that slips, a dagger hilt in the back, falling over, a chicken that follows. An apology in World shortens it or ends it.',
   [('Sheogorath', 'CHEESE! Sorry. The fourth one is mine. And the ninth. All the ones with cheese.'), ('Hircine', 'The chicken is not a joke. The chicken is a hunt.'), ('Boethiah', 'He still has not noticed.')], ['mdOn', 'mdCurses'])
 entry('spam', 'Spam', C, ['spam', 'spamming', 'too many posts'], '''
 The same tone struck without pause. It is any of these: one message sent again and again, also in slightly other words; wares pressed on people in [[whisper|whispers]] who asked for none; a name called until its owner answers; a row of signs without a word among them.
@@ -212,19 +214,19 @@ There are also secrets. This entry is not permitted to say more, and has a list 
 entry('quests', 'Quests', M, ['quest', 'quests', 'quest of the day', 'quest of the week', 'special event', 'event', 'champion', 'what do the gods want'], '''
 The Architects tested the lattice by asking it for things. The [[keepers]] ask the people on it.
 
-Each morning one of them, a Divine or a Prince, wants something done before the night is over, and once a week something that takes longer. So do dragons, those that are left. It may be a dozen likes, a sword sold, a cave made quiet. Everyone who does it is paid in points and [[flare|renown]], and what one has done before that morning does not count.
+Each morning one of them, a Divine or a Prince, wants something done before the night is over, and once a week something that takes longer. So do dragons, those that are left. Whoever wants it is its [[hosts|host]], and is the one to ask. It may be a dozen likes, a sword sold, a cave made quiet. Everyone who does it is paid in points and [[flare|renown]], and what one has done before that morning does not count.
 
 Where a thing cannot be asked of a miller, a good day at the mill will do.
 
 Now and then, never twice in the same few days, there is something larger: points that count double, a [[flare-shop|market]] at half its senses, two [[orders]] set against each other, a riddle, somebody hiding. It is announced. It is always announced.
 
 Whoever pleases one host more than anybody else becomes their champion, and wears it until somebody pleases them more.''',
-  'Each day, and for something bigger each week, a god, a Prince or a living dragon sets everyone a quest on the network, for Flare points and renown. Every 3 to 10 days there is a special event. Whoever pleases one host the most is their champion. What is asked now stands on the page Quests and challenges (skyrim.net/quests).',
+  'Each day, and for something bigger each week, a god, a Prince or a living dragon sets everyone a quest on the network, for Flare points and renown, and hosts it: ask the host what is to be done. Every 3 to 10 days there is a special event. Whoever pleases one host the most is their champion. What is asked now stands on the page Quests and challenges (skyrim.net/quests).',
   [('Sheogorath', 'I asked for soup once. They brought SWORDS.'), ('Malacath', 'Finish it or do not begin.'), ('Paarthurnax', 'What is asked of you matters less than that you answer.')], ['qsOn', 'lgOn'])
 entry('challenges', 'Challenges', M, ['challenge', 'challenges', 'contest', 'meme of the day', 'meme of the week', 'winner', 'verdict', 'entry', 'robbed'], '''
 A quest has as many winners as it has hands. A challenge has one.
 
-The host says what is wanted: a meme on a theme, a face that ought not to be shown, the worst line ever said to a tavern keeper. One answers the host's own post, once. A second answer takes the place of the first. Until the end the channel does what it always does, and gives [[reactions]].
+The [[hosts|host]] says what is wanted: a meme on a theme, a face that ought not to be shown, the worst line ever said to a tavern keeper. One answers the host's own post, once. A second answer takes the place of the first. Until the end the channel does what it always does, and gives [[reactions]].
 
 Then the three best liked are laid before the host, who chooses. The host is not bound by the count, only to say why. This has caused feeling.
 
@@ -233,6 +235,16 @@ With fewer than three entries the time is stretched once. After that it is calle
 Winners hang in the [[hall|Hall of Echoes]].''',
   'A challenge is a contest of the day or the week held by a god, a Prince or a dragon: one entry each, as an answer to the host\'s post, before the time is up. The channel likes and dislikes; the host picks one of the three best liked, may overrule the crowd, and says why. Fewer than three entries: extended once, then cancelled.',
   [('Dibella', 'I look at all of them. Someone has to.'), ('Molag Bal', 'I have never been wrong. I have been outnumbered.'), ('Mara', 'You were lovely too, dear. All of you.')], ['chOn'])
+entry('hosts', 'Hosts', M, ['host', 'hosts', 'chat host', "today's host", "today's hosts", 'who is hosting', 'hosting', 'on duty', 'game master'], '''
+All of the [[keepers]] keep order. Only a few are hosts, and only while something of theirs is on.
+
+A host is a Divine, a Prince or a dragon who has thought of something for everyone to do: a [[quests|quest]] for the day or the week, a [[challenges|challenge]], now and then something larger. It is their own idea, and they stand by it. They announce it themselves. They tell whoever asks what is to be done, how, until when and what it is worth. They remind, help, tease and complain. In the end they judge, where there is something to judge, and pay out in [[flare-shop|Flare points]] and [[flare|renown]].
+
+There are as many hosts as there are things to do, often two or three on one day. One may ask any of them; each knows what the others have set, and has an opinion on it.
+
+A host does not lay [[curses]] for it. That is for the [[moderators]], who may be somebody else entirely, or the same person in a worse mood.''',
+  'Hosts are the gods, Daedric Princes and dragons who have set the channel something that is on now: the quest or challenge of the day or the week, or a special event. They made it up for the community, announce it, tell people what is asked and how, help and remind, judge, and pay out in Flare points and renown. Ask any of them what there is to do. (All gods and Princes are moderators; the day\'s two moderators are not the hosts.)',
+  [('Mara', 'Ask me. I like being asked.'), ('Sanguine', 'I host. It is what I do. The quest is an excuse.'), ('Odahviing', 'You may ask. Speak up. I am rather high.')], ['qsOn'])
 entry('hall', 'The Hall of Echoes', M, ['hall', 'hall of echoes', 'archive', 'past winners', 'old memes', 'code'], '''
 What wins does not fade. It is struck again, once, into the wall of the last hall the Architects cut, and it stays.
 

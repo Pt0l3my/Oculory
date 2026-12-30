@@ -240,11 +240,33 @@ namespace ContestCore
         return out;
     }
     struct Chosen { const Task* task = nullptr; std::string theme, post; };
+    // 2.7.1: the announcement alone: some models write the title over it ("Market Leader | We all want...", "**Market
+    // Leader**: we all want...").
+    inline std::string Bare(std::string a_post, const Task& a_t)
+    {
+        a_post = Unquote(a_post);
+        for (const auto& title : { a_t.name, a_t.id }) {
+            std::size_t i = 0;
+            while (i < a_post.size() && (a_post[i] == '*' || a_post[i] == '#' || a_post[i] == '"' || a_post[i] == '[' || a_post[i] == ' ')) ++i;
+            if (title.empty() || Low(a_post.substr(i, title.size())) != Low(title)) continue;
+            auto j = i + title.size();
+            while (j < a_post.size() && (a_post[j] == '*' || a_post[j] == '"' || a_post[j] == ']' || a_post[j] == ' ')) ++j;
+            const auto rest = a_post.substr(j);
+            for (const std::string_view mark : { "|", ":", "\xE2\x80\x94", "\xE2\x80\x93", "- ", "\n" }) {
+                if (!rest.starts_with(mark)) continue;
+                j += mark.size();
+                while (j < a_post.size() && (a_post[j] == '*' || a_post[j] == ' ')) ++j;
+                if (j < a_post.size()) return Unquote(a_post.substr(j));
+                break;
+            }
+        }
+        return a_post;
+    }
     // "likes | the announcement" (a challenge: "meme | the theme | the announcement"): one of those offered, by its id or name.
     inline Chosen ReadChoice(const std::string& a_line, const std::vector<const Task*>& a_offered, bool a_theme)
     {
         Chosen c;
-        auto parts = Split(a_line, a_theme ? 3 : 2);
+        auto parts = Split(a_line, 6);
         if (parts.empty()) return c;
         const auto id = Low(parts[0]);
         for (const auto* t : a_offered) {
@@ -258,9 +280,29 @@ namespace ContestCore
             }
         }
         if (!c.task) return c;
-        if (a_theme && parts.size() == 3) c.theme = parts[1], c.post = parts[2];
-        else if (a_theme && parts.size() == 2) c.post = parts[1];
-        else if (parts.size() >= 2) c.post = parts[1];
+        const auto plain = [](std::string a) {
+            std::erase_if(a, [](char x) { return x == '*' || x == '"' || x == '#' || x == '[' || x == ']'; });
+            return Low(Trim(a));
+        };
+        std::vector<std::string> rest(parts.begin() + 1, parts.end());
+        std::erase_if(rest, [&](const std::string& p) { return p.empty() || plain(p) == Low(c.task->name) || plain(p) == Low(c.task->id); });   // the title again
+        if (a_theme && rest.size() > 1) c.theme = rest.front(), rest.erase(rest.begin());
+        const auto title = [&](const std::string& p) {   // one of its own: "The Golden Stalls", "none"
+            if (plain(p) == "none" || p == "-") return true;
+            int big = 0;
+            bool word = false;
+            for (std::size_t i = 0; i < p.size(); ++i) {
+                const auto c = static_cast<unsigned char>(p[i]);
+                if (c == '.' || c == '!' || c == '?' || c == ',') return false;
+                if (!word && std::isupper(c)) ++big;
+                if (!word && std::islower(c) && p.find(' ', i) != i + 1 && p.find(' ', i) != i + 2 && p.find(' ', i) != i + 3) return false;
+                word = p[i] != ' ' && p[i] != '*';
+            }
+            return big >= 2;
+        };
+        while (rest.size() > 1 && title(rest.front())) rest.erase(rest.begin());
+        for (const auto& p : rest) c.post += (c.post.empty() ? "" : " ") + p;
+        c.post = Bare(c.post, *c.task);
         if (Low(c.theme) == "none" || c.theme == "-") c.theme.clear();
         return c;
     }

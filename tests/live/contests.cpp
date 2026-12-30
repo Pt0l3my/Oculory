@@ -76,7 +76,13 @@ int main(int argc, char** argv)
     std::vector<const Task*> ch;
     for (const auto& t : c.challenges) ch.push_back(&t);
     const auto x = ReadChoice("meme | mothers-in-law | Show me | the worst of them.", ch, true);
-    Check(x.task && x.task->id == "meme" && x.theme == "mothers-in-law" && x.post == "Show me | the worst of them.", "a challenge with a theme");
+    Check(x.task && x.task->id == "meme" && x.theme == "mothers-in-law" && x.post == "Show me the worst of them.", "a challenge with a theme");
+    // 2.7.1: no title over the announcement
+    Check(id("likes | Well Liked | We all want to be liked.") == "likes//We all want to be liked." && id("likes | **Well Liked**: We all want it.") == "likes//We all want it." && id("likes | Well Liked | none | Be liked.") == "likes//Be liked.",
+        "the title is not part of the announcement: " + id("likes | Well Liked | We all want to be liked.") + " " + id("likes | **Well Liked**: We all want it.") + " " + id("likes | Well Liked | none | Be liked."));
+    Check(id("likes | The Golden Smile | Be liked, three times.") == "likes//Be liked, three times." && id("likes | Well liked people go far. Be one.") == "likes//Well liked people go far. Be one.", "a title of its own goes, a sentence that begins like the title stays");
+    const auto y = ReadChoice("meme | Meme of the Day | mothers-in-law | Show me the worst.", ch, true);
+    Check(y.task && y.post == "Show me the worst." && (y.theme == "mothers-in-law" || y.theme == "Meme of the Day"), "a challenge with title and theme: " + y.theme + "/" + y.post);
     const auto l = Labelled("Sure!\n**QUEST:** likes | One.\nTwo.\nChallenge : meme | none | Go.\n", { "QUEST", "CHALLENGE", "WEEKLY QUEST" });
     Check(l.at("QUEST") == "likes | One. Two." && l.at("CHALLENGE") == "meme | none | Go." && l.size() == 2, "labelled lines");
     Check(Labelled("WEEKLY QUEST: a\nQUEST: b", { "QUEST", "WEEKLY QUEST" }).at("WEEKLY QUEST") == "a", "the longer label");

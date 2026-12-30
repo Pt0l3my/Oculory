@@ -11,7 +11,7 @@ function lexText(text) {
 }
 const LEX_CUBE = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 3l15 8.5v17L20 37 5 28.5V11.5z" fill="#2a2115" stroke="#c9a35a" stroke-width="1.6"/><path d="M5 11.5L20 20l15-8.5M20 20v17" fill="none" stroke="#c9a35a" stroke-width="1.2"/><circle cx="12.5" cy="23.5" r="3.2" fill="none" stroke="#5fd8f0" stroke-width="1.3"/><path d="M24 25l7-4M24 29l7-4M16 9.5l4 2.3 4-2.3" stroke="#5fd8f0" stroke-width="1.2" fill="none"/></svg>';
 // 2.6.0: where the thing itself is, over the article about it
-const LEX_PAGES = { quests: ['tab:games', 'What is asked today, this week and out of the ordinary'], challenges: ['tab:games', 'The challenges open now'], hall: ['tab:hall', 'Open the Hall of Echoes'], moderators: ['tab:mods', 'Who is on duty today'], curses: ['tab:mods', 'Who is cursed now, and the book of curses'], rules: ['tab:mods', 'Who is on duty today'],
+const LEX_PAGES = { quests: ['tab:games', 'What is asked today, this week and out of the ordinary'], challenges: ['tab:games', 'The challenges open now'], hall: ['tab:hall', 'Open the Hall of Echoes'], moderators: ['tab:mods', 'Who moderates today'], hosts: ['tab:games', 'Today\u2019s hosts and what they have set'], curses: ['tab:mods', 'Who is cursed now, and the book of curses'], rules: ['tab:mods', 'Who is on duty today'],
   'flare-shop': ['fl:featured', 'Open the Flare market'], skytube: ['tab:skytube', 'Open SkyTube'], skybook: ['tab:skybook', 'Open SkyBook'], world: ['tab:world', 'Open World chat'] };
 const lexPage = id => LEX_PAGES[id] ? `<p class="lxgo"><button data-go="${LEX_PAGES[id][0]}">${esc(LEX_PAGES[id][1])} \u2192</button></p>` : '';
 function pageLexicon(r) {

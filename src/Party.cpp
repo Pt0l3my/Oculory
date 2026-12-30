@@ -560,7 +560,10 @@ namespace Party
             g_busy = true;
             const auto kind = a_ctx.value("kind", std::string{});
             a_ctx["player_name"] = Util::PlayerName();
+            if (a_ctx.contains("said")) a_ctx["said"] = Emojis::InWords(Util::JStr(a_ctx, "said"));   // 2.7.1: emojis of your own by what they mean
+            if (const auto it = a_ctx.find("chat"); it != a_ctx.end() && it->is_array()) for (auto& l : *it) l["text"] = Emojis::InWords(Util::JStr(l, "text"));
             if (const auto said = Util::JStr(a_ctx, "said"); !said.empty()) a_ctx["earlier"] = WorldChat::Earlier(said);   // 2.6.5: what World had on it
+            if (kind == "party" || kind == "faction") a_ctx["hosts"] = Contests::HostsText(false);   // 2.7.1
             const auto nsfw = Config::Get("wcNsfw");
             a_ctx["nsfw"] = nsfw.is_boolean() && nsfw.get<bool>();
             const auto row = Row();
@@ -1031,6 +1034,7 @@ namespace Party
             }
             if (!from.empty()) {
                 Notice("The invitation from " + from + " ran out.");
+                Notices::Add("invite", from, "invited you to a group; the invitation ran out.");   // 2.7.1: the number does not go down by itself
                 PushNow();
             }
         }

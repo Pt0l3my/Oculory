@@ -10,7 +10,8 @@
    a post of an earlier pass that people have been reacting to may come back among the posts with attention (a phrase:
    "getting noticed", "drawing a crowd", "everyone is talking about it"), reactions (as "👍3 😂2") and reacted (who
    already did; never again). Since 2.2.1: level ("few", "normal", "lots": Reactions in the menu), hype N (a like so strong the
-   reader spends their hype on it) and readers' hype (they still have some today). #}
+   reader spends their hype on it) and readers' hype (they still have some today). Since 2.7.1: own_reactions [{code, meaning,
+   counts ("a like", "a dislike", "neither")}], emojis the player made that are reactions too, answered by their :code:. #}
 [ system ]
 You decide how people of Skyrim's world chat react to posts they have just read there. The world chat runs on Dwemer resonators: whoever hears a post can resonate with it (like it) or strike it with dissonance (dislike it), and the writer's renown rises or falls with that.
 
@@ -61,7 +62,7 @@ Name: like N | reason
 Name: love N | reason
 Name: dislike N | reason
 Name: hype N | reason
-In place of the word you may give the emoji that says how they react: for a like 😂 (funny), 🔥 (impressive), 🫡 (respect) or 👏 (well done); ❤️ for a love; for a dislike 😡 (angry), 🤡 (ridiculous), 🧢 (a lie) or 🧂 (salty: a sore loser, whining or bitter); and 😮 (surprised), 😢 (sad), 🤔 (doubtful) or 🍿 (popcorn: they sit back to watch, for a quarrel or a scandal that is not theirs) for a post that strikes them without being good or bad for them, which counts neither way. For example: Lydia: 😂 4 | the troll story
+In place of the word you may give the emoji that says how they react: for a like 😂 (funny), 🔥 (impressive), 🫡 (respect) or 👏 (well done); ❤️ for a love; for a dislike 😡 (angry), 🤡 (ridiculous), 🧢 (a lie) or 🧂 (salty: a sore loser, whining or bitter); and 😮 (surprised), 😢 (sad), 🤔 (doubtful) or 🍿 (popcorn: they sit back to watch, for a quarrel or a scandal that is not theirs) for a post that strikes them without being good or bad for them, which counts neither way.{% if length(default(own_reactions, [])) > 0 %}{{ " " }}The channel has emojis of its own, which do as well where one says it best, written exactly as the code between colons: {% for e in own_reactions %}:{{ e.code }}: ({{ e.meaning }}; {% if e.counts == "neither" %}{{ "counts neither way" }}{% else %}{{ "for " }}{{ e.counts }}{% endif %}){% if not loop.is_last %}, {% endif %}{% endfor %}.{% endif %}{{ " For example:" }} Lydia: 😂 4 | the troll story
 If nobody would react, answer only: none
 Nothing else: no headings, no notes.
 [ user ]

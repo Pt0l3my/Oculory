@@ -237,7 +237,7 @@ namespace Live
         return b.touch0;
     }
 
-    void Program::Swipe(int a_span, bool a_down, float a_travel)
+    void Program::Swipe(int a_span, bool a_back, float a_travel)   // a_back: toward the page's start (the feed's top, the chat's newest)
     {
         if (a_span < 0 || a_span >= static_cast<int>(m_spans.size())) return;
         const auto& sp = m_spans[static_cast<std::size_t>(a_span)];
@@ -246,21 +246,23 @@ namespace Live
         g.kind = Beat::Kind::Swipe;
         g.span = a_span;
         g.t0 = t, g.hx = hx, g.hy = hy;
-        const float dy = a_down ? a_travel : -a_travel;   // the finger's own move on the glass
+        const bool down = a_back != sp.up;
+        const float dy = down ? a_travel : -a_travel;   // the finger's own move on the glass
         g.x0 = std::clamp(hx + Range(-30, 30) * m_s, v.x + v.w * 0.3f, v.x + v.w * 0.8f);
-        g.y0 = a_down ? v.y + v.h * Range(0.22f, 0.32f) : v.y + v.h * Range(0.68f, 0.82f);
-        g.x1 = g.x0 + Range(-20, 20) * m_s + (a_down ? -12 : 12) * m_s;
+        g.y0 = down ? v.y + v.h * Range(0.22f, 0.32f) : v.y + v.h * Range(0.68f, 0.82f);
+        g.x1 = g.x0 + Range(-20, 20) * m_s + (down ? -12 : 12) * m_s;
         g.y1 = g.y0 + dy;
         g.touch0 = t + Range(0.20f, 0.28f);
         g.touch1 = g.touch0 + Range(0.26f, 0.38f);
         g.t1 = g.touch1 + 0.16f;
         g.scroll0 = SpanScroll(sp, a_span, g.touch0);
-        const float raw = g.scroll0 - dy;   // the page follows the fingertip
+        const float way = sp.up ? -1.0f : 1.0f;
+        const float raw = g.scroll0 - dy * way;   // the page follows the fingertip
         g.scrollLift = std::clamp(raw, -40.0f * m_s, sp.max + 40.0f * m_s);
-        const float vel = -dy / (g.touch1 - g.touch0) * 0.85f;
+        const float vel = -dy * way / (g.touch1 - g.touch0) * 0.85f;
         g.scrollEnd = std::clamp(g.scrollLift + vel * kTau, 0.0f, sp.max);
         m_beats.push_back(g);
-        t = g.t1, hx = g.x1, hy = g.y1 + (a_down ? 1 : -1) * 20 * m_s;
+        t = g.t1, hx = g.x1, hy = g.y1 + (down ? 1 : -1) * 20 * m_s;
     }
 
     void Program::ScrollTo(int a_span, float a_target)
@@ -355,7 +357,7 @@ namespace Live
         if (a_t <= sw->touch1) {   // on the glass: with the fingertip, a soft stop past the ends
             const float u = (a_t - sw->touch0) / std::max(sw->touch1 - sw->touch0, 1e-3f);
             const float fy = Lerp(sw->y0, sw->y1, Smooth(u));
-            float raw = sw->scroll0 - (fy - sw->y0);
+            float raw = sw->scroll0 - (fy - sw->y0) * (a_sp.up ? -1.0f : 1.0f);
             if (raw < 0) raw *= 0.35f;
             if (raw > a_sp.max) raw = a_sp.max + (raw - a_sp.max) * 0.35f;
             return raw;
@@ -368,6 +370,19 @@ namespace Live
     {
         if (a_span < 0 || a_span >= static_cast<int>(m_spans.size())) return 0.0f;
         return SpanScroll(m_spans[static_cast<std::size_t>(a_span)], a_span, a_t);
+    }
+
+    float Program::ChatScroll(int a_span, float a_t) const
+    {
+        const bool typing_ = m_spans[static_cast<std::size_t>(a_span)].page == Page::Compose;
+        float now = typing_ ? typedOver : ScrollAt(a_span, a_t);
+        for (const auto& e : m_events) {
+            if (e.mark != Mark::Sent || e.t > a_t || !feedSent) continue;
+            if (typing_) now = 0.0f;   // their own post: down to the newest, as it comes in
+            if (feed) now = Lerp(typedOver + std::max(0.0f, feedSent->Height() - feed->Height()), now, Smooth((a_t - e.t) / 0.3f));
+        }
+        if (a_span == 0 && arrive > 0.0f && a_t < 0.4f) now += arrive * (1.0f - Smooth(a_t / 0.4f));
+        return now;
     }
 
     int Program::SpanAt(float a_t) const
@@ -469,9 +484,15 @@ namespace Live
             Rect Content() const { return { 0, kHeader * s, W, H - kHeader * s - kBottom * s }; }
             Rect Full() const { return { 0, kBar * s, W, H - kBar * s - kBottom * s }; }
             Rect Keys() const { return { 0, H - kBottom * s - kKeysH * s, W, kKeysH * s }; }
-            Rect Pen() const { return { W - 104 * s, H - 130 * s, 76 * s, 76 * s }; }   // the feed's write button
+            // 2.7.1: the line one types in, as in the chatbox: under the posts, or on the keyboard with a_words lines in it
+            Rect Field() const { return { 12 * s, H - 88 * s, W - 24 * s, 54 * s }; }
+            Rect Field(int a_words, bool a_picture) const
+            {
+                const float h = (24 + 30 * std::max(1, a_words) + (a_picture ? 112 : 0)) * s;
+                return { 12 * s, Keys().y - 10 * s - h, W - 24 * s, h };
+            }
             Rect Back() const { return { 10 * s, kBar * s + 8 * s, 70 * s, 54 * s }; }
-            Rect Send() const { return { W - 120 * s, kBar * s + 10 * s, 100 * s, 50 * s }; }
+            Rect Send() const { return { W - 62 * s, Keys().y - 59 * s, 44 * s, 44 * s }; }
             Rect Shutter() const { return { W / 2 - 52 * s, H - 200 * s, 104 * s, 104 * s }; }
             float ShopRowH() const { return 104 * s; }
             float ShopTop() const { return kHeader * s + 70 * s; }
@@ -492,28 +513,40 @@ namespace Live
             }
         };
 
-        // the feed read for a while: a swipe now and then, a tap on a post (the Script of phase 1, as program beats)
+        // The feed read for a while: a few swipes one way, a few the other, a tap on a post now and then. 2.7.1: only as far
+        // as there is something to see: at an end the finger goes the other way, and a feed that fits is read, not pushed.
         void ReadFeed(Program& a_p, Feed& a_feed, int a_span, float a_until, float a_s)
         {
-            const auto& sp = a_p.Spans()[static_cast<std::size_t>(a_span)];
+            const auto sp = a_p.Spans()[static_cast<std::size_t>(a_span)];
             const Rect v = sp.view;
+            const float little = 60 * a_s;
+            const float home = Lerp(a_p.t, a_until, a_p.Range(0.45f, 0.75f));   // by then they are on their way back to the start, and stay there
+            bool back = false;
+            int more = 0;   // swipes to come this way
             while (a_p.t < a_until - 0.8f) {
-                a_p.Hover(std::min(a_p.Range(0.9f, 2.4f), std::max(0.2f, a_until - a_p.t - 0.6f)), v);
-                if (a_p.t >= a_until - 1.2f) break;
-                const float now = a_p.ScrollAt(a_span, a_p.t);
+                const bool returning = a_p.t > home && a_p.ScrollAt(a_span, a_p.t + 0.3f) >= little;
+                a_p.Hover(std::min(returning ? a_p.Range(0.35f, 0.9f) : a_p.Range(0.9f, 2.4f), std::max(0.2f, a_until - a_p.t - 0.6f)), v);
+                if (a_p.t >= a_until - 2.4f) break;   // the last swipe's glide comes to rest
+                const float now = a_p.ScrollAt(a_span, a_p.t + 0.3f), ahead = sp.max - now;
+                if (a_p.t > home) {
+                    back = true, more = 1;
+                } else if (more <= 0) {
+                    back = now > little && a_p.Rnd() < 0.5f;
+                    more = 1 + static_cast<int>(a_p.Rnd() * 3.0f);
+                }
+                if ((back ? now : ahead) < little && a_p.t <= home) back = !back;
+                const float room = back ? now : ahead;
                 const float pick = a_p.Rnd();
-                const bool nearEnd = now > sp.max - 160 * a_s, nearTop = now < 80 * a_s;
-                if (sp.max <= 1.0f || pick >= 0.88f) {   // a tap on a post
+                if (room < little ? pick < 0.25f : pick < 0.12f) {   // a tap on a post
                     const float x = v.x + v.w * a_p.Range(0.25f, 0.75f), y = v.y + v.h * a_p.Range(0.3f, 0.7f);
                     const float at = a_p.Tap(x, y);
-                    const auto id = a_feed.At(x - v.x, y - v.y, a_p.ScrollAt(a_span, at));
+                    const auto id = a_feed.At(x - v.x, y - v.y, a_p.ScrollAt(a_span, at), v.h);
                     if (id) a_p.Add(Program::Mark::Press, at, {}, {}, static_cast<int>(id));
                     continue;
                 }
-                bool down = pick >= 0.72f;
-                if (!down && nearEnd) down = true;
-                if (down && nearTop) down = false;
-                a_p.Swipe(a_span, down, a_p.Range(250, 380) * a_s);
+                if (room < little) continue;
+                --more;
+                a_p.Swipe(a_span, back, std::min(a_p.Range(250, 380) * a_s, room / 1.7f));   // with its glide, no further than the end
             }
             if (a_p.t < a_until) a_p.Hover(a_until - a_p.t, v);
         }
@@ -535,17 +568,19 @@ namespace Live
 
         std::shared_ptr<Feed> CopyFeed(const Feed& a_from, std::vector<Post> a_posts)
         {
-            (void)a_from;
             auto f = std::make_shared<Feed>();
+            if (a_from.IsChat()) f->AsChat();
+            f->From(a_from);
             f->Set(std::move(a_posts));
             return f;
         }
     }
 
     Program Program::Build(Fonts& a_fonts, const Device& a_dev, std::shared_ptr<Feed> a_feed, const Activity& a_act, std::uint32_t a_seed, float a_hx,
-        float a_hy, float a_scroll0)
+        float a_hy, float a_scroll0, float a_arrive)
     {
         Program p;
+        p.arrive = a_arrive;
         p.m_act = a_act;
         p.seed = a_seed ? a_seed : 0x9E3779B9u;
         const float s = a_dev.Scale();
@@ -559,7 +594,9 @@ namespace Live
         const float end = std::max(2.0f, a_act.seconds);
         const auto feedSpan = [&](float a_enter, int a_dir, float a_scroll, Feed& a_f) {
             a_dev.Lay(a_fonts, a_f);
-            return p.Show(Page::Feed, 0, view, a_f.Height(), a_enter, a_dir, a_scroll);
+            const int span = p.Show(Page::Feed, 0, view, a_f.Height(), a_enter, a_dir, a_scroll);
+            p.m_spans.back().up = a_f.IsChat();
+            return span;
         };
         const int app = a_act.kind == Activity::Kind::Profile ? 1 : a_act.kind == Activity::Kind::Shop ? 2 : a_act.kind == Activity::Kind::Edit ? 3 :
                         (a_act.kind == Activity::Kind::Camera || a_act.kind == Activity::Kind::Review) ? 4 : 0;
@@ -579,22 +616,19 @@ namespace Live
             }
         case Activity::Kind::Write:
             {
-                // the post appears in World chat at 'end': the composer opens, the text is typed, send just before it
-                int f = -1;
-                if (!p.m_act.intro && end > 4.0f) {
-                    f = feedSpan(0.25f, 1, a_scroll0, *p.feed);
-                    p.Hover(p.Range(0.3f, 0.7f), view);
-                } else if (p.m_act.intro) {
-                    f = feedSpan(0.25f, 1, 0, *p.feed);
-                }
-                if (f >= 0) {
-                    const auto pen = l.Pen();
-                    const float at = p.Tap(pen.x + pen.w / 2, pen.y + pen.h / 2);
-                    p.Add(Mark::Press, at, pen, "pen");
+                // the post appears in World chat at 'end': a tap on the line under the posts, the keyboard comes up, the
+                // text is typed over the chat, send just before it
+                const int f = feedSpan(0.25f, 1, p.m_act.intro ? 0.0f : a_scroll0, *p.feed);
+                if (p.m_act.intro || end > 4.0f) {
+                    if (!p.m_act.intro) p.Hover(p.Range(0.3f, 0.7f), view);
+                    const auto line = l.Field();
+                    const float at = p.Tap(line.x + line.w * p.Range(0.4f, 0.6f), line.y + line.h / 2);
+                    p.Add(Mark::Press, at, line, "pen");
                     p.t = at + 0.1f;
                 }
+                p.typedOver = p.ScrollAt(f, p.t);
                 p.typing = a_act.text;
-                p.Show(Page::Compose, 0, l.Full(), 0, 0.26f, 2);
+                p.Show(Page::Compose, 0, l.Full(), 0, 0.26f, 3);
                 p.Hover(0.35f, l.Keys());
                 const float sendAt = std::max(p.t + 0.8f, end - 0.15f);
                 const float typeFor = std::max(0.6f, sendAt - p.t - 0.55f);
@@ -616,11 +650,12 @@ namespace Live
                     auto posts = p.feed->Posts();
                     posts.insert(posts.begin(), p.sent);
                     p.feedSent = CopyFeed(*p.feed, std::move(posts));
+                    a_dev.Lay(a_fonts, *p.feedSent);
                 } else {
                     p.Add(Mark::Toast, st + 0.2f, {}, a_act.where.starts_with("Whisper") ? "Whisper sent" : "Sent to " + a_act.where);
                 }
                 p.t = st + 0.18f;
-                const int back = feedSpan(0.26f, -1, 0, world ? *p.feedSent : *p.feed);
+                const int back = feedSpan(0.26f, -3, world ? 0.0f : p.typedOver, world ? *p.feedSent : *p.feed);
                 ReadFeed(p, world ? *p.feedSent : *p.feed, back, p.t + p.Range(3.0f, 5.0f), s);
                 break;
             }
@@ -668,19 +703,19 @@ namespace Live
                     a_dev.Lay(a_fonts, *p.feedBumped);
                 }
                 const int f = feedSpan(0.25f, 1, a_scroll0, *p.feed);
-                const float target = card.y - view.h * 0.28f;
+                const float target = p.feed->ScrollFor(card.y, view.h * 0.28f, view.h);
                 p.Hover(p.Range(0.4f, 0.9f), view);
                 p.ScrollTo(f, target);
                 const float pressAt = std::max(p.t + 0.3f, end - 1.3f);
                 if (p.t < pressAt - 0.3f) p.Hover(pressAt - 0.3f - p.t, view);
                 // a long press on the post opens the reaction bar above it
                 const float scroll = p.ScrollAt(f, pressAt);
-                const float cy = view.y + card.y - scroll;
-                const float px = view.x + view.w * p.Range(0.35f, 0.6f), py = std::clamp(cy + card.h * 0.45f, view.y + 140 * s, view.y + view.h - 40 * s);
+                const float cy = view.y + p.feed->YAt(card.y, scroll, view.h);
+                const float px = view.x + view.w * p.Range(0.35f, 0.6f), py = std::clamp(cy + card.h * 0.45f, view.y + 20 * s, view.y + view.h - 30 * s);
                 const float lp = p.Tap(px, py, 0.5f);
                 p.Add(Mark::Press, lp, {}, "long", static_cast<int>(id));
                 const float barW = l.W - 40 * s, barH = 70 * s;
-                Rect bar{ 20 * s, std::max(view.y + 6 * s, py - 120 * s), barW, barH };
+                Rect bar{ 20 * s, py - 120 * s >= view.y + 6 * s ? py - 120 * s : py + 50 * s, barW, barH };   // over the finger, under it at the top
                 p.Add(Mark::Bar, lp + 0.35f, bar);
                 const auto& emojis = BarEmojis();
                 int k = static_cast<int>(emojis.size()) - 1;   // the boost
@@ -763,7 +798,8 @@ namespace Live
                 const auto& per = a_act.person;
                 const int pics = static_cast<int>(per.pictures.size());
                 const float rows = std::ceil(pics / 3.0f);
-                auto pf = CopyFeed(*p.feed, per.posts);
+                auto pf = std::make_shared<Feed>();   // SkyBook's own cards, the newest on top
+                pf->Set(per.posts);
                 a_dev.Lay(a_fonts, *pf);
                 p.feedSent = pf;   // the profile's own posts (drawn under the pictures)
                 const float content = l.ProfileHead() + rows * (l.Cell() + 6 * s) + 20 * s + pf->Height();
@@ -987,29 +1023,83 @@ namespace Live
         }
     }
 
+    // 2.7.1: World is the chatbox itself: its tabs, its posts with the newest at the bottom, its line to type in.
+    void Device::DrawChat(Fonts& a_fonts, const Feed& a_feed, float a_scroll, std::uint32_t a_pressed, float a_bottom, float a_ox, float a_oy)
+    {
+        const float s = m_s, w = static_cast<float>(W());
+        const auto& look = Chat();
+        m_canvas.Fill({ a_ox, a_oy + kBar * s, w, H() - kBar * s }, look.bg);
+        const Rect v{ a_ox, a_oy + m_view.y, w, a_bottom - m_view.y };
+        a_feed.Draw(m_canvas, v, std::clamp(a_scroll, -60.0f * s, std::max(0.0f, a_feed.Height() - v.h) + 60.0f * s), a_pressed);
+        m_canvas.Fill({ a_ox, a_oy + kBar * s, w, m_view.y - kBar * s }, look.head);
+        static const char* const tabs[] = { "GENERAL", "WORLD", "TRADE", "FACTION", "PARTY" };
+        const float px = 16.5f * s, y = a_oy + kBar * s + 29 * s;
+        float all = 0;
+        for (const auto* t : tabs) all += a_fonts.Width(t, px, Fonts::kBold);
+        const float gap = (w - 24 * s - all) / 5.0f;
+        float x = a_ox + 12 * s;
+        for (const auto* t : tabs) {
+            const float tw = a_fonts.Width(t, px, Fonts::kBold);
+            const bool on = t == tabs[1];
+            if (on) {
+                m_canvas.Fill({ x, a_oy + kBar * s + 6 * s, tw + gap, 34 * s }, { look.accent.r, look.accent.g, look.accent.b, 36 }, 5 * s);
+                m_canvas.Fill({ x, a_oy + kBar * s + 38.5f * s, tw + gap, 1.5f * s }, look.accent);
+            }
+            a_fonts.Draw(m_canvas, x + gap / 2, y, t, px, on ? look.accent : look.quiet, Fonts::kBold);
+            x += tw + gap;
+        }
+        m_canvas.Fill({ a_ox, a_oy + m_view.y - 1.5f * s, w, 1.5f * s }, { look.accent.r, look.accent.g, look.accent.b, 60 });
+    }
+
+    void Device::DrawLine(Fonts& a_fonts, const Program& a_p, float a_t, const std::vector<std::string>& a_words, bool a_typing, const Rect& a_field, float a_ox, float a_oy)
+    {
+        const float s = m_s, px = 22 * s;
+        const auto& look = Chat();
+        const auto& act = a_p.Act();
+        const Rect f{ a_field.x + a_ox, a_field.y + a_oy, a_field.w, a_field.h };
+        m_canvas.Fill(f, look.line, 11 * s);
+        if (PressedNow(a_p, a_t, "pen") || a_typing) m_canvas.Frame(f, { look.accent.r, look.accent.g, look.accent.b, 90 }, 11 * s, 1.5f * s);
+        float y = f.y + 27 * s;   // the middle of its first row
+        if (a_typing && act.picture && !act.picture->Empty()) {
+            Cover(m_canvas, *act.picture, { f.x + 14 * s, f.y + 12 * s, 100 * s, 100 * s }, 8 * s);
+            y += 112 * s;
+        }
+        // the plus, and where it goes
+        m_canvas.Disc(f.x + 28 * s, y, 13 * s, look.icon);
+        m_canvas.Fill({ f.x + 21 * s, y - 1.5f * s, 14 * s, 3 * s }, look.line);
+        m_canvas.Fill({ f.x + 26.5f * s, y - 7 * s, 3 * s, 14 * s }, look.line);
+        const auto& to = act.where;
+        const bool typed = act.kind == Activity::Kind::Write;
+        const std::string where = !typed || to.empty() ? std::string("World") : to;
+        const bool whisper = where.starts_with("Whisper"), world = where == "World";
+        const auto name = a_fonts.Wrap(where, 16.5f * s, Fonts::kBold, 170 * s, 1);
+        const float cw = a_fonts.Width(name.empty() ? where : name[0], 16.5f * s, Fonts::kBold) + 18 * s, cx = f.x + 52 * s;
+        m_canvas.Fill({ cx, y - 14 * s, cw, 28 * s }, Hex(0xFFEBC8, 18), 6 * s);
+        a_fonts.Draw(m_canvas, cx + 9 * s, y + 6 * s, name.empty() ? where : name[0], 16.5f * s, whisper ? Hex(0xFF80FF) : world ? Hex(0xFFC0C0) : Hex(0x9FB8FF), Fonts::kBold);
+        // the words: the first row beside where it goes, the next ones under it
+        const float x = cx + cw + 12 * s;
+        float end = x;
+        if (a_words.empty()) {
+            a_fonts.Draw(m_canvas, x, y + 7.5f * s, world ? "Say something..." : whisper ? "Whisper..." : "Message them...", px, Hex(0x918876), Fonts::kText);
+        }
+        for (std::size_t i = 0; i < a_words.size(); ++i) end = x + a_fonts.Draw(m_canvas, x, y + 7.5f * s + i * 30 * s, a_words[i], px, Hex(0xDAD2C0), Fonts::kText);
+        if (a_typing && std::fmod(a_t, 1.0f) < 0.6f) m_canvas.Fill({ end + 2 * s, y - 13 * s + std::max(0, static_cast<int>(a_words.size()) - 1) * 30 * s, 2.5f * s, 27 * s }, look.accent);
+        if (a_typing) return;
+        // an emoji's face at its end
+        const float ex = f.x + f.w - 30 * s;
+        m_canvas.Ring(ex, y, 13 * s, 2.5f * s, look.icon);
+        m_canvas.Disc(ex - 4.5f * s, y - 3 * s, 2 * s, look.icon);
+        m_canvas.Disc(ex + 4.5f * s, y - 3 * s, 2 * s, look.icon);
+        for (int i = -4; i <= 4; ++i) m_canvas.Disc(ex + i * 1.5f * s, y + (6.5f - 0.16f * i * i) * s, 1.2f * s, look.icon);
+    }
+
     void Device::DrawFeedPage(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy)
     {
-        const float s = m_s;
-        Feed* f = a_p.FeedOf(a_t);
+        const Feed* f = a_p.FeedOf(a_t);
         if (!f) return;
-        Header(m_canvas, a_fonts, m_theme, s, a_ox, a_oy, static_cast<float>(W()), "World", "the hum", false);
-        Rect v = m_view;
-        v.x += a_ox, v.y += a_oy;
-        const auto& sp = a_p.Spans()[static_cast<std::size_t>(a_span)];
-        float scroll = a_p.ScrollAt(a_span, a_t);
-        scroll = std::clamp(scroll, -60.0f * s, std::max(0.0f, f->Height() - m_view.h) + 60.0f * s);
-        (void)sp;
-        f->Draw(m_canvas, v, scroll, a_p.PressedAt(a_t));
-        // the write button
-        const Layout l{ static_cast<float>(W()), static_cast<float>(H()), s };
-        auto pen = l.Pen();
-        pen.x += a_ox, pen.y += a_oy;
-        const bool down = PressedNow(a_p, a_t, "pen");
-        m_canvas.Disc(pen.x + pen.w / 2 + 3 * s, pen.y + pen.h / 2 + 5 * s, pen.w / 2, Hex(0x000000, 90));
-        m_canvas.Disc(pen.x + pen.w / 2, pen.y + pen.h / 2, pen.w / 2, down ? Mix(m_theme.accent, Hex(0xFFFFFF), 0.3f) : m_theme.accent);
-        const float cx = pen.x + pen.w / 2, cy = pen.y + pen.h / 2;   // a plus
-        m_canvas.Fill({ cx - 16 * s, cy - 3 * s, 32 * s, 6 * s }, m_theme.bg, 3 * s);
-        m_canvas.Fill({ cx - 3 * s, cy - 16 * s, 6 * s, 32 * s }, m_theme.bg, 3 * s);
+        const Layout l{ static_cast<float>(W()), static_cast<float>(H()), m_s };
+        DrawChat(a_fonts, *f, a_p.ChatScroll(a_span, a_t), a_p.PressedAt(a_t), m_view.y + m_view.h, a_ox, a_oy);
+        DrawLine(a_fonts, a_p, a_t, {}, false, l.Field(), a_ox, a_oy);
     }
 
     void Device::DrawKeyboard(Fonts& a_fonts, const Keyboard& a_kb, int a_lit, float a_ox, float a_oy)
@@ -1037,26 +1127,16 @@ namespace Live
         }
     }
 
-    void Device::DrawCompose(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy)
+    // Typing over the chat: the posts, the line with the words so far on the keyboard, both moving with it.
+    void Device::DrawTyping(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_rise)
     {
+        const Feed* f = a_p.FeedOf(a_t);
+        if (!f) return;
         const float s = m_s;
         const Layout l{ static_cast<float>(W()), static_cast<float>(H()), s };
-        const auto& act = a_p.Act();
-        m_canvas.Fill({ a_ox, a_oy + kBar * s, static_cast<float>(W()), H() - kBar * s }, m_theme.bg);
-        Header(m_canvas, a_fonts, m_theme, s, a_ox, a_oy, static_cast<float>(W()), "New post", "", true);
-        auto send = l.Send();
-        send.x += a_ox, send.y += a_oy;
-        const int shown = a_p.CharsAt(a_t);
-        const bool ready = shown != 0;
-        Button(m_canvas, a_fonts, send, "Send", ready ? m_theme.accent : Hex(0x24384A), ready ? m_theme.bg : m_theme.quiet, 22 * s, PressedNow(a_p, a_t, "send"));
-        // to whom
-        const std::string to = act.where.empty() ? std::string("World") : act.where;
-        const float chipW = a_fonts.Width(to, 19 * s, true) + 28 * s;
-        m_canvas.Fill({ a_ox + 24 * s, a_oy + 154 * s, chipW, 36 * s }, Hex(0x14303E), 18 * s);
-        a_fonts.Draw(m_canvas, a_ox + 38 * s, a_oy + 179 * s, to, 19 * s, m_theme.accent, true);
-        // their avatar and name
-        a_fonts.Draw(m_canvas, a_ox + 24 * s + chipW + 14 * s, a_oy + 179 * s, owner.empty() ? std::string("You") : owner, 19 * s, m_theme.quiet, false);
-        // the text so far (a negative count: one wrong letter on the end, about to go)
+        // the words so far (a negative count: one wrong letter on the end, about to go); none once it is sent
+        const auto* sent = Last(a_p, a_t, Program::Mark::Sent);
+        const int shown = sent ? 0 : a_p.CharsAt(a_t);
         const auto ends = CpEnds(a_p.typing);
         std::string text;
         if (shown > 0 && !ends.empty()) text = a_p.typing.substr(0, ends[static_cast<std::size_t>(std::min<int>(shown, static_cast<int>(ends.size())) - 1)]);
@@ -1065,30 +1145,29 @@ namespace Live
             text = keep > 0 ? a_p.typing.substr(0, ends[static_cast<std::size_t>(keep - 1)]) : std::string{};
             text += "x";
         }
-        const Rect field{ a_ox + 24 * s, a_oy + 210 * s, W() - 48 * s, l.Keys().y - 210 * s - (act.picture ? 190 * s : 20 * s) };
-        const float px = 27 * s, lh = a_fonts.LineHeight(px);
-        auto lines = a_fonts.Wrap(text.empty() ? std::string(" ") : text, px, false, field.w);
-        const int fits = std::max(1, static_cast<int>(field.h / lh));
-        if (static_cast<int>(lines.size()) > fits) lines.erase(lines.begin(), lines.end() - fits);
-        float y = field.y;
-        if (text.empty()) a_fonts.Draw(m_canvas, field.x, y + lh * 0.78f, "What's humming?", px, Hex(0x4E6878), false);
-        else {
-            for (const auto& ln : lines) {
-                y += lh;
-                a_fonts.Draw(m_canvas, field.x, y - lh * 0.22f, ln, px, m_theme.text, false);
+        const auto& to = a_p.Act().where;
+        const float chip = std::min(170 * s, a_fonts.Width(to.empty() ? std::string("World") : to, 16.5f * s, Fonts::kBold)) + 18 * s;
+        auto words = text.empty() ? std::vector<std::string>{} : a_fonts.Wrap(text, 22 * s, Fonts::kText, W() - 24 * s - 64 * s - chip - 58 * s);
+        if (words.size() > 4) words.erase(words.begin(), words.end() - 4);
+        const bool picture = !sent && a_p.Act().picture && !a_p.Act().picture->Empty();
+        const auto rest = l.Field(), up = l.Field(static_cast<int>(words.size()), picture);
+        const Rect field{ rest.x, Lerp(rest.y, up.y, a_rise), rest.w, Lerp(rest.h, up.h, a_rise) };
+        DrawChat(a_fonts, *f, a_p.ChatScroll(a_span, a_t), 0, field.y - 8 * s, 0, 0);
+        DrawLine(a_fonts, a_p, a_t, words, a_rise > 0.5f, field, 0, 0);
+        if (a_rise > 0.5f) {   // the button that sends it
+            auto b = l.Send();
+            b.y = field.y + field.h - 49 * s;
+            const bool ready = !text.empty(), down = PressedNow(a_p, a_t, "send");
+            const float cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+            m_canvas.Disc(cx, cy, b.w / 2, down ? Hex(0xF0D88A) : ready ? Chat().accent : Hex(0x3A2F20));
+            const Rgba ink = ready || down ? Hex(0x17120C) : Hex(0x8A7F6A);
+            m_canvas.Fill({ cx - 1.75f * s, cy - 8 * s, 3.5f * s, 18 * s }, ink, 1.5f * s);
+            for (int i = 0; i <= 14; ++i) {
+                m_canvas.Disc(cx - i * 0.55f * s, cy - 9 * s + i * 0.55f * s, 1.7f * s, ink);
+                m_canvas.Disc(cx + i * 0.55f * s, cy - 9 * s + i * 0.55f * s, 1.7f * s, ink);
             }
-            y -= lh;
         }
-        // the caret, blinking
-        if (std::fmod(a_t, 1.0f) < 0.6f) {
-            const float cx = field.x + (text.empty() ? 0.0f : a_fonts.Width(lines.back(), px, false)) + 2 * s;
-            m_canvas.Fill({ cx, y + lh * 0.12f, 3 * s, lh * 0.8f }, m_theme.accent);
-        }
-        if (act.picture && !act.picture->Empty()) {
-            const Rect thumb{ a_ox + 24 * s, l.Keys().y + a_oy - 180 * s, 170 * s, 160 * s };
-            Cover(m_canvas, *act.picture, thumb, 14 * s);
-        }
-        DrawKeyboard(a_fonts, Keyboard::Make(l.Keys(), s), a_p.KeyAt(a_t), a_ox, a_oy);
+        DrawKeyboard(a_fonts, Keyboard::Make(l.Keys(), s), a_p.KeyAt(a_t), 0, (1.0f - a_rise) * (kKeysH + kBottom) * s);
     }
 
     void Device::DrawShop(Fonts& a_fonts, const Program& a_p, int a_span, float a_t, float a_ox, float a_oy)
@@ -1514,7 +1593,7 @@ namespace Live
         case Page::Lock: DrawLock(a_fonts, a_p, a_t, a_ox, a_oy); break;
         case Page::Home: DrawHome(a_fonts, a_p, a_t, a_ox, a_oy); break;
         case Page::Feed: DrawFeedPage(a_fonts, a_p, a_span, a_t, a_ox, a_oy); break;
-        case Page::Compose: DrawCompose(a_fonts, a_p, a_t, a_ox, a_oy); break;
+        case Page::Compose: DrawTyping(a_fonts, a_p, a_span, a_t, 1.0f); break;
         case Page::Shop: DrawShop(a_fonts, a_p, a_span, a_t, a_ox, a_oy); break;
         case Page::Item: DrawItem(a_fonts, a_p, a_span, a_t, a_ox, a_oy); break;
         case Page::Profile: DrawProfile(a_fonts, a_p, a_span, a_t, a_ox, a_oy); break;
@@ -1615,7 +1694,9 @@ namespace Live
             const float w = static_cast<float>(W()), h = static_cast<float>(H());
             if (u < 1.0f) {   // the page before slides away as this one comes in
                 const float e = Smooth(u);
-                if (sp.dir == 2) {
+                if (sp.dir == 3 || sp.dir == -3) {   // 2.7.1: the same page, the keyboard coming or going
+                    DrawTyping(a_fonts, a_p, i, a_t, sp.dir > 0 ? e : 1.0f - e);
+                } else if (sp.dir == 2) {
                     DrawPage(a_fonts, a_p, i - 1, a_t, 0.0f, 0.0f);
                     m_canvas.Fill({ 0, 0, w, h }, Hex(0x000000, static_cast<std::uint8_t>(120 * e)));
                     DrawPage(a_fonts, a_p, i, a_t, 0.0f, h * (1.0f - e));

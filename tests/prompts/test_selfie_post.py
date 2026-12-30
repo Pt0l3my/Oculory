@@ -40,6 +40,7 @@ check("somebody else, everything on", dict(BASE, bios=False, styles={"wow": Fals
       want=["brainrot slang", "No emojis.", "hashtag", "grown-up", "On their mind on the network these days: what they are after: a day off.\n", "Lydia is under a curse of Namira", "the curse is laid on it afterwards", "it is what it is: resignation. When: when nothing helps.",
             "in Sovngarde, where the resonance does not reach", "a confession", "\"never again\"", "somebody just made that joke"],
       absent=["bio_summary", "Travelling together", "Nazeem is under", "It is evening"])
+check("emojis of your own", dict(BASE, own_emojis=[{"code": "sadfrog", "meaning": "a frog in tears", "kind": "a face"}] * 9), want=[":sadfrog: (a frog in tears) \n- "], absent=["{{", "{%"])
 check("nothing in the channel yet", dict(BASE, chat=[], profiles=[]), absent=["The last posts in the channel", "## "])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

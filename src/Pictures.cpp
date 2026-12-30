@@ -1764,6 +1764,16 @@ namespace Pictures
         if (!a_rgba || a_w <= 0 || a_h <= 0 || !stbi_write_jpg_to_func(put, &jpg, a_w, a_h, 4, a_rgba, a_quality)) jpg.clear();
         return jpg;
     }
+    std::vector<std::uint8_t> Png(const std::uint8_t* a_rgba, int a_w, int a_h)
+    {
+        std::vector<std::uint8_t> png;
+        const auto put = [](void* ctx, void* data, int size) {
+            auto* out = static_cast<std::vector<std::uint8_t>*>(ctx);
+            out->insert(out->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
+        };
+        if (!a_rgba || a_w <= 0 || a_h <= 0 || !stbi_write_png_to_func(put, &png, a_w, a_h, 4, a_rgba, a_w * 4)) png.clear();
+        return png;
+    }
 
     void ForgetPerson(const std::string& a_name)
     {

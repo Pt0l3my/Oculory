@@ -12,7 +12,7 @@
    sell|train|service|quest, name, item, price, skill, tier, place, area, where, service, facts, quest, misc, pitch,
    line, reply}; for npcwhisper {from, target, between (true: to another NPC, else to the player), answer (true: a
    reply to a whisper), why}; for divine {god, target, deed}), whispers [{who, text}],
-   max_lines, styles {wow, brainrot, emoji, ascii, hashtags}, skyrim_emojis [{code, meaning}], network {aware, lore},
+   max_lines, styles {wow, brainrot, emoji, ascii, hashtags}, skyrim_emojis [{code, meaning}], own_emojis [{code, meaning, kind}] (2.7.1: the player's own), network {aware, lore},
    lore_text, speakers [names] (who writes this turn, picked by Oculory: whoever is addressed, then people who have
    not written lately; for news, whom it is about; empty for whispers, ads and divine), writers_info (2.1.4: who of
    the writers knows whom and where each is; see 1250_familiarity). The answer is read as "[Type] Name: message" lines; any other line is dropped. Line breaks come from

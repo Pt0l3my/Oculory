@@ -78,7 +78,7 @@ A site in Oculory (the flame button in its address bar, or `skyrim.net/flare`), 
 - **Flare points:** 25 for each point of renown gained and 5 for each post in World chat, and a welcome purse of 1,000. NPCs earn theirs the same way (they start with what their renown so far would have earned). Spending never touches renown or the flare tier: no ware raises your flare.
 - **Wares:** name effects (Emberglow, Frostbite, Aurora, Thu'um...), chat effects (Parchment, Frosted Glass, Dwemer Plate, Daedric Script...), portrait frames (Iron Band to Aetherial), adornments and gestures over the portrait (Khajiit, fox and wolf ears, Dremora horns, Hircine's antlers, a halo, a circlet, a cowl, a flower crown, thumbs up, wave, V-sign), portrait tints (Old Portrait, Frozen, Night-Eye, Soul Trapped...), badges after the name, an emoji pack (`:mudcrab:` `:skeever:` `:horker:` `:chicken:` `:goat:` `:slaughterfish:` in your messages) and backgrounds for your card and SkyBook cover. Some need a flare tier. A ware is worn once bought; **My items** puts it on or takes it off.
 - **Faction wares:** each guild and order sells a frame and a name in its colours. Members pay 20% less, and every sale raises the faction's fame; the Thieves Guild and the Dark Brotherhood sell to their members only, as their badges show only to members.
-- **Holidays:** each of Tamriel's holidays (New Life, Heart's Day, First Planting, Mid Year, the Merchants' Festival, Harvest's End, the Witches' Festival, Saturalia) has wares sold from a week before it to three days after, by the game's calendar.
+- **Holidays:** each of Tamriel's holidays (New Life, Heart's Day, First Planting, Mid Year, the Merchants' Festival, Winter's End, the Witches' Festival, Saturalia) has wares sold from a week before it to three days after, by the game's calendar.
 - **Everyone shops:** now and then someone in the channel buys a ware that suits them (their faction's and the holiday's first) and wears it.
 - **Everywhere:** what people wear shows in the box (names, messages, portraits, the cards on names) and on every Oculory site. The catalogue is `SKSE/Plugins/Oculory/flare_shop.json` (written by `tools/flare/make_catalog.py`); points, wares and fame are kept with the save. All the art is Oculory's own drawing (`web/cosmetics.js`).
 
@@ -104,6 +104,56 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **They judge their own pictures** (**They judge their pictures**, on). Each NPC looks at every selfie and photo on their screen. A good one is kept. A poor one (washed out, too dark, blurred, crooked) they take again if it bothers them: the light turned up when it came out too dark or the light didn't fire, down when it was washed out, from another angle otherwise. Or they keep it as it is, because they don't mind, it's funny that way, or the moment matters more than the picture. Some people are fussy about their pictures and some hardly care, the same person the same way every time. Once a subject; the rest is kept as it came out.
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
+
+## 2.7.1
+
+**Emojis of your own** (`src/Emojis.cpp`, `src/EmojiCore.h`, `web/emojis.js`, `oculory_describe_emoji.prompt`)
+
+- **Making one**: the smile at the end of the line you type in, then **Yours**, then **+ Add an emoji**, in the chatbox and in Oculory's browser. A picture from your PC (JPG, PNG, BMP, GIF, TIFF, WebP where Windows can read it; of a moving one the first frame) or the one you copied, a **name** (3 to 20 letters and digits, guessed from the file's), **what it means** in a few words, a **category** (Face, Gesture, Thing, Skyrim, Meme) and what it counts as when somebody **reacts** with it (like, neither, dislike, not offered).
+- **Suggest** has SkyrimNet's vision row look at the picture and say what it means. An emoji saved without a meaning gets it the same way, once.
+- **The picture** is made anew from the pixels: empty margins cut off, no larger than 128 by 128, see-through parts kept. Nothing of the file, its name or its folder stays with it, and the log says neither names nor meanings.
+- **It works like Oculory's own**: by its `:name:` or a click in the panel (in Yours, and first in the tab of its category), in posts, party chat and whispers, large when it stands alone, as a reaction, on Oculory's pages and on the screens of people's devices.
+- **People use them too** (`wcOwnEmojis`): World chat's prompt lists up to 14, those in the posts they read first and others in turn, each with its meaning and category; the reactions prompt up to 10. A face, a gesture or a meme stands for a mood; a thing goes beside the word it shows or is left out.
+- **Who only reads the words** (memories, SkyrimNet talks, the moderators) gets what it means: `[emoji: a frog in tears]`.
+- **Changing**: the pencil on it, or a right click. A new name keeps the old posts as they are. Deleted (asked once more), posts show its name in words, and a like or a dislike given with it stays one.
+- They are kept in `pictures/emojis` beside the page (the pictures and `emojis.json`), for every save, 300 at most. The SKSE menu opens the folder (World chat > Writing).
+
+**The chatbox**
+
+- **The line you type in is part of the chat**, its last row under the posts, as on Discord. The gear page's **Input bar** has the other two places: **Attached** to an edge of the window from outside, and **On its own** where you drag it. A line dragged to a place of its own before stays there.
+- **UI size** (60 to 160 %) for tabs, buttons, menus and cards, and **Input bar size** (40 to 150 %) for the line alone. It begins at 60 % of what it was. The posts keep their own text size.
+- **No buttons under your avatar**: the line has them.
+- The Lexicon's blue words have their line right under them (the game's page engine drew it far below).
+
+**The chat on people's devices is the chatbox** (`src/live`)
+
+- The same tabs, dark ground, round faces in their rings, type tags, colours, reading font and avatar size, replies over the post they answer, reactions and the line to type in. The newest post is at the bottom, with 60 posts above it (24 before).
+- They type in that line, on the keyboard that comes up under the posts, and what they send appears below the others. The page of its own for writing is gone.
+- **Nobody swipes where there is nothing to see.** They read up, come back down to the newest and rest there; a chat that fits the screen is only read. New posts glide in for who is at the bottom, and leave the place of who reads further up.
+
+**Today's hosts** (`src/HostCore.h`, `src/Contests.cpp`, `1270_contests.prompt`)
+
+- **Hosts** are the gods, Princes and dragons who have set something that is on now. All gods and Princes moderate, and the two who used to be "on duty" are now called the day's moderators everywhere. Every turn in World, whispers, party and faction chat knows today's hosts with what each has set, until when and for what; so do the Lexicon (a new entry, **Hosts**), the world knowledge, and people in a talk when it comes up.
+- **Ask, and a host answers**: "who is the chat host today?", "what is the daily quest?", "how do I enter?" in World is answered by the host whose it is, first of all: what to do, how, until when, what it is worth, how far you are, and who else hosts. A whisper to a host works the same way. A god who hosts nothing says whose it is and calls them. When somebody of the channel asks, a host answers them, too.
+- **They announce their own.** The Network's line about it is gone; the plain facts stand in brackets under the host's words (`qsNotices` turns them off). The title no longer slips into the announcement itself.
+- **They look after it** (`qsHostPosts`, 2): once or twice a game day each host says something about it unasked, with a reason for wanting it that they keep all day: how it is done, how it stands, a nudge before the end, praise, a tease. Never two hosts in a row, never in a busy channel, and in place of another god's word.
+- **Dragons who host** can write and be whispered to wherever they are.
+- **People go for it** (`qsShare`, 40 %): they know what a quest is worth, choose one by who they are and what they want points for, and really work on it: more posts, pictures or sales, by what it asks. They know how far they are and say so, ask, compare, brag, complain or team up. What is over is nobody's aim any more.
+- **Robbed**: the news and the one it happened to now have it straight: who won, whose pick it was and whom the crowd had wanted.
+
+**Trade cards show the thing that is for sale** (`src/AdText.h`, `src/Requests.h`)
+
+- The very thing named goes first, in the seller's stock and then in the whole game. Of 791 names tried, 503 could turn into something else on the wrong shelf ("Lavender" into "Soap - Lavender", "Garlic" into bread, a poison into its recipe) and 17 were never found as written. None of either now.
+- Something like it only when the post is general ("mead"), and what sets a thing apart has to fit: lavender soap is not any soap, draugr gear not any gear.
+- What a thing is comes before its dash or colon. Books, tomes and recipes only when the post speaks of one.
+- Rooms ("quiet chambers") and training are known by what is offered, not by a word in the talk. "Odds and ends" gives some of the merchant's own shelf; anything else that fits nothing gets no card.
+- Merchants who whisper an offer go by the same rules. Items mods keep for themselves ("Test Crafting Points", "Dummy Coin") are off the market.
+
+**The red number stands still** (`src/NoticesCore.h`)
+
+- Something goes off it once you have seen it: the list beside your avatar or SkyBook's Notifications open for a moment, the post or whisper answered, or **Mark as read**. Opening the chatbox changes nothing any more. Quests beginning don't count.
+- An invitation that runs out leaves a line that says so. The unread ones are kept with the save.
+- It is no longer on the big portrait of your page, and no avatar frame covers it anywhere.
 
 ## 2.7.0
 
@@ -1407,7 +1457,9 @@ switched off.
 | `evMin`, `evMax` | 3, 10 | 2.5.0: game days between special events |
 | `qsModel` | true | 2.5.0: the hosts choose and announce with the model; off: drawn, with ready words |
 | `qsDragons` | all | 2.5.0: living dragons as hosts: `all`, `met` or `off` |
-| `qsNews`, `qsNotices` | true | 2.5.0: winners in the news; a line in World when something begins |
+| `qsNews`, `qsNotices` | true | 2.5.0: winners in the news; the plain facts under a host's announcement (2.7.1) |
+| `qsHostPosts` | 2 | 2.7.1: a host's own posts a game day, at most (0 none) |
+| `qsShare` | 40 | 2.7.1: of a hundred people who write in World, how many at most go for a quest or a contest on a game day (0 none) |
 | `chEntries`, `chVision` | 6, true | 2.5.0: about how many NPCs take part; the host sees the pictures |
 | `hallComments`, `hallPerDay`, `hallRecent`, `hallKeep` | true, 12, 3, 0 | 2.5.0: comments in the Hall of Echoes, how many a game day, how long a winner is of interest, winners kept (0 all) |
 | `sbWalls`, `sbWallsDay` | true, 6 | 2.5.0: friends write on each other's pages, so many posts a game day |
@@ -1542,6 +1594,7 @@ switched off.
 | `uiHost` | auto | The UI framework: `auto` (the one whose page is installed), `magelight` or `prismaui`; read at start (2.0.6) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |
 | `ptPace`, `ptPaceMin`, `ptPaceMax`, `ptCombatQuick` | true, 4, 15, true | 2.0.4: party and faction lines one by one, this many seconds apart (someone near takes the slate out first); in your party during a fight, a second or two apart |
+| `wcOwnEmojis` | true | 2.7.1: people use the emojis you made, in posts and as reactions; off: only you do |
 | `wcTypeSpeed` | 100 | 2.6.6: how fast NPCs type, 50 to 200% of the pace each has of their own (SKSE menu > Selfies and photos > The device) |
 | `wcDeviceAuto`, `wcDeviceScale`, `wcDeviceSeconds` | true, 100, 8 | 2.0.3, Device time: how long NPCs use the device follows what they do with it (letters typed at each NPC's own pace, emojis, tags, pictures, words read, reactions; 3 to 30 s for a post, 2 to 25 s for reading), all scaled by `wcDeviceScale` (50 to 200%); without Auto, `wcDeviceSeconds` (2 to 30) for every use |
 | `wcPostsWait` | true | 2.0.3: a post by an NPC you can see appears when they finish typing it; the rest of that exchange waits as long |

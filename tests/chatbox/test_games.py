@@ -126,7 +126,7 @@ with sync_playwright() as p:
     # ---- 2.6.0: the front page shows what is asked today and who is on duty, with their pages a click away
     call(pm, 'obGames', GAMES); call(pm, 'obMods', dict(on=True, divine='Mara', prince='Peryite', motd=dict(divine='Somebody is waiting for a word from you. You know who. Write it.', prince='Everything in its place. And wash your hands.'), log=[], silent=[], cursed=[], book=[])); call(pm, 'obGo', {'at': 'tab:home'}); pm.wait_for_timeout(250)
     t = pm.inner_text('.view.on .today'); want('wash your hands' in t and 'You have 2 of 3' in t and 'Mara' in t and 'Peryite' in t and 'Special event' in t and 'This week' in t, 'the front page today: %r' % t[:300]); shot(pm, 'front')
-    pm.locator('.view.on .sites').get_by_text('The moderators').click(); pm.wait_for_timeout(200); want('Mara' in pm.inner_text('.view.on') and 'on duty' in pm.inner_text('.view.on').lower(), 'the button to the moderators')
+    pm.locator('.view.on .sites').get_by_text('The moderators').click(); pm.wait_for_timeout(200); want('Mara' in pm.inner_text('.view.on') and 'moderating today' in pm.inner_text('.view.on').lower(), 'the button to the moderators')
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 print('\n'.join(problems) if problems else 'quests, challenges, the Hall of Echoes and friends\' pages')

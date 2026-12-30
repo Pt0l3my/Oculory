@@ -111,8 +111,8 @@ namespace
             if (const auto it = g_walls.find(Util::Lower(a_owner)); it != g_walls.end()) {
                 for (const auto& p : it->second) {
                     json under = json::array();
-                    for (const auto& n : p.under) under.push_back({ { "who", Shown(n.who) }, { "text", n.text } });
-                    json j = { { "who", Shown(p.who) }, { "text", p.text }, { "under", under } };
+                    for (const auto& n : p.under) under.push_back({ { "who", Shown(n.who) }, { "text", Emojis::InWords(n.text) } });
+                    json j = { { "who", Shown(p.who) }, { "text", Emojis::InWords(p.text) }, { "under", under } };
                     if (p.id == a_id) thread = j;
                     else earlier.push_back(std::move(j));
                 }

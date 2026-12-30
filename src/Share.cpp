@@ -9,6 +9,7 @@
 //  - What is kept is a new JPEG of the pixels alone: nothing of the file's own notes (where a photo was taken, with what)
 //    and nothing of its name or folder, in the log neither.
 //  - Windows' window runs on a thread of its own: the game goes on, or waits, as it does whenever another window is in front.
+//  - 2.7.1: the same for an emoji of yours (Emojis.cpp makes it from the picture; what is see-through stays so).
 
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -26,6 +27,7 @@ namespace
     constexpr std::uintmax_t kMaxFile = 80u << 20;
     // so that Windows remembers the folder for this window, apart from any other of the game's
     constexpr GUID kWindow{ 0x7c1d0a52, 0x3b0e, 0x4d5f, { 0x9a, 0x61, 0x2e, 0x0c, 0x5b, 0x8f, 0x44, 0x17 } };
+    constexpr GUID kEmojiWindow{ 0x7c1d0a52, 0x3b0e, 0x4d5f, { 0x9a, 0x61, 0x2e, 0x0c, 0x5b, 0x8f, 0x44, 0x18 } };   // (emojis lie elsewhere)
     std::atomic<bool> g_asking{ false }, g_reading{ false };
 
     void Tell(const std::string& a_text)
@@ -49,8 +51,8 @@ namespace
         std::string why;                // not read: in words
     };
 
-    // The first picture in a file's bytes.
-    Read Decode(std::vector<std::uint8_t>& a_bytes)
+    // The first picture in a file's bytes. a_ground: see-through parts filled (a JPEG has none).
+    Read Decode(std::vector<std::uint8_t>& a_bytes, bool a_ground = true)
     {
         Read out;
         ComPtr<IWICImagingFactory> make;
@@ -107,7 +109,7 @@ namespace
         }
         out.w = static_cast<int>(w), out.h = static_cast<int>(h);
         ShareCore::Upright(out.px, out.w, out.h, turn);
-        ShareCore::Ground(out.px);
+        if (a_ground) ShareCore::Ground(out.px);
         return out;
     }
 
@@ -143,6 +145,27 @@ namespace
         });
     }
 
+    // 2.7.1: the same for an emoji: to its form, which waits for it.
+    void TakeEmoji(std::vector<std::uint8_t> a_bytes, const std::string& a_name)
+    {
+        if (a_bytes.empty()) return Emojis::Fail("That picture can't be opened, or is larger than 80 MB.");
+        auto got = Decode(a_bytes, false);
+        if (got.px.empty()) {
+            logger::info("Share: a picture for an emoji was not read: {}", got.why);
+            return Emojis::Fail("That picture can't be used: " + got.why + ".");
+        }
+        Emojis::Draft(std::move(got.px), got.w, got.h, a_name);
+        Util::RunOnGameThread([] {
+            if (!Browser::IsOpen() && !UIState::IsOpen()) UIState::TryOpen();
+        });
+    }
+    std::string NameOf(const std::filesystem::path& a_file)   // its letters and digits: for a first guess, shown to you alone
+    {
+        std::string out;
+        for (const wchar_t c : a_file.stem().wstring()) if (c < 128) out += static_cast<char>(c);
+        return out;
+    }
+
     // Windows' window: in front of the game, which may keep itself on top, and the pointer free to go there.
     void BringUp(DWORD a_thread)
     {
@@ -163,7 +186,7 @@ namespace
         }
     }
 
-    std::filesystem::path Ask()
+    std::filesystem::path Ask(bool a_emoji)
     {
         ComPtr<IFileOpenDialog> ask;
         if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ask)))) {
@@ -173,10 +196,10 @@ namespace
         std::wstring all;
         for (const char* k : ShareCore::kKinds) all += (all.empty() ? L"*" : L";*") + std::wstring(k, k + std::strlen(k));
         const COMDLG_FILTERSPEC kinds[] = { { L"Pictures", all.c_str() } };
-        ask->SetClientGuid(kWindow);
+        ask->SetClientGuid(a_emoji ? kEmojiWindow : kWindow);
         ask->SetFileTypes(1, kinds);
-        ask->SetTitle(L"Share an image in World chat");
-        ask->SetOkButtonLabel(L"Share");
+        ask->SetTitle(a_emoji ? L"A picture for your emoji" : L"Share an image in World chat");
+        ask->SetOkButtonLabel(a_emoji ? L"Choose" : L"Share");
         if (FILEOPENDIALOGOPTIONS o = 0; SUCCEEDED(ask->GetOptions(&o))) {   // (the game's own folder stays the one it works in)
             ask->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
         }
@@ -219,18 +242,18 @@ namespace
 
 namespace Share
 {
-    void Pick()
+    void Pick(bool a_emoji)
     {
         if (Off() || g_asking.exchange(true)) return;
-        Util::Spawn("Share: a picture of yours", [] {
-            Util::Safely("Share: a picture of yours", [] {
+        Util::Spawn("Share: a picture of yours", [a_emoji] {
+            Util::Safely("Share: a picture of yours", [a_emoji] {
                 const Com com(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-                const auto file = Ask();
+                const auto file = Ask(a_emoji);
                 g_asking = false;
                 if (HWND game = GameWindow()) ::SetForegroundWindow(game);
                 if (file.empty()) return;
-                if (!IsPicture(file)) return Tell("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
-                Take(Bytes(file), "a file");
+                if (!IsPicture(file)) return a_emoji ? Emojis::Fail("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).") : Tell("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
+                a_emoji ? TakeEmoji(Bytes(file), NameOf(file)) : Take(Bytes(file), "a file");
             });
             g_asking = false;
         });
@@ -242,16 +265,17 @@ namespace Share
         return ::IsClipboardFormatAvailable(s_png) || ::IsClipboardFormatAvailable(CF_DIB) || ::IsClipboardFormatAvailable(CF_HDROP);
     }
 
-    void Paste(bool a_asked)
+    void Paste(bool a_asked, bool a_emoji)
     {
+        const auto tell = [a_emoji](const char* a_why) { a_emoji ? Emojis::Fail(a_why) : Tell(a_why); };
         const bool words = ::IsClipboardFormatAvailable(CF_UNICODETEXT) != 0;
         if (!InClipboard() || (!a_asked && words)) {   // Ctrl+V with words in it: those go in the line
-            if (a_asked) Tell("There is no picture in the clipboard: copy one first (Windows+Shift+S takes a part of the screen).");
+            if (a_asked) tell("There is no picture in the clipboard: copy one first (Windows+Shift+S takes a part of the screen).");
             return;
         }
         if (Off() || g_reading.exchange(true)) return;
-        Util::Spawn("Share: a pasted picture", [] {
-            Util::Safely("Share: a pasted picture", [] {
+        Util::Spawn("Share: a pasted picture", [a_emoji, tell] {
+            Util::Safely("Share: a pasted picture", [a_emoji, tell] {
                 const Com com(COINIT_MULTITHREADED);
                 std::vector<std::uint8_t> bytes;
                 std::filesystem::path file;
@@ -265,10 +289,10 @@ namespace Share
                     ::CloseClipboard();
                 }
                 if (!file.empty()) {
-                    if (!IsPicture(file)) return Tell("What you copied is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
+                    if (!IsPicture(file)) return tell("What you copied is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
                     bytes = Bytes(file);
                 }
-                Take(std::move(bytes), "pasted");
+                a_emoji ? TakeEmoji(std::move(bytes), NameOf(file)) : Take(std::move(bytes), "pasted");
             });
             g_reading = false;
         });

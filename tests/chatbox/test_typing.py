@@ -52,8 +52,8 @@ with sync_playwright() as p:
     pg.wait_for_timeout(250)
     st = pg.evaluate("() => ({ open: document.body.classList.contains('open'), feed: document.body.classList.contains('feed'), own: document.body.classList.contains('own'),"
                      " apart: document.body.classList.contains('tbapart'), row: getComputedStyle(document.getElementById('inputRow')).position })")
-    if not (st['open'] and not st['feed'] and st['own'] and st['apart'] and st['row'] == 'fixed'):
-        problems.append('cbType did not open the box on the HUD view with the type box on its own: %r' % st)
+    if not (st['open'] and not st['feed'] and st['own'] and not st['apart'] and st['row'] == 'relative'):   # 2.7.1: under the posts
+        problems.append('cbType did not open the box on the HUD view with the line under the posts: %r' % st)
 
     keys(pg, ch('H'), ch('e'), ch('l'), ch('l'), ch('o'), ch(' '), ch('w'), ch('o'), ch('r'), ch('l'), ch('d'))
     if val() != 'Hello world': problems.append('typing gave %r' % val())
@@ -78,6 +78,8 @@ with sync_playwright() as p:
     keys(pg, key('ArrowUp'))
     if val() != 'Fus Ro Dah': problems.append('the history (ArrowUp) gave %r' % val())
 
+    # 2.7.1: on its own (it begins under the posts)
+    pg.evaluate("() => { window.cbSettings(JSON.stringify({ typeBox: { apart: true, v: 2, dock: '', x: 0.3, y: 0.7, w: 0.35 } })); }"); pg.wait_for_timeout(120)
     # the page's own cursor: drag the type box by its grip, lock it, then it stays
     g = pg.evaluate("() => { const r = document.getElementById('tbGrip').getBoundingClientRect(), row = document.getElementById('inputRow').getBoundingClientRect();"
                     " return { x: r.left + r.width / 2, y: r.top + r.height / 2, left: row.left, top: row.top }; }")

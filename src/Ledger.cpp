@@ -509,7 +509,7 @@ namespace Ledger
             const bool big = (u.tier >= 2 || u.secret || (u.first && u.tier >= 1)) && (me || u.first || u.id != "flare");
             std::scoped_lock lock(g_mx);
             if (big && Flag("lgNews")) {
-                g_news.push_back({ { me ? Util::PlayerName() : who }, std::format("{} has earned {}: {}, for {}{}.", who, u.secret ? "a secret achievement" : tier, u.name, u.what,
+                g_news.push_back({ { me ? Util::PlayerName() : who }, std::format("{} has earned {}: {} ({}{}).", who, u.secret ? "a secret achievement" : tier, u.name, u.what,
                                                                          u.first ? ", the first in all of Skyrim" : ""), me || u.first });
                 while (g_news.size() > 8) g_news.pop_front();
             }

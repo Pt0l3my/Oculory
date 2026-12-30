@@ -49,8 +49,8 @@ namespace Folders
     std::string Open(const std::string& a_kind)
     {
         const bool shorts = a_kind == "shorts";
-        const bool nsfw = a_kind == "nsfw";   // 2.6.1: a folder of their own
-        const auto folder = shorts ? Shorts::Folder() : nsfw ? Pictures::FolderFs() / L"nsfw" : Pictures::FolderFs();
+        const bool nsfw = a_kind == "nsfw" || a_kind == "emojis";   // 2.6.1: a folder of their own (2.7.1: your emojis too)
+        const auto folder = shorts ? Shorts::Folder() : nsfw ? Pictures::FolderFs() / std::filesystem::path(a_kind) : Pictures::FolderFs();
         try {
             const auto file = Newest(folder, a_kind == "yours" ? "player_snap_" : nsfw ? "" : a_kind + "_", shorts);
             if (file.empty()) return "None yet.";

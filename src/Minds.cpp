@@ -38,6 +38,7 @@ namespace
         std::string name;                  // as written
         std::string aim, wish;             // what they are after; the ware they save for (its id)
         std::string quest, questName, questStat;
+        int questDay = -1;                 // 2.7.1: the game day they took it on
         std::string status, about;
         double statusDay = -1, aboutDay = -1;
         double last = -1;                  // the game day of their last turn, -1 never
@@ -176,7 +177,7 @@ namespace
         }
         if (chosen.empty()) return std::nullopt;
 
-        const bool friendsOn = Friends::On(), shopOn = Flag("cmShop") && Flag("wcFlare", true), questsOn = Flag("cmQuests") && Contests::On(), pageOn = Flag("cmPages"), walls = Walls::On();
+        const bool friendsOn = Friends::On(), shopOn = Flag("cmShop") && Flag("wcFlare", true), questsOn = Flag("cmQuests") && Contests::On() && Num("qsShare", 40, 0, 100) > 0, pageOn = Flag("cmPages"), walls = Walls::On();
         const bool may = Whispers(), toYou = may && Flag("wcNpcWhispers", true), between = may && Flag("wcNpcWhispersBetween", false);
         const bool invites = Party::On() && Flag("ptNpcInviteNpc", true);
         std::map<std::string, std::string> ties;
@@ -187,11 +188,19 @@ namespace
 
         Turn t;
         if (questsOn) t.games = Contests::Open();
+        if (Contests::On()) {   // 2.7.1: what is over is nobody's aim any more
+            const auto open = questsOn ? t.games : Contests::Open();
+            std::scoped_lock lock(g_mx);
+            for (auto& [k, m] : g_minds) {
+                if (m.quest.empty() || std::any_of(open.begin(), open.end(), [&](const json& g) { return Util::JStr(g, "key") == m.quest; })) continue;
+                m.quest.clear(), m.questName.clear(), m.questStat.clear();
+            }
+        }
         json games = json::array();
         for (std::size_t i = 0; i < t.games.size() && i < 12; ++i) {
             const auto& g = t.games[i];
             games.push_back({ { "k", std::string(1, static_cast<char>('a' + i)) }, { "name", Util::JStr(g, "name") }, { "what", Util::JStr(g, "what") }, { "until", Util::JStr(g, "until") },
-                { "host", Util::JStr(g, "host") }, { "contest", Util::JBool(g, "contest") } });
+                { "host", Util::JStr(g, "host") }, { "reward", Util::JStr(g, "reward") }, { "contest", Util::JBool(g, "contest") } });
         }
         json people = json::array();
         for (const auto& r : chosen) {
@@ -211,7 +220,7 @@ namespace
             for (auto it = m.notes.rbegin(); it != m.notes.rend() && news.size() < 5; ++it) news.push_back(it->first);
             for (const auto& w : walls ? Walls::Unanswered(r.name) : std::vector<Walls::Open>{}) {   // on their page, without a word back
                 if (s.pages.size() >= 2) break;
-                const auto text = Util::Utf8Prefix(w.text, 160);
+                const auto text = Util::Utf8Prefix(Emojis::InWords(w.text), 160);
                 std::erase_if(m.notes, [&](const auto& n) { return n.first.find(w.who + " wrote on their SkyBook page") == 0; });
                 pages.push_back({ { "who", w.who }, { "text", text } });
                 s.pages.push_back(w.who), addNear(w.who);
@@ -276,7 +285,7 @@ namespace
         std::string hour;
         if (auto* cal = RE::Calendar::GetSingleton()) hour = std::format("{:02}:00", static_cast<int>(cal->GetHour()) % 24);
         const auto nsfw = Flag("wcNsfw", false);
-        t.ctx = { { "player_name", player }, { "people", people }, { "games", games }, { "hour", hour }, { "nsfw", nsfw }, { "busy", Busyness() },
+        t.ctx = { { "player_name", player }, { "people", people }, { "games", games }, { "hour", hour }, { "nsfw", nsfw }, { "busy", Busyness() }, { "share", Num("qsShare", 40, 0, 100) },
             { "may", { { "friends", friendsOn }, { "friends_you", friendsOn && Flag("sbFriendToPlayer", true) }, { "whisper", between }, { "whisper_you", toYou }, { "invite", invites },
                          { "invite_you", Party::On() && Flag("ptNpcInvitePlayer", true) }, { "shop", shopOn }, { "pages", pageOn }, { "walls", walls }, { "quests", !games.empty() } } } };
         return t;
@@ -425,8 +434,16 @@ namespace
                     continue;
                 }
                 const auto& g = a_t.games[i];
+                const int day = static_cast<int>(today);
+                const auto all = WorldChat::Roster();
+                const auto most = static_cast<std::ptrdiff_t>(std::ceil(static_cast<double>(std::count_if(all.begin(), all.end(), [](const auto& r) { return r.group != "divine"; })) * Num("qsShare", 40, 0, 100) / 100.0));
                 std::scoped_lock lock(g_mx);
                 auto& m = Of(who);
+                if (m.questDay != day && std::count_if(g_minds.begin(), g_minds.end(), [&](const auto& x) { return x.second.questDay == day; }) >= most) {   // 2.7.1
+                    no(a, "enough of them go for something today");
+                    continue;
+                }
+                m.questDay = day;
                 m.quest = Util::JStr(g, "key"), m.questName = Util::JStr(g, "name"), m.questStat = Util::JBool(g, "contest") ? "posts" : Util::JStr(g, "stat");
                 break;
             }
@@ -665,22 +682,30 @@ namespace Minds
     {
         json out = json::array();
         if (!Flag("cmOn")) return out;
-        struct Told { std::string name, aim, wish, quest, status; };
+        struct Told { std::string name, aim, wish, quest, status, key; };
         std::vector<Told> told;
         {
             std::scoped_lock lock(g_mx);
             for (const auto& w : a_writers) {
                 const auto it = g_minds.find(Key(w));
                 if (it == g_minds.end() || it->first.empty()) continue;
-                told.push_back({ w, it->second.aim, it->second.wish, it->second.questName, it->second.status });
+                told.push_back({ w, it->second.aim, it->second.wish, it->second.questName, it->second.status, it->second.quest });
             }
         }
+        const auto open = std::any_of(told.begin(), told.end(), [](const Told& t) { return !t.key.empty(); }) ? Contests::Open() : json::array();
         for (const auto& t : told) {
             std::string text;
             const auto add = [&](const std::string& a_s) { if (!a_s.empty()) text += (text.empty() ? "" : "; ") + a_s; };
             if (!t.aim.empty()) add("what they are after: " + t.aim);
             if (!t.wish.empty()) if (const auto n = Shop::TitleOf(t.wish); !n.empty()) add("saving Flare points for " + n);
-            if (!t.quest.empty()) add("going for \"" + t.quest + "\"");
+            if (!t.quest.empty()) {   // 2.7.1: how far they are, and what they get for it
+                const auto how = Contests::Progress(t.name, t.key);
+                std::string reward;
+                for (const auto& g : open) if (Util::JStr(g, "key") == t.key) reward = Util::JStr(g, "reward");
+                if (how == "done") add("has done \"" + t.quest + "\"" + (reward.empty() ? "" : " and has " + reward.substr(0, reward.find(" for "))));
+                else if (how == "entered") add("has entered \"" + t.quest + "\" and wants to win");
+                else add("going for \"" + t.quest + "\"" + (how.empty() ? ", not begun yet" : ", " + how) + (reward.empty() ? "" : " (" + reward + ")"));
+            }
             if (!t.status.empty()) add("their status on SkyBook: \"" + t.status + "\"");
             if (!text.empty()) out.push_back({ { "who", t.name }, { "text", text } });
         }
@@ -695,7 +720,10 @@ namespace Minds
         const auto it = g_minds.find(Key(a_name));
         if (it == g_minds.end()) return 1.0;
         const auto& m = it->second;
-        const bool react = std::string_view(a_what) == "react";
+        static const std::set<std::string> kSell{ "sold", "deals", "gold", "items", "answers" }, kPicture{ "selfies", "photos", "shorts", "pic_likes", "memes", "crowds" };   // 2.7.1
+        const std::string_view what = a_what;
+        if (what == "sell" || what == "picture") return !m.quest.empty() && (what == "sell" ? kSell : kPicture).contains(m.questStat) ? 4.0 : 1.0;
+        const bool react = what == "react";
         double by = !m.quest.empty() && (react ? kReact : kSpeak).contains(m.questStat) ? 4.0 : 1.0;
         if (!react && by == 1.0 && !m.aim.empty() && m.news >= 2) by = 1.8;   // something has just happened to them
         return by;
@@ -800,7 +828,7 @@ namespace Minds
             if (m.last < 0 && m.status.empty() && m.about.empty()) continue;
             json j = { { "n", m.name }, { "l", m.last } };
             const auto put = [&](const char* a_k, const std::string& a_v) { if (!a_v.empty()) j[a_k] = a_v; };
-            put("a", m.aim), put("w", m.wish), put("q", m.quest), put("qn", m.questName), put("qs", m.questStat), put("s", m.status), put("b", m.about);
+            put("a", m.aim), put("w", m.wish), put("q", m.quest), j["qd"] = m.questDay, put("qn", m.questName), put("qs", m.questStat), put("s", m.status), put("b", m.about);
             if (!m.status.empty()) j["sd"] = m.statusDay;
             if (!m.about.empty()) j["bd"] = m.aboutDay;
             people[k] = std::move(j);
@@ -818,7 +846,7 @@ namespace Minds
             m.name = Util::JStr(j, "n"), m.aim = Util::JStr(j, "a"), m.wish = Util::JStr(j, "w"), m.quest = Util::JStr(j, "q"), m.questName = Util::JStr(j, "qn"), m.questStat = Util::JStr(j, "qs");
             m.status = Util::JStr(j, "s"), m.about = Util::JStr(j, "b");
             const auto num = [&](const char* a_k) { return j.contains(a_k) && j[a_k].is_number() ? j[a_k].get<double>() : -1.0; };
-            m.last = num("l"), m.statusDay = num("sd"), m.aboutDay = num("bd");
+            m.last = num("l"), m.questDay = static_cast<int>(num("qd")), m.statusDay = num("sd"), m.aboutDay = num("bd");
             g_minds[k] = std::move(m);
         }
         logger::info("Minds: {} people's plans read from the save", g_minds.size());
