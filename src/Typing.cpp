@@ -216,9 +216,11 @@ namespace
         if (g_ctrl && !g_alt) {   // Ctrl with a letter: the page's shortcuts; Ctrl+V pastes Windows' clipboard
             if (code == 0x2F) {
                 if (const auto text = ClipboardText(); !text.empty()) a_out.push_back({ { "t", "paste" }, { "c", text } });
+                else if (down && !g_repeats.contains(code)) Share::Paste(false);   // 2.6.6: a picture
                 return;
             }
-            static const std::map<std::uint32_t, const char*> kLetters = { { 0x1E, "a" }, { 0x2E, "c" }, { 0x2D, "x" }, { 0x2C, "z" }, { 0x15, "y" } };
+            static const std::map<std::uint32_t, const char*> kLetters = { { 0x1E, "a" }, { 0x2E, "c" }, { 0x2D, "x" }, { 0x2C, "z" }, { 0x15, "y" },
+                { 0x30, "b" }, { 0x17, "i" }, { 0x16, "u" } };   // 2.6.6: marks
             if (const auto it = kLetters.find(code); it != kLetters.end() && down) a_out.push_back(Key("key", it->second));
             return;
         }

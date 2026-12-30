@@ -45,6 +45,32 @@ namespace Notices
         Touch();
     }
 
+    void Ping(const std::string& a_kind, const std::string& a_who, const std::string& a_text, const std::string& a_where)
+    {
+        const auto flag = [](const char* a_key) { const auto v = Config::Get(a_key); return !v.is_boolean() || v.get<bool>(); };
+        if (a_who.empty() || !flag("wcPing") || (a_kind == "whisper" && !flag("wcPingWhispers"))) return;
+        Util::RunOnGameThread([who = a_who, text = Util::Utf8Prefix(a_text, 260), where = a_where, card = flag("wcPingCard")] {
+            const bool looking = UIState::IsOpen() || Browser::IsOpen();
+            static std::chrono::steady_clock::time_point s_last{};
+            const auto now = std::chrono::steady_clock::now();
+            const auto v = Config::Get("wcPingVolume");
+            const int volume = std::clamp(v.is_number() ? v.get<int>() : 60, 0, 100);
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (volume > 0 && player && now - s_last > std::chrono::milliseconds(2500)) {   // several at once ring once
+                s_last = now;
+                static RE::BSSoundHandle s_handle;
+                if (Util::SoundFromFile(s_handle, "Sound\\FX\\Oculory\\ping.wav")) {
+                    if (auto* root = player->Get3D(false)) s_handle.SetObjectToFollow(root);
+                    s_handle.SetVolume(static_cast<float>(volume) / 100.0f * (looking ? 0.6f : 1.0f));
+                    s_handle.Play();
+                }
+            }
+            if (card && !looking) {
+                if (auto* host = Hosts::Get()) host->Call("cbPinged", Util::Dump(json{ { "who", who }, { "text", text }, { "where", where } }));
+            }
+        });
+    }
+
     void Seen(bool a_all)
     {
         bool changed = false;

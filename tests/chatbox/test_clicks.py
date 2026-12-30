@@ -3,7 +3,7 @@
 Run from the repository: python3 tests/chatbox/test_clicks.py
 Needs: pip install playwright; playwright install chromium.
 In the chatbox: a left click on a name or a face puts @Name into the line, Shift+click whispers, a right click opens the
-menu; a post's words answer it with a left click and are copied with a right one; @ and two letters suggest names; the arrow keys bring back what was sent; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
+menu; a right click on a post's words opens its menu, which copies and answers; @ suggests names; the arrow keys bring back what was sent; Windows' cursor (hw) and clicks that carry their own place; only the last lines are laid out and the rest come when
 you scroll up; a push of what changed reaches the names it is about, keeps a whisper a whisper and leaves your reading
 place alone; a page that missed a push asks for all of it; the notices' switches hide what they say.
 In the browser: names and faces lead to their page wherever they stand, also while the page keeps being drawn again; a
@@ -78,17 +78,18 @@ with sync_playwright() as p:
     # names as you type them: from two letters on, the best next to the line, the arrow keys, a click
     key = lambda k, **m: call('cbKeys', [dict(dict(t='key', k=k, c=False, s=False, a=False), **m)])
     typed = lambda t: call('cbKeys', [dict(t='ch', c=c) for c in t])
-    names = lambda: pg.evaluate("() => { const s = document.getElementById('suggest'); return s.offsetHeight ? [...s.children].map(e => [e.lastChild.textContent, Math.round(e.getBoundingClientRect().top), e.className === 'sel']) : []; }")
+    whole = lambda: pg.evaluate("() => OcTags.raw(document.getElementById('input'))")   # 2.6.6: with the @ of those called
+    names = lambda: pg.evaluate("() => { const s = document.getElementById('suggest'); return s.offsetHeight ? [...s.children].map(e => [e.querySelector('.sn').textContent, Math.round(e.getBoundingClientRect().top), e.className === 'sel']) : []; }")
     pg.evaluate("() => { const i = document.getElementById('input'); i.value = ''; i.dispatchEvent(new Event('input')); }")
-    typed('who saw @f'); want(names() == [], 'one letter already suggests')
+    typed('who saw @f'); want({x[0] for x in names()} == {'Faendal', 'Farkas'}, 'one letter: %r' % names())   # 2.6.6: from the @ on
     typed('a'); l = names(); want([x[0] for x in l] == ['Farkas', 'Faendal'], 'the names for @fa: %r' % l)
     want(len(l) == 2 and l[1][1] < l[0][1] and l[0][2], 'the list does not grow upwards from the best: %r' % l)
     if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-names.png')
     key('ArrowUp'); want([x[2] for x in names()] == [False, True], 'the arrow key does not go up the list'); key('Enter')
-    want(val() == 'who saw @Faendal ' and names() == [], 'Enter gave %r' % val()); typed('or @far'); l = names()
+    want(val() == 'who saw Faendal ' and whole() == 'who saw @Faendal ' and names() == [], 'Enter gave %r' % val()); typed('or @far'); l = names()
     want([x[0] for x in l] == ['Farkas'], 'a second name: %r' % l)
     r = pg.evaluate("() => { const r = document.querySelector('#suggest div').getBoundingClientRect(); return { x: (r.left + 30) / (innerWidth - 1), y: (r.top + r.height / 2) / (innerHeight - 1) }; }")
-    click(r); want(val() == 'who saw @Faendal or @Farkas ', 'a click on a suggestion gave %r' % val())
+    click(r); want(whole() == 'who saw @Faendal or @Farkas ', 'a click on a suggestion gave %r' % whole())
     # what was sent comes back with the arrow keys; the line begun waits below it
     key('Enter'); call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0, 'typed': ['line %d' % i for i in range(30)]})
     typed('x'); key('ArrowUp'); want(val() == 'line 29', 'the newest line sent: %r' % val())
@@ -107,15 +108,17 @@ with sync_playwright() as p:
     want(pg.locator('#log .nk-friends').count() == 1, 'a friend request is not known as one'); want(pg.locator('#log .n-skill').count() == 1, "the game's notifications lost their kinds")
     call('cbWorld', dict(after=20, rev=21, shows={'friends': False})); want(pg.evaluate("() => document.querySelector('#log .nk-friends').offsetHeight") == 0, 'the switch hides nothing')
 
-    # 2.6.3: a post's words: a click answers the post, a right click copies them; blocks are a kind of notice; the buttons
+    # 2.6.6: a post's words: a right click opens the post's menu (test_posts.py has the rest), a click alone does nothing; 2.6.3: blocks are a kind of notice; the buttons
     # under your avatar; the hotkeys' switch; the faces in the middle of their column
     call('cbWorld', dict(after=21, rev=22, shows={'friends': True, 'blocks': True})); call('cbAdd', dict(id=9003, cat='world', speaker='', text='Hulda blocked Nazeem on SkyBook.', target='system', time=now))
     want(pg.locator('#log .nk-blocks').count() == 1 and pg.locator('#noticeRows [data-notice=blocks]').count() == 1, 'a block is not a kind of notice of its own')
     pg.evaluate("() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight; const i = document.getElementById('input'); i.value = ''; }"); pg.wait_for_timeout(150)
     chip = lambda: pg.evaluate("() => { const c = document.getElementById('replyChip'); return c.offsetWidth ? c.innerText.replace(/\\s+/g, ' ') : ''; }")
     words = pg.evaluate("() => { const L = document.getElementById('log').getBoundingClientRect(); const l = [...document.querySelectorAll('#log .msg[data-wid] .txt')].filter(e => { const r = e.getBoundingClientRect(); return r.height && r.top > L.top && r.bottom < L.bottom; }).pop(); const r = l.getBoundingClientRect(); return { x: (r.left + 20) / (innerWidth - 1), y: (r.top + r.height / 2) / (innerHeight - 1), t: l.textContent, who: l.closest('.msg').querySelector('.name').dataset.name, id: +l.closest('.msg').dataset.wid }; }")
-    click(words, 1); want(sent('clip')[-1:] == [words['t']] and len(sent('clip')) == 1, 'a right click on the words copied %r' % sent('clip')); want(chip() == '' and pg.locator('.nmItem').count() == 0, 'a right click on the words did something else too')
-    click(words); want(words['who'] in chip() and words['t'][:8] in chip(), 'a click on the words does not answer them: %r' % chip())
+    pick = lambda t: (pg.evaluate("t => [...document.querySelectorAll('#postMenu .pmi')].filter(e => e.firstChild.textContent === t)[0].click()", t), pg.wait_for_timeout(60))
+    click(words); want(chip() == '' and not sent('clip'), 'a click alone on the words did something: %r' % chip())
+    click(words, 1); pick('Copy Text'); want(sent('clip')[-1:] == [words['t']] and len(sent('clip')) == 1, 'the menu copied %r' % sent('clip')); want(chip() == '' and pg.locator('.nmItem').count() == 0, 'copying did something else too')
+    click(words, 1); pick('Reply'); want(words['who'] in chip() and words['t'][:8] in chip(), 'the menu does not answer the post: %r' % chip())
     if len(sys.argv) > 1: pg.screenshot(path=sys.argv[1] + '-reply.png')
     typed('so true'); key('Enter'); s = json.loads(sent('world')[-1]); want(s.get('re') == words['id'] and s['text'] == 'so true', 'the answer went as %r' % s); want(chip() == '', 'the quote stayed')
     call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0, 'only': True})

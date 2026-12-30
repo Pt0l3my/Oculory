@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.6.5 LANGUAGES CXX)
+project(Oculory VERSION 2.6.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,7 @@ add_library(${PROJECT_NAME} SHARED
     src/main.cpp
     src/Migrate.cpp
     src/Config.cpp
+    src/Profiles.cpp
     src/Chat.cpp
     src/UIState.cpp
     src/Browser.cpp
@@ -74,6 +75,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Pictures.cpp
     src/Flare.cpp
     src/Snap.cpp
+    src/Share.cpp
     src/PlayerSelfie.cpp
     src/Folders.cpp
     src/Eyes.cpp

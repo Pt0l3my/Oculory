@@ -120,7 +120,7 @@ with sync_playwright() as p:
     salt = pg.evaluate("() => { const e = document.querySelector('.view.on .oemo'); return e ? e.getBoundingClientRect().width : 0; }")
     if not 10 < salt < 40: problems.append('the salt shaker is %s wide in World' % salt)
     if pg.evaluate("() => [...document.querySelectorAll('.view.on .jumbo')].map(e => e.textContent + (e.querySelector('.oemo[data-c=crabrage]') ? 'crab' : '')).join()") != '\U0001F480,crab': problems.append('an emoji alone is not big in World')
-    pg.evaluate("() => document.querySelector('.view.on [data-act=wcre]').click()")
+    pg.click('.view.on [data-post="11"] .txw', button='right'); pg.click('#wcMenu >> text="Reply"'); pg.wait_for_timeout(100)   # 2.6.6: by the post's menu
     pg.fill('#wcIn', '\U0001F602'); pg.press('#wcIn', 'Enter'); pg.wait_for_timeout(150)
     if 'world\x1f{"type":"chat","text":"\U0001F602","re":11}' not in pg.evaluate("() => window.__sent"): problems.append('a reply from World did not go out as one')
     if OUT: pg.screenshot(path=os.path.join(OUT, 'world.png'))

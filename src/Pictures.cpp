@@ -1520,6 +1520,21 @@ namespace Pictures
         return Eyes::Describe(a_file);   // what an NPC saw (1.13.0)
     }
 
+    void SendMemes()
+    {
+        Util::Spawn("Memes for the page", [] {
+            json out = json::array();
+            for (const auto& [who, pics] : All()) {
+                for (const auto& p : pics) out.push_back({ { "f", p.file }, { "d", p.description }, { "w", who }, { "i", p.id } });
+            }
+            static std::mt19937 rng{ std::random_device{}() };
+            std::shuffle(out.begin(), out.end(), rng);   // not the same dozen on top every time
+            Util::RunOnGameThread([text = Util::Dump(out)] {
+                if (auto* host = Hosts::Get()) host->Call("cbMemes", text);
+            });
+        });
+    }
+
     bool HasMeme(const std::string& a_file)
     {
         std::scoped_lock lock(g_mx);

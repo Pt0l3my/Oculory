@@ -1029,6 +1029,21 @@ namespace Contests
         }
     }
     // The post "/enter words" answers: the open contest of words that ends first, else any; 0 none.
+    bool Holds(std::uint32_t a_post)
+    {
+        std::scoped_lock lock(g_mx);
+        for (const auto& c : g_contests) {
+            for (const auto& e : c.entries) if (e.who.empty() && e.post == a_post) return true;
+        }
+        return false;
+    }
+    void Reworded(std::uint32_t a_post, const std::string& a_text)
+    {
+        std::scoped_lock lock(g_mx);
+        for (auto& c : g_contests) {
+            for (auto& e : c.entries) if (e.who.empty() && e.post == a_post && !a_text.empty() && !c.judging) e.text = a_text;
+        }
+    }
     std::uint32_t EnterWhere()
     {
         std::scoped_lock lock(g_mx);

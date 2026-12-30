@@ -143,6 +143,7 @@ namespace
             { "popFriend", false },           // 2.1.6: pop-ups, off by default: a friend request...
             { "popParty", false },            // ...an invitation to a group (the chat, the red number and SkyBook tell of both)
             { "popReset", false },            // 2.1.6: stAsk turned off once on the upgrade (Load)
+            { "wcPing", true }, { "wcPingWhispers", true }, { "wcPingCard", true }, { "wcPingVolume", 60 },   // 2.6.6: called, answered or whispered to: a sound (0 to 100%) and a card
             { "noticeBadges", true },         // 2.1.6: the red number on your avatar, the SkyBook tab and your page
             { "stAsk", false },               // (2.1.6: off by default) 2.0.0: the avatar studio asks after a load, a rest or a fast travel...
             { "stAskOver", 10 },              // ...when more than this many portraits can be taken
@@ -327,6 +328,7 @@ namespace
             { "wcPhantasmPoses", true },      // pose-pack poses among the meme pictures (Phantasm plays their files, 1.17.0)
             { "wcPictureCount", 12 },         // pictures each NPC gets
             { "wcPictureChance", 45 },        // % of turns whose writers are offered their pictures             // a title in front of a name in the box: Jarl Balgruuf the Greater
+            { "wcMarks", true },              // 2.6.6: people mark words now and then: **bold**, *italic*, ~~struck~~, ||hidden||...
             { "wcHashtags", true },           // hashtag memes now and then: #ulfricsucks, #sweetrollgate
             { "wcPromptRoster", 80 },         // most people listed in a World chat prompt (a sample of a bigger channel)              // ASCII and kaomoji faces: ¯\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ಠ_ಠ
             { "wcAdded", json::array() },     // names added from the menu
@@ -609,6 +611,26 @@ namespace Config
         }
         const auto defaults = Defaults();
         return defaults.contains(key) ? defaults[key] : json();
+    }
+
+    std::vector<std::string> SetMany(const json& a_some)
+    {
+        std::vector<std::string> changed;
+        const auto defaults = Defaults();
+        std::lock_guard lk(g_mutex);
+        for (const auto& [key, value] : a_some.items()) {
+            if (key == "page" || !defaults.contains(key)) continue;
+            const auto& d = defaults[key];
+            const bool sameKind = (d.is_boolean() && value.is_boolean()) || (d.is_number() && value.is_number()) || (d.is_string() && value.is_string()) ||
+                                  (d.is_array() && value.is_array()) || (d.is_object() && value.is_object());
+            if (!sameKind || (g_cfg.contains(key) && g_cfg[key] == value)) continue;
+            g_cfg[key] = value;
+            changed.push_back(key);
+        }
+        if (changed.empty()) return changed;
+        WriteLocked();
+        ApplyLogLevelLocked();
+        return changed;
     }
 
     void Set(const std::string& key, const json& value)

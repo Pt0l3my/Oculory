@@ -73,8 +73,8 @@ check("comment instruction", ctx(), want=['it starts with re #N (N that line\'s 
 check("no comment instruction on an empty log", ctx(chat=[]), absent=["re #N"])
 # 2.0.4: with replies on, an answer to a post replies to it ("re #N") and @Name is for talking to someone
 check("replies", ctx(replies=True), want=['replies to it: it starts with re #N (N that line\'s number above)', "never starts with @ or the name of the one it answers",
-      "@Name is for talking to someone in particular in public"], absent=['"I am talking to you". To answer someone in particular'])
-check("replies off", ctx(replies=False), want=['"I am talking to you". To answer someone in particular'], absent=["never starts with @ or the name"])
+      "@Name calls someone (the name as in the list): their resonator chimes", "ask @Lydia, she was there"], absent=["To answer someone in particular, in public"])
+check("replies off", ctx(replies=False), want=["To answer someone in particular, in public"], absent=["never starts with @ or the name"])
 check("whisper", ctx(trigger={"kind": "whisper", "text": "meet me at the Bannered Mare", "to": "Ulfric Stormcloak"},
       whispers=[{"who": "Dragonborn", "text": "psst"}, {"who": "Ulfric Stormcloak", "text": "what do u want"}]),
       want=["This is a whisper, not World", "[Ulfric Stormcloak]: what do u want\n", 'Dragonborn just whispered to Ulfric Stormcloak: "meet me at the Bannered Mare"',
@@ -286,7 +286,11 @@ check("flare with glyphs", ctx(flare=[{"name": "Balgruuf the Greater", "tier": "
 check("flare without glyphs", ctx(flare=[{"name": "Dragonborn", "tier": "Kindled"}], flared=[], flare_emojis=[]),
       want=["Flare (renown that makes a name burn in the hum", "Dragonborn (Kindled)"], absent=["can send the Dwemer glyphs"])
 check("no flare", ctx(), absent=["Flare (renown", "can send the Dwemer glyphs"])
-check("mentions", ctx(), want=["- @Name means \"I am talking to you\". To answer someone in particular, in public, a message can start with @ and the name of the one it answers, as in the list (@Ulfric Stormcloak ...), or @Dragonborn to answer Dragonborn. Answering what someone said about another person, @ the one who said it, not the one it is about: talk about others by name, without @. Most messages need no @ at all, and several in a row never start with the same @Name."])
+check("mentions", ctx(), want=["- @Name calls someone: their resonator chimes and the message stands out for them. To answer someone in particular, in public, a message can start with @ and the name of the one it answers, as in the list (@Ulfric Stormcloak ...), or @Dragonborn to answer Dragonborn; to draw someone in, it can stand where the name would (ask @Lydia, she was there). Everyone sees just the name, in blue. Answering what someone said about another person, @ the one who said it, not the one it is about: talk about others by name, without @. Most messages need no @ at all, and several in a row never start with the same @Name."])
+# 2.6.6: words marked, and posts passed on
+check("marks", ctx(styles={"marks": True}), want=["\n## Marks\nWords can be marked: **bold**, *slanted*", "||hidden||", "Never for actions.\n", '\nA message that ends in Forwarded from Name: "words" passes on what Name wrote before'])
+check("no marks", ctx(styles={"marks": False}), absent=["## Marks", "Forwarded from", "~~"])
+check("no marks, replies", ctx(replies=True), want=["Forwarded from Name"], absent=["## Marks"])
 check("text faces", ctx(styles={"ascii": True}), want=["\n## Text faces\n", "¯\\_(ツ)_/¯ (shrug)", "(╯°□°)╯︵ ┻━┻", "ಠ_ಠ", ":sweetroll:"])
 check("text faces, no emojis", ctx(styles={"ascii": True, "emoji": False}), want=["No emojis.", "## Text faces"], absent=[":sweetroll:"])
 check("brainrot only", ctx(styles={"wow": False, "brainrot": True}), want=["## Chat language: brainrot", "skibidi", "soygoi", "## Using slang", "rent free"],
@@ -421,6 +425,10 @@ check_d("describe picture", DCTX,
 check_d("describe picture nsfw", dict(DCTX, nsfw=True), want=["say plainly if it shows nudity, gore or anything adult"],
         absent=["neutral words without detail"])
 check_d("describe picture no nsfw key", {k: v for k, v in DCTX.items() if k != "nsfw"}, want=["neutral words without detail"])
+# 2.6.6: a picture from the player's own PC: it was not taken in Skyrim, and is not described as if it was
+check_d("describe a shared picture", dict(DCTX, shared=True), want=["Dragonborn posted this picture in the chat.\n\nDescribe what it shows in one or two sentences, under 70 words:\n- first what it is", "it was not taken in Skyrim and can be anything",
+        "[ image ]\ndata:image/jpeg;base64,QUJD\n[ end image ]\n[ end user ]", "neutral words without detail"], absent=["{{", "{%", "took this picture", "use Skyrim's own words", 'never "screenshot"', "as a picture of a real place"])
+check_d("a picture of the game is not a shared one", dict(DCTX, shared=False), want=["as a picture of a real place and real people.", "use Skyrim's own words"], absent=["posted this picture in the chat", "can be anything"])
 # 1.13.0: where, when and who is in the cut; in-world words only
 check_d("describe picture with place and people", dict(DCTX, place="Bee and Barb, Riften", time="in the evening, in the rain", people=["Keerava", "Talen-Jei"]),
         want=["Dragonborn took this picture at Bee and Barb, Riften in the evening, in the rain and posted it in the chat.",

@@ -18,11 +18,12 @@ COSMETICS = ROOT / 'web' / 'cosmetics.js'
 DEALS = ROOT / 'web' / 'deals.js'   # 2.3.0: the offer cards, in both pages too
 HALL = ROOT / 'web' / 'halllink.js'   # 2.5.0: codes of the Hall of Echoes as links
 CURSES = ROOT / 'web' / 'curses.js'   # 2.4.0: what a curse does to a face and a name
+TAGS = ROOT / 'web' / 'tags.js'   # 2.6.6: people called in the line you type
 LEXPOP = ROOT / 'web' / 'lexpop.js'   # 2.3.0: the Lexicon quoted in chat, and its window
 
 
 def shared():
-    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8') + HALL.read_text(encoding='utf-8')
+    return COSMETICS.read_text(encoding='utf-8') + DEALS.read_text(encoding='utf-8') + LEXPOP.read_text(encoding='utf-8') + CURSES.read_text(encoding='utf-8') + HALL.read_text(encoding='utf-8') + TAGS.read_text(encoding='utf-8')
 
 
 MARK = re.compile(r'<!--@COSMETICS-->.*?<!--/@COSMETICS-->', re.S)
@@ -40,7 +41,7 @@ def chatbox_page():
 
 
 def chatbox_object(text, name):
-    m = re.search(r'\n  var ' + name + r' = (\{.*?\n  \});', text, re.S)
+    m = re.search(r'\n  var ' + name + r' = (\{.*?\n  \}|\[.*?\n  \]);', text, re.S)
     if not m:
         sys.exit('build.py: ' + name + ' not found in the chatbox page')
     return m.group(1)
@@ -55,7 +56,7 @@ def build():
         elif p.suffix == '.js':
             js.append(p.read_text(encoding='utf-8'))
     script = '\n'.join(js)
-    for name in ('BADGE_ICON', 'FLARE_MARK'):
+    for name in ('BADGE_ICON', 'FLARE_MARK', 'PI', 'EMOJI_PICK'):   # 2.6.6: the posts' icons and the emoji panel's lists too
         script = script.replace('/*@CHATBOX:' + name + '@*/{}', chatbox_object(chatbox, name))
     if '/*@CHATBOX:' in script:
         sys.exit('build.py: a chatbox marker was left in the page')

@@ -33,7 +33,10 @@ namespace Browser
             const auto style = page.is_object() && page.contains("style") && page["style"].is_object() ? page["style"] : json::object();
             const auto rows = style.contains("quoteRows") && style["quoteRows"].is_number() ? std::clamp(style["quoteRows"].get<int>(), 1, 6) : 2;
             const bool flare = !(style.contains("quoteFlare") && style["quoteFlare"].is_boolean()) || style["quoteFlare"].get<bool>();
-            return { { "rows", rows }, { "flare", flare } };
+            // 2.6.6: over the name on one line, or as a block; and the typing box's buttons folded into one
+            const auto box = page.is_object() && page.contains("typeBox") && page["typeBox"].is_object() ? page["typeBox"] : json::object();
+            const bool fold = box.contains("fold") && box["fold"].is_boolean() && box["fold"].get<bool>();
+            return { { "rows", rows }, { "flare", flare }, { "style", Util::JStr(style, "quoteStyle") == "block" ? "block" : "discord" }, { "fold", fold } };
         }
 
         // Everyone's pictures the browser can show, by name: the pictures Phantasm took of them (pictures/), and the
@@ -190,7 +193,7 @@ namespace Browser
         UIState::HoldIdle(true, "browser");
         if (auto* host = Hosts::Get()) {
             host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() },
-                { "shorts", Shorts::PageList() } }));
+                { "shorts", Shorts::PageList() }, { "quote", QuoteStyle() } }));
             GoAt();
         }
     }
@@ -337,14 +340,46 @@ namespace Browser
                 return;
             }
             auto text = Util::Trim(j.value("text", std::string{}));
-            if (text.empty()) return;
-            text = Util::Utf8Prefix(text, 600);
+            auto pic = Util::JStr(j, "pic");   // 2.6.6: a meme or a photo of yours
+            if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic) && !Eyes::Has(pic)) pic.clear();
+            if (text.empty() && pic.empty()) return;
+            text = Util::Utf8Prefix(text, 1000);
             static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
             auto type = Util::Lower(j.value("type", std::string("chat")));
             if (!kTypes.contains(type)) type = "chat";
             std::uint32_t re = 0;
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
-            WorldChat::PlayerSays(text, type, {}, re);
+            WorldChat::PlayerSays(text, type, pic, re);
+            Snap::Posted(pic);
+        } else if (a_command == "shareimg") {   // 2.6.6: a picture from your PC
+            Share::Pick();
+        } else if (a_command == "pasteimg") {
+            Share::Paste(a_arg == "asked");
+        } else if (a_command == "snapdrop") {
+            Snap::Drop(a_arg);
+        } else if (a_command == "clip") {   // 2.6.6: words selected in the posts, copied
+            Typing::Copy(a_arg);
+        } else if (a_command == "wcedit") {   // {id, text}
+            if (WorldChat::Enabled()) WorldChat::PlayerEdits(a_arg);
+        } else if (a_command == "wcdel") {
+            WorldChat::PlayerDeletes(a_arg);
+        } else if (a_command == "memes") {   // the panel's tabs (cbMemes, cbPhotos)
+            Pictures::SendMemes();
+        } else if (a_command == "photos") {
+            Snap::SendMine();
+        } else if (a_command == "selfie" || a_command == "snapquick" || a_command == "snap" || a_command == "filmshort") {
+            // The camera sees the game, not this window: it closes first. The picture waits in the chatbox, as always.
+            Close();
+            Util::Spawn("Oculory camera", [cmd = a_command]() {
+                std::this_thread::sleep_for(std::chrono::milliseconds(450));
+                Util::RunOnGameThread([cmd]() {
+                    if (g_open.load()) return;
+                    if (cmd == "selfie") PlayerSelfie::Take();
+                    else if (cmd == "snapquick") Snap::Quick();
+                    else if (cmd == "snap") Snap::Begin();
+                    else Shorts::FilmYours();
+                });
+            });
         } else if (a_command == "party" || a_command == "faction") {   // {text}: party and faction chat (2.0.0)
             try {
                 const auto j = json::parse(a_arg);

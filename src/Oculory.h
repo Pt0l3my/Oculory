@@ -478,6 +478,8 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     void EntryMade(const std::string& key, bool ok);
     void Posted(const std::string& tag, std::uint32_t id, const std::string& who, const std::string& text, const std::string& cap, const std::string& pic, std::uint32_t re);
     std::uint32_t EnterWhere();                       // the post "/enter words" answers, 0 none
+    bool Holds(std::uint32_t post);                   // 2.6.6: whether it is your entry in a contest that still runs
+    void Reworded(std::uint32_t post, const std::string& text);   // 2.6.6: your entry's new words
     json ForPrompt(const std::vector<std::string>& writers);
     std::vector<std::string> WithStories();
     json TakeStory(const std::vector<std::string>& can);
@@ -628,6 +630,7 @@ namespace Config
     json Get(const std::string& key);  // one of those (its default when missing); any thread
     bool OthersOnTop();                // other mods' UI draws over the box, and it steps aside for their menus
     void Set(const std::string& key, const json& value);   // one of those, saved at once; any thread
+    std::vector<std::string> SetMany(const json& some);    // 2.6.6: several, saved once; those that changed
 
     int   OpenKey();
     bool  PauseGame();
@@ -644,9 +647,23 @@ namespace Config
     bool  CaptureNotifications();
 }
 
+// Settings profiles (Profiles.cpp, 2.6.6): ready made ones and the player's own. Any thread.
+namespace Profiles
+{
+    json List();                                     // {list [{name, note, own, holds, changes [[key, now, then]]}], now (the one in use, "" none), last, undo}
+    bool Apply(const std::string& name);
+    bool Undo();                                     // as it was before the last one used
+    std::string Keep(const std::string& name);       // the settings as they are, as a new one; its name
+    bool Update(const std::string& name);            // your own: the settings as they are
+    std::string Rename(const std::string& name, const std::string& to);
+    bool Remove(const std::string& name);
+    void Push();                                     // to the chatbox (cbProfiles)
+}
+
 // The settings in SKSE Menu Framework's menu (when that mod is installed). kDataLoaded.
 namespace Menu
 {
+    void Follow(const std::string& key);             // 2.6.6: a setting changed: whatever goes by it hears of it
     void Register();
     bool WindowOpen();   // a SKSE Menu Framework window that blocks input is open (false without that mod)
     bool Capturing();    // the menu is waiting for a key to assign (the key sink leaves that press alone)
@@ -674,6 +691,8 @@ namespace Chat
              std::string_view target = {}, bool old = false, std::int64_t timeMs = 0);   // 2.0.4: timeMs: when it was said (0 now)
     void System(std::string_view text);
     void Clear();
+    void ChangePost(std::uint32_t post, const std::string& text, const std::string& target);   // 2.6.6: a World post by its number, on every page
+    void RemovePost(std::uint32_t post);
     json Backlog();
     void Trim();   // 2.3.0: historyLines was lowered
     // 2.6.4: the rest of the box with the save (what SkyrimNet and the game said, notifications, its own notes): World chat,
@@ -754,6 +773,8 @@ namespace Hosts
 namespace Notices
 {
     void Add(const std::string& kind, const std::string& who, const std::string& text, std::uint32_t post = 0);   // any thread (post: the post's number)
+    // 2.6.6: any thread: somebody calls you, answers you or whispers to you: a sound, and a card while the box is closed
+    void Ping(const std::string& kind, const std::string& who, const std::string& text, const std::string& where);
     void Seen(bool all);                        // any thread: read in the box (all: on SkyBook too)
     json State();                               // {n, whispers, posts, friends, requests, invites, list}
     void Touch();                               // any thread: something it counts changed
@@ -893,6 +914,8 @@ namespace WorldChat
     void Announce(const std::vector<std::string>& about, const std::string& text, bool talk);   // 2.3.0: a line of the Network's news; talk: people may take it up at once
     std::string RowNote();                           // a warning about World chat's LLM row ("" = none)
     json FlareStatus();                              // the player's flare and badges, the most renowned (for the menu)
+    void PlayerEdits(const std::string& json);       // 2.6.6: {id, text}: your own post changed
+    void PlayerDeletes(const std::string& id);       // 2.6.6: your own post taken back
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
     std::vector<std::string> Dead();
     std::string MenuNote();
@@ -1044,6 +1067,7 @@ namespace Pictures
     void Forget();                                   // every NPC's pictures are taken again
     std::string Status();                            // for the menu
     std::vector<std::pair<std::string, std::vector<Pic>>> All();   // everyone with pictures, by name
+    void SendMemes();                                // 2.6.6: all meme pictures to the pages (cbMemes), shuffled
     bool HasMeme(const std::string& file);           // 2.2.1: someone's meme picture; any thread
     std::string PathOf(const std::string& file);     // a picture's preview for the menu (game-folder relative), "" if none
     std::string FullOf(const std::string& file);     // the picture itself (game-folder relative), "" if gone
@@ -1134,8 +1158,17 @@ namespace Flare
     void Know(const std::string& name, int tier);
 }
 
+// 2.6.6: pictures from your own PC in the same slot (Share.cpp).
+namespace Share
+{
+    void Pick();                                     // any thread: Windows' window to choose one
+    void Paste(bool asked);                          // any thread: the picture in the clipboard (asked: and told when there is none)
+    bool InClipboard();
+}
+
 namespace Snap
 {
+    void Posted(const std::string& file);            // 2.6.6: the picture that waited went out: every page's slot is empty
     // The picture button by the input: aim, take the screen, cut a part out, have SkyrimNet describe it (Snap.cpp).
     void Begin();                                    // game thread: the page's button
     bool Aiming();                                   // the open key takes the picture now
@@ -1146,7 +1179,7 @@ namespace Snap
     bool Owns(const std::string& file);              // a picture the player took
     std::string Describe(const std::string& file);   // what it shows ("" not yet or never); any thread
     std::string KindOf(const std::string& file);     // 2.6.4: of the player's own: "selfie", "photo" or "short" (a short's still); "" not one of theirs
-    void SendMine();                                 // 2.6.4: the player's own pictures to the emoji panel (cbPhotos); any thread
+    void SendMine();                                 // 2.6.4: the player's own pictures to the emoji panel (cbPhotos), 2.6.6: then everyone's; any thread
     // Game thread: a picture from elsewhere (Photo Mode) put in the box's picture slot and described; false when the
     // picture button is in use.
     bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {});
@@ -1219,6 +1252,7 @@ namespace Eyes
     void Remove(const std::string& name, const std::string& file);
     std::vector<Pictures::Pic> Of(const std::string& name);     // newest first (ids eye1, eye2..., selfie1, selfie2...)
     std::string Describe(const std::string& file);              // an eye picture's or selfie's description, "" if not one
+    bool Has(const std::string& file);                          // 2.6.6: a selfie, photo or eye picture somebody took
     enum class Kind { Eye, Selfie, Nsfw };                       // 2.6.1: Nsfw: selfies and photos with skin or a scene, kept apart
     std::size_t Count(Kind kind);
     void Forget(Kind kind);                                     // every one of that kind deleted
@@ -1418,6 +1452,7 @@ namespace Slate
     float FrameSeconds(int people, bool dark);
     float ReviewSeconds();
     void Posted(const std::string& writer, const std::string& text);   // any thread: a post appeared
+    void Pinged(const std::vector<std::string>& names);         // 2.6.6: any thread: you called or answered them: the devices of those near sound
     void Frame();                                               // game thread, every drawn frame
     bool Holds(RE::Actor* actor);                               // game thread
     bool Free(RE::Actor* actor, float range);                   // game thread: standing, idle, near enough

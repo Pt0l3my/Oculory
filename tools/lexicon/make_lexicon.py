@@ -84,6 +84,14 @@ A whisper wants a reason: something the two of you share, an answer to what was 
 entry('replies', 'Replies', F, ['reply', 'replies', 'comment', 'quote'], '''
 An answer hangs from the post it answers, with that post's first lines above it, so that nobody need shout a name across the province. A single emoji alone, or a picture, is an answer too, and is shown larger than words, as it usually says more.''',
   'A reply hangs from the post it answers; an emoji alone or a meme can be a reply.', (), ['wcReplies'])
+entry('calls', 'Calls and marks', F, ['mention', 'ping', 'call somebody', 'bold', 'spoiler', 'edit', 'forward'], '''
+A name with @ before it is a call. The plate of whoever is named chimes, and the [[replies|post]] stands out for them. The sign itself is not shown; the name is, in blue. Call those you want something from. A plate that chimes for nothing is soon left in a drawer.
+
+Words may be marked: set heavy, slanted, underlined, struck out, or covered until a finger is laid on them. The cover is for secrets and the ends of stories. It is not a lock.
+
+A post may be passed on, with the name of whoever wrote it. It may also be changed, which is noted on it, or taken back. What was read before that stays read.''',
+  'An @ before a name calls that person: their resonator chimes. Words can be bold, slanted, struck out or hidden until touched. Posts can be passed on with the writer\'s name, changed (everyone sees that they were) or taken back.',
+  [('Azura', 'Struck out is not unsaid.'), ('Hircine', 'I was called eleven times during one hunt. I found all eleven of them.')])
 entry('emojis', 'Signs and mudcrabs', F, ['emoji', 'mudcrab', 'glyph', 'salt'], '''
 Small faces for what the voice would have done. The lattice knows the common ones, some of Skyrim's own, and eighteen moods of the [[mudcrab]], which nobody here admits to having cut.
 

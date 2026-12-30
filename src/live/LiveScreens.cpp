@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "../MarkCore.h"
 
 #include "live/ScreenCore.h"
 #include "stb_image.h"   // its implementation is PhotoMode.cpp's
@@ -643,7 +644,7 @@ namespace
             p.id = f.id;
             p.who = f.player ? (player.empty() ? std::string("You") : player) : f.who;
             p.type = f.type;
-            p.text = f.text;
+            p.text = MarkCore::Strip(f.text);   // 2.6.6
             p.time = Age(f.ms);
             p.likes = f.likes, p.dislikes = f.dislikes;
             p.reactions = f.emoji;
@@ -702,7 +703,7 @@ namespace
         p.id = a_f.id;
         p.who = a_f.player ? (a_player.empty() ? std::string("You") : a_player) : a_f.who;
         p.type = a_f.type;
-        p.text = a_f.text;
+        p.text = MarkCore::Strip(a_f.text);
         p.time = Age(a_f.ms);
         p.likes = a_f.likes, p.dislikes = a_f.dislikes;
         p.reactions = a_f.emoji;
@@ -788,7 +789,7 @@ namespace
             if (per.posts.size() >= 4 || !p.is_object()) break;
             Live::Post q;
             q.id = 0xFF000000u + static_cast<std::uint32_t>(per.posts.size());
-            q.who = per.name, q.type = p.value("type", std::string("chat")), q.text = p.value("text", std::string{});
+            q.who = per.name, q.type = p.value("type", std::string("chat")), q.text = MarkCore::Strip(p.value("text", std::string{}));
             q.nameColor = per.color, q.avatar = per.avatar;
             if (!q.text.empty()) per.posts.push_back(std::move(q));
         }
@@ -1173,7 +1174,7 @@ namespace LiveScreens
         Live::Activity a;
         a.kind = Live::Activity::Kind::Write;
         a.where = a_where.empty() ? std::string("World") : a_where;
-        a.text = a_text;
+        a.text = MarkCore::Strip(a_text);
         a.seconds = a_seconds;
         Queue(a_name, std::move(a), a_picture);
     }
@@ -1275,7 +1276,7 @@ namespace LiveScreens
         n.key = Util::Lower(a_name);
         n.at = ClockNow();
         n.n.from = a_from.empty() ? std::string("the Network") : a_from;
-        n.n.text = a_text;
+        n.n.text = MarkCore::Strip(a_text);
         n.n.kind = a_kind;
         {
             std::scoped_lock lock(g_pendMx);

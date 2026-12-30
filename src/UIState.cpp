@@ -557,7 +557,7 @@ namespace UIState
                     type = j.value("type", std::string("chat"));
                     text = j.value("text", std::string{});
                     pic = j.value("pic", std::string{});
-                    if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic)) pic.clear();   // 2.2.1: or anyone's meme picture (the emoji panel)
+                    if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic) && !Eyes::Has(pic)) pic.clear();   // 2.2.1: or anyone's meme picture (the emoji panel)
                     if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
                 } catch (...) {
                     logger::warn("page sent a World line that is not JSON");
@@ -597,6 +597,7 @@ namespace UIState
             if (done) {
             } else if (world) {
                 WorldChat::PlayerSays(text, type, pic, re);
+                Snap::Posted(pic);   // 2.6.6
                 if (pic.starts_with("player_snap_")) Shorts::Titled(pic, text);   // 2.6.3: your short's still, if that is what it is
             } else {
                 SkyNet::HandleInput(text);
@@ -619,6 +620,10 @@ namespace UIState
             PlayerSelfie::Take();
         } else if (command == "filmshort") {   // 2.6.3: your own short
             Shorts::FilmYours();
+        } else if (command == "shareimg") {   // 2.6.6: a picture from your PC
+            Share::Pick();
+        } else if (command == "pasteimg") {
+            Share::Paste(arg == "asked");
         } else if (command == "snapcut") {
             Snap::Cut(arg);
         } else if (command == "snapcancel") {
@@ -626,19 +631,18 @@ namespace UIState
         } else if (command == "snapdrop") {
             Snap::Drop(arg);
         } else if (command == "memes") {   // 2.2.1: the emoji panel's Memes tab
-            Util::Spawn("UIState memes", [] {
-                json out = json::array();
-                for (const auto& [who, pics] : Pictures::All()) {
-                    for (const auto& p : pics) out.push_back({ { "f", p.file }, { "d", p.description }, { "w", who }, { "i", p.id } });
-                }
-                static std::mt19937 rng{ std::random_device{}() };
-                std::shuffle(out.begin(), out.end(), rng);   // not the same dozen on top every time
-                Util::RunOnGameThread([text = Util::Dump(out)] {
-                    if (auto* host = Hosts::Get()) host->Call("cbMemes", text);
-                });
-            });
+            Pictures::SendMemes();
         } else if (command == "photos") {   // 2.6.4: the emoji panel's Photos tab
             Snap::SendMine();
+        } else if (command == "profiles") {   // 2.6.6: the gear page asks for them; a name uses it
+            Profiles::Push();
+        } else if (command == "profile") {
+            if (arg.empty()) Profiles::Undo();
+            else Profiles::Apply(arg);
+        } else if (command == "wcedit") {   // 2.6.6: {id, text}
+            if (WorldChat::Enabled()) WorldChat::PlayerEdits(arg);
+        } else if (command == "wcdel") {
+            WorldChat::PlayerDeletes(arg);
         } else if (command == "wcreact") {
             WorldChat::PlayerReacts(arg);
         } else if (command == "wcignore") {

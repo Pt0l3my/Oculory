@@ -1394,6 +1394,16 @@ namespace Slate
     }
     float ReviewSeconds() { return AutoTime() ? std::clamp(2.0f * TimeScale(), 1.0f, 8.0f) : FixedTime() * 0.4f; }
 
+    void Pinged(const std::vector<std::string>& a_names)
+    {
+        if (a_names.empty() || !On() || !Flag("wcSlateSound", true) || !Flag("wcPing", true)) return;
+        std::vector<std::string> keys;
+        for (const auto& n : a_names) keys.push_back(Util::Lower(n));
+        Util::RunOnGameThread([keys] {
+            for (const auto& key : keys) if (auto* actor = FindNear(key); actor && actor->Is3DLoaded() && !actor->IsDead()) Say(actor, "ping.wav", 0.4f);
+        });
+    }
+
     void Posted(const std::string& a_writer, const std::string& a_text)
     {
         if (!On()) return;

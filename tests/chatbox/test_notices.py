@@ -93,7 +93,7 @@ with sync_playwright() as p:
         check(crab == [True, True], label + ': a mudcrab alone is drawn, and big: %r' % crab)
         chip = lambda: pg.evaluate("() => { var c = document.getElementById('replyChip'); return c.style.display === 'none' ? '' : c.textContent; }")
         said = lambda: [json.loads(x.split('\x1f', 1)[1]) for x in pg.evaluate("() => window.__sent") if x.startswith('world\x1f')]
-        reply = lambda: (pg.evaluate("() => document.querySelector('[data-wid=\"903\"] .rxreply').click()"), pg.wait_for_timeout(80))
+        reply = lambda: (pg.evaluate("() => { const e = document.querySelector('[data-wid=\"903\"] .txt'); e.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 })); [...document.querySelectorAll('#postMenu .pmi')].filter(x => x.firstChild.textContent === 'Reply')[0].click(); }"), pg.wait_for_timeout(80))   # 2.6.6: by the post's menu
         pg.evaluate("() => { window.__sent.length = 0; }")
         reply()
         check('Lydia' in chip(), label + ': the reply shows whom it answers: %r' % chip())

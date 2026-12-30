@@ -1,0 +1,12 @@
+{# Oculory World chat (2.6.6): words marked as on Discord, and posts passed on. styles.marks: the setting "Marked words"; the
+   chatbox and Oculory draw them, and Oculory.dll takes them off again wherever a post is told in a talk. #}
+{% if render_mode == "system" %}
+{% if default(styles.marks, false) %}
+
+## Marks
+Words can be marked: **bold**, *slanted*, __underlined__, ~~struck out~~ (what one "didn't" say), `an inscription or a name as it is written`, ||hidden|| (others click to read it: a secret, an ending, a punchline), and a message that starts with > and a space quotes somebody. People do it rarely and for effect: most messages have none, one marks a word or two and never everything it says, and only what suits who they are. Never for actions.
+{% endif %}
+{% if default(styles.marks, false) or default(replies, false) %}
+A message that ends in Forwarded from Name: "words" passes on what Name wrote before, under the sender's own words: people talk about that post, and Name can be asked about it.
+{% endif %}
+{% endif %}

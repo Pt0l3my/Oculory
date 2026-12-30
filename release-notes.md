@@ -24,9 +24,22 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - The text size setting changes only the chat lines; the title bar, input and settings keep their size and follow the screen resolution
 - `@Name text` speaks to a nearby NPC (Tab completes the name), `!text` narrates, `/transform text` lets SkyrimNet rewrite your line
 - `/1 text` writes in World chat as [Chat] (`/2` Trade, `/3` LFM, `/4` LFG, `/5` Defense, `/6` Guild), `/w Name text` whispers, `/r` answers the last whisper; `/1` to `/6` alone switch the box to World with that chat type and `/s` back to Say
-- The camera beside the emoji button posts a picture of your game to World: aim, press Enter, cut a part out, post it with or without words (Ctrl on its own does the same)
+- The scissors in the line you type in post a part of your screen to World: aim, press Enter, cut it out, post it with or without words (Ctrl on its own does the same). Beside them: a photo at once, a selfie, a short, memes and emojis
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
+
+### New in 2.6.6
+
+- **Posts work as on Discord**, in the chatbox and on the World page of the browser. Rest the pointer on a post for reactions, reply and forward; right click for the menu; edit (Ctrl+Up for your last one) or delete your own; select words over several posts and copy them
+- **Bold**, *italic*, underlined, struck out, `code`, quotes and spoilers, by hand or with the small bar that comes up when you select words you typed
+- **@** brings the people of the channel. The name you take stands there without the @, in blue
+- **Pings**: when somebody calls you, answers you or whispers, the post stands out, a sound rings, and a card shows it while the chatbox is closed. The ones you call hear it from their device. Chatbox > Pop-ups and notices in the SKSE menu
+- **Share a picture from your PC**: the + in the line you type in, or paste one with Ctrl+V. SkyrimNet's vision looks at it, then it waits for your words. It goes to the model your vision row uses
+- Everyone's selfies and photos can be posted from the + too
+- The line you type in is laid out as Discord's, attaches to any edge of the chat window, and its buttons can fold into one
+- **Settings profiles**: three ready made ones to compare how much goes into prompts, and your own. In the SKSE menu and on the gear page
+- People know how all of it works: they call each other, mark words and talk about what was passed on
+- A click on a post no longer answers it, and a right click no longer copies it: both are in the menu now
 
 ### New in 2.6.5
 

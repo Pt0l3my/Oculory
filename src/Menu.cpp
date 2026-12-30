@@ -37,10 +37,8 @@ namespace
         return it != kNames.end() ? it->second : std::format("key {}", a_code);
     }
 
-    void Save(const char* a_key, const json& a_value)
+    void Hear(const std::string& key)   // whatever goes by a setting hears that it changed
     {
-        Config::Set(a_key, a_value);
-        const std::string key = a_key;
         if (key == "worldChat" || key.starts_with("wc") || key.starts_with("dc") || key.starts_with("sbFriendShow") || key == "ptSeeInvites" || key == "lgNews" || key == "qsNotices" || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
         if (key == "ecOn" || key == "dlOn" || key == "lgOn") WorldChat::OnSetting("wcAware");   // what NPCs are told of it
         if (key == "ecOn" || key == "ecNsfw" || key == "ecCourtesans" || key == "wcNsfw") Economy::LookAgain();   // 2.3.0
@@ -50,6 +48,11 @@ namespace
         }
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
         if (key == "typeOnly") Util::RunOnGameThread([] { Typing::OnSetting(); });   // 2.6.3
+    }
+    void Save(const char* a_key, const json& a_value)
+    {
+        Config::Set(a_key, a_value);
+        Hear(a_key);
     }
 
     // What the pointer rests on is explained in the help box at the foot of the page (2.0.2), as a mod configuration
@@ -763,8 +766,11 @@ namespace
         PopTextWrapPos();
     }
 
+    std::unordered_map<std::string, std::string> g_labels;   // 2.6.6: settings by what their rows say (once drawn), for the profiles
+
     void Toggle(const json& a_v, const char* a_key, const char* a_label, const char* a_tip, const char* a_warn = nullptr)
     {
+        g_labels.try_emplace(a_key, a_label);
         bool on = a_v.value(a_key, false);
         const auto row = RowName(a_label);
         const bool changed = Checkbox(("##" + std::string(a_key)).c_str(), &on);
@@ -793,6 +799,7 @@ namespace
     void Slider(const json& a_v, const char* a_key, const char* a_label, float a_min, float a_max, const char* a_format,
         bool a_int, const char* a_tip, bool a_halves = false)
     {
+        g_labels.try_emplace(a_key, a_label);
         const auto it = g_dragging.find(a_key);
         float value = it != g_dragging.end() ? it->second : a_v.value(a_key, a_min);
         const auto row = RowName(a_label);
@@ -836,6 +843,7 @@ namespace
     {
         const auto it = g_dragging.find(a_key);
         float value = it != g_dragging.end() ? it->second : static_cast<float>(a_v.value(a_key, a_default));
+        g_labels.try_emplace(a_key, a_label);
         const auto row = RowName(a_label);
         auto text = DurationText(SnapSeconds(std::clamp(value, a_min, a_max)));   // no % in it: shown as it is
         SliderFloat(("##" + std::string(a_key)).c_str(), &value, a_min, a_max, text.c_str(), ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
@@ -854,6 +862,7 @@ namespace
     {
         const auto it = g_dragging.find(a_key);
         const int saved = a_v.value(a_key, a_default);
+        g_labels.try_emplace(a_key, a_label);
         float value = it != g_dragging.end() ? it->second : static_cast<float>(saved < 0 ? a_max + 1 : saved);
         const auto row = RowName(a_label);
         const int shown = static_cast<int>(std::lround(value));
@@ -874,6 +883,7 @@ namespace
     void Choice(const json& a_v, const char* a_key, const char* a_label,
         std::initializer_list<std::pair<const char*, const char*>> a_options, const char* a_tip)
     {
+        g_labels.try_emplace(a_key, a_label);
         const auto current = Util::Lower(a_v.value(a_key, std::string{}));
         const char* preview = current.c_str();
         for (const auto& [value, label] : a_options) {
@@ -1326,6 +1336,13 @@ namespace
         Toggle(v, "closeAfterSend", "Close the box after sending", "Off keeps it open for the next line.");
 
         Section("Pop-ups and notices");
+        Toggle(v, "wcPing", "Pings", "Somebody in World calls you (@ and your name) or answers a post of yours: it stands out in the channel, and you hear a sound. "
+            "The other way round, whoever you call or answer hears it from their device, if they are near.");
+        if (v.value("wcPing", true)) {
+            Toggle(v, "wcPingWhispers", "Whispers ping too", "The same for a whisper to you.");
+            Toggle(v, "wcPingCard", "Ping card", "While the chatbox and Oculory are closed, a card at the right of the screen shows who it was and what they wrote, for six seconds. It takes no input.");
+            Slider(v, "wcPingVolume", "Ping volume", 0.0f, 100.0f, "%.0f%%", true, "How loud the ping is (0: none). A little quieter while the chatbox is open. Several at once ring once.");
+        }
         Toggle(v, "popFriend", "Friend request pop-up",
             "A window for each friend request someone sends you. Off by default: the chat, the red number and your SkyBook page tell of it. "
             "While a pop-up is up it has the mouse; Left and Right (or A and D) choose, Enter or E answers, Escape leaves it for later, and every "
@@ -1629,6 +1646,7 @@ namespace
         Toggle(v, "wcEmoji", "Emojis",
             "Ordinary emojis and 50 Skyrim ones, a mudcrab in 18 moods among them (:sweetroll:, :fusrodah:, :arrowknee:, :chicken:, :bucket:, :wabbajack:...), drawn in the box.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
+        Toggle(v, "wcMarks", "Marked words", "People mark a word now and then, as on Discord: bold, italic, underlined, struck out for a joke, hidden until clicked, or a quote. Off: only you do.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");
 
         sn.reset();   // who knows whom and SkyBook friends work without SkyrimNet too
@@ -3195,6 +3213,102 @@ namespace
             v);
     }
 
+    // 2.6.6: settings profiles
+    std::string LabelOf(const std::string& a_key)
+    {
+        static const std::map<std::string, const char*> kNames{ { "snSmart", "Only what the talk needs" }, { "snSmartBack", "Look back over (posts)" }, { "wcRecall", "NPCs recall the world chat in a talk" },
+            { "wcRecallOwn", "Their own posts" }, { "wcRecallChannel", "The channel's latest" }, { "wcPageInTalks", "NPCs know their own SkyBook page" }, { "wcTiesInTalks", "Who knows whom in talks" },
+            { "wcAware", "Everyone knows the network exists" }, { "wcLore", "The lore of the network" }, { "wcPromptLines", "Lines of chat a turn reads" }, { "wcPromptRoster", "People named in a prompt" },
+            { "wcTalkChance", "Posts come up in talk" }, { "snEvents", "What people do goes in SkyrimNet's history" }, { "snEventsPosts", "Events: posts and whispers" }, { "snEventsDevice", "Events: using the device" },
+            { "snEventsPictures", "Events: selfies and photos" }, { "snEventsShorts", "Events: shorts" }, { "snEventsFriends", "Events: SkyBook friends" }, { "snEventsInterrupted", "Events: interrupted" },
+            { "snEventsPutAway", "Events: put away by choice" }, { "snEventsCurses", "Events: curses" } };
+        if (const auto it = kNames.find(a_key); it != kNames.end()) return it->second;
+        const auto it = g_labels.find(a_key);
+        return it != g_labels.end() ? it->second : a_key;
+    }
+    void __stdcall PageProfiles()
+    {
+        Page page("##prPage");
+        static std::string chosen, said;
+        static char name[64] = {}, rename[64] = {};
+        static bool sure = false;
+        static json all;
+        static std::chrono::steady_clock::time_point looked{};
+        const auto now = std::chrono::steady_clock::now();
+        if (all.is_null() || now - looked > 400ms) all = Profiles::List(), looked = now;
+        const auto again = [&] { all = Profiles::List(), sure = false; };
+        const auto used = all.value("now", std::string{});
+        if (chosen.empty()) chosen = used.empty() ? all["list"][0].value("name", std::string{}) : used;
+        const json* p = nullptr;
+        for (const auto& x : all["list"]) if (x.value("name", std::string{}) == chosen) p = &x;
+        if (!p) p = &all["list"][0], chosen = p->value("name", std::string{});
+        Section("Settings profiles");
+        Note(used.empty() ? "In use: your own settings (no profile fits them as they are)." : "In use: " + used + ".");
+        {
+            const auto row = RowName("Profile");
+            if (BeginCombo("##prName", chosen.c_str())) {
+                for (const auto& x : all["list"]) {
+                    const auto n = x.value("name", std::string{});
+                    if (Selectable((n + (x.value("own", false) ? "" : "  *") + "##pr" + n).c_str(), n == chosen)) chosen = n, sure = false, said.clear(), rename[0] = 0;
+                }
+                EndCombo();
+            }
+            RowEnd(row, "Profile", "A star marks the ready made ones. They change only how much of Oculory goes into prompts. Your own hold every setting but your keys, places on the screen and names you typed in.");
+        }
+        // (a combo choice shows from the next frame on)
+        const auto note = p->value("note", std::string{});
+        if (!note.empty()) TextWrapped("%s", note.c_str());
+        const auto& what = (*p)["changes"];
+        if (what.empty()) TextWrapped("%s", "Your settings are just as this one has them.");
+        else {
+            TextWrapped("%s", std::format("Using it changes {} setting{}:", what.size(), what.size() == 1 ? "" : "s").c_str());
+            std::size_t n = 0;
+            for (const auto& c : what) {
+                if (++n > 24) break;
+                BulletText("%s", std::format("{}: {} -> {}", LabelOf(c[0].get<std::string>()), c[1].get<std::string>(), c[2].get<std::string>()).c_str());
+            }
+            if (what.size() > 24) BulletText("%s", std::format("and {} more", what.size() - 24).c_str());
+        }
+        if (Button("Use this profile") && !what.empty()) {
+            Profiles::Apply(chosen);
+            said = "Used: " + chosen + ".";
+            again();
+        }
+        if (all.value("undo", false)) {
+            SameLine();
+            if (Button("Undo the last one")) Profiles::Undo(), said = "Your settings are as they were before.", again();
+        }
+        if (!said.empty()) Note(said);
+        if (p->value("own", false)) {
+            Section("This profile");
+            if (Button("Save the settings as they are into it")) Profiles::Update(chosen), said = "Saved into " + chosen + ".", again();
+            const auto row = RowName("New name");
+            SetNextItemWidth(std::max(80.0f, GetContentRegionAvail().x - 90.0f));
+            InputText("##prRename", rename, sizeof(rename));
+            SameLine();
+            if (Button("Rename##pr") && rename[0]) {
+                if (const auto to = Profiles::Rename(chosen, rename); !to.empty()) chosen = to, rename[0] = 0;
+                again();
+            }
+            RowEnd(row, "New name", "Another name for this profile.");
+            if (Button(sure ? "Click again to delete it" : "Delete this profile")) {
+                if (std::exchange(sure, true)) Profiles::Remove(chosen), said = "Deleted: " + chosen + ".", chosen.clear(), again();
+            }
+        }
+        Section("A new one");
+        {
+            const auto row = RowName("Name");
+            SetNextItemWidth(std::max(80.0f, GetContentRegionAvail().x - 70.0f));
+            InputText("##prNew", name, sizeof(name));
+            SameLine();
+            if (Button("Save##prNew") && name[0]) {
+                if (const auto n = Profiles::Keep(name); !n.empty()) chosen = n, said = "Saved: " + n + ".", name[0] = 0;
+                again();
+            }
+            RowEnd(row, "Name", "Keeps all your settings as they are now under this name, to come back to them later. The file is Data/SKSE/Plugins/Oculory_Profiles.json.");
+        }
+    }
+
     void __stdcall PageStanding()
     {
         Page page("##stPage");
@@ -3233,6 +3347,7 @@ namespace Menu
 
     bool WindowOpen() { return g_installed.load() && SKSEMenuFramework::IsAnyBlockingWindowOpened(); }
     bool Capturing() { return g_capturing.load() != 0; }
+    void Follow(const std::string& a_key) { Hear(a_key); }
 
     void Register()
     {
@@ -3243,11 +3358,12 @@ namespace Menu
         g_installed = true;
         SKSEMenuFramework::SetSection("Oculory");
         SKSEMenuFramework::AddSectionItem("Chatbox", PageChatbox);
+        SKSEMenuFramework::AddSectionItem("Profiles", PageProfiles);   // 2.6.6
         SKSEMenuFramework::AddSectionItem("World chat", PageWorld);
         SKSEMenuFramework::AddSectionItem("Pictures", PagePictures);
         SKSEMenuFramework::AddSectionItem("Selfies and photos", PageSelfies);
         SKSEMenuFramework::AddSectionItem("Standing", PageStanding);
         SKSEMenuFramework::AddInputEvent(OnInput);
-        logger::info("Settings added to SKSE Menu Framework's menu (Oculory: Chatbox, World chat, Pictures, Selfies and photos, Standing)");
+        logger::info("Settings added to SKSE Menu Framework's menu (Oculory: Chatbox, Profiles, World chat, Pictures, Selfies and photos, Standing)");
     }
 }

@@ -108,7 +108,7 @@ function patch(a, b) {
   }
   for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
   for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
-  if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { if (a !== document.activeElement && a.value !== b.value) a.value = b.value; if (a.nodeName !== 'SELECT') return a; }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { if (a !== document.activeElement && a.id !== 'wcIn' && a.value !== b.value) a.value = b.value; if (a.nodeName !== 'SELECT') return a; }
   const olds = [...a.childNodes], news = [...b.childNodes], used = new Set(), pair = new Map();
   const byKey = new Map(), byHtml = new Map(), put = (m, k, n) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); };
   const looks = n => n.nodeType === 1 ? n.outerHTML : n.nodeType + ':' + n.nodeValue;
@@ -141,11 +141,12 @@ function paint(t, keep) {
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  if (!keep) wcShut();   // 2.6.6: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(into);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txt,.log .tx,.tpost span').forEach(OcHall.link); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span').forEach(OcHall.link); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
   if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
   if (keep) sc.scrollTop = top;
@@ -166,7 +167,7 @@ function onData(d) {
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
-    if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.id !== 'wcIn') { t.later = true; return; }   // not while typing
+    if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.id !== 'wcIn' && a.id !== 'wcEd') { t.later = true; return; }   // not while typing
     paint(t, true);
   });
 }
@@ -248,8 +249,6 @@ function goTo(v) {
 }
 const isHere = who => { const r = cur.hist[cur.hi]; return r.p === 'book' && r.v === 'profile' && (lower(r.who) === lower(who) || (isYou(r.who) && isYou(who))); };   // their own page, open already
 page.addEventListener('click', e => {
-  const pk = cur.el.querySelector('.rxpick');
-  if (pk && !e.target.closest('.rxpick') && !e.target.closest('[data-act="rxpick"]')) pk.remove();
   const g = e.target.closest('[data-go]');
   // 2.6.1: a face or a name leads to its page wherever it stands, unless what it stands in leads somewhere closer to it
   const w = e.target.closest('[data-who]'), a = e.target.closest('[data-act]');
@@ -276,7 +275,7 @@ page.addEventListener('click', e => {
       break;
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
-    case 'wcre': wcRe = +d.id; if (wcRe && (wcType === 'party' || wcType === 'faction')) wcType = 'chat'; wcAgain(true); break;   // 2.2.1: a reply (to a World post: it goes to World)
+    case 'wcre': wcRe = +d.id; wcp.fwd = null; if (wcRe && (wcType === 'party' || wcType === 'faction')) wcType = 'chat'; wcAgain(true); break;   // 2.2.1: a reply (to a World post: it goes to World)
     case 'wcty': wcMenu = !wcMenu; wcAgain(false); break;   // 2.6.4
     case 'wctype': wcMenu = false; wcTo(d.c, wcChan === 'all' || wcChan === 'news' ? wcChan : d.c); break;
     case 'chan': wcMenu = false; wcTo(d.c === 'all' || d.c === 'news' ? 'chat' : d.c, d.c); break;   // 2.6.4: and what you type goes there
@@ -298,9 +297,9 @@ page.addEventListener('click', e => {
     }
     case 'surface': surface = d.s; paint(cur, true); break;
     case 'bookall': bookAll = d.v === '1'; paint(cur, true); break;
-    case 'react': react(d.id, d.e); if (pk) pk.remove(); break;
-    case 'hype': hype(d.id, d.k); if (pk) pk.remove(); break;
-    case 'rxpick': { if (pk) { pk.remove(); if (pk.dataset.for === d.id) break; } a.parentNode.insertAdjacentHTML('beforeend', pickerHtml(d.id)); break; }
+    case 'react': react(d.id, d.e); break;
+    case 'rxpick': wcPicker(+d.id, a.getBoundingClientRect()); break;   // 2.6.6: 41_posts.js, as the bar's
+    case 'wcplus': case 'wcpanel': case 'wcpic': case 'spoil': case 'edcancel': case 'edsave': case 'slotoff': wcAct(d, a); break;
     case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
@@ -323,10 +322,10 @@ page.addEventListener('click', e => {
 });
 // 2.6.4: the World page drawn anew with what stands in its box
 function wcAgain(focus) {
-  const i = cur.el.querySelector('#wcIn'), v = i ? i.value : '';
+  const i = cur.el.querySelector('#wcIn'), v = i ? OcTags.raw(i) : '';
   paint(cur, true);
   const j = cur.el.querySelector('#wcIn');
-  if (j) { j.value = v; if (focus) j.focus(); }
+  if (j) { if (j !== i) OcTags.load(j, v, nameAt); if (focus) j.focus(); }
 }
 // The chatbox's commands: those for a channel and the party's work here too; any other goes nowhere (a "/w Name ..." was
 // posted to all of World). False: not sent, the words stay.
@@ -343,11 +342,13 @@ function wcSend(val) {
   if (c) { type = c[1]; val = val.replace(c[0], '').trim(); if (!val) return false; }
   else if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend)(\s|$)/i.test(val)) { send('partycmd', val); return true; }
   else if (wcPrivate(val)) return false;
+  if (wcp.fwd) val = (val ? val + ' ' : '') + 'Forwarded from ' + wcp.fwd.who + ': "' + wcp.fwd.text + '"';   // 2.6.6: a post passed on, under your words
   if (type === 'party' || type === 'faction') send(type, { text: val });   // 2.0.0: party and faction chat
   else send('world', wcRe ? { type, text: val, re: wcRe } : { type, text: val });
   return true;
 }
 function wcTo(type, chan) {
+  if (chan !== wcChan) wcp.ed = 0;
   if (type === 'party' || type === 'faction') wcRe = 0;   // no post of World is answered there
   wcType = type;
   if (chan !== wcChan) { wcChan = chan; wcShown = WC_LINES; }
@@ -366,14 +367,23 @@ page.addEventListener('input', e => {
 page.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.hallf; if (k) { hallQ[k] = e.target.value; paint(cur, true); } });   // 2.5.0
 page.addEventListener('submit', e => {
   const f = e.target; e.preventDefault();
-  const val = f.elements.t ? f.elements.t.value.trim() : '';
+  const val = f.elements.t ? OcTags.raw(f.elements.t).trim() : '';
   switch (f.dataset.form) {
     case 'world':
-      if (!val) break;
+      if (wcp.snap.file && !/^\//.test(val) && !wcp.fwd) {   // 2.6.6: the picture that waits, with these words (once it is described)
+        const d = { type: wcType === 'party' || wcType === 'faction' ? 'chat' : wcType, text: val }, re = wcRe;
+        if (re) d.re = re;
+        f.elements.t.value = ''; wcRe = 0;
+        wcp.snap.want = d;
+        if (wcp.snap.state === 'describing') { note('It is posted as soon as SkyrimNet has looked at it'); setTimeout(() => wcAgain(true), 0); } else slotPost();
+        break;
+      }
+      if (!val && !wcp.fwd) break;
       if (!wcSend(val)) break;
       f.elements.t.value = '';
-      if (wcRe) { wcRe = 0; setTimeout(() => paint(cur, true), 0); }
+      if (wcRe || wcp.fwd) { wcRe = 0; wcp.fwd = null; setTimeout(() => paint(cur, true), 0); }
       break;
+    case 'wcedit': wcSave(f); break;   // 2.6.6
     case 'post': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
@@ -489,7 +499,7 @@ function saveState() {
   clearTimeout(saveT);
   saveT = setTimeout(() => {
     const st = { win: { x: win.style.getPropertyValue('--x'), y: win.style.getPropertyValue('--y'), w: win.style.getPropertyValue('--w'), h: win.style.getPropertyValue('--h'), full: win.classList.contains('full'), ui: uiSize },
-      theme: THEME, tubeMini, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
+      theme: THEME, tubeMini, rxUsed: wcp.used, tabs: tabs.map(t => ({ site: t.site, route: t.hist[t.hi] })), cur: cur && cur.id };
     send('save', st);
   }, 400);
 }
@@ -502,6 +512,7 @@ function restore(st) {
   win.style.setProperty('--uis', w.full ? 1 : uiSize);
   $('#fullBtn').textContent = w.full ? '\u2750' : '\u26F6';
   tubeMini = !!st.tubeMini;
+  if (st.rxUsed && typeof st.rxUsed === 'object') wcp.used = st.rxUsed;   // 2.6.6
   if (st.theme) Object.keys(THEME).forEach(k => { if (st.theme[k] === 'dark' || st.theme[k] === 'light') THEME[k] = st.theme[k]; });
   (st.tabs || []).forEach(x => { if (x.site !== 'home' && SITES[x.site] && x.route && x.route.p) openSite(x.site, x.route); });
   const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);
@@ -509,7 +520,7 @@ function restore(st) {
 function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
 function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
-function onHide() { const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
+function onHide() { wcShut(); const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 
 openSite('home');
 drawHint();

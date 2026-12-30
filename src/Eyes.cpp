@@ -2726,6 +2726,13 @@ namespace Eyes
         return {};
     }
 
+    bool Has(const std::string& a_file)
+    {
+        std::scoped_lock lock(g_mx);
+        Load();
+        return std::any_of(g_bank.begin(), g_bank.end(), [&](const auto& b) { return std::any_of(b.second.begin(), b.second.end(), [&](const EyePic& p) { return p.file == a_file; }); });
+    }
+
     std::size_t Count(Kind a_kind)
     {
         std::scoped_lock lock(g_mx);

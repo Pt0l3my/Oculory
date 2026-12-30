@@ -262,6 +262,33 @@
    "notes": []
   },
   {
+   "id": "calls",
+   "title": "Calls and marks",
+   "chapter": "World and Trade",
+   "keys": [
+    "mention",
+    "ping",
+    "call somebody",
+    "bold",
+    "spoiler",
+    "edit",
+    "forward"
+   ],
+   "needs": [],
+   "text": "A name with @ before it is a call. The plate of whoever is named chimes, and the [[replies|post]] stands out for them. The sign itself is not shown; the name is, in blue. Call those you want something from. A plate that chimes for nothing is soon left in a drawer.\n\nWords may be marked: set heavy, slanted, underlined, struck out, or covered until a finger is laid on them. The cover is for secrets and the ends of stories. It is not a lock.\n\nA post may be passed on, with the name of whoever wrote it. It may also be changed, which is noted on it, or taken back. What was read before that stays read.",
+   "brief": "An @ before a name calls that person: their resonator chimes. Words can be bold, slanted, struck out or hidden until touched. Posts can be passed on with the writer's name, changed (everyone sees that they were) or taken back.",
+   "notes": [
+    {
+     "by": "Azura",
+     "text": "Struck out is not unsaid."
+    },
+    {
+     "by": "Hircine",
+     "text": "I was called eleven times during one hunt. I found all eleven of them."
+    }
+   ]
+  },
+  {
    "id": "emojis",
    "title": "Signs and mudcrabs",
    "chapter": "World and Trade",

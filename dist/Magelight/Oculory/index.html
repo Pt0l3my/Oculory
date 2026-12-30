@@ -262,9 +262,9 @@ body.pal-wow #mode { color: var(--player); }
 .msg .wname { font-family: var(--font-ui); font-weight: 600; letter-spacing: 0.02em; color: var(--npc); }
 .msg .wname.you { color: var(--player); }
 /* @Name: the same font and colour as the names in brackets, in bold. #hashtags in lilac (blue is for announcements). */
-.msg .mention { font-family: var(--font-ui); font-weight: 700; letter-spacing: 0.02em; font-style: normal; }
-.msg .mention.you { color: var(--player); }
-.msg .mention.divine { color: var(--legendary); }
+/* 2.6.6: somebody called, as on Discord: the name alone, in blue */
+.msg .mention, .qtext .mention, #pings .mention { color: #9ba8ff; font-weight: 600; font-style: normal; }
+body.open .msg .mention[data-name]:hover, body.open .msg .mention[data-name].hv { text-decoration: underline; }
 .msg .htag { color: #c9a0ff; }
 .msg .wname.divine { color: var(--legendary); }
 .msg .wsep { color: var(--world); margin-right: 0.25em; }
@@ -282,7 +282,87 @@ body.cs-oculory .msg.cat-world:not(.wt-system), body.cs-oculory .msg.cat-whisper
   display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.42em; row-gap: 0.14em; flex: none;
   position: relative; min-height: calc(0.25em + 2.1em * var(--avs, 1)); padding: 0.34em 0.45em 0.34em calc(0.7em + 2.1em * var(--avs, 1));
   margin: 0.1em 0; border-radius: 6px; }
-body.open:not(.feed) .msg[data-wid] .txt:hover { text-shadow: 0 0 0.6em rgba(255, 226, 160, 0.35); }   /* 2.6.3: a click on it answers it */
+body.open:not(.feed) .msg .txt { cursor: text; }
+/* 2.6.6: posts as on Discord: the bar and the menu of a post, words selected in them, a post edited where it stands. */
+#postBar { display: none; position: fixed; z-index: 13; --pi: #17120c; align-items: center; gap: calc(1px * var(--s)); padding: calc(2px * var(--s)); border-radius: calc(8px * var(--s));
+  background: linear-gradient(to bottom, rgba(34, 27, 18, 0.98), rgba(16, 13, 9, 0.98)); border: 1px solid rgba(201, 168, 76, 0.45); box-shadow: 0 calc(2px * var(--s)) calc(8px * var(--s)) rgba(0, 0, 0, 0.45); user-select: none; }
+#postBar.on { display: flex; }
+#postBar .pb { display: flex; align-items: center; justify-content: center; width: calc(26px * var(--s)); height: calc(26px * var(--s)); border-radius: calc(5px * var(--s)); cursor: pointer;
+  font: calc(16px * var(--s))/1 var(--font-ui); color: #b5bac1; }
+#postBar .pb:hover, #postBar .pb.hv { background: rgba(255, 235, 200, 0.12); color: #f2f3f5; --pi: #33291a; }
+#postBar .pb.q:hover, #postBar .pb.q.hv { transform: scale(1.12); }
+#postBar .pb.on { background: rgba(88, 101, 242, 0.35); }
+#postBar .pbsep { width: 1px; height: calc(18px * var(--s)); margin: 0 calc(2px * var(--s)); background: rgba(255, 235, 200, 0.16); }
+.pi { display: inline-block; width: 1.15em; height: 1.15em; line-height: 0; vertical-align: -0.2em; }
+.pi svg { width: 100%; height: 100%; display: block; }
+#postBar .pi { width: calc(18px * var(--s)); height: calc(18px * var(--s)); }
+#postMenu { display: none; position: fixed; z-index: 47; box-sizing: border-box; min-width: calc(200px * var(--s)); max-width: calc(300px * var(--s)); padding: calc(6px * var(--s)); --pi: #17120c;
+  background: linear-gradient(to bottom, rgba(30, 24, 16, 0.985), rgba(13, 10, 7, 0.985)); border: 1px solid rgba(201, 168, 76, 0.45); border-radius: calc(8px * var(--s)); box-shadow: 0 calc(6px * var(--s)) calc(20px * var(--s)) rgba(0, 0, 0, 0.6);
+  font: 500 calc(13px * var(--s))/1.2 var(--font-ui); color: #dbdee1; user-select: none; }
+#postMenu.on { display: block; }
+#postMenu .pmq { display: flex; gap: calc(6px * var(--s)); margin: calc(2px * var(--s)) calc(2px * var(--s)) calc(6px * var(--s)); }
+#postMenu .pmq .q { flex: 1; display: flex; align-items: center; justify-content: center; height: calc(38px * var(--s)); border-radius: calc(5px * var(--s)); background: rgba(255, 235, 200, 0.08);
+  font-size: calc(20px * var(--s)); cursor: pointer; }
+#postMenu .pmq .q:hover, #postMenu .pmq .q.hv { background: rgba(255, 235, 200, 0.18); }
+#postMenu .pmq .q.on { background: rgba(88, 101, 242, 0.45); }
+#postMenu .pmi { display: flex; align-items: center; justify-content: space-between; gap: calc(14px * var(--s)); padding: calc(7px * var(--s)) calc(8px * var(--s)); border-radius: calc(4px * var(--s)); cursor: pointer; }
+#postMenu.plus .pmi { justify-content: flex-start; }
+#postMenu.plus .pmi .pi { order: -1; width: calc(19px * var(--s)); height: calc(19px * var(--s)); }
+#postMenu.plus .pk { margin-left: auto; padding-left: 1.6em; color: #8f8672; font-size: 0.85em; }
+#postMenu .pmi .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#postMenu .pmi .pi { flex: none; width: calc(17px * var(--s)); height: calc(17px * var(--s)); color: #b5bac1; }
+#postMenu .pmi:hover, #postMenu .pmi.hv { background: rgba(255, 235, 200, 0.12); color: #ffffff; }
+#postMenu .pmi.red, #postMenu .pmi.red .pi { color: #fa777c; }
+#postMenu .pmi.red:hover, #postMenu .pmi.red.hv, #postMenu .pmi.sure { background: #da373c; color: #ffffff; }
+#postMenu .pmi.red:hover .pi, #postMenu .pmi.red.hv .pi, #postMenu .pmi.sure .pi { color: #ffffff; }
+#postMenu .pms { height: 1px; margin: calc(5px * var(--s)) calc(6px * var(--s)); background: rgba(255, 235, 200, 0.13); }
+#postMenu .pmh { display: block; padding: calc(4px * var(--s)) calc(8px * var(--s)); color: #a39b8b; font-size: 0.88em; }
+#selLayer { position: fixed; z-index: 3; overflow: hidden; pointer-events: none; }
+#selLayer i { position: absolute; background: rgba(88, 134, 255, 0.42); }
+body.open .msg.hov { background: rgba(255, 235, 200, 0.06); }
+.msg.editing .txt { display: none !important; }
+.msg .pedit { order: 2; flex: 0 0 100%; min-width: 0; box-sizing: border-box; margin: 0.15em 0 0.1em; }
+.msg .peditin { width: 100%; box-sizing: border-box; padding: 0.42em 0.6em; border: none; border-radius: 0.45em; outline: none; background: rgba(40, 32, 22, 0.96); color: #f2f3f5; font: 1em/1.3 var(--font-ui); user-select: text; }
+.msg .pehint { display: block; margin-top: 0.25em; font: 0.74em/1.3 var(--font-ui); color: #b5bac1; text-shadow: none; }
+.msg .pea { color: #4aa3ff; cursor: pointer; }
+.msg .pea:hover, .msg .pea.hv { text-decoration: underline; }
+.msg .edited { font: 400 0.68em/1 var(--font-ui); font-style: normal; color: var(--muted); text-shadow: none; }
+.msg.tome { background: rgba(240, 178, 50, 0.08); box-shadow: inset 2px 0 0 #f0b232; }
+body.open .msg.tome.hov, body.open.cs-oculory .msg.cat-world.tome:hover, body.open.cs-oculory .msg.cat-world.tome.hv { background: rgba(240, 178, 50, 0.13); }
+/* what is marked in a post */
+.mb { font-weight: 700; } .mi { font-style: italic; } .mu { text-decoration: underline; } .ms { text-decoration: line-through; opacity: 0.8; }
+.mcode { padding: 0.05em 0.35em; border-radius: 0.3em; background: rgba(0, 0, 0, 0.45); font-family: Consolas, 'Lucida Console', monospace; font-size: 0.9em; }
+.mspoil { border-radius: 0.25em; background: #2a2116; box-shadow: inset 0 0 0 1px rgba(201, 168, 76, 0.35); color: transparent !important; text-shadow: none !important; cursor: pointer; }
+.mspoil * { visibility: hidden; }
+.mspoil.on { background: rgba(255, 235, 200, 0.08); color: inherit !important; cursor: text; }
+.mspoil.on * { visibility: visible; }
+.mquote, .fwdblock { display: block; margin: 0.1em 0; padding-left: 0.6em; border-left: 0.18em solid rgba(201, 168, 76, 0.65); border-radius: 0.1em; }
+.fwdblock .fwdhead { display: block; font: italic 0.78em/1.4 var(--font-ui); color: var(--muted); text-shadow: none; }
+.fwdblock .fwdhead .pi { margin-right: 0.25em; }
+.fwdblock .fwdwho { font-weight: 700; }
+#fmtBar { display: none; position: fixed; z-index: 46; gap: 1px; padding: calc(2px * var(--s)); border-radius: calc(6px * var(--s)); background: linear-gradient(to bottom, rgba(34, 27, 18, 0.98), rgba(16, 13, 9, 0.98)); border: 1px solid rgba(201, 168, 76, 0.45); box-shadow: 0 calc(3px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, 0.6); user-select: none; }
+#fmtBar.on { display: flex; }
+#fmtBar .fb { min-width: calc(24px * var(--s)); height: calc(24px * var(--s)); line-height: calc(24px * var(--s)); text-align: center; border-radius: calc(4px * var(--s)); cursor: pointer; color: #b5bac1; font: 600 calc(13px * var(--s))/1.85 var(--font-ui); }
+#fmtBar .fb:hover, #fmtBar .fb.hv { background: rgba(255, 235, 200, 0.14); color: #ffffff; }
+#fmtBar .fi { font-style: italic; } #fmtBar .fu { text-decoration: underline; } #fmtBar .fs { text-decoration: line-through; } #fmtBar .fc { font-family: Consolas, monospace; font-size: calc(11px * var(--s)); }
+.msg .rx.addpill { padding: 0 0.42em; color: #b5bac1; --pi: #2a261d; }
+body:not(.open) .msg .rx.addpill, body:not(.reacting) .msg .rx.addpill { display: none; }
+/* what a post answers, as Discord shows it: over the name, on one line, a hook from the face to it */
+.msg .quote .qav { display: none; }
+body.cs-oculory.qdiscord .msg.cat-world .quote { order: -1; position: relative; align-items: center; gap: 0.35em; margin: 0 0 0.05em; padding: 0; border: none; border-radius: 0; background: none; font-size: 0.8em; line-height: 1.45; }
+body.cs-oculory.qdiscord .msg.cat-world .quote:hover, body.cs-oculory.qdiscord .msg.cat-world .quote.hv { background: none; filter: brightness(1.35); }
+body.cs-oculory.qdiscord .msg.cat-world .quote::before { content: ''; position: absolute; box-sizing: border-box; right: calc(100% + 0.3em); top: 0.62em; width: calc((0.35em + 1.05em * var(--avs, 1)) / 0.8 - 0.3em); height: 0.85em;
+  border-left: 2px solid rgba(201, 168, 76, 0.5); border-top: 2px solid rgba(201, 168, 76, 0.5); border-top-left-radius: 0.45em; }
+body.cs-oculory.qdiscord .msg .quote .qav { display: flex; align-items: center; justify-content: center; position: static; flex: none; width: 1.35em; height: 1.35em; border-radius: 50%; overflow: hidden; background: #2a2318; box-shadow: none; }
+body.cs-oculory.qdiscord .msg .quote .qav img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+body.cs-oculory.qdiscord .msg .quote .qav .mono { font: 700 0.6em/1 var(--font-ui); }
+body.cs-oculory.qdiscord .msg .quote .arrow { display: none; }
+body.cs-oculory.qdiscord .msg .quote .qbody { display: flex; align-items: baseline; gap: 0.4em; }
+body.cs-oculory.qdiscord .msg .quote .qhead { flex: none; max-width: 45%; }
+body.cs-oculory.qdiscord .msg .quote .qtext { display: block; flex: 1 1 auto; min-width: 0; max-height: none; white-space: nowrap; text-overflow: ellipsis; color: #cbc3b0; }
+body.cs-oculory.qdiscord .msg .quote .qthumb { order: 3; height: 1.45em; max-height: none; }
+body.cs-oculory.qdiscord .msg.cat-world.hasq .wav { top: 1.65em; }
+body.cs-oculory.qdiscord .msg.cat-world.hasq { min-height: calc(1.5em + 2.1em * var(--avs, 1)); }
 body.open.cs-oculory .msg.cat-world:not(.wt-system):hover, body.open.cs-oculory .msg.cat-whisper:hover { background: rgba(255, 235, 200, 0.05); }
 body.cs-oculory .msg.cat-world > .time, body.cs-oculory .msg.cat-whisper > .time { display: none !important; }
 /* 2.0.3: the faces' size is the gear page's Avatar size (--avs, 0.5 to 3); the line makes room for it. */
@@ -470,7 +550,7 @@ body.open .msg .name:hover { text-decoration: underline; }
 #nameMenu .nmTitle { display: block; padding: calc(2px * var(--s)) calc(12px * var(--s)) calc(4px * var(--s)); font-weight: 700; }
 #nameMenu .nmTitle.divine { color: var(--legendary); }
 #nameMenu .nmItem { padding: calc(2px * var(--s)) calc(12px * var(--s)) calc(2px * var(--s)) calc(16px * var(--s)); color: #ffffff; cursor: pointer; }
-#nameMenu .nmItem:hover { background: linear-gradient(90deg, rgba(80, 130, 255, 0.45), rgba(80, 130, 255, 0.1)); }
+#nameMenu .nmItem:hover, #nameMenu .nmItem.hv { background: linear-gradient(90deg, rgba(80, 130, 255, 0.45), rgba(80, 130, 255, 0.1)); }
 #nameMenu .nmItem:last-child { color: #ffd100; }
 .emo > svg { display: inline-block; width: 1.35em; height: 1.35em; vertical-align: -0.3em; }   /* an emoji of Oculory's own drawing (2.2.1) */
 .semo { display: inline-block; width: 1.2em; height: 1.2em; vertical-align: -0.25em; margin: 0 0.05em; }
@@ -688,14 +768,16 @@ body.open.reacting .msg[data-wid]:hover > .rxadd { display: inline-flex; }
 body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 /* a message of nothing but emojis, as on Discord: big */
 .txt.jumbo { display: inline-block; font-size: 2.5em; line-height: 1.2; vertical-align: middle; }
-#replyChip { flex: 0 1 auto; max-width: 45%; display: inline-flex; align-items: center; gap: 0.35em; padding: 0.1em 0.5em; border-radius: 3px; background: rgba(201, 168, 76, 0.14);
-  color: var(--text); font-size: 0.9em; white-space: nowrap; overflow: hidden; }
-#replyChip i { font-style: normal; color: var(--accent); }
+/* 2.6.6: what you answer or forward, a strip on top of the line you type in, as on Discord */
+#replyChip { position: absolute; left: 0; right: 0; bottom: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 0.4em; height: calc(30px * var(--s)); padding: 0 calc(12px * var(--s)) 0 calc(14px * var(--s));
+  border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0; background: rgba(28, 22, 15, 0.98); border: 1px solid rgba(201, 168, 76, 0.28); border-bottom: none; color: #dbdee1; font: calc(12.5px * var(--s))/1 var(--font-ui); white-space: nowrap; overflow: hidden; }
+#inputRow.strip { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
+#replyChip i { flex: none; font-style: normal; color: #b5bac1; }
 #replyChip span { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
 #replyChip em { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-style: normal; }
 #replyChip em:empty { display: none; }
-#replyChip b { cursor: pointer; color: var(--muted); font-weight: 400; }
-#replyChip b:hover { color: var(--text); }
+#replyChip b { flex: none; width: 1.35em; height: 1.35em; line-height: 1.3em; text-align: center; border-radius: 50%; background: #b5bac1; color: #1c160f; cursor: pointer; font-weight: 700; }
+#replyChip b:hover { background: #ffffff; }
 #emoGrid.memes { display: grid; grid-template-columns: repeat(4, 1fr); gap: calc(4px * var(--s)); }
 #emoGrid.memes input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; padding: calc(4px * var(--s)) calc(8px * var(--s)); border: 1px solid rgba(201, 168, 76, 0.35); border-radius: 3px;
   background: rgba(0, 0, 0, 0.35); color: var(--text); font: calc(12px * var(--s)) var(--font-ui); outline: none; user-select: text; }
@@ -745,12 +827,23 @@ body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 
 #inputRow {
   display: none; align-items: center; gap: calc(8px * var(--s)); flex: none;
-  padding: calc(6px * var(--s)) calc(10px * var(--s));
-  border-top: 1px solid rgba(201, 168, 76, 0.18);
+  position: relative; box-sizing: border-box; min-height: calc(40px * var(--s)); padding: 0 calc(12px * var(--s)); margin: 0 calc(8px * var(--s)) calc(8px * var(--s));
+  border-radius: calc(8px * var(--s)); background: rgba(40, 32, 22, 0.96); --pi: #281f15;   /* 2.6.6: laid out as Discord's */
 }
 body.open #inputRow { display: flex; }
+.tbx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(24px * var(--s)); height: calc(24px * var(--s)); color: #b5bac1; cursor: pointer; user-select: none; line-height: 0; }
+.tbx:hover, .tbx.hv, .tbx.on { color: #f2f3f5; }
+#tbBtns { flex: none; display: flex; align-items: center; gap: calc(6px * var(--s)); }
+#tbBtns .tbsep { width: 1px; height: calc(18px * var(--s)); background: rgba(255, 235, 200, 0.14); }
+body:not(.hasworld) #tbBtns .pics, #foldBtn, body.tbfold #tbBtns:not(.over) > :not(#foldBtn) { display: none; }
+body.tbfold #tbBtns:not(.over) > #foldBtn { display: inline-flex; }
+.tbx .pi { width: calc(21px * var(--s)); height: calc(21px * var(--s)); vertical-align: 0; }
+#plusBtn { margin-left: calc(-3px * var(--s)); }
+#memeBtn { width: auto; }
+#memeBtn b { padding: calc(4px * var(--s)) calc(3px * var(--s)); border-radius: calc(4px * var(--s)); background: currentColor; font: 800 calc(9px * var(--s))/1 var(--font-ui); -webkit-text-fill-color: var(--pi); }
 #mode {
-  font-size: calc(11px * var(--s)); letter-spacing: 0.04em; white-space: nowrap; color: var(--accent);
+  flex: none; padding: calc(3px * var(--s)) calc(6px * var(--s)); border-radius: calc(4px * var(--s)); background: rgba(255, 235, 200, 0.07);
+  font: 600 calc(11px * var(--s))/1.2 var(--font-ui); white-space: nowrap; color: var(--accent);
 }
 #mode.narrate { color: var(--narration); }
 #mode.transform { color: #c9964c; }
@@ -760,12 +853,11 @@ body.pal-wow #mode.narrate { color: var(--narration); }
 body.hasworld #mode { cursor: pointer; }
 #input {
   flex: 1 1 auto; min-width: 0; background: transparent; color: var(--text);
-  border: none; border-bottom: 1px solid rgba(201, 168, 76, 0.25); outline: none;
-  font-family: var(--font-ui); font-size: calc(14px * var(--s)); padding: calc(2px * var(--s)) 0;
+  border: none; outline: none;
+  font-family: var(--font-ui); font-size: calc(14.5px * var(--s)); padding: calc(9px * var(--s)) 0;
   caret-color: var(--accent);
 }
-#input::placeholder { color: var(--muted); font-style: italic; }
-#input:focus { border-bottom-color: rgba(201, 168, 76, 0.6); }
+#input::placeholder { color: #918876; }
 #hint { font-size: calc(10px * var(--s)); color: var(--muted); white-space: nowrap; opacity: 0.7; }
 
 #grip {
@@ -850,7 +942,11 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 #suggest .av { position: relative; flex: none; width: calc(18px * var(--s)); height: calc(18px * var(--s)); border-radius: 50%; overflow: hidden; border: 0 !important; box-shadow: none !important; padding: 0; }
 #suggest .av img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 #suggest .av .mono { font-size: calc(8px * var(--s)); text-shadow: none; }
-#suggest div.sel, #suggest div:hover { background: rgba(201, 168, 76, 0.2); color: var(--accent); }
+#suggest div.sel, #suggest div:hover, #suggest div.hv { background: rgba(255, 235, 200, 0.12); color: #ffffff; }
+#suggest { min-width: calc(260px * var(--s)); padding: calc(5px * var(--s)); border-radius: calc(8px * var(--s)); color: #dbdee1; box-shadow: 0 calc(4px * var(--s)) calc(14px * var(--s)) rgba(0, 0, 0, 0.5); }
+#suggest div:not(.av) { padding: calc(5px * var(--s)) calc(8px * var(--s)); border-radius: calc(4px * var(--s)); }
+#suggest .av { padding: 0 !important; width: calc(20px * var(--s)); height: calc(20px * var(--s)); }
+#suggest .sn { font-weight: 500; } #suggest .sr { margin-left: auto; padding-left: 1.5em; color: #a39b8b; font-size: 0.92em; }
 
 /* Meme pictures in World: a thumbnail with its caption in meme letters, shown large on a click. */
 .msg .memepic {
@@ -955,9 +1051,6 @@ body:not(.cs-oculory) .msg .quote .qthumb { height: 1.5em; }
 
 /* The picture button (1.12.0): the camera by the emoji button, the picture waiting to be posted (pulsing while
    SkyrimNet describes it, a green tick when it is ready), the frozen screen to cut it from, and the aim hint. */
-#snapBtn { flex: none; cursor: pointer; color: var(--accent); opacity: 0.7; user-select: none; line-height: 0; }
-#snapBtn svg { width: calc(18px * var(--s)); height: calc(18px * var(--s)); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
-#snapBtn:hover, #snapBtn.on { opacity: 1; }
 #snapChip {
   flex: none; position: relative; display: inline-flex; align-items: center; height: calc(30px * var(--s));
   border-radius: 4px; border: 1px solid rgba(201, 168, 76, 0.45); background: rgba(0, 0, 0, 0.35); user-select: none;
@@ -1012,14 +1105,9 @@ body.snapaim #snapHint { display: block; }
 body.filming #snapHint::before { content: ''; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.55em; border-radius: 50%; background: #e0402c; vertical-align: -0.02em; }
 
 /* The emoji button by the input, and the panel it opens upwards. */
-#emoBtn {
-  flex: none; cursor: pointer; color: var(--accent); opacity: 0.7; user-select: none;
-  font-family: 'Segoe UI Symbol', var(--font-ui); font-size: calc(17px * var(--s)); line-height: 1;
-}
-#emoBtn:hover, #emoBtn.on { opacity: 1; }
 #emoPick {
   display: none; flex-direction: column; position: absolute; right: calc(8px * var(--s)); bottom: calc(36px * var(--s)); z-index: 7;
-  width: calc(300px * var(--s)); max-width: calc(100% - 16px * var(--s));
+  width: calc(350px * var(--s)); max-width: calc(100% - 16px * var(--s));
   background: rgba(16, 13, 9, 0.97); border: 1px solid rgba(201, 168, 76, 0.35); border-radius: 4px;
   font-family: var(--font-ui); user-select: none;
 }
@@ -1130,10 +1218,17 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
 /* 2.1.4: the type box on its own (out of the chat window, where you drag it; the lock keeps it there) */
 #tbGrip, #tbLock, #tbRz { display: none; }
 body.tbapart #inputRow {
-  position: fixed; z-index: 40; box-sizing: border-box; border-top: none;
-  border: 1px solid rgba(201, 168, 76, 0.28); border-radius: calc(6px * var(--s));
-  background: linear-gradient(to bottom, rgba(10, 8, 5, calc(var(--bg-focus, 0.8) * 0.75)), rgba(10, 8, 5, var(--bg-focus, 0.8)));
+  position: fixed; z-index: 40; margin: 0; border: 1px solid rgba(201, 168, 76, 0.28);
 }
+/* 2.6.6: attached to an edge of the chat window: flush with it, moving and growing along */
+body.tbdock-bottom #inputRow { border-top-color: transparent; border-top-left-radius: 0; border-top-right-radius: 0; }
+body.tbdock-top #inputRow { border-bottom-color: transparent; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+body.tbdock-left #inputRow { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+body.tbdock-right #inputRow { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+body.open.tbdock-bottom #box { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+body.open.tbdock-top #box, body.open.tbdock-top #head { border-top-left-radius: 0; border-top-right-radius: 0; }
+body.tbsnap #inputRow { box-shadow: 0 0 0 2px rgba(230, 195, 92, 0.75), 0 0 calc(14px * var(--s)) rgba(230, 195, 92, 0.4); }
+body.tbdock-bottom #tbRz, body.tbdock-top #tbRz, body.tbdock-left #tbRz { display: none !important; }
 body.tbapart #suggest, body.tbapart #emoPick { position: fixed; z-index: 41; }
 body.tbapart #hint { display: none; }   /* the field gets the room; Enter sends and Esc closes all the same */
 body.tbapart #tbGrip { display: inline-flex; align-items: center; cursor: move; color: var(--muted); }
@@ -1150,7 +1245,8 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
   display: inline-block; width: calc(1.5px * var(--s)); height: 1.15em; margin-right: calc(-1.5px * var(--s)); vertical-align: middle;
   background: var(--accent); animation: ocBlink 1.06s step-end infinite;
 }
-#ownMirror b.os { font-weight: inherit; background: rgba(201, 168, 76, 0.38); }
+#ownMirror u.ot { text-decoration: none; color: #9ba8ff; }
+#ownMirror b.os { font-weight: inherit; background: rgba(88, 134, 255, 0.5); }
 @keyframes ocBlink { 50% { opacity: 0; } }
 .ownfield { -webkit-text-fill-color: transparent !important; text-shadow: none !important; caret-color: transparent !important; }
 .ownfield::placeholder { -webkit-text-fill-color: initial; }
@@ -1189,6 +1285,20 @@ body.nocards .msg.hasdeal:not([data-cat="whisper"]) > .ocd, body.nocards .msg.ha
 #sellBox .si { flex: none; width: 2.5em; height: 2.5em; display: grid; place-items: center; } #sellBox .si img, #sellBox .si svg { width: 100%; height: 100%; object-fit: contain; } #sellBox .si svg { width: 66%; height: 66%; }
 #sellBox .sn { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #sellBox .sw { color: #e3bd63; font-weight: 600; } #sellBox .se { padding: 1em; color: #b3a78c; }
 #sellBox .sd { width: auto; margin: 0.7em; align-items: flex-start; } #sellBox .sd .bt { flex: 1 1 100%; } #sellBox .sd .bt button { flex: 0 1 11em; } #sellBox .sd .sum { margin-top: 0.3em; } #sellBox .sd .si { width: 4.2em; height: 4.2em; }
+/* 2.6.6: somebody calls you or answers you while the box is closed */
+#pings { position: fixed; right: calc(22px * var(--s, 1)); top: 13%; z-index: 58; width: calc(330px * var(--s, 1)); pointer-events: none; }
+body.open #pings { display: none; }
+#pings .ping { display: flex; gap: calc(10px * var(--s, 1)); margin-bottom: calc(8px * var(--s, 1)); padding: calc(10px * var(--s, 1)) calc(12px * var(--s, 1)); border-radius: calc(8px * var(--s, 1));
+  background: linear-gradient(to bottom, rgba(34, 27, 18, 0.97), rgba(16, 13, 9, 0.97)); border: 1px solid rgba(201, 168, 76, 0.45); box-shadow: inset 3px 0 0 #f0b232, 0 calc(6px * var(--s, 1)) calc(20px * var(--s, 1)) rgba(0, 0, 0, 0.5);
+  color: #dbdee1; font: calc(13px * var(--s, 1))/1.35 var(--font-ui); animation: pingIn 0.25s ease-out; }
+#pings .ping.out { opacity: 0; transition: opacity 0.4s; }
+@keyframes pingIn { from { opacity: 0; transform: translateX(24px); } }
+#pings .av { position: relative; flex: none; width: calc(38px * var(--s, 1)); height: calc(38px * var(--s, 1)); border-radius: 50%; overflow: hidden; background: #2a2318; }
+#pings .av img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
+#pings .pb2 { min-width: 0; flex: 1; }
+#pings .pw { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pings .pw b { color: #ffffff; font-weight: 600; } #pings .pw i { color: #a39b8b; font-style: normal; font-size: 0.9em; }
+#pings .pt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 #ask { display: none; position: fixed; left: 50%; top: 34%; transform: translate(-50%, -50%); z-index: 60; box-sizing: border-box; width: calc(400px * var(--s, 1));
   padding: calc(12px * var(--s, 1)) calc(16px * var(--s, 1)) calc(10px * var(--s, 1)); border-radius: 8px; pointer-events: auto; color: #d8ccb2;
   background: linear-gradient(180deg, #17130d, #0e0c09 45%); border: 1px solid rgba(201, 168, 76, 0.45);
@@ -1268,7 +1378,9 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       <div class="section" id="bdSection">Window</div>
       <div class="row"><span>Backdrop (idle)</span><span class="ctl"><input type="range" min="0" max="100" id="bgIdle"><span class="val" id="bgIdleVal"></span></span></div>
       <div class="row"><span>Backdrop (typing)</span><span class="ctl"><input type="range" min="0" max="100" id="bgFocus"><span class="val" id="bgFocusVal"></span></span></div>
-      <div class="row" title="The line you type in: inside the chat window, or a box of its own you drag where you like (its lock keeps it there)"><span>Type box</span><span class="seg" id="tbSeg"><button data-tb="in">In the window</button><button data-tb="apart">On its own</button></span></div>
+      <div class="row" title="Selfie, photo, snip, short, memes and emojis at the end of the line you type in: one button until the pointer is on it"><span>Buttons fold into one</span><span class="toggle" id="tbFold"></span></div>
+      <div class="row" id="profRow" style="display:none" title="Named sets of settings (Oculory > Profiles in the SKSE menu: there you make your own). The ready made ones change only how much of Oculory goes into prompts"><span>Settings profile</span><span class="ctl"><button class="btn" id="profPrev">&lsaquo;</button><span class="val" id="profName" style="width:auto;min-width:13em;text-align:center"></span><button class="btn" id="profNext">&rsaquo;</button><button class="btn" id="profUse">Use</button></span></div>
+      <div class="row" title="The line you type in: inside the chat window, attached to one of its edges (it moves and grows with it), or on its own where you drag it. Dragged close to an edge it attaches by itself; its lock keeps it where it is"><span>Type box</span><span class="seg" id="tbSeg"><button data-tb="in">In the window</button><button data-tb="dock">Attached</button><button data-tb="apart">On its own</button></span></div>
       <div class="row hide" id="uitRow"><span>Hide with Ultimate Immersion Toggle</span><span class="toggle" id="uitToggle"></span></div>
       <div id="genOpts">
         <div class="section">Avatars</div>
@@ -1277,7 +1389,8 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
         <div class="row" title="How thick the ring round each face is, in its writer's flare colour (0: no ring)"><span>Avatar border</span><span class="ctl"><input type="range" min="0" max="300" step="10" id="avRing"><span class="val" id="avRingVal"></span></span></div>
         <div class="row" title="The writer's flare on their ring as on their name: a glow that breathes, light running round it, a heartbeat, a prism (the brighter the tier, the more)"><span>Flare on the border</span><span class="toggle" id="avFlareToggle"></span></div>
         <div class="section">Replies</div>
-        <div class="row" title="How many lines of the post a reply answers show above the reply"><span>Lines of the post</span><span class="ctl"><input type="range" min="1" max="6" step="1" id="quoteRows"><span class="val" id="quoteRowsVal"></span></span></div>
+        <div class="row" title="The post a reply answers: on one line over the name with a hook to it, as on Discord, or in a block above the words"><span>What it answers</span><span class="seg" id="quoteSeg"><button data-q="discord">One line</button><button data-q="block">Block</button></span></div>
+        <div class="row" id="quoteRowsRow" title="How many lines of the post a reply answers show above the reply"><span>Lines of the post</span><span class="ctl"><input type="range" min="1" max="6" step="1" id="quoteRows"><span class="val" id="quoteRowsVal"></span></span></div>
         <div class="row" title="The name over a reply's quote in its writer's flare (the plate behind the brightest tiers dimmed to read)"><span>Name keeps its flare</span><span class="toggle" id="quoteFlareToggle"></span></div>
         <div class="section">Show</div>
         <div id="filterRows"></div>
@@ -1309,19 +1422,24 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     </div>
     <div id="inputRow">
       <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
+      <span id="plusBtn" class="tbx" title="Share a picture: one from your PC, or one taken before"></span>
       <span id="mode">Say</span>
       <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
-      <span id="replyChip" style="display:none"><i>&#x21AA;</i><span></span><em></em><b title="Not a reply after all">&times;</b></span>
       <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
-      <span id="emoBtn" title="Emojis">&#x263A;&#xFE0E;</span>
-      <span id="snapBtn" title="Post a picture to World: aim the camera, take the screen, cut a part out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h3.2l1.6-2.3h6.4l1.6 2.3H20a1 1 0 0 1 1 1v9.8a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.5a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.2" r="3.6"/></svg></span>
       <span id="hint">Enter send &middot; Esc close</span>
+      <span id="tbBtns"><span id="foldBtn" class="tbx" title="Selfie, photo, snip, short, memes, emojis"></span><span id="selfieBtn" class="tbx pics" title="Selfie: you, with what is behind you"></span><span id="quickBtn" class="tbx pics" title="Photo: what you are looking at, at once"></span><span id="snapBtn" class="tbx pics" title="Snip: aim, take the picture, cut out the part you want (Ctrl on its own does the same)"></span><span id="shortBtn" class="tbx pics" title="Short: films what you see, for SkyTube"></span><span class="tbsep pics"></span><span id="memeBtn" class="tbx" title="Memes: everyone's meme pictures, to post or to answer with"><b>MEME</b></span><span id="emoBtn" class="tbx" title="Emojis"></span></span>
+      <span id="replyChip" style="display:none"><i></i><span></span><em></em><b title="Not after all">&times;</b></span>
       <span id="tbLock" title="Lock the type box where it is"></span>
       <div id="tbRz" title="Drag to set its width"></div>
     </div>
     <div id="suggest"></div>
     <div id="emoPick"><div id="emoTabs"></div><div id="emoGrid"></div></div>
     <div id="rxPick"></div>
+    <div id="pings"></div>
+<div id="selLayer"></div>
+    <div id="postBar"></div>
+    <div id="postMenu"></div>
+    <div id="fmtBar"></div>
     <div id="picView"></div>
     <div id="grip"></div>
     <div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
@@ -2150,6 +2268,122 @@ var OcHall = (function () {
   }
   return { init: function (g, u) { go = g; if (u) url = u; }, set: function (c) { codes = c || {}; }, has: function (n) { return !!codes[n]; }, link: link, hide: hide };
 })();
+// 2.6.6: people called in a line you type (the chatbox's and the browser's), as on Discord: @ brings the list, and the one
+// taken stands in the line by the name alone, in blue; the @ goes with the line when it is sent. A name is one
+// piece: a backspace takes all of it.
+//   OcTags.watch(field)                         from here on names in it are kept and drawn
+//   OcTags.put(field, from, to, name, after)    a person in place of [from, to); where the caret goes
+//   OcTags.raw(field)                           the line as it is sent: "@Lydia hello"
+//   OcTags.load(field, text, known)             a sent line back into it; known("lydia hello") -> "Lydia" or ''
+//   OcTags.plain(text)                         a post in plain words, for a line that quotes it
+//   OcTags.marks(field)                         [{ at, name }] in it now
+//   OcTags.caret, OcTags.scroll, OcTags.self     the chatbox types by itself in the game: it has its own of these
+window.OcTags = (function () {
+  'use strict';
+  var fields = [];
+  function of(f) { return f.ocT || (f.ocT = { tags: [], was: f.value, el: null, sig: '' }); }
+  // The line changed: what lies before the change stays, what lies behind it moves, a name in it is looked for again.
+  function sync(f) {
+    var s = of(f), v = f.value, w = s.was, p = 0, q = 0, m = Math.min(v.length, w.length);
+    s.lost = null;
+    if (v === w) return s;
+    s.was = v;
+    if (!s.tags.length) return s;
+    while (p < m && v.charCodeAt(p) === w.charCodeAt(p)) p++;
+    while (q < m - p && v.charCodeAt(v.length - 1 - q) === w.charCodeAt(w.length - 1 - q)) q++;
+    var by = v.length - w.length, taken = {};
+    s.tags = s.tags.filter(function (t) {
+      if (t.at + t.name.length <= p) { taken[t.at] = 1; return true; }
+      if (t.at >= w.length - q) { t.at += by; taken[t.at] = 1; return true; }
+      for (var k = v.indexOf(t.name, Math.max(0, p - t.name.length)); k >= 0; k = v.indexOf(t.name, k + 1)) if (!taken[k]) { t.at = k; taken[k] = 1; return true; }
+      s.lost = { at: t.at, left: t.name.length - 1, by: by };
+      return false;
+    });
+    return s;
+  }
+  function raw(f) {
+    var s = sync(f), v = f.value, out = '', at = 0;
+    s.tags.sort(function (a, b) { return a.at - b.at; }).forEach(function (t) { if (t.at < at || v.substr(t.at, t.name.length) !== t.name) return; out += v.slice(at, t.at) + '@'; at = t.at; });
+    return out + v.slice(at);
+  }
+  function marks(f) { return sync(f).tags.sort(function (a, b) { return a.at - b.at; }); }
+  function put(f, from, to, name, after) {
+    var tail = after === undefined ? ' ' : after, v = f.value;
+    sync(f);
+    f.value = v.slice(0, from) + name + tail + v.slice(to);
+    sync(f);
+    of(f).tags.push({ at: from, name: name });
+    draw(f);
+    return from + name.length + tail.length;
+  }
+  function load(f, text, known) {
+    var s = of(f), rx = /(^|[^\w@#])@/g, out = '', at = 0, m, tags = [];
+    text = String(text || '');
+    while ((m = rx.exec(text)) !== null) {
+      var i = m.index + m[1].length, n = known(text.slice(i + 1));
+      if (!n) continue;
+      out += text.slice(at, i);
+      tags.push({ at: out.length, name: text.substr(i + 1, n.length) });
+      at = i + 1;
+    }
+    f.value = s.was = out + text.slice(at);
+    s.tags = tags;
+    draw(f);
+  }
+  var esc = function (t) { return String(t).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+  function draw(f) {   // a field's words have one colour: with a name in it they are drawn over it, the name in blue
+    var s = sync(f), on = s.tags.length && f.isConnected && !api.self(f);
+    f.classList.toggle('octagged', !!on);
+    if (!on) { if (s.el) { s.el.remove(); s.el = null; s.sig = ''; } return; }
+    var r = f.getBoundingClientRect(), k = f.offsetWidth ? r.width / f.offsetWidth : 0, cs = getComputedStyle(f);
+    if (!s.el) {
+      s.el = document.createElement('div');
+      s.el.className = 'octags';
+      s.el.innerHTML = '<span></span>';
+      document.body.appendChild(s.el);
+    }
+    if (!k || cs.visibility === 'hidden') { s.el.style.display = 'none'; s.sig = ''; return; }
+    var x = api.scroll(f), sig = [f.value, x, r.left, r.top, r.width, r.height, cs.color, marks(f).map(function (t) { return t.at; })].join('|');
+    if (sig === s.sig) return;
+    s.sig = sig;
+    var pl = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.borderLeftWidth) || 0), pr = (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderRightWidth) || 0), st = s.el.style, v = f.value, out = '', at = 0;
+    st.display = 'block'; st.color = cs.color;
+    st.left = (r.left + pl * k) + 'px'; st.top = r.top + 'px'; st.width = Math.max(0, f.offsetWidth - pl - pr) + 'px'; st.height = st.lineHeight = f.offsetHeight + 'px';
+    st.fontFamily = cs.fontFamily; st.fontSize = cs.fontSize; st.fontWeight = cs.fontWeight; st.fontStyle = cs.fontStyle; st.letterSpacing = cs.letterSpacing;
+    st.transform = k === 1 ? '' : 'scale(' + k + ')';
+    s.tags.forEach(function (t) { out += esc(v.slice(at, t.at)) + '<b>' + esc(t.name) + '</b>'; at = t.at + t.name.length; });
+    s.el.firstChild.innerHTML = out + esc(v.slice(at));
+    s.el.firstChild.style.transform = 'translateX(' + -x + 'px)';
+  }
+  function watch(f) {
+    if (fields.indexOf(f) >= 0) return;
+    fields.push(f);
+    of(f);
+    f.addEventListener('input', function () {
+      var s = sync(f), l = s.lost;
+      if (l && l.by === -1) {   // one letter of a name taken away: the whole of it goes
+        var v = f.value;
+        f.value = v.slice(0, l.at) + v.slice(l.at + l.left);
+        sync(f);
+        api.caret(f, l.at);
+      }
+      draw(f);
+    }, true);
+  }
+  setInterval(function () { fields = fields.filter(function (f) { if (f.ocT.tags.length || f.ocT.el) draw(f); return f.isConnected; }); }, 100);
+  // A post in a few plain words, for a line that quotes it: no marks, no @, what is hidden stays hidden.
+  function plain(t) {
+    t = String(t || '').replace(/^>\s+/, '');
+    for (var i = 0; i < 3; i++) t = t.replace(/\|\|(?=\S)[\s\S]*?\S\|\|/g, '\u2026').replace(/`([^`\n]+)`/g, '$1').replace(/(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1/g, '$2').replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?![\w*])/g, '$1$2');
+    return t.replace(/(^|[^\w@#])@(?=[A-Z\u00C0-\u024F])/g, '$1');
+  }
+  var css = document.createElement('style');
+  css.textContent = '.octags{position:fixed;z-index:46;pointer-events:none;overflow:hidden;white-space:pre;transform-origin:0 0}.octags>span{display:inline-block;white-space:pre}.octags b{font-weight:inherit;color:#9ba8ff}.octagged{-webkit-text-fill-color:transparent!important}' +
+    '#win~.octags{z-index:59}';
+  document.head.appendChild(css);
+  var api = { watch: watch, put: put, raw: raw, load: load, draw: draw, marks: marks, plain: plain, self: function () { return false; }, caret: function (f, at) { f.setSelectionRange(at, at); }, scroll: function (f) { return f.scrollLeft; } };
+  return api;
+})();
 </script>
 <!--/@COSMETICS-->
 <script>
@@ -2408,6 +2642,7 @@ var OcHall = (function () {
     body.classList.toggle('hastrade', tradeOn());
     body.classList.toggle('pal-wow', st.palette !== 'classic');
     body.classList.toggle('cs-oculory', st.chatStyle !== 'wow');
+    body.classList.toggle('qdiscord', st.style.quoteStyle !== 'block');   // 2.6.6
     body.classList.toggle('swap', st.splitSwap === true);
     EMOJI_TOGGLES.forEach(function (t) { body.classList.toggle('noemo-' + t[0], st.emoji[t[0]] === false); });
     VIEW_TABS.forEach(function (t) { body.classList.toggle('tab-' + t, t === tab); });
@@ -2472,7 +2707,9 @@ var OcHall = (function () {
     document.documentElement.style.setProperty('--avs', (avs / 100).toFixed(2));
     document.documentElement.style.setProperty('--yas', (yas / 100).toFixed(2));
     // 2.0.4: a reply's quote: how many lines of the post, and whether the name keeps its flare
-    var qr = clamp(Math.round(num(st.style.quoteRows, 2)), 1, 6);
+    var qr = clamp(Math.round(num(st.style.quoteRows, 2)), 1, 6), qb = st.style.quoteStyle === 'block', qs = $('quoteSeg').children;
+    for (var qi = 0; qi < qs.length; qi++) qs[qi].classList.toggle('on', qs[qi].getAttribute('data-q') === (qb ? 'block' : 'discord'));
+    $('quoteRowsRow').style.display = qb ? '' : 'none';
     document.documentElement.style.setProperty('--qrows', String(qr));
     $('quoteRows').value = qr;
     $('quoteRowsVal').textContent = qr + (qr === 1 ? ' line' : ' lines');
@@ -2916,6 +3153,7 @@ var OcHall = (function () {
 
   // An ordinary emoji in el: the system's, or Oculory's own drawing of it (the salt shaker).
   function setEmoji(el, e) {
+    el.setAttribute('data-t', e);   // 2.6.6: what it stands for, when words are copied
     var art = window.OcCos && OcCos.emojiArt(e);
     if (art) el.innerHTML = art; else el.textContent = e;   // the fixed drawing, never chat text
     return el;
@@ -2957,6 +3195,7 @@ var OcHall = (function () {
     el.dataset.cat = m.cat;
     el.dataset.who = showWho ? who : '';
     el.dataset.time = String(m.time || Date.now());
+    el.ocRaw = String(m.text || '');
 
     var t = document.createElement('span');
     t.className = 'time';
@@ -3041,33 +3280,26 @@ var OcHall = (function () {
     drawReply();
     setTimeout(function () { input.focus(); }, 0);
   }
-  // 2.6.3: a post's words: a click answers the post, a right click copies them. Not on what is something of its own in them
-  // (a book of the Lexicon, a code of the Hall), nor at the end of a drag.
-  var wordsAt = null, copiedAt = 0;
-  function wordsOf(t) {
-    var w = t && t.closest ? t.closest('.txt') : null;
-    if (!w || !w.closest('.msg') || !log.contains(w)) return null;
-    for (var n = t; n && n !== w; n = n.parentNode) if (/^(A|BUTTON|INPUT)$/.test(n.tagName) || getComputedStyle(n).cursor === 'pointer') return null;
-    return w;
-  }
-  function copyWords(w) {
-    if (Date.now() - copiedAt < 300) return;   // (a right click comes as two events)
-    copiedAt = Date.now();
-    var el = w.closest('.msg'), text = String(el.ocRaw || w.textContent || '').trim();
-    if (!text) return;
-    send('clip', text);
-    flashNote('Copied');
-  }
   function endReply() { if (!replyTo) return; replyTo = null; drawReply(); }
+  function endBoth() { if (!replyTo && !fwd) return false; replyTo = null; fwd = null; drawReply(); return true; }
   function drawReply() {
     var c = $('replyChip');
-    c.style.display = replyTo ? '' : 'none';
+    c.style.display = replyTo || fwd ? '' : 'none';
+    $('inputRow').classList.toggle('strip', !!(replyTo || fwd));
+    c.classList.toggle('fwd', !!fwd);
+    c.querySelector('i').textContent = fwd ? 'Forwarding' : 'Replying to';
+    if (fwd) {   // 2.6.6
+      c.querySelector('span').textContent = fwd.who;
+      c.querySelector('em').textContent = OcTags.plain(fwd.text);
+      c.title = 'Goes along under what you write: ' + fwd.who + ': ' + fwd.text + '\nEnter sends it, Esc: not after all';
+      return;
+    }
     if (!replyTo) return;
     c.querySelector('span').textContent = replyTo.who || 'the Network';
-    c.querySelector('em').textContent = replyTo.text || '';   // 2.6.3: what it answers
+    c.querySelector('em').textContent = OcTags.plain(replyTo.text);   // 2.6.3: what it answers
     c.title = 'Replying to ' + (replyTo.who || 'the Network') + (replyTo.text ? ': ' + replyTo.text : '') + '\nEsc: not a reply after all';
   }
-  $('replyChip').querySelector('b').addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); endReply(); input.focus(); });
+  $('replyChip').querySelector('b').addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); endBoth(); input.focus(); });
   // a post to World: as a reply when one is being written
   function sayWorld(d) {
     if (replyTo) d.re = replyTo.id;
@@ -3126,8 +3358,8 @@ var OcHall = (function () {
       if (!x.who || !x.who.length) return;
       var v = rxValue(x.e), mine = d.myEmoji === x.e;
       row.appendChild(emojiPill((v > 0 ? 'like' : v < 0 ? 'dislike' : 'meh') + (mine ? ' mine' : ''), x.e, x.who.length,
-        x.e + ' from ' + whoList(x.who) + (v > 0 ? ' (+1 renown each)' : v < 0 ? ' (-1 renown each)' : '') + (d.own ? '' : mine ? '. Click to take yours back.' : '. Click to react the same.'),
-        function () { if (!d.own) react(id, 'emoji', 0, x.e); }));
+        x.e + ' from ' + whoList(x.who) + (v > 0 ? ' (+1 renown each)' : v < 0 ? ' (-1 renown each)' : '') + (d.own && !d.yours ? '' : mine ? '. Click to take yours back.' : '. Click to react the same.'),
+        function () { if (!d.own || d.yours) reactWith(id, x.e); }));
     });
   }
   function renderReacts(el) {
@@ -3144,7 +3376,17 @@ var OcHall = (function () {
         b.name + ' (' + b.cost + ' hype, +' + (b.cost / 10) + ' renown each) from ' + whoList((d.boostedBy || [])[k]) + (d.own ? '' : '. Click to hype it again.'),
         function () { if (!d.own) react(id, 'boost', k); }));
     });
-    if (row.childNodes.length) el.appendChild(row);
+    if (row.childNodes.length) {
+      if (!d.own || d.yours) {   // 2.6.6: one more, beside those there
+        var ap = span('rx addpill', '');
+        ap.appendChild(pIcon('smile'));
+        ap.title = 'Add a reaction';
+        ap.addEventListener('mousedown', function (e) { e.stopPropagation(); e.preventDefault(); });
+        ap.addEventListener('click', function (e) { e.stopPropagation(); if (rxFor === String(id)) closeRxPick(); else openRxPick(String(id), ap); });
+        row.appendChild(ap);
+      }
+      el.appendChild(row);
+    }
   }
   // The picker: like, dislike, and the boosts with what they cost against today's hype.
   var rxPick = $('rxPick'), rxFor = '';
@@ -3165,11 +3407,12 @@ var OcHall = (function () {
       setEmoji(opt, o[0]);
       opt.title = o[2] + (o[1] > 0 ? ': +1 renown to the writer' : o[1] < 0 ? ': -1 renown to the writer' : ': no renown either way') +
         (d.myEmoji === o[0] ? ' (click again to take it back)' : '');
-      opt.addEventListener('click', function () { react(rxFor, 'emoji', 0, o[0]); closeRxPick(); });
+      opt.addEventListener('click', function () { reactWith(rxFor, o[0]); closeRxPick(); hideBar(); });
       row.appendChild(opt);
     });
     rxPick.appendChild(row);
-    BOOSTS.forEach(function (b, k) {
+    h.style.display = d.own ? 'none' : '';   // your own are not hyped
+    if (!d.own) BOOSTS.forEach(function (b, k) {
       var opt = document.createElement('div'), can = b.cost <= hype.left;
       opt.className = 'opt' + (can ? '' : ' off');
       opt.innerHTML = BOOST_ICON[b.id] || BOOST_ICON.spark;   // fixed drawing
@@ -3208,13 +3451,6 @@ var OcHall = (function () {
     if (!wid) return;
     el.dataset.wid = wid;
     el.dataset.type = worldTarget(target).type;
-    if (!own) el.appendChild(rxAdd(wid));
-    var rp = span('rxadd rxreply', '');
-    rp.innerHTML = RX_ICON.reply;   // fixed drawing
-    rp.title = 'Reply: with words, an emoji, a meme or a picture';
-    rp.addEventListener('mousedown', function (e) { e.stopPropagation(); e.preventDefault(); });
-    rp.addEventListener('click', function (e) { e.stopPropagation(); startReply(el); });
-    el.appendChild(rp);
     if (state.reacts[wid]) renderReacts(el);
   }
   window.cbReact = guarded('cbReact', function (arg) {
@@ -3310,7 +3546,8 @@ var OcHall = (function () {
     el.appendChild(span('wtime', fmtTime(m.time || Date.now())));
     el.appendChild(span('wsep', ':'));
     var quote = commentQuote(m.target);
-    if (quote) el.appendChild(quote);
+    if (quote) { el.appendChild(quote); el.classList.add('hasq'); }
+    if (!wt.you && state.player && (fieldOf(m.target, 'rew').toLowerCase() === state.player.toLowerCase() || String(m.text).toLowerCase().indexOf('@' + state.player.toLowerCase()) >= 0)) el.classList.add('tome');   // 2.6.6: to you
     if (pic) {   // the picture (its caption on it), the words beside it (before 1.12.0 lines: the text was the caption)
       var cap = capOf(m.target), words = String(m.text || '');
       if (cap === null) { cap = words; words = ''; }
@@ -3345,6 +3582,7 @@ var OcHall = (function () {
       cosText(txt, wt.you ? state.player : who);
       el.appendChild(txt);
     }
+    if (fieldOf(m.target, 'ed')) { var et = el.querySelector('.txt'); if (et) et.appendChild(span('edited', ' (edited)')); }   // 2.6.6
     dealCard(el, m.target);
     reactable(el, m.target, wt.you);
     if (!lineVisible(m.cat, el)) el.style.display = 'none';
@@ -3416,13 +3654,17 @@ var OcHall = (function () {
     }
     var body = span('qbody', ''), head = span('qhead', '');
     head.appendChild(span('arrow', '\u21AA'));
+    var isMe = state.player && who.toLowerCase() === state.player.toLowerCase(), re2 = isMe ? null : rosterEntry(who);
+    var qa = who === 'the Network' ? netAvatar('news') : avatarEl(who, isMe ? (state.worldYou || {}).avatar || '' : (re2 && re2.avatar) || '', 0);   // 2.6.6: a small face
+    qa.className = 'qav';
+    q.appendChild(qa);
     var styled = state.settings.style.quoteFlare !== false && who !== 'the Network';
     var nm = styled ? nameSpan(who, false) : span('qname', who);
     if (styled) { nm.className += ' qname'; Cos.name(nm, cosOf(who)); }
     head.appendChild(nm);
     body.appendChild(head);
     var text = span('qtext', '');
-    if (words) { appendWorldText(text, words); Cos.emojify(text, cosOf(who)); }   // their own emoji pack, as in the post
+    if (words) { var wf = FWD_RX.exec(words); appendMarked(text, wf ? wf[1] || wf[2] + ': ' + wf[3] : words.replace(/^>\s+/, '')); Cos.emojify(text, cosOf(who)); }   // their own emoji pack, as in the post
     else text.textContent = pic ? (who === 'the Network' ? 'a picture' : who + '\u2019s picture') : desc;
     body.appendChild(text);
     q.appendChild(body);
@@ -4018,7 +4260,12 @@ var OcHall = (function () {
   }
   log.addEventListener('mousedown', function (ev) {
     var t = personAt(ev.target);
-    if (!t) { closeNameMenu(); return; }
+    if (!t) {
+      closeNameMenu();
+      var pe = ev.button === 2 && state.open && ev.target.closest ? ev.target.closest('.msg') : null;   // 2.6.6: on the press: not every engine tells of a context menu
+      if (pe && postKind(pe) && !pe.querySelector('.pedit')) { ev.preventDefault(); lastMenuAt = Date.now(); showIf(pe); openPostMenu(pe, ev.clientX, ev.clientY); }
+      return;
+    }
     if (!state.open || !worldAvailable()) return;
     ev.preventDefault();
     ev.stopPropagation();
@@ -4026,28 +4273,555 @@ var OcHall = (function () {
     else if (ev.button === 0 && ev.shiftKey) { closeNameMenu(); startWhisper(t.dataset.name); }
     else if (ev.button === 0 && t.dataset.name !== state.player) { closeNameMenu(); insertName(t.dataset.name); pressed(t); }
   });
-  log.addEventListener('mousedown', function (ev) {
-    var w = state.open ? wordsOf(ev.target) : null;
-    wordsAt = w && ev.button === 0 ? { w: w, x: ev.clientX, y: ev.clientY } : null;
-    if (w && ev.button === 2) copyWords(w);
-  });
-  log.addEventListener('click', function (ev) {
-    var w = state.open && worldAvailable() ? wordsOf(ev.target) : null, at = wordsAt;
-    wordsAt = null;
-    if (!w || !at || at.w !== w || Math.abs(ev.clientX - at.x) + Math.abs(ev.clientY - at.y) > 8) return;
-    var el = w.closest('.msg[data-wid]');
-    if (!el) return;
-    startReply(el);
-    pressed(el);
-  });
   log.addEventListener('contextmenu', function (ev) {
     ev.preventDefault();
-    var w = state.open ? wordsOf(ev.target) : null;
-    if (w) { copyWords(w); return; }
-    var t = personAt(ev.target);
-    if (t && state.open && worldAvailable() && Date.now() - lastMenuAt > 300) openNameMenu(t.dataset.name, ev.clientX, ev.clientY);
+    if (!state.open) return;
+    var t = personAt(ev.target), el = ev.target.closest ? ev.target.closest('.msg') : null;
+    if (t) { if (worldAvailable() && Date.now() - lastMenuAt > 300) openNameMenu(t.dataset.name, ev.clientX, ev.clientY); }
+    else if (el && el !== menuEl && !el.querySelector('.pedit') && Date.now() - lastMenuAt > 300) { showIf(el); openPostMenu(el, ev.clientX, ev.clientY); }   // 2.6.6
   });
   document.addEventListener('mousedown', function (ev) { if (nameMenu && !nameMenu.contains(ev.target)) closeNameMenu(); }, true);
+
+  // ---- posts as on Discord (2.6.6) ----------------------------------------------------------------------------------
+  // The pointer on a post brings up a small bar at its top right: your three most used reactions, all of them, reply (edit
+  // on your own), forward and more. A right click, or "more", opens the menu. Words are selected with the mouse in the
+  // posts and copied with Ctrl+C; your own posts are edited where they stand. All of it works by itself, on the mouse
+  // events alone, so it is the same while typing in the game, where the view has neither the keyboard nor a selection.
+  var PI = {
+    smile: '<circle cx="12" cy="12" r="9.2" fill="currentColor"/><circle cx="8.7" cy="9.8" r="1.45" fill="var(--pi)"/><circle cx="15.3" cy="9.8" r="1.45" fill="var(--pi)"/><path d="M7 13.6h10a5 5 0 0 1-10 0z" fill="var(--pi)"/>',
+    reply: '<path d="M10 5 3 11.4l7 6.4v-4.1c5 0 8 1.4 10.6 5C20.2 12.6 16.6 9.300 10 9.100z" fill="currentColor"/>',
+    fwd: '<path d="m14 5 7 6.400-7 6.400v-4.100c-5 0-8 1.400-10.600 5C3.800 12.600 7.400 9.300 14 9.100z" fill="currentColor"/>',
+    plus: '<path d="M10.8 4h2.400v6.800H20v2.400h-6.800V20h-2.400v-6.800H4v-2.400h6.800z" fill="currentColor"/>',
+    photo: '<rect x="3" y="4" width="18" height="16" rx="3" fill="currentColor"/><circle cx="8.500" cy="9.300" r="1.800" fill="var(--pi)"/><path d="M5.500 17.500l4.300-5 2.800 3.100 2.700-3.600 3.700 5.500z" fill="var(--pi)"/>',
+    cam: '<path d="M4 7.500h3.200l1.600-2.300h6.400l1.600 2.300H20a1 1 0 0 1 1 1v9.800a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8.500a1 1 0 0 1 1-1z" fill="currentColor"/><circle cx="12" cy="13" r="3.600" fill="var(--pi)"/>',
+    selfie: '<rect x="6" y="2" width="12" height="20" rx="2.800" fill="currentColor"/><circle cx="12" cy="9.500" r="2.600" fill="var(--pi)"/><path d="M7.800 17.500c0-2.700 1.900-4.300 4.200-4.300s4.200 1.600 4.200 4.300z" fill="var(--pi)"/>',
+    snip: '<path d="M20.500 4.200 11 13.700l2.200 2.200a3.300 3.300 0 1 1-1.700 1.700l-2.200-2.200-2.200 2.200a3.300 3.300 0 1 1-1.700-1.700L18.300 3.100z" fill="currentColor"/><circle cx="4.700" cy="18.900" r="1.300" fill="var(--pi)"/><circle cx="14.500" cy="18.900" r="1.300" fill="var(--pi)"/><path d="m3.500 3.100 6.700 6.700-1.700 1.700-5.500-5.500z" fill="currentColor"/>',
+    upload: '<path d="M6 2h7.500L20 8.500V11h-7a2 2 0 0 0-2 2v9H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="currentColor"/><path d="M13 3.500V9h5.500z" fill="var(--pi)"/><path d="m17.500 12.500 4.500 4.500h-3v5h-3v-5h-3z" fill="currentColor"/>',
+    paste: '<path d="M9 2h6a1 1 0 0 1 1 1v1h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2V3a1 1 0 0 1 1-1z" fill="currentColor"/><path d="M9.500 3.500h5V6h-5z" fill="var(--pi)"/><path d="M7 18.500l3.200-4.500 2.400 2.800 1.700-2.200 2.900 3.900z" fill="var(--pi)"/>',
+    meme: '<rect x="3" y="3" width="18" height="18" rx="4" fill="currentColor"/><circle cx="8.800" cy="9.500" r="1.500" fill="var(--pi)"/><circle cx="15.200" cy="9.500" r="1.500" fill="var(--pi)"/><path d="M7 13.400h10a5 5 0 0 1-10 0z" fill="var(--pi)"/>',
+    selfies: '<rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><circle cx="12" cy="9.500" r="3.200" fill="var(--pi)"/><path d="M6 19c0-3.500 2.700-5.200 6-5.200s6 1.700 6 5.200z" fill="var(--pi)"/>',
+    apps: '<circle cx="7" cy="7" r="4" fill="currentColor"/><rect x="13" y="3" width="8" height="8" rx="2" fill="currentColor"/><path d="m7 12.500 4.500 4.500L7 21.500 2.500 17z" fill="currentColor"/><path d="m17 12.500 1.300 3.200 3.200 1.300-3.200 1.300L17 21.500l-1.300-3.200-3.200-1.300 3.200-1.300z" fill="currentColor"/>',
+    film: '<rect x="3" y="6" width="12.500" height="12" rx="2.500" fill="currentColor"/><path d="m17 10.500 4-2.500v8l-4-2.500z" fill="currentColor"/>',
+    edit: '<path d="M4 16.700V20h3.300L17.500 9.800l-3.300-3.300zM20 7.300a1 1 0 0 0 0-1.400L18.100 4a1 1 0 0 0-1.400 0l-1.500 1.500 3.300 3.300z" fill="currentColor"/>',
+    more: '<circle cx="5" cy="12" r="2.100" fill="currentColor"/><circle cx="12" cy="12" r="2.100" fill="currentColor"/><circle cx="19" cy="12" r="2.100" fill="currentColor"/>',
+    copy: '<path d="M15 3H6a2 2 0 0 0-2 2v11h2V5h9z" fill="currentColor"/><rect x="8" y="7" width="12" height="14" rx="2" fill="currentColor"/>',
+    del: '<path d="M9 3h6l1 2h4v2H4V5h4zM6 9h12l-1 11a2 2 0 0 1-2 1.800H9A2 2 0 0 1 7 20z" fill="currentColor"/>',
+    flag: '<path d="M5 2v20h2v-8h5l1 2h7V5h-6l-1-2H7V2z" fill="currentColor"/>',
+    say: '<path d="M12 4C7 4 3 7.200 3 11.200c0 2.200 1.200 4.200 3.200 5.500L5.500 21l4.300-2.700c.7.100 1.400.200 2.200.200 5 0 9-3.200 9-7.300S17 4 12 4z" fill="currentColor"/>'
+  };
+  function pIcon(k) { var s = span('pi', ''); s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + PI[k] + '</svg>'; return s; }   // fixed drawings
+  var postBar = $('postBar'), postMenu = $('postMenu'), selLayer = $('selLayer'), fmtBar = $('fmtBar'), barEl = null, menuEl = null, overBar = false, overPost = null;
+  function postKind(el) {
+    var c = el.dataset.cat;
+    if (el.dataset.wid) return 'world';
+    if (!el.querySelector('.txt')) return '';
+    return c === 'whisper' || c === 'faction' || c === 'party' ? (el.classList.contains('ptsys') ? '' : c) : c === 'sn_npc' ? 'say' : '';
+  }
+  function ownLine(el) { return el.classList.contains('wyou'); }
+  function byOf(el) {   // whose words it is, '' the Network
+    if (ownLine(el)) return state.player || 'you';
+    var n = el.querySelector('.name[data-name]');
+    return n ? n.dataset.name : el.querySelector('.wav.net') ? '' : (el.querySelector('.wname') || {}).textContent || '';
+  }
+  function rawWords(el) {   // as it was written: emojis as their codes, a picture without words by its caption
+    var t = el.querySelector('.txt'), raw = String(el.ocRaw || (t ? plainOf(t, null) : '')).trim();
+    if (raw === NO_CAPTION) raw = '';
+    if (!raw) { var c = el.querySelector('.memepic .cap'); raw = c ? c.textContent.trim() : ''; }
+    return raw;
+  }
+  // The reactions you use most, first of all of them; until you have used some, these.
+  function quickRx(n) {
+    var used = state.settings.style.rxUsed || {}, all = RX_EMOJIS.map(function (e) { return e[0]; }).filter(function (e) { return used[e] > 0; });
+    all.sort(function (a, b) { return used[b] - used[a]; });
+    ['\uD83D\uDD25', '\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02'].forEach(function (e) { if (all.indexOf(e) < 0) all.push(e); });
+    return all.slice(0, n);
+  }
+  function reactWith(id, e) {
+    if ((state.reacts[id] || {}).myEmoji !== e) {   // (the same again takes it back)
+      var used = state.settings.style.rxUsed = state.settings.style.rxUsed || {};
+      used[e] = (used[e] || 0) + 1;
+      saveSoon();
+    }
+    react(id, 'emoji', 0, e);
+  }
+  function rxOn() { return document.body.classList.contains('reacting'); }
+  function answer(el) {
+    var k = postKind(el), who = byOf(el);
+    if (k === 'world') { startReply(el); return; }
+    if (k === 'whisper') { startWhisper(el.querySelector('.name[data-name]') ? el.querySelector('.name[data-name]').dataset.name : who); return; }
+    setChannel(k === 'say' ? 'say' : k);
+    if (who && who !== state.player && OcTags.raw(input).indexOf('@' + who) !== 0) OcTags.put(input, 0, 0, who);
+    updateMode();
+    setTimeout(function () { input.focus(); input.selectionStart = input.selectionEnd = input.value.length; }, 0);
+  }
+  function barButton(cls, title, face, fn) {
+    var b = span('pb ' + cls, '');
+    if (typeof face === 'string') setEmoji(b, face); else b.appendChild(face);
+    b.title = title;
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', function (e) { e.stopPropagation(); fn(b); });
+    postBar.appendChild(b);
+    return b;
+  }
+  function showBar(el) {
+    if (barEl === el) { placeBar(); return; }
+    if (barEl) barEl.classList.remove('hov');
+    var kind = postKind(el), own = ownLine(el), id = el.dataset.wid, rx = kind === 'world' && rxOn();
+    barEl = el;
+    el.classList.add('hov');
+    postBar.innerHTML = '';
+    if (rx) {
+      quickRx(3).forEach(function (e) { barButton('q' + ((state.reacts[id] || {}).myEmoji === e ? ' on' : ''), 'React with ' + e, e, function () { reactWith(id, e); hideBar(); }); });
+      postBar.appendChild(span('pbsep', ''));
+      barButton('add', own ? 'Add a reaction' : 'Add a reaction, or hype', pIcon('smile'), function (b) { if (rxFor === id) closeRxPick(); else openRxPick(id, b); });
+    }
+    if (own && kind === 'world') barButton('edit', 'Edit', pIcon('edit'), function () { startEdit(el); });
+    else barButton('reply', 'Reply', pIcon('reply'), function () { hideBar(); answer(el); });
+    if (rawWords(el)) barButton('fwd', 'Forward', pIcon('fwd'), function (b) { var r = b.getBoundingClientRect(); openPostMenu(el, r.left, r.bottom + 4, 'fwd'); });
+    barButton('more', 'More', pIcon('more'), function (b) { var r = b.getBoundingClientRect(); openPostMenu(el, r.left, r.bottom + 4); });
+    postBar.className = 'on';
+    placeBar();
+  }
+  function hideBar() {
+    if (barEl) barEl.classList.remove('hov');
+    barEl = null; overBar = false;
+    postBar.className = '';
+  }
+  function placeBar() {
+    if (!barEl) return;
+    if (!barEl.isConnected || !state.open || barEl.offsetParent === null) { hideBar(); return; }
+    var r = barEl.getBoundingClientRect(), L = log.getBoundingClientRect(), h = postBar.offsetHeight, w = postBar.offsetWidth;
+    if (r.bottom < L.top + 6 || r.top > L.bottom - 6) { hideBar(); return; }
+    postBar.style.left = Math.round(Math.max(L.left, Math.min(r.right, L.left + log.clientWidth) - w - 6)) + 'px';
+    postBar.style.top = Math.round(Math.max(L.top - h * 0.5, Math.min(r.top - h * 0.55, L.bottom - h))) + 'px';
+  }
+  function barMayGo() { setTimeout(function () { if (!overBar && !menuEl && rxFor === '' && overPost !== barEl) hideBar(); }, 80); }
+  log.addEventListener('mouseover', function (e) {
+    var el = overPost = e.target.closest ? e.target.closest('.msg') : null;
+    if (!state.open || selDrag || menuEl) return;
+    if (el && log.contains(el) && postKind(el) && !el.querySelector('.pedit')) showBar(el);
+    else if (!overBar && rxFor === '') hideBar();
+  });
+  log.addEventListener('mouseleave', function () { overPost = null; barMayGo(); });
+  postBar.addEventListener('mouseenter', function () { overBar = true; });
+  postBar.addEventListener('mouseleave', function () { overBar = false; barMayGo(); });
+  log.addEventListener('scroll', function () { placeBar(); if (menuEl) closePostMenu(); drawSel(); });
+  window.addEventListener('resize', function () { hideBar(); closePostMenu(); drawSel(); });
+
+  // ---- the menu
+  function closePostMenu() {
+    if (!menuEl) return;
+    menuEl.classList.remove('hov');
+    menuEl = null;
+    postMenu.className = ''; postMenu.innerHTML = '';
+    barMayGo();
+  }
+  function menuRow(icon, text, fn, cls) {
+    var d = document.createElement('div');
+    d.className = 'pmi' + (cls ? ' ' + cls : '');
+    d.appendChild(span('t', text));
+    if (icon) d.appendChild(pIcon(icon));
+    d.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    d.addEventListener('click', function (e) { e.stopPropagation(); fn(d); });
+    postMenu.appendChild(d);
+    return d;
+  }
+  function menuLine() { if (postMenu.lastChild && postMenu.lastChild.className !== 'pms') { var s = document.createElement('div'); s.className = 'pms'; postMenu.appendChild(s); } }
+  function openPostMenu(el, x, y, part) {
+    var kind = postKind(el), own = ownLine(el), id = el.dataset.wid, words = rawWords(el), who = byOf(el), chosen = selText(), entry = rosterEntry(who);
+    closePostMenu(); closeNameMenu(); closeRxPick();
+    menuEl = el;
+    el.classList.add('hov');
+    postMenu.innerHTML = '';
+    function then(fn) { return function (d) { closePostMenu(); hideBar(); fn(d); }; }
+    if (part === 'fwd') {
+      postMenu.appendChild(span('pmh', 'Forward to'));
+      menuRow('', 'World', then(function () { startForward(el, 'world', '', 'chat'); }));
+      if (tradeOn()) menuRow('', 'Trade', then(function () { startForward(el, 'world', '', 'trade'); }));
+      menuRow('', 'Party', then(function () { startForward(el, 'party'); }));
+      if (((state.worldYou || {}).ranks || []).length || state.partyFaction) menuRow('', 'Faction', then(function () { startForward(el, 'faction'); }));
+      var some = [], all = log.querySelectorAll('.msg.cat-whisper .name[data-name]');
+      for (var i = all.length - 1; i >= 0 && some.length < 4; i--) if (some.indexOf(all[i].dataset.name) < 0 && all[i].dataset.name !== who) some.push(all[i].dataset.name);
+      if (some.length) menuLine();
+      some.forEach(function (n) { menuRow('say', n, then(function () { startForward(el, 'whisper', n); })); });
+      menuLine();
+      menuRow('', 'Whisper somebody else...', then(function () { startForward(el, 'say'); input.value = '/w '; updateMode(); }));
+    } else {
+      if (kind === 'world' && rxOn()) {
+        var row = document.createElement('div');
+        row.className = 'pmq';
+        quickRx(4).forEach(function (e) {
+          var b = setEmoji(span('q' + ((state.reacts[id] || {}).myEmoji === e ? ' on' : ''), ''), e);
+          b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+          b.addEventListener('click', function (ev) { ev.stopPropagation(); closePostMenu(); hideBar(); reactWith(id, e); });
+          row.appendChild(b);
+        });
+        postMenu.appendChild(row);
+        menuRow('smile', own ? 'Add Reaction' : 'Add Reaction or Hype', function (d) { var r = d.getBoundingClientRect(); closePostMenu(); openRxPick(id, { getBoundingClientRect: function () { return r; } }); });
+        menuLine();
+      }
+      if (own && kind === 'world') menuRow('edit', 'Edit Post', then(function () { startEdit(el); }));
+      if (kind) menuRow('reply', 'Reply', then(function () { answer(el); }));
+      if (kind && words) menuRow('fwd', 'Forward', function () { openPostMenu(el, x, y, 'fwd'); });
+      menuLine();
+      if (chosen) menuRow('copy', 'Copy Selection', then(copySel));
+      if (words) menuRow('copy', 'Copy Text', then(function () { send('clip', words); flashNote('Copied'); }));
+      if (kind && who && !own && !(entry && entry.group === 'divine')) menuRow('say', kind === 'say' ? 'Mention' : 'Whisper to ' + who, then(function () { if (kind === 'say') insertName(who); else startWhisper(who); }));
+      if (own && kind === 'world') {
+        menuLine();
+        menuRow('del', 'Delete Post', function (d) {   // asked once more, where it stands
+          if (d.classList.contains('sure')) { closePostMenu(); hideBar(); send('wcdel', String(id)); return; }
+          d.classList.add('sure');
+          d.firstChild.textContent = 'Click again to delete it';
+        }, 'red');
+      } else if (kind === 'world' && who && state.mods && !(entry && entry.group === 'divine')) {
+        menuLine();
+        menuRow('flag', 'Report Post', then(function () { send('report', JSON.stringify({ name: who, why: words ? 'this post: "' + words.slice(0, 200) + '"' : '' })); }), 'red');
+      }
+    }
+    if (postMenu.lastChild && postMenu.lastChild.className === 'pms') postMenu.removeChild(postMenu.lastChild);
+    if (!postMenu.childNodes.length) { menuEl.classList.remove('hov'); menuEl = null; return; }
+    postMenu.className = 'on';
+    var w = postMenu.offsetWidth, h = postMenu.offsetHeight;
+    postMenu.style.left = Math.max(4, Math.min(x, window.innerWidth - w - 4)) + 'px';
+    postMenu.style.top = Math.max(4, Math.min(y, window.innerHeight - h - 4)) + 'px';
+  }
+  postMenu.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+  var plusShut = 0;
+  document.addEventListener('mousedown', function (e) { if (menuEl && !postMenu.contains(e.target)) { if (menuEl.id === 'plusBtn') plusShut = Date.now(); closePostMenu(); } }, true);
+
+  // ---- forwarding: the post goes along under whatever you write, to the channel or the person chosen
+  var fwd = null;   // { who, text }
+  var FWD_RX = /^([\s\S]*?)\s*Forwarded from ([^:"\n]{1,60}): "([\s\S]*)"$/;
+  function startForward(el, ch, to, type) {
+    var words = rawWords(el), was = FWD_RX.exec(words);
+    endReply();
+    setChannel(ch, to || '', type);
+    fwd = was ? { who: was[2], text: was[3] } : { who: byOf(el) || 'the Network', text: words };   // one forwarded on is still its writer's
+    if (fwd.text.length > 300) fwd.text = fwd.text.slice(0, 300) + '...';
+    drawReply();
+    setTimeout(function () { input.focus(); input.selectionStart = input.selectionEnd = input.value.length; }, 0);
+  }
+  function withForward(text) {
+    var t = 'Forwarded from ' + fwd.who + ': "' + fwd.text + '"', v = String(text || '').trim();
+    fwd = null;
+    drawReply();
+    return v ? v + ' ' + t : t;
+  }
+  function lastOwn() { var all = log.querySelectorAll('.msg.wyou[data-wid]'); for (var i = all.length - 1; i >= 0; i--) if (all[i].style.display !== 'none') return all[i]; return null; }
+
+  // ---- editing your own post where it stands: Enter saves, Escape lets it be, emptied it is deleted (asked once more)
+  function startEdit(el) {
+    if (!el || el.querySelector('.pedit')) return;
+    hideBar(); clearSel();
+    var t = el.querySelector('.txt'), raw = String(el.ocRaw || '').trim(), f = document.createElement('input'), w = document.createElement('div');
+    if (raw === NO_CAPTION) raw = '';
+    w.className = 'pedit';
+    f.type = 'text'; f.className = 'peditin'; OcTags.load(f, raw, nameAt); f.autocomplete = 'off'; f.spellcheck = false; f.maxLength = 1000;
+    w.appendChild(f);
+    var h = span('pehint', 'escape to '), c = span('pea', 'cancel'), s = span('pea', 'save');
+    h.appendChild(c); h.appendChild(document.createTextNode(' \u2022 enter to ')); h.appendChild(s);
+    w.appendChild(h);
+    el.classList.add('editing');
+    if (t) t.parentNode.insertBefore(w, t.nextSibling); else el.appendChild(w);
+    OcTags.watch(f);
+    function end() { if (w.parentNode) w.parentNode.removeChild(w); el.classList.remove('editing'); input.focus(); }
+    function save() {
+      var v = OcTags.raw(f).trim();
+      if (!v && !el.querySelector('.memepic')) {
+        if (h.dataset.sure) { end(); send('wcdel', String(el.dataset.wid)); return; }
+        h.dataset.sure = '1'; h.textContent = 'Nothing left of it: enter again deletes the post, escape keeps it';
+        return;
+      }
+      end();
+      if (v !== raw) send('wcedit', JSON.stringify({ id: Number(el.dataset.wid), text: v }));
+    }
+    w.addEventListener('mousedown', function (e) { e.stopPropagation(); if (e.target !== f) e.preventDefault(); });
+    c.addEventListener('click', end); s.addEventListener('click', save);
+    f.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (!e.repeat) save(); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(); }
+      else e.stopPropagation();
+    });
+    setTimeout(function () { f.focus(); f.selectionStart = f.selectionEnd = f.value.length; if (el.scrollIntoView && el.getBoundingClientRect().bottom > log.getBoundingClientRect().bottom) el.scrollIntoView({ block: 'end' }); }, 0);
+  }
+  // A post changed or gone (the plugin's word for it, for every page).
+  window.cbEdit = guarded('cbEdit', function (arg) {
+    var m = parse(arg), id = m && idOf(m.target), el = id && log.querySelector('.msg[data-wid="' + id + '"]');
+    if (!el) return;
+    var fresh = lineEl(m);
+    if (barEl === el) hideBar();
+    if (menuEl === el) closePostMenu();
+    clearSel();
+    ['turn', 'far'].forEach(function (c) { if (el.classList.contains(c)) fresh.classList.add(c); });
+    fresh.dataset.chan = el.dataset.chan || '';
+    fresh.style.display = el.style.display;
+    el.parentNode.replaceChild(fresh, el);
+  });
+  // Somebody calls you (@you), answers you or whispers to you while the box is closed: a card for six seconds.
+  window.cbPinged = guarded('cbPinged', function (arg) {
+    var d = parse(arg) || {}, el = $('pings'), e = rosterEntry(d.who), c = document.createElement('div');
+    if (state.open || state.role === 'input' || !d.who) return;
+    c.className = 'ping';
+    c.appendChild(avatarEl(d.who, (e && e.avatar) || '', 0));
+    var b = span('pb2', ''), w = span('pw', ''), n = document.createElement('b'), at = document.createElement('i'), t = span('pt', '');
+    n.textContent = d.who;
+    at.textContent = '  ' + (d.where || '');
+    w.appendChild(n); w.appendChild(at); b.appendChild(w);
+    appendMarked(t, String(d.text || ''));
+    b.appendChild(t);
+    c.appendChild(b);
+    el.appendChild(c);
+    while (el.children.length > 3) el.removeChild(el.firstChild);
+    setTimeout(function () { c.className = 'ping out'; setTimeout(function () { if (c.parentNode) c.parentNode.removeChild(c); }, 450); }, 6000);
+  });
+  window.cbGone = guarded('cbGone', function (arg) {
+    var id = String((parse(arg) || {}).id || '').replace(/[^0-9]/g, ''), el = id && log.querySelector('.msg[data-wid="' + id + '"]');
+    if (!el) return;
+    if (barEl === el) hideBar();
+    if (menuEl === el) closePostMenu();
+    clearSel();
+    if (replyTo && String(replyTo.id) === id) endReply();
+    if (chanCount[el.dataset.chan]) chanCount[el.dataset.chan] -= 1;
+    el.parentNode.removeChild(el);
+  });
+
+  // ---- selecting words in the posts
+  // Drag over them, over several posts too; a double click takes a word, a third the whole post, Shift+click goes on to
+  // there. Drawn here (the highlight lies in a layer over the log), kept as two places in the text.
+  var sel = null, selDrag = null, lastDown = { t: 0, x: 0, y: 0, n: 0 }, dragged = 0, selScroll = 0;
+  function txtOf(node) { var e = node && node.nodeType === 3 ? node.parentNode : node; return e && e.closest ? e.closest('#log .txt') : null; }
+  // an emoji's drawing stands for the emoji (data-t), one of Skyrim's for its :code: (title)
+  function stands(n) { return n.getAttribute('data-t') || (/(^|\s)(semo|cemo)(\s|$)/.test(String(n.className)) ? n.title : ''); }
+  function plainOf(root, range) {
+    var out = '';
+    (function walk(n) {
+      if (range && !range.intersectsNode(n)) return;
+      if (n.nodeType === 3) {
+        var v = n.nodeValue;
+        out += v.slice(range && n === range.startContainer ? range.startOffset : 0, range && n === range.endContainer ? range.endOffset : v.length);
+        return;
+      }
+      if (n.nodeType !== 1 || /(^|\s)(edited|fwdhead)(\s|$)/.test(String(n.className))) return;
+      var s = stands(n);
+      if (s) { out += s; return; }
+      for (var c = n.firstChild; c; c = c.nextSibling) walk(c);
+    })(root);
+    return out;
+  }
+  function shownTxts() {
+    var all = log.querySelectorAll('.msg:not(.far) .txt'), out = [];
+    for (var i = 0; i < all.length; i++) if (all[i].offsetParent !== null || all[i].getClientRects().length) out.push(all[i]);
+    return out;
+  }
+  function edgeOf(t, end) { var r = document.createRange(); r.selectNodeContents(t); return end ? { n: r.endContainer, o: r.endOffset } : { n: r.startContainer, o: r.startOffset }; }
+  function placeAt(x, y) {   // the place in a post's words nearest to a point
+    var all = shownTxts(), best = null, d = 1e9;
+    for (var i = 0; i < all.length; i++) {
+      var r = all[i].getBoundingClientRect(), k = y < r.top ? r.top - y : y > r.bottom ? y - r.bottom : 0;
+      if (k < d || (k === d && x >= r.left && x <= r.right)) { d = k; best = all[i]; }
+    }
+    if (!best) return null;
+    var b = best.getBoundingClientRect();
+    if (y < b.top) return edgeOf(best, false);
+    if (y > b.bottom) return edgeOf(best, true);
+    var cx = Math.max(b.left + 1, Math.min(x, b.right - 1)), at = null, hid = [postBar, selLayer].map(function (e) { var v = e.style.pointerEvents; e.style.pointerEvents = 'none'; return v; });
+    try {
+      if (document.caretRangeFromPoint) { var g = document.caretRangeFromPoint(cx, y); if (g && best.contains(g.startContainer)) at = { n: g.startContainer, o: g.startOffset }; }
+      else if (document.caretPositionFromPoint) { var p = document.caretPositionFromPoint(cx, y); if (p && best.contains(p.offsetNode)) at = { n: p.offsetNode, o: p.offset }; }
+    } catch (e) {}
+    postBar.style.pointerEvents = hid[0]; selLayer.style.pointerEvents = hid[1];
+    return at || measureAt(best, cx, y);
+  }
+  function measureAt(t, x, y) {   // letter by letter, where the engine has no word for it
+    var walk = document.createTreeWalker(t, 4, null, false), n, r = document.createRange(), best = null, d = 1e9;
+    while ((n = walk.nextNode())) {
+      for (var i = 0; i < n.length; i++) {
+        r.setStart(n, i); r.setEnd(n, i + 1);
+        var c = r.getClientRects()[0];
+        if (!c) continue;
+        var dy = y < c.top ? c.top - y : y > c.bottom ? y - c.bottom : 0, dl = Math.abs(x - c.left), dr = Math.abs(x - c.right), k = dy * 1000 + Math.min(dl, dr);
+        if (k < d) { d = k; best = { n: n, o: dl <= dr ? i : i + 1 }; }
+      }
+    }
+    return best || edgeOf(t, false);
+  }
+  function selRange() {
+    if (!sel || !sel.a.n.isConnected || !sel.f.n.isConnected) return null;
+    var a = document.createRange(), f = document.createRange(), r = document.createRange();
+    a.setStart(sel.a.n, sel.a.o); f.setStart(sel.f.n, sel.f.o);
+    var first = a.compareBoundaryPoints(0, f) <= 0;   // START_TO_START
+    r.setStart(first ? sel.a.n : sel.f.n, first ? sel.a.o : sel.f.o);
+    r.setEnd(first ? sel.f.n : sel.a.n, first ? sel.f.o : sel.a.o);
+    return r.collapsed ? null : r;
+  }
+  function selParts(range) {   // [post's words, the part of the range in them]
+    return shownTxts().filter(function (t) { return range.intersectsNode(t); }).map(function (t) {
+      var r = document.createRange();
+      r.selectNodeContents(t);
+      if (t.contains(range.startContainer)) r.setStart(range.startContainer, range.startOffset);
+      if (t.contains(range.endContainer)) r.setEnd(range.endContainer, range.endOffset);
+      return [t, r];
+    });
+  }
+  function selText() {
+    var range = selRange();
+    if (!range) return '';
+    var parts = selParts(range).map(function (p) { return [p[0], plainOf(p[0], p[1])]; }).filter(function (p) { return p[1].trim(); });
+    if (parts.length < 2) return parts.length ? parts[0][1] : '';
+    return parts.map(function (p) { var el = p[0].closest('.msg'); return (byOf(el) || 'The Network') + ': ' + p[1].trim(); }).join('\n');
+  }
+  function clearSel() { if (sel) { sel = null; drawSel(); } }
+  function drawSel() {
+    var range = selRange();
+    selLayer.innerHTML = '';
+    if (!range) return;
+    var L = log.getBoundingClientRect();
+    selLayer.style.left = L.left + 'px'; selLayer.style.top = L.top + 'px'; selLayer.style.width = log.clientWidth + 'px'; selLayer.style.height = L.height + 'px';
+    selParts(range).forEach(function (p) {
+      var rows = [], rs = p[1].getClientRects();
+      for (var i = 0; i < rs.length; i++) {
+        var c = rs[i];
+        if (c.width < 0.5 || c.bottom < L.top || c.top > L.bottom) continue;
+        var row = null;
+        for (var k = 0; k < rows.length; k++) if (Math.min(c.bottom, rows[k].b) - Math.max(c.top, rows[k].t) > Math.min(c.height, rows[k].b - rows[k].t) * 0.5) { row = rows[k]; break; }
+        if (!row) rows.push({ l: c.left, r: c.right, t: c.top, b: c.bottom });
+        else { row.l = Math.min(row.l, c.left); row.r = Math.max(row.r, c.right); row.t = Math.min(row.t, c.top); row.b = Math.max(row.b, c.bottom); }
+      }
+      rows.forEach(function (w) {
+        var d = document.createElement('i');
+        d.style.left = (w.l - L.left) + 'px'; d.style.top = (w.t - L.top) + 'px'; d.style.width = (w.r - w.l) + 'px'; d.style.height = (w.b - w.t) + 'px';
+        selLayer.appendChild(d);
+      });
+    });
+  }
+  function copySel() { var t = selText(); if (!t) return false; send('clip', t); flashNote('Copied'); return true; }
+  function wordAt(p) {
+    if (!p || p.n.nodeType !== 3) return p ? { a: p, f: p } : null;
+    var v = p.n.nodeValue, cut = /[\s.,!?;:()\[\]{}"\u201C\u201D\u2026]/, a = p.o, b = p.o;
+    while (a > 0 && !cut.test(v.charAt(a - 1))) a--;
+    while (b < v.length && !cut.test(v.charAt(b))) b++;
+    return { a: { n: p.n, o: a }, f: { n: p.n, o: b } };
+  }
+  function selectable(t) {   // not on what has a click of its own: names, faces, pictures, quotes, cards, links
+    if (!t || !t.closest || !t.closest('.msg') || personAt(t)) return false;
+    if (t.closest('.memepic, .picset, .quote, .rxrow, .pedit, .dcard, .enterchip, a, button, input')) return false;
+    var x = t.closest('.txt');
+    for (var n = t; x && n && n !== x; n = n.parentNode) if (getComputedStyle(n).cursor === 'pointer') return false;
+    return true;
+  }
+  log.addEventListener('mousedown', function (ev) {
+    if (!state.open || ev.button !== 0) return;
+    if (!selectable(ev.target)) { clearSel(); return; }
+    var p = placeAt(ev.clientX, ev.clientY), now = Date.now();
+    if (!p) { clearSel(); return; }
+    ev.preventDefault();   // the line you type in keeps the keyboard
+    var again = now - lastDown.t < 380 && Math.abs(ev.clientX - lastDown.x) + Math.abs(ev.clientY - lastDown.y) < 6;
+    lastDown = { t: now, x: ev.clientX, y: ev.clientY, n: again ? lastDown.n % 3 + 1 : 1 };
+    if (ev.shiftKey && sel) sel = { a: sel.a, f: p };
+    else if (lastDown.n === 2) sel = wordAt(p);
+    else if (lastDown.n === 3) { var t = txtOf(p.n); sel = t ? { a: edgeOf(t, false), f: edgeOf(t, true) } : null; }
+    else sel = { a: p, f: p };
+    selDrag = { x: ev.clientX, y: ev.clientY, on: lastDown.n > 1 || ev.shiftKey };
+    drawSel();
+  });
+  document.addEventListener('mousemove', function (ev) {
+    if (!selDrag || !sel) return;
+    if (!selDrag.on && Math.abs(ev.clientX - selDrag.x) + Math.abs(ev.clientY - selDrag.y) < 4) return;
+    if (!selDrag.on) { selDrag.on = true; hideBar(); }
+    if (lastDown.n > 1 && Math.abs(ev.clientX - selDrag.x) + Math.abs(ev.clientY - selDrag.y) < 6) return;
+    selDrag.mx = ev.clientX; selDrag.my = ev.clientY;
+    var p = placeAt(ev.clientX, ev.clientY), L = log.getBoundingClientRect();
+    if (p) { sel.f = p; drawSel(); }
+    clearInterval(selScroll);
+    var dir = ev.clientY < L.top + 8 ? -1 : ev.clientY > L.bottom - 8 ? 1 : 0;   // at the edge the posts move on
+    if (dir) selScroll = setInterval(function () {
+      if (!selDrag) { clearInterval(selScroll); return; }
+      log.scrollTop += dir * 14;
+      var q = placeAt(selDrag.mx, Math.max(L.top + 2, Math.min(selDrag.my, L.bottom - 2)));
+      if (q && sel) { sel.f = q; drawSel(); }
+    }, 40);
+  });
+  document.addEventListener('mouseup', function () {
+    clearInterval(selScroll);
+    if (selDrag && selDrag.on) dragged = Date.now();
+    selDrag = null;
+  }, true);
+  log.addEventListener('click', function (ev) { if (Date.now() - dragged < 60) { ev.stopPropagation(); ev.preventDefault(); } }, true);   // the end of a drag is no click
+  document.addEventListener('keydown', function (e) {
+    if (!state.open || !(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var k = String(e.key).toLowerCase(), f = document.activeElement && isText(document.activeElement) ? document.activeElement : input;
+    if (k === 'v' && !own.on && !e.repeat) { send('pasteimg', ''); return; }   // a picture in the clipboard; words go in by themselves
+    if (k === 'c' && sel && f.selectionStart === f.selectionEnd && copySel()) { e.preventDefault(); e.stopPropagation(); return; }
+    if (k === 'arrowup' && f === input && !input.value) { var o = lastOwn(); if (o) { e.preventDefault(); e.stopPropagation(); startEdit(o); } return; }
+    var mark = k === 'b' ? '**' : k === 'i' ? '*' : k === 'u' ? '__' : '';
+    if (mark && f.selectionStart !== f.selectionEnd) { e.preventDefault(); e.stopPropagation(); wrapSel(f, mark); }
+  }, true);
+
+  // ---- words marked as on Discord: **bold**, *italic*, __underlined__, ~~struck~~, `code`, ||spoiler||, "> " a quote
+  var MARK_RX = /(`)([^`\n]+)`|(\*\*)(?=\S)([\s\S]*?\S)\*\*|(__)(?=\S)([\s\S]*?\S)__|(~~)(?=\S)([\s\S]*?\S)~~|(\|\|)(?=\S)([\s\S]*?\S)\|\||(\*)(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/g;
+  function appendMarked(parent, text, deep) {
+    var last = 0, m, rx = new RegExp(MARK_RX.source, 'g');
+    text = String(text);
+    while (!(deep > 4) && (m = rx.exec(text)) !== null) {
+      var mark = m[1] || m[3] || m[5] || m[7] || m[9] || m[11], inner = m[2] || m[4] || m[6] || m[8] || m[10] || m[12];
+      if (/[\w]/.test(text.charAt(m.index - 1)) && mark !== '`') { rx.lastIndex = m.index + 1; continue; }   // in the middle of a word it is no mark
+      appendWorldText(parent, text.slice(last, m.index));
+      var s = span(mark === '`' ? 'mcode' : mark === '**' ? 'mb' : mark === '__' ? 'mu' : mark === '~~' ? 'ms' : mark === '||' ? 'mspoil' : 'mi', '');
+      if (mark === '`') s.textContent = inner; else appendMarked(s, inner, (deep || 0) + 1);
+      if (mark === '||') { s.title = 'A spoiler: click to read it'; s.addEventListener('click', function (e) { e.stopPropagation(); this.classList.add('on'); this.title = ''; }); }
+      parent.appendChild(s);
+      last = rx.lastIndex;
+    }
+    appendWorldText(parent, text.slice(last));
+  }
+  function appendPost(el, text) {
+    var f = FWD_RX.exec(String(text)), v = f ? f[1] : String(text);
+    if (/^>\s/.test(v)) { var q = span('mquote', ''); appendMarked(q, v.replace(/^>\s+/, '')); el.appendChild(q); }
+    else appendMarked(el, v);
+    if (!f) return;
+    var b = span('fwdblock', ''), h = span('fwdhead', '');
+    h.appendChild(pIcon('fwd'));
+    h.appendChild(document.createTextNode('Forwarded'));
+    b.appendChild(h);
+    var n = span('fwdwho', f[2] + ': '), t = span('fwdtext', '');
+    appendMarked(t, f[3]);
+    b.appendChild(n); b.appendChild(t);
+    el.appendChild(b);
+  }
+  // Words selected in the line you type in (or a post you edit): a small bar to mark them.
+  var fmtFor = null;
+  function wrapSel(f, mark) {
+    var v = f.value, a = f.selectionStart, b = f.selectionEnd, n = mark.length;
+    if (mark === '> ') { f.value = /^>\s/.test(v) ? v.replace(/^>\s+/, '') : '> ' + v; a = b = f.value.length; }
+    else if (v.slice(a - n, a) === mark && v.slice(b, b + n) === mark && !(mark === '*' && v.slice(a - 2, a) === '**')) { f.value = v.slice(0, a - n) + v.slice(a, b) + v.slice(b + n); a -= n; b -= n; }
+    else { f.value = v.slice(0, a) + mark + v.slice(a, b) + mark + v.slice(b); a += n; b += n; }
+    if (own.on) setSel(f, a, b); else { f.focus(); f.setSelectionRange(a, b); }
+    fire(f, 'input');
+    if (own.on) drawCaret();
+  }
+  [['b', '**', 'Bold (Ctrl+B)', 'B'], ['i', '*', 'Italic (Ctrl+I)', 'I'], ['u', '__', 'Underline (Ctrl+U)', 'U'], ['s', '~~', 'Struck through', 'S'], ['q', '> ', 'Quote', '\u201D'], ['c', '`', 'Code', '<>'], ['p', '||', 'Spoiler', '\u25CF']].forEach(function (x) {
+    var b = span('fb f' + x[0], x[3]);
+    b.title = x[2];
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', function (e) { e.stopPropagation(); if (fmtFor) wrapSel(fmtFor, x[1]); });
+    fmtBar.appendChild(b);
+  });
+  setInterval(function () {
+    var a = document.activeElement, f = state.open && own.on ? own.field : a;
+    if (!state.open || !f || !f.isConnected || !(f === input || f.className.indexOf('peditin') >= 0) || f.selectionStart === f.selectionEnd || !f.value || /^\//.test(f.value)) {
+      if (fmtFor) { fmtFor = null; fmtBar.className = ''; }
+      return;
+    }
+    fmtFor = f;
+    fmtBar.className = 'on';
+    var r = f.getBoundingClientRect(), x = r.left + 8 + Math.min(r.width - fmtBar.offsetWidth - 8, textW(f, f.value.slice(0, f.selectionStart)));
+    fmtBar.style.left = Math.max(4, x) + 'px';
+    if (f === input) { var st = $('replyChip'), rr = $('inputRow').getBoundingClientRect(); r = { top: rr.top - (st.style.display !== 'none' ? st.offsetHeight : 0) + 2 }; }
+    fmtBar.style.top = Math.max(4, r.top - fmtBar.offsetHeight - 6) + 'px';
+  }, 160);
+
+  function showIf(el) { if (postKind(el)) showBar(el); }
 
   // Skyrim emojis, written :code: in World chat (the plugin gives the model the same list). 16 x 16 drawings.
   var SKYRIM_EMOJI = window.OcCos ? OcCos.SKYRIM : {};   // 2.2.1: in cosmetics.js, for Oculory's pages too
@@ -4127,26 +4901,39 @@ var OcHall = (function () {
   }
   // @Name (the longest name of the channel that follows the @, else one word) as a name, in bold, and #hashtags in
   // blue; the rest goes on to the emoji pass.
+  function nameAt(rest) {   // the longest name of the channel these words begin with, '' none
+    var low = String(rest).toLowerCase(), best = '';
+    (state.worldRoster || []).map(function (r) { return r.name; }).concat(Object.keys(state.worldNames), state.names || [], state.player ? [state.player] : []).forEach(function (n) {
+      if (n.length > best.length && low.lastIndexOf(n.toLowerCase(), 0) === 0 && !/[\w']/.test(low.charAt(n.length))) best = n;
+    });
+    return best;
+  }
+  // Posts drawn before the channel's people were known (a game just loaded): "@Ulfric" becomes Ulfric Stormcloak now.
+  function nameCalled() {
+    [].slice.call(log.querySelectorAll('.mention.mq')).forEach(function (s) {
+      var next = s.nextSibling, tail = next && next.nodeType === 3 ? next.nodeValue : '', n = nameAt(s.dataset.name + tail);
+      if (!n) return;
+      if (n.length > s.dataset.name.length) next.nodeValue = tail.slice(n.length - s.dataset.name.length);
+      s.textContent = s.dataset.name = n;
+      s.classList.remove('mq');
+    });
+  }
   function appendRichText(parent, text) {
     if (!text) return;
-    var re = /(^|[^\w@#])([@#])([^\s@#.,!?;:)"']+)/g, last = 0, m;
+    var re = /(^|[^\w@#])([@#])([^\s@#.,!?;:)"']+)/g, last = 0, m, sp0;
     while ((m = re.exec(text)) !== null) {
       var at = m.index + m[1].length, end = at + 1 + m[3].length, cls = 'htag', who = '';
       if (m[2] === '@') {
-        var rest = text.slice(at + 1).toLowerCase(), best = '';
-        var names = (state.worldRoster || []).map(function (r) { return r.name; }).concat(Object.keys(state.worldNames), state.player ? [state.player] : []);
-        for (var i = 0; i < names.length; i++) {
-          var n = names[i];
-          if (n.length > best.length && rest.lastIndexOf(n.toLowerCase(), 0) === 0 && !/[\w']/.test(rest.charAt(n.length))) best = n;
-        }
+        var best = nameAt(text.slice(at + 1));
         if (best) end = at + 1 + best.length;
         who = best || m[3];
         var e = rosterEntry(who);
         cls = 'mention' + (who === state.player ? ' you' : e && e.group === 'divine' ? ' divine' : '');
       } else if (m[3].length < 2) continue;
       appendEmojiText(parent, text.slice(last, at));
-      var sp = span(cls, text.slice(at, end));
-      if (cls === 'mention') { sp.style.color = colorOf(who); sp.dataset.name = who; }
+      if (cls.indexOf('mention') === 0 && !best && /^[a-z]/.test(who)) { sp0 = text.slice(at, end); } else sp0 = cls === 'htag' ? text.slice(at, end) : best || who;   // 2.6.6: the name alone ("@everyone" keeps its sign)
+      var sp = span(cls, sp0);
+      if (cls.indexOf('mention') === 0) { sp.dataset.name = who; if (!best) sp.classList.add('mq'); }
       parent.appendChild(sp);
       last = end;
       re.lastIndex = end;
@@ -4184,7 +4971,7 @@ var OcHall = (function () {
     return n > 0 && n <= 12 && !/\S/.test(t);
   }
   function worldText(el, text) {
-    appendWorldText(el, text);
+    appendPost(el, text);   // 2.6.6: with what is marked in it, and a post forwarded
     if (onlyEmojis(text)) el.classList.add('jumbo');
   }
 
@@ -4346,8 +5133,8 @@ var OcHall = (function () {
   }
 
   function updateMode() {
-    var c = channelOf(input.value);
-    var v = c.ch === 'say' ? c.text : input.value, lower = v.toLowerCase();
+    var whole = OcTags.raw(input), c = channelOf(whole);   // 2.6.6: with the @ of those called in it
+    var v = c.ch === 'say' ? c.text : whole, lower = v.toLowerCase();
     var label = 'Say', cls = '';
     if (c.ch === 'world') { label = '[' + WORLD_TYPES[c.type || state.worldType] + ']'; cls = 'world'; }
     else if (c.ch === 'whisper') { label = 'Tell ' + (c.to || '?') + ':'; cls = 'whisper'; }
@@ -4386,21 +5173,22 @@ var OcHall = (function () {
     var v = input.value, a = input.selectionStart == null ? v.length : input.selectionStart, head = v.slice(0, a), at = head.lastIndexOf('@');
     if (at < 0 || (at > 0 && !/[\s("'\u201C]/.test(head.charAt(at - 1)))) return null;
     var part = head.slice(at + 1);
-    if (part.length < 2 || part.length > 40 || /[@#:!?,;]/.test(part) || /^\s/.test(part)) return null;
+    if (part.length > 40 || /[@#:!?,;]/.test(part) || /^\s/.test(part)) return null;
     return { from: at, to: a, part: part };
   }
   function peopleFor(part, names) {
     var p = part.toLowerCase(), first = [], then = [], seenN = {};
-    var near = {};
+    var near = {}, lately = {};
+    if (!p) for (var k = log.lastElementChild, i = 0; k && i < 40; k = k.previousElementSibling, i++) { var who = byOf(k); if (who) lately[who.toLowerCase()] = Math.max(lately[who.toLowerCase()] || 0, 40 - i); }   // 2.6.6: @ alone: who wrote last
     state.names.forEach(function (n) { near[n.toLowerCase()] = 1; });
     names.forEach(function (n) {
       var l = String(n).toLowerCase();
-      if (seenN[l] || l === p || l === String(state.player || '').toLowerCase()) return;
+      if (seenN[l] || l === String(state.player || '').toLowerCase()) return;
       seenN[l] = 1;
       if (l.indexOf(p) === 0) first.push(n);
       else if (l.split(/[\s-]+/).some(function (w, i) { return i > 0 && w.indexOf(p) === 0; })) then.push(n);
     });
-    var by = function (a, b) { return (near[b.toLowerCase()] || 0) - (near[a.toLowerCase()] || 0) || a.length - b.length || (a < b ? -1 : 1); };
+    var by = function (a, b) { return (lately[b.toLowerCase()] || 0) - (lately[a.toLowerCase()] || 0) || (near[b.toLowerCase()] || 0) - (near[a.toLowerCase()] || 0) || a.length - b.length || (a < b ? -1 : 1); };
     return first.sort(by).concat(then.sort(by)).slice(0, 10);
   }
   function updateSuggest() {
@@ -4431,8 +5219,9 @@ var OcHall = (function () {
     suggestSel = Math.min(suggestSel, suggestList.length - 1);
     suggestList.forEach(function (n, i) {
       var d = document.createElement('div'), e = rosterEntry(n);
-      if (e) d.appendChild(avatarEl(n, e.avatar || '', 0));
-      d.appendChild(document.createTextNode(n));
+      d.appendChild(avatarEl(n, (e && e.avatar) || '', 0));
+      d.appendChild(span('sn', n));
+      if (e && (e.title || e.role)) d.appendChild(span('sr', e.title || e.role));   // 2.6.6: as Discord's list
       if (i === suggestSel) d.className = 'sel';
       d.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); if (e.button === 0) pickSuggest(i); });
       suggest.appendChild(d);
@@ -4448,16 +5237,15 @@ var OcHall = (function () {
   function pickSuggest(i) {
     if (!suggestList[i]) return;
     if (suggestAt) {
-      var head = input.value.slice(0, suggestAt.from) + '@' + suggestList[i] + ' ';
-      input.value = head + input.value.slice(suggestAt.to).replace(/^ /, '');
-      input.selectionStart = input.selectionEnd = head.length;
+      var end = suggestAt.to + (input.value.charAt(suggestAt.to) === ' ' ? 1 : 0), caret = OcTags.put(input, suggestAt.from, end, suggestList[i]);
+      input.selectionStart = input.selectionEnd = caret;
       suggestSel = 0;
       updateMode();
       input.focus();
-      input.selectionStart = input.selectionEnd = head.length;
+      input.selectionStart = input.selectionEnd = caret;
       return;
     }
-    input.value = suggestPrefix + suggestList[i] + ' ';
+    if (suggestPrefix === '@') OcTags.put(input, 0, input.value.length, suggestList[i]); else input.value = suggestPrefix + suggestList[i] + ' ';
     suggestSel = 0;
     updateMode();
     input.focus();
@@ -4506,7 +5294,8 @@ var OcHall = (function () {
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      var text = input.value.trim();
+      var text = OcTags.raw(input).trim(), fw = fwd;
+      if (fwd && !snapAttached()) text = withForward(text);   // 2.6.6
       if (snapAttached()) {   // a picture waits: Enter posts it to World with the words (once it is described)
         var sc = text ? channelOf(text) : { ch: 'world', text: '' };
         if (sc.ch === 'world' && !sc.bare) {
@@ -4523,6 +5312,7 @@ var OcHall = (function () {
       if (who) { input.value = ''; whoIs(splitWhisper(who[1].trim()).to || who[1].trim()); return; }
       var c = channelOf(text);
       if (c.ch === 'whisper' && !c.to) {
+        if (fw) { fwd = fw; drawReply(); }
         localSystem(c.reply ? 'Nobody has whispered to you yet.' : 'Whisper whom? /w Name message');
         return;
       }
@@ -4548,17 +5338,17 @@ var OcHall = (function () {
       }
       return;
     }
-    if (e.key === 'Escape') { e.preventDefault(); if (suggestList.length) { suggestOff = input.value; updateSuggest(); return; } if (OcLex.close()) return; if (sellBox) { closeSell(); return; } if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } if (replyTo) { endReply(); return; } close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); if (suggestList.length) { suggestOff = input.value; updateSuggest(); return; } if (OcLex.close()) return; if (sellBox) { closeSell(); return; } if (pictureOpen()) { closePicture(); return; } if (noteOpen()) { closeNotes(); return; } if (nameMenu) { closeNameMenu(); return; } if (emoOpen()) { closeEmoji(); return; } if (menuEl) { closePostMenu(); return; } if (endBoth()) return; if (sel) { clearSel(); return; } close(); return; }
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
       if (!state.history.length) return;
       e.preventDefault();
       if (state.historyPos < 0) {
         if (e.key === 'ArrowDown') return;
         state.historyPos = state.history.length;
-        state.historyDraft = input.value;   // what you were writing is there again below the newest
+        state.historyDraft = OcTags.raw(input);   // what you were writing is there again below the newest
       }
       state.historyPos = clamp(state.historyPos + (e.key === 'ArrowUp' ? -1 : 1), 0, state.history.length);
-      input.value = state.historyPos < state.history.length ? state.history[state.historyPos] : state.historyDraft || '';
+      OcTags.load(input, state.historyPos < state.history.length ? state.history[state.historyPos] : state.historyDraft || '', nameAt);
       if (state.historyPos >= state.history.length) state.historyPos = -1;
       suggestOff = input.value;   // (a line brought back asks for nobody)
       updateMode();
@@ -4571,7 +5361,8 @@ var OcHall = (function () {
   var EMOJI_PICK = [
     ['Skyrim', null],
     ['Memes', null, 'memes'],   // 2.2.1: everyone's meme pictures, to post or to reply with
-    ['Photos', null, 'photos'],   // 2.6.4: the pictures you took, the same way
+    ['Selfies', null, 'selfies'],   // 2.6.6: yours, then everyone's
+    ['Photos', null, 'photos'],   // 2.6.4: the pictures you took, the same way; 2.6.6: then those of others
     ['Flare \u2726', null, 'flare'],
     ['Faces', '❤️ 🫡 😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😙 😚 🤩 🤗 🤭 🫢 🫣 🤫 🤐 😋 😛 😜 🤪 😝 🤑 ' +
               '😎 🤓 🧐 🤔 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 😵‍💫 🤯 🫠 🫨 🤠 🥳 ' +
@@ -4586,7 +5377,7 @@ var OcHall = (function () {
   ];
   var emoTab = 0, emoPick = $('emoPick'), emoBtn = $('emoBtn'), emoTabs = $('emoTabs'), emoGrid = $('emoGrid');
   function emoOpen() { return emoPick.classList.contains('on'); }
-  function closeEmoji() { emoPick.classList.remove('on'); emoBtn.classList.remove('on'); }
+  function closeEmoji() { emoPick.classList.remove('on'); markTabs(); }
   function insertText(add, spaced) {
     var v = input.value, a = input.selectionStart == null ? v.length : input.selectionStart, b = input.selectionEnd == null ? a : input.selectionEnd;
     if (spaced) add = (a > 0 && !/\s/.test(v.charAt(a - 1)) ? ' ' : '') + add + ' ';
@@ -4599,12 +5390,12 @@ var OcHall = (function () {
     emoTabs.innerHTML = '';
     EMOJI_PICK.forEach(function (t, i) {
       var tab = span(i === emoTab ? 'on' : '', t[0]);
-      tab.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); emoTab = i; fillEmoji(); });
+      tab.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); emoTab = i; fillEmoji(); markTabs(); });
       emoTabs.appendChild(tab);
     });
     emoGrid.innerHTML = '';
     emoGrid.scrollTop = 0;
-    var pics = EMOJI_PICK[emoTab][2] === 'memes' || EMOJI_PICK[emoTab][2] === 'photos';
+    var pics = ofPhotos() || EMOJI_PICK[emoTab][2] === 'memes';
     emoGrid.classList.toggle('memes', pics);
     if (pics) { emoGrid.classList.remove('locked'); fillMemes(); return; }
     var list = EMOJI_PICK[emoTab][1], flareTab = EMOJI_PICK[emoTab][2] === 'flare';
@@ -4648,11 +5439,11 @@ var OcHall = (function () {
   var photos = null, photosMore = false, photoQuery = '', photosShown = 60;
   window.cbPhotos = guarded('cbPhotos', function (arg) {
     var d = parse(arg) || {};
-    photos = (Array.isArray(d.photos) ? d.photos : []).map(function (p) { return { f: String(p.f || ''), d: String(p.d || ''), w: '', i: '', ms: +p.ms || 0 }; });
+    photos = (Array.isArray(d.photos) ? d.photos : []).map(function (p) { return { f: String(p.f || ''), t: String(p.t || p.f || ''), d: String(p.d || ''), w: String(p.w || ''), i: '', ms: +p.ms || 0, k: p.k === 'selfie' ? 'selfies' : 'photos' }; });
     photosMore = !!d.more;
-    if (emoOpen() && EMOJI_PICK[emoTab][2] === 'photos') drawMemes();
+    if (emoOpen() && ofPhotos()) drawMemes();
   });
-  function ofPhotos() { return EMOJI_PICK[emoTab][2] === 'photos'; }
+  function ofPhotos() { var k = EMOJI_PICK[emoTab][2]; return k === 'photos' || k === 'selfies'; }
   function fillMemes() {
     var q = document.createElement('input');
     q.type = 'text'; q.value = ofPhotos() ? photoQuery : memeQuery; q.placeholder = ofPhotos() ? 'Search what they show: a name, a place\u2026' : 'Search: smug, rage, laughing, a name\u2026'; q.autocomplete = 'off'; q.spellcheck = false;
@@ -4671,23 +5462,23 @@ var OcHall = (function () {
   }
   function drawMemes() {
     Array.prototype.slice.call(emoGrid.children, 1).forEach(function (n) { emoGrid.removeChild(n); });
-    var own = ofPhotos(), all = own ? photos : memes, most = own ? photosShown : 60;
+    var own = ofPhotos(), kind = EMOJI_PICK[emoTab][2], all = own ? photos && photos.filter(function (p) { return p.k === kind; }) : memes, most = own ? photosShown : 60;
     var words = (own ? photoQuery : memeQuery).toLowerCase().split(/\s+/).filter(Boolean);
     var list = (all || []).filter(function (m) { var all = (m.d + ' ' + m.w + ' ' + m.i.replace(/_/g, ' ')).toLowerCase(); return words.every(function (w) { return all.indexOf(w) >= 0; }); });
     if (!list.length) {
       emoGrid.appendChild(span('mnote', !worldAvailable() ? (own ? 'Photos' : 'Memes') + ' go to World chat, which is off.'
-        : own ? (photos === null || photosMore ? 'Looking for your photos\u2026' : photos.length ? 'No photo like that.' : 'No photos yet: take one with the camera beside this button, or with those under your avatar.') : memes === null ? 'Looking for memes\u2026'
+        : own ? (photos === null || photosMore ? 'Looking for your photos\u2026' : all.length ? 'Nothing like that.' : kind === 'selfies' ? 'No selfies yet: take one with the phone in the line you type in.' : 'No photos yet: take one with the camera in the line you type in.') : memes === null ? 'Looking for memes\u2026'
         : memes.length ? 'No meme like that.' : 'No memes yet: Oculory takes meme pictures of the people of the channel while they are near (Pictures > Meme pictures).'));
       return;
     }
     list.slice(0, most).forEach(function (m) {
       var c = span('mm', ''), img = document.createElement('img');
-      img.alt = ''; img.src = own ? 'pictures/snapthumbs/' + encodeURIComponent(m.f) : picUrl(m.f);
+      img.alt = ''; img.src = own ? 'pictures/snapthumbs/' + encodeURIComponent(m.t) : picUrl(m.f);
       img.onerror = function () { c.style.display = 'none'; };
-      c.title = own ? (m.ms ? new Date(m.ms).toLocaleString() + (m.d ? '\n' : '') : '') + m.d : m.d;
+      c.title = own ? (m.ms ? new Date(m.ms).toLocaleString() + (m.d ? '\n' : '') : '') + (m.w ? m.w + ': ' : '') + m.d : m.d;
       c.appendChild(img);
       c.addEventListener('click', function () {   // posted at once, with whatever is typed beside it
-        var typed = input.value.trim(), ch = channelOf(typed);
+        var typed = OcTags.raw(input).trim(), ch = channelOf(typed);
         sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '', pic: m.f });
         if (own && snap.file === m.f) { resetSnap(); renderSnap(); }   // it waited by the input: posted now, and its x must not delete it
         input.value = '';
@@ -4703,18 +5494,68 @@ var OcHall = (function () {
       emoGrid.appendChild(rest);
     }
   }
-  emoBtn.addEventListener('mousedown', function (ev) {
-    ev.preventDefault();
-    if (emoOpen()) { closeEmoji(); return; }
+  // 2.6.6: the buttons at the end of the line: memes, photos, emojis, each its tab of the one panel
+  function tabOf(kind) { for (var i = 0; i < EMOJI_PICK.length; i++) if ((EMOJI_PICK[i][2] || '') === kind) return i; return 0; }
+  function markTabs() {
+    var k = emoOpen() ? EMOJI_PICK[emoTab][2] || '' : null;
+    $('memeBtn').classList.toggle('on', k === 'memes'); $('plusBtn').classList.toggle('on', k === 'photos' || k === 'selfies'); emoBtn.classList.toggle('on', k !== null && k !== 'memes' && k !== 'photos' && k !== 'selfies');
+  }
+  function openPanelAt(kind) {
+    var at = kind ? tabOf(kind) : EMOJI_PICK[emoTab][2] === 'memes' || ofPhotos() ? 0 : emoTab;
+    if (emoOpen() && emoTab === at) { closeEmoji(); return; }
+    emoTab = at;
     closeNameMenu();
     suggest.style.display = 'none';
     fillEmoji();
     var room = tbRoom();   // 2.1.4: above (or below) the type box on its own too
     emoGrid.style.maxHeight = Math.max(60, Math.min(170 * uiScale(), room)) + 'px';
     emoPick.classList.add('on');
-    emoBtn.classList.add('on');
+    markTabs();
     placeTbPopups();
     input.focus();
+  }
+  [['emoBtn', 'smile', ''], ['memeBtn', '', 'memes']].forEach(function (x) {
+    var b = $(x[0]);
+    if (x[1]) b.appendChild(pIcon(x[1]));
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); if (ev.button === 0) openPanelAt(x[2]); });
+  });
+  $('plusBtn').appendChild(pIcon('plus'));
+  $('foldBtn').appendChild(pIcon('apps'));
+  $('snapBtn').appendChild(pIcon('snip'));
+  [['selfieBtn', 'selfie', 'selfie'], ['quickBtn', 'cam', 'snapquick'], ['shortBtn', 'film', 'filmshort']].forEach(function (x) {
+    $(x[0]).appendChild(pIcon(x[1]));
+    $(x[0]).addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+    $(x[0]).addEventListener('click', function (ev) { ev.stopPropagation(); quickPicture(x[2]); });
+  });
+  // folded into one until the pointer is on them (and while the panel they opened is up)
+  var foldT = 0, tbBtns = $('tbBtns');
+  function unfold(on) {
+    clearTimeout(foldT);
+    if (on) { tbBtns.classList.add('over'); return; }
+    foldT = setTimeout(function () { if (emoOpen()) unfold(false); else { tbBtns.classList.remove('over'); drawCaret(); } }, 350);
+  }
+  tbBtns.addEventListener('mouseenter', function () { unfold(true); });
+  tbBtns.addEventListener('mouseleave', function () { unfold(false); });
+  $('plusBtn').addEventListener('mousedown', function (ev) {
+    ev.preventDefault(); ev.stopPropagation();
+    if (ev.button !== 0) return;
+    if (menuEl === this || Date.now() - plusShut < 60) { closePostMenu(); return; }
+    closePostMenu(); closeEmoji();
+    menuEl = this;
+    postMenu.innerHTML = '';
+    function item(icon, text, fn) { menuRow(icon, text, function () { closePostMenu(); fn(); }); }
+    if (worldAvailable()) {
+      item('upload', 'Share an Image...', function () { send('shareimg', ''); });
+      item('paste', 'Paste an Image', function () { send('pasteimg', 'asked'); });
+      postMenu.lastChild.appendChild(span('pk', 'Ctrl+V'));
+      menuLine();
+    }
+    item('selfies', 'Selfies', function () { openPanelAt('selfies'); });
+    item('photo', 'Photos', function () { openPanelAt('photos'); });
+    postMenu.className = 'on plus';
+    var r = $('inputRow').getBoundingClientRect(), h = postMenu.offsetHeight;
+    postMenu.style.left = Math.min(r.left, window.innerWidth - postMenu.offsetWidth - 4) + 'px';
+    postMenu.style.top = (r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6) + 'px';
   });
   emoPick.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });   // the panel redraws under the click
   $('picView').addEventListener('mousedown', function (ev) {
@@ -4726,7 +5567,7 @@ var OcHall = (function () {
     if (state.open && input) input.focus();   // back to typing in the box
   });
   document.addEventListener('mousedown', function (ev) {
-    if (emoOpen() && !emoPick.contains(ev.target) && ev.target !== emoBtn) closeEmoji();
+    if (emoOpen() && !emoPick.contains(ev.target) && !(ev.target.closest && ev.target.closest('.tbx'))) closeEmoji();
   }, true);
 
   // ---- the picture button: aim (the box steps aside), the open key takes the screen, a drag on the frozen screen
@@ -4786,7 +5627,7 @@ var OcHall = (function () {
     if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') return;
     if (snap.file) send('snapdrop', snap.file);   // a new picture takes the old one's place
     resetSnap();
-    snap.keep = true; snap.draft = input.value;   // what was typed comes back when the box opens over the screen
+    snap.keep = true; snap.draft = OcTags.raw(input);   // what was typed comes back when the box opens over the screen
     closeEmoji();
     renderSnap();
     send('snap', '');
@@ -4853,6 +5694,7 @@ var OcHall = (function () {
   }, true);
   window.cbSnap = guarded('cbSnap', function (arg) {
     var d = parse(arg);
+    if (d.state === 'gone') { if (d.file === snap.file) { resetSnap(); renderSnap(); } return; }   // 2.6.6: posted, or let go, on Oculory's page
     if (d.state === 'film' || d.state === 'filmed') {
       film.on = d.state === 'film'; film.left = d.left || 0; film.key = d.key || 'Enter';
       renderSnap();
@@ -5035,6 +5877,7 @@ var OcHall = (function () {
       applyStyle();
     }
     document.body.classList.toggle('settings', on);
+    if (on) { hideBar(); closePostMenu(); send('profiles', ''); }   // 2.6.6
     $('gear').innerHTML = on ? '&#10005;' : '&#9881;';
     $('gear').title = on ? 'Back' : 'Settings';
     if (!on && state.open) { scrollToEnd(true); input.focus(); }
@@ -5078,6 +5921,41 @@ var OcHall = (function () {
   });
   $('quoteRows').addEventListener('input', function () {
     state.settings.style.quoteRows = clamp(Math.round(Number($('quoteRows').value) || 2), 1, 6);
+    saveStyle();
+  });
+  // 2.6.6: settings profiles (Profiles.cpp): the arrows look through them, Use takes one; a second press on the one in use undoes it
+  var prof = { list: [], at: -1, now: '', undo: false };
+  function drawProfile() {
+    var p = prof.list[prof.at];
+    $('profRow').style.display = p ? '' : 'none';
+    if (!p) return;
+    var n = (p.changes || []).length;
+    $('profName').textContent = p.name;
+    $('profName').title = (p.note ? p.note + '\n' : '') + (n ? 'Using it changes ' + n + (n === 1 ? ' setting' : ' settings') : 'In use: your settings are as it has them');
+    $('profUse').textContent = n ? 'Use' : prof.undo && prof.last === p.name ? 'Undo' : 'In use';
+    $('profUse').classList.toggle('on', !n);
+  }
+  window.cbProfiles = guarded('cbProfiles', function (arg) {
+    var d = parse(arg) || {}, was = prof.list[prof.at];
+    prof.list = d.list || []; prof.now = d.now || ''; prof.undo = !!d.undo; prof.last = d.last || '';
+    prof.at = -1;
+    prof.list.forEach(function (p, i) { if (was ? p.name === was.name : p.name === prof.now) prof.at = i; });
+    if (prof.at < 0) prof.at = 0;
+    drawProfile();
+  });
+  ['profPrev', 'profNext'].forEach(function (id, k) {
+    $(id).addEventListener('click', function () { var n = prof.list.length; if (n) prof.at = (prof.at + (k ? 1 : n - 1)) % n; drawProfile(); });
+  });
+  $('profUse').addEventListener('click', function () {
+    var p = prof.list[prof.at];
+    if (!p) return;
+    if ((p.changes || []).length) send('profile', p.name);
+    else if (prof.undo && prof.last === p.name) send('profile', '');
+  });
+  $('quoteSeg').addEventListener('click', function (e) {
+    var v = e.target.getAttribute && e.target.getAttribute('data-q');
+    if (v !== 'discord' && v !== 'block') return;
+    state.settings.style.quoteStyle = v;
     saveStyle();
   });
   $('avRing').addEventListener('input', function () {
@@ -5375,7 +6253,7 @@ var OcHall = (function () {
     if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') return;
     if (snap.file) send('snapdrop', snap.file);   // a new picture takes the old one's place
     resetSnap();
-    snap.keep = true; snap.draft = input.value;   // what was typed comes back with the box
+    snap.keep = true; snap.draft = OcTags.raw(input);   // what was typed comes back with the box
     closeNotes(); hideYouCard();
     renderSnap();
     send(cmd, '');
@@ -5796,7 +6674,14 @@ var OcHall = (function () {
   });
   window.cbDraft = guarded('cbDraft', function (arg) {   // from Oculory: a post to answer, or a code to write about
     var d = parse(arg) || {};
-    if (d.re) { replyTo = { id: Number(d.re), who: d.who || '', text: d.text || '' }; setChannel('world'); drawReply(); }
+    if (d.fwd) {   // 2.6.6: a post passed on from Oculory's World page, and a whisper to somebody there
+      endReply();
+      if (d.to) setChannel('whisper', d.to); else { setChannel('say'); input.value = '/w '; }
+      fwd = { who: String(d.fwd.who || 'the Network'), text: String(d.fwd.text || '') };
+      drawReply(); updateMode();
+    }
+    else if (d.to) startWhisper(d.to);
+    else if (d.re) { replyTo = { id: Number(d.re), who: d.who || '', text: d.text || '' }; setChannel('world'); drawReply(); }
     else if (d.text) { setChannel('world'); input.value = d.text; updateMode(); }
     setTimeout(function () { input.focus(); }, 60);
   });
@@ -6298,8 +7183,7 @@ var OcHall = (function () {
       for (var ti = 0; ti < shown.length; ti++) {
         if (!touched || touched[String(shown[ti].dataset.name || state.player || '').toLowerCase()] || (d.badges && !shown[ti].closest('.far'))) refreshName(shown[ti]);
       }
-      var ments = log.querySelectorAll('.mention[data-name]');
-      for (var mi = 0; mi < ments.length; mi++) if (!touched || touched[ments[mi].dataset.name.toLowerCase()]) ments[mi].style.color = colorOf(ments[mi].dataset.name);
+      nameCalled();   // 2.6.6
     } else if (d.you) {
       var mine = log.querySelectorAll('.wname.you');
       for (var yi = 0; yi < mine.length; yi++) refreshName(mine[yi]);
@@ -6379,7 +7263,7 @@ var OcHall = (function () {
     fadeTick();
     input.value = '';
     setChannel(currentTab() === 'world' ? 'world' : 'say');
-    if (snap.keep) { input.value = snap.draft; snap.keep = false; setChannel('world'); updateMode(); }   // back from the picture button
+    if (snap.keep) { OcTags.load(input, snap.draft, nameAt); snap.keep = false; setChannel('world'); updateMode(); }   // back from the picture button
     else if (snapAttached()) setChannel('world');
     setTimeout(function () { input.focus(); }, 0);
     scrollToEnd(true);
@@ -6420,17 +7304,32 @@ var OcHall = (function () {
     if (typeof t.locked !== 'boolean') t.locked = false;
     return t;
   }
+  // The edge of the chat window it is attached to, "" none. (Never dragged anywhere: the bottom one.)
+  function dockOf(t) { return /^(bottom|top|left|right)$/.test(String(t.dock)) ? t.dock : t.dock === undefined && typeof t.x !== 'number' ? 'bottom' : ''; }
   function placeTypeBox() {
     var row = $('inputRow'), lock = $('tbLock'), seg = $('tbSeg');
     if (!row || !lock) return;
     var t = tbSettings(), W = window.innerWidth, H = window.innerHeight;
     document.body.classList.toggle('tbapart', t.apart);
     document.body.classList.toggle('tblocked', t.apart && t.locked);
+    document.body.classList.toggle('tbfold', t.fold === true);   // 2.6.6
+    $('tbFold').classList.toggle('on', t.fold === true);
     lock.innerHTML = t.locked ? LOCK_SVG : UNLOCK_SVG;
     lock.title = t.locked ? 'Locked where it is: click to move it again' : 'Lock the type box where it is';
-    if (seg) for (var i = 0; i < seg.children.length; i++) seg.children[i].classList.toggle('on', seg.children[i].getAttribute('data-tb') === (t.apart ? 'apart' : 'in'));
+    var dock = t.apart ? dockOf(t) : '';
+    ['bottom', 'top', 'left', 'right'].forEach(function (d) { document.body.classList.toggle('tbdock-' + d, d === dock); });
+    if (seg) for (var k = 0; k < seg.children.length; k++) seg.children[k].classList.toggle('on', seg.children[k].getAttribute('data-tb') === (!t.apart ? 'in' : dock ? 'dock' : 'apart'));
     if (!t.apart) { row.style.left = row.style.top = row.style.width = ''; placeTbPopups(); return; }
-    if (!box.offsetWidth && typeof t.x !== 'number') return;   // the window isn't laid out yet (hidden): placed when it opens
+    if (!box.offsetWidth && (dock || typeof t.x !== 'number')) return;   // the window isn't laid out yet (hidden): placed when it opens
+    if (dock) {   // 2.6.6: flush with the window's edge, wherever that goes
+      var bx = box.offsetLeft, by = box.offsetTop, bw = box.offsetWidth, bh = box.offsetHeight, rh = row.offsetHeight || 40 * uiScale(), flat = dock === 'bottom' || dock === 'top';
+      var dw = flat ? bw : clamp((typeof t.w === 'number' ? t.w : 0.25) * W, 160 * uiScale(), Math.max(160 * uiScale(), dock === 'left' ? bx : W - bx - bw));
+      row.style.width = dw + 'px';
+      row.style.left = clamp(flat ? bx : dock === 'left' ? bx - dw : bx + bw, 0, Math.max(0, W - dw)) + 'px';
+      row.style.top = clamp(dock === 'bottom' ? by + bh - 1 : dock === 'top' ? by - rh + 1 : by + clamp(num(t.dy, 1), 0, 1) * (bh - rh), 0, Math.max(0, H - rh)) + 'px';
+      placeTbPopups();
+      return;
+    }
     var w = clamp(typeof t.w === 'number' ? t.w * W : box.offsetWidth, 160 * uiScale(), W);
     var h = row.offsetHeight || 32 * uiScale();
     var x = clamp(typeof t.x === 'number' ? t.x * W : box.offsetLeft, 0, Math.max(0, W - w));
@@ -6442,7 +7341,7 @@ var OcHall = (function () {
   function placeTbPopups() {
     var row = $('inputRow'), list = [$('suggest'), $('emoPick')];
     if (!tbSettings().apart) { list.forEach(function (el) { el.style.left = el.style.right = el.style.top = el.style.bottom = ''; }); return; }
-    var r = row.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, gap = 4 * uiScale(), up = r.top > H - r.bottom;
+    var strip = $('replyChip'), r = row.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight, up = r.top > H - r.bottom, gap = 4 * uiScale() + (up && strip.style.display !== 'none' ? strip.offsetHeight : 0);
     list.forEach(function (el) {
       if (el === emoPick) { el.style.right = Math.max(0, W - r.right) + 'px'; el.style.left = ''; }
       else { el.style.left = (r.left + 10 * uiScale()) + 'px'; el.style.right = ''; }
@@ -6459,10 +7358,31 @@ var OcHall = (function () {
     var t = tbSettings(), row = $('inputRow');
     if (e.button !== 0 || !state.open || !t.apart || t.locked) return;
     e.preventDefault(); e.stopPropagation();
-    var r = row.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, W = window.innerWidth, H = window.innerHeight;
+    var r = row.getBoundingClientRect(), sx = e.clientX, sy = e.clientY, W = window.innerWidth, H = window.innerHeight, moved = false;
+    // the window's edge it comes close to, with a good part of it beside the window
+    function edgeAt(x, y) {
+      var bx = box.offsetLeft, by = box.offsetTop, bw = box.offsetWidth, bh = box.offsetHeight, near = 22 * uiScale();
+      var over = Math.min(x + r.width, bx + bw) - Math.max(x, bx), side = Math.min(y + r.height, by + bh) - Math.max(y, by);
+      if (over > 0.3 * Math.min(r.width, bw)) { if (Math.abs(y - by - bh) < near) return 'bottom'; if (Math.abs(y + r.height - by) < near) return 'top'; }
+      if (side > 0.4 * r.height) {
+        t.dy = bh > r.height ? clamp((y - by) / (bh - r.height), 0, 1) : 1;
+        if (Math.abs(x - bx - bw) < near) return 'right';
+        if (Math.abs(x + r.width - bx) < near) return 'left';
+      }
+      return '';
+    }
     function move(ev) {
+      moved = moved || Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) > 3;
+      if (!moved) return;
       if (resize) row.style.width = clamp(r.width + ev.clientX - sx, 160 * uiScale(), W - r.left) + 'px';
       else {
+        var edge = edgeAt(r.left + ev.clientX - sx, r.top + ev.clientY - sy);   // 2.6.6
+        if (edge && (edge === 'left' || edge === 'right') && typeof t.w !== 'number') t.w = Math.min(r.width, W * 0.3) / W;
+        t.dock = edge;
+        document.body.classList.toggle('tbsnap', !!edge);
+        if (edge) { placeTypeBox(); drawCaret(); return; }
+        ['bottom', 'top', 'left', 'right'].forEach(function (d) { document.body.classList.remove('tbdock-' + d); });
+        row.style.width = r.width + 'px';
         row.style.left = clamp(r.left + ev.clientX - sx, 0, Math.max(0, W - r.width)) + 'px';
         row.style.top = clamp(r.top + ev.clientY - sy, 0, Math.max(0, H - r.height)) + 'px';
       }
@@ -6472,8 +7392,12 @@ var OcHall = (function () {
     function up() {
       document.removeEventListener('mousemove', move, true);
       document.removeEventListener('mouseup', up, true);
-      var n = row.getBoundingClientRect();
-      t.x = n.left / W; t.y = n.top / H; t.w = n.width / W;
+      document.body.classList.remove('tbsnap');
+      if (!moved) return;
+      var n = row.getBoundingClientRect(), at = dockOf(t);
+      if (!at) { t.x = n.left / W; t.y = n.top / H; }
+      if (!at || at === 'right') t.w = n.width / W;
+      placeTypeBox();
       saveSoon();
     }
     document.addEventListener('mousemove', move, true);
@@ -6491,10 +7415,14 @@ var OcHall = (function () {
     placeTypeBox();
     saveSoon();
   });
+  $('tbFold').addEventListener('click', function () { var t = tbSettings(); t.fold = t.fold !== true; placeTypeBox(); saveSoon(); });
   $('tbSeg').addEventListener('click', function (e) {
     var v = e.target.getAttribute && e.target.getAttribute('data-tb');
-    if (v !== 'in' && v !== 'apart') return;
-    tbSettings().apart = v === 'apart';
+    if (v !== 'in' && v !== 'apart' && v !== 'dock') return;
+    var ts = tbSettings(), tr = $('inputRow').getBoundingClientRect();
+    ts.apart = v !== 'in';
+    if (v === 'dock') ts.dock = dockOf(ts) || 'bottom';
+    if (v === 'apart') { if (dockOf(ts) || typeof ts.x !== 'number') { ts.x = tr.left / window.innerWidth; ts.y = Math.min(1, (tr.top + 14 * uiScale()) / window.innerHeight); ts.w = tr.width / window.innerWidth; } ts.dock = ''; }
     placeTypeBox();
     saveSoon();
   });
@@ -6637,6 +7565,10 @@ var OcHall = (function () {
     var old = own.over;
     if (old === t) return;
     var oc = chainOf(old), nc = chainOf(t);
+    // (:hover follows the engine's own pointer, which stands still here: what lights up under ours is marked)
+    var lit = '.pb, .pmi, .q, .fb, .tbx, .nmItem, .pea, .mention, #suggest > div', a = old && old.closest && old.closest(lit), z = t && t.closest && t.closest(lit);
+    if (a && a !== z) a.classList.remove('hv');
+    if (z) z.classList.add('hv');
     if (old && old.isConnected) mev('mouseout', old, 0, t);
     oc.forEach(function (el) { if (nc.indexOf(el) < 0 && el.isConnected) mev('mouseleave', el, 0, t); });
     own.over = t;
@@ -6650,7 +7582,7 @@ var OcHall = (function () {
   }
   function fontOf(f) { var cs = getComputedStyle(f); return cs.font || (cs.fontStyle + ' ' + cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily); }
   function textW(f, t) { measureCtx.font = fontOf(f); return measureCtx.measureText(t).width; }
-  function caretAtPoint(f) {
+  function indexAtPoint(f) {
     var cs = getComputedStyle(f), rc = f.getBoundingClientRect();
     var x = own.x - rc.left - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.borderLeftWidth) || 0) + (f === own.scrollField ? own.scroll : 0);
     var v = f.value, best = 0, bd = 1e9;
@@ -6659,7 +7591,14 @@ var OcHall = (function () {
       if (d < bd) { bd = d; best = i; }
       if (i >= v.length) break;
     }
-    setSel(f, own.shift ? own.anchor : best, best);
+    return best;
+  }
+  function caretAtPoint(f) {   // 2.6.6: and a second click takes the word, a third all of it
+    var at = indexAtPoint(f), now = Date.now(), again = own.clickF === f && now - own.clickAt < 380 && Math.abs(own.x - own.clickX) < 6, v = f.value;
+    own.clickN = again ? own.clickN % 3 + 1 : 1; own.clickAt = now; own.clickX = own.x; own.clickF = f;
+    if (own.clickN === 3) { setSel(f, 0, v.length); return; }
+    if (own.clickN === 2) { var a = at, b = at; while (a > 0 && !/\s/.test(v.charAt(a - 1))) a--; while (b < v.length && !/\s/.test(v.charAt(b))) b++; setSel(f, a, b); return; }
+    setSel(f, own.shift ? own.anchor : at, at);
   }
   function ownMove(dx, dy) {
     var k = own.speed * Math.max(0.5, window.innerHeight / 1080);
@@ -6671,6 +7610,7 @@ var OcHall = (function () {
   function ownMoved() {
     showCur();
     if (own.range) { rangeAt(own.range); return; }
+    if (own.down && own.downBtn === 0 && isText(own.down)) { if (own.clickN === 1) setSel(own.down, own.anchor, indexAtPoint(own.down)); drawCaret(); return; }   // 2.6.6: a drag in the line selects
     var t = under();
     hoverTo(t);
     mev('mousemove', t, 0);
@@ -6729,7 +7669,7 @@ var OcHall = (function () {
       return;
     }
     syncSel(f);
-    var sig = [f.id, f.value, own.anchor, own.caret, rc.left, rc.top, rc.width, rc.height].join('\u0001');
+    var called = OcTags.marks(f), sig = [f.id, f.value, called.map(function (t) { return t.at; }), own.anchor, own.caret, rc.left, rc.top, rc.width, rc.height].join('\u0001');
     if (sig === own.sig && ownMirror.style.display === 'block') return;
     own.sig = sig;
     f.classList.add('ownfield');
@@ -6744,12 +7684,21 @@ var OcHall = (function () {
     var st = ownMirror.style;
     st.display = 'block';
     st.left = (rc.left + pl) + 'px'; st.top = rc.top + 'px'; st.width = inner + 'px'; st.height = rc.height + 'px';
-    st.lineHeight = rc.height + 'px'; st.font = fontOf(f); st.color = cs.color; st.letterSpacing = cs.letterSpacing;
+    st.font = fontOf(f); st.lineHeight = rc.height + 'px'; st.color = cs.color; st.letterSpacing = cs.letterSpacing;
     var cr = '<i class="oc"></i>';
-    ownMirror.firstChild.innerHTML = ownEsc(v.slice(0, lo)) + (lo === hi ? cr : (own.caret === lo ? cr : '') + '<b class="os">' + ownEsc(v.slice(lo, hi)) + '</b>' +
-      (own.caret === hi ? cr : '')) + ownEsc(v.slice(hi));
+    var part = function (a, b) {   // 2.6.6: with those called in it in blue
+      var out = '', at = a;
+      called.forEach(function (t) { var x = Math.max(a, t.at), y = Math.min(b, t.at + t.name.length); if (x >= y) return; out += ownEsc(v.slice(at, x)) + '<u class="ot">' + ownEsc(v.slice(x, y)) + '</u>'; at = y; });
+      return out + ownEsc(v.slice(at, b));
+    };
+    ownMirror.firstChild.innerHTML = part(0, lo) + (lo === hi ? cr : (own.caret === lo ? cr : '') + '<b class="os">' + part(lo, hi) + '</b>' +
+      (own.caret === hi ? cr : '')) + part(hi, v.length);
     ownMirror.firstChild.style.transform = 'translateX(' + (-own.scroll) + 'px)';
   }
+  OcTags.caret = function (f, at) { if (own.on) setSel(f, at, at); else f.setSelectionRange(at, at); };   // 2.6.6
+  OcTags.scroll = function (f) { return own.on && own.scrollField === f ? own.scroll : f.scrollLeft; };
+  OcTags.self = function (f) { return own.on && f.classList.contains('ownfield'); };   // the line is drawn here then, names and all
+  OcTags.watch(input);
   setInterval(function () { if (own.on) drawCaret(); }, 200);   // the page changes the text itself now and then (a send, a draft)
 
   window.cbType = guarded('cbType', function (arg) {

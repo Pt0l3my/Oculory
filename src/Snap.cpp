@@ -88,7 +88,8 @@ namespace
 
     // 2.6.4: a picture of yours by its name (not the frozen screen of the cut), and its small copy
     bool MineName(std::string_view a_file) { return a_file.starts_with("player_snap_") && !a_file.starts_with("player_snap_frame") && a_file.ends_with(".jpg"); }
-    std::filesystem::path SmallOf(const std::string& a_file) { return Pictures::FolderFs() / L"snapthumbs" / std::filesystem::path(a_file); }
+    std::string SmallName(std::string a_file) { std::replace(a_file.begin(), a_file.end(), '/', '_'); return a_file; }   // 2.6.6: (some lie in a folder)
+    std::filesystem::path SmallOf(const std::string& a_file) { return Pictures::FolderFs() / L"snapthumbs" / std::filesystem::path(SmallName(a_file)); }
 
     std::filesystem::path StoreFile() { return Pictures::FolderFs() / L"snaps.json"; }
 
@@ -2001,7 +2002,7 @@ namespace
     }
 
     void AskDescription(const std::string& a_file, const std::vector<std::uint8_t>& a_jpg, const std::vector<std::string>& a_people,
-        const std::string& a_place, const std::string& a_when)
+        const std::string& a_place, const std::string& a_when, bool a_shared = false)
     {
         const bool canAsk = SkyNet::Available() && PublicSendCustomPromptToLLM && PublicGetVersion && PublicGetVersion() >= 8;
         if (!canAsk) {
@@ -2017,7 +2018,7 @@ namespace
         if (row.empty()) row = "vision";
         const auto nsfw = Config::Get("wcNsfw");
         const json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Base64(a_jpg) }, { "player_name", Util::PlayerName() },
-            { "nsfw", nsfw.is_boolean() && nsfw.get<bool>() }, { "people", a_people }, { "place", a_place }, { "time", a_when } };
+            { "nsfw", nsfw.is_boolean() && nsfw.get<bool>() }, { "people", a_people }, { "place", a_place }, { "time", a_when }, { "shared", a_shared } };
         logger::info("Picture button: asking SkyrimNet's '{}' row to describe {} ({} KB)", row, a_file, a_jpg.size() / 1024);
         const bool queued = PublicSendCustomPromptToLLM(kPrompt, row.c_str(), Util::Dump(ctx).c_str(), [a_file](const char* a_response, int a_success) {
             auto text = Util::Trim(a_response ? a_response : "");
@@ -2266,14 +2267,15 @@ namespace Snap
         }
         if (a_rgba.size() < static_cast<std::size_t>(a_w) * a_h * 4 || a_w < 16 || a_h < 16) return false;
         auto* player = RE::PlayerCharacter::GetSingleton();
-        const auto place = player ? Eyes::Place(player) : std::string{};
-        const auto when = Eyes::When();
+        const bool shared = a_from == "image";   // 2.6.6: from your PC (Share.cpp): not a picture of this place, nor for NR
+        const auto place = player && !shared ? Eyes::Place(player) : std::string{};
+        const auto when = shared ? std::string{} : Eyes::When();
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
-        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, people = std::move(a_people)]() {
+        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, shared, people = std::move(a_people)]() {
             int ow = 0, oh = 0;
             auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, kKeptMax, ow, oh);   // 2.0.8: 2560 px, 92
-            Neural::Process(pic, ow, oh, a_from.c_str());
+            if (!shared) Neural::Process(pic, ow, oh, a_from.c_str());
             const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
             if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
                 logger::warn("Picture button: the {} picture could not be saved", a_from);
@@ -2283,18 +2285,21 @@ namespace Snap
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
                 g_desc[file] = "";
-                if (a_from == "selfie" || a_from == "short") g_kind[file] = a_from, Save();
+                if (a_from == "selfie" || a_from == "short" || shared) g_kind[file] = a_from, Save();
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
             Push({ { "state", "attach" }, { "file", file }, { "from", a_from } });
-            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when);
+            AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when, shared);
         });
         return true;
     }
 
+    void Posted(const std::string& a_file) { if (MineName(a_file)) Push({ { "state", "gone" }, { "file", a_file } }); }
+
     void Drop(const std::string& a_file)
     {
         if (!a_file.starts_with("player_snap_") || !Util::IsLeafName(a_file)) return;
+        Push({ { "state", "gone" }, { "file", a_file } });   // 2.6.6
         {
             std::scoped_lock lock(g_mx);
             g_desc.erase(a_file);
@@ -2338,37 +2343,51 @@ namespace Snap
         if (s_busy.exchange(true)) return;
         Util::Spawn("Your photos", [] {
             Util::Safely("Your photos", [] {
-                std::vector<std::string> files;
+                struct One { std::string file, who, desc; bool selfie = false; std::int64_t ms = 0; int day = 0; };
+                std::vector<One> all;
                 std::error_code ec;
                 for (const auto& e : std::filesystem::directory_iterator(Pictures::FolderFs(), ec)) {
-                    if (auto name = e.path().filename().string(); MineName(name)) files.push_back(std::move(name));
+                    if (auto name = e.path().filename().string(); MineName(name)) all.push_back({ std::move(name) });
                 }
-                std::sort(files.begin(), files.end(), std::greater<>{});   // the name carries when it was taken
-                if (files.size() > 500) files.resize(500);
+                std::sort(all.begin(), all.end(), [](const One& a, const One& b) { return a.file > b.file; });   // the name carries when it was taken
+                if (all.size() > 500) all.resize(500);
+                for (auto& o : all) {
+                    const std::string_view stamp = std::string_view(o.file).substr(std::strlen("player_snap_"));
+                    std::from_chars(stamp.data(), stamp.data() + stamp.size(), o.ms);
+                    o.desc = Snap::Describe(o.file), o.selfie = Snap::KindOf(o.file) == "selfie";
+                }
+                // 2.6.6: then everyone's selfies and photos, the newest first
+                std::vector<One> theirs;
+                for (const auto& [who, list] : Eyes::List()) {
+                    for (const auto& e : list) {
+                        if (e.nsfw && !Eyes::ShowsNsfw("wcNsfwBook")) continue;
+                        theirs.push_back({ e.file, who, e.description, e.selfie && !e.photo, 0, e.day });
+                    }
+                }
+                std::stable_sort(theirs.begin(), theirs.end(), [](const One& a, const One& b) { return a.day > b.day; });
+                if (theirs.size() > 400) theirs.resize(400);
+                all.insert(all.end(), std::make_move_iterator(theirs.begin()), std::make_move_iterator(theirs.end()));
                 json out = json::array();
                 const auto send = [&out](bool a_more) {
                     if (auto* host = Hosts::Get()) host->Call("cbPhotos", Util::Dump(json{ { "photos", out }, { "more", a_more } }));
                 };
                 int made = 0;
-                for (const auto& file : files) {
-                    if (!std::filesystem::exists(SmallOf(file), ec)) {
-                        std::ifstream in(Pictures::FolderFs() / std::filesystem::path(file), std::ios::binary);
+                for (const auto& o : all) {
+                    if (!std::filesystem::exists(SmallOf(o.file), ec)) {
+                        std::ifstream in(Pictures::FolderFs() / std::filesystem::path(o.file), std::ios::binary);
                         const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
                         int w = 0, h = 0, n = 0, ow = 0, oh = 0;
                         auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4);
                         if (!px) continue;   // not a picture (any more)
                         const std::vector<std::uint8_t> whole(px, px + static_cast<std::size_t>(w) * h * 4);
                         stbi_image_free(px);
-                        const auto small_ = Scaled(whole, w, 0, 0, w, h, 320, ow, oh);
-                        if (!WriteFile(SmallOf(file), Pictures::Jpeg(small_.data(), ow, oh, 85))) continue;
+                        const auto little = Scaled(whole, w, 0, 0, w, h, 320, ow, oh);
+                        if (!WriteFile(SmallOf(o.file), Pictures::Jpeg(little.data(), ow, oh, 85))) continue;
                         if (++made % 12 == 0) send(true);
                     }
-                    std::int64_t ms = 0;
-                    const std::string_view stamp = std::string_view(file).substr(std::strlen("player_snap_"));
-                    std::from_chars(stamp.data(), stamp.data() + stamp.size(), ms);
-                    out.push_back({ { "f", file }, { "d", Snap::Describe(file) }, { "ms", ms } });
+                    out.push_back({ { "f", o.file }, { "t", SmallName(o.file) }, { "d", o.desc }, { "ms", o.ms }, { "w", o.who }, { "k", o.selfie ? "selfie" : "photo" } });
                 }
-                if (made) logger::info("Picture button: {} small copies of your pictures made for the emoji panel", made);
+                if (made) logger::info("Picture button: {} small copies made for the emoji panel", made);
                 send(false);
             });
             s_busy = false;

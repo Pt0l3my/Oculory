@@ -105,6 +105,32 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.6.6
+
+**Posts as on Discord** (the chatbox, and World chat in Oculory's browser)
+
+- **The bar over a post**: rest the pointer on one. Your three most used reactions, all of them (and hype), reply, forward, and more. On your own: edit. **Right click** opens the menu: the same, copy text or what is selected, whisper, report; on your own, edit and delete (asked once more). A click on a post no longer answers it, a right click no longer copies it.
+- **Editing**: Edit, or Ctrl+Up on an empty line for your last post. Enter saves, Escape leaves it. It says *(edited)*, the replies that quote it follow, and whoever is told of the post is told what it says now. Deleted ones are gone from the channel and from what people are told.
+- **Forward** sends a post on to World, Trade, party, faction or into a whisper, under your own words, with its writer's name on it.
+- **Select words** with the mouse, over several posts too (double click: a word, third click: the post, Shift+click: up to there); Ctrl+C copies them, a drawn emoji as its code.
+- **Marks**: `**bold**`, `*italic*`, `__underlined__`, `~~struck~~`, `` `code` ``, `||hidden until clicked||`, and `> ` in front for a quote. Select words in the line you type and a small bar does it for you (Ctrl+B, Ctrl+I, Ctrl+U too).
+- **@** brings the people of the channel, whoever wrote last first. The one you take stands there by the name alone, in blue; a backspace takes the whole name. In posts too, the name stands without the @.
+- **Pings** (`wcPing`): somebody calls you with @, answers a post of yours or whispers to you. The post stands out in gold, a sound rings (`wcPingVolume`), and while the chatbox and the browser are closed a card shows who it was and what they wrote (`wcPingCard`). Whoever *you* call or answer gets it on their device, which chimes if they are near. SKSE menu > Chatbox > Pop-ups and notices.
+- What a reply answers stands above it on one line, as on Discord; the gear page's **What it answers** has the old block.
+- **People know all of this** (`wcMarks` for the marks): they call each other with @, mark a word now and then, read what is passed on, and can be asked about it in a talk. Told of a post in a talk, a diary or on their device's screen, they get its words without the marks. A post they pass on must exist: words nobody wrote are left out.
+
+**The line you type in**
+
+- Laid out as Discord's: **+**, the channel, your words, and Oculory's own buttons: selfie, photo, snip, short, memes, emojis. The gear page's **Buttons fold into one** keeps them behind one button until the pointer is on it (the browser follows).
+- **It attaches to the window**: drag it by its dots to any edge of the chat window and it clicks into place, moves and grows along. Drag it away and it stands on its own, as before.
+- **+ > Share an Image...** posts a picture from your PC (JPG, PNG, BMP, GIF, TIFF, WebP where Windows can read it), chosen in Windows' own window. **Paste an Image**, or Ctrl+V, takes the one in the clipboard: a screenshot, a picture copied in a browser, a file copied in Explorer. SkyrimNet's vision row describes it; it waits in the line, and Enter posts it with your words. It is made anew from the pixels, at most 2560 of them: nothing of the file's own notes, its name or its folder is kept, and none of it is in the log. The picture goes to whatever model your vision row uses.
+- **+ > Selfies** and **Photos**: yours, then everyone else's, to post or to answer with.
+
+**Settings profiles** (SKSE menu > Profiles, and the gear page)
+
+- Three ready made ones for how much of Oculory goes into prompts: **Smart lookback (default)**, **Fewest tokens** and **Everything, every time** (as before 2.6.5). Each shows what it would change before you use it, and the last change can be undone.
+- Your own: keep the settings as they are under a name, update, rename and delete them. Keys, places on the screen and names you typed in are never touched. They are kept in `SKSE/Plugins/Oculory_Profiles.json`.
+
 ## 2.6.5
 
 - **Only what the talk needs** (`snSmart`, on). What Oculory adds to SkyrimNet's prompts is chosen, no longer stacked:
@@ -1314,6 +1340,7 @@ switched off.
 | `wcAdsTrade`, `wcAdsServices`, `wcAdsQuests` | true | Merchants and trainers; services; quest givers |
 | `wcModernMemes`, `wcModernMemesChance` | true, 50 | 2.2.1: modern memes in posts and captions (`modern_memes.json`), and in how many of 100 turns |
 | `wcMemeTalk`, `wcMemeTalkChance` | false, 15 | 2.2.1: and out loud in SkyrimNet's talks, in how many of 100 answers |
+| `wcMarks` | true | 2.6.6: people mark a word now and then (bold, struck out, hidden until clicked...) |
 | `wcWow`, `wcBrainrot`, `wcEmoji`, `wcAscii`, `wcHashtags` | true, false, true, true, true | How they write (`wcAscii`: text faces) |
 | `wcNsfw` | false | **NSFW (adult talk)**: swearing, crude words, dirty jokes and adult subjects in World chat; off, they keep to Skyrim's mild curses. While it is on, children leave the channel |
 | `wcTitles` | true | A title in front of a name in World: Jarl Balgruuf the Greater |
@@ -1448,6 +1475,7 @@ switched off.
 | `wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare` | -1, 3, 100 | At once (-1: no limit); seconds with nothing in the way before it comes out; how much of their free time (%) |
 | `popFriend`, `popParty` | false, false | 2.1.6: pop-ups for friend requests and group invitations |
 | `noticeBadges` | true | 2.1.6: the red numbers |
+| `wcPing`, `wcPingWhispers`, `wcPingCard`, `wcPingVolume` | true, true, true, 60 | 2.6.6: called, answered or whispered to: on, whispers too, the card while the chatbox is closed, how loud (0 to 100, 0 none) |
 | `wcPictureHidden` | true | 2.1.8: NPCs take pictures only where these can be kept off your screen; off, they always do, with the screen held as well as it can be |
 | `wcKeepHud` | true | 2.1.6: the HUD stays on while an NPC takes a picture |
 | `wcLiveBright` | 120 | 2.1.6: how bright a live screen glows (20 to 300%) |

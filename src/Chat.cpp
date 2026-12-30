@@ -139,6 +139,38 @@ namespace Chat
 
     void System(std::string_view text) { Add(kSystem, "", text); }
 
+    // 2.6.6: a World post is known by "|id=N" in its target
+    static bool IsPost(const Line& a_line, std::uint32_t a_post)
+    {
+        if (a_line.category != kWorld) return false;
+        const auto key = "|id=" + std::to_string(a_post);
+        const auto at = a_line.target.find(key);
+        return at != std::string::npos && (at + key.size() == a_line.target.size() || a_line.target[at + key.size()] == '|');
+    }
+    void ChangePost(std::uint32_t a_post, const std::string& a_text, const std::string& a_target)
+    {
+        json out;
+        {
+            std::lock_guard lk(g_mutex);
+            const auto it = std::find_if(g_lines.rbegin(), g_lines.rend(), [&](const Line& l) { return IsPost(l, a_post); });
+            if (it == g_lines.rend()) return;
+            it->text = Util::Trim(Util::GameText(a_text)), it->target = a_target;
+            out = ToJson(*it);
+        }
+        if (auto* host = Hosts::Get()) host->Call("cbEdit", Util::Dump(out));
+    }
+    void RemovePost(std::uint32_t a_post)
+    {
+        {
+            std::lock_guard lk(g_mutex);
+            const auto it = std::find_if(g_lines.begin(), g_lines.end(), [&](const Line& l) { return IsPost(l, a_post); });
+            if (it == g_lines.end()) return;
+            --g_count[ChannelOf(*it)];
+            g_lines.erase(it);
+        }
+        if (auto* host = Hosts::Get()) host->Call("cbGone", Util::Dump(json{ { "id", a_post } }));
+    }
+
     void Clear()
     {
         {

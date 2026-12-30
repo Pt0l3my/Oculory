@@ -51,7 +51,7 @@ function readLine(m) {
     text: m.text === NO_CAPTION ? '' : String(m.text || ''), time: m.time || 0,
     id: +field(target, 'id') || 0, re: +field(target, 're') || 0,
     reWho: field(target, 'rew'), reText: field(target, 'ret'), rePic: field(target, 'rep'), reWords: field(target, 'rwd'),
-    pics: [], deal: +field(target, 'deal') || 0, lex: field(target, 'lex'),
+    pics: [], deal: +field(target, 'deal') || 0, lex: field(target, 'lex'), edited: !!field(target, 'ed'),
   };
   if (L.you) L.who = S.player;
   const pic = field(target, 'pic');
@@ -195,6 +195,7 @@ window.obShow = guard('obShow', a => {
   if (d.pictures) S.pictures = d.pictures;
   if (d.shorts) S.shorts = d.shorts;
   if ('world' in d) S.world = !!d.world;
+  if (d.quote) S.quote = d.quote;
   if (typeof onShow === 'function') onShow();
   changed('people');
   changed('shorts');
@@ -225,6 +226,22 @@ window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
+// 2.6.6: a World post changed by its writer, or taken back
+window.cbEdit = guard('cbEdit', a => {
+  const m = parse(a); if (!m) return;
+  const L = readLine(m), i = S.lines.findIndex(l => l.id && l.id === L.id);
+  if (i < 0) return;
+  Object.assign(S.lines[i], L);
+  changed('lines');
+});
+window.cbGone = guard('cbGone', a => {
+  const id = Number((parse(a) || {}).id), i = S.lines.findIndex(l => Number(l.id) === id);
+  if (i < 0) return;
+  const L = S.lines[i];
+  S.lines.splice(i, 1); S.posts.delete(L.id);
+  if (L.re && S.comments.has(L.re)) S.comments.set(L.re, S.comments.get(L.re).filter(l => l !== L));
+  changed('lines');
+});
 window.cbMany = guard('cbMany', a => { (parse(a).messages || []).forEach(m => addLine(m, true)); changed('lines'); });
 window.cbClear = guard('cbClear', () => { S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear(); changed('all'); });
 window.cbWorld = guard('cbWorld', a => {
@@ -257,9 +274,17 @@ window.cbReact = guard('cbReact', a => {
   if (d.hype) S.you.hype = d.hype;
   changed('reacts');
 });
-window.cbSettings = guard('cbSettings', () => {});
+// 2.6.6: of the chatbox's gear page: how a reply shows what it answers, and whether the typing box's buttons fold into one
+function boxLooks(d) {
+  const st = d.style || {}, q = S.quote || (S.quote = { rows: 2, flare: true });
+  if (st.quoteStyle) q.style = st.quoteStyle;
+  if (st.quoteRows) q.rows = st.quoteRows;
+  if (st.quoteFlare !== undefined) q.flare = st.quoteFlare !== false;
+  if (d.typeBox) q.fold = d.typeBox.fold === true;
+}
+window.cbSettings = guard('cbSettings', a => { boxLooks(parse(a) || {}); changed('lines'); });
 // The chatbox's own calls reach every view; the browser has nothing to do with these.
-['cbInit', 'cbFocus', 'cbBlur', 'cbFmr', 'cbSnap', 'cbScan', 'cbParty'].forEach(f => { window[f] = () => {}; });
+['cbInit', 'cbFocus', 'cbBlur', 'cbFmr', 'cbScan', 'cbParty', 'cbProfiles', 'cbDraft', 'cbPinged'].forEach(f => { window[f] = () => {}; });
 
 // ---- reactions: the counts as the plugin keeps them -------------------------------------------------------------------
 function reactRow(id) {
@@ -269,5 +294,8 @@ function reactRow(id) {
   return { list, total: list.reduce((a, b) => a + b.n, 0), mine: st.myEmoji || '', own: !!st.own };
 }
 const REACT_PICK = ['\uD83D\uDC4D', '\u2764\uFE0F', '\uD83D\uDE02', '\uD83D\uDD25', '\uD83D\uDE2E', '\uD83D\uDE22', '\uD83E\uDD14', '\uD83C\uDF7F', '\uD83D\uDC4E', '\uD83E\uDD21', '\uD83E\uDDC2'];
-function react(id, e) { send('react', { id: +id, r: 'emoji', e }); }
+function react(id, e) {
+  if (reactRow(id).mine !== e) { wcp.used[e] = (wcp.used[e] || 0) + 1; saveState(); }   // 2.6.6: those you use most come first (the same again takes it back)
+  send('react', { id: +id, r: 'emoji', e });
+}
 function hype(id, k) { send('react', { id: +id, r: 'boost', b: +k }); }
