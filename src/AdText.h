@@ -285,7 +285,7 @@ namespace AdText
         bool first = true;
         for (auto& [part, span] : parts) {
             auto text = part;
-            for (const char* w : { " for ", " at ", " from ", " in ", " with ", " that ", " to ", " @", " - ", " \xE2\x80\x94", " \xE2\x80\x93", " paying ", " before ", " by ", " on ", " who ", " so ", " only ", " because ", " near ", " asap", " (", "\"" }) {
+            for (const char* w : { " for ", " at ", " from ", " in ", " with ", " that ", " to ", " @", " - ", " \xE2\x80\x94", " \xE2\x80\x93", " paying ", " before ", " by ", " on ", " who ", " so ", " only ", " because ", " near ", " above ", " behind ", " beside ", " next to ", " opposite ", " asap", " (", "\"" }) {
                 const auto i = text.find(w, 1);
                 if (i == std::string::npos || (std::string_view(w) == "\"" && i < 8)) continue;
                 if (std::string_view(w) == " for ") {   // "a recipe for vegetable soup"
