@@ -83,6 +83,10 @@ namespace
             } else {
                 logger::warn("Magelight: no browser.html beside the page; Oculory's browser is off");
             }
+            // 2.7.2: Escape goes to the browser's page, which closes an open picture or window first and itself last
+            const bool escape = _api->hostVersionNumber >= PackVersion(0, 28, 0);
+            if (_browser && escape) _api->SetEscapeCapture(_browser, true);
+            _share = _browser && escape && _api->hostVersionNumber >= PackVersion(1, 9, 2) && _api->QueryCapability("focusShare") == 1 && _api->QueryCapability("hitTest") == 1;
             _canOrder = _api->QueryCapability("viewOrder") == 1 && _api->GetViewOrder(_feed, &_feedOrder) == Result::Ok;
 
             logger::info("Magelight {}: feed view {} (HUD, click-through), input view {} (panel, shown while typing), browser view {} on {}",
@@ -119,6 +123,7 @@ namespace
             _api->ShowView(_browser, true);
             _api->RaiseView(_browser);
             _browserAsked = true;
+            _pause = pauseGame;
             const auto r = _api->RequestUIMode(_browser, pauseGame ? kUIModeFlagPause : kUIModeFlagNone);
             if (r != Result::Ok) {
                 logger::info("Magelight: UI mode not granted to the browser ({})", static_cast<int>(r));
@@ -131,8 +136,54 @@ namespace
             }
         }
 
+        // 2.7.2: the box beside the browser. Both views are up and take the pointer where they have something; the keyboard
+        // goes to the one clicked (SetViewFocusSharing), UI mode stays with whichever has it.
+        bool CanBeside() const override { return _share; }
+        bool BesideClicks() const override { return true; }
+        void Beside(bool on) override
+        {
+            if (!_share || on == _beside) return;
+            _beside = on;
+            _api->SetEscapeCapture(_input, on);   // Escape in the box: back to the browser
+            _api->SetViewFocusSharing(_input, on ? kFocusShareGive | kFocusShareTake : 0);
+            _api->SetViewFocusSharing(_browser, on ? kFocusShareGive | kFocusShareTake : 0);
+            if (!on) {
+                ShowIdle();
+                return;
+            }
+            Note("the box is shown beside the browser");
+            _keys = _browser;
+            _typing = true;   // the feed is covered once this view has drawn the box, as when it is typed into
+            _api->ShowView(_input, true);
+            _api->RaiseView(_browser);
+            const auto swap = ++_swap;
+            Later([this, swap] {
+                if (_swap == swap && _typing && !_covered) Cover(true);
+            });
+        }
+        void KeysTo(bool box) override
+        {
+            if (!_beside) return;
+            const ViewId to = box ? _input : _browser, other = box ? _browser : _input;
+            _api->RaiseView(to);
+            if (_keys == to) return;
+            if (_modeView == to) {   // it holds UI mode, a click gave the keyboard away: the other one lets go of it
+                _api->SetViewFocusSharing(other, kFocusShareGive);
+                _api->SetViewFocusSharing(other, kFocusShareGive | kFocusShareTake);
+            } else if (const auto r = _api->RequestUIMode(to, _pause ? kUIModeFlagPause : kUIModeFlagNone); r != Result::Ok) {
+                logger::info("Magelight: the keyboard did not move to the {} ({})", RoleOf(to), static_cast<int>(r));
+            }
+        }
+
         void BrowserUnfocus() override
         {
+            if (_beside && _modeView) {   // whichever of the two holds it
+                if (_api->ReleaseUIMode(_mod) != Result::Ok) {
+                    _modeView = 0;
+                    BrowserGone();
+                }
+                return;
+            }
             if (_modeView != _browser) {
                 if (_browserAsked && _api->hostVersionNumber >= PackVersion(1, 1, 0) && _api->QueryCapability("uiModeCancel") == 1)
                     _api->CancelUIModeRequest(_mod);
@@ -187,6 +238,7 @@ namespace
                 if (!wasHidden) Note("feed hidden");
             } else {
                 _api->ShowView(_feed, true);   // covered while typing (2.0.8), so it can come back then too
+                if (_beside) _api->ShowView(_input, true);
                 if (wasHidden) {
                     // 2.1.4: Magelight draws a view shown again only once its page has drawn afresh; after a picture the
                     // screen stays held until the feed says it has (Screen::ExpectPaint), so the box doesn't blink
@@ -259,6 +311,8 @@ namespace
     private:
         bool _canOrder = false;
         bool _below = false;
+        bool _share = false, _beside = false, _pause = false;   // 2.7.2
+        ViewId _keys = 0;                                       // while beside: the view that has the keyboard
         std::uint64_t _feedOrder = 0;
 
         ViewId MakeView(const std::string& page, const char* name, Layer layer, bool clickThrough, bool visible)
@@ -336,6 +390,14 @@ namespace
         const char* RoleOf(ViewId v) const { return v == _feed ? "feed" : v == _input ? "input" : v == _browser ? "browser" : "?"; }
 
         // The browser lost input (an exit, or the box took it): hidden.
+        // 2.7.2: the keyboard is in one of the two now.
+        void Keys(ViewId a_view)
+        {
+            if (a_view == _keys || (a_view != _input && a_view != _browser)) return;
+            _keys = a_view;
+            _api->RaiseView(a_view);
+            UIState::BesideKeys(a_view == _input);
+        }
         void BrowserGone()
         {
             _browserAsked = false;
@@ -353,6 +415,10 @@ namespace
             case Event::UIModeEntered: {
                 const auto before = self->_modeView;
                 self->_modeView = ev->view;
+                if (self->_beside) {   // 2.7.2: it moved between the two
+                    self->Keys(ev->view);
+                    break;
+                }
                 if (ev->view == self->_input) {
                     if (before == self->_browser && self->_browser) self->BrowserGone();   // the box took it from the browser
                     self->_typing = true;
@@ -375,6 +441,10 @@ namespace
             case Event::UIModeExited: {
                 const auto was = self->_modeView;
                 self->_modeView = 0;
+                if (self->_beside) {   // 2.7.2: both go
+                    self->BrowserGone();
+                    break;
+                }
                 if (self->_browser && (was == self->_browser || (was == 0 && self->_browserAsked))) {
                     self->BrowserGone();
                     if (self->_typing) {
@@ -390,12 +460,16 @@ namespace
             }
             case Event::UIModeRefused:
                 logger::info("Magelight refused UI mode: {}", ev->detail ? ev->detail : "another page holds it");
+                if (self->_beside) break;   // 2.7.2: the keyboard stays where it is
                 if (self->_browser && (ev->view == self->_browser || self->_browserAsked)) {
                     self->BrowserGone();
                 } else {
                     self->ShowIdle();
                     UIState::OnUnfocused();
                 }
+                break;
+            case Event::KeyFocusGained:   // 2.7.2: a click on the other one
+                if (self->_beside) self->Keys(ev->view);
                 break;
             case Event::ViewDomReady:
             case Event::ViewReloaded:

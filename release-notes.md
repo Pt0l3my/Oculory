@@ -29,6 +29,30 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.7.2
+
+- **You are in people's pictures.** Followers, friends and people who know you well take selfies with you and photos of you, in first person too. How often is a slider (Pictures: "How often you are in them")
+- **One portrait at a time.** Right click a name: **New Portrait**. Right click your own avatar and you can also choose a picture, paste one, or put the old one back. SkyBook and the SKSE menu have all of it for everyone
+- A portrait of you without a head is never kept. One you have already is put aside and taken again
+- **Dragons have portraits.** Each is painted from their own model and textures as your mods have them, in their own colours and light. Only the files are read: no dragon is placed in the world, so no quest can start or go on because of it
+- Gods and Princes keep their drawn pictures in any body they walk in
+- **The chatbox works beside the open browser**: click its line, or press the open key, and write
+
+**Pictures in the browser**
+
+- Large pictures scroll with the wheel and drag with the mouse; Ctrl and the wheel, or a click, zooms. A single picture in a post is shown whole
+- The mouse wheel scrolls long posts and the post beside a picture
+
+**The gods look twice**
+
+- Telling where someone is counts only when it is said of them. Hashtags, questions, guesses and where the writer is themselves are nothing
+- Told that they were wrong, a god looks at it again, says what they find and takes the curse back if they were
+
+**Fixed**
+
+- The halo and the dunce's cap are even all the way round
+- A buyer who names a price keeps to it: no "too dear" at the price they offered themselves
+
 ### New in 2.7.1
 
 - **Emojis of your own.** In the emoji panel, the tab **Yours**, then **+ Add an emoji**: a picture from your PC or one you copied, a name, what it means in a few words, a category, and what it counts as when somebody reacts with it. In the chatbox and in the browser

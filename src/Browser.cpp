@@ -193,15 +193,18 @@ namespace Browser
         UIState::HoldIdle(true, "browser");
         if (auto* host = Hosts::Get()) {
             host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() },
-                { "shorts", Shorts::PageList() }, { "quote", QuoteStyle() } }));
+                { "shorts", Shorts::PageList() }, { "quote", QuoteStyle() }, { "outside", host->CanBeside() && !host->BesideClicks() }, { "chat", host->CanBeside() && Config::Get("obChat") != json(false) } }));
             GoAt();
         }
+        UIState::BesideStart();   // 2.7.2: the chatbox beside it
     }
 
     void OnUnfocused()
     {
         g_pending = false;
-        if (!g_open.exchange(false)) return;
+        const bool was = g_open.exchange(false);
+        UIState::BesideEnd();   // 2.7.2
+        if (!was) return;
         logger::info("Oculory closed");
         Probe::Start("the browser let go of the keyboard");
         g_lastClose = std::chrono::steady_clock::now();
@@ -243,6 +246,11 @@ namespace Browser
             } catch (...) {}
         } else if (a_command == "noticesSeen") {   // 2.1.6: your Notifications on SkyBook are open
             Notices::Seen(a_arg);
+        } else if (a_command == "face") {   // 2.7.2: {act, name}
+            try {
+                const auto j = json::parse(a_arg);
+                Pictures::Face(Util::JStr(j, "act"), Util::JStr(j, "name"));
+            } catch (...) {}
         } else if (a_command == "profile") {
             ProfileAgain(a_arg);
         } else if (a_command == "deeds") {   // 2.3.0: the Achievements page, yours ("") or someone's
@@ -407,9 +415,9 @@ namespace Browser
                 Shop::Equip(j.value("kind", std::string{}), j.value("id", std::string{}));
             } catch (...) {}
         } else if (a_command == "draft") {   // 2.5.0: input goes to the box, with a post to answer or a code to write about
-            if (UIState::TryOpen()) host->Call("cbDraft", a_arg);
-        } else if (a_command == "chatbox") {   // a profile's Whisper button: input goes to the box
-            UIState::TryOpen();
+            if (UIState::ToBox() || UIState::TryOpen()) host->Call("cbDraft", a_arg);
+        } else if (a_command == "chatbox") {   // a profile's Whisper button, 2.7.2: the open key: input goes to the box
+            if (!UIState::ToBox() && a_arg != "key") UIState::TryOpen();
         } else if (a_command == "set") {   // its own settings page: {key, value}, these two only
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

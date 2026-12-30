@@ -325,6 +325,16 @@ namespace Party
 
 // The avatar studio (Studio.cpp, 2.0.0): portraits of the network's people who were never near the player, from a
 // temporary copy of each; the scanner window, the background trickle and the avatar report.
+// The dragons' portraits, painted from their own model files (Dragons.cpp, 2.7.2): nothing is placed in the world for them.
+namespace Dragons
+{
+    bool On();
+    bool Is(const std::string& name);                 // any thread
+    void Again(const std::string& name);              // any thread: painted anew
+    void Tick();                                      // game thread, once a second
+    void Clear();                                     // a game is loaded
+}
+
 namespace Studio
 {
     void Init();
@@ -424,6 +434,7 @@ namespace Deals
     std::optional<json> Next();                       // the next whisper turn of two who settle something; game thread
     bool Waiting();
     std::string Settled(const json& ad, const std::string& text);   // reads how it ended; the text without that line
+    void Forgiven(const std::string& who, const std::string& by);   // 2.7.2: the grudge is dropped
     void Wronged(const std::string& who, const std::string& by, const std::string& why);   // a grudge
     json TakeStory(const std::vector<std::string>& can);            // {who, text} or null, once each
     std::vector<std::string> WithStories();
@@ -530,7 +541,8 @@ namespace Moderators
     bool On();
     std::pair<std::string, std::string> Duty();       // the day's Divine and Prince
     void Read(const std::string& name, const std::string& text, const std::string& to);   // a post, as written; to: whom it answers or calls, ""
-    void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line);
+    void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line, bool plain);
+    bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
     bool Waiting();                                   // a case no god has yet
     std::optional<json> Next();                       // the next case, for a god's turn
@@ -556,8 +568,10 @@ namespace Whereabouts
     json For(const std::string& name);                // for the pages: {share, place ("" when kept from you)}
     void SetYours(const std::string& share);
     void Hide(const std::string& name, int days);     // they show it to nobody for so long
+    void Unhide(const std::string& name);             // 2.7.2: as before
     // Whose hidden place a_text (by a_by) gives away, "" nobody's; named: whether it speaks of somebody.
-    std::string GivenAway(const std::string& by, const std::string& text, const std::function<bool(const std::string&)>& named);
+    struct Given { std::string who; bool plain = false; };   // 2.7.2: plain: said of them outright; else a god may see it either way
+    Given GivenAway(const std::string& by, const std::string& text, const std::function<bool(const std::string&)>& named);
     json Save();
     void Load(const json& j);
     void Clear();
@@ -745,6 +759,12 @@ public:
     virtual void BrowserFocus(bool pauseGame) = 0;                    // game thread: shown and given input
     virtual void BrowserUnfocus() = 0;                                // game thread
     virtual void CallBrowser(const char* fn, const std::string& arg) = 0;
+    // 2.7.2: the box beside the open browser: both shown, the pointer in either, the keyboard in the one clicked last (or
+    // given it by KeysTo). Clicks: whether a click on the other page moves it there by itself. UIState::BesideKeys hears it.
+    virtual bool CanBeside() const { return false; }
+    virtual bool BesideClicks() const { return false; }
+    virtual void Beside(bool on) {}                                   // game thread
+    virtual void KeysTo(bool box) {}                                  // game thread; false: to the browser
     // 2.0.8: a view of the chatbox page has drawn its new look: the input view the open box ("open"), the feed its
     // uncovered self ("idle"). The views are swapped only then, so the box never blinks out. Game thread.
     virtual void OnPainted(const std::string& role, const std::string& what) {}
@@ -806,6 +826,10 @@ namespace UIState
     bool AskOk();                                    // game thread: nothing else has the player's attention or the input
     void AskPump();                                  // game thread: gives the pop-up its input, or takes it away
     bool TryOpen();                                  // game thread (input sink); false when refused at once
+    void BesideStart();                              // 2.7.2: the box beside the browser, both to click and type in; game thread
+    void BesideEnd();
+    void BesideKeys(bool box);                       // the host: which of the two has the keyboard now
+    bool ToBox();                                    // the keyboard to the box; false: it is not beside the browser
     void Close();                                    // game thread
     bool IsOpen();
     void OnFocused();                                // host says the page has input
@@ -921,6 +945,7 @@ namespace WorldChat
     std::vector<std::string> Happenings(std::size_t max);        // 2.5.0: what has happened lately, newest last
     void Memory(const std::string& name, const std::string& text);   // 2.5.0: a SkyrimNet memory for one person (wcRemember)
     std::string PlaythroughId();                                 // 2.5.0: this playthrough's name for files
+    void Righted(const std::string& who, const std::string& about, bool plain);   // 2.7.2: a verdict taken back: what it cost comes back; game thread
     void SaysNow(const std::string& god, const std::string& text);   // 2.4.0: a god's ready words; game thread
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
     json Shows();                                                // 2.6.0: which of the Network's notices show: {friends, answers, invites, left, flares, feats, begins, whispers}
@@ -1118,6 +1143,11 @@ namespace Pictures
     // studio; done(ok, Phantasm's reason or classic-pose / save-failed) on a worker thread. False if not asked.
     bool StudioShot(RE::FormID actor, const std::string& name, std::function<void(bool, std::string)> done);
     void StudioCancel(const std::string& name);
+    void Face(const std::string& act, const std::string& name);   // 2.7.2: one portrait ("" yours): again, back, pick or paste; any thread
+    void OwnFace(const std::string& name, const std::vector<std::uint8_t>& px, int w, int h);   // a picture of your own instead
+    std::string FaceStatus();                        // yours, in words
+    bool Painted(const std::string& name, const std::vector<std::uint8_t>& png);   // a portrait made elsewhere (Dragons.cpp)
+    bool AvatarsWanted();                            // the setting
     void ForgetAvatars();                            // every avatar is deleted (the people near you come back in person)
     void ForgetStudioAvatars();                      // 2.0.5: only those taken in the studio
     std::size_t AvatarCount();
@@ -1190,6 +1220,7 @@ namespace Share
 {
     void Pick(bool emoji = false);                   // any thread: Windows' window to choose one (2.7.1 emoji: for an emoji of yours, not to post)
     void Paste(bool asked, bool emoji = false);      // any thread: the picture in the clipboard (asked: and told when there is none)
+    void Face(bool paste, const std::string& who);   // 2.7.2: any thread: one for somebody's portrait (Pictures::OwnFace)
     bool InClipboard();
 }
 
@@ -1308,6 +1339,7 @@ namespace Eyes
     void Remove(const std::string& name, const std::string& file);
     std::vector<Pictures::Pic> Of(const std::string& name);     // newest first (ids eye1, eye2..., selfie1, selfie2...)
     std::string Describe(const std::string& file);              // an eye picture's or selfie's description, "" if not one
+    bool SeesYou();                                             // 2.7.2: whether you would be drawn in a picture taken now; game thread
     bool Has(const std::string& file);                          // 2.6.6: a selfie, photo or eye picture somebody took
     enum class Kind { Eye, Selfie, Nsfw };                       // 2.6.1: Nsfw: selfies and photos with skin or a scene, kept apart
     std::size_t Count(Kind kind);

@@ -254,6 +254,11 @@ namespace Deals
         return out.rest;
     }
 
+    void Forgiven(const std::string& a_who, const std::string& a_by)
+    {
+        std::scoped_lock lock(g_mx);
+        std::erase_if(g_grudges, [&](const auto& g) { return Util::Lower(g.who) == Util::Lower(a_who) && Util::Lower(g.against) == Util::Lower(a_by); });
+    }
     void Wronged(const std::string& a_who, const std::string& a_by, const std::string& a_why)
     {
         if (!On() || a_who.empty() || a_by.empty() || Util::Lower(a_who) == Util::Lower(a_by) || Util::Lower(a_by) == Util::Lower(Util::PlayerName()) || Util::Lower(a_who) == Util::Lower(Util::PlayerName())) return;

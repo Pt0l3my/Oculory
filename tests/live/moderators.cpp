@@ -48,6 +48,15 @@ int main()
     check(read("[Chat] S: Fine.") == "//[Chat] S: Fine.", "no verdict");
     check(read("[Chat] S: x\nVERDICT: curse butterfeet").starts_with("curse//"), "a curse that is not theirs");
     check(Ladder("curse", 0, false, true) == "warning" && Ladder("curse", 1, false, true) == "curse" && Ladder("", 0, true, true) == "curse" && Ladder("silence", 0, false, true) == "warning" && Ladder("silence", 2, false, true) == "silence" && Ladder("nothing", 5, true, true) == "nothing" && Ladder("curse", 1, false, false) == "warning" && Ladder("", 3, false, false) == "silence", "the ladder");
+    // 2.7.2: objections, and the second look
+    for (const char* s : { "what do you mean, she just said we are here", "But it's her own location, not somebody else's. It\xE2\x80\x99s not doxxing", "Unfair!", "Stendarr you are wrong about this", "come on, lift it" }) check(Objects(s) && Minds(s), std::string("objects: ") + s);
+    for (const char* s : { "I don't mind, leave her", "it's fine by me", "I told her to" }) check(Objects(s) && !Minds(s), std::string("does not mind: ") + s);
+    for (const char* s : { "thank you, lord of mercy", "praise be", "good morning Stendarr" }) check(!Objects(s), std::string("no objection: ") + s);
+    const auto again = [&](std::string s) { const auto v = ReadAgain(s); return v + "/" + s; };
+    check(again("[Chat] Stendarr: I was too quick.\nVERDICT: lifted") == "lifted/[Chat] Stendarr: I was too quick.", again("[Chat] Stendarr: I was too quick.\nVERDICT: lifted"));
+    check(again("[Chat] S: No.\n**VERDICT:** stands") == "stands/[Chat] S: No.", again("[Chat] S: No.\n**VERDICT:** stands"));
+    check(again("[Chat] S: No.\nVERDICT: not lifted") == "stands/[Chat] S: No.", "not lifted");
+    check(again("[Chat] S: Hm.") == "/[Chat] S: Hm.", "neither");
     for (int round = 0; round < 20; ++round) {
         std::set<std::string> d, p;
         for (int i = 0; i < 9; ++i) d.insert(Duty(round * 9 + i).first);

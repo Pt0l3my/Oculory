@@ -247,6 +247,17 @@ namespace
         std::string name;
     };
     std::map<std::string, std::map<std::string, Had>> g_memory;
+    std::deque<bool> g_withYou;   // 2.7.2: of the last pictures taken near you, which had you in them (g_mx)
+    constexpr const char* kYou = "person:player";
+    // How far you are ahead of or behind your share of them (wcSelfieYouShare): below it you come before all else, above it
+    // you are what is left when nothing else is.
+    bool YourTurn()   // g_mx held
+    {
+        const auto v = Config::Get("wcSelfieYouShare");
+        const int share = v.is_number() ? std::clamp(static_cast<int>(v.get<double>()), 0, 100) : 30;
+        const auto had = std::count(g_withYou.begin(), g_withYou.end(), true);
+        return share > 0 && had * 100 < share * static_cast<long long>(std::max<std::size_t>(g_withYou.size(), 1));
+    }
     // 2.1.1: NPCs whose selfies were deleted to be taken again (the menu's Retake all), by key: how many; game thread.
     // Their session comes first when they are free near you, without the wait, and their subjects are forgotten.
     std::map<std::string, int> g_retake;
@@ -518,7 +529,7 @@ namespace
                 const auto m = g_memory.find(a_key);
                 if (m != g_memory.end()) {
                     const auto h = m->second.find(s.key);
-                    const int days = Num("wcSelfieSubjectDays", 7, 0, 365);
+                    const double days = s.key == kYou ? std::min(Num("wcSelfieSubjectDays", 7, 0, 365), 1) * 0.2 : Num("wcSelfieSubjectDays", 7, 0, 365);   // 2.7.2: you again after some hours
                     if (h != m->second.end() && days > 0 && GameDay() - h->second.day < days && GameDay() >= h->second.day) return;
                 }
             }
@@ -704,17 +715,24 @@ namespace
             for (auto& h : lists->highActorHandles) consider(h.get().get());
             for (auto& h : lists->middleHighActorHandles) consider(h.get().get());
         }
-        // A fan selfie with the player: more likely the brighter their flare; never in first person (no body drawn).
-        if (Flag("wcSelfieWithPlayer", true) && player->GetPosition().GetDistance(here) < 1500.0f && PlayerStillFor() > 4.0f &&
-            RE::PlayerCamera::GetSingleton() && RE::PlayerCamera::GetSingleton()->IsInThirdPerson() && !player->IsInCombat()) {
+        // With you: whoever travels with you, your friends and those who know you well; others for your flare. 2.7.2: in first
+        // person too (your body is shown for the picture's frame alone, Eyes.cpp), and for a share of the pictures (YourTurn).
+        // Before, only in third person, and behind every new place and most people: whoever plays in first person never was.
+        if (Flag("wcSelfieWithPlayer", true) && player->GetPosition().GetDistance(here) < 1500.0f && PlayerStillFor() > 4.0f && Eyes::SeesYou() && !player->IsInCombat() &&
+            !player->IsOnMount() && player->AsActorState()->GetSitSleepState() == RE::SIT_SLEEP_STATE::kNormal && !player->AsActorState()->IsSwimming()) {
             int tier = 0;
             try {
                 tier = WorldChat::FlareStatus().value("tier", 0);
             } catch (...) {}
-            const bool friendOf = a_actor->IsPlayerTeammate();
+            const auto me = Util::PlayerName(), own = NameOf(a_actor);
+            const bool friendOf = a_actor->IsPlayerTeammate() || Friends::Are({}, own) || Familiarity::Get(own, me).level >= Familiarity::kClose;
             if (friendOf || tier >= 2 || a_all) {
-                const auto me = Util::PlayerName();
-                Subject s{ "person:player", me, friendOf ? "with " + me : "with " + me + ", the famous one, met in person", Kind::Person, 40 + tier * 5 + (friendOf ? 5 : 0) };
+                bool turn = false;
+                {
+                    std::scoped_lock lock(g_mx);
+                    turn = YourTurn();
+                }
+                Subject s{ kYou, me, friendOf ? "with " + me : "with " + me + ", the famous one, met in person", Kind::Person, turn ? 110 : 22 + tier * 3 + (friendOf ? 5 : 0) };
                 s.ref = player->GetHandle();
                 s.at = player->GetPosition();
                 s.with = player->GetFormID();
@@ -1692,6 +1710,8 @@ namespace Selfies
             {
                 std::scoped_lock lock(g_mx);
                 g_memory[s.key][s.cur.key] = Had{ GameDay(), s.cur.name };
+                g_withYou.push_back(s.cur.with == 0x14);
+                while (g_withYou.size() > 12) g_withYou.pop_front();
                 if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(s.fid); actor) {
                     if (const auto realm = RealmOf(actor); IsNoSignal(realm) && Flag("wcNoSignal", true)) g_shots[s.id].realm = Pretty(realm);
                 }

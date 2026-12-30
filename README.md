@@ -105,6 +105,47 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.7.2
+
+**You in people's pictures** (`src/Selfies.cpp`, `src/Eyes.cpp`)
+
+- Selfies with you and photos of you were rare, and none could be taken in first person, where the game hides your body. Now followers, friends, people who know you well, and others once your flare is bright walk up when you have stood still for a few seconds, or take a photo of you.
+- **How often you are in them** (`wcSelfieYouShare`, 30): of a hundred pictures taken near you, about how many have you in them.
+- **In first person too** (`wcYouInFirst`): your body is shown for the picture's own frame alone. You never see it on your screen. The same goes for the eye's pictures.
+
+**One portrait at a time** (`src/FaceCore.h`, `src/Pictures.cpp`)
+
+- **New Portrait** in the menu of a name takes it again. A right click on your own avatar, SkyBook pages and the SKSE menu (Pictures, "Whose" and "This portrait") have the rest, too: a picture of your own, paste one, the old one back.
+- Taken again, the old one stays until the new one is there, and is kept (`avatars/before`). Somebody who is not near you is taken when you meet them, or by the scanner.
+- A picture of your own is cut to a square and stays: neither Phantasm nor the scanner nor the "make anew" buttons replace it.
+- **A portrait of you without a head is never kept** (Phantasm left the head out in first person before its 1.4.0). One from before is moved to `avatars/blank` and taken again.
+- Gods and Daedric Princes keep their drawn pictures in whatever human form a mod gives them.
+
+**The dragons' portraits** (`src/Dragons.cpp`, `src/DragonArt.h`, `src/NifCore.h`, `src/DdsCore.h`; `wcDragonFaces`)
+
+- All dragons had the same emblem. Phantasm draws only who stands in the world, and a copy of Alduin or Paarthurnax placed there could start or move on their quests. So nothing is placed: Oculory reads the files the game itself would (the model of the dragon's race and the textures it wears, from the archives or your mods, whichever wins) and paints the head from them, on a thread of its own.
+- Each in their own colours, with their own light, eyes and air: Alduin nearly black among embers, Paarthurnax pale in the snow, Odahviing red, Durnehviir in a purple mist.
+- One after another, about a second each, from half a minute after a game is loaded. They are kept like all other portraits.
+- A dragon whose model can't be read, or has no head to be found, keeps the emblem, and the log says why. **Take it again** paints one anew, say after you changed the textures.
+
+**The chatbox beside the open browser** (`obChat`)
+
+- While Oculory is open, the chatbox stays there to click and to type in: click its line, or press the open key while you are not typing in Oculory. Escape or a click in Oculory takes you back.
+
+**Pictures in the browser**
+
+- A large picture fits the window; the wheel scrolls it, the mouse drags it, Ctrl and the wheel or a click zooms. The post beside it scrolls by itself. A single picture in a post is shown whole, not cut.
+
+**The gods look twice** (`src/WhereCore.h`, `src/ModCore.h`, `src/Moderators.cpp`)
+
+- Telling the channel where somebody is counts when it is said of them in the same sentence. A hashtag, a question, or where the writer is themselves never does. What may be meant so is a doubt, which the god is told of and may let go.
+- **"You were wrong"**, said to the god in World by the one it was passed on, the one it was about, or you: they read it again, say what they find, and take curse and renown back if they were wrong. Within a day of the verdict, twice at most; those from before this version, too.
+
+**Also**
+
+- The halo and the dunce's cap were narrower at one spot: a ring now closes on itself.
+- A buyer who names their price ("WTB, pays 20 each") takes it at that price, and never refuses the same offer twice over.
+
 ## 2.7.1
 
 **Emojis of your own** (`src/Emojis.cpp`, `src/EmojiCore.h`, `web/emojis.js`, `oculory_describe_emoji.prompt`)
@@ -1485,8 +1526,10 @@ switched off.
 | `wcDeeds` | true | Deeds (foes slain, quests finished, places cleared, dragon souls) earn renown, told as news |
 | `wcPanel`, `wcPanelSide` | true, "right" | Your panel at one end of the chat window; which end (right or left) |
 | `wcPanelFloat`, `wcPanelPos` | true, {x: -1, y: -1} | 2.0.1: your avatar floats outside the chat window, where you drag it (screen fractions; x < 0 beside the window) |
+| `obChat` | true | 2.7.2: the chatbox stays open to click and type in while Oculory is open |
 | `obKey` | 0 | 2.0.1: Oculory's own key (a scan code; 0 none) |
 | `wcLightMistakes`, `wcJudgePictures`, `wcDeviceLightAuto` | 15, true, true | 2.0.0: the device's metered light and how often it misjudges; NPCs judge their pictures |
+| `wcDragonFaces` | true | 2.7.2: the dragons' portraits, painted from their own model files |
 | `wcAvatars` | true | Avatars: a Phantasm portrait of you and of the channel's people near you |
 | `stAsk`, `stAskOver` | false, 10 | The avatar scanner asks after a load, a rest or a fast travel when more than this many portraits can be taken |
 | `stBackground` | false | Take one missing portrait now and then (one every 90 seconds at a quiet moment; switches SkyrimNet off for several seconds each time). 2.0.2: off by default, turned off once on the upgrade |
@@ -1532,7 +1575,9 @@ switched off.
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |
 | `wcSelfies`, `wcSelfiesMinutes`, `wcSelfiesCount`, `wcSelfiesPerSession` | true, 5, 24, 8 | Selfies: on, minutes between sessions, kept per NPC, selfies per session |
 | `wcSelfieIdleSeconds`, `wcSelfieSubjectDays`, `wcSelfieRoam` | 20, 7, 1500 | Seconds free before a session, game days before the same subject again (0 any time), how far they walk |
-| `wcSelfieTrophies`, `wcSelfieSky`, `wcSelfieWithPlayer`, `wcSelfieFriends`, `wcSelfieCommon` | true | Subjects: trophies, the sky, fan selfies with you, followers and friends, common things as a last resort |
+| `wcSelfieTrophies`, `wcSelfieSky`, `wcSelfieWithPlayer`, `wcSelfieFriends`, `wcSelfieCommon` | true | Subjects: trophies, the sky, selfies with you and photos of you, followers and friends, common things as a last resort |
+| `wcSelfieYouShare` | 30 | 2.7.2: of a hundred pictures taken near you, how many have you in them |
+| `wcYouInFirst` | true | 2.7.2: you are in people's pictures in first person too |
 | `wcNoSignal` | true | Selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel |
 | `wcPostPicsMin`, `wcPostPicsMax` | 1, 3 | An NPC's own photos in one World post: at least, at most (memes stay one) |
 | `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | Pose packs' poses with the device hovering (else the snapped pose), the free hand's gesture, a face |

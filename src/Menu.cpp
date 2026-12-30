@@ -1360,6 +1360,9 @@ namespace
         KeyField("Its own key", "obKey", static_cast<std::uint32_t>(v.value("obKey", 0)), 2, true,
             "A key of its own that opens and closes Oculory, besides the open key with the modifier above. None by default.");
         Toggle(v, "obPause", "Pause the game while Oculory is open", "Off: World chat goes on while you read, and new posts come in.");
+        Toggle(v, "obChat", "The chatbox works beside it",
+            "While Oculory is open the chatbox stays open too: click its line, or press the open key while you are not typing in Oculory, "
+            "and write. Escape or a click in Oculory takes you back. Off: only one of them has the mouse and the keyboard.");
         if (auto* host = Hosts::Get(); host && !host->HasBrowser()) Warn("Oculory's page (browser.html) is missing: reinstall Oculory.");
         else Note(Browser::IsOpen() ? "Open now." : "Its window, text size, looks and tabs are kept between games.");
     }
@@ -1567,7 +1570,9 @@ namespace
                 "Your place on your own page and card. Those who travel with you never show more than you do.");
             Toggle(v, "plDox", "Telling a hidden place is doxxing",
                 "Whoever tells World where somebody is who keeps it back (you too) loses renown, the person hides for some days and holds "
-                "it against them, and a god soon speaks up about it. Where somebody lives or works is no secret.");
+                "it against them, and a god soon speaks up about it. It has to be said of them (\"Lydia is in Riften\"): a tag, or where the "
+                "writer is themselves, is nothing. Where somebody lives or works is no secret. If a god is wrong, tell them so in World: "
+                "they look at it again.");
         }
 
         Section("Whispers");
@@ -2267,6 +2272,36 @@ namespace
             "In the studio: the scanner below draws everyone else from a copy of them in their default outfit. A studio portrait "
             "is taken again in person the next time they come near. Without one, a monogram in their colour; gods have drawn "
             "sigils, creatures an emblem.");
+        {   // 2.7.2: one of them
+            static std::string s_who;   // "" you
+            const auto row = RowName("Whose");
+            if (BeginCombo("###faceWho", s_who.empty() ? "You" : s_who.c_str())) {
+                if (Selectable("You", s_who.empty())) s_who.clear();
+                for (const auto& w : WorldChat::Walkers()) {
+                    if (Selectable(w.name.c_str(), s_who == w.name)) s_who = w.name;
+                }
+                EndCombo();
+            }
+            RowEnd(row, "Whose", "The portrait the four buttons below are about: yours, or anyone's of the channel. The same is on the menu of a name in the chatbox (right click) and on their SkyBook page.");
+            const char* label = "This portrait";
+            const auto at = RowName(label);
+            if (Button("Take it again###faceAgain")) Pictures::Face("again", s_who);
+            SameLine();
+            if (Button("A picture of your own...###facePick")) Pictures::Face("pick", s_who);
+            SameLine();
+            if (Button("Paste one###facePaste")) Pictures::Face("paste", s_who);
+            SameLine();
+            if (Button("The old one back###faceBack")) Pictures::Face("back", s_who);
+            RowEnd(at, label,
+                "Again: the old one stays until the new one is there. Somebody who is not near you is taken when you meet them, or by the scanner. "
+                "A picture of your own is cut to a square (the upper part of a tall one) and stays: neither Phantasm nor the scanner nor the buttons "
+                "below replace it. A portrait of you without a head is never kept: it is tried again.");
+            if (s_who.empty()) Note(Pictures::FaceStatus());
+        }
+        Toggle(v, "wcDragonFaces", "Portraits of the dragons",
+            "Alduin, Paarthurnax, Odahviing, Durnehviir and every other dragon of the channel, painted from their own model and textures as your "
+            "mods have them. Only the files are read: no dragon is placed in the world, so no quest can start or go on because of it. Whoever "
+            "can't be painted keeps the drawn emblem. Off: the emblem for those without a portrait.");
         const auto all = Pictures::AvatarCount(), studio = Pictures::StudioAvatarCount();
         Note(std::format("{} portrait(s): {} taken in person, {} in the studio.", all, all - std::min(all, studio), studio));
 
@@ -2336,7 +2371,7 @@ namespace
             }
             RowEnd(row, label,
                 "Deletes portraits and starts the scanner on everyone without one (its window opens when this menu closes). "
-                "The studio ones: only those the scanner took; the ones taken in person stay. All: every portrait, yours too; the "
+                "The studio ones: only those the scanner took; the ones taken in person stay. All: every portrait, yours too, but not those you chose a picture for; the "
                 "people near you are taken in person again within seconds, the rest by the scanner. Each asks for a second click.");
             const char* delLabel = "Delete them";
             const auto delRow = RowName(delLabel);
@@ -2617,9 +2652,17 @@ namespace
             "Once a fight is over, with a notable foe just slain: a dragon (kneeling beside it, with EnaPoser), a dragon priest, a "
             "giant, a dungeon's boss or a named enemy.");
         Toggle(v, "wcSelfieSky", "The sky", "Outdoors: under the aurora, at sunrise and sunset, under the moons; their back to it, the lens lower.");
-        Toggle(v, "wcSelfieWithPlayer", "Fan selfies with you",
-            "Followers, and others once your flare is bright enough, walk up beside you for a selfie (third person only: in first "
-            "person your body is not drawn).");
+        Toggle(v, "wcSelfieWithPlayer", "Selfies and photos with you",
+            "Followers, your friends and those who know you well, and others once your flare is bright enough, walk up beside you for a "
+            "selfie when you have stood still for a few seconds, or take a photo of you.");
+        {
+            Dep d(!On(v, "wcSelfieWithPlayer"));
+            Slider(v, "wcSelfieYouShare", "How often you are in them", 0.0f, 100.0f, "%.0f of 100", true,
+                "Of the pictures people take near you, about how many have you in them. The rest are of places, things and each other. 0: only when they have nothing else.");
+        }
+        Toggle(v, "wcYouInFirst", "In first person too",
+            "The game hides your body in first person. For the picture's own frame it is shown, so you are in people's selfies, photos and "
+            "eye pictures wherever you stand; you never see it on your screen. Off: only in third person.");
         Toggle(v, "wcSelfieFriends", "With followers and friends", "Side by side with a follower or someone of the channel standing near.");
         Toggle(v, "wcSelfieCommon", "Common things as a last resort",
             "A forge, an anvil, an alchemy lab and the like, only when nothing better is in reach (they never start a session).");

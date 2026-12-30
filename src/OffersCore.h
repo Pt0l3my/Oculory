@@ -83,6 +83,16 @@ namespace OffersCore
         return { Say::Counter, next };
     }
 
+    // 2.7.2: somebody gets an offer of what they asked for: at or below the price they named themselves, or well under what it
+    // is worth to them, or for a few coins, they take it and don't haggle. "Too rich for me" was the answer to meat at 2 gold
+    // from somebody who had offered 15. a_named: their own price each, 0 none; a_most: what they could give.
+    inline bool TakesIt(int a_price, int a_named, double a_worth, int a_most, bool a_asked)
+    {
+        if (a_price > a_most && a_price > a_named) return false;
+        if (a_named > 0 && a_price <= a_named) return true;
+        return a_price <= a_worth * (a_asked ? 0.9 : 0.6) || (a_asked && a_price <= 4);
+    }
+
     // The chance that somebody passing by wants something at this price: half at its worth, hardly any at double.
     inline double Wants(double a_price, double a_worth)
     {

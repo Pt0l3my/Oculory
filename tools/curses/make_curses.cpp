@@ -72,11 +72,14 @@ namespace
     void Tube(Mesh& m, const std::vector<Vector3>& p, const std::vector<float>& r, int s, int segs = 8)
     {
         std::vector<std::vector<Vector3>> ring(p.size()), nrm(p.size());
-        Vector3 side{ 1, 0, 0 };
+        Vector3 u{ 0, 0, 0 };
         for (std::size_t i = 0; i < p.size(); ++i) {
             const auto dir = Norm(i + 1 < p.size() ? p[i + 1] - p[i] : p[i] - p[i - 1]);
-            if (std::fabs(dir.x * side.x + dir.y * side.y + dir.z * side.z) > 0.9f) side = { 0, 1, 0 };
-            const auto u = Norm(side.cross(dir)), w = dir.cross(u);
+            // 2.7.2: the frame is carried along the tube. It was worked out anew at each point from one fixed direction, and
+            // turned over where the tube ran along that: the halo and the dunce cap's brim were pinched to a neck there.
+            if (i) u = Norm(u - dir * (u.x * dir.x + u.y * dir.y + u.z * dir.z));
+            else u = Norm((std::fabs(dir.x) > 0.9f ? Vector3{ 0, 1, 0 } : Vector3{ 1, 0, 0 }).cross(dir));
+            const auto w = dir.cross(u);
             for (int j = 0; j < segs; ++j) {
                 const float a = 2 * kPi * j / segs;
                 const auto d = u * std::cos(a) + w * std::sin(a);
@@ -94,12 +97,21 @@ namespace
     }
     void Ring(Mesh& m, Vector3 c, float R, float r, int s, int segs = 28, int sides = 8, bool upright = false)   // flat, or facing ahead
     {
-        std::vector<Vector3> p;
-        for (int i = 0; i <= segs; ++i) {
-            const float a = 2 * kPi * i / segs;
-            p.push_back(upright ? c + Vector3{ std::cos(a) * R, 0, std::sin(a) * R } : c + Vector3{ std::cos(a) * R, std::sin(a) * R, 0 });
+        const auto at = [&](int i, int j, Vector3& a_n) {   // 2.7.2: closed on itself, as thick everywhere
+            const float a = 2 * kPi * (i % segs) / segs, b = 2 * kPi * (j % sides) / sides;
+            const Vector3 out = upright ? Vector3{ std::cos(a), 0, std::sin(a) } : Vector3{ std::cos(a), std::sin(a), 0 };
+            const Vector3 side = upright ? Vector3{ 0, 1, 0 } : Vector3{ 0, 0, -1 };
+            a_n = out * std::cos(b) + side * std::sin(b);
+            return c + out * R + a_n * r;
+        };
+        for (int i = 0; i < segs; ++i) {
+            for (int j = 0; j < sides; ++j) {
+                Vector3 na, nb, nc, nd;
+                const auto a_ = at(i, j, na), b_ = at(i, j + 1, nb), c_ = at(i + 1, j + 1, nc), d_ = at(i + 1, j, nd);
+                m.Tri(a_, b_, c_, na, nb, nc, Mesh::At(s));
+                m.Tri(a_, c_, d_, na, nc, nd, Mesh::At(s));
+            }
         }
-        Tube(m, p, std::vector<float>(p.size(), r), s, sides);
     }
     // A picture on a quad (the soft and glowing ones: the whole texture spread over it).
     void Sheet(Mesh& m, Vector3 c, Vector3 right, Vector3 up)
@@ -237,7 +249,7 @@ int main(int argc, char** argv)
     {
         File f("halo");
         Mesh m, g;
-        Ring(m, {}, 6.6f, 0.65f, Gold);
+        Ring(m, {}, 6.6f, 0.65f, Gold, 72, 14);
         f.Part("Halo", { 0, -0.5f, 17.0f }, m, Look::Lit, { 1.0f, 0.82f, 0.35f }, 0.9f);
         Sheet(g, {}, { 13, 0, 0 }, { 0, 13, 0 });
         f.Part("Halo", {}, g, Look::Glow, { 1.0f, 0.85f, 0.45f }, 0.5f);
@@ -295,7 +307,7 @@ int main(int argc, char** argv)
             const Vector3 p{ std::cos(a) * 8, std::sin(a) * 8.6f, 0 }, q{ std::cos(b) * 8, std::sin(b) * 8.6f, 0 };
             m.Tri(p, q, tip, Norm({ p.x, p.y, 2.5f }), Norm({ q.x, q.y, 2.5f }), Norm({ p.x + q.x, p.y + q.y, 5 }), Mesh::At(Cream));
         }
-        Ring(m, { 0, 0, 0 }, 8.1f, 0.55f, Navy, 24, 6);
+        Ring(m, { 0, 0, 0 }, 8.1f, 0.55f, Navy, 48, 10);
         // the D, on the slope in front
         const auto on = [&](float x, float z) { const float k = 1 - z / 27; return Vector3{ x + 0.5f * z / 27, std::sqrt(std::max(0.0f, 1 - (x / (8 * k)) * (x / (8 * k)))) * 8.6f * k - 3.0f * z / 27 + 0.25f, z }; };
         Tube(m, { on(1.7f, 5), on(1.7f, 8), on(1.7f, 11.5f) }, { 0.55f, 0.55f, 0.55f }, Navy, 6);

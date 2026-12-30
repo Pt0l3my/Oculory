@@ -197,6 +197,7 @@ window.obShow = guard('obShow', a => {
   if (d.shorts) S.shorts = d.shorts;
   if ('world' in d) S.world = !!d.world;
   if (d.quote) S.quote = d.quote;
+  S.outside = !!d.outside; S.chat = !!d.chat;   // 2.7.2: the chatbox beside this window
   if (typeof onShow === 'function') onShow();
   changed('people');
   changed('shorts');

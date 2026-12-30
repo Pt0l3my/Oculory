@@ -122,7 +122,10 @@ namespace
             { "wcSelfieRoam", 1500 },         // how far (game units) they walk from where the session began
             { "wcSelfieTrophies", true },     // selfies with notable foes just slain (a dragon, a boss), once the fight is over
             { "wcSelfieSky", true },          // selfies under the aurora, at sunrise and sunset, under the moons
-            { "wcSelfieWithPlayer", true },   // fan selfies with the player (followers, or with a bright flare), third person only
+            { "wcSelfieWithPlayer", true },   // selfies and photos with the player (followers, friends, or with a bright flare)
+            { "wcDragonFaces", true },        // 2.7.2: the dragons' portraits, painted from their own models
+            { "wcSelfieYouShare", 30 },       // 2.7.2: of a hundred pictures taken near you, how many have you in them
+            { "wcYouInFirst", true },         // 2.7.2: you are in people's pictures in first person too
             { "wcSelfieFriends", true },      // selfies with followers and friends near
             { "wcSelfieCommon", true },       // common things (a forge, an alchemy lab) when nothing better is in reach
             { "wcNoSignal", true },           // selfies in the Soul Cairn, Apocrypha and Sovngarde are posted back in Tamriel
@@ -239,6 +242,7 @@ namespace
             { "obKeyMod", "shift" },
             { "obKey", 0 },                   // 2.0.0: a key of Oculory's own (a scan code; 0 none)          // 2.0.0: Oculory opens on the open key with this held (off, shift, ctrl, alt)
             { "obPause", false },             // the game paused while Oculory is open
+            { "obChat", true },               // 2.7.2: the chatbox beside it stays open to click and type in
             { "obPage", json::object() },     // the browser page's own state (window, text size, theme, tabs)    // 2.0.0: poses with both hands busy, the device hovering; off = always in a hand
             { "wcPictureExposure", true },    // eye pictures brightened when dark (1.16.0; since 2.0.0 not the device's pictures)
             { "wcPhotos", true },             // in selfie sessions, photos of what caught their eye too (1.17.0)

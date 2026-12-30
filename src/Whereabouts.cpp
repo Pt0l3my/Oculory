@@ -170,19 +170,32 @@ namespace Whereabouts
         g_own[k].until = std::max(g_own[k].until, std::max(0, g_day) + a_days);
     }
 
-    std::string GivenAway(const std::string& a_by, const std::string& a_text, const std::function<bool(const std::string&)>& a_named)
+    void Unhide(const std::string& a_name)
+    {
+        std::scoped_lock lock(g_mx);
+        if (const auto it = g_own.find(Key(a_name)); it != g_own.end()) it->second.until = -1;
+    }
+
+    Given GivenAway(const std::string& a_by, const std::string& a_text, const std::function<bool(const std::string&)>& a_named)
     {
         const auto low = Util::Lower(a_text), by = Key(a_by);
-        std::vector<std::string> could;
+        std::vector<std::pair<std::string, int>> could;
         {
             std::scoped_lock lock(g_mx);
+            const auto own = g_spots.find(by);
             for (const auto& [k, s] : g_spots) {
                 if (k == by || s.group == "divine" || (s.place.empty() && s.town.empty()) || ShareLocked(k) == WhereCore::kPublic) continue;
-                if (WhereCore::GivesAway(low, Util::Lower(s.place), Util::Lower(s.town), s.homePlace, s.homeTown)) could.push_back(s.name);
+                // 2.7.2: said of them, not merely in the same post; whoever is there as well may say where they are themselves
+                const bool there = own != g_spots.end() && ((own->second.withYou && s.withYou) || (!s.place.empty() && own->second.place == s.place) || (s.place.empty() && own->second.town == s.town));
+                const auto full = Util::Lower(s.name);
+                std::vector<std::string> names{ full };
+                if (const auto first = full.substr(0, full.find(' ')); first.size() > 3 && first != full) names.push_back(first);
+                if (const int told = WhereCore::GivesAway(low, names, Util::Lower(s.place), Util::Lower(s.town), s.homePlace, s.homeTown, there); told > 0) could.emplace_back(s.name, told);
             }
         }
-        for (const auto& n : could) {
-            if (a_named(n)) return n;
+        std::stable_sort(could.begin(), could.end(), [](const auto& x, const auto& y) { return x.second > y.second; });
+        for (const auto& [n, told] : could) {
+            if (a_named(n)) return { n, told == WhereCore::kPlain };
         }
         return {};
     }

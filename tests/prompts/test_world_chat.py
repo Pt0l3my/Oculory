@@ -138,6 +138,13 @@ check("a god judges", judge(),
             "never repeats a place that was given away", "as [[whereabouts|"], absent=["speaks into the hum", "{{", "{%", "A report can be nonsense"])
 check("a god judges, no curses", judge(can=[], lines=[], kind="report"), want=["VERDICT: <nothing, or warning>", "There is no curse yet this time; Hermaeus Mora may say", "A report can be nonsense"], absent=["The curses Hermaeus Mora can lay", "What Nazeem wrote", "{{", "{%"])
 check("a god judges, the third time", judge(before=2), want=["VERDICT: <nothing, or warning, or curse and the name of one below, or silence>", "silence, for three hours, is for the worst"], absent=["{{", "no curse yet"])
+check("a god in doubt", judge(doubt=True, can=[], before=0), want=["This one can be read two ways.", "the verdict is nothing"], absent=["{{", "{%"])
+check("a god without a doubt", judge(), want=["VERDICT"], absent=["This one can be read two ways."])
+def second(**kw):   # 2.7.2: a verdict of theirs looked at again
+    return judge(**{**dict(kind="appeal", can=[], verdict="curse: Crooked Halo", reporter="Lydia", objection="she only said where she is herself", about="Lydia", waived=False, lines=["Lydia made me do it #riften"]), **kw})
+check("a god looks again", second(), want=["Hermaeus Mora keeps order in World chat, and gave Nazeem this: curse: Crooked Halo. The reason then: ", "What Nazeem wrote:\n- Lydia made me do it #riften\nLydia objects: \"she only said where she is herself\"\nHermaeus Mora reads the lines again",
+      "[Chat] Hermaeus Mora: <to Lydia by name", "VERDICT: <lifted, or stands>\nThe message fits"], absent=["{{", "{%", "one of the day's two moderators", "does not mind", "speaks into the hum"])
+check("a god looks again, nobody minds", second(waived=True, lines=[]), want=["Lydia, whom it was about, does not mind. So it is lifted.\n", "VERDICT: <lifted>"], absent=["{{", "{%", "What Nazeem wrote"])
 def entry(**kw):   # 2.5.0: somebody sends something in for a contest
     ad = {"who": "Hod", "contest": "insult3", "host": "Malacath", "name": "The Finest Insult", "what": "insult somebody here, with style", "judge": "wit over filth", "theme": "", "medium": "words", "week": False, "pictures": [], "picture": "", "picture_who": "", "others": [], "re": 9}
     ad.update(kw); return ctx(trigger={"kind": "entry", "text": "", "to": "Hod", "ad": ad})

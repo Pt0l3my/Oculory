@@ -550,6 +550,7 @@ body.open .msg .name:hover { text-decoration: underline; }
   box-shadow: 0 calc(2px * var(--s)) calc(10px * var(--s)) rgba(0, 0, 0, 0.6);
   font-family: var(--font-ui); font-size: calc(12px * var(--s)); user-select: none;
 }
+#nameMenu.away { position: fixed; pointer-events: auto; }
 #nameMenu .nmTitle { display: block; padding: calc(2px * var(--s)) calc(12px * var(--s)) calc(4px * var(--s)); font-weight: 700; }
 #nameMenu .nmTitle.divine { color: var(--legendary); }
 #nameMenu .nmItem { padding: calc(2px * var(--s)) calc(12px * var(--s)) calc(2px * var(--s)) calc(16px * var(--s)); color: #ffffff; cursor: pointer; }
@@ -890,6 +891,7 @@ body.open .rz { display: block; }
 body.open #head { visibility: visible; }
 #inputRow { display: flex; visibility: hidden; }
 body.open #inputRow { visibility: visible; }
+body.beside.nokeys #inputRow { opacity: 0.8; cursor: text; }   /* 2.7.2: open beside the browser, which has the keyboard */
 body.settings #settingsPage { margin-top: calc(26px * var(--s)); }
 #settingsPage {
   display: none; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
@@ -4444,24 +4446,27 @@ window.OcEmo = (function () {
   function closeNameMenu() { if (nameMenu) { nameMenu.remove(); nameMenu = null; } }
   function openNameMenu(name, x, y) {
     closeNameMenu();
-    if (!worldAvailable() || !name || name === state.player) return;
-    var e = rosterEntry(name), ign = isIgnored(name);
-    var items = [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { whoIs(name); }],
+    if (!name || (!worldAvailable() && name !== state.player)) return;
+    var e = rosterEntry(name), ign = isIgnored(name), own = name === state.player;
+    // 2.7.2: a portrait taken again, and yours with what else can be done about it
+    var face = function (act) { return function () { send('face', JSON.stringify({ act: act, name: own ? '' : name })); }; };
+    var items = own ? [['New Portrait', face('again')], ['Choose a Picture...', face('pick')], ['Paste a Picture', face('paste')], ['Old Portrait Back', face('back')]] : [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { whoIs(name); }],
                  ['Mention', function () { insertName(name); }]];
-    if (e || ign) items.push([ign ? 'Unignore' : 'Ignore', function () { send(ign ? 'wcunignore' : 'wcignore', name); }]);
-    if (state.friends && state.friends.on !== false && e && e.group !== 'divine') {   // 2.1.4: SkyBook friends
+    if ((e || ign) && !own) items.push([ign ? 'Unignore' : 'Ignore', function () { send(ign ? 'wcunignore' : 'wcignore', name); }]);
+    if (state.friends && state.friends.on !== false && e && !own && e.group !== 'divine') {   // 2.1.4: SkyBook friends
       var fk = name.toLowerCase(), has = function (l) { return (l || []).some(function (x) { return String(x.name).toLowerCase() === fk; }); };
       if (has(state.friends.friends)) items.push(['Remove Friend', function () { send('partycmd', '/friend remove ' + name); }]);
       else if (has(state.friends.incoming)) items.push(['Accept Friend Request', function () { send('partycmd', '/friend accept ' + name); }]);
       else if (!has(state.friends.outgoing)) items.push(['Add Friend', function () { send('partycmd', '/friend add ' + name); }]);
     }
-    if (state.party && state.party.on !== false && !(e && e.group === 'divine')) {   // 2.0.0
+    if (state.party && state.party.on !== false && !own && !(e && e.group === 'divine')) {   // 2.0.0
       var inParty = (state.party.members || []).some(function (p) { return p.name.toLowerCase() === name.toLowerCase(); });
       if (inParty) items.push(['Remove from Party', function () { send('partycmd', '/kick ' + name); }]);
       else items.push(['Invite', function () { send('partycmd', '/invite ' + name); }]);
     }
-    if (state.deals && state.deals.sell && !(e && e.group === 'divine')) items.push(['Offer Something', function () { openSell(name); }]);   // 2.3.0
-    if (state.mods && !(e && e.group === 'divine')) items.push(['Report to the Gods', function () { send('report', JSON.stringify({ name: name, why: '' })); }]);   // 2.4.0
+    if (state.deals && state.deals.sell && !own && !(e && e.group === 'divine')) items.push(['Offer Something', function () { openSell(name); }]);   // 2.3.0
+    if (!own && !(e && e.group === 'divine')) items.push(['New Portrait', face('again')]);   // 2.7.2
+    if (state.mods && !own && !(e && e.group === 'divine')) items.push(['Report to the Gods', function () { send('report', JSON.stringify({ name: name, why: '' })); }]);   // 2.4.0
     items.push(['Cancel', function () {}]);
     nameMenu = document.createElement('div');
     nameMenu.id = 'nameMenu';
@@ -4476,13 +4481,16 @@ window.OcEmo = (function () {
       d.addEventListener('click', function (ev) { ev.stopPropagation(); closeNameMenu(); it[1](); if (it[0] !== 'Whisper' && it[0] !== 'Mention') input.focus(); });
       nameMenu.appendChild(d);
     });
-    box.appendChild(nameMenu);
-    var r = box.getBoundingClientRect(), w = nameMenu.offsetWidth, h = nameMenu.offsetHeight;
+    var r = box.getBoundingClientRect(), away = x < r.left || x > r.right || y < r.top || y > r.bottom;   // 2.7.2: your floating avatar is outside the box
+    if (away) r = { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+    (away ? document.body : box).appendChild(nameMenu);
+    nameMenu.classList.toggle('away', away);
+    var w = nameMenu.offsetWidth, h = nameMenu.offsetHeight;
     nameMenu.style.left = Math.max(0, Math.min(x - r.left, r.width - w - 2)) + 'px';
     nameMenu.style.top = Math.max(0, Math.min(y - r.top, r.height - h - 2)) + 'px';
   }
   var lastMenuAt = 0;
-  // 2.6.1: the face beside a post is its writer as much as the name is: the same clicks. (Your own does nothing.)
+  // 2.6.1: the face beside a post is its writer as much as the name is: the same clicks. (Your own: 2.7.2, a right click.)
   function personAt(t) {
     if (!t || !t.closest) return null;
     var n = t.closest('.name') || t.closest('.wav[data-name]');
@@ -5359,7 +5367,7 @@ window.OcEmo = (function () {
     state.whisperTo = state.channel === 'whisper' ? to : '';
     if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
-    input.placeholder = state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
+    input.placeholder = state.beside && !state.keys ? 'Click here to write...' : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
       state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
       state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
       state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
@@ -5990,7 +5998,7 @@ window.OcEmo = (function () {
   // A click outside the box closes it (the host keeps input on this page while it is open). 2.0.0: with a picture open,
   // the click closes only the picture and the box keeps the input; the avatar scanner's window keeps it too.
   document.addEventListener('mousedown', function (e) {
-    if (!state.open || box.contains(e.target) || snapPick.contains(e.target)) return;
+    if (!state.open || box.contains(e.target) || snapPick.contains(e.target) || (e.target.closest && e.target.closest('#nameMenu'))) return;
     if (scan.el && scan.el.className === 'on') { e.preventDefault(); return; }
     if (pictureOpen()) {
       e.preventDefault();
@@ -5998,6 +6006,7 @@ window.OcEmo = (function () {
       if (input && document.activeElement !== input) input.focus();
       return;
     }
+    if (state.beside && (state.besideClicks || !(e.target === document.documentElement || e.target === document.body))) return;   // 2.7.2: the browser has its own clicks
     close();
   });
 
@@ -6536,6 +6545,7 @@ window.OcEmo = (function () {
     rail.addEventListener('mouseleave', function () { hideYouCardSoon(); });
     rail.addEventListener('mousedown', function (e) {
       e.preventDefault(); e.stopPropagation();
+      if (state.open && e.button === 2) { hideYouCard(); openNameMenu(state.player, e.clientX, e.clientY); return; }   // 2.7.2: your portrait's menu
       if (panelFloats() && state.open && e.button === 0) startPanelDrag(e, p);   // 2.0.0: drag the floating avatar
     });
     rail.addEventListener('click', function (e) {
@@ -7520,11 +7530,46 @@ window.OcEmo = (function () {
     setChannel(currentTab() === 'world' ? 'world' : 'say');
     if (snap.keep) { OcTags.load(input, snap.draft, nameAt); snap.keep = false; setChannel('world'); updateMode(); }   // back from the picture button
     else if (snapAttached()) setChannel('world');
-    setTimeout(function () { input.focus(); }, 0);
+    if (!state.beside) setTimeout(function () { input.focus(); }, 0);   // (beside the browser: once it has the keyboard)
     scrollToEnd(true);
     renderSnap();
     // 2.0.8: the open box has been drawn: the plugin covers the feed only now (until then it shows the box)
     afterPaint(function () { if (state.open) send('painted', 'open'); });
+  });
+
+  // 2.7.2: open beside the browser: {on, keys, clicks, and cbFocus's payload}. The pointer works here as in the browser; the
+  // keyboard comes with a click (keys), and Escape, an empty line or the Oculory button gives it back.
+  window.cbBeside = guarded('cbBeside', function (arg) {
+    if (state.role === 'feed') return;
+    var d = parse(arg);
+    if (!d.on) {
+      state.beside = state.keys = false;
+      document.body.classList.remove('beside', 'nokeys');
+      if (state.open) window.cbBlur('');
+      return;
+    }
+    if (!state.beside) {
+      state.beside = true;
+      state.besideClicks = d.clicks !== false;
+      window.cbFocus(arg);
+    }
+    var had = state.keys;
+    state.keys = !!d.keys;
+    document.body.classList.add('beside');
+    document.body.classList.toggle('nokeys', !state.keys);
+    var el = document.activeElement;
+    if (state.keys && !had) {
+      state.openedAt = Date.now();
+      setTimeout(function () { var a = document.activeElement; if (state.keys && !(a && a !== input && /^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName))) input.focus(); }, 0);
+    } else if (!state.keys) {
+      closeEmoji();
+      suggest.style.display = 'none';
+      if (el && el.blur && el !== document.body) el.blur();
+    }
+    setChannel(state.channel, state.whisperTo, state.worldType);   // the line says what it is for, or to click it
+  });
+  document.addEventListener('keydown', function (e) {   // Escape with nothing here to close
+    if (e.key === 'Escape' && state.beside && !e.defaultPrevented) { e.preventDefault(); close(); }
   });
 
   window.cbBlur = guarded('cbBlur', function () {

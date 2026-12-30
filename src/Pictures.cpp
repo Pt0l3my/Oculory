@@ -11,6 +11,7 @@
 #include "Oculory.h"
 #include "Framing.h"
 
+#include "FaceCore.h"
 #include "Phantasm_API.h"
 
 #include <fstream>
@@ -933,6 +934,12 @@ namespace
                                        // from the real NPC once they are near (avatars/studio.json)
     std::set<std::string> g_realTried; // studio slugs the nearby capture already tried again this session
     std::map<std::string, Clock::time_point> g_avatarRetry;
+    // 2.7.2: one person's portrait again, a picture of your own instead of one, and none without a head. All under g_mx.
+    std::set<std::string> g_ownFaces;             // slugs with a picture of your own (avatars/own.json): nothing takes those again
+    std::map<std::string, std::string> g_again;   // slug -> name: wanted again; the old one stays until the new one is there
+    std::map<std::string, std::string> g_shown;   // slug -> the file the pages show since it changed (avatars/again: they keep a picture they have drawn)
+    std::map<std::string, int> g_headless;        // how often in a row somebody came without a head
+    bool g_yoursSeen = false;                     // your own was looked at this session
     std::uint32_t g_avatarRequest = 0;
     bool g_avatarPending = false;
     std::string g_avatarName;
@@ -967,6 +974,94 @@ namespace
         if (!n || there * 100 < n * 3) return "nobody in it";
         if (white * 100 > there * 55) return "burnt out to white";
         return there * 1000 > n * 995 ? "no clear ground around them" : nullptr;
+    }
+    // 2.7.2: the drawn avatar of a god, whatever body they are in ("Sam Guevenne", "Avatar of Boethiah": FaceCore::GodOf), ""
+    // for everyone else. Nobody takes a portrait of those: what Phantasm would draw is the body they borrowed. g_mx held.
+    const std::string& DrawnGod(const std::string& a_name)
+    {
+        static std::unordered_map<std::string, std::string> s_known;
+        static std::size_t s_of = 0;
+        if (s_of != g_sigils.size()) s_known.clear(), s_of = g_sigils.size();
+        const auto low = Util::Lower(a_name);
+        if (const auto it = s_known.find(low); it != s_known.end()) return it->second;
+        static std::vector<std::string> s_gods;
+        if (s_known.empty()) {
+            s_gods.clear();
+            for (const auto& g : g_sigils) {
+                if (!g.starts_with("divine_")) continue;
+                auto n = g.substr(7);
+                std::replace(n.begin(), n.end(), '_', ' ');
+                s_gods.push_back(n);
+            }
+        }
+        auto god = FaceCore::GodOf(low, s_gods);
+        if (!god.empty()) {
+            std::replace(god.begin(), god.end(), ' ', '_');
+            if (low != "" && Slug(a_name) != god) logger::info("Pictures: {} is {}: the drawn avatar, no portrait", a_name, god);
+            god = "divine_" + god;
+        }
+        return s_known[low] = god;
+    }
+    void SaveOwnFaces()   // g_mx held
+    {
+        try {
+            std::filesystem::create_directories(AvatarFolder());
+            std::ofstream(AvatarFolder() / L"own.json", std::ios::trunc) << json(g_ownFaces).dump();
+        } catch (...) {}
+    }
+    // A portrait that is there already was written anew: the pages are given it under another name.
+    void Changed(const std::string& a_slug)
+    {
+        static std::atomic<int> s_n{ 0 };
+        const auto name = std::format("{}_{}.png", a_slug, ++s_n);
+        std::error_code ec;
+        std::filesystem::create_directories(AvatarFolder() / L"again", ec);
+        std::filesystem::copy_file(AvatarFolder() / std::filesystem::path(a_slug + ".png"), AvatarFolder() / L"again" / std::filesystem::path(name), std::filesystem::copy_options::overwrite_existing, ec);
+        std::scoped_lock lock(g_mx);
+        std::string old;
+        if (ec) g_shown.erase(a_slug);
+        else old = std::exchange(g_shown[a_slug], "again/" + name);
+        if (!old.empty()) std::filesystem::remove(AvatarFolder() / std::filesystem::path(old), ec);
+    }
+    void SetAside(const std::string& a_slug)   // the one there is, for "Put the old one back"
+    {
+        std::error_code ec;
+        std::filesystem::create_directories(AvatarFolder() / L"before", ec);
+        std::filesystem::copy_file(AvatarFolder() / std::filesystem::path(a_slug + ".png"), AvatarFolder() / L"before" / std::filesystem::path(a_slug + ".png"), std::filesystem::copy_options::overwrite_existing, ec);
+    }
+    void SayFace(const std::string& a_text)
+    {
+        Util::RunOnGameThread([a_text] {
+            Chat::System(a_text);
+            if (auto* host = Hosts::Get()) host->CallBrowser("obNote", Util::Dump(json(a_text)));
+        });
+    }
+    // Once a session: yours without a head (Phantasm before 1.4.0 left it out in first person) is put aside and taken again.
+    void LookAtYours()   // a worker
+    {
+        const auto slug = Slug(Util::PlayerName());
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_avatars.contains(slug) || g_ownFaces.contains(slug)) return;
+        }
+        std::ifstream in(AvatarFolder() / std::filesystem::path(slug + ".png"), std::ios::binary);
+        const std::vector<std::uint8_t> bytes{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+        in.close();
+        int w = 0, h = 0, c = 0;
+        auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &c, 4);
+        const bool head = !px || c != 4 || FaceCore::Head(px, w, h);
+        if (px) stbi_image_free(px);
+        if (head) return;
+        std::error_code ec;
+        std::filesystem::create_directories(AvatarFolder() / L"blank", ec);
+        std::filesystem::rename(AvatarFolder() / std::filesystem::path(slug + ".png"), AvatarFolder() / L"blank" / std::filesystem::path(slug + ".png"), ec);
+        if (ec) return;
+        logger::info("Pictures: your portrait has no head: put aside (avatars/blank), to be taken again");
+        {
+            std::scoped_lock lock(g_mx);
+            g_avatars.erase(slug), g_studio.erase(slug), g_avatarRetry.erase(Util::Lower(Util::PlayerName()));
+        }
+        WorldChat::PushPage();
     }
     // Once for each file (avatars/looked.json keeps their sizes): the blank ones go to avatars/blank and may be taken again.
     void LookAtAvatars()   // a worker
@@ -1016,6 +1111,7 @@ namespace
     void LoadAvatars()
     {
         std::error_code ec;
+        std::filesystem::remove_all(AvatarFolder() / L"again", ec);   // 2.7.2: last session's
         for (const auto& e : std::filesystem::directory_iterator(AvatarFolder(), ec)) {
             if (e.path().extension() != L".png") continue;
             const auto stem = e.path().stem().string();
@@ -1027,6 +1123,14 @@ namespace
             if (in) {
                 for (const auto& s : json::parse(in)) {
                     if (s.is_string() && g_avatars.contains(s.get<std::string>())) g_studio.insert(s.get<std::string>());
+                }
+            }
+        } catch (...) {}
+        try {
+            std::ifstream in(AvatarFolder() / L"own.json");
+            if (in) {
+                for (const auto& s : json::parse(in)) {
+                    if (s.is_string() && g_avatars.contains(s.get<std::string>())) g_ownFaces.insert(s.get<std::string>());
                 }
             }
         } catch (...) {}
@@ -1122,13 +1226,28 @@ namespace
                 logger::info("Pictures: the portrait of {} has {}: not kept", name, blank);
                 return 0;
             }
+            const bool you = Util::Lower(name) == Util::Lower(Util::PlayerName());
+            if (!studio && !FaceCore::Head(out.data(), ow, oh)) {   // 2.7.2: yours never without a head; others (it may be how they are) not at first
+                std::scoped_lock lock(g_mx);
+                const int n = ++g_headless[Slug(name)];
+                if (you || n <= 2) {
+                    g_avatarRetry[Util::Lower(name)] = Clock::now() + (n == 1 ? 20s : n == 2 ? 90s : 600s);
+                    logger::info("Pictures: the portrait of {} has no head: not kept, taken again later ({})", name, n);
+                    return 0;
+                }
+            }
             std::vector<std::uint8_t> png;
             const auto put = [](void* ctx, void* data, int size) {
                 auto* v = static_cast<std::vector<std::uint8_t>*>(ctx);
                 v->insert(v->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
             };
             const auto slug = Slug(name);
-            bool written = false;
+            bool written = false, there = false, asked = false;
+            {
+                std::scoped_lock lock(g_mx);
+                there = g_avatars.contains(slug), asked = g_again.contains(slug);
+            }
+            if (there && asked) SetAside(slug);   // 2.7.2
             if (stbi_write_png_to_func(put, &png, ow, oh, 4, out.data(), ow * 4)) {
                 try {
                     std::filesystem::create_directories(AvatarFolder());
@@ -1141,9 +1260,13 @@ namespace
                 {
                     std::scoped_lock lock(g_mx);
                     g_avatars.insert(slug);
+                    g_again.erase(slug), g_headless.erase(slug);
+                    if (g_ownFaces.erase(slug)) SaveOwnFaces();
                     if (studio ? g_studio.insert(slug).second : g_studio.erase(slug) > 0) SaveStudioList();
                 }
                 logger::info("Pictures: avatar of {} saved ({} KB{})", name, png.size() / 1024, studio ? ", from the studio" : "");
+                if (there) Changed(slug);
+                if (asked) SayFace(you ? "Your new portrait is there. Not good? Right-click your avatar: again, or the old one back." : name + "'s new portrait is there.");
                 return png.size();
             }
             logger::warn("Pictures: the avatar of {} could not be saved", name);
@@ -1204,9 +1327,14 @@ namespace
         const auto ok = [&](const std::string& a_name) {
             const auto it = g_avatarRetry.find(Util::Lower(a_name));
             const auto slug = Slug(a_name);
-            const bool want = !g_avatars.contains(slug) || (g_studio.contains(slug) && !g_realTried.contains(slug));   // a studio portrait: once more, in person
+            if (!DrawnGod(a_name).empty()) return false;   // 2.7.2
+            const bool want = g_again.contains(slug) || !g_avatars.contains(slug) || (g_studio.contains(slug) && !g_realTried.contains(slug));   // a studio portrait: once more, in person
             return want && (it == g_avatarRetry.end() || now >= it->second);
         };
+        if (player->Is3DLoaded() && !std::exchange(g_yoursSeen, true)) {   // 2.7.2
+            Util::Spawn("Pictures: your portrait", [] { LookAtYours(); });
+            return;
+        }
         RE::Actor* pick = nullptr;
         std::string name = Util::PlayerName();
         if (player->Is3DLoaded() && ok(name)) pick = player;
@@ -1825,16 +1953,138 @@ namespace Pictures
     {
         std::scoped_lock lock(g_mx);
         const auto slug = Slug(a_name);
-        if (g_sigils.contains("divine_" + slug)) return "avatars/divine_" + slug + ".png";
+        if (!g_ownFaces.contains(slug)) if (const auto& god = DrawnGod(a_name); !god.empty()) return "avatars/" + god + ".png";   // 2.7.2: in any body
+        if (const auto it = g_shown.find(slug); it != g_shown.end() && g_avatars.contains(slug)) return "avatars/" + it->second;   // 2.7.2
         if (g_avatars.contains(slug)) return "avatars/" + slug + ".png";
         if (const auto emblem = EmblemFor(a_name, a_role); !emblem.empty() && g_sigils.contains(emblem)) return "avatars/" + emblem + ".png";
         return {};
+    }
+    // ---- one portrait (2.7.2) ----------------------------------------------------------------------------------------
+    // {act, name ("" you)}: again (a new one; the old one stays until it is there), back (the one before), pick and paste
+    // (a picture of your own instead). Any thread.
+    void Face(const std::string& a_act, const std::string& a_name)
+    {
+        const auto me = Util::PlayerName();
+        const bool you = a_name.empty() || Util::Lower(a_name) == Util::Lower(me);
+        const auto name = you ? me : a_name, slug = Slug(name);
+        if (a_act == "pick" || a_act == "paste") return Share::Face(a_act == "paste", name);
+        if (a_act == "back") {
+            std::error_code ec;
+            const auto old = AvatarFolder() / L"before" / std::filesystem::path(slug + ".png"), now = AvatarFolder() / std::filesystem::path(slug + ".png");
+            if (!std::filesystem::exists(old, ec)) return SayFace(you ? "There is no older portrait of you." : "There is no older portrait of " + name + ".");
+            const auto swap = AvatarFolder() / L"before" / L"swap.tmp";
+            const bool had = std::filesystem::exists(now, ec);
+            if (had) std::filesystem::rename(now, swap, ec);
+            std::filesystem::rename(old, now, ec);
+            if (ec) return SayFace("The older portrait can't be put back (the folder can't be written to).");
+            if (had) std::filesystem::rename(swap, old, ec);
+            {
+                std::scoped_lock lock(g_mx);
+                g_avatars.insert(slug), g_ownFaces.insert(slug), g_again.erase(slug);   // it is what you want: left alone
+                if (g_studio.erase(slug)) SaveStudioList();
+                SaveOwnFaces();
+            }
+            Changed(slug);
+            WorldChat::PushPage();
+            return SayFace(you ? "Your older portrait is back." : name + "'s older portrait is back.");
+        }
+        if (a_act != "again") return;
+        if (Dragons::On() && Dragons::Is(name)) {   // 2.7.2
+            {
+                std::scoped_lock lock(g_mx);
+                if (g_ownFaces.contains(slug)) g_again[slug] = name;
+            }
+            Dragons::Again(name);
+            return SayFace(name + " is painted anew in a moment, from their own model.");
+        }
+        if (!g_api) return SayFace("Portraits need Phantasm, which is not installed. A picture of your own works without it.");
+        if (HasSigil(name)) return SayFace(name + " is drawn by hand, as befits a god.");
+        Util::RunOnGameThread([you, name, slug] {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            bool near_ = you;
+            if (auto* lists = RE::ProcessLists::GetSingleton(); lists && player && !you) {
+                for (auto& h : lists->highActorHandles) {
+                    auto a = h.get();
+                    if (Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || !a->GetName()) continue;
+                    if (Util::Lower(Util::GameText(a->GetName())) == Util::Lower(name) && a->GetPosition().GetDistance(player->GetPosition()) < 4000.0f) near_ = true;
+                }
+            }
+            {
+                std::scoped_lock lock(g_mx);
+                g_again[slug] = name;
+                g_headless.erase(slug);
+                g_avatarRetry.erase(Util::Lower(name));
+                g_nextAvatar = {};
+            }
+            SayFace(you ? "A new portrait of you is taken in a moment (not in a fight or a menu). The old one stays until then." :
+                    near_ ? "A new portrait of " + name + " is taken in a moment. The old one stays until then." :
+                            name + " is not near you: a new portrait is taken when you meet them, or by the scanner (SKSE Menu Framework: Oculory > Pictures > Portraits).");
+        });
+    }
+    // The picture chosen (RGBA, colours times alpha).
+    void OwnFace(const std::string& a_name, const std::vector<std::uint8_t>& a_px, int a_w, int a_h)
+    {
+        const auto pic = FaceCore::Square(a_px, a_w, a_h);
+        const auto png = pic.px.empty() ? std::vector<std::uint8_t>{} : Png(pic.px.data(), pic.w, pic.h);
+        const auto slug = Slug(a_name);
+        bool there = false;
+        {
+            std::scoped_lock lock(g_mx);
+            there = g_avatars.contains(slug);
+        }
+        if (there) SetAside(slug);
+        std::error_code ec;
+        std::filesystem::create_directories(AvatarFolder(), ec);
+        if (png.empty() || !Screen::Write(AvatarFolder() / std::filesystem::path(slug + ".png"), png)) return SayFace("That picture couldn't be kept.");
+        {
+            std::scoped_lock lock(g_mx);
+            g_avatars.insert(slug), g_ownFaces.insert(slug), g_again.erase(slug);
+            if (g_studio.erase(slug)) SaveStudioList();
+            SaveOwnFaces();
+        }
+        Changed(slug);
+        logger::info("Pictures: a picture of your own is the avatar of {} ({}x{})", a_name, pic.w, pic.h);
+        WorldChat::PushPage();
+        SayFace(Util::Lower(a_name) == Util::Lower(Util::PlayerName()) ? "That is your portrait now." : "That is " + a_name + "'s portrait now.");
+    }
+    // 2.7.2: a portrait painted elsewhere (Dragons.cpp): a PNG with its own background. Any thread.
+    bool Painted(const std::string& a_name, const std::vector<std::uint8_t>& a_png)
+    {
+        const auto slug = Slug(a_name);
+        bool there = false;
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_ownFaces.contains(slug) && !g_again.contains(slug)) return true;   // yours meanwhile
+            there = g_avatars.contains(slug);
+        }
+        if (there) SetAside(slug);
+        std::error_code ec;
+        std::filesystem::create_directories(AvatarFolder(), ec);
+        if (!Screen::Write(AvatarFolder() / std::filesystem::path(slug + ".png"), a_png)) return false;
+        {
+            std::scoped_lock lock(g_mx);
+            g_avatars.insert(slug), g_again.erase(slug);
+            if (g_studio.erase(slug)) SaveStudioList();
+            if (g_ownFaces.erase(slug)) SaveOwnFaces();
+        }
+        if (there) Changed(slug);
+        WorldChat::PushPage();
+        return true;
+    }
+    bool AvatarsWanted() { return AvatarsOn(); }
+    std::string FaceStatus()   // yours, for the menu
+    {
+        std::scoped_lock lock(g_mx);
+        const auto slug = Slug(Util::PlayerName());
+        if (const auto it = g_headless.find(slug); it != g_headless.end()) return std::format("Phantasm drew you without a head {} time(s); it is tried again. A picture of your own works too.", it->second);
+        if (g_again.contains(slug)) return "A new one is on its way.";
+        return g_ownFaces.contains(slug) ? "A picture of your own (or an older one, put back)." : g_avatars.contains(slug) ? "Taken by Phantasm." : "None yet: taken once the game runs and nobody fights.";
     }
     std::string AvatarSource(const std::string& a_name, const std::string& a_role)
     {
         std::scoped_lock lock(g_mx);
         const auto slug = Slug(a_name);
-        if (g_sigils.contains("divine_" + slug)) return "sigil";
+        if (!g_ownFaces.contains(slug) && !DrawnGod(a_name).empty()) return "sigil";
         if (g_avatars.contains(slug)) return g_studio.contains(slug) ? "studio" : "real";
         if (const auto emblem = EmblemFor(a_name, a_role); !emblem.empty() && g_sigils.contains(emblem)) return "emblem";
         return "none";
@@ -1842,12 +2092,12 @@ namespace Pictures
     bool HasOwnAvatar(const std::string& a_name)
     {
         std::scoped_lock lock(g_mx);
-        return g_avatars.contains(Slug(a_name));
+        return !DrawnGod(a_name).empty() || (g_avatars.contains(Slug(a_name)) && !g_again.contains(Slug(a_name)));   // (wanted again: the scanner may take it)
     }
     bool HasSigil(const std::string& a_name)
     {
         std::scoped_lock lock(g_mx);
-        return g_sigils.contains("divine_" + Slug(a_name));
+        return !DrawnGod(a_name).empty();
     }
     bool Portrait(RE::FormID a_actor, int a_w, int a_h, const std::string& a_hints, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
     {
@@ -1900,8 +2150,12 @@ namespace Pictures
     {
         std::scoped_lock lock(g_mx);
         std::error_code ec;
-        for (const auto& slug : g_avatars) std::filesystem::remove(AvatarFolder() / std::filesystem::path(slug + ".png"), ec);   // never the shipped sigils
-        g_avatars.clear();
+        for (const auto& slug : g_avatars) {
+            if (!g_ownFaces.contains(slug)) std::filesystem::remove(AvatarFolder() / std::filesystem::path(slug + ".png"), ec);   // never the shipped sigils, nor what you chose yourself
+        }
+        std::erase_if(g_avatars, [](const auto& s) { return !g_ownFaces.contains(s); });
+        std::erase_if(g_shown, [](const auto& s) { return !g_ownFaces.contains(s.first); });
+        g_again.clear(), g_headless.clear();
         g_studio.clear();
         g_realTried.clear();
         std::filesystem::remove(AvatarFolder() / L"studio.json", ec);

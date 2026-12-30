@@ -24,6 +24,8 @@ namespace
     std::atomic<bool> g_snapHidden{ false };        // out of the player's screenshot for a moment (Snap)
     std::atomic<bool> g_own{ false };               // 2.1.4: open and typed into in the game (Typing), not through UI mode
     std::atomic<bool> g_feedReady{ false };         // 2.1.4: the HUD view's page has loaded (typing in the game needs only it)
+    std::atomic<bool> g_beside{ false };            // 2.7.2: open beside the browser; the keyboard is in one of them
+    std::atomic<bool> g_besideKeys{ false };        // ...in the box
     clock::time_point g_lastClose{};
     clock::time_point g_pendingSince{};
 
@@ -315,8 +317,48 @@ namespace UIState
         return true;
     }
 
+    // 2.7.2: the box beside the browser: shown open, for the pointer and the keyboard, as long as the browser is up. Whoever
+    // was clicked last has the keyboard; the open key in the browser gives it to the box, Escape in the box gives it back.
+    void BesideStart()   // game thread, the browser has just opened
+    {
+        const auto v = Config::Get("obChat");
+        auto* host = Hosts::Get();
+        if (g_beside.load() || g_open.load() || !host || !host->CanBeside() || (v.is_boolean() && !v.get<bool>()) || !Browser::IsOpen() || !g_pageReady.load()) return;
+        if (g_menuHidden.load() || g_immersionHidden.load() || g_snapHidden.load() || g_snsextrasHidden.load() || g_othersHidden.load()) return;
+        g_beside = true, g_besideKeys = false, g_open = true;
+        auto d = FocusPayload();
+        d["on"] = true, d["keys"] = false, d["clicks"] = host->BesideClicks();
+        host->Beside(true);
+        host->CallRole("input", "cbBeside", Util::Dump(d));
+        logger::debug("The box is beside the browser");
+    }
+    void BesideEnd()   // game thread, the browser is gone
+    {
+        if (!g_beside.exchange(false)) return;
+        g_besideKeys = false;
+        auto* host = Hosts::Get();
+        if (host) host->CallRole("input", "cbBeside", R"({"on":false})");
+        if (host) host->Beside(false);
+        OnUnfocused();
+    }
+    void BesideKeys(bool a_box)   // game thread, from the host
+    {
+        if (!g_beside.load()) return;
+        g_besideKeys = a_box;
+        Probe::Start(a_box ? "the box has the keyboard, beside the browser" : "the browser has the keyboard again");
+        if (auto* host = Hosts::Get()) host->CallRole("input", "cbBeside", Util::Dump(json{ { "on", true }, { "keys", a_box } }));
+    }
+    bool ToBox()   // the keyboard from the browser to the box; false: it can't stand beside it
+    {
+        if (!g_beside.load()) BesideStart();
+        if (!g_beside.load()) return false;
+        if (auto* host = Hosts::Get()) host->KeysTo(true);
+        return true;
+    }
+
     void Close()
     {
+        if (g_beside.load()) return Browser::Close();   // whoever needs the screen free: both
         auto* host = Hosts::Get();
         if (g_own.load()) {
             StopOwn();
@@ -456,6 +498,13 @@ namespace UIState
             Studio::OnPage(command, arg);
             return;
         }
+        if (command == "face") {   // 2.7.2: a portrait again, the one before it, or a picture of your own: {act, name}
+            try {
+                const auto j = json::parse(arg);
+                Pictures::Face(Util::JStr(j, "act"), Util::JStr(j, "name"));
+            } catch (...) {}
+            return;
+        }
         if (command == "report") {   // 2.4.0: somebody reported to the gods on duty: {name, why}
             try {
                 const auto j = json::parse(arg);
@@ -491,6 +540,7 @@ namespace UIState
             return;
         }
         if (command == "browser") {   // the box's Oculory button
+            if (g_beside.load()) return host->KeysTo(false);
             if (!Browser::Open()) Chat::System(host->HasBrowser() ? "Oculory can't open right now." : "Oculory's page (browser.html) is missing: reinstall Oculory.");
             return;
         }
@@ -600,7 +650,7 @@ namespace UIState
             } else {
                 SkyNet::HandleInput(text);
             }
-            if (Config::CloseAfterSend()) Close();
+            if (Config::CloseAfterSend() && !g_beside.load()) Close();   // (beside the browser it stays, for the next line)
         } else if (command == "whisper") {
             if (!g_open.load()) return;
             try {
@@ -609,7 +659,7 @@ namespace UIState
             } catch (...) {
                 logger::warn("page sent a whisper that is not JSON");
             }
-            if (Config::CloseAfterSend()) Close();
+            if (Config::CloseAfterSend() && !g_beside.load()) Close();   // (beside the browser it stays, for the next line)
         } else if (command == "snap") {
             Snap::Begin();
         } else if (command == "snapquick") {   // 2.2.0: the buttons under your avatar
@@ -660,7 +710,8 @@ namespace UIState
                 Config::Set("typed", keep);
             } catch (...) {}
         } else if (command == "close") {
-            Close();
+            if (g_beside.load()) host->KeysTo(false);   // 2.7.2: back to the browser
+            else Close();
         } else if (command == "settings") {
             try {
                 Config::SavePage(json::parse(arg));

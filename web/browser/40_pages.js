@@ -295,7 +295,7 @@ function profileHtml(name, sec) {
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}">${av(name, av(name, 40).includes('cosw') ? 138 : 168)}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${mind.status ? `<div class="stat7">\u201C${esc(mind.status)}\u201D</div>` : ''}${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
-      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button>` : ''}`}</div></div>
+      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button><button class="sec" data-act="facemenu" data-n="">Your portrait</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button><button class="sec" data-act="facemenu" data-n="${esc(name)}">Portrait</button>` : ''}`}</div>${faceFor === key ? `<div class="facem">${[['again', 'Take it again', 'By Phantasm; the old one stays until the new one is there'], ['pick', 'Choose a picture...', 'One of your own, cut to a square'], ['paste', 'Paste a picture', 'The one you copied'], ['back', 'The old one back', 'The one before this']].map(([a, t, w]) => `<button class="sec" data-act="face" data-a="${a}" data-n="${you ? '' : esc(name)}" title="${w}">${t}</button>`).join('')}</div>` : ''}</div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
 }
@@ -437,14 +437,87 @@ function pageAbout() {
     <p>Sites: <b>Skyrim.net</b> (news and what is talked about), <b>World chat</b>, <b>SkyBook</b> (people, their posts and pictures, groups), <b>SkyTube</b> (shorts) and <b>Flare</b> (the points market: embellishments for names, messages and portraits).</p></section></div></div>`;
 }
 
+let faceFor = '';   // 2.7.2: whose portrait's buttons are shown on their page
 // ---- the picture viewer ------------------------------------------------------------------------------------------------------
-function lightboxHtml() { return `<div class="lb ${THEME.book}" role="dialog" aria-label="Picture"><div class="im"><button class="x" data-act="lbclose" aria-label="Close">\u2715</button><img alt=""></div><aside></aside></div>`; }
+function lightboxHtml() { return `<div class="lb ${THEME.book}" role="dialog" aria-label="Picture"><div class="im"><div class="pan"><div class="hold"><img alt="" draggable="false"></div></div><button class="x" data-act="lbclose" aria-label="Close">\u2715</button><div class="zoomb"><button data-act="lbzoom" data-a="-1" title="Further away">\u2212</button><button class="t" data-act="lbzoom" data-a="0" title="All of it">Whole</button><button data-act="lbzoom" data-a="1" title="Closer (or click the picture)">+</button></div></div><aside></aside></div>`; }
 function openLightbox(src, who, kind, desc, postId) {
   const lb = cur.el.querySelector('.lb'); if (!lb) return;
-  lb.querySelector('img').src = src;
+  const img = lb.querySelector('img'), aside = lb.querySelector('aside');
+  if (LB.src !== src) { LB.src = src; LB.z = 1; LB.x = LB.y = 0; LB.side = 0; }   // the same one again (the page was drawn anew): as it was
+  img.onload = () => lbLay(true);
+  if (img.getAttribute('src') !== src) img.src = src;
   lb.dataset.post = postId || '';
   const p = postId ? S.posts.get(postId) : null;
-  lb.querySelector('aside').innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(who, 40)}<div><b ${goP(who)}>${nt(who)}</b><div style="font-size:13px;color:#8a8d91">${esc(kind)}</div></div></div>
+  aside.innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(who, 40)}<div><b ${goP(who)}>${nt(who)}</b><div style="font-size:13px;color:#8a8d91">${esc(kind)}</div></div></div>
     ${p && p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}<div class="desc">${esc(desc || '')}</div>${p ? reactsHtml(p.id) + commentsHtml(p.id) : ''}`;
   lb.classList.add('on');
+  lbLay(true);
+  aside.scrollTop = LB.side;
 }
+// 2.7.2: the picture whole at first (a tall one was cut off below), then closer: a click on it or the buttons, Ctrl and the
+// wheel. What does not fit scrolls: the wheel, the bars, or dragged with the mouse.
+const LB = { src: '', z: 1, x: 0, y: 0, side: 0, drag: null };
+function lbOn() { return cur && cur.el.querySelector('.lb.on'); }
+function lbSizes(lb) {
+  const pan = lb.querySelector('.pan'), img = lb.querySelector('img'), im = lb.querySelector('.im');
+  const W = im.clientWidth, H = im.clientHeight, nw = img.naturalWidth, nh = img.naturalHeight, pad = 16;
+  if (!W || !H || !nw || !nh) return null;
+  const fit = Math.min((W - 2 * pad) / nw, (H - 2 * pad) / nh, 1.5);
+  return { pan, img, W, H, nw, nh, pad, fit, most: Math.max(4, 1.5 / fit), wide: Math.max(1.6, Math.min((W - 2 * pad) / nw, 1.5) / fit) };
+}
+function lbLay(keep, px, py) {   // px, py: the spot of the window that stays where it is
+  const lb = lbOn(); if (!lb) return;
+  lb.classList.toggle('slim', cur.el.clientWidth < 860);
+  const s = lbSizes(lb); if (!s) return;
+  LB.z = Math.max(1, Math.min(LB.z, s.most));
+  const { pan, img, W, H, pad } = s, old = { w: img.offsetWidth, h: img.offsetHeight, l: img.offsetLeft, t: img.offsetTop, x: pan.scrollLeft, y: pan.scrollTop };
+  const w = Math.round(s.nw * s.fit * LB.z), h = Math.round(s.nh * s.fit * LB.z), big = LB.z > 1.001;
+  const hw = Math.max(big ? pan.clientWidth || W : W, w + 2 * pad), hh = Math.max(big ? pan.clientHeight || H : H, h + 2 * pad);
+  const l = Math.max(pad, Math.round((hw - w) / 2)), t = Math.max(pad, Math.round((hh - h) / 2)), hold = pan.firstElementChild;
+  pan.classList.toggle('big', big && (w + 2 * pad > W || h + 2 * pad > H));
+  hold.style.width = hw + 'px'; hold.style.height = hh + 'px';
+  img.style.width = w + 'px'; img.style.height = h + 'px'; img.style.left = l + 'px'; img.style.top = t + 'px';
+  if (keep) { pan.scrollLeft = LB.x; pan.scrollTop = LB.y; }
+  else if (old.w) {
+    const cx = px === undefined ? W / 2 : px, cy = py === undefined ? H / 2 : py;
+    pan.scrollLeft = (old.x + cx - old.l) / old.w * w + l - cx;
+    pan.scrollTop = (old.y + cy - old.t) / old.h * h + t - cy;
+  }
+  LB.x = pan.scrollLeft; LB.y = pan.scrollTop;
+  lb.querySelector('.zoomb .t').textContent = big ? 'Whole' : Math.round(s.fit * 100) + ' %';
+}
+function lbZoom(dir, px, py) {
+  LB.z = dir === 0 ? 1 : LB.z * (dir > 0 ? 1.3 : 1 / 1.3);
+  lbLay(false, px, py);
+}
+function lbSpot(e) { const r = lbOn().querySelector('.im').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+addEventListener('mousedown', e => {
+  const pan = !e.button && e.target.closest && e.target.closest('.lb.on .pan'); if (!pan) return;
+  const r = pan.getBoundingClientRect();
+  if (e.clientX - r.left > pan.clientWidth || e.clientY - r.top > pan.clientHeight) return;   // the bars are the page's own
+  LB.drag = { x: e.clientX, y: e.clientY, l: pan.scrollLeft, t: pan.scrollTop, far: 0, on: e.target.nodeName === 'IMG' };
+  e.preventDefault();
+});
+addEventListener('mousemove', e => {
+  const d = LB.drag, lb = d && lbOn(); if (!lb) { LB.drag = null; return; }
+  if (e.buttons === 0) { LB.drag = null; return; }
+  const pan = lb.querySelector('.pan');
+  d.far = Math.max(d.far, Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y));
+  if (d.far > 4) { pan.scrollLeft = d.l + d.x - e.clientX; pan.scrollTop = d.t + d.y - e.clientY; }
+});
+addEventListener('mouseup', e => {
+  const d = LB.drag, lb = lbOn(); LB.drag = null;
+  if (!d || !lb || d.far > 4 || !d.on) return;
+  const s = lbSizes(lb); if (!s) return;
+  LB.z = LB.z > 1.001 ? 1 : s.wide;
+  lbLay(false, ...lbSpot(e));
+});
+addEventListener('wheel', e => {
+  if (!e.ctrlKey || !(e.target.closest && e.target.closest('.lb.on .im'))) return;
+  e.preventDefault(); lbZoom(e.deltaY < 0 ? 1 : -1, ...lbSpot(e));
+}, { passive: false });
+addEventListener('scroll', e => {
+  if (!e.target.closest || !e.target.closest('.lb.on')) return;
+  if (e.target.nodeName === 'ASIDE') LB.side = e.target.scrollTop;
+  else if (e.target.classList.contains('pan')) { LB.x = e.target.scrollLeft; LB.y = e.target.scrollTop; }
+}, true);

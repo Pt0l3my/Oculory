@@ -1430,11 +1430,16 @@ namespace
     // 2.3.0: somebody told World where a person is who keeps that back: it costs renown, whoever it was about hides and holds
     // it against them, and the next god to speak has something to say about it.
     void GiveRenown(const std::string& a_name, int a_points);
-    void Doxxed(const Line& a_line, const std::string& a_whom)
+    void Doxxed(const Line& a_line, const std::string& a_whom, bool a_plain)
     {
         const auto by = a_line.player ? Util::PlayerName() : a_line.who;
+        if (!a_plain) {   // 2.7.2: it can be read either way: one of the day's moderators reads it, and it costs nothing so far
+            logger::info("World chat: {} may have told everyone where {} is", by, a_whom);
+            Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, false);
+            return;
+        }
         const bool you = Util::Lower(a_whom) == Util::Lower(Util::PlayerName());
-        Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text);   // 2.4.0
+        Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, true);   // 2.4.0
         logger::info("World chat: {} told everyone where {} is, who shows it to {}", by, a_whom, Whereabouts::ShareOf(a_whom) == "friends" ? "friends only" : "nobody");
         Whereabouts::Hide(a_whom, 10);
         Deals::Wronged(a_whom, by, "told all of World where they were hiding their head");
@@ -1492,6 +1497,10 @@ namespace
     bool Ready(Line& a_line, bool a_changed = false)   // a_changed: an edit (2.6.6), which is not one more message to the gods on duty
     {
         a_line.ready = true;
+        if (a_line.group == "divine" && a_line.re && Moderators::LooksAgain(a_line.who)) {   // 2.7.2: they answer once they have looked at it again
+            logger::debug("World chat: {}'s answer is left out: a verdict of theirs is looked at again first", a_line.who);
+            return false;
+        }
         const auto name = a_line.player ? std::string{} : a_line.who;
         if ((!a_line.player && a_line.who.empty()) || a_line.type == "news" || a_line.type == "system" || a_line.type == "hardcore" || a_line.group == "divine") return true;
         if (Moderators::Silenced(name)) {
@@ -1700,12 +1709,12 @@ namespace
                 else if (asks) g_hostAsk = HostAsk{ line.who, line.text, Clock::now() };
             }
         }
-        std::string given;   // 2.3.0: whose hidden place this gives away
+        Whereabouts::Given given;   // 2.3.0: whose hidden place this gives away
         if (line.tag.empty() && Whereabouts::On() && Flag("plDox") && !line.text.empty() && (line.player || !line.who.empty()) && line.type != "system" && line.type != "news" && line.type != "hardcore") {
             const auto low = Util::Lower(line.text);
             given = Whereabouts::GivenAway(line.player ? std::string{} : line.who, line.text, [&](const std::string& n) { return Names(low, n); });
         }
-        if (!given.empty()) Doxxed(line, given);
+        if (!given.who.empty()) Doxxed(line, given.who, given.plain);
         std::scoped_lock lock(g_lock);
         Remember(line);
         TellLedger(line);   // 2.3.0
@@ -5070,7 +5079,7 @@ namespace
         if (in(4)) {
             if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
             t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
-            if (Moderators::On()) t += " All the gods and Daedric Princes keep order in World chat as its moderators, and each day two of them, a Divine and a Prince, are the day's moderators. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
+            if (Moderators::On()) t += " All the gods and Daedric Princes keep order in World chat as its moderators, and each day two of them, a Divine and a Prince, are the day's moderators. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology. Whoever thinks a god was wrong says so to them in World: they look at it again, and have been known to take it back.";
             if (Moderators::On() && Flag("mdMotd")) t += " Each morning the day's two moderators each have a message of the day for everybody, pinned on Skyrim.net's front page and read out in World.";   // 2.6.0
             if (Contests::On()) {   // 2.5.0, 2.7.1
                 t += " Something else is a host: whichever gods, Princes and dragons have set the channel something that day are the day's hosts. They make up quests and challenges for everyone on the network, one for each day, a bigger one for each week, now and then a special event. "
@@ -7381,6 +7390,7 @@ namespace
                 if (g_nextNpcWhisper != Clock::time_point::max()) g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + 3s);
             }
             { Util::Took t("The avatar scanner"); Studio::Tick(); }
+            { Util::Took t("The dragons' portraits"); Dragons::Tick(); }   // 2.7.2
         }
         if (On() && g_worldReady.load()) {
             FlushKills();
@@ -8520,6 +8530,14 @@ namespace WorldChat
             const auto found = FindActor(name);
             if (found && found->second) PublicAddMemory(found->second, text.c_str(), 0.4f, "EXPERIENCE", "", "", "[\"world_chat\",\"contest\"]", "[]");
         });
+    }
+    void Righted(const std::string& a_who, const std::string& a_about, bool a_plain)   // 2.7.2
+    {
+        if (!a_plain) return;   // it had cost nothing but the verdict
+        Whereabouts::Unhide(a_about);
+        Deals::Forgiven(a_about, a_who.empty() ? Util::PlayerName() : a_who);
+        std::scoped_lock lock(g_lock);
+        GiveRenown(a_who, 12);
     }
     void SaysNow(const std::string& a_god, const std::string& a_text)   // 2.4.0
     {
@@ -9700,6 +9718,7 @@ namespace WorldChat
         clear("Clearing: whereabouts", [] { Whereabouts::Clear(); });
         clear("Clearing: curses", [] { Curses::Clear(); });
         clear("Clearing: moderators", [] { Moderators::Clear(); });
+        clear("Clearing: the dragons' portraits", [] { Dragons::Clear(); });
         clear("Clearing: contests", [] { Contests::Clear(); });
         clear("Clearing: the Hall", [] { Hall::Clear(); });
         clear("Clearing: walls", [] { Walls::Clear(); });

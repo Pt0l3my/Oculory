@@ -66,7 +66,6 @@ namespace
     RE::NiPoint3 g_eye, g_fwd;
     bool g_menusShown = true;
     RE::NiAVObject* g_firstPerson = nullptr;
-    RE::NiPointer<RE::NiAVObject> g_yourBody;   // 2.6.1: yours, not drawn in first person, shown for a picture you are in
     RE::NiPointer<RE::NiAVObject> g_taker;   // the taker's body, hidden for a photo or an eye picture (2.0.0)
     std::uint32_t g_serial = 0;
     Clock::time_point g_next{}, g_hopStarted{};
@@ -535,8 +534,61 @@ namespace
         }
         static inline REL::Relocation<decltype(thunk)> func;
     };
+    // 2.7.2: you in the pictures people take while you play in first person. The game keeps your third-person body posed and in
+    // its place then, but hidden (its root culled): it is shown for the picture's own frames and hidden again before yours.
+    bool FirstPerson()
+    {
+        auto* pc = RE::PlayerCamera::GetSingleton();
+        return pc && pc->IsInFirstPerson();
+    }
+    RE::NiAVObject* YourBody()   // the body to show, nullptr when there is none that could be
+    {
+        const auto v = Config::Get("wcYouInFirst");
+        if (v.is_boolean() && !v.get<bool>()) return nullptr;
+        auto* me = RE::PlayerCharacter::GetSingleton();
+        auto* body = me && me->Is3DLoaded() ? me->Get3D(false) : nullptr;
+        if (!body || body == me->Get3D(true)) return nullptr;
+        const auto head = HeadOf(me), feet = me->GetPosition();   // where it should be? (a first-person body mod may keep it elsewhere)
+        const float up = head.z - feet.z, off = std::hypot(head.x - feet.x, head.y - feet.y);
+        static int told = 0;
+        if (up < 30.0f || up > 260.0f || off > 90.0f) {
+            if (told++ < 3) logger::info("Pictures: your body is not where you stand in first person (its head {:.0f} up and {:.0f} beside): you are left out", up, off);
+            return nullptr;
+        }
+        return body;
+    }
+    // It is shown while this lives. Game or render thread, wherever the picture's frame is drawn.
+    struct YourBodyShown
+    {
+        RE::NiPointer<RE::NiAVObject> body;
+        float fade = -1.0f;
+        void On()
+        {
+            auto* b = FirstPerson() ? YourBody() : nullptr;
+            if (!b || !b->GetAppCulled()) return;
+            b->SetAppCulled(false);
+            body.reset(b);
+            if (auto* f = b->AsFadeNode()) {
+                auto& now = f->GetRuntimeData().currentFade;
+                if (now < 0.99f) fade = now, now = 1.0f;
+            }
+            static bool told = false;
+            if (!std::exchange(told, true)) logger::info("Pictures: you are in people's pictures in first person too: your body is shown for their frame alone");
+        }
+        void Off()
+        {
+            if (!body) return;
+            if (fade >= 0.0f) if (auto* f = body->AsFadeNode()) f->GetRuntimeData().currentFade = fade;
+            fade = -1.0f;
+            body->SetAppCulled(true);
+            body.reset();
+        }
+    };
+    YourBodyShown g_you;   // for the hop (the hidden camera has one of its own for each picture)
+
     void HeadToLens(RE::FormID a_fid, const RE::NiPoint3& a_lens)
     {
+        if (a_fid == 0x14 && FirstPerson()) return;   // your eyes stay where you look
         auto* actor = a_fid ? RE::TESForm::LookupByID<RE::Actor>(a_fid) : nullptr;
         if (!actor || !actor->Is3DLoaded()) return;
         if (auto* process = actor->GetActorRuntimeData().currentProcess) {
@@ -627,8 +679,9 @@ namespace
         bool moved = false, frozen = false;
         RE::NiAVObject* firstPerson = nullptr;
         RE::NiPointer<RE::NiAVObject> hidden;
+        YourBodyShown you;   // 2.7.2
         LensView view;
-        bool To(const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, RE::Actor* a_hide, bool a_post, float a_tall = 0.0f, const RE::NiPoint3& a_up = {})
+        bool To(const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, RE::Actor* a_hide, bool a_post, float a_tall = 0.0f, const RE::NiPoint3& a_up = {}, bool a_you = false)
         {
             auto* pc = RE::PlayerCamera::GetSingleton();
             auto* root = pc ? pc->cameraRoot.get() : nullptr;
@@ -655,6 +708,7 @@ namespace
                     fp->SetAppCulled(true);
                     firstPerson = fp;
                 }
+                if (a_you && !(a_hide && a_hide->IsPlayerRef())) you.On();
             }
             if (a_hide) {
                 if (auto* body = a_hide->Get3D(false); body && !body->GetAppCulled()) {
@@ -674,6 +728,7 @@ namespace
             frozen = false;
             if (hidden) hidden->SetAppCulled(false);
             hidden.reset();
+            you.Off();
             if (firstPerson) firstPerson->SetAppCulled(false);
             firstPerson = nullptr;
             if (!moved) return;
@@ -941,10 +996,7 @@ namespace
             g_firstPerson->SetAppCulled(false);
             g_firstPerson = nullptr;
         }
-        if (g_yourBody) {
-            g_yourBody->SetAppCulled(true);
-            g_yourBody.reset();
-        }
+        g_you.Off();
         UIState::HideForSnap(false);
         g_snapOn = false;
         if (a_read) Taken(g_shot);
@@ -991,7 +1043,7 @@ namespace
                 consider(a.get(), raw && *raw ? Util::GameText(raw) : std::string{});
             }
         }
-        if (player && camera && camera->IsInThirdPerson()) consider(player, Util::PlayerName());
+        if (player && camera && (camera->IsInThirdPerson() || (FirstPerson() && YourBody()))) consider(player, Util::PlayerName());   // 2.7.2: in first person too
         std::sort(seen.begin(), seen.end());
         std::vector<std::string> out;
         for (auto& [x, n] : seen) {
@@ -1459,7 +1511,7 @@ namespace
         g_menusShown = ui->IsShowingMenus() && !hud;
         if (g_menusShown) ui->ShowMenus(false);
         if (!quick && Flag("wcHoldExposure", true)) FreezeAdaptation(true);   // (a quick one's effects never see the lens's light)
-        g_atLens = [fid = a_shot.fid, hide = !a_shot.selfie, you = a_shot.you, more = std::move(a_atLens)]() {
+        g_atLens = [fid = a_shot.fid, hide = !a_shot.selfie, you = !a_shot.plate, more = std::move(a_atLens)]() {
         if (more) more();
         auto* me = RE::PlayerCharacter::GetSingleton();
         auto* mine = RE::PlayerCamera::GetSingleton();
@@ -1468,10 +1520,7 @@ namespace
                 fp->SetAppCulled(true);
                 g_firstPerson = fp;
             }
-            if (auto* body = you ? me->Get3D(false) : nullptr; body && body->GetAppCulled()) {   // 2.6.1
-                body->SetAppCulled(false);
-                g_yourBody.reset(body);
-            }
+            if (you) g_you.On();   // 2.6.1; 2.7.2: whoever's picture it is, where you stand in view
         }
         // A photo or an eye picture is taken from their device or their eyes, looking away from them: their own body is
         // hidden for those frames. 1.17.0 left it, and the hands round the device sat right in front of the lens, lit
@@ -1600,7 +1649,7 @@ namespace
         auto place = std::make_shared<SecondPlace>();
         const auto fid = a_shot.fid;
         const auto n = Screen::Hidden(post,
-            [place, a_eye, a_fwd, post, hide, fid, a_arm, tall = a_shot.tall, up = a_shot.up]() {
+            [place, a_eye, a_fwd, post, hide, fid, a_arm, tall = a_shot.tall, up = a_shot.up, you = !a_shot.plate]() {
                 auto* who = fid ? RE::TESForm::LookupByID<RE::Actor>(fid) : nullptr;
                 if (fid && (!who || !who->Is3DLoaded())) return false;
                 Mark(true);
@@ -1609,7 +1658,7 @@ namespace
                     Slate::Show(who, false);
                     Poses::HideProps(who, true);
                 }
-                return place->To(a_eye, a_fwd, hide ? who : nullptr, post, tall, up);
+                return place->To(a_eye, a_fwd, hide ? who : nullptr, post, tall, up, you);
             },
             [place, fid]() {
                 place->Back();
@@ -2381,6 +2430,12 @@ namespace
 
 namespace Eyes
 {
+    // 2.7.2: whether you would be drawn in a picture taken now
+    bool SeesYou()
+    {
+        auto* pc = RE::PlayerCamera::GetSingleton();
+        return pc && (pc->IsInThirdPerson() || (pc->IsInFirstPerson() && YourBody()));
+    }
     // 2.1.9: the menu's button: the second camera tried on whoever is nearest to you.
     void TestSecondCamera()
     {

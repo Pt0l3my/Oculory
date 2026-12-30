@@ -10,6 +10,9 @@
 // ends with a verdict: nothing, a warning, a curse of theirs or a silence. ModCore::Ladder keeps that in bounds (light:
 // a warning first, silence only the third time in a week). Nobody is ever banned. Without a model, or with the gods'
 // remarks switched off, the ladder alone decides and a few ready words are posted.
+// 2.7.2: a doubt is told as one (it may be nothing), and a verdict is not the last word: when whoever got it, or whom it was
+// about, or you, tell that god in World that it was wrong, the same god reads the post again (Judged, a case of the kind
+// "appeal") and either stands by it or takes it back: the curse is lifted, and what it cost comes back.
 // Any thread unless said; a mutex of its own, held for nothing but its own lists.
 
 namespace
@@ -23,12 +26,26 @@ namespace
         Clock::time_point at = Clock::now();
         std::string god;                        // given to
         Clock::time_point given{};
+        // 2.7.2
+        bool doubt = false;                     // it can be read either way
+        std::string must;                       // the god who has to hear it: a second look at their own verdict
+        std::string said, was;                  // a second look: the objection, the verdict
+        bool waived = false;                    // whom it was about does not mind
+    };
+    struct Judged   // 2.7.2: a verdict that can still be looked at again
+    {
+        std::string god, who, about, kind, what, text;
+        std::vector<std::string> lines;
+        double day = 0;
+        bool doubt = false;
+        int again = 0;                          // second looks so far
     };
     struct Entry { int day = 0; std::string god, who, what, why; };   // what: warning, curse: <name>, silence, nothing, apology
     std::mutex g_mx;
     ModCore::Watch g_watch;
     std::deque<Case> g_cases;
     std::deque<Entry> g_log;
+    std::deque<Judged> g_judged;                         // the last eight (2.7.2)
     std::map<std::string, std::vector<int>> g_before;    // small letters ("" you): the days they were told off
     std::map<std::string, double> g_silent;              // until
     std::map<std::string, Clock::time_point> g_last;     // when a case about them was last opened
@@ -114,12 +131,43 @@ namespace
             g_before[key].push_back(static_cast<int>(Days()));
         }
         logger::info("Moderators: {} on {} ({}): {}", a_god, a_c.who, a_c.kind, done);
+        if (done != "nothing") {   // 2.7.2
+            std::scoped_lock lock(g_mx);
+            g_judged.push_back({ a_god, a_c.who, a_c.about, a_c.kind, done, a_c.text, a_c.lines, Days(), a_c.doubt });
+            while (g_judged.size() > 8) g_judged.pop_front();
+            g_last[key] = Clock::now();
+        }
         Write({ static_cast<int>(Days()), a_god, a_c.who, done, a_c.text });
         if (done == "warning" || done == "silence") {
             const auto text = a_god + (done == "silence" ? " has silenced " : " has warned ") + Spelt(a_c.who) + " on the resonance network" + (done == "silence" ? " for three hours: " : ": ") + a_c.text;
             OcEvents::NoteNamed(key.empty() ? std::string{} : a_c.who, "curse", text);
         }
         if (key.empty() && done == "silence") Chat::System(a_god + " has silenced you in World for three hours.");
+        WorldChat::PushPage();
+    }
+    // 2.7.2: the second look is over. Game thread.
+    void Again(const std::string& a_god, const Case& a_c, bool a_lifted)
+    {
+        const auto key = Key(a_c.who);
+        std::optional<Judged> was;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_judged.rbegin(), g_judged.rend(), [&](const Judged& j) { return j.god == a_god && Key(j.who) == key; });
+            if (it == g_judged.rend()) return;
+            was = *it;
+            if (a_lifted) {
+                g_judged.erase(std::next(it).base());
+                g_silent.erase(key);
+                if (auto& days = g_before[key]; !days.empty()) days.pop_back();   // it never happened
+            }
+        }
+        logger::info("Moderators: {} looked again at {} ({}): {}", a_god, a_c.who, was->what, a_lifted ? "taken back" : "it stands");
+        Write({ static_cast<int>(Days()), a_god, a_c.who, a_lifted ? "taken back" : "stands", a_c.text });
+        if (a_lifted) {
+            if (was->what.starts_with("curse")) Curses::Lift(a_c.who, a_god + " looked at it again and took it back");
+            if (was->kind == "doxxing") WorldChat::Righted(key.empty() ? std::string{} : a_c.who, was->about, !was->doubt);
+            OcEvents::NoteNamed(key.empty() ? std::string{} : a_c.who, "curse", a_god + " has looked again at what " + Spelt(a_c.who) + " wrote on the resonance network, and has taken the " + (was->what.starts_with("curse") ? "curse" : was->what) + " back.");
+        }
         WorldChat::PushPage();
     }
     std::string Because(const Case& a_c)
@@ -200,14 +248,48 @@ namespace
     }
 }
 
+namespace
+{
+    // 2.7.2: a post that objects to a verdict, said to the god or naming them: by whoever got it, whom it was about, or you.
+    void Objection(const std::string& a_name, const std::string& a_text, const std::string& a_to)
+    {
+        if (!ModCore::Objects(a_text)) return;
+        const auto by = Key(a_name), low = Util::Lower(a_text), to = Util::Lower(a_to);
+        std::scoped_lock lock(g_mx);
+        for (auto it = g_judged.rbegin(); it != g_judged.rend(); ++it) {
+            auto& j = *it;
+            const auto god = Util::Lower(j.god);
+            if (Days() - j.day > 1.05 || j.day > Days() || (to != god && low.find(god) == std::string::npos)) continue;
+            const bool owner = !j.about.empty() && Key(j.about) == by;
+            if (!owner && by != Key(j.who) && !by.empty()) continue;
+            const bool waived = owner && j.kind == "doxxing" && !ModCore::Minds(a_text);
+            if (j.again >= 2 && !waived) return;   // twice is enough
+            if (std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
+            ++j.again;
+            Case c{ "appeal", j.who, j.about, Spelt(a_name), j.lines };
+            c.text = j.text, c.doubt = j.doubt, c.must = j.god, c.said = Util::Utf8Prefix(a_text, 300), c.was = j.what, c.waived = waived;
+            logger::info("Moderators: {} objects to {}'s verdict on {}: {} looks again", c.by, j.god, j.who, j.god);
+            g_cases.push_front(std::move(c));
+            return;
+        }
+    }
+}
+
 namespace Moderators
 {
     bool On() { return Flag("mdOn", true); }
+    // Whether that god is about to look at a verdict of theirs again: what they would answer meanwhile is left out.
+    bool LooksAgain(const std::string& a_god)
+    {
+        std::scoped_lock lock(g_mx);
+        return std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; });
+    }
     std::pair<std::string, std::string> Duty() { return ModCore::Duty(static_cast<int>(Days())); }
 
     void Read(const std::string& a_name, const std::string& a_text, const std::string& a_to)
     {
         if (!On() || a_text.empty() || God(a_name)) return;
+        Objection(a_name, a_text, a_to);
         std::optional<ModCore::Found> f;
         {
             std::scoped_lock lock(g_mx);
@@ -220,10 +302,12 @@ namespace Moderators
         Case c{ f->kind, Spelt(a_name), a_to, f->kind == "cruelty" ? Spelt(a_to) : std::string{}, f->lines };
         Open(std::move(c));
     }
-    void GaveAway(const std::string& a_name, const std::string& a_whom, const std::string& a_share, const std::string& a_line)
+    void GaveAway(const std::string& a_name, const std::string& a_whom, const std::string& a_share, const std::string& a_line, bool a_plain)
     {
         Case c{ "doxxing", Spelt(a_name), a_whom, "", { a_line } };
-        c.text = c.who + " told the whole channel where " + a_whom + " is, though " + a_whom + " shows that to " + (a_share == "friends" ? "friends only" : "nobody") + ". That is doxxing";
+        c.doubt = !a_plain;
+        const auto keeps = a_whom + " shows where they are to " + (a_share == "friends" ? "friends only" : "nobody");
+        c.text = a_plain ? c.who + " told the whole channel where " + a_whom + " is. " + keeps + ". That is doxxing" : c.who + " wrote something with " + a_whom + " and a place in it, and " + keeps;
         Open(std::move(c));
     }
     std::string Report(const std::string& a_name, const std::string& a_why)   // by you; what to tell you
@@ -259,11 +343,16 @@ namespace Moderators
             std::scoped_lock lock(g_mx);
             const auto it = std::find_if(g_cases.begin(), g_cases.end(), [](const Case& c) { return c.god.empty(); });
             if (it == g_cases.end()) return std::nullopt;
-            it->god = god = g_rng() % 2 ? divine : prince, it->given = Clock::now();
+            it->god = god = !it->must.empty() ? it->must : g_rng() % 2 ? divine : prince, it->given = Clock::now();
             who = it->who;
             json lines = json::array();
             for (std::size_t i = it->lines.size() > 5 ? it->lines.size() - 5 : 0; i < it->lines.size(); ++i) lines.push_back(Util::Utf8Prefix(it->lines[i], 200));
-            ad = { { "god", god }, { "target", it->who }, { "self", false }, { "reprimand", true }, { "kind", it->kind }, { "deed", it->text + (it->kind == "report" ? "" : ", and those who keep the network do not allow it.") }, { "lines", lines }, { "before", Before(Key(it->who)) }, { "grave", it->kind == "doxxing" }, { "reporter", it->by } };
+            ad = { { "god", god }, { "target", it->who }, { "self", false }, { "reprimand", true }, { "kind", it->kind }, { "deed", it->text + (it->kind == "report" || it->kind == "appeal" || it->doubt ? "" : ", and those who keep the network do not allow it.") }, { "lines", lines }, { "before", Before(Key(it->who)) }, { "grave", it->kind == "doxxing" && !it->doubt }, { "reporter", it->by },
+                { "doubt", it->doubt }, { "about", it->about }, { "objection", it->said }, { "verdict", it->was }, { "waived", it->waived } };
+            if (it->kind == "appeal") {
+                ad["can"] = json::array();
+                return std::optional<json>(std::in_place, std::move(ad));
+            }
         }
         json can = json::array();
         if (ad.value("grave", false) || ad.value("before", 0) > 0)   // a first time ends with a warning: no curse to promise
@@ -276,7 +365,9 @@ namespace Moderators
     {
         std::vector<std::string> can;
         for (const auto& c : a_ad.value("can", json::array())) can.push_back(Util::JStr(c, "id"));
-        const auto v = ModCore::Read(a_text, can);
+        const bool appeal = Util::JStr(a_ad, "kind") == "appeal";
+        const auto second = appeal ? ModCore::ReadAgain(a_text) : std::string{};
+        const auto v = appeal ? ModCore::Verdict{} : ModCore::Read(a_text, can);
         const auto god = Util::JStr(a_ad, "god"), who = Util::JStr(a_ad, "target");
         Case c;
         {
@@ -285,6 +376,11 @@ namespace Moderators
             if (it == g_cases.end()) return;
             c = *it;
             g_cases.erase(it);
+        }
+        if (appeal) {   // 2.7.2: nothing readable: a doubt goes to whoever wrote it
+            const bool lifted = c.waived || second == "lifted" || (second.empty() && c.doubt);
+            Util::RunOnGameThread([god, c, lifted]() { Again(god, c, lifted); });
+            return;
         }
         const auto what = ModCore::Ladder(v.what, a_ad.value("before", 0), a_ad.value("grave", false), !can.empty());
         Util::RunOnGameThread([god, c, what, curse = v.curse]() { Do(god, c, what, curse); });
@@ -319,13 +415,23 @@ namespace Moderators
         }
         if (!c) return;
         const auto [divine, prince] = Duty();
-        const auto god = g_rng() % 2 ? divine : prince;
+        const auto god = !c->must.empty() ? c->must : g_rng() % 2 ? divine : prince;
+        if (c->kind == "appeal") {   // 2.7.2
+            const bool lifted = c->waived || c->doubt;
+            WorldChat::SaysNow(god, lifted ? "I have read it again, " + c->who + ". It was no wrong of yours. I take it back." : "I have read it again, " + c->who + ". It stands.");
+            Again(god, *c, lifted);
+            return;
+        }
         int before = 0;
         {
             std::scoped_lock lock(g_mx);
             before = Before(Key(c->who));
         }
         if (c->kind == "report") {   // nobody judges a report without reading it: noted, no more
+            Write({ static_cast<int>(Days()), god, c->who, "nothing", c->text });
+            return;
+        }
+        if (c->doubt) {   // nobody judges a doubt without reading it either
             Write({ static_cast<int>(Days()), god, c->who, "nothing", c->text });
             return;
         }
@@ -372,12 +478,14 @@ namespace Moderators
         std::scoped_lock lock(g_mx);
         json log = json::array();
         for (const auto& e : g_log) log.push_back({ { "d", e.day }, { "g", e.god }, { "w", e.who }, { "v", e.what }, { "y", e.why } });
-        return { { "log", log }, { "before", g_before }, { "silent", g_silent }, { "motd", { { "day", g_motd.day }, { "divine", g_motd.divine }, { "prince", g_motd.prince }, { "before", g_motdBefore } } } };
+        json judged = json::array();
+        for (const auto& x : g_judged) judged.push_back({ { "g", x.god }, { "w", x.who }, { "a", x.about }, { "k", x.kind }, { "v", x.what }, { "t", x.text }, { "l", x.lines }, { "d", x.day }, { "u", x.doubt }, { "n", x.again } });
+        return { { "judged", judged }, { "log", log }, { "before", g_before }, { "silent", g_silent }, { "motd", { { "day", g_motd.day }, { "divine", g_motd.divine }, { "prince", g_motd.prince }, { "before", g_motdBefore } } } };
     }
     void Clear()
     {
         std::scoped_lock lock(g_mx);
-        g_watch.Clear(), g_cases.clear(), g_log.clear(), g_before.clear(), g_silent.clear(), g_last.clear();
+        g_watch.Clear(), g_cases.clear(), g_log.clear(), g_before.clear(), g_silent.clear(), g_last.clear(), g_judged.clear();
         g_motd = {}, g_motdBefore.clear();
     }
     void Load(const json& a_j)
@@ -386,6 +494,18 @@ namespace Moderators
         if (!a_j.is_object()) return;
         std::scoped_lock lock(g_mx);
         for (const auto& e : a_j.value("log", json::array())) g_log.push_back({ e.value("d", 0), e.value("g", std::string{}), e.value("w", std::string{}), e.value("v", std::string{}), e.value("y", std::string{}) });
+        try {
+            for (const auto& x : a_j.value("judged", json::array()))
+                g_judged.push_back({ x.value("g", std::string{}), x.value("w", std::string{}), x.value("a", std::string{}), x.value("k", std::string{}), x.value("v", std::string{}), x.value("t", std::string{}), x.value("l", std::vector<std::string>{}), x.value("d", 0.0), x.value("u", false), x.value("n", 0) });
+            if (!a_j.contains("judged")) {   // a save from before 2.7.2, whose check was a coarse one: those can be looked at again too
+                for (const auto& e : g_log) {
+                    const auto a = e.why.find(" where "), b = e.why.find(" is, though ");
+                    if (e.what == "nothing" || e.what == "apology" || e.why.find("told the whole channel where") == std::string::npos || b == std::string::npos || a + 7 >= b) continue;
+                    g_judged.push_back({ e.god, e.who, e.why.substr(a + 7, b - a - 7), "doxxing", e.what, e.why, {}, static_cast<double>(e.day), true });
+                }
+                while (g_judged.size() > 8) g_judged.pop_front();
+            }
+        } catch (...) {}
         try {
             g_before = a_j.value("before", json::object()).get<std::map<std::string, std::vector<int>>>();
             g_silent = a_j.value("silent", json::object()).get<std::map<std::string, double>>();

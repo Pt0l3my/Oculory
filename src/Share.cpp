@@ -159,6 +159,21 @@ namespace
             if (!Browser::IsOpen() && !UIState::IsOpen()) UIState::TryOpen();
         });
     }
+    // 2.7.2: and for somebody's portrait, yours first of all.
+    std::mutex g_faceMx;
+    std::string g_face;   // whose
+    void TakeFace(std::vector<std::uint8_t> a_bytes)
+    {
+        std::string who;
+        {
+            std::scoped_lock lock(g_faceMx);
+            who = g_face;
+        }
+        if (a_bytes.empty()) return Tell("That picture can't be opened, or is larger than 80 MB.");
+        auto got = Decode(a_bytes, false);
+        if (got.px.empty()) return Tell("That picture can't be used: " + got.why + ".");
+        Pictures::OwnFace(who, got.px, got.w, got.h);
+    }
     std::string NameOf(const std::filesystem::path& a_file)   // its letters and digits: for a first guess, shown to you alone
     {
         std::string out;
@@ -186,7 +201,7 @@ namespace
         }
     }
 
-    std::filesystem::path Ask(bool a_emoji)
+    std::filesystem::path Ask(int a_for)
     {
         ComPtr<IFileOpenDialog> ask;
         if (FAILED(::CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&ask)))) {
@@ -196,10 +211,10 @@ namespace
         std::wstring all;
         for (const char* k : ShareCore::kKinds) all += (all.empty() ? L"*" : L";*") + std::wstring(k, k + std::strlen(k));
         const COMDLG_FILTERSPEC kinds[] = { { L"Pictures", all.c_str() } };
-        ask->SetClientGuid(a_emoji ? kEmojiWindow : kWindow);
+        ask->SetClientGuid(a_for == 1 ? kEmojiWindow : kWindow);
         ask->SetFileTypes(1, kinds);
-        ask->SetTitle(a_emoji ? L"A picture for your emoji" : L"Share an image in World chat");
-        ask->SetOkButtonLabel(a_emoji ? L"Choose" : L"Share");
+        ask->SetTitle(a_for == 1 ? L"A picture for your emoji" : a_for == 2 ? L"A picture for this portrait" : L"Share an image in World chat");
+        ask->SetOkButtonLabel(a_for ? L"Choose" : L"Share");
         if (FILEOPENDIALOGOPTIONS o = 0; SUCCEEDED(ask->GetOptions(&o))) {   // (the game's own folder stays the one it works in)
             ask->SetOptions(o | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST | FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT);
         }
@@ -242,21 +257,33 @@ namespace
 
 namespace Share
 {
-    void Pick(bool a_emoji)
+    void Choose(int a_for)
     {
-        if (Off() || g_asking.exchange(true)) return;
-        Util::Spawn("Share: a picture of yours", [a_emoji] {
-            Util::Safely("Share: a picture of yours", [a_emoji] {
+        if ((a_for != 2 && Off()) || g_asking.exchange(true)) return;
+        Util::Spawn("Share: a picture of yours", [a_for] {
+            Util::Safely("Share: a picture of yours", [a_for] {
                 const Com com(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
-                const auto file = Ask(a_emoji);
+                const auto file = Ask(a_for);
                 g_asking = false;
                 if (HWND game = GameWindow()) ::SetForegroundWindow(game);
                 if (file.empty()) return;
-                if (!IsPicture(file)) return a_emoji ? Emojis::Fail("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).") : Tell("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
-                a_emoji ? TakeEmoji(Bytes(file), NameOf(file)) : Take(Bytes(file), "a file");
+                if (!IsPicture(file)) return a_for == 1 ? Emojis::Fail("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).") : Tell("That is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
+                a_for == 1 ? TakeEmoji(Bytes(file), NameOf(file)) : a_for == 2 ? TakeFace(Bytes(file)) : Take(Bytes(file), "a file");
             });
             g_asking = false;
         });
+    }
+
+    void Pick(bool a_emoji) { Choose(a_emoji ? 1 : 0); }
+    void PasteFor(bool a_asked, int a_for);
+    void Paste(bool a_asked, bool a_emoji) { PasteFor(a_asked, a_emoji ? 1 : 0); }
+    void Face(bool a_paste, const std::string& a_who)
+    {
+        {
+            std::scoped_lock lock(g_faceMx);
+            g_face = a_who;
+        }
+        a_paste ? PasteFor(true, 2) : Choose(2);
     }
 
     bool InClipboard()
@@ -265,17 +292,17 @@ namespace Share
         return ::IsClipboardFormatAvailable(s_png) || ::IsClipboardFormatAvailable(CF_DIB) || ::IsClipboardFormatAvailable(CF_HDROP);
     }
 
-    void Paste(bool a_asked, bool a_emoji)
+    void PasteFor(bool a_asked, int a_for)
     {
-        const auto tell = [a_emoji](const char* a_why) { a_emoji ? Emojis::Fail(a_why) : Tell(a_why); };
+        const auto tell = [a_for](const char* a_why) { a_for == 1 ? Emojis::Fail(a_why) : Tell(a_why); };
         const bool words = ::IsClipboardFormatAvailable(CF_UNICODETEXT) != 0;
         if (!InClipboard() || (!a_asked && words)) {   // Ctrl+V with words in it: those go in the line
             if (a_asked) tell("There is no picture in the clipboard: copy one first (Windows+Shift+S takes a part of the screen).");
             return;
         }
-        if (Off() || g_reading.exchange(true)) return;
-        Util::Spawn("Share: a pasted picture", [a_emoji, tell] {
-            Util::Safely("Share: a pasted picture", [a_emoji, tell] {
+        if ((a_for != 2 && Off()) || g_reading.exchange(true)) return;
+        Util::Spawn("Share: a pasted picture", [a_for, tell] {
+            Util::Safely("Share: a pasted picture", [a_for, tell] {
                 const Com com(COINIT_MULTITHREADED);
                 std::vector<std::uint8_t> bytes;
                 std::filesystem::path file;
@@ -292,7 +319,7 @@ namespace Share
                     if (!IsPicture(file)) return tell("What you copied is not a picture (JPG, PNG, BMP, GIF, TIFF or WebP).");
                     bytes = Bytes(file);
                 }
-                a_emoji ? TakeEmoji(std::move(bytes), NameOf(file)) : Take(std::move(bytes), "pasted");
+                a_for == 1 ? TakeEmoji(std::move(bytes), NameOf(file)) : a_for == 2 ? TakeFace(std::move(bytes)) : Take(std::move(bytes), "pasted");
             });
             g_reading = false;
         });

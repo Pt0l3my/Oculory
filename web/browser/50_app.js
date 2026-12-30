@@ -164,7 +164,7 @@ function paint(t, keep) {
   if (keep) sc.scrollTop = top;
   $('#status').textContent = 'res://' + urlOf(r);
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
-  if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(lb0.querySelector('img').src, p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
+  if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(LB.src || lb0.querySelector('img').getAttribute('src'), p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
   if (!keep) want(r);
   if (t === cur) syncShort();
 }
@@ -312,7 +312,10 @@ page.addEventListener('click', e => {
     case 'react': react(d.id, d.e); break;
     case 'rxpick': wcPicker(+d.id, a.getBoundingClientRect()); break;   // 2.6.6: 41_posts.js, as the bar's
     case 'wcplus': case 'wcpanel': case 'wcpic': case 'spoil': case 'edcancel': case 'edsave': case 'slotoff': wcAct(d, a); break;
-    case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); break;
+    case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); LB.src = ''; break;
+    case 'lbzoom': lbZoom(+d.a); break;   // 2.7.2
+    case 'facemenu': { const k = lower(d.n || S.player); faceFor = faceFor === k ? '' : k; paint(cur, true); break; }
+    case 'face': send('face', { act: d.a, name: d.n || '' }); faceFor = ''; paint(cur, true); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
     case 'answerpost': { const c = S.games.contests.find(x => x.post === +d.id); send('draft', { re: +d.id, who: c ? c.host : '', text: c ? c.said : '' }); break; }   // 2.5.0
@@ -456,12 +459,16 @@ addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
-    if (lb) { lb.classList.remove('on'); e.preventDefault(); return; }
+    if (lb) { lb.classList.remove('on'); LB.src = ''; e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
     send('close', ''); return;
   }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target.closest && e.target.closest('input,textarea')) && tubeStep(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); return; }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
+  // 2.7.2: the open key outside a text field: the keyboard goes to the chatbox beside this window
+  if (!mod && !e.repeat && !e.shiftKey && !e.ctrlKey && !e.altKey && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea,select,[contenteditable]'))) {
+    e.preventDefault(); send('chatbox', 'key'); return;
+  }
   if (mod && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
     e.preventDefault(); send('close', ''); return;
   }
@@ -503,6 +510,7 @@ function fitWidth() {
   page.style.setProperty('--ph', (page.clientHeight || 700) + 'px');   // 2.2.1: SkyTube's player is as tall as the window lets it
   page.classList.toggle('n1100', w < 1100); page.classList.toggle('n800', w < 800); page.classList.toggle('low', (page.clientHeight || 700) < 660);
   [['w1560', 1560], ['w1700', 1700], ['w1900', 1900], ['w2300', 2300]].forEach(([c, n]) => page.classList.toggle(c, w >= n));
+  lbLay(true);   // 2.7.2
 }
 addEventListener('resize', fitWidth);
 
@@ -532,9 +540,10 @@ function restore(st) {
   (st.tabs || []).forEach(x => { if (x.site !== 'home' && SITES[x.site] && x.route && x.route.p) openSite(x.site, x.route); });
   const t = tabs.find(k => k.id === st.cur); if (t) focusTab(t);
 }
-function drawHint() { $('#keyhint').innerHTML = `${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
+function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S.key.code] || 'The open key')}</b> writes in the chatbox \u00b7 ` : ''}${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { fitWidth(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onShow() { fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
 function onHide() { wcShut(); const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 
 openSite('home');

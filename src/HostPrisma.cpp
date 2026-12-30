@@ -167,12 +167,51 @@ namespace
                 return;
             }
             _browserOn = true;
+            _pause = pauseGame;
             _focusedAt = Clock::now();
             Browser::OnFocused();
         }
 
+        // 2.7.2: the box beside the browser. PrismaUI gives the pointer to the view that has the focus alone, so a click
+        // outside a page's own window hands both to the other one (the pages say so).
+        bool CanBeside() const override { return _browser != 0; }
+        void Beside(bool on) override
+        {
+            if (on == _beside) return;
+            _beside = on;
+            if (!on) {
+                if (_api->HasFocus(_input)) _api->Unfocus(_input);
+                ShowIdle();
+                return;
+            }
+            _typing = true;   // the feed is covered once this view has drawn the box
+            _api->Show(_input);
+            _api->SetOrder(_input, _topOrder);
+            const auto swap = ++_swap;
+            Later(500ms, [swap] {
+                if (g_self && g_self->_swap == swap && g_self->_typing && !g_self->_covered) g_self->Cover(true);
+            });
+        }
+        void KeysTo(bool box) override
+        {
+            if (!_beside) return;
+            const auto to = box ? _input : _browser, other = box ? _browser : _input;
+            _api->SetOrder(other, _topOrder + 1);
+            _api->SetOrder(to, _topOrder + 2);
+            if (_api->HasFocus(to)) return;
+            _focusedAt = Clock::now();
+            if (_api->HasFocus(other)) _api->Unfocus(other);
+            if (!_api->Focus(to, _pause, false)) {
+                logger::info("PrismaUI: focus refused to the {}", box ? "box" : "browser");
+                _api->Focus(other, _pause, false);
+                return;
+            }
+            UIState::BesideKeys(box);
+        }
+
         void BrowserUnfocus() override
         {
+            if (_beside && _api->HasFocus(_input)) _api->Unfocus(_input);
             if (_browser && _api->HasFocus(_browser)) _api->Unfocus(_browser);
             BrowserGone();
         }
@@ -243,6 +282,13 @@ namespace
                     Util::Task("PrismaUI focus watch task", [] {
                         auto* self = g_self;
                         if (!self || Clock::now() - self->_focusedAt < 500ms) return;
+                        if (self->_beside) {   // 2.7.2: either of them will do
+                            if (!self->_api->HasFocus(self->_input) && !self->_api->HasFocus(self->_browser)) {
+                                logger::info("PrismaUI: the box and the browser lost the input");
+                                self->BrowserGone();
+                            }
+                            return;
+                        }
                         if (self->_typing && !self->_api->HasFocus(self->_input)) {
                             logger::info("PrismaUI: the box lost the input");
                             self->ShowIdle();
@@ -291,6 +337,7 @@ namespace
         bool _below = false;
         bool _typing = false;      // game thread
         bool _browserOn = false;   // game thread
+        bool _beside = false, _pause = false;   // 2.7.2
         bool _hidden = false;      // game thread
         bool _covered = false;     // game thread (2.0.8): the feed's page hides itself while the box is typed into
         std::uint32_t _swap = 0;   // game thread (2.0.8): each open and close; a fallback from an earlier one does nothing

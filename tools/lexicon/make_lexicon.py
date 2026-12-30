@@ -136,7 +136,7 @@ They read. When someone is plainly at [[spam]], at [[cruelty]] or at telling whe
 Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
 
 An apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.''',
-  'All the gods and Daedric Princes moderate World chat; each day two of them, a Divine and a Prince, are the day\'s moderators (the hosts, who set quests, are something else). First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse. Nobody is banned.',
+  'All the gods and Daedric Princes moderate World chat; each day two of them, a Divine and a Prince, are the day\'s moderators (the hosts, who set quests, are something else). First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse; tell the god they were wrong and they look at it again. Nobody is banned.',
   [('Molag Bal', 'I asked for longer hours. I was told it is a turn.'), ('Stendarr', 'He was told by me.'), ('Clavicus Vile', 'For the record, the turn could be bribed. Nobody asked nicely.')], ['mdOn'])
 entry('curses', 'Curses', C, ['curse', 'curses', 'cursed', 'cheese head', 'hex'], '''
 What a keeper lays on somebody who was warned and went on. It lasts a day. Each of them has at least three, and is vain about them.
@@ -160,7 +160,7 @@ It stops being one when it has no point but pain: when it follows one person fro
 entry('whereabouts', 'Whereabouts', C, ['doxxing', 'dox', 'doxx', 'whereabouts', 'location', 'where is', 'where are you', 'stalk'], '''
 Every plate knows where it is. Whether anyone else does is for its holder to say: on their page on [[skybook|SkyBook]] a person shows their place to everyone, to their [[friends]], or to nobody. Innkeepers tend to the first. Certain guilds tend to the last, and the Architects told no one anything.
 
-To tell the channel where someone is who keeps it back is called doxxing. It is no joke, no favour and no news. Those who keep the network take it up with whoever did it, and it costs them [[flare|renown]].
+To tell the channel where someone is who keeps it back is called doxxing. It is no joke, no favour and no news. Those who keep the network take it up with whoever did it, and it costs them [[flare|renown]]. It has to be said of them: where you are yourself, and what you tag your own picture with, is your own affair.
 
 That a smith is found at the smithy is not a secret, and saying so is not a crime.''',
   'People show where they are on SkyBook to everyone, to friends or to nobody. Telling the channel where someone is who keeps it back is doxxing: it costs renown, and the gods who keep the network step in.',

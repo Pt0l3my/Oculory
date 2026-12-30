@@ -10,6 +10,11 @@ int main()
     int bad = 0;
     const auto check = [&](bool a_ok, const std::string& a_what) { if (!a_ok && ++bad < 20) std::cout << "WRONG: " << a_what << "\n"; };
     std::mt19937 rng(5);
+    check(TakesIt(2, 15, 4, 16, true), "meat at 2 for somebody who offered 15");
+    check(TakesIt(15, 15, 4, 16, true) && !TakesIt(16, 15, 4, 16, true), "their own price, and not above it");
+    check(TakesIt(3, 0, 2, 3, true) && !TakesIt(3, 0, 2, 3, false), "a few coins, when they asked");
+    check(TakesIt(50, 0, 100, 110, false) && !TakesIt(90, 0, 100, 110, false), "a bargain in passing");
+    check(!TakesIt(50, 0, 100, 20, true), "not without the gold");
     long agreed = 0, saved = 0, asked = 0, longest = 0;
     for (int i = 0; i < 20000; ++i) {
         const int price = 1 + static_cast<int>(rng() % 900), floor = Floor(price, "n" + std::to_string(rng() % 50), 1.0, i % 7 == 0);

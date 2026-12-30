@@ -114,6 +114,45 @@ namespace ModCore
         return a_curses && (a_before >= 1 || a_grave) ? "curse" : by;
     }
 
+    // 2.7.2: a verdict is not the last word. Whether words (to the god, or naming them) object to one, and whether they say
+    // that the one who was given away does not mind.
+    inline bool HasAny(const std::string& a_low, std::initializer_list<const char*> a_of)
+    {
+        return std::any_of(a_of.begin(), a_of.end(), [&](const char* w) { return a_low.find(w) != std::string::npos; });
+    }
+    inline std::string Plain(const std::string& a_text)   // small, with the straight apostrophe
+    {
+        auto low = CurseCore::Low(a_text);
+        for (std::size_t i; (i = low.find("\xE2\x80\x99")) != std::string::npos;) low.replace(i, 3, "'");
+        return low;
+    }
+    inline bool Minds(const std::string& a_text)   // "it is fine by me"
+    {
+        const auto low = Plain(a_text);
+        return !HasAny(low, { "don't mind", "dont mind", "do not mind", "doesn't bother me", "does not bother me", "fine by me", "fine with me", "ok with me", "okay with me", "i don't care", "i told her to", "i told him to", "i told them to", "i allowed", "i said she could", "i said he could", "no harm done", "i'm not hiding", "im not hiding" });
+    }
+    inline bool Objects(const std::string& a_text)
+    {
+        const auto low = Plain(a_text);
+        return !Minds(a_text) || HasAny(low, { "unfair", "not fair", "wrong", "mistake", "mistaken", "innocent", "nonsense", "ridiculous", "overreact", "didn't", "didnt", "did not", "wasn't", "wasnt", "was not", "isn't", "isnt", "it's not", "its not", "that's not", "thats not", "is not", "she only", "he only", "they only",
+                                                 "only said", "just said", "never said", "own location", "own place", "what do you mean", "take it back", "lift it", "lift the", "let her", "let him", "look again", "read it again", "appeal", "how is that", "since when", "come on", "harsh", "too much", "undeserved", "not doxxing", "no doxxing" });
+    }
+    // The last line of the second look: "VERDICT: lifted" or "VERDICT: stands", taken off a_text. "" neither.
+    inline std::string ReadAgain(std::string& a_text)
+    {
+        const auto low = CurseCore::Low(a_text);
+        const auto at = low.rfind("verdict");
+        if (at == std::string::npos) return {};
+        const auto line = low.substr(at, low.find('\n', at) == std::string::npos ? std::string::npos : low.find('\n', at) - at);
+        std::vector<std::string> none;
+        Read(a_text, none);
+        auto word = line.substr(7);   // what comes right after it counts
+        word.erase(0, word.find_first_not_of(" :*-<\"'"));
+        if (word.starts_with("stand") || word.starts_with("not") || word.starts_with("stay") || word.starts_with("upheld")) return "stands";
+        if (HasAny(line, { "lift", "taken back", "take it back", "mistake", "nothing", "innocent", "forgiven" })) return "lifted";
+        return HasAny(line, { "stand", "stay", "remain", "upheld" }) ? "stands" : std::string{};
+    }
+
     inline constexpr std::array<const char*, 17> kPrinces{ "Azura", "Boethiah", "Clavicus Vile", "Hermaeus Mora", "Hircine", "Jyggalag", "Malacath", "Mehrunes Dagon", "Mephala", "Meridia", "Molag Bal", "Namira", "Nocturnal", "Peryite", "Sanguine", "Sheogorath", "Vaermina" };
     inline constexpr std::array<const char*, 9> kDivines{ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Talos", "Zenithar" };
     // Who is on duty that day: a Divine and a Prince, everyone in turn before anyone comes again.

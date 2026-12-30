@@ -48,6 +48,7 @@ namespace
         int bought = 0;              // by you
         std::deque<Step> log;
         std::map<std::string, Core::Talk> talks;   // small letters, "" you
+        int named = 0;               // 2.7.2: what the one it is for had said they would pay, each
         std::string bidder;          // on yours: who bids now
         int bidQty = 0;
         std::int64_t ms = 0;
@@ -96,7 +97,8 @@ namespace
     constexpr const char* kSayAgree[] = { "Done.", "Deal.", "Sold.", "You have it.", "Fine. Fine! Done." };
     constexpr const char* kSayNoMore[] = { "I said {p}.", "Still {p}.", "{p}. My hearing is fine, is yours?" };
     constexpr const char* kSayBid[] = { "I would give {p}.", "{p}?", "Would you take {p}?", "{p}, and we shake on it.", "How about {p}?" };
-    constexpr const char* kSayLeave[] = { "Then no.", "Too rich for me.", "I will think about it. No, I will not.", "Never mind, then." };
+    constexpr const char* kSayLeave[] = { "Then no.", "I will think about it. No, I will not.", "Never mind, then.", "Not today.", "I have seen better." };
+    constexpr const char* kSayDear[] = { "Too rich for me.", "Not at that price.", "My purse just laughed.", "I would have to sell the goat for that." };   // 2.7.2: only when it is
     std::string Words(std::string a_text, int a_price)
     {
         if (const auto at = a_text.find("{p}"); at != std::string::npos) a_text.replace(at, 3, std::to_string(a_price));
@@ -424,6 +426,12 @@ namespace
         const auto now = Clock::now();
         c.until = now + (a_to.empty() ? 50min : 25min);
         c.next = now + Secs(Rand(12, 50));
+        if (!c.to.empty()) {   // 2.7.2: the price in their own request
+            const auto why = Util::Lower(Util::JStr(a_ad, "why"));
+            if (const auto at = why.find(": \""); at != std::string::npos) {
+                for (const auto& p : AdText::Prices(why.substr(at + 2))) if (!p.all && !c.named) c.named = p.gold;
+            }
+        }
         return Keep(std::move(c));
     }
 
@@ -537,7 +545,8 @@ namespace
         const int purse = Economy::GoldOf(a_buyer);
         const double worth = a_c.worth * Rand(0.8f, 1.2f);
         if (!a_must && Rand(0, 1) > Core::Wants(a_c.price, worth)) return;
-        const int most = std::max(1, static_cast<int>(purse >= 0 ? std::min<double>(worth * 1.1, purse) : worth * 1.1));
+        const double top = std::max<double>(worth * 1.1, a_c.named);
+        const int most = std::max(1, static_cast<int>(purse >= 0 ? std::min<double>(top, purse) : top));
         const int n = std::clamp(static_cast<int>(Rand(1.0f, a_c.price < 15 ? static_cast<float>(a_c.left) + 0.99f : 1.99f)), 1, a_c.left);
         auto at = Clock::now();
         if (a_c.byYou) {   // on yours: a bid, or your price at once
@@ -552,7 +561,7 @@ namespace
             Log(a_c, a_buyer, (n > 1 ? std::to_string(n) + " of them. " : std::string{}) + Words(One(kSayBid), t.bid));
             return;
         }
-        if (a_c.price <= most && Rand(0, 1) < 0.55f) {
+        if ((a_must && Core::TakesIt(a_c.price, a_c.named, worth, most, true)) || Core::TakesIt(a_c.price, 0, worth, most, false) || (a_c.price <= most && Rand(0, 1) < 0.55f)) {
             g_events.push_back({ at + Secs(Rand(1, 5)), a_c.id, a_buyer, {}, n, a_c.price });
             return;
         }
@@ -573,7 +582,7 @@ namespace
                 return;
             }
             if (r.say == Say::LastWord || r.say == Say::NoMore || r.say == Say::Insulted) {
-                g_events.push_back({ at + Secs(Rand(3, 8)), a_c.id, a_buyer, One(kSayLeave) });
+                g_events.push_back({ at + Secs(Rand(3, 8)), a_c.id, a_buyer, r.price > most ? One(kSayDear) : One(kSayLeave) });
                 return;
             }
             bid = std::clamp(bid + std::max(1, (r.price - bid) / 2), 1, std::max(1, most));
@@ -723,7 +732,7 @@ namespace Offers
                     const int most = std::max(t->second.bid, static_cast<int>(c.worth * (0.85 + 0.35 * static_cast<double>(std::hash<std::string>{}(c.bidder + std::to_string(c.id)) % 100) / 100.0)));
                     const auto r = Core::Ask(t->second, most, price, Rng());
                     if (r.say == Say::Agree) buyer = c.bidder, each = r.price, count = c.bidQty, trade = true;
-                    else if (r.say == Say::NoMore) Log(c, c.bidder, One(kSayLeave)), c.bidder.clear();
+                    else if (r.say == Say::NoMore) Log(c, c.bidder, One(kSayDear)), c.bidder.clear();
                     else Log(c, c.bidder, r.say == Say::LastWord ? Words(One(kSayLast), r.price) : Words(One(kSayBid), r.price));
                 }
             } else {
@@ -923,7 +932,11 @@ namespace Offers
                 auto& c = it->second;
                 if (!c.to.empty()) {   // for one person: theirs to take, once
                     if (const auto key = Util::Lower(c.to); !c.talks.contains(key)) Look(c, c.to, !c.byYou), c.talks.try_emplace(key);
-                    else c.state = c.byYou ? "refused" : "over", Log(c, c.to, One(kSayLeave));
+                    else {
+                        if (c.log.empty() || Util::Lower(c.log.back().who) != key) Log(c, c.to, One(kSayLeave));   // 2.7.2: no second no after the first
+                        c.state = c.byYou ? "refused" : "over";
+                        g_dirty.insert(id);
+                    }
                     continue;
                 }
                 if (shoppers.empty()) break;
