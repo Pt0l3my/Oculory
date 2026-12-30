@@ -92,6 +92,12 @@ schema:
       description: "Talks, memories and Oculory's own turns get what they need of it instead of everything: the newest few posts and the older ones the talk touches, the whole SkyBook page when it is asked about, no scrolling in the history. Saves most of what Oculory adds to prompts."
       defaultValue: true
       category: "Oculory in SkyrimNet"
+    - name: "Look back over (posts)"
+      path: "oculory.smartBack"
+      type: "int"
+      description: "How many of World chat's posts are searched for those a talk touches (50 to 1000)."
+      defaultValue: 500
+      category: "Oculory in SkyrimNet"
     - name: "Who knows whom in talks"
       path: "oculory.ties"
       type: "bool"

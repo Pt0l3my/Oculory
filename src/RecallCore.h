@@ -8,11 +8,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <map>
 #include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -27,6 +29,9 @@ namespace RecallCore
         std::string text;   // as it is told, one line, without the "- "
         bool stands = false;   // an offer, a search or a call that still stands ([Trade], [LFM], [LFG])
         std::string role;      // who the writer is ("Jarl of Solitude"), found by it, not told
+        std::uint32_t id = 0;  // the post, 0 none: the same one in two places is one
+        std::uint32_t re = 0;  // the post it answers
+        bool told = false;     // in SkyrimNet's history of theirs already: not told twice
         bool note = false;     // the channel's own notice (who became friends): one of them, unless the talk is about it
     };
     struct Ask
@@ -45,13 +50,27 @@ namespace RecallCore
     // Words worth comparing, in a plain form ("picture's", "pictures" -> "picture"); any script: only ASCII marks split.
     inline std::vector<std::string> Words(const std::string& a_text)
     {
-        static const std::set<std::string, std::less<>> kSkip{ "about", "after", "again", "all", "also", "and", "any", "anyone", "are", "back", "because", "been", "before", "being", "but", "can", "come", "could",
+        static const std::unordered_set<std::string_view> kSkip{ "about", "after", "again", "all", "also", "and", "any", "anyone", "are", "back", "because", "been", "before", "being", "but", "can", "come", "could",
             "did", "does", "doing", "done", "don", "down", "else", "even", "ever", "every", "for", "from", "get", "give", "going", "gonna", "good", "got", "had", "has", "have", "hear", "her", "here", "him", "his",
             "how", "into", "its", "just", "keep", "know", "last", "let", "like", "little", "long", "look", "made", "make", "many", "may", "maybe", "more", "most", "much", "must", "need", "never", "new", "not", "nothing",
             "now", "off", "old", "one", "only", "other", "our", "out", "over", "own", "put", "really", "right", "said", "same", "say", "see", "she", "should", "some", "someone", "something", "still", "such", "sure",
             "take", "tell", "than", "that", "the", "their", "them", "then", "there", "these", "they", "thing", "think", "this", "those", "time", "today", "too", "two", "very", "want", "was", "way", "well", "were", "what",
             "when", "where", "which", "while", "who", "why", "will", "with", "without", "world", "would", "yes", "yesterday", "yet", "you", "your", "chat", "trade", "lfm", "lfg", "wts", "wtb", "post", "captioned",
-            "replying", "network", "day", "ago", "hand", "eye", "face", "head", "resonator", "emotion", "prosody", "speed", "stand", "turn" };
+            "replying", "network", "day", "ago", "hand", "eye", "face", "head", "resonator", "emotion", "prosody", "speed", "stand", "turn",
+            // said all day, of anything: two people using them are not talking of the same thing
+            "absolutely", "actually", "aren't", "asking", "away", "bad", "barely", "better", "big", "bit", "bold", "boring", "break", "breath", "bring", "busy", "call", "can't", "cannot", "care", "careful", "carry", "certain", "chance",
+            "claim", "clearly", "clear", "close", "coming", "common", "completely", "couldn't", "damn", "deal", "deep", "definitely", "didn't", "doesn't", "don't", "door", "drop", "early", "easy", "edge", "empty", "end", "enough", "entire", "every",
+            "everyone", "everything", "exactly", "fact", "fair", "fast", "feel", "feeling", "few", "fill", "final", "finally", "find", "fine", "finish", "first", "fit", "focus", "follow", "forget", "found", "front", "full", "funny", "game", "getting",
+            "goes", "gone", "great", "guess", "guy", "half", "hands", "happen", "hard", "harder", "hate", "hear", "heard", "heart", "heavy", "here's", "he's", "high", "him", "hit", "hold", "honest", "honestly", "hope", "hot", "hour", "huge", "i'll", "i'm",
+            "i've", "idea", "imagine", "inside", "instead", "isn't", "it's", "keeping", "kind", "lack", "late", "leave", "left", "less", "let's", "life", "light", "line", "listen", "literally", "live", "looking", "lose", "losing", "lost", "loud", "low",
+            "lot", "making", "man", "matter", "mean", "meant", "mess", "mind", "moment", "morning", "mouth", "move", "myself", "name", "nice", "nobody", "none", "open", "part", "patience", "people", "perfect", "perhaps", "place", "plain", "play",
+            "please", "point", "pretty", "probably", "proper", "proud", "prove", "pull", "push", "quiet", "quite", "rather", "reach", "read", "ready", "real", "reason", "remember", "rest", "run", "save", "says", "second", "seem", "seen", "serious",
+            "seriously", "set", "share", "sharp", "she's", "shall", "show", "side", "sight", "silence", "simple", "simply", "since", "sit", "small", "soft", "somewhere", "soon", "sound", "spare", "speak", "spend", "spent", "start", "staring", "stay",
+            "steady", "step", "stop", "straight", "strange", "strong", "stuff", "suppose", "talk", "talking", "taste", "that's", "there's", "they're", "thinking", "thought", "tired", "together", "tonight", "touch", "true", "truly", "trust", "truth",
+            "try", "trying", "under", "until", "use", "used", "useless", "wait", "waiting", "walk", "wall", "wanted", "warm", "wasn't", "waste", "watch", "watching", "week", "weight", "we'll", "we're", "what's", "whole", "won't", "wonder", "word",
+            "work", "working", "worry", "worse", "worst", "worth", "wouldn't", "write", "wrong", "year", "yet", "you'd", "you'll", "you're", "you've", "young", "yourself", "gods", "skyrim", "camera", "caught", "expression", "held", "holding",
+            "wide", "bright", "dark", "dim", "background", "lmao", "lol", "tbh", "ngl", "fr", "smh", "u're", "gonna", "wanna", "yeah", "actual", "bother", "blind", "dare", "divine", "earn", "faith", "fate", "fool", "glad", "hell", "luck", "mortal",
+            "noise", "pride", "price", "rude", "shame", "soul", "spirit", "step", "sweet", "warmth", "whatever", "wild", "wise", "yapping", "yap" };
         std::vector<std::string> out;
         std::string w;
         const auto flush = [&]() {
@@ -72,10 +91,10 @@ namespace RecallCore
     // What a word is a kind of, so "a cheap weapon" finds the daggers and "a place to sleep" the room at the inn. "" none.
     inline std::string_view Kind(std::string_view a_word)
     {
-        static const std::map<std::string_view, std::string_view> kKinds = [] {
-            std::map<std::string_view, std::string_view> m;
+        static const std::unordered_map<std::string_view, std::string_view> kKinds = [] {
+            std::unordered_map<std::string_view, std::string_view> m;
             const auto add = [&m](std::string_view a_kind, std::initializer_list<std::string_view> a_words) { for (const auto w : a_words) m[w] = a_kind; };
-            add("#pic", { "picture", "photo", "selfie", "portrait", "snapshot", "image", "pose", "posing" });
+            add("#pic", { "picture", "photo", "photograph", "photographed", "selfie", "portrait", "snapshot", "image", "pose", "posing" });
             add("#bed", { "room", "bed", "sleep", "inn", "lodging", "rent" });
             add("#weapon", { "weapon", "sword", "dagger", "axe", "bow", "mace", "greatsword", "warhammer", "blade", "arrow", "crossbow", "bolt", "battleaxe" });
             add("#armor", { "armor", "armour", "shield", "helmet", "boot", "gauntlet", "cuirass", "bracer" });
@@ -84,7 +103,7 @@ namespace RecallCore
             add("#magic", { "magic", "spell", "scroll", "enchantment", "wizard", "mage", "staff", "arcane", "college" });
             add("#potion", { "potion", "elixir", "alchemy", "alchemist", "poison", "ingredient" });
             add("#trade", { "sell", "selling", "sale", "buy", "buying", "cheap", "price", "gold", "offer", "offering", "merchant", "shop", "bargain", "ware" });
-            add("#work", { "job", "work", "hire", "hiring", "bounty", "quest", "task", "help" });
+            add("#work", { "job", "hire", "hiring", "bounty", "quest", "task", "help" });
             add("#danger", { "bandit", "brigand", "danger", "dangerous", "safe", "attack", "attacked", "treacherous", "raid", "ambush", "dragon", "vampire", "wolf" });
             add("#crime", { "thief", "steal", "stolen", "smuggle", "smuggler", "guard", "jail", "arrest", "murder", "crime" });
             add("#love", { "love", "lover", "romance", "romantic", "flirt", "kiss", "marry", "marriage", "wedding", "pickup" });
@@ -143,6 +162,176 @@ namespace RecallCore
         return Short(a_text, a_all);
     }
 
+    // "(replying to Hod: the mill wheel is stuck again) come" -> "(replying to Hod) come".
+    inline std::string Unquote(const std::string& a_text)
+    {
+        const auto at = std::min(a_text.find("(replying to "), a_text.find("(on "));
+        if (at == std::string::npos) return a_text;
+        std::size_t colon = std::string::npos;
+        int deep = 0;
+        for (auto i = at; i < a_text.size(); ++i) {
+            if (a_text[i] == '(') ++deep;
+            else if (a_text[i] == ':' && colon == std::string::npos && i > at + 13) colon = i;
+            else if (a_text[i] == ')' && --deep == 0) return colon == std::string::npos ? a_text : a_text.substr(0, colon) + a_text.substr(i);
+        }
+        return a_text;
+    }
+    // What a post is known by wherever it is told (the channel, their own posts, SkyrimNet's history): its writer and words.
+    inline std::uint64_t KeyOf(const std::string& a_who, const std::string& a_text)
+    {
+        std::uint64_t h = 1469598103934665603ull;
+        const auto add = [&h](std::string_view a_s) { for (const char c : a_s) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull; };
+        add(Low(a_who)), add("|"), add(std::string_view(a_text).substr(0, 180));
+        return h ? h : 1;
+    }
+    // The words of a post out of the event that told of it: '... [Chat] "words", with a picture (...)'.
+    inline std::string Quoted(const std::string& a_event)
+    {
+        const auto from = a_event.find('"');
+        if (from == std::string::npos) return {};
+        auto to = a_event.find("\", with ", from + 1);
+        if (to == std::string::npos) to = a_event.rfind('"');
+        return to <= from ? std::string{} : a_event.substr(from + 1, to - from - 1);
+    }
+    // A post's own words: without when and where it was written, the post it answers (kept for what they wrote themselves), and, unless the talk is about pictures,
+    // what a picture shows (its caption stays).
+    inline std::string Plain(const std::string& a_text, bool a_pictures, bool a_quote)
+    {
+        std::string t = a_text;
+        if (t.starts_with("[") && !t.starts_with("[picture") && t.find(']') != std::string::npos && t.find(']') < 60) t = t.substr(t.find(']') + 1);
+        if (const auto at = a_quote ? std::string::npos : std::min(t.find("(replying to "), t.find("(on ")); at != std::string::npos && at < 70) {
+            t = Unquote(t);   // whom it answers stays
+        }
+        if (a_pictures) return t;
+        const auto from = t.find('['), to = t.rfind(']'), what = t.find("picture");
+        if (from != std::string::npos && to != std::string::npos && what != std::string::npos && what > from && what - from < 14 && to > what) {
+            std::string cap;
+            if (const auto c = t.rfind("captioned \"", to); c != std::string::npos && c > from) cap = t.substr(c + 11, to - c - 11);
+            t = t.substr(0, from) + cap + t.substr(to + 1);
+        }
+        return t;
+    }
+    // Whether two lines are the same post, or the same words by the same writer ("WTS iron dagger, 20 gold" again).
+    inline bool Same(const Line& a, const Line& b)
+    {
+        if (a.id && a.id == b.id) return true;
+        if (a.part != b.part || a.who != b.who) return false;
+        const auto x = Words(a.text), y = Words(b.text);
+        const std::set<std::string> p(x.begin(), x.end()), q(y.begin(), y.end());
+        if (p.size() < 3 || q.size() < 3) return a.text == b.text;
+        std::size_t both = 0;
+        for (const auto& w : p) both += q.contains(w);
+        return static_cast<double>(both) / static_cast<double>(p.size() + q.size() - both) >= 0.8;
+    }
+    // When a post was written, as people say it: "today 2:05 PM", "yesterday 9:40 PM", "Loredas, 21st of Last Seed, 9:40 PM".
+    // Days since the game began, with the hour in the fraction; a_weekday 0 Sundas, a_day of the month from 1, a_month from 0.
+    struct Today { double now = 0; int weekday = 0, day = 1, month = 0; };
+    inline std::string Stamp(double a_at, const Today& a_t)
+    {
+        if (a_at < 0 || a_at > a_t.now + 0.01) return {};
+        const int ago = static_cast<int>(std::floor(a_t.now)) - static_cast<int>(std::floor(a_at));
+        const int minutes = std::clamp(static_cast<int>((a_at - std::floor(a_at)) * 1440.0), 0, 1439);
+        const int hour = minutes / 60, minute = minutes % 60;
+        const auto clock = std::to_string(hour % 12 ? hour % 12 : 12) + (minute < 10 ? ":0" : ":") + std::to_string(minute) + (hour < 12 ? " AM" : " PM");
+        if (ago <= 0) return "today " + clock;
+        if (ago == 1) return "yesterday " + clock;
+        static constexpr const char* kDays[] = { "Sundas", "Morndas", "Tirdas", "Middas", "Turdas", "Fredas", "Loredas" };
+        static constexpr std::pair<const char*, int> kMonths[] = { { "Morning Star", 31 }, { "Sun's Dawn", 28 }, { "First Seed", 31 }, { "Rain's Hand", 30 }, { "Second Seed", 31 }, { "Midyear", 30 },
+            { "Sun's Height", 31 }, { "Last Seed", 31 }, { "Hearthfire", 30 }, { "Frostfall", 31 }, { "Sun's Dusk", 30 }, { "Evening Star", 31 } };
+        int day = a_t.day - ago, month = std::clamp(a_t.month, 0, 11);
+        while (day < 1) month = (month + 11) % 12, day += kMonths[month].second;
+        const char* th = day % 10 == 1 && day != 11 ? "st" : day % 10 == 2 && day != 12 ? "nd" : day % 10 == 3 && day != 13 ? "rd" : "th";
+        return std::string(kDays[((a_t.weekday - ago) % 7 + 7) % 7]) + ", " + std::to_string(day) + th + " of " + kMonths[month].first + ", " + clock;
+    }
+
+    // The last of what was said: it is what they answer.
+    inline std::string Last(const std::string& a_heard)
+    {
+        const auto end = a_heard.find_last_not_of("\r\n ");
+        if (end == std::string::npos) return {};
+        const auto nl = a_heard.rfind('\n', end);
+        return a_heard.substr(nl == std::string::npos ? 0 : nl + 1);
+    }
+    // The lines what was said touches, best first: shared words weigh by how rare they are among the lines, more in the last
+    // sentence. a_have: lines that are given already.
+    inline std::vector<std::size_t> Related(const std::vector<Line>& a_lines, const std::string& a_heard, const std::vector<std::string>& a_present, const std::vector<char>& a_have, std::size_t a_most, double a_floor)
+    {
+        // who speaks, and to whom, stands before each line ("Lydia: ...", "Lydia (to Farkas): ..."): not what they talk about
+        std::set<std::string> present;
+        for (const auto& name : a_present) for (auto& w : Words(name)) present.insert(std::move(w));
+        std::string talk, last;
+        for (std::size_t at = 0; at < a_heard.size();) {
+            const auto end = std::min(a_heard.find('\n', at), a_heard.size());
+            auto line = a_heard.substr(at, end - at);
+            at = end + 1;
+            if (const auto c = line.find(": "); c != std::string::npos && c < 70 && line.find_first_of(".!?") > c) {
+                for (auto& w : Words(line.substr(0, c))) present.insert(std::move(w));
+                line = line.substr(c + 2);
+            }
+            if (line.find_first_not_of("\r ") == std::string::npos) continue;
+            talk += line + "\n";
+            last = line;
+        }
+        const bool network = Network(talk), asks = last.find('?') != std::string::npos;
+        const auto heard = Meant(talk), asked = Meant(last);
+        // somebody beside them who is asked about counts; the two who talk do not
+        std::set<std::string> both;
+        for (std::size_t i = 0; i < a_present.size() && i < 2; ++i) for (auto& w : Words(a_present[i])) both.insert(std::move(w));
+        if (asks) std::erase_if(present, [&](const std::string& w) { return asked.contains(w) && !both.contains(w); });
+        const bool pictures = network || (asks && asked.contains("#pic"));
+        std::vector<std::set<std::string>> words;
+        std::unordered_map<std::string, int> in;   // how many lines have the word
+        for (const auto& l : a_lines) {
+            auto w = Meant(l.who + " " + l.role + " " + Plain(l.text, pictures, l.part != Part::Channel));
+            for (const auto& x : w) ++in[x];
+            words.push_back(std::move(w));
+        }
+        const double all = static_cast<double>(a_lines.size()) + 1.0;
+        std::vector<std::pair<double, std::size_t>> found;
+        for (std::size_t i = 0; i < a_lines.size(); ++i) {
+            if (a_have[i] || a_lines[i].told) continue;
+            double score = 0;
+            int hits = 0, direct = 0;   // in all, and in what was said last
+            std::set<std::string> writer;
+            for (auto& w : Words(a_lines[i].who + " " + a_lines[i].role)) writer.insert(std::move(w));
+            for (const auto& w : words[i]) {
+                if (!heard.contains(w)) continue;
+                // the names of those in the talk are said all the time: they tell nothing on their own
+                if (present.contains(w)) { score += 0.4; continue; }
+                const bool kind = w.starts_with('#');
+                if (kind && !asks) continue;   // "a weapon" asked for finds the daggers; two talks that both have gold in them are not one
+                if (!asks && !network && in[w] > 2 + static_cast<int>(a_lines.size()) / 40) continue;   // what everybody writes of
+                ++hits;
+                if (asked.contains(w)) ++direct;
+                const double rare = std::log(all / in[w]);
+                if (asked.contains(w)) score += writer.contains(w) ? 2.5 + rare * 1.5 : rare * 2.0;
+                else score += rare * (writer.contains(w) ? 1.3 : 1.0);
+            }
+            // a question brings up what one word of it touches; anything else said needs two, one of them just now
+            if (!direct || (!asks && hits < 2)) continue;
+            if (a_lines[i].part == Part::Own) score *= 1.4;   // their own words first
+            else if (a_lines[i].part == Part::About || a_lines[i].part == Part::Whisper) score *= 1.2;
+            if (a_lines[i].stands) score += 0.5;
+            score += 0.8 * static_cast<double>(i) / all;      // the newer of two alike
+            if (score >= a_floor) found.emplace_back(score, i);
+        }
+        std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second > b.second); });
+        std::vector<std::size_t> out;
+        for (const auto& [score, i] : found) {
+            if (out.size() >= a_most || score < found.front().first * (network ? 0.4 : 0.55)) break;   // beside a good match a weak one is noise
+            if (std::none_of(out.begin(), out.end(), [&](std::size_t k) { return Same(a_lines[k], a_lines[i]); })) out.push_back(i);
+        }
+        return out;
+    }
+    // Of lines that say the same (an offer posted again), the newest alone.
+    inline void Once(const std::vector<Line>& a_lines, std::vector<char>& a_keep)
+    {
+        for (std::size_t i = a_lines.size(); i-- > 0;) {
+            if (!a_keep[i]) continue;
+            for (std::size_t k = 0; k < i; ++k) if (a_keep[k] && Same(a_lines[k], a_lines[i])) a_keep[k] = 0;
+        }
+    }
+
     struct Pick
     {
         std::vector<std::size_t> kept;   // the lines given, in their order
@@ -156,14 +345,9 @@ namespace RecallCore
         out.network = a_ask.use == For::Talk && Network(a_ask.heard);
         struct Quota { std::size_t own, about, whisper, party, channel, extra; };
         Quota q = a_ask.use == For::Memory ? Quota{ 3, 3, 0, 0, 0, 0 } : a_ask.use == For::Thought ? Quota{ 3, 2, 2, 2, 3, 0 } :
-                        out.network ? Quota{ 10, 6, 6, 6, 12, 8 } : Quota{ 3, 2, 2, 3, 3, 5 };
+                        out.network ? Quota{ 10, 6, 6, 6, 12, 8 } : Quota{ 3, 2, 2, 3, 3, 3 };
         if (out.network) out.picture = 180, out.all = 420;
-        std::string last;   // what was said last weighs the most: it is what they answer
-        if (const auto end = a_ask.heard.find_last_not_of("\r\n "); end != std::string::npos) {
-            const auto nl = a_ask.heard.rfind('\n', end);
-            last = a_ask.heard.substr(nl == std::string::npos ? 0 : nl + 1);
-        }
-        if (q.extra && last.find('?') != std::string::npos) q.extra = 8;   // a question may need more
+        if (q.extra && Last(a_ask.heard).find('?') != std::string::npos) q.extra = 8;   // a question may need more
 
         const auto most = [&](Part p) -> std::size_t {
             const auto cap = [](std::size_t a, int b) { return std::min(a, static_cast<std::size_t>(std::max(0, b))); };
@@ -179,62 +363,24 @@ namespace RecallCore
         std::map<Part, std::size_t> n;
         bool noted = false;
         for (std::size_t i = a_lines.size(); i-- > 0;) {
+            if (a_lines[i].told) continue;   // it stands in the history they are given anyway
             if (a_lines[i].note && std::exchange(noted, true)) continue;
             if (n[a_lines[i].part] < most(a_lines[i].part)) keep[i] = 1, ++n[a_lines[i].part];
         }
         // the older lines the talk touches
         if (q.extra && !a_ask.heard.empty()) {
-            std::vector<std::set<std::string>> words;
-            std::unordered_map<std::string, int> in;   // how many lines have the word
-            for (const auto& l : a_lines) {
-                auto s = Meant(l.who + " " + l.role + " " + l.text);
-                for (const auto& w : s) ++in[w];
-                words.push_back(std::move(s));
-            }
-            std::set<std::string> heard, present;
-            heard = Meant(a_ask.heard);
-            const auto asked = Meant(last);
-            for (const auto& name : a_ask.present) for (auto& w : Words(name)) present.insert(std::move(w));
-            const double all = static_cast<double>(a_lines.size()) + 1.0;
-            std::vector<std::pair<double, std::size_t>> found;
-            for (std::size_t i = 0; i < a_lines.size(); ++i) {
-                if (keep[i]) continue;
-                double score = 0;
-                int hits = 0;
-                std::set<std::string> writer;
-                for (auto& w : Words(a_lines[i].who + " " + a_lines[i].role)) writer.insert(std::move(w));
-                for (const auto& w : words[i]) {
-                    if (!heard.contains(w)) continue;
-                    // the names of those in the talk are said all the time: they tell nothing on their own
-                    if (present.contains(w)) { score += 0.4; continue; }
-                    ++hits;
-                    const double rare = std::log(all / in[w]);
-                    if (asked.contains(w)) score += writer.contains(w) ? 2.5 + rare * 1.5 : rare * 2.0;
-                    else score += rare * (writer.contains(w) ? 1.3 : 1.0);
-                }
-                if (!hits) continue;
-                if (a_lines[i].part == Part::Own) score *= 1.4;   // their own words first
-                else if (a_lines[i].part == Part::About || a_lines[i].part == Part::Whisper) score *= 1.2;
-                if (a_lines[i].stands) score += 0.5;
-                score += 0.8 * static_cast<double>(i) / all;      // the newer of two alike
-                found.emplace_back(score, i);
-            }
-            std::sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first || (a.first == b.first && a.second > b.second); });
-            const double floor = out.network ? 1.5 : 2.8;   // one rare word, or two common ones
-            for (std::size_t k = 0; k < found.size() && k < q.extra; ++k) {
-                if (found[k].first < floor) break;
-                keep[found[k].second] = 1;
-            }
+            for (const auto i : Related(a_lines, a_ask.heard, a_ask.present, keep, q.extra, out.network ? 1.5 : 2.8)) keep[i] = 1;
         }
         // their own open offers and searches: people come about them face to face
         if (a_ask.use == For::Talk) {
             std::size_t open = 0;
             for (std::size_t i = a_lines.size(); i-- > 0 && open < 2;) {
-                if (a_lines[i].part != Part::Own || !a_lines[i].stands) continue;
+                if (a_lines[i].part != Part::Own || !a_lines[i].stands || a_lines[i].told) continue;
                 ++open;
                 if (a_ask.ownMax > 0) keep[i] = 1;
             }
         }
+        Once(a_lines, keep);
         for (std::size_t i = 0; i < keep.size(); ++i) if (keep[i]) out.kept.push_back(i);
         return out;
     }

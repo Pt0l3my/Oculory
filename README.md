@@ -108,12 +108,17 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 ## 2.6.5
 
 - **Only what the talk needs** (`snSmart`, on). What Oculory adds to SkyrimNet's prompts is chosen, no longer stacked:
-  - *Talks*: the newest few of someone's posts, of what was written to them and of the channel, and beside those the older lines the talk touches: a name, a role ("the jarl of Solitude"), a thing or its kind ("a cheap weapon" finds the daggers). It searches everything kept (250 lines), so older posts can come up than before. Asked about the network, people get much more of it. `src/RecallCore.h`, tested in `tests/live/recall.cpp`.
+  - *Talks*: the newest few of someone's posts, of what was written to them and of the channel, and beside those the older lines the talk touches: a name, a role ("the jarl of Solitude"), a thing or its kind ("a cheap weapon" finds the daggers). It looks through the last 500 posts (`snSmartBack`, 50 to 1,000), so older ones come up than before. Asked about the network, people get much more of it: the twelve newest lines and up to eight that match, longer. `src/RecallCore.h`, tested in `tests/live/recall.cpp`.
+  - *Each with its day and time*: "today 2:05 PM", "yesterday 9:40 PM", "Loredas, 21st of Last Seed, 9:40 PM" (posts written from this version on; older ones have their day at most).
+  - *Never twice*: a post that SkyrimNet's history already tells this person of is left out, also after a load; so is an offer posted again, and a post that stands there is not quoted again by its answers.
+  - *In Oculory's own turns too*: when you write in World, a whisper, or party or faction chat, up to five older posts on it come along.
+  - *Oculory's sites, when asked about*: the Lexicon's entry on how something works, the SkyBook page of up to two people the last words name, and Skyrim.net's front page (the quests, contests and special event with their hosts, how far they are themselves, the latest winners, the message of the day).
   - *Memories, diary pages, letters and plans*: their own newest posts and what was written to them, not the channel.
   - *SkyBook page*: one line of it, and the whole page when the talk is about it. *Who knows whom*: those the talk names, the close ones and a few more.
   - *History*: scrolling and browsing, and putting the device away for no reason that has to do with anybody, leave no event. What someone does on it right now is told live, as before.
   - *World knowledge*: the entry that is always there is shorter; the long ones come in subjects, so a talk gets the one it touches.
   - *World chat turns*: the people of that turn and twenty others by name instead of up to 400, the lore in short, eighteen of the Skyrim emojis (others every quarter of an hour), older pictures in their first words, two of the channel's own notices.
+  - A turn reads 20 of the channel's lines by default (`wcPromptLines`, 30 before; a file still at 30 follows once).
   - `wcRecallOwn` and `wcRecallChannel` are the most of the newest that is given. Off = everything, as before.
 - **Yes-or-no questions about one person** (put the device away? undress for selfies?) get who that person is, not their whole character sheet with inventory and quests.
 
@@ -1355,7 +1360,7 @@ switched off.
 | `lxQuote` | true | 2.3.0: the gods quote the Lexicon in World chat |
 | `plOn`, `plShare`, `plDox` | true, "friends", true | 2.3.0: SkyBook shows where people are; who sees yours (`public`, `friends`, `private`); telling a hidden place is doxxing |
 | `ecNsfw`, `ecCourtesans` | false, [] | 2.3.0: company for coin (needs `wcNsfw`); who, by name |
-| `wcPromptLines` | 30 | 2.3.0: how many of the channel's latest lines a World chat turn reads (10 to 250) |
+| `wcPromptLines` | 20 | 2.3.0: how many of the channel's latest lines a World chat turn reads (10 to 250) |
 | `wcAdsWanted` | true | 2.2.1: WTB posts and the answers to them |
 | `wcReactLevel` | "normal" | 2.2.1: how freely people react: `few`, `normal` (about one a post), `lots` (about two) |
 | `wcReactAttention` | true | A post people react to draws attention: shown again in the next reaction turns while warm (1.16.0) |
@@ -1398,6 +1403,7 @@ switched off.
 | `wcRefuseBlindfold`, `wcRefuseMask`, `wcRefuseHelmet`, `wcRefuseOrnament` | false | 2.2.0: NPCs' selfies and photos of people are not kept when a face in them wears a blindfold, a mask or veil, a helmet, hat or hood, or another ornament |
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
 | `snSmart` | true | 2.6.5: talks, memories and World chat turns get what they need of Oculory, not all of it |
+| `snSmartBack` | 500 | 2.6.5: how many of the channel's posts are searched for those a talk touches (50 to 1000) |
 | `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 100, of 100 kept) and of the channel's latest lines (up to 100, of 120 kept) |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |

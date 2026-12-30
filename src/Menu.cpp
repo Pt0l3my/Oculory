@@ -1704,6 +1704,12 @@ namespace
                 "They are reminded of the newest few posts, and of older ones the talk touches: a name, a thing, a place that was just said. Asked about the network they get much more, "
                 "and their whole SkyBook page. Memories get their own posts and what was written to them. Saves most of what Oculory adds to SkyrimNet's prompts; the two counts below are then the most they get. "
                 "Off = all of it, every time.");
+            {
+                Dep smart(!On(v, "snSmart"));
+                Slider(v, "snSmartBack", "Look back over", 50.0f, 1000.0f, "%.0f posts", true,
+                    "How many of World's posts are searched for those a talk touches. Further back costs next to nothing: only what fits is given, a few posts, each with its day and time, "
+                    "and none that SkyrimNet's own history already tells them. The chatbox has to keep as many (History).");
+            }
             Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 250.0f, "%.0f", true,
                 "How many of their own last posts they are reminded of in a talk (up to 250 are kept). With \"Only what the talk needs\" off, every one is part of each of their replies' prompt.");
             Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 250.0f, "%.0f lines", true,

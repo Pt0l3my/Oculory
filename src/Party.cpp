@@ -20,6 +20,7 @@
 // Turns go to SkyrimNet's custom prompt oculory_party on World chat's LLM row.
 
 #include "Oculory.h"
+#include "RecallCore.h"
 #include "PublicAPI.h"
 
 namespace Party
@@ -373,7 +374,7 @@ namespace Party
                 Slate::Posted(a_s.who, a_s.text);
                 // 2.1.4: SkyrimNet events: a line of party or faction chat by someone in the loaded world
                 OcEvents::NoteNamed(a_s.who, "post", std::format("{} wrote in the {} chat on their resonator: \"{}\"", a_s.who,
-                    a_s.kind == 2 ? a_s.faction + " faction" : g.name.empty() ? std::string("party") : g.name + " party", Util::Utf8Prefix(a_s.text, 240)));
+                    a_s.kind == 2 ? a_s.faction + " faction" : g.name.empty() ? std::string("party") : g.name + " party", Util::Utf8Prefix(a_s.text, 240)), {}, RecallCore::KeyOf(a_s.who, a_s.text));
             }
         }
         // Game thread (an answer's callback): a turn's lines, one by one or all now.
@@ -563,6 +564,7 @@ namespace Party
             g_busy = true;
             const auto kind = a_ctx.value("kind", std::string{});
             a_ctx["player_name"] = Util::PlayerName();
+            if (const auto said = Util::JStr(a_ctx, "said"); !said.empty()) a_ctx["earlier"] = WorldChat::Earlier(said);   // 2.6.5: what World had on it
             const auto nsfw = Config::Get("wcNsfw");
             a_ctx["nsfw"] = nsfw.is_boolean() && nsfw.get<bool>();
             const auto row = Row();

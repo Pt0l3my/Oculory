@@ -30,7 +30,10 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 
 ### New in 2.6.5
 
-- **Oculory adds far fewer tokens to your prompts.** People are reminded of the posts a talk touches instead of the last fifty. Ask about something older and they still find it, further back than before
+- **Oculory adds far fewer tokens to your prompts.** People are reminded of the posts a talk touches instead of the latest ones, whatever they are about. It looks through the last 500 posts, so ask about something older and they can still find it
+- Each post comes with its day and time, and never twice: what SkyrimNet already tells them is left out
+- Write about something in World, a whisper or party chat, and older posts on it come along
+- Ask somebody about another person's SkyBook page, about today's quests, contests and winners on Skyrim.net, or how something works in the Lexicon, and they know what stands there
 - Memories, diaries and letters no longer carry the whole channel, and scrolling on the device no longer fills the history
 - World chat turns are about half as long
 - To switch it off: World chat > Network > Only what the talk needs

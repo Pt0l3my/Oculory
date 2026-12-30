@@ -31,6 +31,10 @@ check("party, the player's", dict(base, kind="party", party={"name": "Moon Hunte
       want=["the party called Moon Hunters", "- Lydia: Housecarl (Court of Whiterun)\n", "Dragonborn leads this party; they travel together and are at Riverwood, in the evening.",
             "Lydia: My Thane, the road is long.\n", "Dragonborn just wrote: Who took my sweetroll?", "Name: message", "No real swearing"],
       absent=["swearing and slang come naturally"])
+# 2.6.5: World's older posts on what was said
+check("party, World had something on it", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="Any lumber left?",
+      earlier=[{"when": "today 2:05 PM", "tag": "Trade", "who": "Hod", "text": "WTS lumber"}]),
+      want=["What the open world channel had on this before (everyone here has read it):\n- today 2:05 PM, Hod: WTS lumber\nDragonborn just wrote: Any lumber left?"], absent=["{{", "{%"])
 # 2.1.4: members asleep or out of it are named, and don't write
 check("party, someone asleep", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="",
       away=[{"name": "Serana", "why": "asleep"}]), want=["In the party but not writing now: Serana (asleep). Others may mention it, nothing more.\n"])

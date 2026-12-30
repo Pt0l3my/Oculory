@@ -467,6 +467,10 @@ check_d("page other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "
 check_d("page empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": ""}, absent=["SkyBook"])
 check("their page in a whisper", ctx(trigger={"kind": "whisper", "text": "how many friends do you have", "to": "Ulfric Stormcloak"}, pages=[{"name": "Ulfric Stormcloak", "text": PAGE}]),
       want=["Ulfric Stormcloak's own SkyBook page, as it stands now:\n- Friends on SkyBook: 41 (", "unasked, they do not bring it up.\n\nThis is a whisper, not World"], absent=["{{", "{%"])
+EARLIER = [{"when": "yesterday 9:40 PM", "tag": "Trade", "who": "Hod", "text": "WTS lumber"}, {"when": "", "tag": "Chat", "who": "Gerdur", "text": "the wheel is stuck"}]
+check("older posts on what you bring up", ctx(trigger={"kind": "player", "text": "what about the mill?", "to": ""}, earlier=EARLIER),
+      want=["on what Dragonborn brings up now", "- yesterday 9:40 PM, [Trade] Hod: WTS lumber\n- [Chat] Gerdur: the wheel is stuck\nThe lines so far:\n"], absent=["{{", "{%"])
+check("no older posts", ctx(), absent=["The lines so far", "brings up now"])
 check("no page, nothing said of one", ctx(pages=[]), absent=["own SkyBook page"])
 # 2.1.7: user_final_instructions/0172_oculory_device: who is on their device, and who may be asked to put it away
 TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_oculory_device.prompt")

@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "PublicAPI.h"
 
 SKSEPluginInfo(
     .Version = { PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH, 0 },
@@ -109,6 +110,10 @@ namespace
             Slate::SetWorldReady(true);
             CurseShow::SetWorldReady(true);
             SkyNet::Prefill();
+            if (SkyNet::Available()) Util::Spawn("SkyrimNet's history read back", []() {   // 2.6.5
+                for (int i = 0; i < 60 && PublicIsMemorySystemReady && !PublicIsMemorySystemReady(); ++i) std::this_thread::sleep_for(std::chrono::seconds(1));
+                OcEvents::Reread();
+            });
             break;
         default:
             break;

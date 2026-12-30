@@ -99,6 +99,7 @@ namespace
             { "wcRefuseOrnament", false },
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
             { "snSmart", true },              // 2.6.5: a talk, a memory and a turn get what they need of Oculory, not all of it (RecallCore)
+            { "snSmartBack", 500 },           // 2.6.5: how many of the channel's posts are searched for those a talk touches (50 to 1000)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
             { "wcRecallChannel", 15 },        // the channel's latest lines in their talk
@@ -362,7 +363,7 @@ namespace
             { "ecCourtesans", json::array() },// names who keep company for coin (with ecNsfw; SeverActions' courtesans come by themselves)
             { "ecNsfw", false },              // with wcNsfw: courtesans are part of it
             { "historyLines", 1000 },         // 2.3.0: lines kept in the box for each channel (World, Trade, Party, Faction, whispers, the rest); 100 to 1000
-            { "wcPromptLines", 30 },          // 2.3.0: the channel's latest lines a World chat turn reads (10 to 250)
+            { "wcPromptLines", 20 },          // 2.3.0 (30 until 2.6.5): the channel's latest lines a World chat turn reads (10 to 250)
             { "captureGameSubtitles", true },
             { "captureNotifications", true },
             { "wcFamiliarity", true },       // 2.1.4: who knows whom, kept with the save and told to World chat, profiles, whispers, the sandbox
@@ -498,6 +499,12 @@ namespace Config
             g_cfg["stBackgroundReset"] = true;
             if (g_cfg.value("stBackground", false)) logger::info("Config: stBackground turned off once (2.0.2: off by default)");
             g_cfg["stBackground"] = false;
+            WriteLocked();
+        }
+        // 2.6.5: a World chat turn reads 20 of the channel's lines by default. A file still at the old default follows once.
+        if (!g_cfg.value("wcPromptLinesSet", false)) {
+            g_cfg["wcPromptLinesSet"] = true;
+            if (g_cfg.value("wcPromptLines", 20) == 30) g_cfg["wcPromptLines"] = 20;
             WriteLocked();
         }
         // 2.1.6: pop-ups are off by default, the avatar studio's question too: turned off once; on again in the menu, it stays.

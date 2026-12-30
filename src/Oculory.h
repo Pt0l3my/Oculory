@@ -521,6 +521,7 @@ namespace Moderators
     void Pardoned(const std::string& name, const std::string& god, bool over);
     void Tick(bool godsSpeak);                        // game thread
     json Page();
+    json Today();                                     // 2.6.5: {divine, prince, divineSays, princeSays}: the message of the day; any thread
     json Save();
     void Load(const json& j);
     void Clear();
@@ -792,6 +793,8 @@ namespace SkyNet
     void Init();                                     // kDataLoaded
     bool Available();
     void Prefill();                                  // after a load; runs on a worker thread
+    std::uint32_t Passed(std::uint32_t add = 0);     // 2.6.5: how many events SkyrimNet has had since the start
+    void ForgetHeard();                              // another game
     std::string Heard(std::size_t lines);            // 2.6.5: the last spoken lines around the player ("Lydia: ..."), newest last; any thread
     void HandleInput(const std::string& text);       // game thread
     std::vector<std::string> NearbyNames();          // game thread, for @ autocomplete
@@ -833,6 +836,7 @@ namespace WorldChat
     // looped wrote "’" twelve thousand times, and the posted part spread through the next prompts), stray quote marks
     // in front taken off, at most 400 bytes cut at a whole sign; "" when no word is left. Any thread.
     std::string CleanText(const std::string& text);
+    json Earlier(const std::string& about);          // 2.6.5: World's older posts on what was said: [{when, tag, who, text}], five at most; any thread, g_lock not held
     void Init();                                     // kDataLoaded, after SkyNet::Init
     void SetWorldReady(bool ready);                  // load events (game thread)
     void PlayerSays(const std::string& text, const std::string& type = "chat", const std::string& pic = {}, std::uint32_t re = 0);   // a line the player wrote to World, in a chat type
@@ -1604,8 +1608,13 @@ namespace OcEvents
     // Only for the loaded world and the player; any thread.
     void Init();                                     // kDataLoaded, after SkyNet::Init
     bool On();
-    void Note(RE::FormID who, const std::string& kind, const std::string& text, RE::FormID with = 0);
-    void NoteNamed(const std::string& who, const std::string& kind, const std::string& text, const std::string& with = {});   // "" or your name: you
+    void Note(RE::FormID who, const std::string& kind, const std::string& text, RE::FormID with = 0, std::uint64_t post = 0);
+    void NoteNamed(const std::string& who, const std::string& kind, const std::string& text, const std::string& with = {}, std::uint64_t post = 0);   // "" or your name: you
+    // 2.6.5: the posts (RecallCore::KeyOf) that stand in SkyrimNet's history of this person: lately enough to be in a talk's
+    // prompt, or in what a memory is made of. Any thread.
+    std::unordered_set<std::uint64_t> Known(RE::FormID who, bool lately);
+    void Reread();                                   // after a load: from SkyrimNet's history; a worker thread
+    void Forget();                                   // another game
 }
 
 namespace Friends

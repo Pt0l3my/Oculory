@@ -98,12 +98,24 @@ namespace
         return fromPlayer ? Chat::kSnPlayer : Chat::kSnNpc;
     }
 
+    // 2.6.5: what you type in the box is known at once, and again when SkyrimNet tells of it: once is enough
+    void Hear(const std::string& a_who, const std::string& a_text)
+    {
+        auto line = a_who + ": " + Util::Utf8Prefix(a_text, 400);
+        for (char& c : line) if (c == '\n' || c == '\r') c = ' ';
+        std::scoped_lock lock(g_heardMx);
+        for (std::size_t i = g_heard.size() > 3 ? g_heard.size() - 3 : 0; i < g_heard.size(); ++i) if (g_heard[i].second == line) return;
+        g_heard.emplace_back(SteadyMs(), std::move(line));
+        while (g_heard.size() > 12) g_heard.pop_front();
+    }
+
     void Handle(const json& ev, bool old)
     {
         const auto type = Str(ev, "type");
         const auto data = DataOf(ev);
         const auto text = TextOf(data);
         if (text.empty()) return;
+        if (!old) SkyNet::Passed(1);
 
         const std::uint64_t originUuid = std::max(U64(ev, "originatingActorUUID"), U64(ev, "originatingActor"));
         const std::uint64_t targetUuid = std::max(U64(ev, "targetActorUUID"), U64(ev, "targetActor"));
@@ -129,11 +141,7 @@ namespace
         if (!old && origin && (type == "dialogue" || type.starts_with("dialogue_player"))) {   // 2.1.7: who is in a talk now
             Sandbox::Spoke(origin, targetUuid && PublicUUIDToFormID ? PublicUUIDToFormID(targetUuid) : 0, text);
         }
-        if (!old && type.starts_with("dialogue")) {
-            std::scoped_lock lock(g_heardMx);
-            g_heard.emplace_back(SteadyMs(), speaker + ": " + Util::Utf8Prefix(text, 400));
-            while (g_heard.size() > 12) g_heard.pop_front();
-        }
+        if (!old && type.starts_with("dialogue")) Hear(fromPlayer ? Util::PlayerName() : speaker, text);
         if (!old && origin && !fromPlayer && type == "dialogue") Shorts::Heard(origin, text);   // 2.1.0: a short's words
         if (std::string_view(cat) == Chat::kSnNpc && origin && !old) {
             g_lastNpcSpeaker = origin;
@@ -314,6 +322,16 @@ namespace SkyNet
 
     bool Available() { return g_available.load(); }
 
+    std::uint32_t Passed(std::uint32_t a_add)
+    {
+        static std::atomic<std::uint32_t> s_n{ 0 };
+        return s_n.fetch_add(a_add) + a_add;
+    }
+    void ForgetHeard()
+    {
+        std::scoped_lock lock(g_heardMx);
+        g_heard.clear();
+    }
     std::string Heard(std::size_t a_lines)
     {
         std::scoped_lock lock(g_heardMx);
@@ -396,6 +414,7 @@ namespace SkyNet
 
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player) return;
+        Hear(Util::PlayerName(), line);
 
         if (Config::PlayerTTS()) {
             CallApi("TriggerPlayerTTS", RE::BSFixedString(line));

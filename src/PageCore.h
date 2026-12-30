@@ -175,6 +175,42 @@ namespace PageCore
         return false;
     }
 
+    // Whether a talk is about what stands on Skyrim.net's front page: the quests and contests of the day, who set them, who won.
+    inline bool FrontPage(std::string a_text)
+    {
+        for (char& c : a_text) c = static_cast<unsigned char>(c) < 0x80 ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : c;
+        for (const char* w : { "skyrim.net", "front page", "daily", "weekly", "quest of the", "network quest", "today's quest", "the challenge", "challenges", "contest", "hall of echoes", "message of the day", " host ", " host?", " host.", " host,", " hosts", " hosting", " hosted", "who won", "winner", "special event", "flare point" })
+            if ((" " + a_text).find(w) != std::string::npos) return true;
+        return false;
+    }
+    // Skyrim.net's front page in words. a_f: {games (Contests::ForPrompt), hall (Hall::Recent), today {divine, prince, divineSays, princeSays}}.
+    inline std::string Front(const json& a_f)
+    {
+        std::string out;
+        const auto one = [&](const json& a_q, const std::string& a_kind) {
+            if (S(a_q, "what").empty()) return;
+            out += "- " + S(a_q, "host") + "'s " + a_kind + ", " + S(a_q, "name") + ": " + Cut(S(a_q, "what"), 220);
+            if (!S(a_q, "theme").empty()) out += ", on \"" + Cut(S(a_q, "theme"), 80) + "\"";
+            if (!S(a_q, "until").empty()) out += ", " + S(a_q, "until");
+            std::vector<std::string> who;
+            for (const char* k : { "first", "in" }) for (const auto& n : Sub(a_q, k)) if (n.is_string() && who.size() < 6) who.push_back(n.get<std::string>());
+            if (!who.empty()) out += (Sub(a_q, "in").is_array() ? ". In it so far: " : ". Done by ") + Join(who);
+            out += "\n";
+        };
+        const auto& g = Sub(a_f, "games");
+        for (const auto& q : Sub(g, "quests")) one(q, q.is_object() && q.value("week", false) ? "quest of the week" : "quest of the day");
+        for (const auto& c : Sub(g, "contests")) one(c, "contest");
+        if (Sub(g, "event").is_object()) one(Sub(g, "event"), "special event");
+        for (const auto& m : Sub(g, "mine")) if (!S(m, "text").empty()) out += "- " + S(m, "who") + " has " + S(m, "text") + "\n";
+        std::vector<std::string> won;
+        for (const auto& h : Sub(a_f, "hall")) if (won.size() < 3) won.push_back(S(h, "name") + ": " + S(h, "who") + " (" + S(h, "code") + ")");
+        if (!won.empty()) out += "- Latest winners in the Hall of Echoes: " + Join(won, "; ") + "\n";
+        const auto& t = Sub(a_f, "today");
+        for (const auto& [who, says] : { std::pair{ "divine", "divineSays" }, std::pair{ "prince", "princeSays" } })
+            if (!S(t, says).empty()) out += "- Message of the day by " + S(t, who) + ": \"" + Cut(S(t, says), 220) + "\"\n";
+        return out;
+    }
+
     // Whether a message in World asks for something that stands on a page.
     inline bool Asks(std::string a_text)
     {

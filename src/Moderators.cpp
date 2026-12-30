@@ -358,6 +358,15 @@ namespace Moderators
         }
         return { { "on", On() }, { "divine", divine }, { "prince", prince }, { "motd", motd }, { "log", log }, { "silent", silent }, { "cursed", Curses::List() }, { "book", Curses::Book() } };
     }
+    json Today()
+    {
+        if (!On() || !Flag("mdMotd", true)) return nullptr;
+        const auto [divine, prince] = Duty();
+        const int today = static_cast<int>(Days());
+        std::scoped_lock lock(g_mx);
+        if (g_motd.day != today) return nullptr;
+        return { { "divine", divine }, { "prince", prince }, { "divineSays", g_motd.divine }, { "princeSays", g_motd.prince } };
+    }
     json Save()
     {
         std::scoped_lock lock(g_mx);

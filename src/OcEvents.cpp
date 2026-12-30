@@ -1,7 +1,10 @@
 #include "Oculory.h"
 #include "PublicAPI.h"
+#include "RecallCore.h"
 
+#include <deque>
 #include <map>
+#include <unordered_set>
 
 // SkyrimNet events for what people do on Oculory (2.1.4). Each is an event of Oculory's own type, "oculory_activity",
 // stored in SkyrimNet's history and memories of those near it (and the player's), so a talk afterwards knows that
@@ -29,6 +32,26 @@ namespace
     std::atomic<bool> g_ready{ false };
     std::mutex g_mx;
     std::map<std::pair<RE::FormID, std::string>, Clock::time_point> g_last;
+
+    // 2.6.5: which post went into whose history, and how many events have come since: what is told there is not told again
+    // in the recall of a talk.
+    struct Told
+    {
+        std::uint64_t post = 0;
+        std::vector<std::uint32_t> who;
+        std::uint32_t at = 0;            // SkyNet::Passed then
+        Clock::time_point when{};
+    };
+    std::mutex g_toldMx;
+    std::deque<Told> g_told;
+    constexpr std::uint32_t kLately = 25, kWhile = 150;   // a talk's prompt holds some forty of them, a memory's up to a few hundred; other mods' events are not counted here
+    void Tell(std::uint64_t a_post, std::vector<std::uint32_t> a_who, std::uint32_t a_at)
+    {
+        if (!a_post || a_who.empty()) return;
+        std::scoped_lock lock(g_toldMx);
+        g_told.push_back({ a_post, std::move(a_who), a_at, Clock::now() });
+        while (g_told.size() > 400) g_told.pop_front();
+    }
 
     bool Flag(const char* a_key, bool a_default)
     {
@@ -71,7 +94,7 @@ namespace OcEvents
 
     bool On() { return g_ready.load() && Flag("snEvents", true) && PublicRegisterEvent && SkyNet::Available(); }
 
-    void NoteNamed(const std::string& a_who, const std::string& a_kind, const std::string& a_text, const std::string& a_with)
+    void NoteNamed(const std::string& a_who, const std::string& a_kind, const std::string& a_text, const std::string& a_with, std::uint64_t a_post)
     {
         if (!On()) return;
         const auto resolve = [](const std::string& a_name) -> RE::FormID {   // game thread
@@ -84,17 +107,17 @@ namespace OcEvents
         };
         Util::RunOnGameThread([=]() {
             const auto who = resolve(a_who);
-            if (who) Note(who, a_kind, a_text, a_with.empty() && a_kind != "whisper" ? 0 : resolve(a_with));
+            if (who) Note(who, a_kind, a_text, a_with.empty() && a_kind != "whisper" ? 0 : resolve(a_with), a_post);
         });
     }
 
-    void Note(RE::FormID a_who, const std::string& a_kind, const std::string& a_text, RE::FormID a_with)
+    void Note(RE::FormID a_who, const std::string& a_kind, const std::string& a_text, RE::FormID a_with, std::uint64_t a_post)
     {
         if (!a_who || a_text.empty() || !On()) return;
         if (const char* key = KindKey(a_kind); key && !Flag(key, true)) return;
         // 2.6.5: what somebody does on the device right now is told live (oculory_device); a history of scrolling isn't worth its place
         if (a_kind == "device" && Flag("snSmart", true)) return;
-        Util::RunOnGameThread([a_who, a_kind, a_text, a_with]() {
+        Util::RunOnGameThread([a_who, a_kind, a_text, a_with, a_post]() {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_who);
             if (!actor || !actor->Is3DLoaded() || actor->IsDisabled()) return;   // only the loaded world hears it
             // (2.1.7: a fight or a fall is just what interrupts them, so those two are told whatever state they are in)
@@ -120,21 +143,80 @@ namespace OcEvents
                     if (fid != a_who && readers.size() < 48) readers.push_back(fid);
                 }
             }
-            Util::Spawn("Oculory: a SkyrimNet event", [a_who, with, privateLine, readers, text = a_text]() {
+            std::vector<std::uint32_t> hears;   // for what is told twice: everybody near when SkyrimNet picks them itself
+            if (a_post && readers.empty() && !privateLine) {
+                hears = { 0x14u, a_who };
+                if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                    for (auto& handle : lists->highActorHandles) {
+                        const auto other = handle.get();
+                        if (other && other->Is3DLoaded() && other->GetPosition().GetDistance(actor->GetPosition()) < 1500.0f && hears.size() < 64) hears.push_back(other->GetFormID());
+                    }
+                }
+            }
+            Util::Spawn("Oculory: a SkyrimNet event", [a_who, with, privateLine, readers, hears, a_post, text = a_text]() {
                 const auto content = Util::Dump(json{ { "data", text } });
                 if (!readers.empty()) {
-                    PublicRegisterEvent(kType, content.c_str(), a_who, with, readers.data(), static_cast<unsigned>(readers.size()));
+                    if (PublicRegisterEvent(kType, content.c_str(), a_who, with, readers.data(), static_cast<unsigned>(readers.size())) > 0) Tell(a_post, readers, SkyNet::Passed(1));
                     logger::debug("SkyrimNet events: {:08X}, read by {}: {}", a_who, readers.size(), text.substr(0, 160));
                     return;
                 }
                 if (privateLine) {   // a whisper: the two alone
                     std::uint32_t audience[2] = { a_who, with ? with : 0x14u };
-                    PublicRegisterEvent(kType, content.c_str(), a_who, with, audience, audience[0] == audience[1] ? 1u : 2u);
+                    if (PublicRegisterEvent(kType, content.c_str(), a_who, with, audience, audience[0] == audience[1] ? 1u : 2u) > 0) Tell(a_post, { audience[0], audience[1] }, SkyNet::Passed(1));
                 } else {
-                    PublicRegisterEvent(kType, content.c_str(), a_who, with, nullptr, 0);
+                    if (PublicRegisterEvent(kType, content.c_str(), a_who, with, nullptr, 0) > 0) Tell(a_post, hears, SkyNet::Passed(1));
                 }
                 logger::debug("SkyrimNet events: {:08X}: {}", a_who, text.substr(0, 160));
             });
         });
+    }
+
+    std::unordered_set<std::uint64_t> Known(RE::FormID a_who, bool a_lately)
+    {
+        std::unordered_set<std::uint64_t> out;
+        const auto now = Clock::now();
+        const auto passed = SkyNet::Passed();
+        std::scoped_lock lock(g_toldMx);
+        for (const auto& t : g_told) {
+            if (passed - t.at >= (a_lately ? kLately : kWhile) || now - t.when > std::chrono::minutes(a_lately ? 20 : 120)) continue;
+            if (std::find(t.who.begin(), t.who.end(), a_who) != t.who.end()) out.insert(t.post);
+        }
+        return out;
+    }
+
+    // SkyrimNet's history comes back with a save: the posts among its last events are known to have been told.
+    void Reread()
+    {
+        if (!PublicGetRecentEvents || !PublicUUIDToFormID) return;
+        try {
+            auto all = json::parse(PublicGetRecentEvents(0, 60, ""));
+            if (!all.is_array()) return;
+            std::vector<json> events(all.begin(), all.end());
+            const auto id = [](const json& e) { const auto it = e.find("id"); return it != e.end() && it->is_number() ? it->get<double>() : 0.0; };
+            std::sort(events.begin(), events.end(), [&](const json& a, const json& b) { return id(a) < id(b); });
+            const auto passed = SkyNet::Passed();
+            int found = 0;
+            for (std::size_t i = 0; i < events.size(); ++i) {
+                const auto& e = events[i];
+                if (Util::JStr(e, "type") != kType || !e.contains("data")) continue;
+                const auto& d = e["data"];
+                const auto words = RecallCore::Quoted(d.is_string() ? d.get<std::string>() : Util::JStr(d, "data"));
+                if (words.empty()) continue;
+                std::vector<std::uint32_t> who;
+                const auto add = [&](const json& u) { if (u.is_number_integer()) if (const auto f = PublicUUIDToFormID(u.get<std::uint64_t>())) who.push_back(f); };
+                for (const auto& u : e.value("actors", json::array())) add(u);
+                if (e.contains("originatingActor")) add(e["originatingActor"]);
+                Tell(RecallCore::KeyOf(Util::JStr(e, "originatingActorName"), words), who, passed - static_cast<std::uint32_t>(events.size() - i));
+                ++found;
+            }
+            logger::info("SkyrimNet events: {} posts stand in its last {} events (not told twice in a talk)", found, events.size());
+        } catch (const std::exception& ex) {
+            logger::warn("SkyrimNet events: the history could not be read back: {}", ex.what());
+        }
+    }
+    void Forget()
+    {
+        std::scoped_lock lock(g_toldMx);
+        g_told.clear();
     }
 }

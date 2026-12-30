@@ -468,6 +468,7 @@ namespace
         std::uint32_t deal = 0;   // 2.3.0: the offer card on it (Offers), 0 none
         std::string lex;          // 2.3.0: the Lexicon's entries it quotes ("id~words;...", Lexicon::Cite)
         std::int64_t ms = 0;   // 2.0.4: when it was posted (unix ms, kept with the save), for the box after a load
+        double at = -1;        // 2.6.5: and in the game (days since it began, the hour in the fraction); -1 not known
         bool ready = false;    // 2.4.0: its writer's curse has been at it (Ready)
         std::string tag;       // 2.5.0: a host's post or an entry, for Contests (not kept)
     };
@@ -1184,9 +1185,21 @@ namespace
     {
         int day = 0;   // days passed
         std::string type, text;
+        double at = -1;             // 2.6.5: with the hour
+        std::uint64_t post = 0;     // 2.6.5: RecallCore::KeyOf
     };
     std::unordered_map<std::string, std::deque<Archived>> g_own;   // lower-case name -> their posts, oldest first
     int GameDay();
+    double GameTime()   // days since the game began, the hour in the fraction
+    {
+        auto* cal = RE::Calendar::GetSingleton();
+        return cal ? static_cast<double>(cal->GetDaysPassed()) : -1.0;
+    }
+    std::uint64_t PostKey(const Line& a_l)   // as its event tells it (PostNow)
+    {
+        const auto& words = a_l.text.empty() ? a_l.cap : a_l.text;
+        return words.empty() ? 0 : RecallCore::KeyOf(a_l.player ? Util::PlayerName() : a_l.who, words);
+    }
     // 2.3.0: up to 250 of each one's own posts are kept with the save (100 before), and as many lines of World and of Trade
     // as the box keeps (historyLines, 250 at least; 120 before), so an NPC can be reminded of up to 250 of each in a talk
     // (wcRecallOwn, wcRecallChannel) and your feed comes back as long as it was.
@@ -1214,7 +1227,7 @@ namespace
         auto text = Readable(a_line);
         if (text.size() > 260) text = text.substr(0, 260) + "...";
         auto& own = g_own[Util::Lower(a_line.who)];
-        own.push_back({ GameDay(), a_line.type.empty() ? std::string("chat") : a_line.type, std::move(text) });
+        own.push_back({ GameDay(), a_line.type.empty() ? std::string("chat") : a_line.type, std::move(text), a_line.at, PostKey(a_line) });
         while (own.size() > kOwnKept) own.pop_front();
     }
 
@@ -1499,18 +1512,20 @@ namespace
             if (a_line.type != "npc") {   // 2.1.4: SkyrimNet events: a whisper between you and someone, heard by the two
                 const auto other = a_line.with.empty() ? a_line.who : a_line.with;
                 const auto text = Util::Utf8Prefix(a_line.text, 240);
-                if (a_line.player) OcEvents::NoteNamed({}, "whisper", Util::PlayerName() + " whispered to " + other + " through World chat: \"" + text + "\"", other);
-                else OcEvents::NoteNamed(other, "whisper", other + " whispered to " + Util::PlayerName() + " through World chat: \"" + text + "\"", {});
+                if (a_line.player) OcEvents::NoteNamed({}, "whisper", Util::PlayerName() + " whispered to " + other + " through World chat: \"" + text + "\"", other, RecallCore::KeyOf(Util::PlayerName(), a_line.text));
+                else OcEvents::NoteNamed(other, "whisper", other + " whispered to " + Util::PlayerName() + " through World chat: \"" + text + "\"", {}, RecallCore::KeyOf(other, a_line.text));
             }
             std::scoped_lock lock(g_lock);
             g_whispers.push_back(a_line);
             if (!g_whispers.back().ms) g_whispers.back().ms = WallMs();
+            if (g_whispers.back().at < 0) g_whispers.back().at = GameTime();
             while (g_whispers.size() > static_cast<std::size_t>(std::max(250, Config::HistoryLines()))) g_whispers.pop_front();   // 2.3.0 (60 before)
             if (!a_line.player && a_line.type != "npc") g_lastWhisperFrom = a_line.with;
             return;
         }
         Line line = a_line;
         if (!line.ms) line.ms = WallMs();
+        if (line.at < 0) line.at = GameTime();   // 2.6.5
         {
             std::scoped_lock lock(g_lock);
             if (!line.id && line.type != "system" && line.type != "hardcore") line.id = g_nextPostId++;   // a post people can react to
@@ -1543,7 +1558,7 @@ namespace
             what += "[" + std::string(TypeTag(line.type)) + "] \"" + Util::Utf8Prefix(line.text.empty() ? line.cap : line.text, 240) + "\"";
             if (!line.pic.empty()) what += line.more.empty() ? ", with a picture" : ", with " + std::to_string(line.more.size() + 1) + " pictures";
             if (const auto seen = !line.pic.empty() ? PictureText(line.pic) : std::string{}; !seen.empty()) what += " (" + Util::Utf8Prefix(seen, 160) + ")";
-            OcEvents::NoteNamed(line.player ? std::string{} : line.who, "post", what);
+            OcEvents::NoteNamed(line.player ? std::string{} : line.who, "post", what, {}, PostKey(line));
         }
         if (line.type != "system" && line.type != "news" && line.type != "hardcore" && (line.player || !line.who.empty())) {   // 2.5.0
             const auto who = line.player ? std::string{} : line.who;
@@ -3778,6 +3793,34 @@ namespace
         a_ctx["places_seen"] = fam.value("seen", json::array());   // 2.3.0
     }
 
+    RecallCore::Today CalendarNow();
+    // World's older posts on what was said, five at most, oldest first: [{when, tag, who, text}]. a_shown: lines that are given
+    // already. g_lock held.
+    json EarlierPosts(const std::string& a_said, const std::string& a_to, const std::vector<std::size_t>& a_shown)
+    {
+        const auto v = Config::Get("snSmartBack");
+        const auto back = static_cast<std::size_t>(std::clamp(v.is_number() ? v.get<int>() : 500, 50, 1000));
+        const std::set<std::size_t> shown(a_shown.begin(), a_shown.end());
+        std::vector<RecallCore::Line> lines;
+        std::vector<std::size_t> at;
+        for (std::size_t i = g_log.size() > back ? g_log.size() - back : 0; i < g_log.size(); ++i) {
+            const auto& l = g_log[i];
+            if (l.type == "system" || shown.contains(i)) continue;
+            const auto who = l.player ? Util::PlayerName() : l.who.empty() ? std::string("The Network") : l.who;
+            const auto* m = l.player || l.who.empty() ? nullptr : MemberOf(l.who);
+            lines.push_back({ RecallCore::Part::Channel, who, who + ": " + Readable(l), l.type == "trade", m ? m->role : std::string{}, l.id, l.re });
+            at.push_back(i);
+        }
+        auto found = RecallCore::Related(lines, a_said, { a_to, Util::PlayerName() }, std::vector<char>(lines.size(), 0), 5, 2.8);
+        std::sort(found.begin(), found.end());
+        json out = json::array();
+        const auto now = CalendarNow();
+        for (const auto k : found) {
+            const auto& l = g_log[at[k]];
+            out.push_back({ { "when", RecallCore::Stamp(l.at, now) }, { "tag", TypeTag(l.type.empty() ? "chat" : l.type) }, { "who", lines[k].who }, { "text", RecallCore::Tight(Readable(l), 110, 300) } });
+        }
+        return out;
+    }
     json BuildContext(const std::string& a_kind, const std::string& a_text, const std::string& a_to, const json& a_ad)
     {
         json ctx;
@@ -4086,6 +4129,12 @@ namespace
             chat.push_back({ { "who", g_log[i].who }, { "text", smart && !late ? RecallCore::Tight(Readable(g_log[i], 90), 110, 420) : Readable(g_log[i]) }, { "tag", TypeTag(g_log[i].type) }, { "id", g_log[i].id } });
         }
         ctx["chat"] = chat;
+        // 2.6.5: you bring something up: what the channel had on it before these lines
+        if (smart && (a_kind == "player" || a_kind == "whisper") && !a_text.empty()) {
+            std::string said = a_text;
+            if (a_kind == "whisper") for (const auto& w : g_whispers) if (w.type != "npc" && Util::Lower(w.with) == Util::Lower(a_to)) said = w.text + "\n" + a_text;   // and the one before it
+            ctx["earlier"] = EarlierPosts(said, a_to, shown);
+        }
         json events = json::array();
         for (const auto& e : g_events) events.push_back(e);
         ctx["events"] = events;
@@ -5098,6 +5147,12 @@ namespace
     // written to or about them, whispers with the player, and the channel's latest lines (wcRecallChannel). In 1.12.0 an
     // NPC who had posted "women are being snatched, come to Bee and Barb" did not know it when asked there: only a
     // memory of mixed lines was stored, and SkyrimNet did not pick it.
+    RecallCore::Today CalendarNow()
+    {
+        auto* cal = RE::Calendar::GetSingleton();
+        if (!cal) return {};
+        return { static_cast<double>(cal->GetDaysPassed()), static_cast<int>(cal->GetDayOfWeek()), static_cast<int>(cal->GetDay()), static_cast<int>(cal->GetMonth()) };
+    }
     std::string WhenText(int a_day, int a_today)
     {
         const int d = a_today - a_day;
@@ -5105,9 +5160,11 @@ namespace
     }
     // 2.6.5: "full" a talk, "memory" (a memory, a diary page, a letter, a plan) or "thoughts". With snSmart, RecallCore chooses
     // from everything kept: the newest few, and the older lines the talk touches; without it, the last of each as before.
-    std::string RecallText(const std::string& a_name, const std::string& a_mode, const std::string& a_heard)   // g_lock held
+    std::string RecallText(const std::string& a_name, const std::string& a_mode, const std::string& a_heard, RE::FormID a_fid)   // g_lock not held; any thread
     {
         if (!Flag("wcRecall")) return {};
+        const auto known = Flag("snSmart") ? OcEvents::Known(a_fid, a_mode != "memory") : std::unordered_set<std::uint64_t>{};   // what SkyrimNet's history tells them anyway
+        std::unique_lock lock(g_lock);
         const auto key = Util::Lower(a_name);
         const auto num = [](const char* k, int d, int lo, int hi) {
             const auto v = Config::Get(k);
@@ -5115,8 +5172,9 @@ namespace
         };
         const bool smart = Flag("snSmart"), thoughts = a_mode == "thoughts";
         const int ownSet = num("wcRecallOwn", 20, 0, 250), chanSet = num("wcRecallChannel", 15, 0, 250);
-        const int ownMax = smart ? (ownSet ? 250 : 0) : thoughts ? std::min(6, ownSet) : ownSet;
-        const int chanMax = smart ? (chanSet ? 250 : 0) : thoughts ? std::min(5, chanSet) : chanSet;
+        const int back = num("snSmartBack", 500, 50, 1000);   // how far back the older ones are looked for
+        const int ownMax = smart ? (ownSet ? std::min(250, back) : 0) : thoughts ? std::min(6, ownSet) : ownSet;
+        const int chanMax = smart ? (chanSet ? back : 0) : thoughts ? std::min(5, chanSet) : chanSet;
         const int aboutMax = smart ? 40 : thoughts ? 3 : 10, whisperMax = smart ? 24 : 6;
         // 2.1.6 (wcPhysical): someone near you knows the channel as it was when they last had the device in hand
         const auto until = Sandbox::SeenUntil(a_name);
@@ -5129,15 +5187,23 @@ namespace
         using RecallCore::Part;
         const auto role = [&](const Line& l) { const auto* m = l.player || l.who.empty() || !smart ? nullptr : MemberOf(l.who); return m ? m->role : std::string{}; };
         std::vector<RecallCore::Line> lines;   // per part, oldest first
+        const auto now = CalendarNow();
+        const auto stamp = [&](double a_at) { const auto t = smart ? RecallCore::Stamp(a_at, now) : std::string{}; return t; };
+        const auto told = [&](std::uint64_t a_post) { return a_post && known.contains(a_post); };
         if (const auto it = g_own.find(key); it != g_own.end() && ownMax > 0) {
             const auto& own = it->second;
             for (std::size_t i = own.size() > static_cast<std::size_t>(ownMax) ? own.size() - ownMax : 0; i < own.size(); ++i) {
-                lines.push_back({ Part::Own, {}, "[" + WhenText(own[i].day, today) + ", " + TypeTag(own[i].type) + "] " + own[i].text, stands(own[i].type) });
+                const auto when = stamp(own[i].at);
+                RecallCore::Line l{ Part::Own, {}, "[" + (when.empty() ? WhenText(own[i].day, today) : when) + ", " + TypeTag(own[i].type) + "] " + own[i].text, stands(own[i].type) };
+                l.told = told(own[i].post);
+                lines.push_back(std::move(l));
             }
         }
         std::vector<const Line*> about;   // to or about them in the log, newest last
         std::set<const Line*> listed;
+        int looked = 0;
         for (auto it = g_log.rbegin(); it != g_log.rend() && static_cast<int>(about.size()) < aboutMax; ++it) {
+            if (smart && ++looked > back) break;
             if (Util::Lower(it->who) == key || unseen(*it)) continue;
             const auto low = Util::Lower(it->text + " " + it->cap);
             const bool named = Names(low, a_name) || low.find("@" + key) != std::string::npos;
@@ -5146,7 +5212,8 @@ namespace
             if (named || answers || news) about.push_back(&*it);
         }
         for (auto it = about.rbegin(); it != about.rend(); ++it) {
-            lines.push_back({ Part::About, writer(**it), writer(**it) + ": " + Readable(**it), false, role(**it), (*it)->type == "system" });
+            const auto when = stamp((*it)->at);
+            lines.push_back({ Part::About, writer(**it), (when.empty() ? std::string{} : "[" + when + "] ") + writer(**it) + ": " + Readable(**it), false, role(**it), (*it)->id, (*it)->re, told(PostKey(**it)), (*it)->type == "system" });
             listed.insert(*it);
         }
         std::vector<const Line*> whispers;
@@ -5154,13 +5221,21 @@ namespace
             if (it->type == "npc" || (it->player && unseen(*it))) continue;
             if (Util::Lower(it->with) == key) whispers.push_back(&*it);
         }
-        for (auto it = whispers.rbegin(); it != whispers.rend(); ++it) lines.push_back({ Part::Whisper, {}, ((*it)->player ? player : a_name) + ": " + (*it)->text, false });
+        for (auto it = whispers.rbegin(); it != whispers.rend(); ++it) {
+            const auto when = stamp((*it)->at);
+            const auto by = (*it)->player ? player : a_name;
+            lines.push_back({ Part::Whisper, {}, (when.empty() ? std::string{} : "[" + when + "] ") + by + ": " + (*it)->text, false, {}, 0, 0, told(RecallCore::KeyOf(by, (*it)->text)) });
+        }
         // 2.0.0: their party and its private chat, their faction rank: what they are in stays, the party's lines are chosen from
         std::string party;
         {
             std::istringstream in(Party::Recall(a_name, smart ? 24 : 6));
             for (std::string l; std::getline(in, l);) {
-                if (l.starts_with("- ")) lines.push_back({ Part::Party, l.substr(2, l.find(':') == std::string::npos ? 0 : l.find(':') - 2), l.substr(2), false });
+                if (l.starts_with("- ")) {
+                    const auto colon = l.find(": ");
+                    const auto by = colon == std::string::npos ? std::string{} : l.substr(2, colon - 2);
+                    lines.push_back({ Part::Party, by, l.substr(2), false, {}, 0, 0, colon != std::string::npos && told(RecallCore::KeyOf(by, l.substr(colon + 2))) });
+                }
                 else if (!l.ends_with(':')) party += l + "\n";
             }
         }
@@ -5176,14 +5251,21 @@ namespace
             }
             for (auto it = latest.rbegin(); it != latest.rend(); ++it) {
                 const auto* l = *it;
-                lines.push_back({ Part::Channel, writer(*l), "[" + std::string(TypeTag(l->type.empty() ? "chat" : l->type)) + "] " + writer(*l) + ": " + Readable(*l), stands(l->type), role(*l) });
+                const auto when = stamp(l->at);
+                lines.push_back({ Part::Channel, writer(*l), "[" + (when.empty() ? std::string{} : when + ", ") + std::string(TypeTag(l->type.empty() ? "chat" : l->type)) + "] " + writer(*l) + ": " + Readable(*l), stands(l->type), role(*l), l->id, l->re, told(PostKey(*l)) });
             }
         }
         RecallCore::Pick pick;
         if (smart) {
             RecallCore::Ask ask{ thoughts ? RecallCore::For::Thought : a_mode == "memory" ? RecallCore::For::Memory : RecallCore::For::Talk, a_heard, { a_name, player }, ownSet, chanSet };
             for (const auto& n : g_nearby) ask.present.push_back(n);
+            for (const auto& f : g_followers) ask.present.push_back(f.name);
+            lock.unlock();   // a few milliseconds over all of it: nobody waits for that
             pick = RecallCore::Choose(lines, ask);
+            // a post that stands here itself is not quoted again by its answers
+            std::unordered_set<std::uint32_t> here;
+            for (const auto i : pick.kept) if (lines[i].id) here.insert(lines[i].id);
+            for (const auto i : pick.kept) if (lines[i].re && here.contains(lines[i].re)) lines[i].text = RecallCore::Unquote(lines[i].text);
         } else {
             pick.kept.resize(lines.size());
             std::iota(pick.kept.begin(), pick.kept.end(), std::size_t{ 0 });
@@ -5267,6 +5349,35 @@ namespace
         for (const auto& n : who) if (auto text = OwnPage(n); !text.empty()) out.push_back({ { "name", n }, { "text", std::move(text) } });
         return out;
     }
+    // 2.6.5: what else the talk asks for from Oculory's sites: somebody else's SkyBook page (of up to two people named in the
+    // last two lines), and what stands on Skyrim.net's front page. "" when it isn't about them. g_lock not held; any thread.
+    std::string Sites(const std::string& a_name)
+    {
+        std::string said;   // the words alone: everybody's name stands before what they say
+        std::istringstream in(SkyNet::Heard(2));
+        for (std::string l; std::getline(in, l);) said += (l.find(": ") == std::string::npos ? l : l.substr(l.find(": ") + 2)) + "\n";
+        if (said.empty()) return {};
+        std::string out;
+        const bool page = PageCore::Talked(said);
+        if (page || RecallCore::Network(said)) {
+            const auto low = Util::Lower(said);
+            std::vector<std::string> who;
+            {
+                std::scoped_lock lock(g_lock);
+                for (const auto& m : g_roster) if (who.size() < 2 && m.group != "divine" && Util::Lower(m.name) != Util::Lower(a_name) && Names(low, m.name)) who.push_back(m.name);
+            }
+            for (const auto& n : who) if (const auto text = OwnPage(n, !page); !text.empty()) out += n + "'s SkyBook page, which anyone can read there:\n" + text;
+        }
+        if (page || RecallCore::Network(said) || PageCore::FrontPage(said) || Util::Lower(said).find("lexicon") != std::string::npos) {   // how it works, as the guide has it
+            for (const auto& e : Lexicon::Look(said)) out += "From the Lexicon, the network's guide, on " + Util::JStr(e, "title") + ": " + PageCore::Cut(Util::JStr(e, "brief"), 320) + "\n";
+        }
+        if (PageCore::FrontPage(said)) {
+            json front = { { "today", Moderators::Today() } };
+            if (Contests::On()) front["games"] = Contests::ForPrompt({ a_name }), front["hall"] = Hall::Recent(3);
+            if (const auto text = PageCore::Front(front); !text.empty()) out += "On Skyrim.net's front page now, which everyone knows of:\n" + text;
+        }
+        return out;
+    }
     void RegisterRecall()
     {
         if (!PublicRegisterDecoratorArgs || !PublicUUIDToFormID) return;
@@ -5287,8 +5398,7 @@ namespace
                     if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(args[0].get<std::uint64_t>());   // beyond the eight nearest (SkyrimNet gives UTF-8)
                     if (name.empty()) return {};
                     const auto heard = mode == "full" ? SkyNet::Heard(6) : std::string{};
-                    std::scoped_lock lock(g_lock);
-                    return RecallText(name, mode, heard);
+                    return RecallText(name, mode, heard, fid) + (mode == "full" && Flag("snSmart") && Flag("wcRecall") ? Sites(name) : std::string{});
                 } catch (...) {
                     return {};
                 }
@@ -7457,6 +7567,12 @@ namespace
 
 namespace WorldChat
 {
+    json Earlier(const std::string& a_about)
+    {
+        if (!Flag("snSmart") || !On()) return json::array();
+        std::scoped_lock lock(g_lock);
+        return EarlierPosts(a_about, {}, {});
+    }
     std::string CleanText(const std::string& a_text) { return CleanTextImpl(a_text); }
 
     void Init()
@@ -8618,6 +8734,7 @@ namespace WorldChat
             }
             if (l.id) e["id"] = l.id;
             if (l.ms) e["ms"] = l.ms;
+            if (l.at >= 0) e["at"] = l.at;
             if (l.deal) e["deal"] = l.deal;
             if (!l.lex.empty()) e["lex"] = l.lex;
             if (!l.subjects.empty()) e["subjects"] = l.subjects;
@@ -8639,14 +8756,14 @@ namespace WorldChat
         json whispers = json::array();
         for (const auto& w : g_whispers) {
             whispers.push_back({ { "who", w.who }, { "text", w.text }, { "player", w.player }, { "group", w.group }, { "with", w.with },
-                { "type", w.type }, { "ms", w.ms }, { "deal", w.deal }, { "lex", w.lex } });   // "npc": between two NPCs
+                { "type", w.type }, { "ms", w.ms }, { "at", w.at }, { "deal", w.deal }, { "lex", w.lex } });   // "npc": between two NPCs
         }
         json questAds = json::array();
         for (const auto& [id, qa] : g_questAds) questAds.push_back({ { "quest", id }, { "count", qa.count } });
         json own = json::object();
         for (const auto& [name, posts] : g_own) {
             json list = json::array();
-            for (const auto& a : posts) list.push_back({ a.day, a.type, a.text });
+            for (const auto& a : posts) list.push_back({ a.day, a.type, a.text, a.at, a.post });
             if (!list.empty()) own[name] = std::move(list);
         }
         j = { { "own", own }, { "log", log }, { "events", events }, { "met", met }, { "dead", json(g_dead) }, { "whispers", whispers },
@@ -8732,6 +8849,7 @@ namespace WorldChat
             }
             line.id = l.value("id", 0u);
             line.ms = l.value("ms", static_cast<std::int64_t>(0));   // 2.0.4
+            line.at = l.value("at", -1.0);   // 2.6.5
             line.deal = l.value("deal", 0u);
             line.lex = l.value("lex", std::string{});
             for (const auto& s : l.value("subjects", json::array())) {
@@ -8785,6 +8903,7 @@ namespace WorldChat
             Line l{ w.value("who", std::string{}), w.value("text", std::string{}), w.value("player", false), w.value("group", std::string{}),
                 w.value("with", std::string{}), w.value("type", std::string{}) };
             l.ms = w.value("ms", static_cast<std::int64_t>(0));
+            l.at = w.value("at", -1.0);
             l.deal = w.value("deal", 0u);
             l.lex = w.value("lex", std::string{});
             if (!l.with.empty()) g_whispers.push_back(std::move(l));
@@ -8806,8 +8925,8 @@ namespace WorldChat
             for (const auto& [name, list] : own->items()) {
                 auto& d = g_own[name];
                 for (const auto& a : list) {
-                    if (a.is_array() && a.size() == 3 && a[0].is_number_integer() && a[1].is_string() && a[2].is_string())
-                        d.push_back({ a[0].get<int>(), a[1].get<std::string>(), a[2].get<std::string>() });
+                    if (a.is_array() && a.size() >= 3 && a[0].is_number_integer() && a[1].is_string() && a[2].is_string())
+                        d.push_back({ a[0].get<int>(), a[1].get<std::string>(), a[2].get<std::string>(), a.size() > 3 && a[3].is_number() ? a[3].get<double>() : -1.0, a.size() > 4 && a[4].is_number_integer() ? a[4].get<std::uint64_t>() : 0u });
                 }
                 while (d.size() > kOwnKept) d.pop_front();
             }
@@ -9076,6 +9195,7 @@ namespace WorldChat
         g_questSeen.clear();
         g_whispers.clear();
         g_whisperQueue.clear();
+        OcEvents::Forget(), SkyNet::ForgetHeard();   // 2.6.5
         g_lastWhisperFrom.clear();
         g_questAds.clear();
         g_nextPostId = 1;
