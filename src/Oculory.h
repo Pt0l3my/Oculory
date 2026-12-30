@@ -1401,6 +1401,7 @@ namespace Poses
     // 2.0.9: the other hand on the screen of a device held at the chest: 0 not, 1 scrolling (slides, a tap now and then),
     // 2 typing (quick taps). Eased in and out.
     void SetArmTap(RE::Actor* actor, int mode);
+    void SetTypePace(float pace);                    // 2.6.6: how fast the typing hand goes: 1 as it was, 0.5 to 2
     // 2.1.4: what the other hand did on the screen since the last call (any thread): how many times the fingertip came
     // down on the glass (a tap, the start of a swipe, a key), and whether it is typing or tapping at it now. The device
     // sounds follow these, so a tap is heard when the finger lands and typing only while it types.
@@ -1445,6 +1446,7 @@ namespace Slate
     // post it now); someone in view reacting to a post (when the reaction lands); buying a Flare item; a picture's
     // framing and review (seconds). Game thread, except Browses.
     bool Typing(const std::string& name);   // game thread: they hold the device to write a post that is not out yet
+    float TypeSpeed();                      // 2.6.6: any thread: the setting "Typing speed", 0.5 to 2
     std::optional<std::chrono::steady_clock::time_point> BeginPost(const std::string& name, const std::string& text, int pictures, const std::string& answers,
         const std::string& where = "World", const std::string& picture = {});   // 2.1.5: where it goes and its picture, for a live screen
     std::optional<std::chrono::steady_clock::time_point> Reacts(const std::string& name, const std::string& text, int pictures, int seen, int kind);   // kind 0 like, 1 emoji, 2 boost

@@ -37,6 +37,7 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **Share a picture from your PC**: the + in the line you type in, or paste one with Ctrl+V. SkyrimNet's vision looks at it, then it waits for your words. It goes to the model your vision row uses
 - Everyone's selfies and photos can be posted from the + too
 - The line you type in is laid out as Discord's, attaches to any edge of the chat window, and its buttons can fold into one
+- **Typing speed** for NPCs, 50 to 200%, beside the device's other settings
 - **Settings profiles**: three ready made ones to compare how much goes into prompts, and your own. In the SKSE menu and on the gear page
 - People know how all of it works: they call each other, mark words and talk about what was passed on
 - A click on a post no longer answers it, and a right click no longer copies it: both are in the menu now

@@ -467,6 +467,7 @@ namespace
     // Under g_armMx: an NPC's animation update may not come on the game's main thread.
     std::mutex g_armMx;
     std::vector<ArmHold> g_arms;
+    std::atomic<float> g_typePace{ 1.0f };   // 2.6.6: the setting "Typing speed"
     std::atomic<int> g_armCount{ 0 };     // read from every NPC's animation update: nothing to do when 0
 
     float Smooth(float a_from, float a_to, float a_dt, float a_tau) { return a_from + (a_to - a_from) * (1.0f - std::exp(-a_dt / a_tau)); }
@@ -1092,6 +1093,7 @@ namespace Poses
         return std::any_of(g_arms.begin(), g_arms.end(), [&](const ArmHold& h) { return h.fid == fid && !h.leaving; });
     }
 
+    void SetTypePace(float a_pace) { g_typePace = std::clamp(a_pace, 0.5f, 2.0f); }
     void SetArmTap(RE::Actor* a_actor, int a_mode)
     {
         if (!a_actor) return;
@@ -1255,7 +1257,7 @@ namespace Poses
             const auto hash = [&](float a_k, float a_salt) { const float v = std::sin(a_k * 12.9898f + a_salt * 78.233f + h.phase) * 43758.5453f; return v - std::floor(v); };
             const auto ease = [](float a_from, float a_to, float a_u) { const float x = std::clamp((a_u - a_from) / (a_to - a_from), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
             if (h.tap == 2) {   // typing: about three keys a second (2.1.8, was five), the fingertip lifting clear and landing on the next
-                const float k = std::floor(t * 3.2f), u = t * 3.2f - k;
+                const float rate = 3.2f * g_typePace.load(), k = std::floor(t * rate), u = t * rate - k;   // 2.6.6: faster or slower by the setting
                 const auto key = [&](float a_k) { return screen + (across * (hash(a_k, 1.0f) * 3.6f - 1.8f) + screenUp * (hash(a_k, 2.0f) * 2.4f - 4.0f)) * s; };
                 const auto a = key(k), b = key(k + 1.0f);
                 touch = a + (b - a) * ease(0.15f, 0.85f, u);

@@ -3447,7 +3447,7 @@ namespace
             auto at = now + std::chrono::duration_cast<Clock::duration>(Seconds(Rand(1.0f, 3.0f)));
             for (const auto& l : a_lines) {
                 times.push_back(at);
-                at += std::chrono::duration_cast<Clock::duration>(Seconds(std::min(6.0f, 1.2f + 0.035f * static_cast<float>(l.text.size())) + Rand(0.5f, 3.5f)));
+                at += std::chrono::duration_cast<Clock::duration>(Seconds(std::min(6.0f, 1.2f + 0.035f * static_cast<float>(l.text.size())) / Slate::TypeSpeed() + Rand(0.5f, 3.5f)));
             }
         } else if (InitialKind(a_kind) && a_lines.size() == 1) {
             // News, a Prince, an ad: one line, soon.

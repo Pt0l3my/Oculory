@@ -130,6 +130,15 @@ int main(int argc, char** argv)
         a.seconds = 5.0f;
         build("writes in party chat", a);
     }
+    for (const float pace : { 0.5f, 2.0f }) {   // 2.6.6: the typing speed: the same post in twice the time, and in half of it
+        Activity a;
+        a.kind = Activity::Kind::Write;
+        a.where = "World";
+        a.text = "Anyone selling fire salts in Whiterun? Farengar wants a crate";
+        a.pace = pace;
+        a.seconds = 11.0f / pace;
+        build(pace < 1 ? "writes a post slowly" : "writes a post fast", a);
+    }
     {
         Activity a;
         a.kind = Activity::Kind::React;
@@ -236,6 +245,15 @@ int main(int argc, char** argv)
                     ++bad;
                 }
             }
+            int landings = 0;   // 2.6.6: a finger lands about 3.7 times a second at 100%, half as often at 50, twice at 200
+            bool down = false;
+            for (float t = 0; t < c.program.Act().seconds; t += 1.0f / 120) {
+                const bool touch = c.program.FingerAt(t).touching;
+                landings += touch && !down, down = touch;
+            }
+            const float a_second = static_cast<float>(landings) / c.program.Act().seconds;
+            std::printf("%-48s %4.1f landings a second\n", c.name.c_str(), a_second);
+            if (a_second > 4.0f * c.program.Act().pace) std::printf("FAIL %s: the finger is faster than the setting\n", c.name.c_str()), ++bad;
             if (c.program.CharsAt(c.program.Act().seconds) <= 0) {
                 std::printf("FAIL %s: nothing typed by the send\n", c.name.c_str());
                 ++bad;

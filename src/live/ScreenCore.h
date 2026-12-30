@@ -282,6 +282,7 @@ namespace Live
         enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit };
         Kind kind = Kind::Scroll;
         float seconds = 30.0f;    // how long: Write until the post is out, React until it lands, Camera until the shutter
+        float pace = 1.0f;        // 2.6.6: Write, Edit: how fast the finger may go from key to key (0.5 to 2)
         bool intro = false;       // the device just came out: the lock screen, home, then the app
         std::string where = "World", text;   // Write: the channel and the post; Edit: the short's title
         std::shared_ptr<const Image> picture;   // Write: attached; Review: the photo just taken

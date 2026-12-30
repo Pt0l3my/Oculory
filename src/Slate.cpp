@@ -1260,6 +1260,7 @@ namespace
     }
     // Auto's raw seconds scaled and held within bounds; Fixed time otherwise.
     float Settle(float a_raw, float a_lo, float a_hi) { return AutoTime() ? std::clamp(a_raw * TimeScale(), a_lo, a_hi) : FixedTime(); }
+    float Speed() { return static_cast<float>(Num("wcTypeSpeed", 100, 50, 200)) / 100.0f; }   // 2.6.6
 
     // Writing: until the post goes out (lead), and the glance after it.
     void WriteTimes(const std::string& a_key, const std::string& a_text, int a_pics, const std::string& a_answers, float& a_lead, float& a_after)
@@ -1268,12 +1269,14 @@ namespace
         const auto t = Parts(a_text);
         float lead = 1.0f;                                                                          // take it out, wake it
         if (!a_answers.empty()) lead += std::min(5.0f, static_cast<float>(Words(a_answers)) / p.wps);   // read what they answer
-        lead += static_cast<float>(t.letters) / p.cps;                                               // type
-        lead += 0.7f * static_cast<float>(t.emoji) + 0.4f * static_cast<float>(t.tags);             // pick emojis, tags
+        const float speed = Speed();                                                                // 2.6.6: the setting, over each one's own pace
+        lead += static_cast<float>(t.letters) / (p.cps * speed);                                    // type
+        lead += (0.7f * static_cast<float>(t.emoji) + 0.4f * static_cast<float>(t.tags)) / speed;   // pick emojis, tags
         if (a_pics > 0) lead += 2.5f + static_cast<float>(a_pics - 1);                              // choose pictures
         lead += 0.3f;                                                                               // send
         const float after = 1.5f;                                                                   // glance at it
-        const float total = Settle(lead + after, 3.0f, 30.0f);
+        const float total = Settle(lead + after, 3.0f / std::max(1.0f, speed), 30.0f / std::min(1.0f, speed));
+        Poses::SetTypePace(speed);
         a_lead = total * lead / (lead + after);
         a_after = total - a_lead;
     }
@@ -1393,6 +1396,8 @@ namespace Slate
         return AutoTime() ? std::clamp(raw * TimeScale(), 0.8f, 12.0f) : FixedTime() * 0.4f;
     }
     float ReviewSeconds() { return AutoTime() ? std::clamp(2.0f * TimeScale(), 1.0f, 8.0f) : FixedTime() * 0.4f; }
+
+    float TypeSpeed() { return Speed(); }
 
     void Pinged(const std::vector<std::string>& a_names)
     {

@@ -126,6 +126,8 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **+ > Share an Image...** posts a picture from your PC (JPG, PNG, BMP, GIF, TIFF, WebP where Windows can read it), chosen in Windows' own window. **Paste an Image**, or Ctrl+V, takes the one in the clipboard: a screenshot, a picture copied in a browser, a file copied in Explorer. SkyrimNet's vision row describes it; it waits in the line, and Enter posts it with your words. It is made anew from the pixels, at most 2560 of them: nothing of the file's own notes, its name or its folder is kept, and none of it is in the log. The picture goes to whatever model your vision row uses.
 - **+ > Selfies** and **Photos**: yours, then everyone else's, to post or to answer with.
 
+**Typing speed** (`wcTypeSpeed`, 50 to 200%): how fast NPCs type, over the pace each has of their own. The finger, the letters on their screen, the sounds and when the post appears go along; reading does not.
+
 **Settings profiles** (SKSE menu > Profiles, and the gear page)
 
 - Three ready made ones for how much of Oculory goes into prompts: **Smart lookback (default)**, **Fewest tokens** and **Everything, every time** (as before 2.6.5). Each shows what it would change before you use it, and the last change can be undone.
@@ -1498,6 +1500,7 @@ switched off.
 | `uiHost` | auto | The UI framework: `auto` (the one whose page is installed), `magelight` or `prismaui`; read at start (2.0.6) |
 | `wcReplies` | true | 2.0.4: an NPC answering a post replies to it (its quote above their words; a click finds the post); a leading @ of the one answered is taken off, and "@Name" right after that person's post becomes a reply. @Name is for talking to someone in public |
 | `ptPace`, `ptPaceMin`, `ptPaceMax`, `ptCombatQuick` | true, 4, 15, true | 2.0.4: party and faction lines one by one, this many seconds apart (someone near takes the slate out first); in your party during a fight, a second or two apart |
+| `wcTypeSpeed` | 100 | 2.6.6: how fast NPCs type, 50 to 200% of the pace each has of their own (SKSE menu > Selfies and photos > The device) |
 | `wcDeviceAuto`, `wcDeviceScale`, `wcDeviceSeconds` | true, 100, 8 | 2.0.3, Device time: how long NPCs use the device follows what they do with it (letters typed at each NPC's own pace, emojis, tags, pictures, words read, reactions; 3 to 30 s for a post, 2 to 25 s for reading), all scaled by `wcDeviceScale` (50 to 200%); without Auto, `wcDeviceSeconds` (2 to 30) for every use |
 | `wcPostsWait` | true | 2.0.3: a post by an NPC you can see appears when they finish typing it; the rest of that exchange waits as long |
 | `wcPoseHold` | true | 2.0.3: a reading or phone pose that ends before they are done is played again (three times at most), then the slate stays in their hand |

@@ -279,6 +279,7 @@ namespace
             { "wcLiveMax", 4 },               // 2.1.4: live screens at once at most (1 to 8), the nearest first
             { "wcLiveRange", 840 },           // 2.1.4: within this distance of the camera (game units; about 12 m)
             { "wcPhoneScreen", true },        // with the smartphone as the device: its see-through screen made opaque (1.15.0)
+            { "wcTypeSpeed", 100 },           // 2.6.6: how fast NPCs type, 50 to 200% of the pace each has of their own
             { "wcDeviceAuto", true },         // 2.0.3: how long NPCs use the device follows what they do with it (Slate.cpp)
             { "wcDeviceScale", 100 },         // 2.0.3: with Auto, all of it slower or faster (50 to 200%)
             { "wcDeviceSeconds", 8 },         // 2.0.3: without Auto, seconds for every use (2 to 30)

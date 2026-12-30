@@ -2882,6 +2882,10 @@ namespace
             "theirs. Only standing, idle NPCs; two at a time.");
         {
             Dep d(!On(v, "wcSlate"));
+            Slider(v, "wcTypeSpeed", "Typing speed", 50.0f, 200.0f, "%.0f%%", true,
+                "How fast NPCs type. 100% is as before: each has a pace of their own, about four to eight letters a second, and all of them get "
+                "faster or slower with this. Their finger, the letters on the screen and the sounds go along, and a post you see someone write "
+                "appears sooner or later. A whisper of several messages comes in at this pace too. Reading and scrolling stay as they are.");
             Toggle(v, "wcSlateSound", "Typing sounds",
                 "The device's sounds at the NPC, only for what they really do: a soft tap each time their finger lands on the screen, the "
                 "typing while they type, a short sound when the post goes out, the camera. Off, the shutter is silent too.");

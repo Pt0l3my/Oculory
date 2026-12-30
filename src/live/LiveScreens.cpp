@@ -1175,6 +1175,7 @@ namespace LiveScreens
         a.kind = Live::Activity::Kind::Write;
         a.where = a_where.empty() ? std::string("World") : a_where;
         a.text = MarkCore::Strip(a_text);
+        a.pace = Slate::TypeSpeed();   // 2.6.6
         a.seconds = a_seconds;
         Queue(a_name, std::move(a), a_picture);
     }
@@ -1263,6 +1264,7 @@ namespace LiveScreens
         Live::Activity a;
         a.kind = Live::Activity::Kind::Edit;
         a.text = a_title;
+        a.pace = Slate::TypeSpeed();
         a.filter = a_filter;
         a.tags = a_tags;
         a.seconds = a_seconds;

@@ -287,7 +287,7 @@ namespace Live
         const int n = static_cast<int>(ends.size());
         // A key tap is quick (the keys are close together): about 0.27 s from one to the next at the fastest (2.1.8, was 0.16: one finger at six keys a second). One key a
         // character when there is time; when there is not, each tap types a few (the post is due when it is due).
-        constexpr float kFastest = 0.27f;
+        const float kFastest = 0.27f / std::clamp(m_act.pace, 0.5f, 2.0f);   // 2.6.6: by the typing speed
         const float per = a_seconds / static_cast<float>(n);
         const int perTap = std::max(1, static_cast<int>(std::ceil(kFastest / std::max(per, 1e-3f))));
         const int taps = (n + perTap - 1) / perTap;
@@ -306,10 +306,11 @@ namespace Live
             b.x0 = b.x1 = r.x + r.w * Range(0.3f, 0.7f);
             b.y0 = b.y1 = r.y + r.h * Range(0.35f, 0.7f);
             const float dist = std::hypot(b.x0 - hx, b.y0 - hy) / std::max(m_s, 0.1f);
-            const float approach = std::clamp(0.05f + dist / 2600.0f, 0.05f, 0.16f);
+            const float hurry = std::max(1.0f, m_act.pace);   // 2.6.6: a fast typist's finger is quicker over the glass too
+            const float approach = std::clamp(0.05f + dist / 2600.0f, 0.05f, 0.16f) / hurry;
             b.touch0 = std::max(t + approach, a_at);
-            b.touch1 = b.touch0 + 0.05f;
-            b.t1 = b.touch1 + 0.05f;
+            b.touch1 = b.touch0 + 0.05f / hurry;
+            b.t1 = b.touch1 + 0.05f / hurry;
             m_beats.push_back(b);
             t = b.t1, hx = b.x1, hy = b.y1 - 6 * m_s;
             m_keys.emplace_back(b.touch0, a_key);
