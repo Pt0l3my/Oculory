@@ -81,6 +81,8 @@ namespace
             { "wcMomentum", 40 },             // % chance a conversation goes on after a turn
             { "wcReplyCooldown", 45.0 },      // an answer turn's lines spread at random over this many seconds (0 = at once)
             { "wcMaxLines", 3 },
+            { "wcMerge", "full" },            // 2.7.0: how much one World chat turn does: off (a turn for everything), jobs (news, ads and gods ride along with a talk), full (and a talk is a stretch of messages that answer each other)
+            { "wcThreadLines", 5 },           // 2.7.0: messages in such a stretch, at most (3 to 8)
             { "wcAds", true },                // merchants and trainers advertise in World
             { "wcAdMinutes", 6.0 },           // about every so many minutes (0 = never)
             { "wcAdFlare", 1.0 },             // the flare an ad needs to go out as a blue broadcast (with wcFlare on)

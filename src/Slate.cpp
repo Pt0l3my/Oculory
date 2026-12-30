@@ -1322,6 +1322,14 @@ namespace Slate
         if (g_plans.size() > 40) g_plans.erase(g_plans.begin());
     }
 
+    void NotWritten(const std::string& a_name)
+    {
+        const auto key = Util::Lower(a_name);
+        const auto now = Clock::now();
+        std::scoped_lock lock(g_mx);
+        std::erase_if(g_plans, [&](const Plan& p) { return p.key == key && p.why == Why::Typing && p.start > now; });
+    }
+
     // 2.0.3 (wcPostsWait): a post that is due, by a writer near the player and free to use the device: the slate comes
     // out now and the post waits until they finish typing. nullopt: post it now (the setting is off, the writer is not
     // in view or busy, two others hold theirs, or they used it less than a minute ago). Game thread.

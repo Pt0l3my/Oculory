@@ -24,20 +24,25 @@ namespace ProfileCore
     {
         static const std::vector<Profile> all = {
             { "Smart lookback (default)",
-                "The recommended one: people are given what a talk needs, found in the last 500 posts, each with its day and time and never twice.",
+                "The recommended one: people are given what a talk needs, found in the last 500 posts, each with its day and time and never twice, and one World chat turn writes a stretch of talk with news and ads along.",
                 { { "snSmart", true }, { "snSmartBack", 500 }, { "wcRecall", true }, { "wcRecallOwn", 20 }, { "wcRecallChannel", 15 }, { "wcPageInTalks", true }, { "wcTiesInTalks", true },
                     { "wcAware", true }, { "wcLore", true }, { "wcPromptLines", 20 }, { "wcPromptRoster", 80 }, { "wcTalkChance", 20 }, { "snEvents", true }, { "snEventsPosts", true }, { "snEventsDevice", true },
-                    { "snEventsPictures", true }, { "snEventsShorts", true }, { "snEventsFriends", true }, { "snEventsInterrupted", true }, { "snEventsPutAway", true }, { "snEventsCurses", true }, { "cmBios", true }, { "cmMinutes", 8 }, { "cmPeople", 16 } } },
+                    { "snEventsPictures", true }, { "snEventsShorts", true }, { "snEventsFriends", true }, { "snEventsInterrupted", true }, { "snEventsPutAway", true }, { "snEventsCurses", true }, { "cmBios", true }, { "cmMinutes", 8 }, { "cmPeople", 16 }, { "wcMerge", "full" }, { "wcThreadLines", 5 } } },
+            { "Smart lookback, separate turns",
+                "To compare: the same as the first, but every piece of news, ad, god and short talk is a request of its own, as before 2.7.0. About half as many tokens again.",
+                { { "snSmart", true }, { "snSmartBack", 500 }, { "wcRecall", true }, { "wcRecallOwn", 20 }, { "wcRecallChannel", 15 }, { "wcPageInTalks", true }, { "wcTiesInTalks", true },
+                    { "wcAware", true }, { "wcLore", true }, { "wcPromptLines", 20 }, { "wcPromptRoster", 80 }, { "wcTalkChance", 20 }, { "snEvents", true }, { "snEventsPosts", true }, { "snEventsDevice", true },
+                    { "snEventsPictures", true }, { "snEventsShorts", true }, { "snEventsFriends", true }, { "snEventsInterrupted", true }, { "snEventsPutAway", true }, { "snEventsCurses", true }, { "cmBios", true }, { "cmMinutes", 8 }, { "cmPeople", 16 }, { "wcMerge", "off" }, { "wcThreadLines", 5 } } },
             { "Fewest tokens",
                 "For small models and short contexts: the same choice from the last 250 posts, a few lines less of each, shorter World chat turns, only posts, pictures and curses in SkyrimNet's history, no biographies for World chat's writers, and fewer people deciding for themselves at a time.",
                 { { "snSmart", true }, { "snSmartBack", 250 }, { "wcRecall", true }, { "wcRecallOwn", 5 }, { "wcRecallChannel", 3 }, { "wcPageInTalks", true }, { "wcTiesInTalks", false },
                     { "wcAware", true }, { "wcLore", false }, { "wcPromptLines", 12 }, { "wcPromptRoster", 20 }, { "wcTalkChance", 10 }, { "snEvents", true }, { "snEventsPosts", true }, { "snEventsDevice", false },
-                    { "snEventsPictures", true }, { "snEventsShorts", false }, { "snEventsFriends", false }, { "snEventsInterrupted", false }, { "snEventsPutAway", false }, { "snEventsCurses", true }, { "cmBios", false }, { "cmMinutes", 15 }, { "cmPeople", 10 } } },
+                    { "snEventsPictures", true }, { "snEventsShorts", false }, { "snEventsFriends", false }, { "snEventsInterrupted", false }, { "snEventsPutAway", false }, { "snEventsCurses", true }, { "cmBios", false }, { "cmMinutes", 15 }, { "cmPeople", 10 }, { "wcMerge", "full" }, { "wcThreadLines", 6 } } },
             { "Everything, every time",
                 "As before 2.6.5, to compare: the last 50 posts, everybody's name and all of the lore in every prompt, whatever the talk is about. Costs about twice the tokens.",
                 { { "snSmart", false }, { "snSmartBack", 500 }, { "wcRecall", true }, { "wcRecallOwn", 25 }, { "wcRecallChannel", 50 }, { "wcPageInTalks", true }, { "wcTiesInTalks", true },
                     { "wcAware", true }, { "wcLore", true }, { "wcPromptLines", 30 }, { "wcPromptRoster", 400 }, { "wcTalkChance", 20 }, { "snEvents", true }, { "snEventsPosts", true }, { "snEventsDevice", true },
-                    { "snEventsPictures", true }, { "snEventsShorts", true }, { "snEventsFriends", true }, { "snEventsInterrupted", true }, { "snEventsPutAway", true }, { "snEventsCurses", true }, { "cmBios", true }, { "cmMinutes", 8 }, { "cmPeople", 16 } } },
+                    { "snEventsPictures", true }, { "snEventsShorts", true }, { "snEventsFriends", true }, { "snEventsInterrupted", true }, { "snEventsPutAway", true }, { "snEventsCurses", true }, { "cmBios", true }, { "cmMinutes", 8 }, { "cmPeople", 16 }, { "wcMerge", "off" }, { "wcThreadLines", 5 } } },
         };
         return all;
     }

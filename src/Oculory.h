@@ -927,6 +927,7 @@ namespace WorldChat
     void PlayerDeletes(const std::string& id);       // 2.6.6: your own post taken back
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
     std::vector<std::string> Dead();
+    std::string LanesNote();                         // 2.7.0: how many requests World chat made this session, and what came of them
     std::string MenuNote();
     void Add(const std::string& name);
     void AddCrosshair();
@@ -1455,6 +1456,7 @@ namespace Slate
     // The resonance slate in NPCs' hands while they write or read in World chat (Slate.cpp).
     void SetWorldReady(bool ready);
     void Writes(const std::string& name, std::chrono::steady_clock::time_point at, const std::string& text, int pictures);   // any thread: a post at `at`
+    void NotWritten(const std::string& name);         // 2.7.0: that post will not come: nor does the device out for it; any thread
     // 2.0.3, Device time: the slate out now for a due post by a writer in view, and when the post may appear (nullopt:
     // post it now); someone in view reacting to a post (when the reaction lands); buying a Flare item; a picture's
     // framing and review (seconds). Game thread, except Browses.
@@ -1748,6 +1750,11 @@ namespace Walls   // 2.5.0: friends write on each other's pages on SkyBook (Wall
     void Tick();                                     // game thread
     std::string Write(const std::string& owner, const std::string& text);              // you; "" done, else why not
     std::string Answer(const std::string& owner, int id, const std::string& text);     // you, under a post
+    struct Open { std::string who, text; };          // 2.7.0, for Minds
+    std::vector<Open> Unanswered(const std::string& owner);   // what friends wrote on their page without a word back
+    bool MayWrite(const std::string& who, const std::string& owner);
+    void WriteBy(const std::string& who, const std::string& owner, const std::string& text);   // an NPC on a friend's page ("" yours); game thread
+    bool AnswerBy(const std::string& owner, const std::string& who, const std::string& text);  // the page's owner, under who's post; game thread
     json Page(const std::string& owner);             // World chat's lock may be held
     json Save();
     void Load(const json& j);

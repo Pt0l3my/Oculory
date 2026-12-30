@@ -36,8 +36,12 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - **A status and a few words about themselves** on SkyBook, and the status on the card of a name. Yours too: on your page, or with `/status` and `/about`
 - Whoever is asked something answers by themselves, a little later. A post about somebody can end in a friend request, a whisper or a block
 - World chat's writers are told who they are, not only how they speak
+- **One turn of World chat does more**, with the same number of messages at the same pace for about half the tokens: a turn writes a stretch of talk whose messages answer each other, and news, ads and the gods' words go out with it. When you write, or something happens, what is left of it is dropped and people turn to that. Your messages, whispers and reactions are as quick as before
+- A talk can come back to something said long ago, and news no longer repeats older news
+- Selfie posts use a prompt a third the size, with who the person is in it, and come sooner
+- To compare: World chat > Activity > One turn writes, or the settings profile "Smart lookback, separate turns". A line there counts this session's requests
 - One request to the model for 16 people at a time, in place of about a hundred small ones an hour. World chat > Decisions in the SKSE menu: how often, how many, how much comes of it, and what everybody has in mind
-- This part needs SkyrimNet
+- The part about people's own minds needs SkyrimNet
 
 ### New in 2.6.6
 

@@ -48,6 +48,10 @@ int main()
         CHECK(a[1].pick.empty() && a[1].text == "company");
         CHECK(a[2].pick.empty() && a[2].text == "to hunt a bear");
     }
+    {
+        const auto a = Read("2 | page | Ysolda | The stew was leek, for the last time.\n1 | page | Hulda |\n", names);
+        CHECK(a.size() == 1 && a[0].what == Do::Page && a[0].name == "Ysolda" && a[0].text == "The stew was leek, for the last time.");
+    }
     CHECK(Read("", names).empty() && Read("NONE", names).empty() && Read("|||||\n| | |\n", names).empty());
     CHECK(Cut("one two three four", 9) == "one two");
     CHECK(Cut("\xC3\xA4\xC3\xA4\xC3\xA4", 3) == "\xC3\xA4");

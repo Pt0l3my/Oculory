@@ -111,7 +111,7 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 
 - **Who has a turn** (`cmMinutes`, 8; `cmPeople`, 16): whoever has something to answer first, then those something has happened to since their last turn (they were answered, written about, liked, mocked, turned down), and a quarter of the places for the quiet ones. In a test with 250 people nobody was left out over 100 turns.
 - **What they go by**: SkyrimNet's biography of each (summary and personality, and what they want in life until they have an aim here), their last posts and what those got, what else happened, friends and whom else they know, their points and a few wares, the day's quests and contests, and what they had in mind before. About 425 tokens a person and 900 besides.
-- **What they may do**: a friend request, unfriend, block; answer a request or an invitation (yes, no, block); invite somebody to a party; whisper to somebody about something (the words are written in World chat's own turn, as before); buy, save for or wear something of the Flare shop; go for a quest or a contest; a status, a few words about themselves, and an aim.
+- **What they may do**: a friend request, unfriend, block; answer a request or an invitation (yes, no, block); invite somebody to a party; whisper to somebody about something (the words are written in World chat's own turn, as before); buy, save for or wear something of the Flare shop; go for a quest or a contest; a post on a friend's page or a word back under one on theirs; a status, a few words about themselves, and an aim.
 - **The rules stay the plugin's**: points, tiers and prices as for you, blocks, party sizes, at most so many of a kind at a time (`cmBusy`: calm, normal, busy), an invitation to you at most every `ptPlayerInviteMinutes`. What doesn't fit is left out. They do it over the next minutes, those near you with the device in hand.
 - **What stays**: the aim, the ware they save for (bought once they have the points), the quest (they write or react more until it is done; contests take those who want to enter first). It is kept with the save, World chat's writers are told their own, and so is whoever you talk to in SkyrimNet, beside their SkyBook page.
 - **Requests between NPCs wait for a real answer**: the one asked decides in their next turn, after five days it is taken back. Yours are answered at once, as before, now with their biography.
@@ -119,6 +119,27 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **World chat's writers get their biography** (`cmBios`) beside their speech style: about 250 tokens for each of up to three a turn. It helps most with people the model doesn't know from the game: added followers, townsfolk of other mods.
 - It needs SkyrimNet. Gone: `sbFriendMinutes`, `sbFriendChance`, `ptGroupsMinutes`, `ptInviteChance`, and the friend picks made without SkyrimNet.
 - `cmVariant`: a SkyrimNet row of its own for these turns. Settings profiles set `cmBios`, `cmMinutes` and `cmPeople` as well.
+
+**World chat's turns, merged** (`wcMerge`, `wcThreadLines`; World chat > Activity > One turn writes)
+
+Most of a request is the same whatever it is for: the channel, the rules, who is there. Measured on one long session, 88 turns wrote a single line of news, an ad or a god's word, and the talk came two and a half messages a turn. So calls that read the same now share a request, and calls somebody waits for keep one of their own.
+
+| Lane | What is in it | How |
+|---|---|---|
+| You | your posts and whispers, answers to your requests, pictures just taken, contest entries, a moderator's case | a turn of its own, first |
+| Reactions | likes, emojis, hype | their own small prompt, as before |
+| The channel | new subjects, talk that goes on, what happens; news, ads, requests, gods | one turn writes a stretch of up to `wcThreadLines` messages, with up to three other things along |
+| People | friends, parties, whispers, the shop, quests, pages | 16 people a request (above) |
+
+- **A stretch of talk** (`src/ThreadCore.h`): one person fewer than messages, each with their biography. The model numbers its messages on from the channel's, so one can answer another (`re #21`); the plugin gives them their real numbers when they are posted. If one is left out as a repeat, what answered it goes too.
+- **Riding along**: news, ads and gods are picked as before and wait for the next talk, two and a half minutes at most, then they bring it on. Each comes back as a line with a letter in front (`A| [News] ...`) and is read and checked by the same code as a turn of its own.
+- **Dropped when it is old**: when you write, or something happens and more than 45 seconds of the talk are left, the rest is not posted. Whoever is typing already finishes.
+- **Lookback**: a talk is given up to three older posts on what is being said or on what its writers are after, out of the last `snSmartBack`; news the last six headlines.
+- **Reactions** don't wait for the end of a talk.
+- **Pictures just taken** (`oculory_selfie_post.prompt`): about 2,000 tokens in place of 6,200, with who they are, the pictures, the moment and the last six posts.
+- **Posts on friends' pages** (`sbWalls`) are written when somebody decides to, and answered the same way. Yours get their answer at once.
+- In a simulation of the clock over 200 hours: 81 turns an hour became 36, with the same 150 messages an hour at the same intervals, and half the tokens for the channel.
+- `wcMerge`: `off` a turn for everything, as before; `jobs` news and ads ride along; `full` both. The settings profile *Smart lookback, separate turns* differs from the first one in this alone.
 
 ## 2.6.6
 
@@ -1425,6 +1446,8 @@ switched off.
 | `wcFamiliarity` | true | 2.1.4: Who knows whom: how each pair knows each other, kept with the save and added to as things happen (the game's relationships, guild, town, SkyrimNet talks and shared events, travelling together, replies, names, reactions, whispers, party chat); World chat's writers know each other only that well (by reputation, or as strangers, otherwise) and write from where they are; SkyBook profiles show it (Knows); party, faction and invitation turns, NPC whispers and the Sandbox's page browsing use it |
 | `wcTiesInTalks` | true | 2.1.4: and the one speaking in a SkyrimNet talk knows it too (`character_bio/7160_oculory_ties`, decorator `oculory_ties`) |
 | `wcPageInTalks` | true | 2.6.4: people know what stands on their own SkyBook page, with the numbers: in SkyrimNet's talks (`character_bio/7170_oculory_page`, decorator `oculory_page`), in whispers, and asked in World |
+| `wcMerge` | full | 2.7.0: what one World chat turn does: `off`, `jobs` (news, ads and gods ride along with a talk), `full` (and a talk is a stretch of messages) |
+| `wcThreadLines` | 5 | 2.7.0: messages in a stretch of talk, at most (3 to 8) |
 | `cmOn` | true | 2.7.0: people decide for themselves (needs SkyrimNet) |
 | `cmMinutes`, `cmPeople` | 8, 16 | 2.7.0: minutes between two such turns (0 none), and how many people decide in one |
 | `cmBusy` | normal | 2.7.0: calm, normal or busy: how much comes of a turn |

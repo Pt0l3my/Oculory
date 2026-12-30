@@ -58,6 +58,7 @@ namespace
         WorldChat::RosterRow row;
         std::vector<Shop::Ware> wares;
         std::vector<std::string> asked, invited;   // who waits for their answer: friend requests, parties
+        std::vector<std::string> pages;            // who wrote on their page and got no word back
         std::vector<std::string> around;            // whom their lines may be about
         bool you = false;                          // the player as well
     };
@@ -175,7 +176,7 @@ namespace
         }
         if (chosen.empty()) return std::nullopt;
 
-        const bool friendsOn = Friends::On(), shopOn = Flag("cmShop") && Flag("wcFlare", true), questsOn = Flag("cmQuests") && Contests::On(), pageOn = Flag("cmPages");
+        const bool friendsOn = Friends::On(), shopOn = Flag("cmShop") && Flag("wcFlare", true), questsOn = Flag("cmQuests") && Contests::On(), pageOn = Flag("cmPages"), walls = Walls::On();
         const bool may = Whispers(), toYou = may && Flag("wcNpcWhispers", true), between = may && Flag("wcNpcWhispersBetween", false);
         const bool invites = Party::On() && Flag("ptNpcInviteNpc", true);
         std::map<std::string, std::string> ties;
@@ -205,9 +206,16 @@ namespace
             const auto addNear = [&](const std::string& a_name) {
                 if (!Key(a_name).empty() && Key(a_name) != key && std::none_of(s.around.begin(), s.around.end(), [&](const std::string& n) { return Key(n) == Key(a_name); })) s.around.push_back(a_name);
             };
-            json news = json::array(), waiting = json::array(), wares = json::array(), knows = json::array();
+            json news = json::array(), waiting = json::array(), wares = json::array(), knows = json::array(), pages = json::array();
             if (const auto it = lately.find(Util::Lower(r.name)); it != lately.end()) for (const auto& l : it->second) news.push_back(l);
             for (auto it = m.notes.rbegin(); it != m.notes.rend() && news.size() < 5; ++it) news.push_back(it->first);
+            for (const auto& w : walls ? Walls::Unanswered(r.name) : std::vector<Walls::Open>{}) {   // on their page, without a word back
+                if (s.pages.size() >= 2) break;
+                const auto text = Util::Utf8Prefix(w.text, 160);
+                std::erase_if(m.notes, [&](const auto& n) { return n.first.find(w.who + " wrote on their SkyBook page") == 0; });
+                pages.push_back({ { "who", w.who }, { "text", text } });
+                s.pages.push_back(w.who), addNear(w.who);
+            }
             for (const auto& a : asked) {
                 if (Key(a.to) != key || waiting.size() >= 4) continue;
                 std::string how;
@@ -260,7 +268,7 @@ namespace
             }
             people.push_back({ { "n", people.size() + 1 }, { "name", r.name }, { "role", r.role }, { "faction", r.badge }, { "uuid", 0 }, { "flare", Flare::TierName(r.flare) }, { "renown", Flare::Renown(r.name) },
                 { "points", Shop::PointsOf(r.name) }, { "wears", shopOn ? Shop::Wears(r.name) : std::vector<std::string>{} }, { "aim", m.aim }, { "wish", m.wish.empty() ? std::string{} : Shop::TitleOf(m.wish) }, { "quest", quest },
-                { "did", did }, { "status", m.status }, { "status_old", m.statusDay >= 0 ? static_cast<int>(today - m.statusDay) : 0 }, { "about", m.about }, { "news", news }, { "waiting", waiting }, { "friends", friends },
+                { "did", did }, { "status", m.status }, { "status_old", m.statusDay >= 0 ? static_cast<int>(today - m.statusDay) : 0 }, { "about", m.about }, { "news", news }, { "waiting", waiting }, { "pages", pages }, { "friends", friends },
                 { "friends_more", count - friends.size() }, { "knows", knows }, { "party", Party::On() ? Party::NameFor(r.name) : std::string{} }, { "you", s.you ? tie->second : std::string{} },
                 { "you_friend", friendsOn && Friends::Are({}, r.name) }, { "wares", wares } });
             t.seats.push_back(std::move(s));
@@ -270,7 +278,7 @@ namespace
         const auto nsfw = Flag("wcNsfw", false);
         t.ctx = { { "player_name", player }, { "people", people }, { "games", games }, { "hour", hour }, { "nsfw", nsfw }, { "busy", Busyness() },
             { "may", { { "friends", friendsOn }, { "friends_you", friendsOn && Flag("sbFriendToPlayer", true) }, { "whisper", between }, { "whisper_you", toYou }, { "invite", invites },
-                         { "invite_you", Party::On() && Flag("ptNpcInvitePlayer", true) }, { "shop", shopOn }, { "pages", pageOn }, { "quests", !games.empty() } } } };
+                         { "invite_you", Party::On() && Flag("ptNpcInvitePlayer", true) }, { "shop", shopOn }, { "pages", pageOn }, { "walls", walls }, { "quests", !games.empty() } } } };
         return t;
     }
 
@@ -400,6 +408,16 @@ namespace
                 }
                 break;
             }
+            case Do::Page: {
+                const bool back = !you && std::any_of(s.pages.begin(), s.pages.end(), [&](const std::string& n) { return Key(n) == Key(whom); });
+                const auto words = WorldChat::CleanText(Cut(a.text, 320));
+                if (words.empty() || (!back && !Walls::MayWrite(who, target))) {
+                    no(a, "no friend of theirs, or enough written on pages today");
+                    continue;
+                }
+                Later({ who, target, back ? "back" : "", words, a.what }, 10, spread);
+                break;
+            }
             case Do::Quest: {
                 const auto i = static_cast<std::size_t>(a.pick[0] - 'a');
                 if (i >= a_t.games.size()) {
@@ -434,10 +452,10 @@ namespace
             ++had[a.what];
         }
         static const std::map<Do, const char*> kWords{ { Do::Friend, "friend request" }, { Do::Unfriend, "friend dropped" }, { Do::Block, "block" }, { Do::Answer, "answer" }, { Do::Invite, "invitation" }, { Do::Whisper, "whisper" },
-            { Do::Buy, "purchase" }, { Do::Save, "wish" }, { Do::Wear, "change of look" }, { Do::Quest, "quest" }, { Do::Status, "status" }, { Do::About, "page" }, { Do::Aim, "aim" } };
+            { Do::Buy, "purchase" }, { Do::Save, "wish" }, { Do::Wear, "change of look" }, { Do::Quest, "quest" }, { Do::Status, "status" }, { Do::About, "page" }, { Do::Aim, "aim" }, { Do::Page, "post on a page" } };
         std::string sum;
         int n = 0;
-        for (const auto& [what, many] : had) if (many) sum += (sum.empty() ? "" : ", ") + std::to_string(many) + " " + kWords.at(what) + (many > 1 ? "s" : ""), n += many;
+        for (const auto& [what, many] : had) if (many) sum += (sum.empty() ? "" : ", ") + std::to_string(many) + " " + kWords.at(what) + (many > 1 && what != Do::Page ? "s" : ""), n += many;
         logger::info("Minds: {} people decided: {}{}", people, sum.empty() ? "nothing" : sum, refused ? std::format(" ({} not possible or too many)", refused) : "");
         std::scoped_lock lock(g_mx);
         ++g_turns, g_acts += n;
@@ -500,6 +518,10 @@ namespace
         case Do::Unfriend: Friends::DropBy(a_c.who, a_c.name); return Went::Done;
         case Do::Block: Friends::BlockBy(a_c.who, a_c.name); return Went::Done;
         case Do::Invite: Party::Propose(a_c.who, a_c.name, a_c.pick, a_c.text); return Went::Done;
+        case Do::Page:
+            if (a_c.pick != "back") Walls::WriteBy(a_c.who, a_c.name, a_c.text);
+            else if (!Walls::AnswerBy(a_c.who, a_c.name, a_c.text)) return Went::Not;
+            return Went::Done;
         case Do::Wear: return Shop::Wear(a_c.who, a_c.pick) ? Went::Done : Went::Not;
         case Do::Buy: {
             for (const auto& r : WorldChat::Roster()) {

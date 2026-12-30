@@ -12,7 +12,7 @@
 
 namespace MindCore
 {
-    enum class Do { None, Friend, Unfriend, Block, Answer, Invite, Whisper, Buy, Save, Wear, Quest, Status, About, Aim };
+    enum class Do { None, Friend, Unfriend, Block, Answer, Invite, Whisper, Buy, Save, Wear, Quest, Status, About, Aim, Page };
     struct Act
     {
         int who = 0;         // the person's number in the list, from 1
@@ -64,6 +64,7 @@ namespace MindCore
         if (is({ "block" })) return Do::Block;
         if (is({ "answer", "reply", "respond" })) return Do::Answer;
         if (is({ "invite", "party" })) return Do::Invite;
+        if (is({ "page", "wall", "write on" })) return Do::Page;
         if (is({ "whisper", "write to", "message" })) return Do::Whisper;
         if (is({ "buy" })) return Do::Buy;
         if (is({ "save", "save for", "saving" })) return Do::Save;
@@ -135,6 +136,7 @@ namespace MindCore
             case Do::Friend:
             case Do::Unfriend:
             case Do::Block:
+            case Do::Page:
             case Do::Whisper: a.name = field(2), a.text = rest(3); break;
             case Do::Answer: a.name = field(2), a.pick = Verdict(field(3)), a.text = rest(4); break;
             case Do::Invite: {
@@ -153,8 +155,8 @@ namespace MindCore
             default: continue;
             }
             if (a.what == Do::Answer && (a.name.empty() || a.pick.empty())) continue;
-            if ((a.what == Do::Friend || a.what == Do::Unfriend || a.what == Do::Block || a.what == Do::Whisper || a.what == Do::Invite) && a.name.empty()) continue;
-            if (a.what == Do::Whisper && a.text.empty()) continue;   // about nothing: nothing to write
+            if ((a.what == Do::Friend || a.what == Do::Unfriend || a.what == Do::Block || a.what == Do::Whisper || a.what == Do::Invite || a.what == Do::Page) && a.name.empty()) continue;
+            if ((a.what == Do::Whisper || a.what == Do::Page) && a.text.empty()) continue;   // about nothing: nothing to write
             if ((a.what == Do::Buy || a.what == Do::Save || a.what == Do::Wear || a.what == Do::Quest) && a.pick.empty()) continue;
             if ((a.what == Do::Status || a.what == Do::About || a.what == Do::Aim) && a.text.empty()) continue;
             // answers to several people are all theirs to give; of the rest one of a kind
@@ -239,6 +241,7 @@ namespace MindCore
             case Do::Block:
             case Do::Unfriend: return 0.07;
             case Do::Buy: return 0.30;
+            case Do::Page: return 0.20;
             case Do::Status: return 0.35;
             case Do::About: return 0.25;
             default: return 10.0;   // what nobody else sees

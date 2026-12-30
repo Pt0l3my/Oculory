@@ -1,7 +1,8 @@
-{# SNC:SN-WORLD-PROMPT Oculory's SkyBook pages (2.5.0): a friend writes on somebody's page, and that somebody answers. Oculory.dll
-   (Wall.cpp) sends it through PublicSendCustomPromptToLLM on World chat's row. Variables: owner, owner_role, writer, writer_role, tie, why,
-   answers ("" when nobody is to answer), thread (null for a new post, else {who, text, under [{who, text}]}), earlier [the same], happened
-   [lines], player_name, nsfw. Answer: "POST: ..." and "ANSWER: ..." lines. #}
+{# SNC:SN-WORLD-PROMPT Oculory's SkyBook pages (2.5.0): somebody answers what the player wrote on their page, or under their post on the
+   player's. Oculory.dll (Wall.cpp) sends it through PublicSendCustomPromptToLLM on World chat's row. Variables: owner, owner_role,
+   writer, writer_role, answers (who answers), tie (how the other one stands to them), uuid (theirs, 0 not known; 2.7.0), thread {who,
+   text, under [{who, text}]}, earlier [the same], happened [lines], player_name, nsfw. Answer: an "ANSWER: ..." line. (What people
+   write on pages on their own is decided in oculory_minds.prompt since 2.7.0.) #}
 [ system ]
 You write what the people of Skyrim put on each other's pages on SkyBook, the resonance network's place for friends. A post on a friend's page is meant for that friend, and everyone else may read it: warm, teasing, nosy, clumsy or sharp, whichever is like the one who writes in Elder Scrolls lore and like what the two are to each other. Short, as people type. No signing off, no quotation marks around it. Only people, places and things of Tamriel.
 {% if not default(nsfw, false) %}Nothing sexual.
@@ -13,11 +14,9 @@ You write what the people of Skyrim put on each other's pages on SkyBook, the re
 {% for u in p.under %}{{ "  " }}{{ u.who }}{{ ": " }}{{ u.text }}
 {% endfor %}{% endfor %}{% endif %}{% if length(happened) > 0 %}{{ "\n" }}Lately in Skyrim:
 {% for h in happened %}{{ "- " }}{{ h }}
-{% endfor %}{% endif %}{{ "\n" }}{{ writer }}{% if writer_role != "" %}{{ ", " }}{{ writer_role }}{{ "," }}{% endif %}{% if existsIn(thread, "who") %}{{ " wrote on it now: " }}{{ thread.text }}
+{% endfor %}{% endif %}{{ "\n" }}{{ writer }}{% if writer_role != "" %}{{ ", " }}{{ writer_role }}{{ "," }}{% endif %}{{ " wrote on it now: " }}{{ thread.text }}
 {% for u in thread.under %}{{ "  " }}{{ u.who }}{{ ": " }}{{ u.text }}
-{% endfor %}{% else %}{{ " writes on it now. " }}{{ owner }}{{ " to them: " }}{{ tie }}{{ ". They write " }}{{ why }}{{ "." }}
-{% endif %}
+{% endfor %}{{ "\n" }}{{ answers }}{{ " answers. How they stand to each other: " }}{{ tie }}{{ ".\n" }}{% if default(uuid, 0) != 0 %}{% set who = render_character_profile("bio_summary", uuid) %}{% set like = render_character_profile("bio_personality", uuid) %}{% if who != "" %}{{ who }}{{ "\n" }}{% endif %}{% if like != "" %}{{ like }}{{ "\n" }}{% endif %}{% endif %}
 Write exactly this, and nothing else:
-{% if not existsIn(thread, "who") %}POST: <what {{ writer }} writes on the page, under 45 words, new to the page>
-{% endif %}{% if answers != "" %}ANSWER: <what {{ answers }} writes under it, under 30 words, or none>
-{% endif %}[ end user ]
+ANSWER: <what {{ answers }} writes under it, under 30 words, or none>
+[ end user ]

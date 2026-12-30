@@ -1,6 +1,7 @@
 #include "PageCore.h"
 #include "MarkCore.h"
 #include "RecallCore.h"
+#include "ThreadCore.h"
 #include "Oculory.h"
 #include "Requests.h"
 
@@ -417,6 +418,7 @@ namespace
     constexpr auto kLoreName = "Oculory: World chat lore";
     constexpr auto kHabitsName = "Oculory: how people use it";   // 2.2.1: a third entry, HabitsText below
     constexpr auto kPrompt = "oculory_world_chat";
+    constexpr auto kSelfiePrompt = "oculory_selfie_post";   // 2.7.0
     // SNC:SN-WORLD-VARIANT: Oculory's own LLM row on SkyrimNet's AI > LLMs page, declared in the bundle's
     // settings/Oculory.yaml, so its model, provider and samplers can be set apart from everything else. Every text
     // request of Oculory goes on it: World chat, reactions, party and faction chat, invites, undress decisions. 2.0.8:
@@ -473,6 +475,10 @@ namespace
         bool ready = false;    // 2.4.0: its writer's curse has been at it (Ready)
         bool edited = false;   // 2.6.6: yours, changed after it was posted
         std::string tag;       // 2.5.0: a host's post or an entry, for Contests (not kept)
+        // 2.7.0 (wcMerge): a message of a stretch of talk written in one turn: which of its messages it is, and which of them it
+        // answers; and the same for the whole session, for when they are posted (not kept)
+        int order = 0, own = 0;
+        std::uint32_t key = 0, keyRe = 0;
     };
     std::int64_t WallMs() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
 
@@ -751,6 +757,19 @@ namespace
         Clock::time_point held{};   // 2.1.6: waiting for them to have it in hand since then
     };
     std::deque<Pending> g_posting;   // in time order
+    // 2.7.0 (wcMerge): what rides along with the next stretch of talk: news, an ad, a god's word, picked and waiting
+    struct Rider
+    {
+        std::string kind, to;
+        json ad = json::object();
+        std::vector<std::string> about, labels;   // news: whom it is about, and who they are
+        Clock::time_point since{};
+    };
+    std::deque<Rider> g_riders;
+    std::uint32_t g_nextThread = 1;
+    std::unordered_map<std::uint32_t, std::uint32_t> g_threadIds;   // a talk's message -> its post's number, once posted
+    struct Lanes { int you = 0, alone = 0, talks = 0, lines = 0, along = 0, reactions = 0; };
+    Lanes g_lanes;   // this session's requests, for the menu
     Clock::time_point g_lastTick{};
     Clock::time_point g_lastAnswerAt{};   // when SkyrimNet last answered a turn
     std::optional<Clock::time_point> g_knowledgeRecheck;   // a second look at the world knowledge after a load
@@ -1611,6 +1630,10 @@ namespace
         {
             std::scoped_lock lock(g_lock);
             if (!line.id && line.type != "system" && line.type != "hardcore") line.id = g_nextPostId++;   // a post people can react to
+            if (line.key && line.id) {   // 2.7.0: whoever answers it in the same talk needs its number
+                if (g_threadIds.size() > 400) g_threadIds.clear();
+                g_threadIds[line.key] = line.id;
+            }
             FillComment(line);
         }
         if (!line.player && line.type != "system") {   // 2.0.4: the activity log (the Network's own news too)
@@ -1851,6 +1874,7 @@ namespace
         const auto player = Util::Lower(Util::PlayerName());
         std::istringstream in(a_text);
         std::string raw;
+        int order = 0;   // 2.7.0: as the model counts its messages
         while (std::getline(in, raw) && static_cast<int>(out.size()) < a_max) {
             auto line = Util::Trim(raw);
             while (!line.empty() && (line.front() == '-' || line.front() == '*' || line.front() == '>')) line = Util::Trim(line.substr(1));
@@ -1862,6 +1886,7 @@ namespace
             auto type = TakeType(line);   // "[Trade] Name: message"
             const auto colon = line.find(':');
             if (colon == std::string::npos || colon == 0 || colon > 60) continue;
+            ++order;
             auto who = Util::Trim(line.substr(0, colon));
             auto text = Util::Trim(line.substr(colon + 1));
             const auto lex = Lexicon::Cite(text);   // 2.3.0
@@ -1947,6 +1972,7 @@ namespace
                 continue;
             }
             Line parsed{ match->name, text, false, match->group, "", type };
+            parsed.order = order;
             parsed.lex = lex;
             parsed.re = TakeCommentRef(parsed.text);   // "re #3 ...": a comment on the prompt's line #3 (mapped to its post later)
             TakeEchoedContext(parsed);   // 2.0.4: "(replying to Cereth: ...) words": the log's own note, copied
@@ -3428,6 +3454,31 @@ namespace
         return gaps;
     }
 
+    // 2.7.0 (wcMerge): how much one turn does at once. 0: a turn for everything, as before. 1: news, ads and the gods' words
+    // ride along with the next talk. 2: and a talk is a stretch of wcThreadLines messages that answer each other.
+    int Merge()
+    {
+        const auto v = Config::Get("wcMerge");
+        const auto s = v.is_string() ? v.get<std::string>() : std::string("full");
+        return s == "off" ? 0 : s == "jobs" ? 1 : 2;
+    }
+    bool Talk(const std::string& a_kind) { return a_kind == "ambient" || a_kind == "followup" || a_kind == "event"; }
+    // What is left of the talk is not posted: you wrote, or something has happened. Whoever is typing theirs already posts it.
+    // a_least: only when so many seconds of it are left. g_lock held. False: it goes on.
+    bool CutTalk(float a_least)
+    {
+        Clock::time_point last{};
+        for (const auto& p : g_posting) if (p.line.key) last = std::max(last, p.at);
+        if (last == Clock::time_point{}) return true;
+        if (last - Clock::now() < Seconds(a_least)) return false;
+        const auto goes = [](const Pending& p) { return p.line.key && !p.typed && p.held == Clock::time_point{}; };
+        for (const auto& p : g_posting) if (goes(p)) Slate::NotWritten(p.line.who);
+        const auto cut = std::erase_if(g_posting, goes);
+        if (cut) logger::info("World chat: {} message(s) of the talk are left out: there is something newer", cut);
+        g_followupAt.reset();
+        return true;
+    }
+
     // The answers' timer (wcReplyCooldown): seconds an answer turn's lines are spread over, before more answers may come.
     float ReplyCooldown() { return std::max(0.0f, Num("wcReplyCooldown")); }
 
@@ -3454,7 +3505,7 @@ namespace
     }
 
     // A turn's lines into the queue. Caller holds g_lock.
-    void QueueLines(std::vector<Line>& a_lines, const std::string& a_kind)
+    void QueueLines(std::vector<Line>& a_lines, const std::string& a_kind, bool a_thread = false, bool a_rides = false)
     {
         if (a_lines.empty()) return;
         const auto now = Clock::now();
@@ -3474,6 +3525,7 @@ namespace
             // New topics: at random intervals that add up to the time until the next idle turn.
             float period = g_nextAmbient == Clock::time_point::max() ? 120.0f
                                : std::chrono::duration<float>(g_nextAmbient - now).count();
+            if (a_thread) period = std::min(period, 35.0f * static_cast<float>(a_lines.size()));   // 2.7.0: people who answer each other don't take minutes for it
             spread(std::max(period, 20.0f + 10.0f * static_cast<float>(a_lines.size())), false, 3.0f);
         } else if (a_kind == "whisper" || a_kind == "npcwhisper") {
             // A private message, typed as it comes.
@@ -3482,10 +3534,12 @@ namespace
                 times.push_back(at);
                 at += std::chrono::duration_cast<Clock::duration>(Seconds(std::min(6.0f, 1.2f + 0.035f * static_cast<float>(l.text.size())) / Slate::TypeSpeed() + Rand(0.5f, 3.5f)));
             }
+        } else if (a_rides && a_lines.size() == 1) {   // 2.7.0: somewhere among the talk's first messages
+            times.push_back(now + secs(a_kind == "news" ? Rand(4.0f, 25.0f) : Rand(10.0f, 60.0f)));
         } else if (InitialKind(a_kind) && a_lines.size() == 1) {
             // News, a Prince, an ad: one line, soon.
             times.push_back(now + secs(Rand(1.0f, 3.0f)));
-        } else if (const float c = ReplyCooldown(); c > 0.0f) {
+        } else if (const float c = ReplyCooldown() * (a_thread ? std::max(1.0f, static_cast<float>(a_lines.size()) / 3.0f) : 1.0f); c > 0.0f) {
             // Answers: at random intervals that add up to the answers' timer; an answer to you or to news starts soon.
             spread(c, a_kind == "player" || a_kind == "event", 2.5f);
         } else {
@@ -3521,14 +3575,24 @@ namespace
     void AfterPosted(const Pending& a_p, Clock::time_point a_now)
     {
         if (a_p.kind == "whisper" || a_p.kind == "npcwhisper" || (!a_p.initial && !a_p.last)) return;
+        if (a_p.line.key && !a_p.last) return;   // 2.7.0: the answers to it are in the same talk
         const bool calledOut = CallsOut(a_p.line);
         std::scoped_lock lock(g_lock);
+        if (a_p.line.key) {   // the talk is over; now and then it goes on, most of all when its last words call somebody
+            if (g_followupAt) return;
+            if (a_p.initial) g_followups = 0;
+            float chance = Num("wcMomentum") / 100.0f * std::pow(0.6f, static_cast<float>(g_followups + 1));
+            if (calledOut) chance = std::max(chance, 0.5f);
+            if (g_followups < 3 && Rand(0.0f, 1.0f) < chance) g_followupAt = a_now + std::max(a_p.initial ? AnswerDelay() : a_p.tail, AnswerDelay()), ++g_followups;
+            return;
+        }
         if (a_p.initial) {
             if (g_followupAt) return;   // an answer is already on its way
             g_followups = 0;
             float chance = Num("wcMomentum") / 100.0f;
             if (a_p.kind == "news" || a_p.kind == "divine") chance = std::max(chance, 0.7f);
             if (calledOut) chance = std::max(chance, 0.8f);
+            if (Merge() == 2 && a_p.kind != "selfies") chance *= 0.45f;   // 2.7.0: the next talk sees it too, and takes it up when it is worth it
             if (Rand(0.0f, 1.0f) < chance) {
                 g_followupAt = a_now + AnswerDelay();
                 ++g_followups;
@@ -3940,7 +4004,9 @@ namespace
             for (const auto& [name, e] : g_onDevice) onDevice.push_back(name + " (" + e.first + ")");
             ctx["on_device"] = onDevice;
         }
-        ctx["max_lines"] = std::clamp(static_cast<int>(Num("wcMaxLines")), 1, 6);
+        const bool thread = Merge() == 2 && Talk(a_kind);   // 2.7.0
+        ctx["thread"] = thread;
+        ctx["max_lines"] = thread ? std::clamp(static_cast<int>(Num("wcThreadLines")), 3, 8) : std::clamp(static_cast<int>(Num("wcMaxLines")), 1, 6);
         ctx["replies"] = Flag("wcReplies");   // 2.0.4: answers to a message reply to it ("re #N"); @Name is for talking to someone
         ctx["styles"] = { { "wow", Flag("wcWow") }, { "brainrot", Flag("wcBrainrot") }, { "emoji", Flag("wcEmoji") }, { "ascii", Flag("wcAscii") },
                            { "hashtags", Flag("wcHashtags") }, { "nsfw", Flag("wcNsfw") }, { "memes", Flag("wcModernMemes") }, { "marks", Flag("wcMarks") } };
@@ -3987,7 +4053,7 @@ namespace
         const auto lowerText = Util::Lower(a_text);
         for (std::size_t i = g_log.size() > 30 ? g_log.size() - 30 : 0; i < g_log.size(); ++i) wanted.insert(Util::Lower(g_log[i].who));
         if (!a_to.empty()) wanted.insert(Util::Lower(a_to));
-        auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(ctx["max_lines"].get<int>()));
+        auto speakers = PickSpeakers(a_kind, a_text, static_cast<std::size_t>(thread ? ThreadCore::Writers(ctx["max_lines"].get<int>()) : ctx["max_lines"].get<int>()));
         if (a_kind == "ambient") {   // 2.3.0: someone who has just earned something may bring it up, in place of a writer drawn by chance
             std::vector<std::string> can;
             for (const auto& n : Ledger::Bragging()) {
@@ -4225,7 +4291,15 @@ namespace
             std::string said = a_text;
             if (a_kind == "whisper") for (const auto& w : g_whispers) if (w.type != "npc" && Util::Lower(w.with) == Util::Lower(a_to)) said = w.text + "\n" + a_text;   // and the one before it
             ctx["earlier"] = EarlierPosts(said, a_to, shown);
+        } else if (smart && thread) {   // 2.7.0: what the channel had, further back, on what is being talked about and on what its writers are after
+            std::string said = a_text;
+            for (std::size_t i = shown.size() > 3 ? shown.size() - 3 : 0; i < shown.size(); ++i) said += "\n" + Readable(g_log[shown[i]], 60);
+            for (const auto& p : ctx.value("plans", json::array())) said += "\n" + Util::JStr(p, "text");
+            auto found = EarlierPosts(said, {}, shown);
+            while (found.size() > 3) found.erase(found.begin());
+            ctx["earlier"] = found;
         }
+        ctx["first"] = ctx["chat"].size() + 1;   // the number the talk's first message has
         json events = json::array();
         for (const auto& e : g_events) events.push_back(e);
         ctx["events"] = events;
@@ -4262,11 +4336,12 @@ namespace
             if (Util::JBool(ad, "between")) both.push_back(Util::JStr(ad, "target"));
             return both;
         }
+        const std::size_t most = a_ctx.value("thread", false) ? 4 : 3;
         if (const auto speakers = a_ctx.value("speakers", json::array()); !speakers.empty()) {   // those who write, not the Princes
             json people = a_ctx["roster"];
             for (const auto& m : a_ctx.value("roster_more", json::array())) people.push_back(m);
             for (const auto& s : speakers) {
-                if (out.size() >= 3 || !s.is_string()) break;
+                if (out.size() >= most || !s.is_string()) break;
                 bool divine = false;
                 for (const auto& m : people) {
                     if (m.value("name", std::string{}) == s.get<std::string>() && m.value("group", std::string{}) == "divine") divine = true;
@@ -4442,12 +4517,268 @@ namespace
                      what, RowName());
     }
 
+    // What a turn asked for, for reading its answer.
+    struct Asked
+    {
+        std::string kind, to, asked;
+        json ad = json::object();
+        std::vector<std::string> about, writers;   // news: whom it is about (reactions to it credit them); who writes
+        std::vector<std::uint32_t> chatIds;        // the log as numbered in the prompt (#1...): "re #3" comments on the third
+        std::int64_t sentMs = 0;                   // 2.0.5: lines posted after this, the model did not see
+        int maxLines = 3;
+        bool thread = false;                       // 2.7.0 (wcMerge): a stretch of talk, whose messages may answer each other
+        bool rides = false;                        // 2.7.0: a line that rode along with one
+    };
+    bool AboutDeal(const Asked& q) { return q.kind == "npcwhisper" && Util::JBool(q.ad, "between") && q.ad.contains("deal") && q.ad["deal"].is_object(); }
+
+    // An answer (or the part of it that is one piece of business) read, checked and put in the queue. SkyrimNet's thread.
+    void Use(const Asked& q, std::string text)
+    {
+        const auto& kind = q.kind;
+        const auto& to = q.to;
+        const auto& asked = q.asked;
+        const auto& adInfo = q.ad;
+        const auto& about = q.about;
+        const auto& writers = q.writers;
+        const auto& chatIds = q.chatIds;
+        const auto sentMs = q.sentMs;
+        const int maxLines = q.maxLines;
+        const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine", selfies = kind == "selfies", entry = kind == "entry";
+        const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && Util::JBool(adInfo, "between");
+        const bool answer = between && Util::JBool(adInfo, "answer");   // answering a whisper someone was asked to send
+        const bool deal = AboutDeal(q);                                 // 2.3.0: they settle something
+        if (npcWhisper && !answer && Util::Lower(Util::Trim(text)).starts_with("none")) {   // 2.2.1: nothing worth a whisper
+            logger::info("World chat: {} has nothing to whisper about it", to);
+            return;
+        }
+        if (!q.rides && SameAnswerAgain(text, kind)) return;
+        if (deal) {   // the seller's offer: the buyer is the other one
+            auto who = adInfo;
+            if (Util::JBool(adInfo["deal"], "sells")) std::swap(who["from"], who["target"]);
+            text = Deals::Settled(who, text);
+        }
+        if (divine && Util::JBool(adInfo, "reprimand")) Moderators::Decide(adInfo, text);   // 2.4.0: the verdict, off the text
+        auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || entry || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
+        for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
+            const auto ref = q.thread ? ThreadCore::Means(static_cast<int>(std::min<std::uint32_t>(l.re, 9999)), static_cast<int>(chatIds.size()), l.order) : ThreadCore::Ref{ l.re <= chatIds.size() ? static_cast<int>(l.re) : 0, 0 };
+            l.re = ref.line ? chatIds[static_cast<std::size_t>(ref.line) - 1] : 0;
+            l.own = ref.own;   // 2.7.0: or a message of this same talk, which has no number yet
+        }
+        if (q.thread) {   // answering oneself is only going on
+            for (auto& l : lines) {
+                const auto to = std::find_if(lines.begin(), lines.end(), [&](const Line& x) { return l.own && x.order == l.own; });
+                if (to == lines.end()) continue;
+                if (Util::Lower(to->who) == Util::Lower(l.who)) l.own = 0;
+                else if (const auto at = "@" + Util::Lower(to->who); Util::Lower(l.text).starts_with(at) && l.text.size() > at.size() + 2) l.text = Util::Trim(l.text.substr(at.size()));   // the quote names them
+                while (l.own && !l.text.empty() && (l.text.front() == ',' || l.text.front() == ':')) l.text = Util::Trim(l.text.substr(1));
+            }
+        }
+
+        for (auto& l : lines) {
+            if (!news) break;
+            const auto low = Util::Lower(l.text);
+            for (const auto& n : about) {
+                if (Names(low, n)) l.subjects.push_back(n);
+            }
+        }
+        if (whisper || (npcWhisper && !between)) {
+            for (auto& l : lines) l.with = to;
+        }
+        if (between) {   // A to B, then B's answer: only those two, each to the other
+            const auto target = Util::JStr(adInfo, "target");
+            std::vector<Line> kept;
+            for (auto& l : lines) {
+                const auto w = Util::Lower(l.who);
+                if (w != Util::Lower(to) && w != Util::Lower(target)) continue;
+                l.with = w == Util::Lower(to) ? target : to;
+                l.type = "npc";
+                if (answer) l.group = "asked";   // shown like the whisper it answers
+                kept.push_back(std::move(l));
+            }
+            lines = std::move(kept);
+        }
+        if (ad) {   // the item, price or skill as offered, else a plain ad
+            const auto adKind = Util::JStr(adInfo, "type");
+            const bool request = adKind == "buy", reply = adKind == "answer";   // 2.2.1: WTB, and who answers it
+            auto checked = request || reply ? (lines.empty() ? std::string{} : lines.front().text) : CheckAd(adInfo, lines.empty() ? std::string{} : lines.front().text);
+            if (request && Requests::Offers(checked) && Requests::Wanted(checked).empty()) checked.clear();   // an offer: not what was asked for
+            if (reply && !Util::JStr(adInfo, "item").empty() && checked.find(std::to_string(adInfo.value("price", 0))) == std::string::npos) {
+                checked = std::format("I have {} for {} gold{}.", Util::JStr(adInfo, "item"), adInfo.value("price", 0),
+                    Util::JStr(adInfo, "where").empty() ? std::string{} : ", at " + Util::JStr(adInfo, "where"));
+            }
+            if (lines.empty() || checked != lines.front().text) logger::info("World chat: {}'s ad was rewritten plainly", to);
+            // The type for the subject: trade for wares and services (a sword for hire looks for a group),
+            // looking for more for a request; a quest giver's own choice (a guild recruiting) stays.
+            const auto adType = adInfo.value("type", std::string{});
+            std::string type = adType == "quest" ? "lfm" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
+            const auto chosen = lines.empty() ? std::string{} : lines.front().type;
+            if (adType == "quest" && (chosen == "lfm" || chosen == "guild" || chosen == "defense")) type = chosen;
+            lines.clear();
+            // "ad": a broadcast, shown in the announcement blue. It takes a flare (Burnished by default) to
+            // ring across the whole hum; below it the same post goes out as an ordinary one.
+            bool boosted = true;
+            if (Flag("wcFlare")) {
+                std::scoped_lock lock(g_lock);
+                boosted = FlareTierOf(to) >= static_cast<int>(Num("wcAdFlare"));
+            }
+            if (!boosted) logger::debug("World chat: {}'s ad goes out as an ordinary post (flare below {})", to, Num("wcAdFlare"));
+            if (!checked.empty()) lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
+            if (!lines.empty() && reply && Flag("wcReplies")) {   // it answers the request, with its quote above
+                std::scoped_lock lock(g_lock);
+                lines.back().re = adInfo.value("re", 0u);
+                FillComment(lines.back());
+            }
+            if (request && !lines.empty()) {   // whoever can help reads it soon
+                std::scoped_lock lock(g_lock);
+                g_nextAd = std::min(g_nextAd, Clock::now() + Seconds(Rand(45.0f, 110.0f)));
+            }
+        }
+        std::size_t repeats = 0;
+        if (!whisper && !npcWhisper) {
+            std::scoped_lock lock(g_lock);
+            std::vector<Line> queued;
+            for (const auto& p : g_posting) queued.push_back(p.line);
+            repeats = DropRepeats(lines, g_log, queued, !ad);
+            if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
+                for (auto& l : lines) if (!l.own) TidyReply(l);
+            }
+            // 2.0.5: one message from each person at a time: a second line from someone in the same answer,
+            // or while one of theirs is still waiting to be posted, is the same answer again in other words
+            // (Valerica answered an @ twice); and a second reply from someone to the same post goes too.
+            // Not for a selfie post, an ad, news or a god's word: those are posts of their own.
+            if (!selfies && !ad && !news && !divine && !entry) {
+                std::set<std::string> waiting;
+                // 2.6.1: what you said is answered whatever else of theirs is still on its way: only another
+                // answer to you counts then (the one you spoke to was silent because of an old post in the queue)
+                const bool toYou = kind == "player";
+                const auto you = Util::Lower(Util::PlayerName());
+                const auto counts = [&](const Line& a_l) { return !toYou || (a_l.re && Util::Lower(a_l.reWho) == you) || Names(Util::Lower(a_l.text), you); };
+                for (const auto& q : queued) {
+                    if (!q.who.empty() && counts(q)) waiting.insert(Util::Lower(q.who));
+                }
+                std::set<std::pair<std::string, std::uint32_t>> replied;
+                int seen = 0;
+                for (auto it = g_log.rbegin(); it != g_log.rend() && seen < 30; ++it, ++seen) {
+                    if (it->re && !it->who.empty()) replied.insert({ Util::Lower(it->who), it->re });
+                    // posted since this turn was sent (still waiting then): the model did not see it, so a
+                    // second line from them answers the same thing again
+                    if (!it->who.empty() && it->ms >= sentMs && it->with.empty() && counts(*it)) waiting.insert(Util::Lower(it->who));
+                }
+                const auto before = lines.size();
+                std::map<std::string, int> mine;   // 2.7.0: in a stretch of talk each may say two things
+                std::erase_if(lines, [&](const Line& l) {
+                    if (l.who.empty() || !l.with.empty()) return false;
+                    const auto k = Util::Lower(l.who);
+                    if (waiting.contains(k) || (l.re && replied.contains({ k, l.re }))) {
+                        logger::debug("World chat: dropped a second message from {} ({})", l.who, l.text.substr(0, 80));
+                        return true;
+                    }
+                    if (!q.thread || ++mine[k] >= 2) waiting.insert(k);
+                    if (l.re) replied.insert({ k, l.re });
+                    return false;
+                });
+                repeats += before - lines.size();
+            }
+            // 2.6.1: a word on the light under a picture whose own description has none is about nothing there
+            std::erase_if(lines, [](const Line& l) {
+                const auto* at = l.re ? LineById(l.re) : nullptr;
+                if (!at || at->pic.empty() || !AboutTheLight(l.text + " ") || AboutTheLight(PictureText(at->pic) + " " + at->text + " ")) return false;
+                logger::debug("World chat: left out a remark on a picture's light by {} ({})", l.who, l.text.substr(0, 80));
+                return true;
+            });
+            TrimMentions(lines, g_log, queued);
+            DropSpotlight(lines, kind);
+            PlaceEmojis(lines, g_log, queued);
+            ResolvePictures(lines, g_log, selfies || entry ? json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } } : json::object());
+            StripFlareEmojis(lines);
+            if (q.thread) {   // 2.7.0: what answered a message that was left out is left out too; the others get their place in it
+                std::vector<int> order, own;
+                for (const auto& l : lines) order.push_back(l.order), own.push_back(l.own);
+                const auto stand = ThreadCore::Stand(order, own);
+                std::size_t n = 0;
+                const auto gone = std::erase_if(lines, [&](const Line&) { return !stand[n++]; });
+                if (gone) logger::debug("World chat: {} message(s) of the talk answered one that was left out", gone);
+                repeats += gone;
+                const auto talk = g_nextThread++ << 8;
+                for (auto& l : lines) l.key = talk | static_cast<std::uint32_t>(std::min(l.order, 255)), l.keyRe = l.own ? talk | static_cast<std::uint32_t>(std::min(l.own, 255)) : 0;
+            }
+            // 2.2.1: nobody is whispered an ad they did not ask for
+            if (npcWhisper && !answer && !deal && Util::JStr(adInfo, "item").empty()) {
+                const auto ads = std::erase_if(lines, [](const Line& l) { return Requests::Offers(l.text) || TypeFromText(l.text) == "trade"; });
+                if (ads) logger::info("World chat: {}'s whisper was an ad nobody asked for: dropped", to);
+            }
+        }
+        if (selfies && std::none_of(lines.begin(), lines.end(), [](const Line& l) { return !l.pic.empty(); })) {
+            // The pictures go out even when the words came without them (or not at all): the first ones as a post.
+            std::vector<Line> one{ Line{ to, lines.empty() ? std::string{} : lines.front().text, false, "", "", lines.empty() ? std::string("chat") : lines.front().type } };
+            std::scoped_lock lock(g_lock);
+            ResolvePictures(one, g_log, json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } });
+            if (!one.empty() && !one.front().pic.empty()) lines = std::move(one);
+        }
+        if (entry) {   // 2.5.0: an answer to the host's post, with the picture the contest asks for
+            const auto medium = Util::JStr(adInfo, "medium");
+            const bool pic = medium == "meme" || medium == "selfie" || medium == "photo";
+            std::erase_if(lines, [&](const Line& l) { return Util::Lower(l.who) != Util::Lower(to) || (pic && l.pic.empty()) || (!pic && l.text.size() < 6); });
+            if (lines.size() > 1) lines.resize(1);
+            for (auto& l : lines) {
+                l.tag = "entry:" + Util::JStr(adInfo, "contest");
+                l.type = "chat", l.more.clear();
+                if (!pic) l.pic.clear(), l.cap.clear();
+                l.re = adInfo.value("re", 0u);
+                std::scoped_lock lock(g_lock);
+                FillComment(l);
+            }
+            Contests::EntryMade(Util::JStr(adInfo, "contest"), !lines.empty());
+        }
+        if (ad && repeats) NoteRowTrouble(false);
+        logger::info("World chat: {} {} answered, {} message(s){}", kind, q.rides ? "that rode along" : q.thread ? "talk" : "turn", lines.size(),
+            repeats ? std::format(" ({} repeat(s) dropped)", repeats) : std::string{});
+        if (lines.empty()) logger::debug("World chat: nothing usable in: {}", text.substr(0, 500));
+        // Memories first: QueueLines moves the lines out (before 1.11.0 the memories were written from the
+        // emptied lines: every NPC whisper was remembered by nobody, and yours read "I whispered back: """).
+        if (whisper && !lines.empty()) RememberWhisper(to, asked, lines);
+        if (npcWhisper && !lines.empty()) RememberNpcWhisper(lines);
+        if (ad && !lines.empty() && Offers::On() && !Util::JStr(adInfo, "item").empty()) {   // the model's words on a card (dcWords)
+            const auto t = Util::JStr(adInfo, "type");
+            if (t == "sell" || t == "answer") lines.front().deal = Offers::FromAd(to, adInfo, t == "answer" ? Util::JStr(adInfo, "asker") : std::string{}, false);
+        }
+        if (ad && !lines.empty() && !lines.front().deal && Util::JStr(adInfo, "type") == "answer") Deals::Answered(Util::JStr(adInfo, "asker"), to, adInfo);   // 2.3.0
+        if (npcWhisper && !between && !lines.empty() && !Util::JStr(adInfo, "item").empty()) Deals::Offered(to, Util::JStr(adInfo, "item"), adInfo.value("price", 0));
+        {
+            std::scoped_lock lock(g_lock);
+            if (kind == "ambient" || kind == "followup" || kind == "event") g_lanes.lines += static_cast<int>(lines.size());
+            QueueLines(lines, kind, q.thread, q.rides);
+            if (!whisper && !npcWhisper && !q.rides) g_lastKind = kind;
+        }
+    }
+
+    // The whole answer: the talk, and each line that rode along read as the turn of its own it used to be.
+    void ReadAnswer(const Asked& q, const std::vector<Asked>& a_riders, const std::string& a_text)
+    {
+        if (a_riders.empty()) {
+            Use(q, a_text);
+            return;
+        }
+        std::vector<ThreadCore::Want> wants;
+        for (const auto& r : a_riders) wants.push_back({ r.kind == "news", r.to });
+        const auto parts = ThreadCore::Take(a_text, wants, q.writers);
+        if (!parts.talk.empty()) Use(q, parts.talk);
+        for (std::size_t i = 0; i < a_riders.size(); ++i) {
+            if (!parts.extra[i].empty()) Use(a_riders[i], parts.extra[i]);
+            else logger::info("World chat: the {} that rode along was not written", a_riders[i].kind == "news" ? std::string("news") : a_riders[i].kind + " by " + a_riders[i].to);
+        }
+    }
+
     void Send(json a_ctx, std::string a_kind)
     {
         Util::Spawn("World chat turn", [ctx = std::move(a_ctx), kind = std::move(a_kind)]() mutable {
             try {
             json profiles = json::array();
-            for (const auto& name : FocusNames(ctx)) {
+            auto focus = FocusNames(ctx);
+            for (const auto& r : ctx.value("riders", json::array())) {   // 2.7.0: and whoever's ad rides along
+                if (const auto n = Util::JStr(r, "to"); Util::JStr(r, "kind") == "ad" && !n.empty() && std::find(focus.begin(), focus.end(), n) == focus.end()) focus.push_back(n);
+            }
+            for (const auto& name : focus) {
                 if (const auto found = FindActor(name); found && found->first) {
                     profiles.push_back({ { "name", name }, { "uuid", found->first } });
                 }
@@ -4456,38 +4787,47 @@ namespace
             ctx["bios"] = Flag("cmBios");   // 2.7.0: who they are, from SkyrimNet's biography, beside how they speak
             Familiarize(ctx);   // 2.1.4
             const auto variant = SnLink::Row();   // 2.1.4: another row, Oculory's own, or SkyrimNet's default when Oculory's has no model
-            const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine", selfies = kind == "selfies", entry = kind == "entry";
+            Asked q;
+            q.kind = kind;
+            q.thread = ctx.value("thread", false);
             // 2.0.2: read without throwing whatever the trigger holds (a null "ad" made value() throw type_error.306)
-            json adInfo = ctx.contains("trigger") && ctx["trigger"].is_object() && ctx["trigger"].contains("ad") ? ctx["trigger"]["ad"] : json::object();
-            if (!adInfo.is_object()) adInfo = json::object();
-            const bool npcWhisper = kind == "npcwhisper", between = npcWhisper && Util::JBool(adInfo, "between");
-            const bool answer = between && Util::JBool(adInfo, "answer");   // answering a whisper someone was asked to send
-            const bool deal = between && adInfo.contains("deal") && adInfo["deal"].is_object();   // 2.3.0: they settle something
-            const int maxLines = deal ? 4 : (whisper || between) && !answer ? 2 : (ad || news || divine || npcWhisper || selfies || entry) ? 1 : ctx.value("max_lines", 3);
-            const auto to = ctx["trigger"].value("to", std::string{});
-            const auto asked = ctx["trigger"].value("text", std::string{});
-            std::vector<std::string> about;   // news: whom it is about (reactions to it credit them)
-            std::vector<std::string> writers;
+            if (ctx.contains("trigger") && ctx["trigger"].is_object() && ctx["trigger"].contains("ad") && ctx["trigger"]["ad"].is_object()) q.ad = ctx["trigger"]["ad"];
+            const bool one = kind == "ad" || kind == "news" || kind == "divine" || kind == "npcwhisper" || kind == "selfies" || kind == "entry";
+            const bool two = kind == "whisper" || (kind == "npcwhisper" && Util::JBool(q.ad, "between") && !Util::JBool(q.ad, "answer"));
+            q.maxLines = AboutDeal(q) ? 4 : two ? 2 : one ? 1 : ctx.value("max_lines", 3);
+            q.to = ctx["trigger"].value("to", std::string{});
+            q.asked = ctx["trigger"].value("text", std::string{});
             for (const auto& n : ctx.value("speakers", json::array())) {
-                if (n.is_string()) writers.push_back(n.get<std::string>());
+                if (n.is_string()) q.writers.push_back(n.get<std::string>());
             }
-            std::vector<std::uint32_t> chatIds;   // the log as numbered in the prompt (#1...): "re #3" comments on the third
-            for (const auto& c : ctx.value("chat", json::array())) chatIds.push_back(c.value("id", 0u));
-            if (news) {
-                for (const auto& n : ctx.value("speakers", json::array())) {
-                    if (n.is_string()) about.push_back(n.get<std::string>());
-                }
+            for (const auto& c : ctx.value("chat", json::array())) q.chatIds.push_back(c.value("id", 0u));
+            if (kind == "news") q.about = q.writers;
+            std::vector<Asked> riders;   // 2.7.0: what rides along
+            for (const auto& r : ctx.value("riders", json::array())) {
+                Asked x;
+                x.kind = Util::JStr(r, "kind"), x.to = Util::JStr(r, "to"), x.rides = true, x.maxLines = 1;
+                if (r.contains("ad") && r["ad"].is_object()) x.ad = r["ad"];
+                for (const auto& n : r.value("about", json::array())) if (n.is_string()) x.about.push_back(n.get<std::string>());
+                riders.push_back(std::move(x));
             }
-            logger::info("World chat: {} turn ({} in the channel, {} line(s) of chat, {} event(s), LLM row '{}')", kind,
-                ctx.value("roster_total", ctx["roster"].size()), ctx["chat"].size(), ctx["events"].size(), variant);
+            {
+                std::scoped_lock lock(g_lock);
+                ++(kind == "player" || kind == "whisper" ? g_lanes.you : Talk(kind) ? g_lanes.talks : g_lanes.alone);
+                g_lanes.along += static_cast<int>(riders.size());
+            }
+            logger::info("World chat: {} turn{}{} ({} in the channel, {} line(s) of chat, {} event(s), LLM row '{}')", kind, q.thread ? std::format(", a talk of up to {}", q.maxLines) : std::string{},
+                riders.empty() ? std::string{} : std::format(", {} riding along", riders.size()), ctx.value("roster_total", ctx["roster"].size()), ctx["chat"].size(), ctx["events"].size(), variant);
             if (const auto speakers = ctx.value("speakers", json::array()); !speakers.empty()) {
                 std::string names;
                 for (const auto& n : speakers) names += (names.empty() ? "" : ", ") + n.get<std::string>();
                 logger::debug("World chat: this turn's writers: {}", names);
             }
-            const auto sentMs = WallMs();   // 2.0.5: lines posted after this, the model did not see
-            const bool queued = PublicSendCustomPromptToLLM(kPrompt, variant.c_str(), Util::Dump(ctx).c_str(),
-                [maxLines, deal, kind, whisper, ad, news, divine, selfies, entry, npcWhisper, between, answer, adInfo, to, asked, about, writers, chatIds, sentMs](const char* a_response, int a_success) {
+            q.sentMs = WallMs();
+            for (auto& r : riders) r.sentMs = q.sentMs;
+            // 2.7.0: whoever posts their pictures stands there waiting for it: a prompt of its own with what that needs
+            const auto* prompt = kind == "selfies" && Merge() ? kSelfiePrompt : kPrompt;
+            const bool queued = PublicSendCustomPromptToLLM(prompt, variant.c_str(), Util::Dump(ctx).c_str(),
+                [q, riders, kind](const char* a_response, int a_success) {
                     try {   // SkyrimNet's thread: an exception here would end the game, and the turn would never finish
                     std::string text = a_response ? a_response : "";
                     if (!a_success) {
@@ -4497,189 +4837,7 @@ namespace
                         Finish(false);
                         return;
                     }
-                    if (npcWhisper && !answer && Util::Lower(Util::Trim(text)).starts_with("none")) {   // 2.2.1: nothing worth a whisper
-                        logger::info("World chat: {} has nothing to whisper about it", to);
-                        Finish(true);
-                        return;
-                    }
-                    if (SameAnswerAgain(text, kind)) {
-                        Finish(true);
-                        return;
-                    }
-                    if (deal) {   // the seller's offer: the buyer is the other one
-                        auto who = adInfo;
-                        if (Util::JBool(adInfo["deal"], "sells")) std::swap(who["from"], who["target"]);
-                        text = Deals::Settled(who, text);
-                    }
-                    if (divine && Util::JBool(adInfo, "reprimand")) Moderators::Decide(adInfo, text);   // 2.4.0: the verdict, off the text
-                    auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || entry || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
-                    for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
-                        l.re = l.re >= 1 && l.re <= chatIds.size() ? chatIds[l.re - 1] : 0;
-                    }
-
-                    for (auto& l : lines) {
-                        if (!news) break;
-                        const auto low = Util::Lower(l.text);
-                        for (const auto& n : about) {
-                            if (Names(low, n)) l.subjects.push_back(n);
-                        }
-                    }
-                    if (whisper || (npcWhisper && !between)) {
-                        for (auto& l : lines) l.with = to;
-                    }
-                    if (between) {   // A to B, then B's answer: only those two, each to the other
-                        const auto target = Util::JStr(adInfo, "target");
-                        std::vector<Line> kept;
-                        for (auto& l : lines) {
-                            const auto w = Util::Lower(l.who);
-                            if (w != Util::Lower(to) && w != Util::Lower(target)) continue;
-                            l.with = w == Util::Lower(to) ? target : to;
-                            l.type = "npc";
-                            if (answer) l.group = "asked";   // shown like the whisper it answers
-                            kept.push_back(std::move(l));
-                        }
-                        lines = std::move(kept);
-                    }
-                    if (ad) {   // the item, price or skill as offered, else a plain ad
-                        const auto adKind = Util::JStr(adInfo, "type");
-                        const bool request = adKind == "buy", reply = adKind == "answer";   // 2.2.1: WTB, and who answers it
-                        auto checked = request || reply ? (lines.empty() ? std::string{} : lines.front().text) : CheckAd(adInfo, lines.empty() ? std::string{} : lines.front().text);
-                        if (request && Requests::Offers(checked) && Requests::Wanted(checked).empty()) checked.clear();   // an offer: not what was asked for
-                        if (reply && !Util::JStr(adInfo, "item").empty() && checked.find(std::to_string(adInfo.value("price", 0))) == std::string::npos) {
-                            checked = std::format("I have {} for {} gold{}.", Util::JStr(adInfo, "item"), adInfo.value("price", 0),
-                                Util::JStr(adInfo, "where").empty() ? std::string{} : ", at " + Util::JStr(adInfo, "where"));
-                        }
-                        if (lines.empty() || checked != lines.front().text) logger::info("World chat: {}'s ad was rewritten plainly", to);
-                        // The type for the subject: trade for wares and services (a sword for hire looks for a group),
-                        // looking for more for a request; a quest giver's own choice (a guild recruiting) stays.
-                        const auto adType = adInfo.value("type", std::string{});
-                        std::string type = adType == "quest" ? "lfm" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
-                        const auto chosen = lines.empty() ? std::string{} : lines.front().type;
-                        if (adType == "quest" && (chosen == "lfm" || chosen == "guild" || chosen == "defense")) type = chosen;
-                        lines.clear();
-                        // "ad": a broadcast, shown in the announcement blue. It takes a flare (Burnished by default) to
-                        // ring across the whole hum; below it the same post goes out as an ordinary one.
-                        bool boosted = true;
-                        if (Flag("wcFlare")) {
-                            std::scoped_lock lock(g_lock);
-                            boosted = FlareTierOf(to) >= static_cast<int>(Num("wcAdFlare"));
-                        }
-                        if (!boosted) logger::debug("World chat: {}'s ad goes out as an ordinary post (flare below {})", to, Num("wcAdFlare"));
-                        if (!checked.empty()) lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
-                        if (!lines.empty() && reply && Flag("wcReplies")) {   // it answers the request, with its quote above
-                            std::scoped_lock lock(g_lock);
-                            lines.back().re = adInfo.value("re", 0u);
-                            FillComment(lines.back());
-                        }
-                        if (request && !lines.empty()) {   // whoever can help reads it soon
-                            std::scoped_lock lock(g_lock);
-                            g_nextAd = std::min(g_nextAd, Clock::now() + Seconds(Rand(45.0f, 110.0f)));
-                        }
-                    }
-                    std::size_t repeats = 0;
-                    if (!whisper && !npcWhisper) {
-                        std::scoped_lock lock(g_lock);
-                        std::vector<Line> queued;
-                        for (const auto& p : g_posting) queued.push_back(p.line);
-                        repeats = DropRepeats(lines, g_log, queued, !ad);
-                        if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
-                            for (auto& l : lines) TidyReply(l);
-                        }
-                        // 2.0.5: one message from each person at a time: a second line from someone in the same answer,
-                        // or while one of theirs is still waiting to be posted, is the same answer again in other words
-                        // (Valerica answered an @ twice); and a second reply from someone to the same post goes too.
-                        // Not for a selfie post, an ad, news or a god's word: those are posts of their own.
-                        if (!selfies && !ad && !news && !divine && !entry) {
-                            std::set<std::string> waiting;
-                            // 2.6.1: what you said is answered whatever else of theirs is still on its way: only another
-                            // answer to you counts then (the one you spoke to was silent because of an old post in the queue)
-                            const bool toYou = kind == "player";
-                            const auto you = Util::Lower(Util::PlayerName());
-                            const auto counts = [&](const Line& a_l) { return !toYou || (a_l.re && Util::Lower(a_l.reWho) == you) || Names(Util::Lower(a_l.text), you); };
-                            for (const auto& q : queued) {
-                                if (!q.who.empty() && counts(q)) waiting.insert(Util::Lower(q.who));
-                            }
-                            std::set<std::pair<std::string, std::uint32_t>> replied;
-                            int seen = 0;
-                            for (auto it = g_log.rbegin(); it != g_log.rend() && seen < 30; ++it, ++seen) {
-                                if (it->re && !it->who.empty()) replied.insert({ Util::Lower(it->who), it->re });
-                                // posted since this turn was sent (still waiting then): the model did not see it, so a
-                                // second line from them answers the same thing again
-                                if (!it->who.empty() && it->ms >= sentMs && it->with.empty() && counts(*it)) waiting.insert(Util::Lower(it->who));
-                            }
-                            const auto before = lines.size();
-                            std::erase_if(lines, [&](const Line& l) {
-                                if (l.who.empty() || !l.with.empty()) return false;
-                                const auto k = Util::Lower(l.who);
-                                if (waiting.contains(k) || (l.re && replied.contains({ k, l.re }))) {
-                                    logger::debug("World chat: dropped a second message from {} ({})", l.who, l.text.substr(0, 80));
-                                    return true;
-                                }
-                                waiting.insert(k);
-                                if (l.re) replied.insert({ k, l.re });
-                                return false;
-                            });
-                            repeats += before - lines.size();
-                        }
-                        // 2.6.1: a word on the light under a picture whose own description has none is about nothing there
-                        std::erase_if(lines, [](const Line& l) {
-                            const auto* at = l.re ? LineById(l.re) : nullptr;
-                            if (!at || at->pic.empty() || !AboutTheLight(l.text + " ") || AboutTheLight(PictureText(at->pic) + " " + at->text + " ")) return false;
-                            logger::debug("World chat: left out a remark on a picture's light by {} ({})", l.who, l.text.substr(0, 80));
-                            return true;
-                        });
-                        TrimMentions(lines, g_log, queued);
-                        DropSpotlight(lines, kind);
-                        PlaceEmojis(lines, g_log, queued);
-                        ResolvePictures(lines, g_log, selfies || entry ? json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } } : json::object());
-                        StripFlareEmojis(lines);
-                        // 2.2.1: nobody is whispered an ad they did not ask for
-                        if (npcWhisper && !answer && !deal && Util::JStr(adInfo, "item").empty()) {
-                            const auto ads = std::erase_if(lines, [](const Line& l) { return Requests::Offers(l.text) || TypeFromText(l.text) == "trade"; });
-                            if (ads) logger::info("World chat: {}'s whisper was an ad nobody asked for: dropped", to);
-                        }
-                    }
-                    if (selfies && std::none_of(lines.begin(), lines.end(), [](const Line& l) { return !l.pic.empty(); })) {
-                        // The pictures go out even when the words came without them (or not at all): the first ones as a post.
-                        std::vector<Line> one{ Line{ to, lines.empty() ? std::string{} : lines.front().text, false, "", "", lines.empty() ? std::string("chat") : lines.front().type } };
-                        std::scoped_lock lock(g_lock);
-                        ResolvePictures(one, g_log, json{ { "who", to }, { "pictures", adInfo.value("pictures", json::array()) } });
-                        if (!one.empty() && !one.front().pic.empty()) lines = std::move(one);
-                    }
-                    if (entry) {   // 2.5.0: an answer to the host's post, with the picture the contest asks for
-                        const auto medium = Util::JStr(adInfo, "medium");
-                        const bool pic = medium == "meme" || medium == "selfie" || medium == "photo";
-                        std::erase_if(lines, [&](const Line& l) { return Util::Lower(l.who) != Util::Lower(to) || (pic && l.pic.empty()) || (!pic && l.text.size() < 6); });
-                        if (lines.size() > 1) lines.resize(1);
-                        for (auto& l : lines) {
-                            l.tag = "entry:" + Util::JStr(adInfo, "contest");
-                            l.type = "chat", l.more.clear();
-                            if (!pic) l.pic.clear(), l.cap.clear();
-                            l.re = adInfo.value("re", 0u);
-                            std::scoped_lock lock(g_lock);
-                            FillComment(l);
-                        }
-                        Contests::EntryMade(Util::JStr(adInfo, "contest"), !lines.empty());
-                    }
-                    if (ad && repeats) NoteRowTrouble(false);
-                    logger::info("World chat: {} turn answered, {} message(s){}", kind, lines.size(),
-                        repeats ? std::format(" ({} repeat(s) dropped)", repeats) : std::string{});
-                    if (lines.empty()) logger::debug("World chat: nothing usable in: {}", text.substr(0, 500));
-                    // Memories first: QueueLines moves the lines out (before 1.11.0 the memories were written from the
-                    // emptied lines: every NPC whisper was remembered by nobody, and yours read "I whispered back: """).
-                    if (whisper && !lines.empty()) RememberWhisper(to, asked, lines);
-                    if (npcWhisper && !lines.empty()) RememberNpcWhisper(lines);
-                    if (ad && !lines.empty() && Offers::On() && !Util::JStr(adInfo, "item").empty()) {   // the model's words on a card (dcWords)
-                        const auto t = Util::JStr(adInfo, "type");
-                        if (t == "sell" || t == "answer") lines.front().deal = Offers::FromAd(to, adInfo, t == "answer" ? Util::JStr(adInfo, "asker") : std::string{}, false);
-                    }
-                    if (ad && !lines.empty() && !lines.front().deal && Util::JStr(adInfo, "type") == "answer") Deals::Answered(Util::JStr(adInfo, "asker"), to, adInfo);   // 2.3.0
-                    if (npcWhisper && !between && !lines.empty() && !Util::JStr(adInfo, "item").empty()) Deals::Offered(to, Util::JStr(adInfo, "item"), adInfo.value("price", 0));
-                    {
-                        std::scoped_lock lock(g_lock);
-                        QueueLines(lines, kind);
-                        if (!whisper && !npcWhisper) g_lastKind = kind;
-                    }
+                    ReadAnswer(q, riders, text);
                     Finish(true);
                     } catch (const std::exception& e) {
                         logger::error("World chat: the {} turn's answer could not be used: {}", kind, e.what());
@@ -4690,7 +4848,7 @@ namespace
                     }
                 });
             if (!queued) {
-                logger::warn("World chat: SkyrimNet did not take the {} turn (is the template '{}' installed?)", kind, kPrompt);
+                logger::warn("World chat: SkyrimNet did not take the {} turn (is the template '{}' installed?)", kind, prompt);
                 Finish(false);
             }
             } catch (const std::exception& e) {   // the turn never reached SkyrimNet: free the channel for the next one
@@ -4704,6 +4862,42 @@ namespace
     }
 
     json PagesFor(const std::string& a_kind, const std::string& a_text, const std::string& a_to);   // 2.6.4
+    // 2.7.0 (wcMerge): the next talk takes up to three pieces of other business with it, the longest waiting first:
+    // [{k: "A", kind, to, ad, about [names], labels [who they are], past [the last news not among the lines shown]}].
+    json GetOn()   // game thread
+    {
+        json out = json::array();
+        std::scoped_lock lock(g_lock);
+        while (!g_riders.empty() && out.size() < 3) {
+            const auto r = std::move(g_riders.front());
+            g_riders.pop_front();
+            if (r.kind != "news" && (g_dead.contains(Util::Lower(r.to)) || (r.kind == "ad" && AwayWhy(r.to)))) continue;   // gone meanwhile
+            json past = json::array();
+            if (r.kind == "news") {   // so that it is not told twice, further back than the lines a turn reads
+                const auto v = Config::Get("snSmartBack");
+                const auto back = static_cast<std::size_t>(std::clamp(v.is_number() ? v.get<int>() : 500, 50, 1000));
+                for (std::size_t i = g_log.size(), seen = 0; i-- > 0 && seen < back && past.size() < 6; ++seen) if (g_log[i].type == "news") past.push_back(Util::Utf8Prefix(g_log[i].text, 110));
+            }
+            out.push_back({ { "k", std::string(1, static_cast<char>('A' + out.size())) }, { "kind", r.kind }, { "to", r.to }, { "ad", r.ad }, { "about", r.about }, { "labels", r.labels }, { "past", past } });
+        }
+        return out;
+    }
+    void Ride(std::string a_kind, std::string a_to, json a_ad)   // game thread: it waits for the next talk
+    {
+        Rider r{ std::move(a_kind), std::move(a_to), a_ad.is_object() ? std::move(a_ad) : json::object(), {}, {}, Clock::now() };
+        std::scoped_lock lock(g_lock);
+        if (r.kind == "news") {
+            r.about = PickSpeakers("news", "", 2);
+            for (const auto& n : r.about) {
+                const auto* m = MemberOf(n);
+                r.labels.push_back(!m || m->role.empty() ? n : n + " (" + m->role + ")");
+            }
+            if (r.about.empty()) return;
+        }
+        logger::debug("World chat: {}{} rides along with the next talk", r.kind, r.to.empty() ? std::string{} : " by " + r.to);
+        g_riders.push_back(std::move(r));
+        while (g_riders.size() > 5) g_riders.pop_front();
+    }
     void StartTurn(const std::string& a_kind, const std::string& a_text, const std::string& a_to = {}, const json& a_adIn = json::object())
     {
         const json a_ad = a_adIn.is_object() ? a_adIn : json::object();   // always an object: the prompt and the code read its fields
@@ -4719,6 +4913,7 @@ namespace
         try {
             ctx = BuildContext(a_kind, a_text, a_to, a_ad);
             ctx["pages"] = PagesFor(a_kind, a_text, a_to);   // 2.6.4
+            if (Merge() && Talk(a_kind)) ctx["riders"] = GetOn();   // 2.7.0
         } catch (const std::exception& ex) {   // 1.12.0 and 1.13.0 ended the game here on a player's whisper
             logger::error("World chat: the {} turn could not be prepared: {}", a_kind, ex.what());
             return;
@@ -6068,6 +6263,10 @@ namespace
         }
         if (readers.empty()) return;
         g_reacting = true;
+        {
+            std::scoped_lock lock(g_lock);
+            ++g_lanes.reactions;
+        }
         Util::Spawn("WorldChat.cpp:3967 worker", [ctx = std::move(ctx), ids = std::move(ids), readers = std::move(readers)]() {
             const auto variant = SnLink::Row("wcReactVariant");   // 2.1.4; 2.1.5: a row of its own when one is set
             const auto drawing = static_cast<std::size_t>(std::count_if(ctx["posts"].begin(), ctx["posts"].end(), [](const json& p) { return p.contains("attention"); }));
@@ -7089,14 +7288,18 @@ namespace
                     if (now >= g_nextReactions) g_nextReactions = now + 5s;
                 } else if (Slate::Auto()) {   // 2.1.6: when the talk has settled over something new, not every so many minutes
                     int fresh = 0;
-                    std::int64_t last = 0;
+                    std::int64_t last = 0, first = 0;
                     for (auto it = g_log.rbegin(); it != g_log.rend() && fresh < 10; ++it) {
                         if (it->id && it->id <= g_reactedUpTo) break;
                         if (!it->id || !it->with.empty() || it->type == "system" || it->type == "hardcore") continue;
                         ++fresh;
-                        last = std::max(last, it->ms);
+                        last = std::max(last, it->ms), first = it->ms;
                     }
-                    const bool settled = WallMs() - last > 12000 && std::none_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial && !p.line.who.empty(); });
+                    // 2.7.0: a stretch of talk goes on for minutes, and nobody's post waits for its end: three of them, or one
+                    // that has stood there for as long as the answers used to take, are enough
+                    const bool talk = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return p.line.key != 0; });
+                    const bool settled = (WallMs() - last > 12000 && std::none_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial && !p.line.key && !p.line.who.empty(); }) &&
+                                             (!talk || fresh >= 3 || WallMs() - first > 40000)) || (talk && WallMs() - first > 60000);
                     const bool asked = now >= g_nextReactions;   // a post is taking off, or you wrote one (ScheduleReactions)
                     if (!g_reacting.load() && ((fresh > 0 && settled) || fresh >= 8 || asked)) {
                         react = true;
@@ -7239,6 +7442,16 @@ namespace
             it = due.begin() + static_cast<std::ptrdiff_t>(std::min(index, due.size()));
         }
         for (auto& p : due) {
+            if (p.line.keyRe) {   // 2.7.0: it answers a message of the same talk, which has its number now
+                std::scoped_lock lock(g_lock);
+                const auto it = g_threadIds.find(p.line.keyRe);
+                if (it == g_threadIds.end()) {
+                    logger::debug("World chat: {}'s message answered one that was never posted: left out", p.line.who);
+                    continue;
+                }
+                p.line.re = it->second;
+                FillComment(p.line);
+            }
             // 2.6.0: whoever sells or asks for something in their own words gets the card for it as well. Not a reply (that is
             // talk about somebody else's ware), not the gods.
             if (auto& l = p.line; l.type == "trade" && !l.deal && !l.player && !l.who.empty() && l.with.empty() && !l.re && l.group != "divine" && l.pic.empty() && Offers::On()) l.deal = Offers::FromText(l.who, l.text);
@@ -7266,11 +7479,13 @@ namespace
         // A turn sent within a few seconds of the last answer can get that answer back word for word (seen up to 3 s
         // after): yours wait 5 s after the last answer, the automatic ones 10 s, and those also wait for answers still
         // being posted. Yours (a whisper, a message) go ahead of those.
-        bool topicPending = false, answersPending = false, rested = false, restedYou = false;
+        bool topicPending = false, answersPending = false, talkPending = false, rested = false, restedYou = false;
         {
             std::scoped_lock lock(g_lock);
-            answersPending = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial; });
-            topicPending = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return p.kind == "ambient"; });
+            answersPending = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial && !p.line.key; });
+            // 2.7.0: a talk's messages come over minutes: they hold up the next talk, and nothing else
+            talkPending = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return p.line.key != 0; });
+            topicPending = talkPending || std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return p.kind == "ambient"; });
             rested = now - g_lastAnswerAt >= 10s;
             restedYou = now - g_lastAnswerAt >= 5s;
         }
@@ -7307,12 +7522,13 @@ namespace
                 g_playerText.clear();
                 g_playerTurnAt.reset();
                 g_followupAt.reset();
+                CutTalk(0.0f);   // 2.7.0: a talk that was still being written when you wrote
                 g_followups = 0;
             } else if (!g_paused.load() && rested && !answersPending && !g_playerTurnAt) {
                 // 2.0.5: not while your message waits for its own turn (2 s): a followup sent in that gap saw your @Name
                 // and answered it, then your turn answered it again (Valerica, twice).
                 const auto cooldown = Seconds(std::max(0.5f, Num("wcEventCooldown")) * 60.0f);
-                if (!g_newEvents.empty() && Flag("wcReactToEvents") && now - g_lastEventTurn >= cooldown) {
+                if (!g_newEvents.empty() && Flag("wcReactToEvents") && now - g_lastEventTurn >= cooldown && (!talkPending || CutTalk(45.0f))) {
                     kind = "event";
                     for (const auto& e : g_newEvents) text += (text.empty() ? "" : " ") + e;
                     g_newEvents.clear();
@@ -7321,7 +7537,7 @@ namespace
                     kind = "askedanswer";
                 } else if (!g_selfiePosts.empty() && g_selfiePosts.front().at <= now) {
                     kind = "selfies";
-                } else if (g_followupAt && *g_followupAt <= now) {
+                } else if (g_followupAt && *g_followupAt <= now && !talkPending) {
                     kind = "followup";
                     g_followupAt.reset();
                 } else if (now >= g_nextEntry) {   // 2.5.0: somebody sends something in for a contest, when one is due
@@ -7342,7 +7558,7 @@ namespace
                 } else if (now >= g_nextNpcWhisper) {
                     kind = "npcwhisper";
                     ScheduleNpcWhisper();
-                } else if (now >= g_nextAmbient && !topicPending) {
+                } else if ((now >= g_nextAmbient || (!g_riders.empty() && now - g_riders.front().since > 150s)) && !topicPending) {   // 2.7.0: what waits to ride along brings the next talk on
                     kind = "ambient";
                     g_followups = 0;
                 }
@@ -7350,6 +7566,7 @@ namespace
         }
         if (!notice.empty()) Chat::System(notice);
         if (kind.empty()) return;
+        const bool rides = [&] { std::scoped_lock lock(g_lock); return Merge() != 0 && g_nextAmbient != Clock::time_point::max(); }();   // (no talks of their own: nothing to ride with)
         if (kind == "ambient") {
             std::scoped_lock lock(g_lock);
             ScheduleAmbient();
@@ -7377,15 +7594,19 @@ namespace
             const auto adKind = Util::JStr(*ad, "type");
             const bool ware = !Util::JStr(*ad, "item").empty() && (adKind == "sell" || adKind == "answer");
             if (ware && Offers::On() && !Flag("dcWords") && Offers::Post(ad->value("name", std::string{}), *ad, adKind == "answer" ? Util::JStr(*ad, "asker") : std::string{}, false, ad->value("re", 0u))) return;
+            // 2.7.0: it rides along with the next talk, unless it answers you: you are waiting for that
+            if (rides && Util::Lower(Util::JStr(*ad, "asker")) != Util::Lower(Util::PlayerName())) return Ride(kind, ad->value("name", std::string{}), *ad);
             StartTurn(kind, "", ad->value("name", std::string{}), *ad);
             return;
         }
+        if (kind == "news" && rides) return Ride(kind, {}, json::object());
         if (kind == "divine") {
             const auto pick = PickDivine();
             if (!pick) {
                 logger::debug("World chat: no Prince or Divine in the channel to speak");
                 return;
             }
+            if (rides && !Util::JBool(*pick, "reprimand")) return Ride(kind, pick->value("god", std::string{}), *pick);   // (a case for those on duty does not wait)
             StartTurn(kind, "", pick->value("god", std::string{}), *pick);
             return;
         }
@@ -7419,7 +7640,8 @@ namespace
                 const auto place = Eyes::Place(pc);
                 where = std::string(cell && cell->IsInteriorCell() ? "indoors" : "outdoors") + (place.empty() ? std::string{} : ", " + place);
             }
-            StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn },
+            const bool travels = [&] { std::scoped_lock lock(g_lock); return std::any_of(g_followers.begin(), g_followers.end(), [&](const auto& f) { return Util::Lower(f.name) == Util::Lower(q.who); }); }();
+            StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn }, { "travels", travels },
                 { "when", when }, { "where", where } });
             return;
         }
@@ -7695,6 +7917,7 @@ namespace WorldChat
             std::scoped_lock lock(g_lock);
             g_burst.clear();   // a memory is never written while another save is loading
             g_posting.clear();
+            g_riders.clear(), g_threadIds.clear();   // 2.7.0
             g_knowledgeRecheck.reset();
             g_playerTurnAt.reset();
             g_followupAt.reset();
@@ -7775,6 +7998,7 @@ namespace WorldChat
         }
         if (!Flag("wcReplyToPlayer")) return;
         std::scoped_lock lock(g_lock);
+        CutTalk(0.0f);   // 2.7.0
         g_playerText += (g_playerText.empty() ? "" : "\n") + std::string("[") + TypeTag(type) + "] " + Readable(line, 140, true);
         g_playerTurnAt = Clock::now() + 2s;
         if (Flag("wcReactions")) ScheduleReactions(Rand(40.0f, 80.0f));   // people react to what you post
@@ -8649,6 +8873,15 @@ namespace WorldChat
         return { g_dead.begin(), g_dead.end() };
     }
 
+    std::string LanesNote()   // 2.7.0
+    {
+        std::scoped_lock lock(g_lock);
+        const auto& l = g_lanes;
+        const int all = l.you + l.alone + l.talks;
+        if (!all) return "No turn yet this session.";
+        return std::format("This session: {} turns for you, {} talks with {} messages and {} other things along, {} turns for one message, {} reactions. {:.1f} messages a turn.", l.you, l.talks, l.lines, l.along, l.alone, l.reactions,
+            static_cast<double>(l.lines + l.along + l.alone + l.you) / all);
+    }
     std::string MenuNote()
     {
         std::scoped_lock lock(g_lock);

@@ -23,7 +23,7 @@ def check(name, c, want=(), absent=()):
             print(f"FAIL {name} (trim={trim}) rc={r.returncode} {r.stderr[:300]} missing/present: {bad}\n---\n{r.stdout[:6000]}\n---")
 
 
-ALL = {"friends": True, "friends_you": True, "whisper": True, "whisper_you": True, "invite": True, "invite_you": True, "shop": True, "pages": True, "quests": True}
+ALL = {"friends": True, "friends_you": True, "whisper": True, "whisper_you": True, "invite": True, "invite_you": True, "shop": True, "pages": True, "walls": True, "quests": True}
 
 
 def person(n, name, **more):
@@ -37,7 +37,7 @@ NAZEEM = person(1, "Nazeem", role="merchant", faction="Court of Whiterun", flare
                 quest="Well Liked (1 of 3)", did=["b"], status="Do you get to the Cloud District?", status_old=2, about="A man of means.",
                 news=['they wrote in World chat: "The market smells today." (1 like, 2 dislikes: Ysolda \U0001F44E)', "Ysolda turned down their friend request on SkyBook"],
                 waiting=[{"from": "Belethor", "what": "a friend request", "how": "both of Whiterun", "why": "he smells money"}, {"from": "Mikael", "what": "an invitation to a party, Lute Crew", "how": "a stranger to them", "why": ""}],
-                friends=["Hulda"], friends_more=3, knows=[{"name": "Ysolda", "how": "both of Whiterun"}, {"name": "Sven", "how": "only from the network"}], party="(unnamed)", you="has met Dragonborn", you_friend=True,
+                pages=[{"who": "Hulda", "text": "You still owe for the mead."}], friends=["Hulda"], friends_more=3, knows=[{"name": "Ysolda", "how": "both of Whiterun"}, {"name": "Sven", "how": "only from the network"}], party="(unnamed)", you="has met Dragonborn", you_friend=True,
                 wares=[{"k": "a", "name": "Gilded Laurel", "kind": "portrait frame", "price": 900, "state": "later"}, {"k": "b", "name": "Old Portrait", "kind": "portrait filter", "price": 400, "state": "can"},
                        {"k": "c", "name": "Frostbite", "kind": "name effect", "price": 0, "state": "own"}])
 BASE = {"player_name": "Dragonborn", "hour": "14:00", "nsfw": False, "busy": 1, "may": ALL,
@@ -45,13 +45,13 @@ BASE = {"player_name": "Dragonborn", "hour": "14:00", "nsfw": False, "busy": 1, 
                   {"k": "b", "name": "Meme of the Day", "host": "Sheogorath", "what": "the funniest meme", "until": "for an hour yet", "contest": True}],
         "people": [NAZEEM, person(2, "Hulda", uuid=0)]}
 check("everything", BASE,
-      want=["N | answer | name | yes, no or block | why", "N | friend | name | why", "N | whisper | name | what about", "N | invite | name |", "N | buy | letter", "N | save | letter", "N | quest | letter", "N | status |", "N | about |", "N | aim |",
+      want=["N | answer | name | yes, no or block | why", "N | friend | name | why", "N | whisper | name | what about", "N | invite | name |", "N | buy | letter", "N | save | letter", "N | quest | letter", "N | status |", "N | about |", "N | aim |", "N | page | name |",
             "About a third of them do nothing this time", "- Dragonborn is one of the people there: nobody decides for Dragonborn, and only those who know Dragonborn may turn to them (a friend request, a whisper, an invitation), when they have a reason to.\n",
             "No real swearing", "It is 14:00 in Skyrim.\n", "a) Well Liked, by Dibella: collect 3 likes, until tomorrow, 6 in the morning\nb) Meme of the Day, by Sheogorath: the funniest meme, for an hour yet (a contest: one winner)\n",
             "### 1. Nazeem (merchant; Court of Whiterun)\n<bio_summary profile of 101>\n<bio_personality profile of 101>\nWAITING FOR",
             "WAITING FOR THEIR ANSWER:\n- a friend request from Belethor (both of Whiterun): he smells money\n- an invitation to a party, Lute Crew from Mikael (a stranger to them)\n",
             "Lately:\n- they wrote in World chat: \"The market smells today.\" (1 like, 2 dislikes: Ysolda", "- Ysolda turned down their friend request on SkyBook\n",
-            "After on the network: to be seen above the market crowd\nGoing for: Well Liked (1 of 3)\nHas done, or is in: b\nFriends: Hulda and 3 more\nKnows, not a friend there: Ysolda (both of Whiterun), Sven (only from the network)\n",
+            "On their page, without a word back yet:\n- Hulda: You still owe for the mead.\nAfter on the network: to be seen above the market crowd\nGoing for: Well Liked (1 of 3)\nHas done, or is in: b\nFriends: Hulda and 3 more\nKnows, not a friend there: Ysolda (both of Whiterun), Sven (only from the network)\n",
             "And Dragonborn: has met Dragonborn, friends there\nIn a party: (unnamed)\n", 'Status: "Do you get to the Cloud District?" (2 days old). About: "A man of means."\n',
             "Flare: Kindled, 420 points; wears Emberglow; saves for Gilded Laurel\n  a) Gilded Laurel, portrait frame, 900 points (not enough yet)\n  b) Old Portrait, portrait filter, 400 points\n  c) Frostbite, name effect: owns it, not worn now\n",
             "### 2. Hulda\nAfter on the network: nothing yet (they need an aim)\nFriends: none yet\nStatus: none. About: none\nFlare: 0 points\n", "Write what these 2 people do now"],
@@ -63,7 +63,7 @@ check("whispers to the player alone, no shop", dict(BASE, may=less, games=[], bu
       absent=["N | buy", "N | quest", "N | status", "Flare: ", "Status: ", "Quests and contests", "No real swearing"])
 none = {k: False for k in ALL}
 check("nothing but aims", dict(BASE, may=none, games=[], busy=2), want=["N | aim |", "nobody decides for Dragonborn.\n", "It is a lively place"],
-      absent=["N | answer", "N | friend", "N | whisper", "N | invite", "Friends: ", "Whispers go to", "Nobody whispers", "Whoever is asked"])
+      absent=["N | page", "N | answer", "N | friend", "N | whisper", "N | invite", "Friends: ", "Whispers go to", "Nobody whispers", "Whoever is asked"])
 check("no whispers to the player", dict(BASE, may=dict(ALL, whisper_you=False)), want=["- Nobody whispers to Dragonborn.\n", "(a friend request, an invitation)"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

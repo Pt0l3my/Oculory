@@ -7,8 +7,8 @@
 
 // Posting on a friend's page (2.5.0): on SkyBook, friends write on each other's pages: NPCs on their friends' and on
 // yours, you on theirs. Whoever's page it is answers under it, and you can write under a post on your page as well.
-//  - oculory_wall.prompt, on World chat's row: one post and its answer a turn, sbWallsDay of them a game day at most. What
-//    you write always gets its answer.
+//  - NPCs write on a page, and answer there, when they decide to (Minds.cpp, 2.7.0), sbWallsDay posts a game day at most.
+//    What you write gets its answer at once: a turn of its own (oculory_wall.prompt, on World chat's row).
 //  - Kept with the save: the last thirty posts of a page. The page: Walls::Page, inside WorldChat::Profile.
 // g_mx is a leaf: World chat's lock may be held when Page is called, nothing of World chat is called while it is held.
 
@@ -99,11 +99,13 @@ namespace
         Browser::ProfileAgain(Shown(a_owner));
     }
 
-    // One turn: who writes on whose page and the answer (a_id 0), or only the answer to what is there. Game thread.
+    // Somebody answers what you wrote (on their page, or under theirs on yours). Game thread.
     void Turn(const std::string& a_owner, const std::string& a_who, int a_id, const std::string& a_answers)
     {
         if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) return;
         json earlier = json::array(), thread = nullptr;
+        std::uint64_t uuid = 0;   // 2.7.0: the one who answers, for their biography
+        for (const auto& r : WorldChat::Roster()) if (Util::Lower(r.name) == Util::Lower(a_answers)) uuid = WorldChat::Uuid(r.name, r.base, false);
         {
             std::scoped_lock lock(g_mx);
             if (const auto it = g_walls.find(Util::Lower(a_owner)); it != g_walls.end()) {
@@ -116,32 +118,25 @@ namespace
                 }
             }
         }
-        if (a_id && thread.is_null()) return;
+        if (thread.is_null()) return;
         while (earlier.size() > 4) earlier.erase(earlier.begin());
-        static constexpr const char* kWhy[] = { "to thank them for something", "to tease them about something they did or wrote", "to ask them for something, or when they meet again", "because something reminded them of an old story the two share", "to congratulate them, or say they are sorry for them",
-            "to say what everybody ought to know about them", "to complain about somebody they both know", "to remind them of something they owe or promised", "because they miss them, and would rather not say it plainly", "for no reason at all: a greeting" };
-        const json ctx = { { "owner", Shown(a_owner) }, { "owner_role", a_owner.empty() ? "" : RoleOf(a_owner) }, { "writer", Shown(a_who) }, { "writer_role", a_who.empty() ? "" : RoleOf(a_who) }, { "tie", TieOf(a_who, a_owner) }, { "why", kWhy[g_rng() % std::size(kWhy)] },
+        const json ctx = { { "owner", Shown(a_owner) }, { "owner_role", a_owner.empty() ? "" : RoleOf(a_owner) }, { "writer", Shown(a_who) }, { "writer_role", a_who.empty() ? "" : RoleOf(a_who) }, { "tie", TieOf(a_answers, Util::Lower(a_answers) == Util::Lower(a_owner) ? a_who : a_owner) }, { "uuid", uuid },
             { "answers", a_answers }, { "thread", thread }, { "earlier", earlier }, { "happened", WorldChat::Happenings(4) }, { "player_name", Util::PlayerName() }, { "nsfw", Flag("wcNsfw", false) } };
         g_busy = true, g_busySince = Clock::now();
-        const auto hand = a_id ? a_answers : a_who;
+        const auto& hand = a_answers;
         if (!hand.empty() && Util::Lower(hand) != Util::Lower(Util::PlayerName())) WorldChat::OnDevice(hand, std::format("writing on {}'s page on SkyBook", Shown(a_owner)), 60.0f);
-        const bool queued = PublicSendCustomPromptToLLM("oculory_wall", SnLink::Row().c_str(), Util::Dump(ctx).c_str(), [a_owner, a_who, a_id, a_answers](const char* a_response, int a_success) {
+        const bool queued = PublicSendCustomPromptToLLM("oculory_wall", SnLink::Row().c_str(), Util::Dump(ctx).c_str(), [a_owner, a_id, a_answers](const char* a_response, int a_success) {
             const std::string text = a_response ? a_response : "";
             g_busy = false;
             if (!a_success) return logger::warn("SkyBook: a page's turn failed: {}", text.substr(0, 200));
-            const auto said = ContestCore::Labelled(text, { "POST", "ANSWER" });
+            const auto said = ContestCore::Labelled(text, { "ANSWER" });
             const auto words = [&](const char* a_key) {
                 const auto it = said.find(a_key);
                 auto t = it == said.end() ? std::string{} : WorldChat::CleanText(it->second);
                 return t.size() < 2 || ContestCore::Low(t).starts_with("none") ? std::string{} : t;
             };
-            Util::RunOnGameThread([a_owner, a_who, a_id, a_answers, post = words("POST"), answer = words("ANSWER")]() {
-                int id = a_id;
-                if (!id) {
-                    if (post.empty() || (!Friends::Are(a_who, a_owner))) return;
-                    id = Add(a_owner, a_who, post);
-                }
-                if (!answer.empty() && !a_answers.empty()) Under(a_owner, id, Me(a_answers), answer);
+            Util::RunOnGameThread([a_owner, a_id, a_answers, answer = words("ANSWER")]() {
+                if (!answer.empty()) Under(a_owner, a_id, Me(a_answers), answer);
                 Show(a_owner);
             });
         });
@@ -175,23 +170,55 @@ namespace Walls
             if (!answers.empty() && able(answers)) Turn(due.owner, who, due.id, answers);
             return;
         }
-        if (Today() != g_today) g_today = Today(), g_made = 0;
-        g_next = now + std::chrono::seconds(std::uniform_int_distribution<int>(150, 420)(g_rng));
-        if (can.empty() || g_made >= Num("sbWallsDay", 6, 0, 60)) return;
-        auto names = can;
-        std::shuffle(names.begin(), names.end(), g_rng);
-        for (const auto& who : names) {
-            auto friends = Friends::Of(who);
-            if (friends.empty()) continue;
-            std::shuffle(friends.begin(), friends.end(), g_rng);
-            for (const auto& f : friends) {
-                const auto owner = Me(f);
-                if (!owner.empty() && !able(owner)) continue;
-                ++g_made;
-                Turn(owner, who, 0, owner);   // on your page nobody answers for you
-                return;
-            }
+    }
+
+    // ---- 2.7.0: for Minds ------------------------------------------------------------------------------------------------
+    // What friends wrote on an NPC's page within three days and got no word for yet. Any thread.
+    std::vector<Open> Unanswered(const std::string& a_owner)
+    {
+        std::vector<Open> out;
+        const int today = Today();
+        std::scoped_lock lock(g_mx);
+        const auto it = g_walls.find(Util::Lower(a_owner));
+        if (a_owner.empty() || it == g_walls.end()) return out;
+        for (const auto& p : it->second) {
+            if (p.who.empty() || today - p.day > 3 || std::any_of(p.under.begin(), p.under.end(), [&](const Note& n) { return Util::Lower(n.who) == Util::Lower(a_owner); })) continue;
+            out.push_back({ p.who, p.text });
         }
+        return out;
+    }
+    bool MayWrite(const std::string& a_who, const std::string& a_owner)   // a_owner "": your page
+    {
+        if (!On() || !Friends::Are(a_who, a_owner)) return false;
+        std::scoped_lock lock(g_mx);
+        if (Today() != g_today) g_today = Today(), g_made = 0;
+        return g_made < Num("sbWallsDay", 6, 0, 60);
+    }
+    void WriteBy(const std::string& a_who, const std::string& a_owner, const std::string& a_text)   // game thread
+    {
+        if (!MayWrite(a_who, a_owner)) return;
+        {
+            std::scoped_lock lock(g_mx);
+            ++g_made;
+        }
+        Add(a_owner, a_who, a_text);
+        if (!a_owner.empty()) Minds::Note(a_owner, a_who + " wrote on their SkyBook page: \"" + a_text + "\"", 3);
+        Show(a_owner);
+    }
+    bool AnswerBy(const std::string& a_owner, const std::string& a_who, const std::string& a_text)   // game thread: under the last thing a_who wrote on their page
+    {
+        int id = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = g_walls.find(Util::Lower(a_owner));
+            if (it == g_walls.end()) return false;
+            for (const auto& p : it->second) if (Util::Lower(p.who) == Util::Lower(a_who)) id = p.id;
+        }
+        if (!id) return false;
+        Under(a_owner, id, a_owner, a_text);
+        Minds::Note(a_who, a_owner + " answered what they wrote on " + a_owner + "'s page: \"" + a_text + "\"", 1.5);
+        Show(a_owner);
+        return true;
     }
 
     std::string Write(const std::string& a_owner, const std::string& a_text)   // you, on a friend's page; "" done. Game thread

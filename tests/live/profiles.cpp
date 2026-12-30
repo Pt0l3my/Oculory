@@ -8,7 +8,7 @@ static void Check(bool a_ok, const char* a_what) { if (!a_ok) ++g_bad, std::prin
 int main()
 {
     json now = { { "snSmart", false }, { "snSmartBack", 500 }, { "wcTalkChance", 50.0 }, { "wcRecallOwn", 25 }, { "openKey", 28 }, { "typed", { "hello" } }, { "wcHopFramesSet", true }, { "wcVariant", "" } };
-    Check(Ready().size() == 3 && Ready()[0].name == "Smart lookback (default)" && !Ready()[0].own, "the ready made ones");
+    Check(Ready().size() == 4 && Ready()[0].name == "Smart lookback (default)" && !Ready()[0].own, "the ready made ones");
     for (const auto& p : Ready()) Check(p.set.is_object() && p.set.size() == Ready()[0].set.size(), "all of them hold the same settings");
     auto c = Changes(now, Ready()[0].set);
     Check(c.size() == 3 && c["snSmart"] == true && c["wcTalkChance"] == 20 && !c.contains("snSmartBack"), "only what differs, and only settings there are");

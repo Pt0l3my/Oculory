@@ -1465,8 +1465,19 @@ namespace
         Toggle(v, "wcReplyToPlayer", "Answer you", "When you write in World, those addressed (or with something to say) answer.");
         Slider(v, "wcMomentum", "Conversations go on", 0.0f, 90.0f, "%.0f%%", true,
             "The chance that, after a few messages, someone answers or chimes in again (lower each time).");
+        Choice(v, "wcMerge", "One turn writes", { { "off", "One thing: a turn for everything" }, { "jobs", "The talk, with news and ads along" }, { "full", "A stretch of talk, with news and ads" } },
+            "2.7.0: how much World chat gets out of one request to the model. Most of a request is the same whatever it is for: the channel, "
+            "the rules, who is there. So news, ads, requests and the gods' words ride along with the next talk (within two and a half "
+            "minutes), and a talk is a stretch of messages that answer each other, posted over the next minutes. When you write, or "
+            "something happens, what is left of it is dropped and people turn to that. Your messages and whispers, reactions, pictures "
+            "just taken and contest entries keep turns of their own: nobody waits for them. The first choice is how it was before.");
+        {
+            Dep d(Config::Get("wcMerge") != json("full"));
+            Slider(v, "wcThreadLines", "Messages in a stretch, at most", 3.0f, 8.0f, "%.0f", true, "One person fewer than messages writes them, two more at the longest. More of them cost little more, but the later ones know less of what happened since.");
+        }
+        Note(WorldChat::LanesNote());
         Slider(v, "wcMaxLines", "Messages at a time, at most", 1.0f, 6.0f, "%.0f", true,
-            "One LLM call writes this many messages at most: a new topic's spread over the conversation time, answers "
+            "One request to the model writes this many messages at most (with stretches of talk: the answers to you alone): a new topic's spread over the conversation time, answers "
             "spaced as set above.");
 
         Section("What happens");
@@ -1677,7 +1688,7 @@ namespace
                 "On SkyBook: people on their friends' pages and on yours, and you on theirs. Whoever's page it is answers under it.");
             {
                 Dep d(!On(v, "sbWalls"));
-                Slider(v, "sbWallsDay", "Posts on pages a game day, at most", 0.0f, 30.0f, "%.0f", true, "One request to the model each, with the answer. What you write always gets an answer.");
+                Slider(v, "sbWallsDay", "Posts on pages a game day, at most", 0.0f, 30.0f, "%.0f", true, "They write and answer when they decide to (World chat > Decisions). What you write always gets an answer.");
             }
             Toggle(v, "sbFriendToPlayer", "NPCs may send you requests", "Only those with a reason to: they travel with you, met you, whispered or wrote with you.");
         }

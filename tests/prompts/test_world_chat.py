@@ -306,6 +306,29 @@ check("no biographies", ctx(bios=False), want=["<speech_style profile of 1234567
 check("plans", ctx(plans=[{"who": "Nazeem", "text": "what they are after: to be seen above the market crowd; saving Flare points for Gilded Laurel"}]),
       want=["What is on their minds on the network these days", "- Nazeem: what they are after: to be seen above the market crowd; saving Flare points for Gilded Laurel\n"])
 check("no plans", ctx(plans=[]), absent=["What is on their minds on the network"])
+# 2.7.0 (wcMerge): a stretch of talk whose messages answer each other, and what rides along with it
+talk = dict(thread=True, max_lines=5, first=3, replies=True, speakers=["Nazeem", "Hulda", "Lydia"], trigger={"kind": "ambient", "text": "", "to": "", "ad": {}})
+rides = [{"k": "A", "kind": "news", "to": "", "ad": {}, "about": ["Nazeem"], "labels": ["Nazeem (merchant)", "Hulda (innkeeper)"], "past": ["The bridge at Riverwood is out."]},
+         {"k": "B", "kind": "ad", "to": "Belethor", "ad": {"type": "buy", "need": "a cart horse", "wares": [{"item": "Iron Ingot", "price": 7}], "works": []}, "about": [], "labels": [], "past": []},
+         {"k": "C", "kind": "divine", "to": "Sheogorath", "ad": {"target": "Nazeem", "deed": "He bought a hat."}, "about": [], "labels": [], "past": []}]
+check("talk", ctx(**talk), want=["Write its next stretch, as it runs over the next minutes", "This time the messages come from Nazeem, Hulda, Lydia: at most two messages each", "the first message you write is #3, the second #4 and so on", "re #3 says who.",
+      "Write the next 4 to 5 messages now.\n", "Write 1 to 5 messages"], absent=["separate posts", "Going out besides", "A|"])
+check("talk with riders", ctx(**dict(talk, riders=rides)), want=["## Going out besides the talk", "A| [News] <the report", "about Nazeem (merchant) or Hulda (innkeeper) (each is who the brackets say", "Told already, so something else in every way: (1) The bridge at Riverwood is out.\n",
+      "B| [Trade] Belethor: WTB <the thing", " a cart horse; to buy one of these: Iron Ingot (worth about 7 gold);", "C| [Chat] Sheogorath: <a comment true to Sheogorath's sphere", "What it is about: He bought a hat. No mortal answers it here.\n",
+      "Write the next 4 to 5 messages now, and after them A| and B| and C|, each on its own line.\n"], absent=["Adult scandal"])
+for kind, ad, want in (("ad", {"type": "answer", "why": "Hulda asked for a cook.", "asker": "Hulda", "low": 10, "high": 40}, "B| [Trade] Belethor: <their answer to Hulda in their own voice, under 25 words>\nHulda asked for a cook. Belethor does that work: takes it on and names a price between 10 and 40 gold"),
+                       ("ad", {"type": "answer", "why": "Hulda asked for one.", "asker": "Hulda", "item": "Iron Pot", "price": 9, "where": "Whiterun"}, "Belethor has it: Iron Pot for 9 gold, at Whiterun. The item and the price exactly as given.\n"),
+                       ("ad", {"type": "quest", "where": "Riverwood", "quest": "", "pitch": "Wolves again.", "line": "", "reply": ""}, "that whoever helps should find them in Riverwood>\nBelethor of Riverwood looks for help. Asked in person, they would say: \"Wolves again.\" Only what"),
+                       ("ad", {"type": "service", "service": "hireling", "facts": "fights for 500 gold"}, "B| [LFG] Belethor: <a short, catchy ad in their own voice>\nBelethor fights for 500 gold. Every price"),
+                       ("ad", {"type": "sell", "item": "Iron Pot", "price": 9, "place": "Belethor's General Goods", "area": "Whiterun", "role": ""}, "WTS Iron Pot for 9 gold! <a short, catchy extra in their own voice to draw buyers>\nTo be had at Belethor's General Goods, Whiterun. The item name"),
+                       ("ad", {"type": "train", "skill": "Speech", "tier": "Expert", "where": "Whiterun"}, "B| [Trade] Belethor: Expert level Speech for reasonable fees in Whiterun! <a short extra"),
+                       ("divine", {"self": True, "target": "Nazeem", "deed": ""}, "B| [Chat] Belethor: <the message, true to Belethor's sphere")):
+    check("rider " + kind + " " + str(ad.get("type", "")), ctx(**dict(talk, riders=[rides[0], dict(rides[1], kind=kind, ad=ad)])), want=[want, "after them A| and B|, each on its own line."])
+check("riders with a short talk", ctx(**dict(talk, thread=False, max_lines=3, riders=rides[:1])), want=["at most one message each", "Write the next messages now, and after them A|, each on its own line.\n"], absent=["the first message you write is"])
+check("talk goes on", ctx(**dict(talk, followups=1, trigger={"kind": "followup", "text": "", "to": "", "ad": {}})), want=["The talk goes on: write its next stretch", "before it has run dry"], absent=["gone on long enough"])
+check("talk goes on too long", ctx(**dict(talk, followups=2, trigger={"kind": "followup", "text": "", "to": "", "ad": {}})), want=["the subject has gone on long enough"])
+check("talk about an event", ctx(**dict(talk, trigger={"kind": "event", "text": "A dragon was seen over Whiterun.", "to": "", "ad": {}})), want=["Just now: A dragon was seen over Whiterun.\nWrite how World takes it"])
+check("talk, what was before", ctx(**dict(talk, earlier=[{"when": "3 days ago", "tag": "Chat", "who": "Hulda", "text": "the roof leaks"}])), want=["Before all of these, on what is talked about now or on somebody's mind", "- 3 days ago, [Chat] Hulda: the roof leaks\n"])
 # 1.12.0: the NSFW switch (off by default: no key at all is off too)
 check("nsfw off", ctx(), want=["## Keep it decent", "by Ysmir"], absent=["## An adults' channel"])
 check("nsfw on", ctx(styles={"nsfw": True}), want=["## An adults' channel", "Nothing sexual ever involves a child."], absent=["## Keep it decent"])

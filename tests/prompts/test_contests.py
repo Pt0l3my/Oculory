@@ -47,9 +47,8 @@ check("the first comments", "oculory_hall.prompt", dict(entry=dict(ENTRY, commen
 
 # friends on each other's pages
 WALL = dict(owner="Hulda", owner_role="innkeeper", writer="Ysolda", writer_role="trader", tie="friend; last: day 12: friends on SkyBook", why="to tease them", answers="Hulda", thread=None, earlier=[dict(who="Hod", text="Good stew.", under=[dict(who="Hulda", text="It was leek.")])], happened=["It rained."], player_name="Dragonborn", nsfw=False)
-check("a post on a page", "oculory_wall.prompt", WALL, want=["The page of Hulda, innkeeper.\n", "Already on it, oldest first:\nHod: Good stew.\n  Hulda: It was leek.\n", "Lately in Skyrim:\n- It rained.\n", "Ysolda, trader, writes on it now. Hulda to them: friend; last: day 12: friends on SkyBook. They write to tease them.\n", "POST: <what Ysolda writes", "ANSWER: <what Hulda writes under it"])
-check("on yours", "oculory_wall.prompt", dict(WALL, owner="Dragonborn", owner_role="", answers="", earlier=[], happened=[]), want=["The page of Dragonborn.\n", "POST: "], absent=["ANSWER", "Already on it", "Lately"])
-check("you wrote on theirs", "oculory_wall.prompt", dict(WALL, writer="Dragonborn", writer_role="", thread=dict(who="Dragonborn", text="Morning!", under=[dict(who="Hulda", text="Is it?")])), want=["Dragonborn wrote on it now: Morning!\n  Hulda: Is it?\n", "ANSWER: <what Hulda"], absent=["POST:", "They write"])
+check("you wrote on theirs", "oculory_wall.prompt", dict(WALL, writer="Dragonborn", writer_role="", thread=dict(who="Dragonborn", text="Morning!", under=[dict(who="Hulda", text="Is it?")])), want=["Already on it, oldest first:\nHod: Good stew.\n  Hulda: It was leek.\n", "Lately in Skyrim:\n- It rained.\n", "Dragonborn wrote on it now: Morning!\n  Hulda: Is it?\n", "Hulda answers. How they stand to each other: friend", "ANSWER: <what Hulda"], absent=["POST:", "They write", "bio_summary"])
+check("you wrote on theirs, with who they are", "oculory_wall.prompt", dict(WALL, uuid=9, writer="Dragonborn", writer_role="", thread=dict(who="Dragonborn", text="Morning!", under=[])), want=["<bio_summary profile of 9>\n<bio_personality profile of 9>\n"])
 
 # the part of World chat's prompt
 Q = dict(name="Well Liked", host="Mara", what="collect 3 likes", week=False, until="until tomorrow, 5 in the morning", first=["Hulda"], done=3, else_work=False)
