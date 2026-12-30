@@ -1146,7 +1146,7 @@ namespace Pictures
     void Face(const std::string& act, const std::string& name);   // 2.7.2: one portrait ("" yours): again, back, pick or paste; any thread
     void OwnFace(const std::string& name, const std::vector<std::uint8_t>& px, int w, int h);   // a picture of your own instead
     std::string FaceStatus();                        // yours, in words
-    bool Painted(const std::string& name, const std::vector<std::uint8_t>& png);   // a portrait made elsewhere (Dragons.cpp)
+    bool Painted(const std::string& name, const std::vector<std::uint8_t>& rgb, int side);   // a portrait made elsewhere (Dragons.cpp)
     bool AvatarsWanted();                            // the setting
     void ForgetAvatars();                            // every avatar is deleted (the people near you come back in person)
     void ForgetStudioAvatars();                      // 2.0.5: only those taken in the studio

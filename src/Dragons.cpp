@@ -1,8 +1,6 @@
 #include "Oculory.h"
 #include "DragonArt.h"
 
-#include <stb_image_write.h>
-
 // The dragons' portraits (2.7.2). They were the drawn emblem of a dragon, all alike: Phantasm draws only somebody who stands in
 // the world, and a copy of Alduin or Paarthurnax placed there may start, or move on, the quests that wait for them. So nothing
 // is placed, loaded or drawn by the game at all: Oculory reads the very files the game would (the dragon's model by its race's
@@ -133,12 +131,7 @@ namespace
         });
         if (!image.why.empty()) return fail(image.why);
         if (!read) return fail("none of the pictures they wear could be read");
-        std::vector<std::uint8_t> png;
-        const auto put = [](void* ctx, void* data, int size) {
-            auto* v = static_cast<std::vector<std::uint8_t>*>(ctx);
-            v->insert(v->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
-        };
-        if (!stbi_write_png_to_func(put, &png, image.side, image.side, 3, image.px.data(), image.side * 3) || !Pictures::Painted(a_job.name, png)) return fail("the picture could not be kept");
+        if (!Pictures::Painted(a_job.name, image.px, image.side)) return fail("the picture could not be kept");
         logger::info("Dragons: {} is painted from their own model ({} shape(s), {} picture(s), {} not found, eyes {}, {} ms). Nothing was placed in the world", a_job.name, all.shapes.size(), read, lost,
             image.eyes ? "lit" : "not found", std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - t0).count());
     }

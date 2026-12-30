@@ -2047,9 +2047,15 @@ namespace Pictures
         WorldChat::PushPage();
         SayFace(Util::Lower(a_name) == Util::Lower(Util::PlayerName()) ? "That is your portrait now." : "That is " + a_name + "'s portrait now.");
     }
-    // 2.7.2: a portrait painted elsewhere (Dragons.cpp): a PNG with its own background. Any thread.
-    bool Painted(const std::string& a_name, const std::vector<std::uint8_t>& a_png)
+    // 2.7.2: a portrait painted elsewhere (Dragons.cpp), with its own background: RGB, a square. Any thread.
+    bool Painted(const std::string& a_name, const std::vector<std::uint8_t>& a_rgb, int a_side)
     {
+        std::vector<std::uint8_t> png;
+        const auto put = [](void* ctx, void* data, int size) {
+            auto* v = static_cast<std::vector<std::uint8_t>*>(ctx);
+            v->insert(v->end(), static_cast<std::uint8_t*>(data), static_cast<std::uint8_t*>(data) + size);
+        };
+        if (a_side <= 0 || a_rgb.size() < static_cast<std::size_t>(a_side) * a_side * 3 || !stbi_write_png_to_func(put, &png, a_side, a_side, 3, a_rgb.data(), a_side * 3)) return false;
         const auto slug = Slug(a_name);
         bool there = false;
         {
@@ -2060,7 +2066,7 @@ namespace Pictures
         if (there) SetAside(slug);
         std::error_code ec;
         std::filesystem::create_directories(AvatarFolder(), ec);
-        if (!Screen::Write(AvatarFolder() / std::filesystem::path(slug + ".png"), a_png)) return false;
+        if (!Screen::Write(AvatarFolder() / std::filesystem::path(slug + ".png"), png)) return false;
         {
             std::scoped_lock lock(g_mx);
             g_avatars.insert(slug), g_again.erase(slug);
