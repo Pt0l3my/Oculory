@@ -7,11 +7,13 @@
 // - The catalogue is SKSE/Plugins/Oculory/flare_shop.json (tools/flare/make_catalog.py writes it): each item's kind,
 //   price, the flare tier it needs, a faction (its wares: members pay memberDiscount % less, and every sale raises the
 //   faction's fame) and a season (a Tamriel holiday: sold from 7 days before it to 3 days after, by the game's date).
-// - NPCs shop too, now and then (one every few minutes): their faction's wares and the season's first, what their
-//   tier allows and their points can pay; what they buy they wear.
+// - NPCs shop too, with the same prices: each decides for themselves what to buy, save for or wear (Minds.cpp, 2.7.0).
 // - What each person wears goes to the pages with the roster (cos: kind -> item id); cosmetics.js draws it.
 
 #include "Oculory.h"
+
+#include <cmath>
+#include <random>
 
 namespace Shop
 {
@@ -38,7 +40,6 @@ namespace Shop
         std::map<std::string, std::map<std::string, std::string>> g_worn;      // name -> kind -> item id
         std::map<std::string, int> g_fame;                                     // faction badge -> fame
         std::deque<json> g_history;                                            // the player's points, newest last
-        Clock::time_point g_nextNpc{};
 
         std::string Key(const std::string& a_name)
         {
@@ -311,77 +312,156 @@ namespace Shop
         PushPages();
     }
 
-    // An NPC with points buys something that suits them and wears it (nullptr: nothing they can have). Game thread.
-    const Item* BuyFor(const WorldChat::RosterRow& r, const std::string& season)
+    // 2.7.0: NPCs no longer buy by chance: each decides what to buy or save for (Minds.cpp); here is what they could have, and
+    // the purchase itself, with the same prices, tiers and memberships as yours.
+    // g_mx held: their points (an NPC's first look: what their renown so far earned), and whether this can be theirs at all.
+    int& PointsNow(const std::string& a_key, int a_renown)
     {
-        {
-            const auto key = Key(r.name);
-            const int renown = Flare::Renown(r.name);
-            std::scoped_lock lock(g_mx);
-            if (!g_points.contains(key)) g_points[key] = renown * g_perRenown;   // what their renown so far earned
-            int& pts = g_points[key];
-            std::vector<const Item*> fit;
-            std::vector<double> weight;
-            const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
-            for (const auto& i : g_items) {
-                if (i.kind == "emoji" || !i.unlock.empty() || g_owned[key].contains(i.id) || !OnSale(i, season) || r.flare < i.tier || PriceFor(i, badges) > pts) continue;
-                if (i.members && i.faction != r.badgeId) continue;
-                double w = 1.0;
-                if (!i.faction.empty()) w = i.faction == r.badgeId ? 6.0 : 0.15;
-                if (!i.season.empty()) w *= 4.0;
-                fit.push_back(&i);
-                weight.push_back(w);
+        return g_points.try_emplace(a_key, a_renown * g_perRenown).first->second;
+    }
+    bool Suits(const Item& a_i, const WorldChat::RosterRow& r, const std::string& a_season)
+    {
+        return a_i.kind != "emoji" && a_i.unlock.empty() && OnSale(a_i, a_season) && r.flare >= a_i.tier && !(a_i.members && a_i.faction != r.badgeId);
+    }
+    const char* KindWord(const std::string& a_kind)
+    {
+        return a_kind == "name" ? "name effect" : a_kind == "frame" ? "portrait frame" : a_kind == "adorn" ? "portrait ornament" : a_kind == "filter" ? "portrait filter" :
+               a_kind == "chat" ? "chat effect" : a_kind == "bg" ? "page background" : a_kind == "badge" ? "badge" : "thing";
+    }
+
+    std::vector<Ware> ForMind(const WorldChat::RosterRow& r, const std::string& a_wish, std::size_t a_max)
+    {
+        const auto key = Key(r.name);
+        const auto season = SeasonNow();
+        const int renown = Flare::Renown(r.name);
+        const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
+        static std::mt19937 rng{ std::random_device{}() };
+        std::vector<Ware> out;
+        std::scoped_lock lock(g_mx);
+        const int pts = PointsNow(key, renown);
+        const auto& owned = g_owned[key];
+        const auto& worn = g_worn[key];
+        std::vector<std::pair<double, const Item*>> can, later;
+        const Item* wish = nullptr;
+        for (const auto& i : g_items) {
+            if (owned.contains(i.id) || !Suits(i, r, season)) continue;
+            if (i.id == a_wish) {
+                wish = &i;
+                continue;
             }
-            if (fit.empty()) return nullptr;
-            std::discrete_distribution<std::size_t> pick(weight.begin(), weight.end());
-            static std::mt19937 rng{ std::random_device{}() };
-            const auto* i = fit[pick(rng)];
-            const int price = PriceFor(*i, badges);
+            double w = i.faction.empty() ? 1.0 : i.faction == r.badgeId ? 6.0 : 0.15;
+            if (!i.season.empty()) w *= 4.0;
+            // a weighted draw: the smallest of -ln(u)/w first
+            const double at = -std::log(std::uniform_real_distribution<double>(1e-9, 1.0)(rng)) / w;
+            const int price = PriceFor(i, badges);
+            if (price <= pts) can.emplace_back(at, &i);
+            else if (price <= std::max(600, pts * 4)) later.emplace_back(at, &i);   // within reach some day
+        }
+        const auto add = [&](const Item& i) { out.push_back({ i.id, i.name, KindWord(i.kind), PriceFor(i, badges) <= pts ? "can" : "later", PriceFor(i, badges) }); };
+        if (wish) add(*wish);
+        std::sort(can.begin(), can.end()), std::sort(later.begin(), later.end());
+        for (std::size_t c = 0, l = 0; out.size() < a_max && (c < can.size() || l < later.size());) {
+            if (c < can.size()) add(*can[c++].second);
+            if (l < later.size() && out.size() < a_max) add(*later[l++].second);
+        }
+        for (const auto& id : owned) {   // something of theirs in the drawer: one, now and then
+            const auto* i = Find(id);
+            if (!i || i->kind == "emoji") continue;
+            if (const auto w = worn.find(i->kind); w != worn.end() && w->second == id) continue;
+            out.push_back({ i->id, i->name, KindWord(i->kind), "own", 0 });
+            break;
+        }
+        return out;
+    }
+    std::vector<std::string> Wears(const std::string& a_name)
+    {
+        std::vector<std::string> out;
+        std::scoped_lock lock(g_mx);
+        if (const auto it = g_worn.find(Key(a_name)); it != g_worn.end()) {
+            for (const auto& [kind, id] : it->second) if (const auto* i = Find(id)) out.push_back(i->name);
+        }
+        return out;
+    }
+    std::string TitleOf(const std::string& a_id)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto* i = Find(a_id);
+        return i ? i->name : std::string{};
+    }
+    // What an NPC still lacks for something: 0 they can pay it now; nothing when it can't be theirs (any more).
+    std::optional<int> Lacks(const WorldChat::RosterRow& r, const std::string& a_id)
+    {
+        const auto season = SeasonNow();
+        const int renown = Flare::Renown(r.name);
+        const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
+        std::scoped_lock lock(g_mx);
+        const auto* i = Find(a_id);
+        const auto key = Key(r.name);
+        if (!i || !Suits(*i, r, season) || g_owned[key].contains(a_id)) return std::nullopt;
+        return std::max(0, PriceFor(*i, badges) - PointsNow(key, renown));
+    }
+    // They buy it and wear it: its name, or "" with why not. Game thread.
+    std::string BuyNow(const WorldChat::RosterRow& r, const std::string& a_id, std::string& a_why)
+    {
+        const auto season = SeasonNow();
+        const int renown = Flare::Renown(r.name);
+        const std::vector<std::string> badges = r.badgeId.empty() ? std::vector<std::string>{} : std::vector<std::string>{ r.badgeId };
+        const auto key = Key(r.name);
+        std::string name;
+        int price = 0, tier = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto* i = Find(a_id);
+            if (!i || !Suits(*i, r, season) || g_owned[key].contains(a_id)) {
+                a_why = "it is not for sale to them";
+                return {};
+            }
+            int& pts = PointsNow(key, renown);
+            price = PriceFor(*i, badges);
+            if (price > pts) {
+                a_why = std::format("they have {} of {} points", pts, price);
+                return {};
+            }
             pts -= price;
             g_owned[key].insert(i->id);
             g_worn[key][i->kind] = i->id;
             if (!i->faction.empty()) g_fame[i->faction] += std::max(1, price / 50);
             Bought(r.name, *i, price);
-            logger::info("Flare shop: {} bought {} for {} points", r.name, i->name, price);
-            Activity::Note(r.name, std::format("bought {} in the Flare shop for {} points", i->name, price));
-            return i;
+            name = i->name, tier = i->tier;
         }
+        logger::info("Flare shop: {} bought {} for {} points", r.name, name, price);
+        Activity::Note(r.name, std::format("bought {} in the Flare shop for {} points", name, price));
+        LiveScreens::Shops(r.name, name, 12.0f);   // (nothing without a live screen of theirs)
+        Slate::Browses(r.name, tier);              // 2.0.3: they browse on the device (seen only when they are near)
+        WorldChat::PushPage();
+        return name;
     }
-
-    // Now and then an NPC with points buys something that suits them and wears it. Game thread.
-    void Tick()
+    bool Wear(const std::string& a_name, const std::string& a_id)
     {
-        const auto now = Clock::now();
-        if (now < g_nextNpc) return;
-        g_nextNpc = now + 4min;
-        auto roster = WorldChat::Roster();
-        std::erase_if(roster, [](const WorldChat::RosterRow& r) { return r.group == "divine"; });
-        if (roster.empty()) return;
-        std::shuffle(roster.begin(), roster.end(), std::mt19937{ std::random_device{}() });
-        const auto season = SeasonNow();
-        for (const auto& r : roster) {
-            if (!Sandbox::HasOut(r.name)) continue;   // 2.1.6 (wcPhysical): someone near you shops with the device in hand
-            if (const auto* i = BuyFor(r, season)) {
-                LiveScreens::Shops(r.name, i->name, 12.0f);   // (nothing without a live screen of theirs)
-                Slate::Browses(r.name, i->tier);   // 2.0.3: they browse on the device (seen only when they are near)
-                WorldChat::PushPage();
-                break;
-            }
+        {
+            std::scoped_lock lock(g_mx);
+            const auto key = Key(a_name);
+            const auto* i = Find(a_id);
+            if (key.empty() || !i || !g_owned[key].contains(a_id)) return false;
+            g_worn[key][i->kind] = a_id;
+            logger::info("Flare shop: {} puts {} on again", a_name, i->name);
         }
+        WorldChat::PushPage();
+        return true;
     }
 
-    // 2.0.9 (Oculory Sandbox): someone browsing the shop on their device buys something now and then: the item's name,
-    // or "" when nothing suits them or they lack the points. Game thread.
+    // 2.0.9 (Oculory Sandbox): someone browsing the shop on their device: the item's name if they buy something, else "". Since
+    // 2.7.0 what they have made up their mind for, once they can pay it. Game thread.
     std::string Visit(const std::string& a_name)
     {
-        static std::mt19937 rng{ std::random_device{}() };
-        if (std::uniform_int_distribution<int>(0, 99)(rng) >= 40) return {};   // mostly they only look
+        const auto wish = Minds::WishOf(a_name);
+        if (wish.empty()) return {};
         for (const auto& r : WorldChat::Roster()) {
             if (Util::Lower(r.name) != Util::Lower(a_name) || r.group == "divine") continue;
-            const auto* i = BuyFor(r, SeasonNow());
-            if (!i) return {};
-            WorldChat::PushPage();
-            return i->name;
+            std::string why;
+            auto got = BuyNow(r, wish, why);
+            if (!got.empty()) Minds::Got(r.name, wish);
+            return got;
         }
         return {};
     }
@@ -414,7 +494,6 @@ namespace Shop
         g_worn.clear();
         g_fame.clear();
         g_history.clear();
-        g_nextNpc = Clock::now() + 2min;
         g_times = 1, g_off = 0, g_special = 0;
         if (!a_j.is_object()) return;
         if (const auto s = a_j.value("special", json::array()); s.is_array() && s.size() == 3) g_times = std::clamp(s[0].get<int>(), 1, 5), g_off = std::clamp(s[1].get<int>(), 0, 90), g_special = s[2].get<double>();

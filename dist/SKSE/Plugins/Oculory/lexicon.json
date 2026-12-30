@@ -547,12 +547,19 @@
    "keys": [
     "skybook",
     "profile",
-    "page"
+    "page",
+    "status",
+    "about me"
    ],
    "needs": [],
-   "text": "A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.",
-   "brief": "SkyBook gives everyone a page: posts, pictures, friends, their work and since when, and their achievements.",
-   "notes": []
+   "text": "A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.\n\nTwo lines on it are written by whoever owns it: a status, for today, and a few words on who they are, for longer. Strangers read both before they decide whether to ask. What is left out is also read.",
+   "brief": "SkyBook gives everyone a page: posts, pictures, friends, their work and since when, their achievements, and two lines of their own: a status and a few words about themselves.",
+   "notes": [
+    {
+     "by": "Dibella",
+     "text": "Nobody has ever written \"ordinary\"."
+    }
+   ]
   },
   {
    "id": "friends",

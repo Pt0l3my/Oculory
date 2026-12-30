@@ -47,12 +47,15 @@ namespace PageCore
     // a_p, each part only if there: {player, tier, tierName, score, badge, received {likes, dislikes, hype, likesToday, dislikesToday,
     // hypeToday}, friends {list, count, you}, work {role, place, town, employer, time, fortune}, deeds (Ledger::Page), champion,
     // curse {name, god, what}, at {share, place}, pictures {portraits, selfies, photos}, shorts [{title, views, likes}],
-    // wall [{who, text, ago}]}.
+    // wall [{who, text, ago}], status, about, within (2.7.0: only for themselves: their aim, what they save for)}.
     inline std::string Tell(const json& a_p, std::size_t a_names = 24)
     {
         std::string out;
         const auto line = [&](const std::string& a_t) { if (!a_t.empty()) out += "- " + a_t + "\n"; };
         const auto you = S(a_p, "player");
+        if (!S(a_p, "status").empty()) line("Status, in their own words: \"" + S(a_p, "status") + "\"");   // 2.7.0
+        if (!S(a_p, "about").empty()) line("About, in their own words: \"" + S(a_p, "about") + "\"");
+        line(S(a_p, "within"));
         if (const auto& f = Sub(a_p, "friends"); f.is_object()) {
             std::vector<std::string> names;
             for (const auto& n : Sub(f, "list")) if (n.is_string()) names.push_back(n.get<std::string>());
@@ -161,9 +164,10 @@ namespace PageCore
         if (const long tier = N(a_p, "tier")) t.push_back("Flare " + std::to_string(tier) + (S(a_p, "tierName").empty() ? "" : " (" + S(a_p, "tierName") + ")"));
         if (const long n = N(Sub(a_p, "deeds"), "count")) t.push_back(Some(n, "achievement", "achievements"));
         if (!S(a_p, "champion").empty()) t.push_back("champion of " + S(a_p, "champion"));
+        if (!S(a_p, "status").empty()) t.push_back("status \"" + S(a_p, "status") + "\"");
         if (const auto& w = Sub(a_p, "work"); w.is_object() && !S(w, "role").empty()) t.push_back(S(w, "role") + (S(w, "place").empty() ? "" : ", " + S(w, "place")));
         if (const auto& c = Sub(a_p, "curse"); c.is_object() && !S(c, "name").empty()) t.push_back("cursed by " + S(c, "god") + " (" + S(c, "name") + ")");
-        return t.empty() ? std::string{} : "- " + Join(t) + "\n";
+        return (t.empty() ? std::string{} : "- " + Join(t) + "\n") + (S(a_p, "within").empty() ? std::string{} : "- " + S(a_p, "within") + "\n");
     }
     // Whether a talk is about a page: narrower than Asks, since "like", "work" or "page" are said all day.
     inline bool Talked(std::string a_text)

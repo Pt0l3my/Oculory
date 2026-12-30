@@ -105,6 +105,21 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.7.0
+
+**People make up their own minds** (`src/Minds.cpp`, `oculory_minds.prompt`; World chat > Decisions). Friend requests, party invitations, whispers and purchases were drawn by chance: Oculory rolled the dice over pairs of people and asked the model to make one of them fit. In one long session that was 419 requests to the model for one friend request each. Now they decide themselves, many in one request.
+
+- **Who has a turn** (`cmMinutes`, 8; `cmPeople`, 16): whoever has something to answer first, then those something has happened to since their last turn (they were answered, written about, liked, mocked, turned down), and a quarter of the places for the quiet ones. In a test with 250 people nobody was left out over 100 turns.
+- **What they go by**: SkyrimNet's biography of each (summary and personality, and what they want in life until they have an aim here), their last posts and what those got, what else happened, friends and whom else they know, their points and a few wares, the day's quests and contests, and what they had in mind before. About 425 tokens a person and 900 besides.
+- **What they may do**: a friend request, unfriend, block; answer a request or an invitation (yes, no, block); invite somebody to a party; whisper to somebody about something (the words are written in World chat's own turn, as before); buy, save for or wear something of the Flare shop; go for a quest or a contest; a status, a few words about themselves, and an aim.
+- **The rules stay the plugin's**: points, tiers and prices as for you, blocks, party sizes, at most so many of a kind at a time (`cmBusy`: calm, normal, busy), an invitation to you at most every `ptPlayerInviteMinutes`. What doesn't fit is left out. They do it over the next minutes, those near you with the device in hand.
+- **What stays**: the aim, the ware they save for (bought once they have the points), the quest (they write or react more until it is done; contests take those who want to enter first). It is kept with the save, World chat's writers are told their own, and so is whoever you talk to in SkyrimNet, beside their SkyBook page.
+- **Requests between NPCs wait for a real answer**: the one asked decides in their next turn, after five days it is taken back. Yours are answered at once, as before, now with their biography.
+- **Status and about** on SkyBook pages and the card of a name. Yours: on your page, `/status words`, `/about words` (without words it is taken off).
+- **World chat's writers get their biography** (`cmBios`) beside their speech style: about 250 tokens for each of up to three a turn. It helps most with people the model doesn't know from the game: added followers, townsfolk of other mods.
+- It needs SkyrimNet. Gone: `sbFriendMinutes`, `sbFriendChance`, `ptGroupsMinutes`, `ptInviteChance`, and the friend picks made without SkyrimNet.
+- `cmVariant`: a SkyrimNet row of its own for these turns. Settings profiles set `cmBios`, `cmMinutes` and `cmPeople` as well.
+
 ## 2.6.6
 
 **Posts as on Discord** (the chatbox, and World chat in Oculory's browser)
@@ -1410,9 +1425,13 @@ switched off.
 | `wcFamiliarity` | true | 2.1.4: Who knows whom: how each pair knows each other, kept with the save and added to as things happen (the game's relationships, guild, town, SkyrimNet talks and shared events, travelling together, replies, names, reactions, whispers, party chat); World chat's writers know each other only that well (by reputation, or as strangers, otherwise) and write from where they are; SkyBook profiles show it (Knows); party, faction and invitation turns, NPC whispers and the Sandbox's page browsing use it |
 | `wcTiesInTalks` | true | 2.1.4: and the one speaking in a SkyrimNet talk knows it too (`character_bio/7160_oculory_ties`, decorator `oculory_ties`) |
 | `wcPageInTalks` | true | 2.6.4: people know what stands on their own SkyBook page, with the numbers: in SkyrimNet's talks (`character_bio/7170_oculory_page`, decorator `oculory_page`), in whispers, and asked in World |
+| `cmOn` | true | 2.7.0: people decide for themselves (needs SkyrimNet) |
+| `cmMinutes`, `cmPeople` | 8, 16 | 2.7.0: minutes between two such turns (0 none), and how many people decide in one |
+| `cmBusy` | normal | 2.7.0: calm, normal or busy: how much comes of a turn |
+| `cmShop`, `cmQuests`, `cmPages` | true | 2.7.0: they save for and buy things of the Flare shop, go for quests and contests, write a status and a few words about themselves |
+| `cmBios` | true | 2.7.0: World chat's writers get their SkyrimNet biography |
+| `cmVariant` | | 2.7.0: the SkyrimNet row for these turns (empty: Oculory's) |
 | `sbFriends` | true | 2.1.4: SkyBook friends: NPCs send each other and you friend requests, you send them yours |
-| `sbFriendMinutes` | 5 | 2.1.4: minutes between the NPCs' friend request turns (0 none) |
-| `sbFriendChance` | 50 | 2.1.4: the chance a turn sends one, in percent |
 | `sbFriendToPlayer` | true | 2.1.4: NPCs with a reason may send you requests |
 | `sbFriendShowRequests` | true | 2.1.4: World chat shows "Friend request: Sender > Receiver" |
 | `sbFriendShowAnswers` | true | 2.1.4: World chat shows when one is accepted or declined |
@@ -1471,7 +1490,7 @@ switched off.
 | `wcShortsSoft` | 2 | 2.2.0: how soft a short's background is (0 to 12; 0 sharp) |
 | `wcShortsVolume` | 100 | How loud SkyTube plays a short's sound |
 | `wcShotLead`, `wcShotAfter` | 4, 10 | Seconds of tapping before a selfie or photo, and after it (2.0.9) |
-| `wcAuto` | true | 2.1.6: what people do on their device follows what goes on around them. Off: the paces below count (`wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare`, `wcSandboxUploads`, `wcCourt...Chance`, `wcCourtMinutes`, `wcSelfiesSeconds`, `wcSelfiesPerSession`, `wcSelfieIdleSeconds`, `wcShotLead`, `wcShotAfter`, `wcSceneSelfie...`, `wcEyesMinutes`, `wcShortsMinutes`, `wcReactMinutes`, `sbFriendMinutes`, `sbFriendChance`, Device time) |
+| `wcAuto` | true | 2.1.6: what people do on their device follows what goes on around them. Off: the paces below count (`wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare`, `wcSandboxUploads`, `wcCourt...Chance`, `wcCourtMinutes`, `wcSelfiesSeconds`, `wcSelfiesPerSession`, `wcSelfieIdleSeconds`, `wcShotLead`, `wcShotAfter`, `wcSceneSelfie...`, `wcEyesMinutes`, `wcShortsMinutes`, `wcReactMinutes`, Device time) |
 | `wcPhysical` | true | 2.1.6: everyone whose 3D is loaded does everything on Oculory with the device in hand, or not at all |
 | `wcSandbox`, `wcSandboxEveryone`, `wcSandboxUploads` | true, false, true | People on their device in their free time; anyone near, not only World chat's people; uploads |
 | `wcSandboxMax`, `wcSandboxAfter`, `wcSandboxShare` | -1, 3, 100 | At once (-1: no limit); seconds with nothing in the way before it comes out; how much of their free time (%) |

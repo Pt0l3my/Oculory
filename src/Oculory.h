@@ -301,6 +301,14 @@ namespace Party
     json PlayerRanks();                               // [{badge, title, leader}]
     std::string Say(const std::string& channel, const std::string& text, const std::string& faction);   // "party" or "faction"; why not, or ""
     void Invite(const std::string& name);
+    // 2.7.0, for Minds: invitations between NPCs that wait for their answer, and an NPC who invites or answers ("" you).
+    // Game thread, but for NameFor.
+    struct Asked { std::string from, to, name, why; };
+    std::vector<Asked> Waiting();
+    std::string NameFor(const std::string& who);      // the party they are in, "" none
+    bool MayInvite(const std::string& from, const std::string& to);
+    void Propose(const std::string& from, const std::string& to, const std::string& name, const std::string& why);
+    void Reply(const std::string& to, const std::string& from, bool yes);
     void Kick(const std::string& name);
     void Leave();
     void Rename(const std::string& name);
@@ -476,6 +484,8 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     void Push();                                      // game thread: the pages again
     std::optional<json> NextEntry(const std::vector<std::string>& can);   // game thread: the next entry due, for World chat's turn
     void EntryMade(const std::string& key, bool ok);
+    json Open();                                      // 2.7.0: what people can go for: [{key, name, host, what, until, stat, contest}]
+    std::string Progress(const std::string& who, const std::string& key);   // "", "2 of 3", "done" or "entered"
     void Posted(const std::string& tag, std::uint32_t id, const std::string& who, const std::string& text, const std::string& cap, const std::string& pic, std::uint32_t re);
     std::uint32_t EnterWhere();                       // the post "/enter words" answers, 0 none
     bool Holds(std::uint32_t post);                   // 2.6.6: whether it is your entry in a contest that still runs
@@ -597,8 +607,7 @@ namespace Shop
     void Special(int times, int off, double until);   // 2.5.0: an event: points count so often, so much % off, until this game day
     int Fame(const std::string& badge);
     std::string Season();                             // the holiday now ("" none)
-    void Tick();                                      // game thread: NPC shoppers
-    std::string Visit(const std::string& name);       // game thread, 2.0.9: they browse the shop on their device: what they bought ("" nothing)
+    std::string Visit(const std::string& name);       // game thread, 2.0.9: they browse the shop on their device: what they bought ("" nothing; since 2.7.0 what they had their mind on)
     int PointsOf(const std::string& name);            // 2.1.5: an NPC's Flare points now (a live screen's shop)
     json Save();
     void Load(const json& j);
@@ -974,6 +983,10 @@ namespace WorldChat
         std::string badge, badgeLabel;   // their guild or order badge ("" none)
     };
     WhoInfo Who(const std::string& name);
+    // 2.7.0, for Minds: each one's last posts in World with what they got, in words ('wrote in World chat: "..." (3 likes, 1
+    // dislike: Hulda)'); SkyrimNet's id of somebody (0 not known; search: not on the game thread).
+    std::map<std::string, std::vector<std::string>> Lately(const std::vector<std::string>& names, std::size_t each);
+    std::uint64_t Uuid(const std::string& name, RE::FormID base, bool search);
 }
 
 namespace ModernMemes
@@ -1661,9 +1674,17 @@ namespace Friends
     bool On();
     void Tick();                                     // game thread
     void Hold(std::chrono::steady_clock::duration step);
-    // a request made: answer "accept" or "decline" for NPC to NPC (given with it, comes later), "" otherwise. Game thread.
+    // a request made (game thread); answer "": since 2.7.0 an NPC who is asked decides when they have their turn (Minds).
     void Offer(const std::string& from, const std::string& to, const std::string& answer, const std::string& why);
     void OfferByHand(const std::string& from, const std::string& to, const std::string& answer, const std::string& why);   // game thread, 2.1.6: once the sender has the device in hand
+    // 2.7.0, for Minds: requests between NPCs that wait for their answer, the answer ("accept", "decline", "block"), and
+    // what an NPC does about somebody ("" you). Game thread, but for the questions.
+    struct Asked { std::string from, to, why; };
+    std::vector<Asked> Waiting();
+    void Reply(const std::string& to, const std::string& from, const std::string& answer);
+    bool MayAsk(const std::string& from, const std::string& to);
+    void BlockBy(const std::string& by, const std::string& whom);
+    void DropBy(const std::string& by, const std::string& whom);   // no longer friends
     bool Request(const std::string& name);           // you ask name (game thread)
     void Answer(const std::string& from, bool accept);   // you answer name's request ("" the oldest)
     void Remove(const std::string& name);            // no longer your friend
@@ -1675,6 +1696,47 @@ namespace Friends
     json ProfileOf(const std::string& name);         // {list, count, you}
     json State();                                    // yours: {on, friends, incoming, outgoing, today}
     void PushPage();                                 // window.cbFriends(State) on every view
+    json Save();
+    void Load(const json& j);
+    void Clear();
+}
+
+namespace Shop
+{
+    // 2.7.0: what an NPC could have (Minds.cpp decides): state "can" (they have the points), "later" or "own" (not worn).
+    struct Ware { std::string id, name, kind, state; int price = 0; };
+    std::vector<Ware> ForMind(const WorldChat::RosterRow& who, const std::string& wish, std::size_t max);
+    std::vector<std::string> Wears(const std::string& name);
+    std::string TitleOf(const std::string& id);
+    std::optional<int> Lacks(const WorldChat::RosterRow& who, const std::string& id);   // the points still missing; nothing: not for them
+    std::string BuyNow(const WorldChat::RosterRow& who, const std::string& id, std::string& why);   // game thread: its name, or "" and why not
+    bool Wear(const std::string& name, const std::string& id);
+}
+
+// What people decide for themselves (Minds.cpp, 2.7.0): one request to SkyrimNet's model for many people at once, with who
+// each of them is (SkyrimNet's biography), what has happened to them lately and what they could do: friend requests and the
+// answers to them, parties, whispers, what to save for and buy in the Flare shop, quests, their page. "" or your name is
+// you. Needs SkyrimNet. Notes and questions may come from any thread, with World chat's lock held; it calls nothing while
+// holding its own.
+namespace Minds
+{
+    bool On();                                       // cmOn, and SkyrimNet is there
+    void Tick();                                     // game thread
+    void Note(const std::string& who, const std::string& what, double weight = 1.0);   // something happened to them: "Ysolda turned down their friend request"
+    void Stir(const std::string& who, double weight = 1.0);   // the same without words (reactions: counted when they have their turn)
+    std::optional<json> TakeWhisper(const std::function<bool(const std::string&)>& can);   // the next one somebody decided to send: {from, target, between, why}
+    json ForPrompt(const std::vector<std::string>& writers);   // what is on their minds, for World chat's turn: [{who, text}]
+    double Drive(const std::string& name, const char* what);   // "speak", "react": how much likelier their quest and their aim make it (1: as anybody)
+    bool Wants(const std::string& name, const std::string& contest);   // they mean to take part in it
+    std::string WishOf(const std::string& name);     // the ware they save for, "" none
+    void Got(const std::string& name, const std::string& ware);   // they have it now
+    json PageOf(const std::string& name);            // what they wrote on their page: {status, about, day} or null
+    std::string Within(const std::string& name);     // what only they know: their aim, what they save for, in a sentence or two
+    std::string Write(const std::string& kind, const std::string& text);   // you: "status" or "about"; "" done, else why not
+    bool Command(const std::string& line);           // /status words, /about words: true when it was one
+    void Now();                                      // the next turn at once
+    json List();                                     // for the menu: [{name, aim, wish, quest, status, about}]
+    std::string Status();                            // for the menu
     json Save();
     void Load(const json& j);
     void Clear();

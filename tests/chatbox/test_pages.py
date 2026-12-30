@@ -55,6 +55,11 @@ with sync_playwright() as p:
     go('p:Ysolda')
     call('obProfile', dict(name='Ysolda', role='trader in Whiterun', group='notable', renown=20, flare=2, posts=[], work=WORKS, deeds=deeds('Ysolda')))
     has('Trader in Whiterun', 'work'); has('6 years \u00b7 since 4E 195', 'work'); has('Farmhand, Pelagia Farm', 'work'); has('Business: doing well', 'work'); has('2 of 61 in Skyrim', 'achievements'); shot('1_profile')
+    call('obProfile', dict(name='Ysolda', role='trader in Whiterun', group='notable', renown=20, flare=2, posts=[], work=WORKS, deeds=deeds('Ysolda'), mind=dict(status='Mammoth tusk, <b>anyone</b>?', about='Trader today, innkeeper one day.', day=3)))   # 2.7.0
+    has('\u201CMammoth tusk, <b>anyone</b>?\u201D', 'status'); has('Trader today, innkeeper one day.', 'about'); shot('1b_status')
+    go('p:@you:posts'); has('About you', 'your lines')
+    pg.fill('form[data-kind=status] input', 'On the road'); pg.keyboard.press('Enter'); has('\u201COn the road\u201D', 'your status'); shot('1c_yours')
+    if not any('"kind":"status"' in s and 'On the road' in s for s in [x.replace('\\', '') for x in pg.evaluate("() => window.__sent")]): problems.append('your status was not sent')
     go('p:Ysolda:deeds')
     has('+12.35 %', 'achievements'); has('first in Skyrim', 'achievements'); has("Skyrim's most decorated", 'achievements'); has('3 of %d found' % len(ACH['secrets']), 'achievements'); shot('2_deeds')
     if pg.evaluate("() => document.querySelectorAll('#page .view.on .ach').length") != len(ACH['ladders']) + len(ACH['secrets']): problems.append('not every ladder and secret is drawn')

@@ -223,6 +223,7 @@ function profileHtml(name, sec) {
   const foe = (() => { const n = {}; S.lines.forEach(l => { if (lower(l.who) === key && l.reWho) n[l.reWho] = (n[l.reWho] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; })();
   const nb = OcCurse.notice(curse, name, [...S.roster.values()].filter(r => r.group !== 'divine').map(r => r.name), foe);
   const cuCard = nb ? `<section class="card cucard"><h5>${nb.icon} ${esc(nb.title)}</h5><p>${esc(nb.text)}</p>${nb.lines.map(([w, t]) => `<div class="cmt">${av(w, 32)}<div><b ${goP(w)}>${esc(w)}</b><span>${esc(t)}</span></div></div>`).join('')}</section>` : '';
+  const mind = (you ? { status: S.you.status, about: S.you.about } : prof.mind) || {};   // 2.7.0: what they wrote of themselves
   const wares = you ? [] : (S.shops[key] || []);
   const theirShorts = you ? [] : S.shorts.filter(s => lower(s.who) === key);
   const knows = you ? [] : (prof.knows || []);   // 2.1.4 (Who knows whom): whom they know, closest first
@@ -241,6 +242,10 @@ function profileHtml(name, sec) {
   const knowsCard = knows.length ? `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">${knows.length} ${knows.length > 1 ? 'people' : 'person'}</small></h5><div class="knows">${knows.slice(0, 6).map(k => knowsRow(k, prof.today, false)).join('')}</div>${knows.length > 6 ? `<button class="btn kall" data-go="p:${encodeURIComponent(name)}:knows">See all</button>` : ''}</section>` : '';
   const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
   const frCard = OcCurse.friendless(prof.curse || P.curse) ? '<section class="card"><h5>Friends</h5><p style="margin:0;color:#8a8d91">None who would admit it.</p></section>' : frOn && frList.length ? `<section class="card"><h5>Friends <small style="font-weight:400;color:#8a8d91">${frList.length} on SkyBook</small></h5>${frGrid(frList.slice(0, 9), false)}${frList.length > 9 ? `<button class="btn kall" data-go="p:${encodeURIComponent(you ? '@you' : name)}:friends">See all</button>` : ''}</section>` : '';
+  const aboutCard = you ? `<section class="card mind"><h5>About you <small>your status and a few words, for everyone to read</small></h5>
+      <form class="cmtform" data-form="mind" data-kind="status"><input name="t" maxlength="100" value="${esc(mind.status || '')}" placeholder="Status: what you are up to" autocomplete="off" aria-label="Your status"><button class="btn">Save</button></form>
+      <form class="cmtform" data-form="mind" data-kind="about"><input name="t" maxlength="220" value="${esc(mind.about || '')}" placeholder="About: who you are, in your own words" autocomplete="off" aria-label="About you"><button class="btn">Save</button></form></section>`
+    : mind.about ? `<section class="card mind"><h5>About</h5><p>${textHtml(mind.about)}</p></section>` : '';
   let body = '', full = false;
   if (sec === 'notices' && you) {   // 2.1.6: whispers to you, answers and mentions, friend requests answered
     full = true;
@@ -269,7 +274,7 @@ function profileHtml(name, sec) {
     full = true;
     body = deedsHtml(name, prof.deeds, you);
   } else if (sec === 'posts') {
-    body = `<div>${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
+    body = `<div>${aboutCard}${workCard(name, prof.work)}${stand}${deedsCard(name, prof.deeds, you)}${today}${frCard}${knowsCard}<section class="card"><h5>Pictures</h5>${grid(pics.slice(0, 9)) || empty(you ? 'Your selfies are the ones you post from the chatbox.' : 'No pictures of ' + name + ' yet.')}</section></div>
       <div>${cuCard}${wallHtml(name, prof, you)}${posted.slice(0, 40).map(postHtml).join('')}${archive.length ? `<section class="card"><h5>Earlier in World chat</h5>${archive.slice(0, 30).map(x => `<div class="arch"><span class="ty" style="color:${TYCOL[x.type] || '#ccc'}">[${esc(KINDS[x.type] || 'Chat')}]</span> ${textHtml(x.text)}${x.day != null && prof.today != null ? `<small>${prof.today - x.day ? (prof.today - x.day) + ' days ago' : 'today'}</small>` : ''}</div>`).join('')}</section>` : ''}
       ${!posted.length && !archive.length ? `<div class="card">${empty(name + ' has not posted in World chat yet.')}</div>` : ''}</div>`;
   } else if (sec === 'photos' || sec === 'selfies') {
@@ -289,7 +294,7 @@ function profileHtml(name, sec) {
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, av(name, 40).includes('cosw') ? 138 : 168)}${you ? nBadge() : ''}</div>
-      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
+      <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${mind.status ? `<div class="stat7">\u201C${esc(mind.status)}\u201D</div>` : ''}${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button>` : ''}`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;

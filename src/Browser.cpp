@@ -295,6 +295,10 @@ namespace Browser
         } else if (a_command == "firmName") {
             Economy::SetBrand(a_arg);
             PushFirms();
+        } else if (a_command == "mind") {   // 2.7.0: {kind: status | about, text}: your own line on your page
+            json j;
+            try { j = json::parse(a_arg); } catch (...) { return; }
+            Minds::Write(Util::JStr(j, "kind"), Util::JStr(j, "text"));
         } else if (a_command == "friend") {   // 2.1.4: SkyBook friends: {act: add | remove | accept | decline, name}
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }
@@ -386,7 +390,7 @@ namespace Browser
                 if (const auto why = Party::Say(a_command, j.value("text", std::string{}), j.value("faction", std::string{})); !why.empty()) host->CallBrowser("obNote", Util::Dump(json(why)));   // 2.6.4
             } catch (...) {}
         } else if (a_command == "partycmd") {
-            if (!Friends::Command(a_arg) && !Party::Command(a_arg)) Chat::System("Unknown party command.");   // 2.6.4: /friend too
+            if (!Friends::Command(a_arg) && !Minds::Command(a_arg) && !Party::Command(a_arg)) Chat::System("Unknown party command.");   // 2.6.4: /friend too
         } else if (a_command == "flare") {   // the Flare site (2.0.0): the catalogue, the player's points and items
             const auto you = WorldChat::FlareStatus();
             host->CallBrowser("obFlare", Util::Dump(json{ { "catalog", Shop::Catalog() }, { "state", Shop::State() },

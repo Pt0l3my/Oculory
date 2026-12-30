@@ -39,7 +39,7 @@ namespace
 
     void Hear(const std::string& key)   // whatever goes by a setting hears that it changed
     {
-        if (key == "worldChat" || key.starts_with("wc") || key.starts_with("dc") || key.starts_with("sbFriendShow") || key == "ptSeeInvites" || key == "lgNews" || key == "qsNotices" || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
+        if (key == "worldChat" || key.starts_with("wc") || key.starts_with("cm") || key.starts_with("dc") || key.starts_with("sbFriendShow") || key == "ptSeeInvites" || key == "lgNews" || key == "qsNotices" || key == "popFriend" || key == "popParty" || key == "noticeBadges") WorldChat::OnSetting(key);
         if (key == "ecOn" || key == "dlOn" || key == "lgOn") WorldChat::OnSetting("wcAware");   // what NPCs are told of it
         if (key == "ecOn" || key == "ecNsfw" || key == "ecCourtesans" || key == "wcNsfw") Economy::LookAgain();   // 2.3.0
         if (key == "historyLines") {   // 2.3.0: the box follows (and its gear page shows it)
@@ -1562,18 +1562,17 @@ namespace
 
         Section("Whispers");
         Toggle(v, "wcNpcWhispers", "NPCs whisper to you",
-            "Someone whispers to you unasked only when there is a reason: you wrote to or about them in World, or someone wrote "
-            "about you and a person who knows you (travels with you, a friend, someone you met) has something to say about it "
-            "in private. Often nobody does. A merchant whispers you an offer only when you asked in World for something they "
+            "Someone whispers to you unasked when they decide to (World chat > Decisions): you wrote to or about them, someone wrote "
+            "about you, or they want something from you. Only people who know you do. Often nobody does. A merchant whispers you an offer only when you asked in World for something they "
             "have in stock (\"WTB ebony ingot\", \"anyone selling a healing potion?\"). Answer with Shift+click on the name or /r.");
         Toggle(v, "wcNpcWhispersBetween", "See NPCs whisper to each other",
-            "Two NPCs who know each other whisper about what one just wrote to or about the other in World, or a merchant "
+            "Two NPCs whisper when one of them has something to say to the other alone (World chat > Decisions), or a merchant "
             "answers someone who asked for something they have: "
             "\"[A] whispers to [B]: ...\", shown a little faded.");
         {
             Dep d(!On(v, "wcNpcWhispers") && !On(v, "wcNpcWhispersBetween", false));
             Slider(v, "wcNpcWhisperMinutes", "Whispers at most every", 0.0f, 30.0f, "%.1f min", false,
-                "How often someone may (0 = never), if there is a reason; the same person waits half an hour. Waits while the game is paused.", true);
+                "How often someone may (0 = never), if someone has decided to; the same person waits ten minutes. Waits while the game is paused.", true);
         }
         Toggle(v, "wcAsked", "They message the chat when asked",
             "Ask someone in a talk to message someone through the world chat (\"tell your mother how you are\") or to post in "
@@ -1668,17 +1667,11 @@ namespace
 
         Section("SkyBook friends");   // 2.1.4
         Toggle(v, "sbFriends", "People have friends on SkyBook",
-            "NPCs send each other friend requests, and the one asked accepts or declines as they would; NPCs with a reason "
-            "(they travel with you, met you, whispered with you) may send you one, and you can send them from SkyBook (a "
-            "profile's Add friend), the name menu or /friend add Name. Friends show on SkyBook's profiles, and who knows "
-            "whom counts them. /friends lists yours; /friend accept|decline|remove Name. Without SkyrimNet, who sends whom a "
-            "request and the answer go by who knows whom.");
+            "NPCs send each other friend requests for reasons of their own, and the one asked decides on the answer (World chat > "
+            "Decisions); NPCs who know you may send you one, and you can send them from SkyBook (a profile's Add friend), the "
+            "name menu or /friend add Name. Friends show on SkyBook's profiles, and who knows whom counts them. /friends lists "
+            "yours; /friend accept|decline|remove Name.");
         if (On(v, "sbFriends")) {
-            if (!On(v, "wcAuto", true)) {   // 2.1.6: a pace set by hand
-                Slider(v, "sbFriendMinutes", "A turn every (minutes)", 0.0f, 60.0f, "%.0f", true,
-                    "How often the NPCs' friend requests are thought about (0: never; your own requests are still answered).");
-                Slider(v, "sbFriendChance", "Chance a turn sends one", 0.0f, 100.0f, "%.0f%%", true, "Many turns pass with no request at all.");
-            }
             Slider(v, "sbFriendMax", "Friends each keeps at most", 5.0f, 200.0f, "%.0f", true, "A request to someone with this many is turned down.");
             Toggle(v, "sbWalls", "Friends write on each other's pages",   // 2.5.0
                 "On SkyBook: people on their friends' pages and on yours, and you on theirs. Whoever's page it is answers under it.");
@@ -1791,6 +1784,61 @@ namespace
             RowEnd(row, label, tip);
         }
         if (const auto note = WorldChat::MenuNote(); !note.empty()) Note(note);
+    }
+    // 2.7.0: what people decide for themselves (Minds.cpp)
+    void TabDecisions(const json& v)
+    {
+        SnNote("People decide through SkyrimNet's model");
+        Dep sn(SnMissing(), false);
+        Section("What people decide for themselves");
+        Toggle(v, "cmOn", "People make up their own minds",
+            "Every few minutes some of the channel's people think about what they want on the network, each from who they are "
+            "(SkyrimNet's biography), what has just happened to them and whom they know: whom to befriend, whom to turn down or "
+            "block, whom to invite or whisper to, what to save for and buy in the Flare shop, which quest to go for, what to write "
+            "on their page. One request to the model does it for many people. Off: none of that happens on its own.");
+        Dep on(!On(v, "cmOn"));
+        Slider(v, "cmMinutes", "A turn every", 0.0f, 60.0f, "%.0f min", true, "0: never on its own. An NPC who is asked something answers in the next turn; you are answered at once, as before.");
+        Slider(v, "cmPeople", "People in a turn", 4.0f, 30.0f, "%.0f", true,
+            "Whoever has something to answer or something happen to them comes first; a quarter of the places go to the quiet ones, "
+            "so everybody gets a turn in time. Each person costs about 425 tokens, and the turn about 900 besides.");
+        Choice(v, "cmBusy", "How much comes of it", { { "calm", "Calm: most do nothing" }, { "normal", "Normal: about a third do nothing" }, { "busy", "Busy: most do something" } },
+            "Also how many friend requests, whispers, purchases and so on one turn may bring.");
+        TextField(v, "cmVariant", "LLM row for it", "", "A SkyrimNet row of its own for these turns. Empty uses Oculory's row. A model that keeps many people apart does it best.");
+        Section("What they may do");
+        Toggle(v, "cmShop", "Save for, buy and wear things of the Flare shop", "With the points they earned, at your prices. Whoever wants something they can't pay yet saves for it and buys it once they can.");
+        Toggle(v, "cmQuests", "Go for quests and contests", "Whoever sets out for one writes or reacts more until it is done.");
+        Toggle(v, "cmPages", "Write a status and a few words about themselves", "On their SkyBook page, and the status on the card of their name. Yours: /status and /about, or on your page.");
+        Note("Friend requests: World chat > Writing. Whispers: World chat > Activity. Invitations: World chat > Parties.");
+        Section("Who they are");
+        Toggle(v, "cmBios", "World chat's writers get their biography", "What they are like and what they want, from SkyrimNet, beside the way they speak: about 250 tokens for each of up to three people a turn.");
+        Section("What they have in mind");
+        if (Action("Let some of them think now", "Now##cmNow", {}, "The next turn at once.")) Minds::Now();
+        Note(Minds::Status());
+        static json s_list = json::array();
+        static double s_at = -10;
+        if (const double now = GetTime(); now - s_at > 3.0) s_at = now, s_list = Minds::List();
+        if (s_list.empty()) return;
+        FormClose();
+        if (BeginTable("##cmList", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp)) {
+            TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 0.8f);
+            TableSetupColumn("What they are after", ImGuiTableColumnFlags_WidthStretch, 1.8f);
+            TableSetupColumn("Saves for, goes for", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+            TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 1.5f);
+            TableHeadersRow();
+            for (const auto& p : s_list) {
+                TableNextRow();
+                TableNextColumn();
+                TextWrapped("%s", p.value("name", std::string{}).c_str());
+                TableNextColumn();
+                TextWrapped("%s", p.value("aim", std::string{}).c_str());
+                TableNextColumn();
+                const auto wish = p.value("wish", std::string{}), quest = p.value("quest", std::string{});
+                TextWrapped("%s", (wish + (wish.empty() || quest.empty() ? "" : "; ") + quest).c_str());
+                TableNextColumn();
+                TextWrapped("%s", p.value("status", std::string{}).c_str());
+            }
+            EndTable();
+        }
     }
     // 2.3.0: what people live from, and what they agree on
     void TabWork(const json& v)
@@ -1969,10 +2017,7 @@ namespace
             "Your followers are in it whatever the size; above this no one more can be invited.");
         Slider(v, "ptMaxNpc", "An NPC party at most", 2.0f, 40.0f, "%.0f", true, "How many people a party of NPCs can have.");
         Toggle(v, "ptNpcInvitePlayer", "NPCs invite you", "Someone with a reason may invite you to a group: you have three minutes to answer, on the Party tab, with /accept or /decline, or in its pop-up (The chatbox > Pop-ups).");
-        Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk; nobody moves in the world for them.");
-        Slider(v, "ptGroupsMinutes", "Invites every", 0.0f, 60.0f, "%.0f min", true, "How often NPCs may invite someone (0: never).");
-        Slider(v, "ptInviteChance", "Chance someone invites", 0.0f, 100.0f, "%.0f%%", true,
-            "Each time, the chance that anyone invites anyone at all (Oculory rolls it; the model only says who and why).");
+        Toggle(v, "ptNpcInviteNpc", "NPCs invite each other", "NPCs form parties of their own for company and talk, when one of them wants to and the other agrees (World chat > Decisions); nobody moves in the world for them.");
         Slider(v, "ptPlayerInviteMinutes", "You, at most every", 5.0f, 240.0f, "%.0f min", true,
             "An invitation to you comes at most once in this long; the other times, NPCs invite each other.");
         Toggle(v, "ptSeeOtherParties", "See other parties' chat", "NPC parties' chat shows in World (faded).");
@@ -3190,7 +3235,7 @@ namespace
         Spacing();
         g_pageOff = !v.value("worldChat", true);
         TabRow("##wcTabs",
-            { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "People", TabPeople },
+            { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "Decisions", TabDecisions }, { "People", TabPeople },
                 { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Quests", TabGames }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
             v);
     }

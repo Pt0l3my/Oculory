@@ -7,17 +7,15 @@
 
 // SkyBook friends (2.1.4): people on SkyBook have friends, as on a social network. A friend request is a small public
 // gesture; an accepted one makes the two friends there, and Oculory knows it at once (Who knows whom: Familiarity).
-//  - NPCs send each other requests: every few minutes (sbFriendMinutes) a turn on World chat's LLM row picks, among the
-//    people who know each other (Familiarity) and aren't friends yet, whether one sends another a request, and how
-//    the one asked answers (oculory_friends.prompt, kind "pick"). The answer comes a little later, as a person would
-//    give it. Both can show in World chat: "Friend request: Lydia > Mjoll the Lioness", then "Mjoll the Lioness
-//    accepted Lydia's friend request." (sbFriendShowRequests, sbFriendShowAnswers).
+//  - NPCs send each other requests: since 2.7.0 each decides that for themselves, with a reason of their own, and the one
+//    asked decides on the answer when they have their turn (Minds.cpp); before, a turn picked among pairs drawn by chance.
+//    Both can show in World chat: "Friend request: Lydia > Hulda", then "Hulda accepted Lydia's
+//    friend request." (sbFriendShowRequests, sbFriendShowAnswers).
 //  - NPCs with a reason (they travel with you, have met you, whispered with you) may send you one
 //    (sbFriendToPlayer): you answer in the chatbox's popup, on SkyBook, or with /friend accept|decline Name.
 //  - You send requests from SkyBook (a profile's Add friend), the name menu or /friend add Name: the one asked
 //    answers as they would (kind "answer"), a minute or so later; /friend remove Name and a profile take a friend off.
-//  - 2.6.3: blocks: whoever can't stand somebody blocks them, with their answer to a request or, rivals and enemies, out of
-//    the blue. World chat shows it ("Hulda blocked Nazeem on SkyBook.", sbFriendShowBlocks). A friendship ends with it, and
+//  - 2.6.3: blocks: whoever can't stand somebody blocks them, with their answer to a request or when they have had enough. World chat shows it ("Hulda blocked Nazeem on SkyBook.", sbFriendShowBlocks). A friendship ends with it, and
 //    for three weeks neither asks the other or whispers to them.
 //  - Kept with the save. Thread safety: one mutex of its own; nothing of World chat is called while it is held (World
 //    chat calls in with its own lock held).
@@ -32,7 +30,7 @@ namespace
         std::uint32_t id = 0;
         std::string from, to;            // "" the player
         int day = 0;
-        std::string answer;              // NPC to NPC: "accept" or "decline", decided with the request
+        std::string answer;              // NPC to NPC: "accept", "decline" or "block" once they have decided, "" until then
         std::string why;
         Clock::time_point due{};         // when the one asked answers (an NPC); the player answers when they do
         bool asked = false;              // the player's request: the answer turn has been sent
@@ -47,7 +45,6 @@ namespace
     std::map<std::pair<std::string, std::string>, Friendship> g_friends;   // lower-case key pair, the player as ""
     std::vector<FriendRequest> g_requests;
     std::uint32_t g_nextId = 1;
-    Clock::time_point g_nextTurn{};
     std::atomic<bool> g_busy{ false };
     struct Blocked
     {
@@ -56,6 +53,7 @@ namespace
     };
     std::map<std::pair<std::string, std::string>, Blocked> g_blocks;   // 2.6.3: lower-case keys, who blocked and whom
     constexpr int kBlockDays = 21;       // then it is forgotten
+    constexpr int kAskDays = 5;          // a request nobody answered is taken back
     std::mt19937 g_rng{ std::random_device{}() };
 
     std::string Key(const std::string& a_name) { return Util::Lower(Util::Trim(a_name)); }
@@ -126,7 +124,7 @@ namespace
         // 2.1.4: SkyrimNet events: the two are friends on SkyBook now (for whichever of them is in the loaded world)
         OcEvents::NoteNamed(Me(a_b), "friends", Shown(Me(a_b)) + " and " + Shown(Me(a_a)) + " became friends on SkyBook", Me(a_a));
         for (const auto& n : { a_a, a_b }) {
-            if (!Me(n).empty()) Activity::Note(n, "became friends on SkyBook with " + Shown(Me(n == a_a ? a_b : a_a)));
+            if (!Me(n).empty()) Activity::Note(n, "became friends on SkyBook with " + Shown(Me(n == a_a ? a_b : a_a))), Minds::Note(n, "they and " + Shown(Me(n == a_a ? a_b : a_a)) + " became friends on SkyBook", 1.5);
         }
     }
 
@@ -156,7 +154,7 @@ namespace
         if (friends && !whom.empty()) Familiarity::NoteFriends(by, whom, false);
         logger::info("Friends: {} blocks {}", by, whom.empty() ? "you" : whom);
         Activity::Note(by, "blocked " + Shown(whom) + " on SkyBook");
-        if (!whom.empty()) Activity::Note(whom, "was blocked by " + by + " on SkyBook");
+        if (!whom.empty()) Activity::Note(whom, "was blocked by " + by + " on SkyBook"), Minds::Note(whom, by + " blocked them on SkyBook, for everyone to see", 3);
         OcEvents::NoteNamed(by, "friends", by + " blocked " + Shown(whom) + " on SkyBook", whom);
         if (Flag("sbFriendShowBlocks", true)) WorldChat::Notice(by + " blocked " + Shown(whom) + " on SkyBook.");
         else if (whom.empty()) Chat::System(by + " blocked you on SkyBook.");
@@ -167,7 +165,7 @@ namespace
     {
         const bool yes = a_r.answer == "accept";
         if (yes) Befriend(a_r.from, a_r.to);
-        else Familiarity::NoteDeclined(a_r.from, a_r.to);
+        else Familiarity::NoteDeclined(a_r.from, a_r.to), Minds::Note(a_r.from, a_r.to + " turned down their friend request on SkyBook", 2);
         Activity::Note(a_r.to, std::format("{} {}'s friend request on SkyBook", yes ? "accepted" : "declined", a_r.from));
         logger::info("Friends: {} {} {}'s request", a_r.to, yes ? "accepts" : "declines", a_r.from);
         if (Flag("sbFriendShowAnswers", true)) WorldChat::Notice(std::format("{} {} {}'s friend request.", a_r.to, yes ? "accepted" : "declined", a_r.from));
@@ -185,32 +183,9 @@ namespace
         }
         return out;
     }
-    // 2.6.1: from the row itself. It made the whole channel's list anew for each person of the channel (over half a
-    // million rows with 738 people): the game stood still for a third of a second at every one of these turns.
-    bool Awake(const WorldChat::RosterRow& a_row)
-    {
-        if (a_row.base) {
-            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(a_row.base);
-            auto* actor = npc && npc->IsUnique() ? npc->GetUniqueActor() : nullptr;
-            if (actor && Util::Unavailable(actor)) return false;
-        }
-        return !Sandbox::Away(a_row.name);   // 2.1.6
-    }
-
-    std::string Field(const std::string& a_part, std::string& a_key)
-    {
-        const auto c = a_part.find(':');
-        if (c == std::string::npos) return {};
-        a_key = Util::Lower(Util::Trim(a_part.substr(0, c)));
-        auto v = Util::Trim(a_part.substr(c + 1));
-        while (!v.empty() && (v.front() == '"' || v.front() == '\'' || v.front() == '<' || v.front() == '*')) v.erase(v.begin());
-        while (!v.empty() && (v.back() == '"' || v.back() == '\'' || v.back() == '>' || v.back() == '*' || v.back() == '.')) v.pop_back();
-        return Util::Trim(v);
-    }
-
     void Ask(json a_ctx, std::function<void(std::string)> a_done)
     {
-        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {   // SkyrimNet is optional: the caller decides by itself
+        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {   // no SkyrimNet: the caller gives the answer most people would
             Util::RunOnGameThread([a_done]() { Util::Safely("A friends turn without SkyrimNet", [&] { a_done({}); }); });
             return;
         }
@@ -236,159 +211,13 @@ namespace
         }
     }
 
-    // Without SkyrimNet: one request picked by who knows whom (the closer, the likelier), answered as the tie says (a
-    // rival or an enemy turns it down). Now and then to you, from whoever has the strongest reason. Game thread.
-    void RulePick(const json& a_pairs, const json& a_players)
-    {
-        std::uniform_real_distribution<float> roll(0.0f, 1.0f);
-        if (!a_players.empty() && roll(g_rng) < 0.2f) {
-            Friends::OfferByHand(a_players[0].value("name", std::string{}), {}, "", a_players[0].value("why", std::string{}));
-            return;
-        }
-        if (a_pairs.empty()) return;
-        float total = 0.0f;
-        std::vector<float> weight;
-        for (const auto& p : a_pairs) {
-            const int l = p.value("level", 2);
-            weight.push_back(l >= 4 ? 4.0f : l >= 3 ? 2.5f : 1.0f);
-            total += weight.back();
-        }
-        float at = roll(g_rng) * total;
-        std::size_t i = 0;
-        for (; i + 1 < weight.size() && at > weight[i]; ++i) at -= weight[i];
-        const auto& p = a_pairs[i];
-        const auto how = Util::Lower(p.value("how", std::string{}));
-        const int l = p.value("level", 2);
-        const bool foe = how.find("rival") != std::string::npos || how.find("enemy") != std::string::npos || how.find("archnemesis") != std::string::npos;
-        const float yes = foe ? 0.05f : l >= 4 ? 0.95f : l >= 3 ? 0.8f : 0.55f;
-        const bool flip = roll(g_rng) < 0.5f;
-        Friends::OfferByHand(p.value(flip ? "b" : "a", std::string{}), p.value(flip ? "a" : "b", std::string{}), roll(g_rng) < yes ? "accept" : foe && roll(g_rng) < 0.4f ? "block" : "decline", "");
-    }
-
-    // The NPCs' turn: who sends whom a request. Game thread.
-    void PickTurn()
-    {
-        const auto pool = Pool();
-        if (pool.size() < 2) return;
-        std::vector<std::string> names;
-        std::unordered_set<std::string> keys;
-        for (const auto& r : pool) {
-            if (!Awake(r)) continue;
-            names.push_back(r.name);
-            keys.insert(Key(r.name));
-        }
-        std::shuffle(names.begin(), names.end(), g_rng);
-        const auto inPool = [&](const std::string& n) { return keys.contains(Key(n)); };
-        const int cap = Num("sbFriendMax", 40, 1, 500);
-        json pairs = json::array();
-        std::set<std::pair<std::string, std::string>> seen;
-        {
-            std::scoped_lock lock(g_mx);
-            int looked = 0;
-            for (const auto& n : names) {
-                if (pairs.size() >= 16 || ++looked > 150) break;   // (each look goes through everybody's ties; the others have the next turn)
-                if (CountLocked(n) >= cap) continue;
-                for (const auto& t : Familiarity::Of(n, 8)) {
-                    if (pairs.size() >= 16) break;
-                    if (t.level < Familiarity::kOnline || !inPool(t.other) || BlockedLocked(n, t.other) || AreLocked(n, t.other) || PendingLocked(n, t.other) || CountLocked(t.other) >= cap) continue;
-                    if (!seen.insert(PairKey(n, t.other)).second) continue;
-                    pairs.push_back({ { "a", n }, { "b", t.other }, { "how", t.how.empty() ? std::string("know each other") : t.how }, { "level", t.level } });
-                }
-            }
-        }
-        json players = json::array();
-        const bool toPlayer = Flag("sbFriendToPlayer", true);
-        if (toPlayer) {
-            std::scoped_lock lock(g_mx);
-            int incoming = 0;
-            for (const auto& r : g_requests) incoming += r.to.empty();
-            if (incoming < 3) {
-                for (const auto& [name, why] : WorldChat::PlayerTies(10)) {
-                    if (!inPool(name) || BlockedLocked(name, {}) || AreLocked(name, {}) || PendingLocked(name, {})) continue;
-                    players.push_back({ { "name", name }, { "why", why } });
-                }
-            }
-        }
-        // 2.6.3: two who can't stand each other: now and then one of them blocks the other, and that is this turn
-        if (std::uniform_real_distribution<float>(0.0f, 1.0f)(g_rng) < 0.2f) {
-            for (const auto& p : pairs) {
-                const auto how = Util::Lower(p.value("how", std::string{}));
-                if (how.find("rival") == std::string::npos && how.find("enem") == std::string::npos && how.find("archnemesis") == std::string::npos && how.find("foe") == std::string::npos) continue;
-                const bool flip = std::uniform_int_distribution<int>(0, 1)(g_rng) == 1;
-                const auto by = p.value(flip ? "b" : "a", std::string{});
-                if (!Sandbox::HasOut(by)) continue;   // (those near you do things on SkyBook with the device in hand)
-                Block(by, p.value(flip ? "a" : "b", std::string{}));
-                Push();
-                return;
-            }
-        }
-        if (pairs.empty() && players.empty()) {
-            logger::debug("Friends: nobody who knows someone is left to befriend");
-            return;
-        }
-        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {   // 2.1.4: without SkyrimNet, by who knows whom
-            RulePick(pairs, players);
-            return;
-        }
-        json ctx = { { "kind", "pick" }, { "pairs", pairs }, { "player_candidates", players }, { "allow_player", toPlayer && !players.empty() } };
-        Ask(std::move(ctx), [pairs, players](std::string a_text) {
-            std::istringstream in(a_text);
-            std::string line;
-            while (std::getline(in, line)) {
-                line = Util::Trim(line);
-                if (Util::Lower(line).rfind("request", 0) != 0) continue;
-                std::string from, to, answer, why;
-                std::size_t at = 0;
-                while (at != std::string::npos) {
-                    const auto bar = line.find('|', at);
-                    const auto part = line.substr(at, bar == std::string::npos ? std::string::npos : bar - at);
-                    std::string k;
-                    const auto v = Field(part, k);
-                    if (k == "from") from = v;
-                    else if (k == "to") to = v;
-                    else if (k == "answer") answer = Util::Lower(v);
-                    else if (k == "why") why = v;
-                    at = bar == std::string::npos ? bar : bar + 1;
-                }
-                // only the pairs and the people offered
-                const auto pairOk = [&](const std::string& a, const std::string& b, std::string& fa, std::string& fb) {
-                    for (const auto& p : pairs) {
-                        const auto pa = p.value("a", std::string{}), pb = p.value("b", std::string{});
-                        if ((Key(pa) == Key(a) && Key(pb) == Key(b)) || (Key(pa) == Key(b) && Key(pb) == Key(a))) {
-                            fa = Key(pa) == Key(a) ? pa : pb;
-                            fb = Key(pa) == Key(a) ? pb : pa;
-                            return true;
-                        }
-                    }
-                    return false;
-                };
-                std::string fa, fb;
-                if (Key(to) == Key(Util::PlayerName())) {
-                    for (const auto& c : players) {
-                        if (Key(c.value("name", std::string{})) == Key(from)) {
-                            Friends::OfferByHand(c.value("name", std::string{}), {}, "", why);
-                            return;
-                        }
-                    }
-                    logger::info("Friends: a request to you skipped: '{}' was not offered", from);
-                } else if (pairOk(from, to, fa, fb)) {
-                    Friends::OfferByHand(fa, fb, answer.rfind("block", 0) == 0 ? "block" : answer.rfind("decline", 0) == 0 ? "decline" : "accept", why);
-                    return;
-                } else {
-                    logger::info("Friends: a request skipped: {} > {} is not a pair offered", from, to);
-                }
-            }
-            logger::debug("Friends: nobody sends a request this time");
-        });
-    }
-
     // The player's request: the one asked answers (kind "answer"). Game thread.
     void AnswerTurn(const FriendRequest& a_r)
     {
         const auto roster = WorldChat::Roster();
         json who = { { "name", a_r.to }, { "role", "" }, { "faction", "" } };
         for (const auto& r : roster) {
-            if (Key(r.name) == Key(a_r.to)) who = { { "name", r.name }, { "role", r.role }, { "faction", r.badge } };
+            if (Key(r.name) == Key(a_r.to)) who = { { "name", r.name }, { "role", r.role }, { "faction", r.badge }, { "uuid", WorldChat::Uuid(r.name, r.base, false) } };   // 2.7.0: their biography decides with them
         }
         std::string how;
         for (const auto& [name, why] : WorldChat::PlayerTies(30)) {
@@ -463,6 +292,7 @@ namespace Friends
         if (Ledger::Once(r.to, "asked:" + Util::Lower(r.from))) Ledger::Took(r.to, 0, 10, "a friend request");
         if (!r.from.empty()) Activity::Note(r.from, "sent " + Shown(r.to) + " a friend request on SkyBook" + (a_why.empty() ? "" : " (" + a_why + ")"));
         OcEvents::NoteNamed(r.from, "friends", Shown(r.from) + " sent " + Shown(r.to) + " a friend request on SkyBook", r.to);   // 2.1.4
+        if (!r.to.empty() && !r.from.empty()) Minds::Note(r.to, r.from + " sent them a friend request on SkyBook" + (a_why.empty() ? "" : ": " + a_why), 4);
         if (r.to.empty()) {
             logger::info("Friends: {} sends you a request", r.from);
             Chat::System(r.from + " sent you a friend request on SkyBook. Answer in the box, on SkyBook, or with /friend accept " + r.from + " or /friend decline " + r.from + ".");
@@ -470,7 +300,7 @@ namespace Friends
             logger::info("Friends: you send {} a request", r.to);
             Chat::System("Friend request sent to " + r.to + ".");
         } else {
-            logger::info("Friends: {} > {} ({}, {})", r.from, r.to, a_answer, a_why);
+            logger::info("Friends: {} > {} ({})", r.from, r.to, a_why);
             if (Flag("sbFriendShowRequests", true)) WorldChat::Notice("Friend request: " + r.from + " > " + r.to);
         }
         Push();
@@ -517,6 +347,54 @@ namespace Friends
         }
     }
 
+    // ---- 2.7.0: for Minds --------------------------------------------------------------------------------------------------
+    std::vector<Asked> Waiting()
+    {
+        std::vector<Asked> out;
+        std::scoped_lock lock(g_mx);
+        for (const auto& r : g_requests) if (!r.from.empty() && !r.to.empty() && r.answer.empty()) out.push_back({ r.from, r.to, r.why });
+        return out;
+    }
+    void Reply(const std::string& a_to, const std::string& a_from, const std::string& a_answer)
+    {
+        std::scoped_lock lock(g_mx);
+        for (auto& r : g_requests) {
+            if (r.from.empty() || !r.answer.empty() || Key(r.to) != Key(a_to) || Key(r.from) != Key(a_from)) continue;
+            r.answer = a_answer;
+            r.due = Clock::now() + std::chrono::seconds(std::uniform_int_distribution<int>(5, 60)(g_rng));
+            return;
+        }
+    }
+    bool MayAsk(const std::string& a_from, const std::string& a_to)
+    {
+        if (!On()) return false;
+        const int cap = Num("sbFriendMax", 40, 1, 500);
+        std::scoped_lock lock(g_mx);
+        if (BlockedLocked(a_from, a_to) || AreLocked(a_from, a_to) || PendingLocked(a_from, a_to) || Key(a_from) == Key(a_to)) return false;
+        for (const auto& s : g_sending) if (PairKey(s.from, s.to) == PairKey(a_from, a_to)) return false;
+        if (CountLocked(a_from) >= cap) return false;
+        if (!Me(a_to).empty()) return CountLocked(a_to) < cap;
+        return Flag("sbFriendToPlayer", true) && std::count_if(g_requests.begin(), g_requests.end(), [](const FriendRequest& r) { return r.to.empty(); }) < 3;
+    }
+    void BlockBy(const std::string& a_by, const std::string& a_whom)
+    {
+        if (On()) Block(a_by, a_whom), Push();
+    }
+    void DropBy(const std::string& a_by, const std::string& a_whom)
+    {
+        const auto by = Me(a_by), whom = Me(a_whom);
+        if (by.empty()) return;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_friends.erase(PairKey(by, whom))) return;
+        }
+        if (!whom.empty()) Familiarity::NoteFriends(by, whom, false), Minds::Note(whom, by + " took them off their friends on SkyBook", 2.5);
+        logger::info("Friends: {} takes {} off their friends", by, whom.empty() ? "you" : whom);
+        Activity::Note(by, "took " + Shown(whom) + " off their SkyBook friends");
+        if (whom.empty()) Chat::System(by + " took you off their friends on SkyBook.");
+        Push();
+    }
+
     void Tick()
     {
         if (!On()) return;
@@ -529,7 +407,7 @@ namespace Friends
             {
                 std::scoped_lock lock(g_mx);
                 for (const auto& r : g_requests) {
-                    if (!r.to.empty() && !r.asked && now >= r.due) dueNow.push_back({ r.id, { r.to, r.from } });
+                    if (!r.to.empty() && !r.asked && now >= r.due && (r.from.empty() || !r.answer.empty())) dueNow.push_back({ r.id, { r.to, r.from } });
                 }
             }
             std::vector<std::uint32_t> later;
@@ -544,6 +422,11 @@ namespace Friends
         {
             std::scoped_lock lock(g_mx);
             for (auto it = g_requests.begin(); it != g_requests.end();) {
+                if (!it->from.empty() && !it->to.empty() && it->answer.empty()) {   // 2.7.0: not decided yet; taken back in the end
+                    if (Today() - it->day >= kAskDays) it = g_requests.erase(it);
+                    else ++it;
+                    continue;
+                }
                 if (!it->from.empty() && !it->to.empty() && now >= it->due) {   // NPC to NPC: answered now
                     settle.push_back(*it);
                     it = g_requests.erase(it);
@@ -555,33 +438,10 @@ namespace Friends
                 }
                 ++it;
             }
-            if (g_nextTurn == Clock::time_point{}) g_nextTurn = now + 3min;
         }
         for (const auto& r : settle) Settle(r);
         if (!settle.empty()) Push();
         for (const auto& r : ask) AnswerTurn(r);
-        if (Util::GameHalted() || g_busy.load() || now < g_nextTurn) return;   // 2.1.4: SkyrimNet or not
-        if (Slate::Auto()) {   // 2.1.6: when two people have come to know each other better, not every so many minutes
-            static int s_grown = -1;
-            const int grown = Familiarity::Grown();
-            if (grown == s_grown) return;
-            s_grown = grown;
-            g_nextTurn = now + 20s;   // a burst of them (a load, a talk among many) is one turn
-            PickTurn();
-            return;
-        }
-        const int minutes = Num("sbFriendMinutes", 5, 0, 120);
-        if (!minutes) {
-            g_nextTurn = now + 1min;
-            return;
-        }
-        g_nextTurn = now + std::chrono::minutes(minutes);
-        std::uniform_int_distribution<int> pct(1, 100);
-        if (pct(g_rng) > Num("sbFriendChance", 50, 0, 100)) {
-            logger::debug("Friends: no request this time (the roll)");
-            return;
-        }
-        PickTurn();
     }
 
     void Hold(std::chrono::steady_clock::duration a_step)
@@ -589,7 +449,6 @@ namespace Friends
         if (a_step <= Clock::duration::zero()) return;
         std::scoped_lock lock(g_mx);
         for (auto& r : g_requests) r.due += a_step;
-        if (g_nextTurn != Clock::time_point{}) g_nextTurn += a_step;
     }
 
     bool Request(const std::string& a_name)
@@ -796,7 +655,6 @@ namespace Friends
         g_requests.clear();
         g_blocks.clear();
         g_nextId = 1;
-        g_nextTurn = {};
         if (!a_j.is_object()) return;
         for (const auto& f : a_j.value("friends", json::array())) {
             if (!f.is_array() || f.size() < 3 || !f[0].is_string() || !f[1].is_string()) continue;
@@ -832,6 +690,5 @@ namespace Friends
         g_requests.clear();
         g_blocks.clear();
         g_nextId = 1;
-        g_nextTurn = {};
     }
 }

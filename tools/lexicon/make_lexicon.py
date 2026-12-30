@@ -164,9 +164,11 @@ That a smith is found at the smithy is not a secret, and saying so is not a crim
   'People show where they are on SkyBook to everyone, to friends or to nobody. Telling the channel where someone is who keeps it back is doxxing: it costs renown, and the gods who keep the network step in.',
   [('Nocturnal', 'Ask me where anyone is. I will not say, and I will know that you asked.'), ('Hircine', 'A trail is found. It is not handed over.')], ['plOn'])
 
-entry('skybook', 'SkyBook', B, ['skybook', 'profile', 'page'], '''
-A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.''',
-  'SkyBook gives everyone a page: posts, pictures, friends, their work and since when, and their achievements.')
+entry('skybook', 'SkyBook', B, ['skybook', 'profile', 'page', 'status', 'about me'], '''
+A page for each person: their posts, their [[pictures]], whom they know, their [[friends]], what they [[work|do for a living]] and since when, [[whereabouts|where they are]] if they show it, and what they have [[achievements|earned]]. One's own page is one's own fault.
+
+Two lines on it are written by whoever owns it: a status, for today, and a few words on who they are, for longer. Strangers read both before they decide whether to ask. What is left out is also read.''',
+  'SkyBook gives everyone a page: posts, pictures, friends, their work and since when, their achievements, and two lines of their own: a status and a few words about themselves.', [('Dibella', 'Nobody has ever written "ordinary".')])
 entry('friends', 'Friends', B, ['friend', 'friend request', 'unfriend'], '''
 One asks, the other accepts or does not. The word is used loosely here, but not meaninglessly: friends hear of one another first, and answer one another sooner. The same friends count on [[skytube|SkyTube]].
 

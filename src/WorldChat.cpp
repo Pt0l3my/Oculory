@@ -1515,6 +1515,36 @@ namespace
         return true;
     }
     void PostNow(const Line& a_line);
+    // 2.7.0: a post is news to whoever it answers, calls or speaks of (Minds: it may be a reason to whisper, to befriend or to
+    // block somebody); and to those close to you when it is about you. g_lock held.
+    void TellMinds(const Line& a_line)
+    {
+        if (a_line.type == "system" || a_line.type == "news" || a_line.type == "hardcore" || (!a_line.player && a_line.who.empty()) || !a_line.with.empty()) return;
+        const auto me = Util::PlayerName();
+        const auto who = a_line.player ? me : a_line.who;
+        const auto low = Util::Lower(a_line.text + " " + a_line.cap), re = Util::Lower(a_line.reWho);
+        const auto said = Util::Utf8Prefix(MarkCore::Strip(a_line.text.empty() ? a_line.cap : a_line.text), 150);
+        if (said.empty()) return;
+        if (!a_line.player && a_line.group != "divine") Minds::Stir(a_line.who, 0.7);
+        int told = 0;
+        for (const auto& m : g_roster) {
+            if (m.group == "divine" || Util::Lower(m.name) == Util::Lower(who) || told >= 6) continue;
+            const bool answers = !re.empty() && re == Util::Lower(m.name);
+            if (!answers && !Names(low, m.name)) continue;
+            ++told;
+            Minds::Note(m.name, who + (answers ? " answered their post in World chat: \"" : " wrote about them in World chat: \"") + said + "\"", a_line.player ? 3.0 : 1.5);
+        }
+        if (!a_line.player && a_line.group != "divine" && (re == Util::Lower(me) || Names(low, me))) {
+            told = 0;
+            const auto close = [&](const std::string& a_name) {
+                if (told >= 3 || Util::Lower(a_name) == Util::Lower(who)) return;
+                ++told;
+                Minds::Note(a_name, who + " wrote about " + me + " in World chat: \"" + said + "\"", 1.0);
+            };
+            for (const auto& f : g_followers) close(f.name);
+            if (Friends::On()) for (const auto& f : Friends::Of({})) close(f);
+        }
+    }
     void Post(const Line& a_line)
     {
         Line line = a_line;
@@ -1630,6 +1660,7 @@ namespace
         std::scoped_lock lock(g_lock);
         Remember(line);
         TellLedger(line);   // 2.3.0
+        TellMinds(line);    // 2.7.0
     }
 
     // 2.0.4 (wcReplies): replies, not @Name. A reply ("re #N") needs no "@Name" of the one it answers (the quote shows
@@ -2726,6 +2757,7 @@ namespace
         const bool mine = a_line.type != "news";
         const auto to = Recipients(a_line);
         for (const auto& r : to) {
+            Minds::Stir(r, 0.35);   // 2.7.0
             if (a_value > 0) Ledger::Count(r, "likes_got");
             else if (a_value < 0) Ledger::Count(r, "dislikes_got");
             if (!mine) continue;
@@ -2881,6 +2913,7 @@ namespace
         you["received"] = Flare::ReceivedOf("", GameDay());
         you["avatar"] = Pictures::AvatarOf(Util::PlayerName());
         you["name"] = Util::PlayerName();
+        if (const auto mind = Minds::PageOf({}); mind.is_object()) you["status"] = Util::JStr(mind, "status"), you["about"] = Util::JStr(mind, "about");   // 2.7.0
         if (Whereabouts::On()) you["at"] = Whereabouts::For({});   // 2.3.0
         if (auto c = Curses::Mark({}); c.is_object()) you["curse"] = std::move(c);   // 2.4.0
         if (const auto tag = Party::PublicTagOf(Util::PlayerName()); !tag.empty()) you["party"] = tag;   // 2.0.0
@@ -3601,7 +3634,7 @@ namespace
                 const auto& g = m.group;
                 weights.push_back(g == "court" ? 3.0 : g == "faction" || g == "legend" ? 2.5 : g == "notable" ? 2.0 : g == "questgiver" ? 1.5 : g == "follower" ? 1.0 : g == "divine" ? 0.5 : 0.6);   // the gods' deeds now and then
             } else {
-                weights.push_back(m.group == "divine" ? 0.15 : 1.0);
+                weights.push_back(m.group == "divine" ? 0.15 : Minds::Drive(m.name, "speak"));   // 2.7.0: whoever has something going writes more
             }
         }
         thread_local std::mt19937 rng{ std::random_device{}() };
@@ -4042,6 +4075,7 @@ namespace
                 }
             }
             ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
+            if (talk || a_kind == "npcwhisper" || a_kind == "whisper") ctx["plans"] = Minds::ForPrompt(writers);   // 2.7.0: what they have made up their minds about
         }
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
         ctx["speakers"] = speakers;
@@ -4419,6 +4453,7 @@ namespace
                 }
             }
             ctx["profiles"] = profiles;
+            ctx["bios"] = Flag("cmBios");   // 2.7.0: who they are, from SkyrimNet's biography, beside how they speak
             Familiarize(ctx);   // 2.1.4
             const auto variant = SnLink::Row();   // 2.1.4: another row, Oculory's own, or SkyrimNet's default when Oculory's has no model
             const bool whisper = kind == "whisper", ad = kind == "ad", news = kind == "news", divine = kind == "divine", selfies = kind == "selfies", entry = kind == "entry";
@@ -4755,6 +4790,7 @@ namespace
                      "the young and the idle quote them, and the old often miss the joke.";
             }
             if (Walls::On()) t += " Friends write on each other's pages on SkyBook, where everyone can read it.";
+            if (Minds::On() && Flag("cmPages")) t += " People keep a status on their page there, and a few words about themselves.";   // 2.7.0
             if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
         }
         if (in(1) && Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
@@ -5358,7 +5394,7 @@ namespace
         return out;
     }
     // 2.6.4: their own SkyBook page in words (PageCore), "" for a god or with it off. g_lock not held; any thread.
-    std::string OwnPage(const std::string& a_who, bool a_brief = false)
+    std::string OwnPage(const std::string& a_who, bool a_brief = false, bool a_self = true)   // a_self: told to themselves, with what only they know
     {
         if (!Flag("wcPageInTalks") || a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName())) return {};
         json p = { { "player", Util::PlayerName() } };
@@ -5380,6 +5416,8 @@ namespace
         p["received"] = Flare::ReceivedOf(name, GameDay());
         if (Friends::On()) p["friends"] = Friends::ProfileOf(name);
         if (Walls::On()) p["wall"] = Walls::Page(name);
+        if (const auto mind = Minds::PageOf(name); mind.is_object()) p["status"] = Util::JStr(mind, "status"), p["about"] = Util::JStr(mind, "about");   // 2.7.0
+        if (a_self) p["within"] = Minds::Within(name);
         if (auto of = Contests::ChampionOf(name); !of.empty()) p["champion"] = std::move(of);
         if (auto c = Curses::Mark(name); c.is_object()) p["curse"] = std::move(c);
         if (Whereabouts::On()) p["at"] = Whereabouts::For(name);
@@ -5428,7 +5466,7 @@ namespace
                 std::scoped_lock lock(g_lock);
                 for (const auto& m : g_roster) if (who.size() < 2 && m.group != "divine" && Util::Lower(m.name) != Util::Lower(a_name) && Names(low, m.name)) who.push_back(m.name);
             }
-            for (const auto& n : who) if (const auto text = OwnPage(n, !page); !text.empty()) out += n + "'s SkyBook page, which anyone can read there:\n" + text;
+            for (const auto& n : who) if (const auto text = OwnPage(n, !page, false); !text.empty()) out += n + "'s SkyBook page, which anyone can read there:\n" + text;
         }
         if (page || RecallCore::Network(said) || PageCore::FrontPage(said) || Util::Lower(said).find("lexicon") != std::string::npos) {   // how it works, as the guide has it
             for (const auto& e : Lexicon::Look(said)) out += "From the Lexicon, the network's guide, on " + Util::JStr(e, "title") + ": " + PageCore::Cut(Util::JStr(e, "brief"), 320) + "\n";
@@ -5974,6 +6012,7 @@ namespace
             for (const auto& m : g_roster) rest.push_back(&m);
             static std::mt19937 rng{ std::random_device{}() };
             std::shuffle(rest.begin(), rest.end(), rng);
+            std::stable_partition(rest.begin(), rest.end(), [](const Member* m) { return Minds::Drive(m->name, "react") > 1.0; });   // 2.7.0: those who set out to like or hype something
             for (const auto* m : rest) {
                 if (readers.size() >= 12) break;
                 addRested(m->name, 1.0f);
@@ -6598,7 +6637,6 @@ namespace
     //  - between two NPCs (wcNpcWhispersBetween): one answered or named the other, and they know each other;
     //  - a merchant whispers an offer only to someone who just asked for a thing they have in stock.
     // Nobody whispers unasked twice in half an hour, and the one picked may still have nothing to say ("none").
-    std::set<std::uint32_t> g_whisperedOver;                       // posts a whisper was about (g_lock)
     std::set<std::uint32_t> g_offeredOver;                         // requests a merchant answered (g_lock)
     std::unordered_map<std::string, Clock::time_point> g_whisperedAt;   // lower-case name -> their last unasked whisper (g_lock)
     constexpr std::int64_t kOccasionMs = 15 * 60 * 1000;
@@ -6667,74 +6705,21 @@ namespace
             }
             return offer;
         }
-        const auto playerName = Util::PlayerName();
-        const auto player = Util::Lower(playerName);
+        // 2.7.0: whom somebody made up their mind to write to, and what about (Minds). Before, one of the people a recent post
+        // named or answered was drawn by chance; now those posts are news to them, and they decide.
+        const auto pick = Minds::TakeWhisper([&](const std::string& a_name) {
+            std::scoped_lock lock(g_lock);
+            const auto* m = MemberOf(a_name);
+            if (!m || m->group == "divine" || g_dead.contains(Util::Lower(a_name)) || AwayWhy(*m)) return false;
+            const auto it = g_whisperedAt.find(Util::Lower(a_name));
+            return it == g_whisperedAt.end() || Clock::now() - it->second > 10min;
+        });
+        if (!pick) return std::nullopt;
+        const bool between = pick->value("between", false);
+        if (between ? !betweenOn : !toYou) return std::nullopt;
         std::scoped_lock lock(g_lock);
-        std::unordered_map<std::string, const Member*> byName;
-        for (const auto& m : g_roster) {
-            const auto key = Util::Lower(m.name);
-            if (m.group != "divine" && key != player && !g_dead.contains(key)) byName.emplace(key, &m);
-        }
-        const auto now = Clock::now();
-        const auto free = [&](const std::string& a_key) {   // in the channel, and has not whispered unasked for a while
-            const auto it = g_whisperedAt.find(a_key);
-            return byName.contains(a_key) && (it == g_whisperedAt.end() || now - it->second > 30min);
-        };
-        std::vector<std::string> knowYou;   // those who really know you, lower case
-        {
-            const auto add = [&](const std::string& a_name) {
-                const auto key = Util::Lower(a_name);
-                if (free(key) && std::find(knowYou.begin(), knowYou.end(), key) == knowYou.end()) knowYou.push_back(key);
-            };
-            for (const auto& f : g_followers) add(f.name);
-            if (Friends::On()) {
-                for (const auto& f : Friends::Of({})) add(f);
-            }
-            for (const auto& m : g_met) add(m.name);
-        }
-        struct Pick
-        {
-            std::string from, target;
-            bool between;
-            const Line* over;
-        };
-        std::vector<Pick> yours, theirs;   // newest first
-        for (auto it = g_log.rbegin(); it != g_log.rend() && WallMs() - it->ms < kOccasionMs; ++it) {
-            const auto& l = *it;
-            if (!l.id || g_whisperedOver.contains(l.id) || l.type == "system" || l.type == "hardcore") continue;
-            const auto text = Util::Lower(l.text + " " + l.cap);
-            const auto writer = Util::Lower(l.who), re = Util::Lower(l.reWho);
-            if (l.player) {
-                for (const auto& [key, m] : byName) {
-                    if ((key == re || Names(text, m->name)) && free(key)) yours.push_back({ m->name, playerName, false, &l });
-                }
-                continue;
-            }
-            const bool aboutYou = Names(text, playerName) || std::any_of(l.subjects.begin(), l.subjects.end(), [&](const std::string& n) { return Util::Lower(n) == player; });
-            if (aboutYou) {
-                int n = 0;   // the closest first (followers, friends, those met); three of them may come
-                for (const auto& key : knowYou) {
-                    if (key == writer || n >= 3) continue;
-                    yours.push_back({ byName[key]->name, playerName, false, &l });
-                    ++n;
-                }
-            }
-            if (!betweenOn || writer.empty() || !byName.contains(writer)) continue;
-            for (const auto& [key, m] : byName) {
-                if (key == writer || (key != re && !Names(text, m->name)) || !free(key)) continue;
-                if (Flag("wcFamiliarity") && Familiarity::Get(m->name, l.who).level < Familiarity::kOnline) continue;
-                theirs.push_back({ m->name, l.who, true, &l });   // the one spoken to or of, to the one who wrote it
-            }
-        }
-        if (!toYou) yours.clear();
-        auto& from = theirs.empty() || (!yours.empty() && Rand(0.0f, 1.0f) < 0.5f) ? yours : theirs;
-        if (from.empty()) return std::nullopt;
-        const auto& p = from[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(std::min<std::size_t>(from.size(), 4)) - 0.001f))];
-        g_whisperedOver.insert(p.over->id);
-        g_whisperedAt[Util::Lower(p.from)] = now;
-        const auto who = p.over->player ? playerName : p.over->who.empty() ? std::string("The Network") : p.over->who;
-        return json{ { "from", p.from }, { "target", p.target }, { "between", p.between },
-            { "why", who + " wrote in World: \"" + Util::Utf8Prefix(p.over->text.empty() ? p.over->cap : p.over->text, 300) + "\"" } };
+        g_whisperedAt[Util::Lower(Util::JStr(*pick, "from"))] = Clock::now();
+        return pick;
     }
 
     std::optional<json> PickDivine()
@@ -7071,7 +7056,7 @@ namespace
             { Util::Took t("Parties"); Party::Tick(); }
             { Util::Took t("Friends"); Friends::Tick(); }   // 2.1.4: SkyBook friends
             Walls::Tick();     // 2.5.0
-            { Util::Took t("Flare's market"); Shop::Tick(); }
+            { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
             { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); }
@@ -7543,6 +7528,7 @@ namespace
                 if (const auto tag = Party::PublicTagOf(m.name); !tag.empty()) r["party"] = tag;   // 2.0.0
                 if (const auto rank = Party::RankOf(m.name); !rank.empty()) r["rank"] = rank;
                 if (auto cos = Shop::Cos(m.name); !cos.is_null()) r["cos"] = std::move(cos);   // what they wear from Flare
+                if (const auto mind = Minds::PageOf(m.name); mind.is_object() && !Util::JStr(mind, "status").empty()) r["status"] = Util::JStr(mind, "status");   // 2.7.0: on the card of their name
                 if (places && m.group != "divine") r["at"] = Whereabouts::For(m.name);   // 2.3.0
                 if (auto c = Curses::Mark(m.name); c.is_object()) r["curse"] = std::move(c);   // 2.4.0
                 roster.push_back(std::move(r));
@@ -8064,6 +8050,7 @@ namespace WorldChat
             }
             if (Friends::On()) p["friends"] = Friends::ProfileOf({});   // 2.1.4
             if (Walls::On()) p["wall"] = Walls::Page({});   // 2.5.0
+            p["mind"] = Minds::PageOf({});   // 2.7.0: your status and about lines
             if (const auto of = Contests::ChampionOf({}); !of.empty()) p["champion"] = of;
             if (Ledger::On()) p["deeds"] = Ledger::Page({});   // 2.3.0
             return p;
@@ -8095,6 +8082,7 @@ namespace WorldChat
         if (Flag("wcFamiliarity") && p.value("group", std::string{}) != "divine") p["knows"] = Familiarity::Json(p.value("name", a_name), 30);
         if (Friends::On() && p.value("group", std::string{}) != "divine") p["friends"] = Friends::ProfileOf(p.value("name", a_name));   // 2.1.4
         if (Walls::On() && p.value("group", std::string{}) != "divine") p["wall"] = Walls::Page(p.value("name", a_name));   // 2.5.0
+        if (auto mind = Minds::PageOf(p.value("name", a_name)); mind.is_object()) p["mind"] = std::move(mind);   // 2.7.0
         if (const auto of = Contests::ChampionOf(p.value("name", a_name)); !of.empty()) p["champion"] = of;   // 2.5.0
         if (auto c = Curses::Mark(p.value("name", a_name)); c.is_object()) p["curse"] = std::move(c);   // 2.4.0
         if (Whereabouts::On() && p.value("group", std::string{}) != "divine" && !p.contains("dead")) p["at"] = Whereabouts::For(p.value("name", a_name));   // 2.3.0
@@ -8126,6 +8114,41 @@ namespace WorldChat
             if (const auto* m = MemberOf(a_who); m && Flag("wcAds") && FlareTierOf(a_who) >= static_cast<int>(Num("wcAdFlare")) && !a_re) l.group = "ad";
         }
         ::Post(l);
+    }
+    // 2.7.0 (Minds): the last posts of these people within the last hour or so, and what they got for them.
+    std::map<std::string, std::vector<std::string>> Lately(const std::vector<std::string>& a_names, std::size_t a_each)
+    {
+        std::map<std::string, std::vector<std::string>> out;
+        std::set<std::string> want;
+        for (const auto& n : a_names) want.insert(Util::Lower(n));
+        std::scoped_lock lock(g_lock);
+        std::size_t looked = 0;
+        for (auto it = g_log.rbegin(); it != g_log.rend() && ++looked <= 150; ++it) {
+            const auto& l = *it;
+            if (l.player || l.who.empty() || !l.with.empty() || l.type == "system" || l.type == "news" || l.type == "hardcore") continue;
+            const auto key = Util::Lower(l.who);
+            if (!want.contains(key) || out[key].size() >= a_each) continue;
+            auto text = Util::Utf8Prefix(Readable(l, 60), 170);
+            std::string got, by;
+            if (l.likes) got += std::to_string(l.likes) + (l.likes == 1 ? " like" : " likes");
+            if (l.dislikes) got += (got.empty() ? "" : ", ") + std::to_string(l.dislikes) + (l.dislikes == 1 ? " dislike" : " dislikes");
+            int n = 0;
+            for (const auto& r : l.reacts) if (n < 3) by += (n++ ? ", " : "") + (r.name.empty() ? Util::PlayerName() : r.name) + " " + r.emoji;
+            out[key].push_back("they wrote in World chat: \"" + text + "\"" + (got.empty() ? " (nobody reacted)" : " (" + got + ": " + by + ")"));
+        }
+        return out;
+    }
+    std::uint64_t Uuid(const std::string& a_name, RE::FormID a_base, bool a_search)
+    {
+        if (a_base && PublicFormIDToUUID) {
+            auto* npc = RE::TESForm::LookupByID<RE::TESNPC>(a_base);
+            if (auto* actor = npc && npc->IsUnique() ? npc->GetUniqueActor() : nullptr) {
+                if (const auto id = PublicFormIDToUUID(actor->GetFormID())) return id;
+            }
+        }
+        if (!a_search) return 0;
+        const auto found = FindActor(a_name);
+        return found ? found->first : 0;
     }
     void HostSays(const std::string& a_host, const std::string& a_text, const std::string& a_tag, const std::string& a_pic)   // 2.5.0
     {
@@ -8401,7 +8424,7 @@ namespace WorldChat
             return;
         }
         if (a_key == "worldChat" || a_key == "snSmart" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
-            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcMarks" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
+            a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcMarks" || a_key == "cmOn" || a_key == "cmPages" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||
             a_key == "wcFlareFx" || a_key == "wcPanel" || a_key == "wcPanelSide" || a_key == "wcReactions" || a_key == "wcTradeChannel" || a_key == "wcTradeInWorld" || a_key.starts_with("dc") ||
@@ -8907,6 +8930,7 @@ namespace WorldChat
         j["hall"] = Hall::Save();
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
+        j["minds"] = Minds::Save();               // 2.7.0
         j["walls"] = Walls::Save();               // 2.5.0
         j["box"] = Chat::Save();                  // 2.6.4
         return j;
@@ -9113,6 +9137,7 @@ namespace WorldChat
             Selfies::Load(jj.value("selfieSubjects", json::object()));
             Familiarity::Load(jj.value("familiarity", json::array()));
             Friends::Load(jj.value("friends", json::object()));
+            Minds::Load(jj.value("minds", json::object()));   // 2.7.0
             Walls::Load(jj.value("walls", json::object()));   // 2.5.0
         }
         const auto note = std::format("SkyrimNet kept what came after this save, and so did World chat: {} post(s) written then, who knows whom and SkyBook friends as they were ({:.1f} game day(s) on).",
@@ -9263,6 +9288,7 @@ namespace WorldChat
                 Hall::Load(j.value("hall", json::object()));
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
+                Minds::Load(j.value("minds", json::object()));              // 2.7.0
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
@@ -9308,6 +9334,7 @@ namespace WorldChat
         }
         clear("Clearing: who knows whom", [] { Familiarity::Revert(); });
         clear("Clearing: friends", [] { Friends::Clear(); });
+        clear("Clearing: what people have in mind", [] { Minds::Clear(); });
         std::scoped_lock lock(g_lock);
         g_log.clear();
         g_own.clear();

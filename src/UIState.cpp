@@ -389,7 +389,7 @@ namespace UIState
             return;
         }
         if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"; 2.1.4: "/friend ..."
-            if (!Friends::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
+            if (!Friends::Command(arg) && !Minds::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
             return;
         }
         if (command == "ask") {   // 2.1.6: the HUD page has a pop-up to show, or none any more

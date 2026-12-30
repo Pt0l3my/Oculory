@@ -6,7 +6,7 @@
 //   are not about. A kick or the player leaving ends that follow. Without SeverActions they only join the party.
 // - NPC parties: groups NPCs form among themselves for company and talk; nobody moves in the world for them.
 // - Invites: the player invites an NPC (the name menu, /invite), who answers in character (the 'answer' turn). NPCs
-//   invite the player (ptNpcInvitePlayer) and each other (ptNpcInviteNpc) in the 'groups' turn. An invite to the player
+//   invite the player (ptNpcInvitePlayer) and each other (ptNpcInviteNpc) when they decide to (Minds.cpp, 2.7.0). An invite to the player
 //   shows a dialog in the middle of the screen with its sound: "<name> invites you to a group", or, when the player
 //   already has a party, WoW's "<name> tried to invite you to a group: invite them to yours?". It runs out in 60 s.
 // - Size: ptMaxPlayer for the player's party, ptMaxNpc for NPCs' (5 each). A party already over the limit stays whole;
@@ -67,7 +67,14 @@ namespace Party
         std::uint32_t g_nextInvite = 1;
         bool g_warned = false;                    // the over-limit warning was given this session
         std::string g_faction;                    // the faction /f writes to (a badge id; "" the first)
-        Clock::time_point g_nextChat{}, g_nextFaction{}, g_nextGroups{};
+        Clock::time_point g_nextChat{}, g_nextFaction{};
+        struct Proposal   // 2.7.0: an NPC's invitation to another that waits for its answer (Minds)
+        {
+            std::string from, to, name, why;
+            bool pub = false;
+            Clock::time_point until{};
+        };
+        std::vector<Proposal> g_proposals;
         Clock::time_point g_nextPlayerInvite{};   // 2.1.1: no invitation to the player before this (ptPlayerInviteMinutes)
         std::atomic<bool> g_busy{ false };
         std::atomic<bool> g_loadDone{ false };    // a load screen or a sleep just ended
@@ -498,17 +505,6 @@ namespace Party
             if (low == "none" || low == "no name" || low == "(unnamed)" || low == "unnamed" || low == "n/a") return {};
             return Util::Utf8Prefix(a_name, 40);
         }
-        // 2.1.1: "From Joric" / "To Hesta": the old prompt's labels copied in front of a name (48 of 50 invitations)
-        std::string CleanInviteName(std::string a_name)
-        {
-            a_name = Util::Trim(a_name);
-            for (const char* label : { "from ", "to " }) {
-                if (Util::Lower(a_name).rfind(label, 0) == 0) a_name = Util::Trim(a_name.substr(std::strlen(label)));
-            }
-            while (!a_name.empty() && (a_name.front() == '"' || a_name.front() == '\'' || a_name.front() == '*')) a_name = Util::Trim(a_name.substr(1));
-            while (!a_name.empty() && (a_name.back() == '"' || a_name.back() == '\'' || a_name.back() == '*')) a_name = Util::Trim(a_name.substr(0, a_name.size() - 1));
-            return a_name;
-        }
         // 2.1.1: the member a written name means: the whole name, else the start of exactly one member's name ("Hesta" for
         // "Hesta the Tall"; 41 of 120 party lines were dropped for it), as World chat reads names. "" none.
         std::string MemberNamed(const std::vector<std::string>& a_allowed, const std::string& a_name)
@@ -739,7 +735,7 @@ namespace Party
             Notice((back ? a_from + " tried to invite you to a group." : a_from + " invites you to a group.") + " Answer on the Party tab, or with /accept or /decline.");
             PushNow();
         }
-        // An NPC invites another NPC (the groups turn): into the inviter's party, or a new one.
+        // An NPC's invitation to another NPC has its answer: into the inviter's party, or a new one.
         void NpcToNpc(const std::string& a_from, const std::string& a_to, const std::string& a_name, bool a_pub, bool a_accept)
         {
             std::uint32_t id = 0;
@@ -776,141 +772,13 @@ namespace Party
                 }
             }
             logger::info("Party: {} invites {}{} - {}", a_from, a_to, partyName.empty() ? "" : " to " + partyName, a_accept ? "joins" : "declines");
+            Minds::Note(a_from, a_to + (a_accept ? " joined their party" : " turned down their invitation to a party"), a_accept ? 1.0 : 1.5);
             if (Flag("ptSeeInvites", false)) {
                 Notice(a_from + " invites " + a_to + (partyName.empty() ? " to a group" : " to " + partyName) + ": " +
                        (a_accept ? std::format("joined ({} in the party).", size) : std::string("declined.")));
             }
             (void)id;
         }
-        // The groups turn: who invites whom now. Game thread.
-        void GroupsTurn()
-        {
-            bool toPlayer = Flag("ptNpcInvitePlayer", true), toNpcs = Flag("ptNpcInviteNpc", true);
-            if (!toPlayer && !toNpcs) return;
-            // 2.1.1: the mod decides whether anyone invites, not the model (25 of 25 passes invited, 23 of them the player):
-            // a roll first (ptInviteChance), then a pass is for the player or for the NPCs among themselves, the player at
-            // most once in ptPlayerInviteMinutes
-            static std::mt19937 rng{ std::random_device{}() };
-            const auto roll = [&](int a_pct) { return std::uniform_int_distribution<int>(1, 100)(rng) <= a_pct; };
-            if (!roll(Num("ptInviteChance", 35, 0, 100))) {
-                logger::debug("Party: no invitations this time (the roll)");
-                return;
-            }
-            const bool playerDue = toPlayer && Clock::now() >= g_nextPlayerInvite;
-            const bool playerPass = playerDue && (!toNpcs || roll(35));
-            toPlayer = playerPass;
-            toNpcs = toNpcs && !playerPass;
-            if (!toPlayer && !toNpcs) return;
-            const auto roster = WorldChat::Roster();
-            std::vector<WorldChat::RosterRow> pool;
-            for (const auto& r : roster) {
-                if (r.group != "divine") pool.push_back(r);
-            }
-            if (pool.size() < 2) return;
-            std::shuffle(pool.begin(), pool.end(), std::mt19937{ std::random_device{}() });
-            std::vector<WorldChat::RosterRow> awake;   // 2.1.4: nobody asleep or out of it invites or is asked
-            for (const auto& r : pool) {
-                if (awake.size() >= 14) break;
-                if (!AwayWhy(r.name)) awake.push_back(r);
-            }
-            pool = std::move(awake);
-            if (pool.size() < 2) return;
-            json candidates = json::array(), parties = json::array();
-            bool full = false;
-            {
-                std::scoped_lock lock(g_mx);
-                full = PlayerSize() >= MaxPlayer() || g_pending.has_value();
-                for (const auto& r : pool) {
-                    if (Has(g_mine.members, r.name)) continue;
-                    const auto* g = NpcPartyOf(r.name);
-                    candidates.push_back({ { "name", r.name }, { "role", r.role }, { "faction", r.badge }, { "party", g ? (g->name.empty() ? std::string("(unnamed)") : g->name) : std::string{} } });
-                }
-                for (const auto& g : g_npc) {
-                    json m = json::array({ g.leader });
-                    for (const auto& n : g.members) m.push_back(n);
-                    parties.push_back({ { "name", g.name }, { "public", g.pub }, { "members", m } });
-                }
-            }
-            std::vector<std::string> names;
-            for (const auto& c : candidates) names.push_back(c.value("name", std::string{}));
-            json ctx = { { "kind", "groups" }, { "candidates", candidates }, { "parties", parties }, { "allow_player", toPlayer && !full },
-                { "allow_npcs", toNpcs }, { "npc_max", MaxNpc() }, { "ties", Ties(names) } };
-            Ask(std::move(ctx), [roster](std::string a_text) {
-                std::istringstream in(a_text);
-                std::string line;
-                int done = 0;
-                while (std::getline(in, line) && done < 1) {   // 2.1.1: one invitation a pass (up to two before)
-                    line = Util::Trim(line);
-                    while (!line.empty() && (line.front() == '-' || line.front() == '*')) line = Util::Trim(line.substr(1));
-                    if (Util::Lower(line).rfind("invite", 0) != 0) continue;
-                    // 2.1.1: INVITE | from: Joric | to: Hesta | party: Ditch Crew | public: no | answer: accept | why: ...
-                    // and the old form, INVITE Joric > Hesta | party: ... (with "From" and "To" copied in, as it came)
-                    std::vector<std::string> parts;
-                    std::size_t at = 0;
-                    while (true) {
-                        const auto bar = line.find('|', at);
-                        parts.push_back(Util::Trim(line.substr(at, bar == std::string::npos ? std::string::npos : bar - at)));
-                        if (bar == std::string::npos) break;
-                        at = bar + 1;
-                    }
-                    std::string from, to;
-                    const auto head = Util::Trim(parts[0].substr(6));
-                    if (const auto gt = head.find('>'); gt != std::string::npos) {
-                        from = CleanInviteName(head.substr(0, gt));
-                        to = CleanInviteName(head.substr(gt + 1));
-                    }
-                    std::string name, answer;
-                    bool pub = false;
-                    for (std::size_t i = 1; i < parts.size(); ++i) {
-                        const auto c = parts[i].find(':');
-                        if (c == std::string::npos) continue;
-                        const auto k = Util::Lower(Util::Trim(parts[i].substr(0, c)));
-                        const auto v = Util::Trim(parts[i].substr(c + 1));
-                        if (k == "from") from = CleanInviteName(v);
-                        else if (k == "to") to = CleanInviteName(v);
-                        else if (k == "party") name = CleanPartyName(v);
-                        else if (k == "public") pub = Util::Lower(v).rfind("yes", 0) == 0;
-                        else if (k == "answer") answer = Util::Lower(v);
-                    }
-                    if (pub && name.empty()) pub = false;   // a public party must have a name
-                    if (from.empty() || to.empty()) {
-                        logger::info("Party: an invitation skipped: who invites whom could not be read ({})", Util::Utf8Prefix(line, 120));
-                        continue;
-                    }
-                    const auto known = [&](const std::string& n) {
-                        return std::any_of(roster.begin(), roster.end(), [&](const WorldChat::RosterRow& r) { return Key(r.name) == Key(n); });
-                    };
-                    if (!known(from)) {
-                        logger::info("Party: an invitation skipped: '{}' is not in the channel", from);
-                        continue;
-                    }
-                    if (Key(from) == Key(to)) continue;
-                    if (Key(to) == Key(Util::PlayerName())) {
-                        if (!Flag("ptNpcInvitePlayer", true)) continue;
-                        std::uint32_t party = 0;
-                        {
-                            std::scoped_lock lock(g_mx);
-                            auto* g = NpcPartyOf(from);
-                            if (!g && !name.empty()) {
-                                g_npc.push_back(Group{ g_nextId++, name, pub, from, {} });
-                                g = &g_npc.back();
-                            }
-                            party = g ? g->id : 0;
-                        }
-                        OfferToPlayer(from, party);
-                        g_nextPlayerInvite = Clock::now() + std::chrono::minutes(Num("ptPlayerInviteMinutes", 45, 5, 600));
-                        ++done;
-                    } else if (known(to) && Flag("ptNpcInviteNpc", true)) {
-                        NpcToNpc(from, to, name, pub, answer.rfind("accept", 0) == 0);
-                        ++done;
-                    } else if (!known(to)) {
-                        logger::info("Party: an invitation skipped: '{}' (invited by {}) is not in the channel", to, from);
-                    }
-                }
-                PushNow();
-            });
-        }
-
         void PushNow()
         {
             Notices::Touch();   // 2.1.6: an invitation waiting is counted
@@ -1087,7 +955,7 @@ namespace Party
         std::scoped_lock lock(g_mx);
         for (auto& st : g_staged) st.at += a_step;
         for (auto& [k, t] : g_channelLast) t += a_step;
-        for (auto* t : { &g_nextGroups, &g_nextChat, &g_nextFaction }) {
+        for (auto* t : { &g_nextChat, &g_nextFaction }) {
             if (*t != Clock::time_point::max()) *t += a_step;
         }
     }
@@ -1175,14 +1043,13 @@ namespace Party
             if (g_nextChat == Clock::time_point{}) {
                 g_nextChat = now + 2min;
                 g_nextFaction = now + 3min;
-                g_nextGroups = now + 4min;
             }
         }
         // 2.0.3: the periodic party, faction and invite turns wait while the game is paused or at the main menu (they
         // sent model requests from the pause menu); what is due goes a little later, not all at once after.
         if (Util::GameHalted()) {
             std::scoped_lock lock(g_mx);
-            for (auto* t : { &g_nextGroups, &g_nextChat, &g_nextFaction }) {
+            for (auto* t : { &g_nextChat, &g_nextFaction }) {
                 if (*t != Clock::time_point::max() && *t <= now + 5s) *t = now + 5s;
             }
             return;
@@ -1202,14 +1069,6 @@ namespace Party
                 for (const auto& g : g_npc) full(g.id, g.leader, g.members.size(), MaxNpc());
             }
             for (const auto& l : leads) Ledger::Count(l, "led_days");
-        }
-        if (now >= g_nextGroups) {
-            const auto m = minutes("ptGroupsMinutes", 10);
-            g_nextGroups = m.count() ? now + m : Clock::time_point::max();
-            if (m.count()) {
-                GroupsTurn();
-                return;
-            }
         }
         if (now >= g_nextChat) {
             const auto m = minutes("ptChatMinutes", 6);
@@ -1274,6 +1133,77 @@ namespace Party
         return {};
     }
 
+    // ---- 2.7.0: for Minds: NPCs decide on invitations themselves -----------------------------------------------------------
+    std::vector<Asked> Waiting()
+    {
+        std::vector<Asked> out;
+        std::scoped_lock lock(g_mx);
+        std::erase_if(g_proposals, [](const Proposal& p) { return p.until < Clock::now(); });
+        for (const auto& p : g_proposals) out.push_back({ p.from, p.to, p.name, p.why });
+        return out;
+    }
+    std::string NameFor(const std::string& a_who)   // their party: its name, "(unnamed)", or "" none
+    {
+        std::scoped_lock lock(g_mx);
+        if (Has(g_mine.members, a_who)) return g_mine.name.empty() ? Util::PlayerName() + "'s party" : g_mine.name;
+        const auto* g = NpcPartyOf(a_who);
+        return !g ? std::string{} : g->name.empty() ? std::string("(unnamed)") : g->name;
+    }
+    bool MayInvite(const std::string& a_from, const std::string& a_to)   // a_to "": you
+    {
+        if (!On() || AwayWhy(a_from)) return false;
+        const bool you = a_to.empty();
+        if (you ? !Flag("ptNpcInvitePlayer", true) || Clock::now() < g_nextPlayerInvite : !Flag("ptNpcInviteNpc", true)) return false;
+        std::scoped_lock lock(g_mx);
+        if (Has(g_mine.members, a_from) || (!you && Has(g_mine.members, a_to))) return false;
+        if (you) return !g_pending && PlayerSize() < MaxPlayer();
+        const auto* mine = NpcPartyOf(a_from);
+        if (mine && (mine == NpcPartyOf(a_to) || static_cast<int>(mine->members.size()) + 2 > MaxNpc())) return false;
+        return std::none_of(g_proposals.begin(), g_proposals.end(), [&](const Proposal& p) { return Key(p.from) == Key(a_from) || (Key(p.to) == Key(a_from) && Key(p.from) == Key(a_to)); });
+    }
+    void Propose(const std::string& a_from, const std::string& a_to, const std::string& a_name, const std::string& a_why)
+    {
+        if (!MayInvite(a_from, a_to)) return;
+        const auto name = CleanPartyName(a_name);
+        if (a_to.empty()) {
+            std::uint32_t party = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                auto* g = NpcPartyOf(a_from);
+                if (!g && !name.empty()) {
+                    g_npc.push_back(Group{ g_nextId++, name, false, a_from, {} });
+                    g = &g_npc.back();
+                }
+                party = g ? g->id : 0;
+            }
+            logger::info("Party: {} invites you{} ({})", a_from, name.empty() ? "" : " to " + name, a_why);
+            OfferToPlayer(a_from, party);
+            g_nextPlayerInvite = Clock::now() + std::chrono::minutes(Num("ptPlayerInviteMinutes", 45, 5, 600));
+            return;
+        }
+        {
+            std::scoped_lock lock(g_mx);
+            const auto* g = NpcPartyOf(a_from);
+            // a party with a name shows it beside its people's names (public) half of the time
+            g_proposals.push_back({ a_from, a_to, g && !g->name.empty() ? g->name : name, a_why, !name.empty() && std::rand() % 2 == 0, Clock::now() + 45min });
+        }
+        logger::info("Party: {} asks {} into {} ({})", a_from, a_to, name.empty() ? "a party" : name, a_why);
+        Minds::Note(a_to, a_from + " invited them to a party" + (name.empty() ? "" : ", " + name) + (a_why.empty() ? "" : ": " + a_why), 4);
+    }
+    void Reply(const std::string& a_to, const std::string& a_from, bool a_yes)
+    {
+        std::optional<Proposal> p;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_proposals.begin(), g_proposals.end(), [&](const Proposal& x) { return Key(x.to) == Key(a_to) && Key(x.from) == Key(a_from); });
+            if (it == g_proposals.end()) return;
+            p = *it;
+            g_proposals.erase(it);
+        }
+        NpcToNpc(p->from, p->to, p->name, p->pub, a_yes);
+        PushNow();
+    }
+
     void Invite(const std::string& a_name)
     {
         const auto name = Util::Trim(a_name);
@@ -1320,7 +1250,9 @@ namespace Party
         }
         json who = json::array();
         for (const auto& m : mine.members) who.push_back(Who(roster, m));
-        json ctx = { { "kind", "answer" }, { "invitee", Who(roster, exact) }, { "party", { { "name", mine.name }, { "members", who }, { "mine", true } } },
+        auto invitee = Who(roster, exact);
+        for (const auto& r : roster) if (Key(r.name) == Key(exact)) invitee["uuid"] = WorldChat::Uuid(r.name, r.base, false);   // 2.7.0
+        json ctx = { { "kind", "answer" }, { "invitee", invitee }, { "party", { { "name", mine.name }, { "members", who }, { "mine", true } } },
             { "their_party", theirs ? json(theirs->name.empty() ? std::string("(unnamed)") : theirs->name) : json(nullptr) } };
         Ask(std::move(ctx), [exact](std::string a_text) {
             {
@@ -1580,6 +1512,7 @@ namespace Party
         g_warned = false;
         g_nextChat = {};
         g_nextPlayerInvite = {};
+        g_proposals.clear();
         if (!a_j.is_object()) return;
         const auto group = [](const json& j) {
             Group g;

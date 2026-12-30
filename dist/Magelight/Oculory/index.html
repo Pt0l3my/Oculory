@@ -1206,6 +1206,7 @@ body.panel-float #youCard { position: fixed; z-index: 31; pointer-events: auto; 
 #nameCard .top { display: flex; gap: calc(10px * var(--s)); align-items: center; }
 #nameCard .who { min-width: 0; flex: 1; }
 #nameCard .prole { color: #8f8672; font-size: 0.92em; margin-top: 0.15em; }
+#nameCard .pstat { display: block; margin-top: 0.3em; color: #cfc6b2; font-style: italic; line-height: 1.3; overflow-wrap: anywhere; }
 /* 2.3.0: where they are */
 .pplace { display: block; color: #d8c79c; font-size: 0.92em; margin-top: 0.2em; }
 .pplace.hid { color: #8f8672; font-style: italic; }
@@ -5107,7 +5108,7 @@ window.OcTags = (function () {
     if (m) return { ch: 'party', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
     m = /^\/(f|faction|factionchat)(\s+|$)/i.exec(v);
     if (m) return { ch: 'faction', text: v.slice(m[0].length), bare: !v.slice(m[0].length).trim() };
-    if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };   // 2.1.4: /friend, /friends, /unfriend
+    if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend|status|about)(\s|$)/i.test(v)) return { ch: 'partycmd', text: v, bare: false };   // 2.1.4: /friend, /friends, /unfriend
     if ((m = /^\/enter\s+(\S[\s\S]*)$/i.exec(v))) return { ch: 'enter', text: m[1], bare: false };   // 2.5.0: your entry for a contest of words
     if (/^\/quests?\s*$/i.test(v)) return { ch: 'quests', text: v, bare: false };
     if (/^\/report\s+\S/i.test(v)) return { ch: 'report', text: v.replace(/^\/report\s+/i, ''), bare: false };   // 2.4.0: /report Name why
@@ -7093,6 +7094,8 @@ window.OcTags = (function () {
     col.appendChild(namePlate(who, you, divine));
     var role = you ? 'You' : e ? [e.title, e.role].filter(Boolean).join(' \u00b7 ') : '';
     if (role) col.appendChild(span('prole', role));
+    var st = you ? y.status : e && e.status;   // 2.7.0: the line on their page
+    if (st) { var sl = span('pstat', '\u201C' + st + '\u201D'); col.appendChild(sl); }
     var at = placeLine(you ? y.at : e && e.at, you);   // 2.3.0
     if (at) col.appendChild(at);
     var cu = curseOf(who);   // 2.4.0

@@ -50,7 +50,7 @@ def check(name, c, want=(), absent=()):
         out = r.stdout
         bad = [s for s in want if s not in out] + [s for s in absent if s in out]
         # what changes every turn is in the user block, so the system block stays cacheable
-        for vol in ("## How some of them speak", "The World channel so far", "Recent happenings", "Also in the channel and part", "Talked most lately"):
+        for vol in ("## Who some of them are, and how they speak", "The World channel so far", "Recent happenings", "Also in the channel and part", "Talked most lately"):
             if vol in out and "[ user ]" in out and out.index(vol) < out.index("[ user ]"):
                 bad.append("in the system block: " + vol)
         if r.returncode == 0 and not bad: passed += 1
@@ -59,8 +59,8 @@ def check(name, c, want=(), absent=()):
             print(f"FAIL {name} (trim={trim}, nl={nl}) rc={r.returncode} missing/present: {bad}\n---\n{out[:3000]}\n---")
 
 check("player turn", ctx(), want=["[ system ]\n", "\n[ user ]\n", "- Balgruuf the Greater (Jarl of Whiterun)\n- Ulfric Stormcloak (Jarl of Windhelm)\n",
-      "(Daedric Prince of madness)\n", "\n## How some of them speak\n### Ulfric Stormcloak\n", "\n## Rules\n", "\n## Emojis\n",
-      "\n## Output\n", "\nThe World channel so far (oldest first, newest last). All of it is already posted", "## How some of them speak\n", "never write for Dragonborn",
+      "(Daedric Prince of madness)\n", "\n## Who some of them are, and how they speak\n### Ulfric Stormcloak\n", "\n## Rules\n", "\n## Emojis\n",
+      "\n## Output\n", "\nThe World channel so far (oldest first, newest last). All of it is already posted", "## Who some of them are, and how they speak\n", "never write for Dragonborn",
       'Dragonborn just wrote in World: "who wants to buy cheese"', "\n#1 [Chat] Ulfric Stormcloak: skyrim belongs to the nords\n#2 [Trade] Dragonborn: lol\n",
       "\n## Chat types\n", "- [Trade]: buying, selling", "- [LFM]: looking for more", "is always [Trade], never [Chat], even in the middle of a [Chat] conversation.\n", "\n[Type] Name: message\n", "Answers keep the chat type",
       "Never post a message that is already in the channel", "Subjects do not drag on", "Famous lines and catchphrases",
@@ -299,7 +299,13 @@ check("both languages", ctx(styles={"wow": True, "brainrot": True}), want=["## C
 check("plain language, no emojis", ctx(styles={"wow": False, "brainrot": False, "emoji": False}),
       want=["No modern slang", "No emojis."], absent=[":sweetroll:", "lol, lmao", "skibidi", "## Using slang", "## Text faces"])
 check("no lore", ctx(network={"aware": True, "lore": False}), absent=["Dwemer resonators", "Dwemer machinery", "## The network"])
-check("no profiles, no followers", ctx(profiles=[], followers=[]), absent=["## How some of them speak"], want=["none right now"])
+check("no profiles, no followers", ctx(profiles=[], followers=[]), absent=["## Who some of them are, and how they speak"], want=["none right now"])
+# 2.7.0: SkyrimNet's biography of the writers (cmBios), and what they have made up their minds about
+check("biographies", ctx(bios=True), want=["### Ulfric Stormcloak\n<bio_summary profile of 12345678901234567>\n<bio_personality profile of 12345678901234567>\nWhat they want in life:\n<bio_aspirations profile of 12345678901234567>\n<speech_style profile of 12345678901234567>\n"])
+check("no biographies", ctx(bios=False), want=["<speech_style profile of 12345678901234567>"], absent=["bio_summary", "What they want in life"])
+check("plans", ctx(plans=[{"who": "Nazeem", "text": "what they are after: to be seen above the market crowd; saving Flare points for Gilded Laurel"}]),
+      want=["What is on their minds on the network these days", "- Nazeem: what they are after: to be seen above the market crowd; saving Flare points for Gilded Laurel\n"])
+check("no plans", ctx(plans=[]), absent=["What is on their minds on the network"])
 # 1.12.0: the NSFW switch (off by default: no key at all is off too)
 check("nsfw off", ctx(), want=["## Keep it decent", "by Ysmir"], absent=["## An adults' channel"])
 check("nsfw on", ctx(styles={"nsfw": True}), want=["## An adults' channel", "Nothing sexual ever involves a child."], absent=["## Keep it decent"])

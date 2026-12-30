@@ -1,0 +1,7 @@
+{# Oculory World chat, user block (2.7.0): what this turn's writers have made up their minds about (Minds.cpp): what they are after on
+   the network, what they save their points for, the quest they go for, their status on SkyBook. Variables: plans [{who, text}]. #}
+{% if render_mode == "user" and length(default(plans, [])) > 0 %}
+
+What is on their minds on the network these days (nobody else knows, but for a status, which anyone can read):
+{% for p in plans %}- {{ p.who }}{{ ": " }}{{ p.text }}{{ "\n" }}{% endfor %}It is why they write what they write, and shows in it more than it is said: whom they flatter, what they show off, what they ask for. Most messages do not name it.
+{% endif %}

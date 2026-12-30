@@ -23,10 +23,21 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Game notifications are bright, upright and in the UI font, so they stay readable on their own; colours set by mods still show
 - The text size setting changes only the chat lines; the title bar, input and settings keep their size and follow the screen resolution
 - `@Name text` speaks to a nearby NPC (Tab completes the name), `!text` narrates, `/transform text` lets SkyrimNet rewrite your line
+- `/status text` and `/about text` write the two lines on your SkyBook page
 - `/1 text` writes in World chat as [Chat] (`/2` Trade, `/3` LFM, `/4` LFG, `/5` Defense, `/6` Guild), `/w Name text` whispers, `/r` answers the last whisper; `/1` to `/6` alone switch the box to World with that chat type and `/s` back to Say
 - The scissors in the line you type in post a part of your screen to World: aim, press Enter, cut it out, post it with or without words (Ctrl on its own does the same). Beside them: a photo at once, a selfie, a short, memes and emojis
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
+
+### New in 2.7.0
+
+- **People make up their own minds.** Who befriends whom, who turns somebody down or blocks them, who starts a party and who joins it, who whispers to you and what about: until now it was drawn by lot. Now each of them decides, from who they are in SkyrimNet, what has just happened to them and what they want
+- They have an aim on the network, save their Flare points for something and buy it once they can, go for quests and contests, and change what they wear. Everybody gets a turn, the quiet and the far away too, not only those around you
+- **A status and a few words about themselves** on SkyBook, and the status on the card of a name. Yours too: on your page, or with `/status` and `/about`
+- Whoever is asked something answers by themselves, a little later. A post about somebody can end in a friend request, a whisper or a block
+- World chat's writers are told who they are, not only how they speak
+- One request to the model for 16 people at a time, in place of about a hundred small ones an hour. World chat > Decisions in the SKSE menu: how often, how many, how much comes of it, and what everybody has in mind
+- This part needs SkyrimNet
 
 ### New in 2.6.6
 

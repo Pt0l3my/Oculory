@@ -1,5 +1,6 @@
-{# Oculory World chat, user block: how the people this turn is about speak (their SkyrimNet speech style). #}
+{# Oculory World chat, user block: who the people this turn is about are and how they speak: SkyrimNet's own biography of them
+   (since 2.7.0 its summary, personality and goals, with bios on: cmBios) and their speech style. #}
 {% if render_mode == "user" and length(profiles) > 0 %}
-## How some of them speak
-{% for p in profiles %}### {{ p.name }}{{ "\n" }}{{ render_character_profile("speech_style", p.uuid) }}{{ "\n" }}{% endfor %}
+## Who some of them are, and how they speak
+{% for p in profiles %}### {{ p.name }}{{ "\n" }}{% if default(bios, false) %}{% set who = render_character_profile("bio_summary", p.uuid) %}{% set like = render_character_profile("bio_personality", p.uuid) %}{% set want = render_character_profile("bio_aspirations", p.uuid) %}{% if who != "" %}{{ who }}{{ "\n" }}{% endif %}{% if like != "" %}{{ like }}{{ "\n" }}{% endif %}{% if want != "" %}{{ "What they want in life:\n" }}{{ want }}{{ "\n" }}{% endif %}{% endif %}{{ render_character_profile("speech_style", p.uuid) }}{{ "\n" }}{% endfor %}
 {% endif %}

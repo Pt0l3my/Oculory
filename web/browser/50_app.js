@@ -387,6 +387,9 @@ page.addEventListener('submit', e => {
     case 'post': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
+    case 'mind': {   // 2.7.0: your status or about line, empty takes it off
+      S.you[f.dataset.kind] = val; send('mind', { kind: f.dataset.kind, text: val }); f.elements.t.blur(); note(val ? 'On your page now' : 'Taken off your page'); setTimeout(() => paint(cur, true), 0); break;
+    }
     case 'wall': if (val) { send('wall', { to: f.dataset.n, text: val, id: +(f.dataset.id || 0) }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0

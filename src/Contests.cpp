@@ -945,6 +945,7 @@ namespace Contests
         }
         auto can = a_can;
         std::shuffle(can.begin(), can.end(), g_rng);
+        std::stable_partition(can.begin(), can.end(), [&](const std::string& n) { return Minds::Wants(n, c.key); });   // 2.7.0: whoever means to take part first
         json pictures = json::array();
         const bool pics = t.medium == "meme" || t.medium == "selfie" || t.medium == "photo";
         std::set<std::string> used;
@@ -1094,6 +1095,49 @@ namespace Contests
         }
         if (quests.empty() && contests.empty() && event.is_null()) return nullptr;
         return { { "quests", quests }, { "contests", contests }, { "event", event }, { "mine", mine } };
+    }
+    // 2.7.0: what people can choose to go for (Minds): the quests they can do and the contests, [{key, name, host, what, until,
+    // stat, contest}]. World chat's lock may be held.
+    json Open()
+    {
+        const double now = Now();
+        json out = json::array();
+        std::scoped_lock lock(g_mx);
+        for (const auto& r : g_runs) {
+            const auto* t = TaskOf(r);
+            if (!t || r.over || r.event || t->stat.empty() || t->only == "you" || !t->type.empty()) continue;
+            out.push_back({ { "key", std::format("q:{}:{:.2f}", r.id, r.from) }, { "name", t->name }, { "host", r.host }, { "what", Fill(t->what, t->n) }, { "until", When(r.until, now) }, { "stat", t->stat }, { "contest", false } });
+        }
+        for (const auto& c : g_contests) {
+            const auto* t = TaskOf(c);
+            if (!t || c.judging) continue;
+            out.push_back({ { "key", c.key }, { "name", t->name }, { "host", c.host }, { "what", t->what + (c.theme.empty() ? std::string{} : ", on \"" + c.theme + "\"") }, { "until", When(c.until, now) }, { "stat", "" }, { "contest", true } });
+        }
+        return out;
+    }
+    // How far somebody is with one of them: "", "2 of 3", "done" or "entered".
+    std::string Progress(const std::string& a_who, const std::string& a_key)
+    {
+        const auto k = Key(a_who);
+        std::string stat;
+        long need = 0, had = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& c : g_contests) {
+                if (c.key == a_key) return std::any_of(c.entries.begin(), c.entries.end(), [&](const Entry& e) { return Key(e.who) == k; }) ? "entered" : "";
+            }
+            for (const auto& r : g_runs) {
+                if (std::format("q:{}:{:.2f}", r.id, r.from) != a_key) continue;
+                if (std::find(r.done.begin(), r.done.end(), k) != r.done.end()) return "done";
+                const auto* t = TaskOf(r);
+                if (!t) return {};
+                stat = t->stat, need = t->n;
+                if (const auto b = r.base.find(stat + "|" + k); b != r.base.end()) had = b->second;
+            }
+        }
+        if (stat.empty()) return {};
+        const long got = Ledger::Fresh(a_who, stat) - had;
+        return got <= 0 ? std::string{} : std::format("{} of {}", std::min(got, need), need);
     }
     std::vector<std::string> WithStories()
     {

@@ -52,14 +52,6 @@ check("answer", dict(base, kind="answer", invitee={"name": "Mjoll the Lioness", 
 check("answer, in another party", dict(base, kind="answer", invitee={"name": "Aela", "role": "", "faction": ""},
                                       party={"name": "Moon Hunters", "members": []}, their_party="Silver Blood"),
       want=["to join their party, Moon Hunters.", "Aela is in a party of their own already (Silver Blood); joining means leaving it."])
-check("groups", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role": "Thief", "faction": "Thieves Guild", "party": ""},
-                                                     {"name": "Vex", "role": "", "faction": "", "party": "Ratway Crew"}],
-                     parties=[{"name": "Ratway Crew", "public": True, "members": ["Vex", "Delvin Mallory"]}], allow_player=True, allow_npcs=True, npc_max=5),
-      want=["- Brynjolf: Thief (Thieves Guild)\n", "- Vex [in party Ratway Crew]\n", "- Ratway Crew (public): Vex, Delvin Mallory\n",
-            "a party has at most 5 people", "may invite Dragonborn; then the answer is Dragonborn's to give", "write answer: open.",
-            "INVITE | from: <name> | to: <name> | party: <a name, or none> |", "(and Dragonborn), or write NONE."], absent=["From > To", "or ->"])
-check("groups, nobody invites the player", dict(base, kind="groups", candidates=[], parties=[], allow_player=False, allow_npcs=True, npc_max=5),
-      want=["Nobody invites Dragonborn now.", "using only the names above, or write NONE."], absent=["Parties already formed", "(and Dragonborn)"])
 # 2.1.4 (Who knows whom): how the members know each other
 TIES = [{"a": "Lydia", "b": "Serana", "how": "know each other in person (travelled together)"}]
 check("party, ties", dict(base, kind="party", party={"name": "", "mine": True, "members": members}, chat=[], said="", ties=TIES),
@@ -69,8 +61,5 @@ check("party, no ties", dict(base, kind="party", party={"name": "", "mine": Fals
 check("faction, ties", dict(base, kind="faction", faction={"label": "Companions", "leader": "Kodlak Whitemane", "members": [{"name": "Vilkas", "role": "", "rank": ""}, {"name": "Farkas", "role": "", "rank": ""}]},
                             chat=[], said="", ties=[{"a": "Vilkas", "b": "Farkas", "how": "close: Farkas is Vilkas's brother"}]),
       want=["Kodlak Whitemane leads the faction; members treat their leader as their station demands. \nHow they know each other:\n- Vilkas and Farkas: close: Farkas is Vilkas's brother\n"])
-check("groups, ties", dict(base, kind="groups", candidates=[{"name": "Brynjolf", "role": "", "faction": "", "party": ""}, {"name": "Vex", "role": "", "faction": "", "party": ""}],
-                           parties=[], allow_player=False, allow_npcs=True, npc_max=5, ties=[{"a": "Brynjolf", "b": "Vex", "how": "know each other only from the network, never met"}]),
-      want=["Who of them already know each other:\n- Brynjolf and Vex: know each other only from the network, never met\n", "People invite those they know more readily than strangers"])
 print(f"{passed} passed, {failed} failed")
 sys.exit(1 if failed else 0)

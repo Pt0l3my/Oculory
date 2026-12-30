@@ -137,8 +137,6 @@ namespace
             { "ptFactionChat", true },        // the people of the player's factions talk in faction chat
             { "ptChatMinutes", 6 },           // party chat now and then (0: only answers to the player)
             { "ptFactionMinutes", 8 },        // faction chat now and then (0: only answers)
-            { "ptGroupsMinutes", 10 },        // invites now and then (0: none from NPCs)
-            { "ptInviteChance", 35 },         // 2.1.1: of those passes, how many ask at all (the mod rolls, not the model)
             { "ptPlayerInviteMinutes", 45 },  // 2.1.1: at most one invitation to the player in this many minutes
             { "popFriend", false },           // 2.1.6: pop-ups, off by default: a friend request...
             { "popParty", false },            // ...an invitation to a group (the chat, the red number and SkyBook tell of both)
@@ -385,9 +383,16 @@ namespace
             { "snEventsPutAway", true },     // 2.1.7: they chose to put it away, and why
             { "snEventsCurses", true },      // 2.4.0: curses, warnings and what a curse does to people
             { "snEventsFriends", true },     // 2.1.4: friend requests and friendships on SkyBook
+            { "cmOn", true },                // 2.7.0: people decide for themselves (Minds): friends, parties, whispers, the Flare shop, quests, their page
+            { "cmMinutes", 8 },              // minutes between two turns (0 none)
+            { "cmPeople", 16 },              // how many people decide in one turn
+            { "cmBusy", "normal" },          // calm, normal, busy: how much comes of it
+            { "cmShop", true },              // they save for, buy and wear things of the Flare shop
+            { "cmQuests", true },            // they go for quests and contests
+            { "cmPages", true },             // they write a status and a few words about themselves on SkyBook
+            { "cmBios", true },              // World chat's writers get their SkyrimNet biography (summary, personality, goals), beside how they speak
+            { "cmVariant", "" },             // the turn's LLM row ("" = Oculory's row)
             { "sbFriends", true },           // 2.1.4: SkyBook friends: requests between NPCs, to and from you
-            { "sbFriendMinutes", 5 },        // 2.1.4: minutes between the NPCs' friend request turns (0 none)
-            { "sbFriendChance", 50 },        // 2.1.4: the chance a turn happens at all, in percent
             { "sbFriendToPlayer", true },    // 2.1.4: NPCs with a reason may send you requests
             { "sbFriendShowRequests", true },// 2.1.4: World chat shows "Friend request: A > B"
             { "sbFriendShowBlocks", true },  // 2.6.3: and "B blocked A on SkyBook."
