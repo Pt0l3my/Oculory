@@ -120,7 +120,7 @@ namespace
         }
         for (const auto& n : { a_a, a_b }) {   // 2.3.0: friends count, and are worth something to both
             Ledger::Reach(Me(n), "friends", static_cast<long>(Friends::Of(Me(n)).size()));
-            if (Ledger::Once(Me(n), "friend:" + Util::Lower(Me(n == a_a ? a_b : a_a)))) Ledger::Took(Me(n), 2, 50, "a new friend");
+            if (Ledger::Once(Me(n), "friend:" + Util::Lower(Me(n == a_a ? a_b : a_a)))) Ledger::Count(Me(n), "friends_made"), Ledger::Took(Me(n), 2, 50, "a new friend");   // (friends_made, 2.6.4: for quests: the number of friends does not grow when an old one was lost)
         }
         if (!Me(a_a).empty() && !Me(a_b).empty()) Familiarity::NoteFriends(a_a, a_b, true);
         // 2.1.4: SkyrimNet events: the two are friends on SkyBook now (for whichever of them is in the loaded world)

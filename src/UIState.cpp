@@ -637,6 +637,8 @@ namespace UIState
                     if (auto* host = Hosts::Get()) host->Call("cbMemes", text);
                 });
             });
+        } else if (command == "photos") {   // 2.6.4: the emoji panel's Photos tab
+            Snap::SendMine();
         } else if (command == "wcreact") {
             WorldChat::PlayerReacts(arg);
         } else if (command == "wcignore") {

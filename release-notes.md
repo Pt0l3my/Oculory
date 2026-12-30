@@ -28,6 +28,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.6.4
+
+- **After loading a save the chatbox looks as it did when you saved.** In long playthroughs only a heap of old whispers was to be seen, because they were put below everything else
+- Dialogue, notifications and the rest of the box are kept with the save now too, from your next save on
+- Posts with a picture but no words no longer go missing after a load
+- **Typing in Oculory's browser goes to the channel you have open.** Lines written in Party or Faction ended up in World chat before. A whisper command typed there is held back, not posted for all to read
+- **New: Photos tab in the emoji panel.** Every picture you took, searchable, one click to post it or to reply with it
+- **Quests now count what you do**: lines in party and faction chat, your own selfies and photos, gold from sales, new friends, and more
+- **NPCs know their own SkyBook page.** Ask how many friends they have, what they do, how many likes or achievements they got, and they tell you what the page says
+- Avatar rings are in the right place on all SkyBook pages
+
 ### New in 2.6.3
 
 - **Selfies in OStim scenes look like selfies**: the arm goes right out and stays there until the picture is taken, and the picture is no longer a close-up of a cheek. OStim narrows the game's field of view, and pictures were taken with it; they have one of their own now

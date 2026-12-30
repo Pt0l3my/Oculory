@@ -34,6 +34,7 @@ namespace
         { "oculory.sync", "snSync", 'b' },
         { "oculory.recall", "wcRecall", 'b' },
         { "oculory.ties", "wcTiesInTalks", 'b' },
+        { "oculory.page", "wcPageInTalks", 'b' },
         { "oculory.familiarity", "wcFamiliarity", 'b' },
         { "oculory.talkChance", "wcTalkChance", 'i' },
         { "oculory.askedToPost", "wcAsked", 'b' },

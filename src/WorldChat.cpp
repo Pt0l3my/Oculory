@@ -1,3 +1,4 @@
+#include "PageCore.h"
 #include "Oculory.h"
 #include "Requests.h"
 
@@ -1331,7 +1332,11 @@ namespace
         std::vector<std::string> pics = a_line.more;
         if (!a_line.pic.empty()) pics.push_back(a_line.pic);
         for (const auto& f : pics) {
-            if (f.starts_with("selfie") || f.starts_with("me_")) ++p.selfies;
+            // 2.6.4: yours are player_snap_..., whatever they are: each counted as a meme, never as a selfie or a photo
+            const auto kind = Snap::KindOf(f);
+            if (f.starts_with("selfie") || f.starts_with("me_") || kind == "selfie") ++p.selfies;
+            else if (kind == "photo") ++p.photos;
+            else if (!kind.empty()) continue;   // a short's still
             else if (f.starts_with("photo") || f.starts_with("eye") || f.starts_with("snap")) ++p.photos;
             else if (!f.starts_with("short")) p.meme = true;
         }
@@ -1342,6 +1347,8 @@ namespace
             at = end + 1;
         }
         Ledger::Posted(a_line.player ? std::string{} : a_line.who, p);
+        // 2.6.4: you, answering somebody who asks for something (people's own answers count with the deal)
+        if (a_line.player && p.reply && !p.self) if (const auto* asked = LineById(a_line.re); asked && !Requests::Wanted(asked->text).empty()) Ledger::Count({}, "answers");
         if (GodSpoke(a_line)) {   // a god spoke of a mortal
             const auto low = Util::Lower(a_line.text);
             if (Names(low, me)) Ledger::Count({}, "god_said");
@@ -2750,7 +2757,7 @@ namespace
         Credit(a_line, cost / 10);
         Ledger::Count(a_name, "hype_given", cost);   // 2.3.0
         for (const auto& r : Recipients(a_line)) {
-            Ledger::Count(r, "hype_got", cost);
+            Ledger::Count(r, "hype_got", cost), Ledger::Count(r, "boosts_got");   // (boosts_got, 2.6.4: how often, for quests; hype_got is what it was worth)
             if (a_line.type == "news") continue;
             if (a_kind == Flare::BoostCount() - 1) Ledger::Count(r, "thuum");
             if (std::all_of(std::begin(a_line.boosts), std::begin(a_line.boosts) + Flare::BoostCount(), [](const auto& n) { return n > 0; })) Ledger::Count(r, "full_house");
@@ -4527,6 +4534,7 @@ namespace
         });
     }
 
+    json PagesFor(const std::string& a_kind, const std::string& a_text, const std::string& a_to);   // 2.6.4
     void StartTurn(const std::string& a_kind, const std::string& a_text, const std::string& a_to = {}, const json& a_adIn = json::object())
     {
         const json a_ad = a_adIn.is_object() ? a_adIn : json::object();   // always an object: the prompt and the code read its fields
@@ -4541,6 +4549,7 @@ namespace
         json ctx;
         try {
             ctx = BuildContext(a_kind, a_text, a_to, a_ad);
+            ctx["pages"] = PagesFor(a_kind, a_text, a_to);   // 2.6.4
         } catch (const std::exception& ex) {   // 1.12.0 and 1.13.0 ended the game here on a player's whisper
             logger::error("World chat: the {} turn could not be prepared: {}", a_kind, ex.what());
             return;
@@ -5120,6 +5129,60 @@ namespace
         }
         return out;
     }
+    // 2.6.4: their own SkyBook page in words (PageCore), "" for a god or with it off. g_lock not held; any thread.
+    std::string OwnPage(const std::string& a_who)
+    {
+        if (!Flag("wcPageInTalks") || a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName())) return {};
+        json p = { { "player", Util::PlayerName() } };
+        auto name = a_who;
+        {
+            std::scoped_lock lock(g_lock);
+            if (const auto* m = MemberOf(a_who)) {
+                if (m->group == "divine") return {};
+                name = m->name;
+                const int tier = TierOfMember(*m);
+                p["tier"] = tier, p["tierName"] = Flare::TierName(tier);
+                p["score"] = Flare::Renown(m->name) + StandingOf(*m);
+                if (const auto b = g_badgeOf.find(Util::Lower(m->name)); b != g_badgeOf.end() && !b->second.empty()) {
+                    const auto all = Flare::BadgeCatalog();
+                    if (all.contains(b->second)) p["badge"] = all[b->second].value("label", b->second);
+                }
+            }
+        }
+        p["received"] = Flare::ReceivedOf(name, GameDay());
+        if (Friends::On()) p["friends"] = Friends::ProfileOf(name);
+        if (Walls::On()) p["wall"] = Walls::Page(name);
+        if (auto of = Contests::ChampionOf(name); !of.empty()) p["champion"] = std::move(of);
+        if (auto c = Curses::Mark(name); c.is_object()) p["curse"] = std::move(c);
+        if (Whereabouts::On()) p["at"] = Whereabouts::For(name);
+        if (auto work = Economy::WorkOf(name); work.is_object()) p["work"] = std::move(work);
+        if (Ledger::On()) p["deeds"] = Ledger::Page(name);
+        int selfies = 0, photos = 0;
+        for (const auto& [who, pics] : Eyes::List()) {
+            if (Util::Lower(who) != Util::Lower(name)) continue;
+            for (const auto& e : pics) if (e.photo) ++photos; else if (e.id.starts_with("selfie")) ++selfies;
+        }
+        p["pictures"] = { { "portraits", Pictures::Of(name).size() }, { "selfies", selfies }, { "photos", photos } };
+        json shorts = json::array();
+        for (const auto& s : Shorts::PageList()) if (Util::Lower(Util::JStr(s, "who")) == Util::Lower(name)) shorts.push_back({ { "title", Util::JStr(s, "title") }, { "views", s.value("views", 0) }, { "likes", s.value("likes", 0) } });
+        p["shorts"] = std::move(shorts);
+        return PageCore::Tell(p);
+    }
+    // For a turn in which you write to them: the page of whoever you whisper to, or of up to two people you name in World when
+    // you ask for something that stands on it: [{name, text}].
+    json PagesFor(const std::string& a_kind, const std::string& a_text, const std::string& a_to)
+    {
+        std::vector<std::string> who;
+        if (a_kind == "whisper") who.push_back(a_to);
+        else if (a_kind == "player" && PageCore::Asks(a_text)) {
+            const auto low = Util::Lower(a_text);
+            std::scoped_lock lock(g_lock);
+            for (const auto& m : g_roster) if (who.size() < 2 && m.group != "divine" && Names(low, m.name)) who.push_back(m.name);
+        }
+        json out = json::array();
+        for (const auto& n : who) if (auto text = OwnPage(n); !text.empty()) out.push_back({ { "name", n }, { "text", std::move(text) } });
+        return out;
+    }
     void RegisterRecall()
     {
         if (!PublicRegisterDecoratorArgs || !PublicUUIDToFormID) return;
@@ -5171,6 +5234,28 @@ namespace
                     return {};
                 }
             });
+        // 2.6.4: their own SkyBook page, for prompts/submodules/character_bio/7170_oculory_page
+        const bool page = PublicRegisterDecoratorArgs("oculory_page",
+            "Oculory: this character's own SkyBook page in words: friends, standing, likes, achievements, pictures, work",
+            [](const char* a_args) -> std::string {
+                try {
+                    const auto args = json::parse(a_args ? a_args : "[]");
+                    if (args.empty() || !args[0].is_number() || !On()) return {};
+                    const auto uuid = args[0].get<std::uint64_t>();
+                    const auto fid = PublicUUIDToFormID(uuid);
+                    if (!fid || fid == 0x14) return {};
+                    std::string name;
+                    {
+                        std::scoped_lock lock(g_refNamesMx);
+                        if (const auto it = g_refNames.find(fid); it != g_refNames.end()) name = it->second;
+                    }
+                    if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(uuid);
+                    return OwnPage(name);
+                } catch (...) {
+                    return {};
+                }
+            });
+        logger::info("World chat: {}", page ? "the 'oculory_page' decorator is registered (NPCs know their own SkyBook page)" : "the SkyBook page decorator could not be registered");
         // 2.4.0: what anybody near can see of a curse on somebody ("A dagger hilt sticks out of their back ..."), "" none:
         // user_final_instructions/0174_oculory_curses (snEvents and snEventsCurses)
         PublicRegisterDecoratorArgs("oculory_curses", "Oculory: the gods' curses that can be seen around this character, and their own", [](const char* a_args) -> std::string {
@@ -7385,32 +7470,19 @@ namespace WorldChat
             g_knowledgeRecheck = Clock::now() + 75s;
         }
         // 2.0.4: the save's World chat goes back into the box in the order it happened, each line at the time it was
-        // posted, under a note that this is the chat as the save kept it. 2.0.3 added the last 20 posts and then the last
-        // 10 whispers after them, all at the time of the load: old whispers sat at the bottom as if just written, and the
-        // feed looked stuck at the same place after every load. Lines from saves before 2.0.4 have no time: they keep
-        // their order (posts, then whispers) as before.
-        struct Item
+        // posted, under a note that this is the chat as the save kept it. 2.6.4: with the party's and the faction's chat,
+        // and all else that stood in the box, between each other as they were said (Chat::Batch).
         {
-            std::int64_t ms;
-            bool whisper;
-            const Line* line;
-        };
-        std::vector<Item> items;
-        const std::int64_t from = !back.empty() && back.front().ms ? back.front().ms : 0;
-        for (const auto& l : back) items.push_back({ l.ms, false, &l });
-        for (const auto& l : whispers) {
-            if (!from || !l.ms || l.ms >= from) items.push_back({ l.ms, true, &l });
-        }
-        if (std::all_of(items.begin(), items.end(), [](const Item& i) { return i.ms > 0; })) {
-            std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.ms < b.ms; });
-        }
-        if (!items.empty()) Chat::Add(Chat::kWorld, "", "World chat as it was when this game was saved", "system", true, items.front().ms ? items.front().ms - 1 : 0);
-        Chat::Batch batch;
-        Offers::PushAll();   // the cards before the posts that carry them
-        Party::Restore();   // 2.3.0: party and faction chat as the save kept it
-        for (const auto& i : items) {
-            if (i.whisper) Chat::Add(Chat::kWhisper, WhisperSpeaker(*i.line), i.line->text, WhisperTarget(*i.line), true, i.ms);
-            else Chat::Add(Chat::kWorld, i.line->who, i.line->text, WorldTarget(*i.line), true, i.ms);
+            Chat::Batch batch;
+            Offers::PushAll();   // the cards before the posts that carry them
+            Chat::Restore();
+            Party::Restore();   // 2.3.0: party and faction chat as the save kept it
+            if (!back.empty() || !whispers.empty()) {
+                const auto first = std::min(back.empty() ? whispers.front().ms : back.front().ms, whispers.empty() ? back.front().ms : whispers.front().ms);
+                Chat::Add(Chat::kWorld, "", "World chat as it was when this game was saved", "system", true, std::max<std::int64_t>(1, first - 1));
+            }
+            for (const auto& l : back) Chat::Add(Chat::kWorld, l.who, l.text.empty() && !l.pic.empty() ? std::string(kNoCaption) : l.text, WorldTarget(l), true, l.ms);
+            for (const auto& l : whispers) Chat::Add(Chat::kWhisper, WhisperSpeaker(l), l.text, WhisperTarget(l), true, l.ms);
         }
         Util::RunOnGameThread([]() { RegisterDeedSinks(); });
         EnsureKnowledge();
@@ -8504,6 +8576,7 @@ namespace WorldChat
         j["familiarity"] = Familiarity::Save();   // 2.1.4
         j["friends"] = Friends::Save();           // 2.1.4
         j["walls"] = Walls::Save();               // 2.5.0
+        j["box"] = Chat::Save();                  // 2.6.4
         return j;
     }
 
@@ -8624,6 +8697,17 @@ namespace WorldChat
             l.lex = w.value("lex", std::string{});
             if (!l.with.empty()) g_whispers.push_back(std::move(l));
         }
+        // 2.6.4: lines from before 2.0.4 have no time: a moment before the first one after them that has. (A single one, and
+        // a save keeps up to a thousand, put every whisper of the save below all of its posts.)
+        for (auto* all : { &g_log, &g_whispers }) {
+            std::int64_t next = 0;
+            for (const auto& l : *all) if (l.ms > 0 && (!next || l.ms < next)) next = l.ms;
+            if (!next) next = WallMs();
+            for (auto it = all->rbegin(); it != all->rend(); ++it) {
+                if (it->ms <= 0) it->ms = std::max<std::int64_t>(1, next - 1);
+                next = it->ms;
+            }
+        }
         g_lastWhisperFrom = j.value("lastWhisperFrom", std::string{});
         g_own.clear();
         if (const auto own = j.find("own"); own != j.end() && own->is_object()) {
@@ -8675,9 +8759,11 @@ namespace WorldChat
             SyncNote("SkyrimNet kept its history; World chat had nothing newer than the save.");
             return;
         }
-        std::vector<Line> newer;
+        std::vector<Line> newer, whispered;
         {
             std::scoped_lock lock(g_lock);
+            std::int64_t lastWhisper = 0;   // 2.6.4: the whispers of that time too
+            for (const auto& l : g_whispers) lastWhisper = std::max(lastWhisper, l.ms);
             std::uint32_t maxId = 0;
             for (const auto& l : g_log) maxId = std::max(maxId, l.id);
             const auto dead = g_dead;   // whoever is alive in the loaded game stays alive
@@ -8685,6 +8771,9 @@ namespace WorldChat
             g_dead = dead;
             for (const auto& l : g_log) {
                 if (l.id > maxId) newer.push_back(l);
+            }
+            for (const auto& l : g_whispers) {
+                if (l.ms > lastWhisper) whispered.push_back(l);
             }
             Selfies::Load(jj.value("selfieSubjects", json::object()));
             Familiarity::Load(jj.value("familiarity", json::array()));
@@ -8695,8 +8784,12 @@ namespace WorldChat
             newer.size(), days - std::max(0.0, g_loadedDays));
         SyncNote(note);
         logger::info("World chat: {}", note);
-        Chat::Add(Chat::kWorld, "", "World chat as SkyrimNet remembers it: what was written after this save", "system", true, newer.empty() ? 0 : newer.front().ms ? newer.front().ms - 1 : 0);
-        for (const auto& l : newer) Chat::Add(Chat::kWorld, l.who, l.text, WorldTarget(l), true, l.ms);
+        {
+            Chat::Batch batch;
+            Chat::Add(Chat::kWorld, "", "World chat as SkyrimNet remembers it: what was written after this save", "system", true, newer.empty() ? 0 : newer.front().ms ? newer.front().ms - 1 : 0);
+            for (const auto& l : newer) Chat::Add(Chat::kWorld, l.who, l.text.empty() && !l.pic.empty() ? std::string(kNoCaption) : l.text, WorldTarget(l), true, l.ms);
+            for (const auto& l : whispered) Chat::Add(Chat::kWhisper, WhisperSpeaker(l), l.text, WhisperTarget(l), true, l.ms);
+        }
         PushPage();
         Friends::PushPage();
     }
@@ -8789,7 +8882,10 @@ namespace WorldChat
         while (a_intfc->GetNextRecordInfo(type, version, length)) {
             if (type != kRecord || version != kRecordVersion) continue;
             std::uint32_t size = 0;
-            if (!a_intfc->ReadRecordData(size) || size > 4 * 1024 * 1024) continue;
+            if (!a_intfc->ReadRecordData(size) || size > 64 * 1024 * 1024) {   // (4 MB until 2.6.4)
+                logger::warn("World chat: a record of {} bytes in the save is not read", size);
+                continue;
+            }
             std::string text(size, '\0');
             if (!a_intfc->ReadRecordData(text.data(), size)) continue;
             try {
@@ -8833,6 +8929,7 @@ namespace WorldChat
                 Familiarity::Load(j.value("familiarity", json::array()));   // 2.1.4
                 Friends::Load(j.value("friends", json::object()));          // 2.1.4
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
+                Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;

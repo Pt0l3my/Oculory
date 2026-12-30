@@ -49,7 +49,8 @@
 .quote .qn{font-weight:700}.quote .flr.flare6,.quote .flr.flare7,.quote .flr.flare8,.quote .flr.flare9,.quote .flr.flare10{box-shadow:inset 0 0 0 100em rgba(0,0,0,.3)}
 .quote .qt{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:var(--qr,2);overflow:hidden;max-height:calc(var(--qr,2)*1.35em);color:#d6ccb6;word-break:break-word}
 @keyframes hlPost{0%,35%{background:rgba(230,195,92,.22);box-shadow:inset 3px 0 0 #e6c35c}100%{background:rgba(230,195,92,0);box-shadow:inset 3px 0 0 rgba(230,195,92,0)}}.msg.hl{animation:hlPost 2.4s ease-out}
-.wc form select{background:#120f0b;color:var(--ink);border:1px solid #3a2f1f;border-radius:8px;padding:0 8px;font:inherit;font-size:14px}
+.wc .tyw{position:relative;display:flex}.wc form .tyb{background:#120f0b;border:1px solid #3a2f1f;border-radius:20px;padding:0 12px;font:600 14px var(--ui);white-space:nowrap;cursor:pointer}.wc form .tyb:hover{border-color:#7a5c22}
+.wc .tym{position:absolute;left:0;bottom:calc(100% + 6px);z-index:5;display:flex;flex-direction:column;min-width:130px;background:#17130d;border:1px solid #5a4826;border-radius:8px;padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.6)}.wc form .tym button{background:none;border:0;border-radius:5px;padding:7px 10px;text-align:left;font:600 14px var(--ui);cursor:pointer}.wc form .tym button:hover,.wc form .tym button.on{background:#33291c}
 .online>div{cursor:pointer}
 /* home */
 .tposts{display:grid;gap:10px}
@@ -57,7 +58,7 @@
 .tpost:hover{background:rgba(255,255,255,.04)}
 .tpost>img{width:96px;height:72px;object-fit:cover;border-radius:6px}.tpost>.av{margin:8px 20px}
 .tpost>div>b{display:block}.tpost>div>span{display:block;color:#bcd0da;font-size:14px}.tpost small{color:#7a8c98}
-.home .pcard .av{flex:none}
+.home .pcard .av{flex:none}.home .pcard{overflow:visible}.home .pcard>.av,.home .pcard>.cosw{margin:9px 2px 9px 9px}
 .home .side .row{cursor:pointer}
 .home.light{background:#f3f5f7;color:#1c2a33}.home.light .wrap .box,.home.light .mod{background:#fff;color:#1c2a33}
 /* SkyBook's people */

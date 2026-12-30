@@ -113,6 +113,29 @@ namespace
         { "Poisons Mixed", "brewed", true }, { "Magic Items Made", "enchanted", false }, { "Items Stolen", "thefts", true }, { "Pockets Picked", "thefts", true },
         { "Gold Found", "gold", false }, { "Dragon Souls Collected", "dragons", false } };
 
+    // 2.6.4: gold that comes to you, whatever for: found, paid to you, for what you sold (the game's "Gold Found" need not have
+    // what you sold in it). What you put into a chest and take out again is not earned.
+    void Gold(const RE::TESContainerChangedEvent& a_ev, bool a_barter)
+    {
+        static std::mutex s_mx;
+        static std::map<RE::FormID, long> s_put;
+        long n = a_ev.itemCount;
+        if (a_ev.oldContainer == a_ev.newContainer) return;
+        if (!a_barter) {
+            std::scoped_lock lock(s_mx);
+            if (a_ev.oldContainer == 0x14) {
+                if (a_ev.newContainer) s_put[a_ev.newContainer] += n;
+                return;
+            }
+            if (const auto it = s_put.find(a_ev.oldContainer); it != s_put.end()) {
+                const long back = std::min(it->second, n);
+                n -= back;
+                if ((it->second -= back) <= 0) s_put.erase(it);
+            }
+        }
+        if (a_ev.newContainer == 0x14 && n > 0) Ledger::Count("", "gold", n);
+    }
+
     class StatSink : public RE::BSTEventSink<RE::TESTrackedStatsEvent>, public RE::BSTEventSink<RE::ItemCrafted::Event>, public RE::BSTEventSink<RE::TESContainerChangedEvent>
     {
     public:
@@ -136,8 +159,12 @@ namespace
         // What you sell while the barter menu is open: counted for you, and it is in that town's market now.
         RE::BSEventNotifyControl ProcessEvent(const RE::TESContainerChangedEvent* a_ev, RE::BSTEventSource<RE::TESContainerChangedEvent>*) override
         {
-            if (!a_ev || a_ev->itemCount <= 0 || a_ev->baseObj == 0xF || (a_ev->oldContainer != 0x14 && a_ev->newContainer != 0x14)) return RE::BSEventNotifyControl::kContinue;
+            if (!a_ev || a_ev->itemCount <= 0 || (a_ev->oldContainer != 0x14 && a_ev->newContainer != 0x14)) return RE::BSEventNotifyControl::kContinue;
             auto* ui = RE::UI::GetSingleton();
+            if (a_ev->baseObj == 0xF) {
+                Gold(*a_ev, ui && ui->IsMenuOpen(RE::BarterMenu::MENU_NAME));
+                return RE::BSEventNotifyControl::kContinue;
+            }
             if (!ui || !ui->IsMenuOpen(RE::BarterMenu::MENU_NAME)) return RE::BSEventNotifyControl::kContinue;
             const bool sold = a_ev->oldContainer == 0x14;
             if (sold) Ledger::Count("", "sold", a_ev->itemCount);
@@ -268,6 +295,7 @@ namespace Ledger
         };
         for (const auto& s : kStats) {
             if (Util::Lower(s.name) != low) continue;
+            if (std::string_view(s.stat) == "gold") return Take(g_book.Reach({}, "gold", a_value, true));   // 2.6.4: only what was there before: Gold counts it as it comes
             if (!s.sum) return put(s.stat, a_value);
             const auto part = "part:" + low;   // its share of ours
             const long had = g_book.Get({}, part);

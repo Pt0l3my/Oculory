@@ -2,7 +2,7 @@
    speakers: who writes this turn, picked by Oculory (whoever was addressed, then people who have not spoken lately). #}
 {% if render_mode == "user" %}
 
-{% if trigger.kind == "whisper" %}This is a whisper, not World: a private message between {{ player_name }} and {{ trigger.to }} that nobody else sees.
+{% if length(default(pages, [])) > 0 %}{% for p in pages %}{{ p.name }}{{ "'s own SkyBook page, as it stands now:\n" }}{{ p.text }}{% endfor %}{{ "Asked about their page, friends, posts or standing, they tell it as it stands here, with these numbers; unasked, they do not bring it up.\n\n" }}{% endif %}{% if trigger.kind == "whisper" %}This is a whisper, not World: a private message between {{ player_name }} and {{ trigger.to }} that nobody else sees.
 {% if length(whispers) > 0 %}Their whispers so far (newest last):{{ "\n" }}{% for w in whispers %}[{{ w.who }}]: {{ w.text }}{{ "\n" }}{% endfor %}{% endif %}{{ player_name }} just whispered to {{ trigger.to }}: "{{ trigger.text }}"
 Only {{ trigger.to }} answers, privately and in their own way, in 1 or 2 short messages, each as
 {{ trigger.to }}: message

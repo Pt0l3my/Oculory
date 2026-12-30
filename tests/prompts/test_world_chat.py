@@ -453,6 +453,17 @@ check_d("ties stable split", {"render_mode": "full", "stable_split": True, "acto
 check_d("ties thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, want=["### Whom Vilkas knows"])
 check_d("ties other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": TIES}, absent=["Whom Vilkas", "Farkas"])
 check_d("ties empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "ties_text": ""}, absent=["Whom Vilkas"])
+# 2.6.4: character_bio/7170_oculory_page: their own SkyBook page
+TPL_D = os.path.join(PROMPTS, "submodules", "character_bio", "7170_oculory_page.prompt")
+PAGE = "- Friends on SkyBook: 41 (Dragonborn, Farkas and 39 others)\n- Standing: Flare 5 (Crowned), 212 renown and standing\n"
+check_d("page full", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE},
+        want=["### Vilkas's own SkyBook page\n- Friends on SkyBook: 41 (", "standing\nVilkas can look this up at any time and knows it."], absent=["{{", "{%"])
+check_d("page stable split", {"render_mode": "full", "stable_split": True, "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE}, want=["## Vilkas's own SkyBook page\n"], absent=["### "])
+check_d("page other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE}, absent=["SkyBook"])
+check_d("page empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": ""}, absent=["SkyBook"])
+check("their page in a whisper", ctx(trigger={"kind": "whisper", "text": "how many friends do you have", "to": "Ulfric Stormcloak"}, pages=[{"name": "Ulfric Stormcloak", "text": PAGE}]),
+      want=["Ulfric Stormcloak's own SkyBook page, as it stands now:\n- Friends on SkyBook: 41 (", "unasked, they do not bring it up.\n\nThis is a whisper, not World"], absent=["{{", "{%"])
+check("no page, nothing said of one", ctx(pages=[]), absent=["own SkyBook page"])
 # 2.1.7: user_final_instructions/0172_oculory_device: who is on their device, and who may be asked to put it away
 TPL_D = os.path.join(PROMPTS, "submodules", "user_final_instructions", "0172_oculory_device.prompt")
 def dev(**kw):

@@ -165,8 +165,8 @@ function onData(d) {
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
-    const a = document.activeElement;
-    if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value) { t.later = true; return; }   // not while typing
+    const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
+    if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.id !== 'wcIn') { t.later = true; return; }   // not while typing
     paint(t, true);
   });
 }
@@ -276,8 +276,10 @@ page.addEventListener('click', e => {
       break;
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
-    case 'wcre': { const i = cur.el.querySelector('#wcIn'), v = i ? i.value : ''; wcRe = +d.id; paint(cur, true); const j = cur.el.querySelector('#wcIn'); if (j) { j.value = v; j.focus(); } break; }   // 2.2.1: a reply
-    case 'chan': wcChan = d.c; wcShown = WC_LINES; paint(cur); break;
+    case 'wcre': wcRe = +d.id; if (wcRe && (wcType === 'party' || wcType === 'faction')) wcType = 'chat'; wcAgain(true); break;   // 2.2.1: a reply (to a World post: it goes to World)
+    case 'wcty': wcMenu = !wcMenu; wcAgain(false); break;   // 2.6.4
+    case 'wctype': wcMenu = false; wcTo(d.c, wcChan === 'all' || wcChan === 'news' ? wcChan : d.c); break;
+    case 'chan': wcMenu = false; wcTo(d.c === 'all' || d.c === 'news' ? 'chat' : d.c, d.c); break;   // 2.6.4: and what you type goes there
     case 'wcmore': {   // what you were reading stays where it was
       const l0 = cur.el.querySelector('.log'), from = l0.scrollHeight - l0.scrollTop;
       wcShown += 150; paint(cur, true);
@@ -319,11 +321,44 @@ page.addEventListener('click', e => {
     case 'winreset': ['--x', '--y', '--w', '--h'].forEach(k => win.style.removeProperty(k)); uiSize = 1; setFull(false); setUi(1); paint(cur, true); break;
   }
 });
+// 2.6.4: the World page drawn anew with what stands in its box
+function wcAgain(focus) {
+  const i = cur.el.querySelector('#wcIn'), v = i ? i.value : '';
+  paint(cur, true);
+  const j = cur.el.querySelector('#wcIn');
+  if (j) { j.value = v; if (focus) j.focus(); }
+}
+// The chatbox's commands: those for a channel and the party's work here too; any other goes nowhere (a "/w Name ..." was
+// posted to all of World). False: not sent, the words stay.
+const WC_CMD = [[/^\/(?:p|party|partychat)\s+/i, 'party'], [/^\/(?:f|faction|factionchat)\s+/i, 'faction'], [/^\/(?:1|worldchat|world|chat|general)\s+/i, 'chat'], [/^\/(?:2|trade)\s+/i, 'trade'],
+  [/^\/(?:3|lfm)\s+/i, 'lfm'], [/^\/(?:4|lfg)\s+/i, 'lfg'], [/^\/(?:5|defense)\s+/i, 'defense'], [/^\/(?:6|guild)\s+/i, 'guild']];
+function wcPrivate(val) {
+  if (!/^\/[a-z]/i.test(val)) return false;
+  note(/^\/(w|whisper|t|tell|r|reply)(\s|$)/i.test(val) ? 'Whispers are written in the chatbox. Nothing was sent.' : 'That command works in the chatbox, not here. Nothing was sent.');
+  return true;
+}
+function wcSend(val) {
+  let type = wcType;
+  const c = WC_CMD.find(x => x[0].test(val));
+  if (c) { type = c[1]; val = val.replace(c[0], '').trim(); if (!val) return false; }
+  else if (/^\/(inv|invite|kick|uninvite|leave|leaveparty|pname|partyname|ppublic|partypublic|accept|decline|friend|friends|unfriend)(\s|$)/i.test(val)) { send('partycmd', val); return true; }
+  else if (wcPrivate(val)) return false;
+  if (type === 'party' || type === 'faction') send(type, { text: val });   // 2.0.0: party and faction chat
+  else send('world', wcRe ? { type, text: val, re: wcRe } : { type, text: val });
+  return true;
+}
+function wcTo(type, chan) {
+  if (type === 'party' || type === 'faction') wcRe = 0;   // no post of World is answered there
+  wcType = type;
+  if (chan !== wcChan) { wcChan = chan; wcShown = WC_LINES; }
+  wcAgain(true);
+  const log = cur.el.querySelector('.log'); if (log) log.scrollTop = log.scrollHeight;
+}
+document.addEventListener('mousedown', e => { if (wcMenu && !(e.target.closest && e.target.closest('.tyw'))) { wcMenu = false; const m = page.querySelector('.tym'); if (m) m.remove(); } }, true);
 page.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.act === 'full') setFull(t.checked);
   if (t.dataset.act === 'pause') { S.pause = t.checked; send('set', { key: 'obPause', value: t.checked }); }
-  if (t.name === 'ty') wcType = t.value;
 });
 page.addEventListener('input', e => {
   if (e.target.id === 'ocui') { setUi(+e.target.value / 100); const v = cur.el.querySelector('#ocuiv'); if (v) v.textContent = e.target.value + '%'; }
@@ -335,13 +370,12 @@ page.addEventListener('submit', e => {
   switch (f.dataset.form) {
     case 'world':
       if (!val) break;
-      if (wcType === 'party' || wcType === 'faction') send(wcType, { text: val });   // 2.0.0: party and faction chat
-      else send('world', wcRe ? { type: wcType, text: val, re: wcRe } : { type: wcType, text: val });
+      if (!wcSend(val)) break;
       f.elements.t.value = '';
       if (wcRe) { wcRe = 0; setTimeout(() => paint(cur, true), 0); }
       break;
-    case 'post': if (val) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
-    case 'comment': if (val) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
+    case 'post': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
+    case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
     case 'wall': if (val) { send('wall', { to: f.dataset.n, text: val, id: +(f.dataset.id || 0) }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0

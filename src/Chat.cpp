@@ -57,6 +57,8 @@ namespace
     std::map<std::string, std::size_t> g_count;
     int g_batch = 0;
     std::vector<json> g_held;
+    json g_boxed = json::array();   // 2.6.4: the save's own (Load), until Restore
+    constexpr std::size_t kBoxKept = 400;
     std::string ChannelOf(const Line& l)
     {
         if (l.category == Chat::kWorld) return l.target.starts_with("trade") ? "trade" : "world";
@@ -105,6 +107,15 @@ namespace Chat
                                            category == kWhisper  ? Util::Lower(Util::Trim(speaker)) + "\x01" + std::string(target) :
                                                                    Util::Lower(Util::Trim(speaker));
             const std::string textKey = TextKey(clean);
+            // 2.6.4: SkyrimNet's history after a load: what the save has put back is not said twice
+            if (old && a_timeMs == 0 && category.starts_with("sn_")) {
+                int looked = 0;
+                for (auto it = g_lines.rbegin(); it != g_lines.rend() && looked < 400; ++it) {
+                    if (!it->category.starts_with("sn_")) continue;
+                    ++looked;
+                    if (it->category == category && TextKey(it->text) == textKey) return;
+                }
+            }
             if (!old) {
                 for (const auto& r : g_recent) {
                     if (r.textKey == textKey && r.speakerKey == speakerKey && now - r.when <= window) return;
@@ -161,12 +172,44 @@ namespace Chat
             std::lock_guard lk(g_mutex);
             if (--g_batch > 0) return;
             held.swap(g_held);
+            // 2.6.4: by when they were said. Each kind of chat puts its own back, one after the other, and the last one's
+            // (the whispers) stood below everything else, as if just written.
+            std::stable_sort(g_lines.begin(), g_lines.end(), [](const Line& a, const Line& b) { return a.time < b.time; });
         }
+        std::stable_sort(held.begin(), held.end(), [](const json& a, const json& b) { return a["time"].get<std::int64_t>() < b["time"].get<std::int64_t>(); });
         auto* host = Hosts::Get();
         for (std::size_t i = 0; host && i < held.size(); i += 100) {
             json some = json::array();
             for (std::size_t k = i; k < std::min(held.size(), i + 100); ++k) some.push_back(std::move(held[k]));
             host->Call("cbMany", Util::Dump(json{ { "messages", some } }));
+        }
+    }
+
+    json Save()
+    {
+        std::lock_guard lk(g_mutex);
+        json out = json::array();
+        for (auto it = g_lines.rbegin(); it != g_lines.rend() && out.size() < kBoxKept; ++it) {
+            if (ChannelOf(*it) == "game") out.push_back({ it->category, it->speaker, it->target, it->text, it->time });
+        }
+        std::reverse(out.begin(), out.end());
+        return out;
+    }
+    void Load(const json& a_lines)
+    {
+        std::lock_guard lk(g_mutex);
+        g_boxed = a_lines.is_array() ? a_lines : json::array();
+    }
+    void Restore()
+    {
+        json lines = json::array();
+        {
+            std::lock_guard lk(g_mutex);
+            lines.swap(g_boxed);
+        }
+        for (const auto& l : lines) {
+            if (!l.is_array() || l.size() != 5 || !l[0].is_string() || !l[1].is_string() || !l[2].is_string() || !l[3].is_string() || !l[4].is_number_integer()) continue;
+            Add(l[0].get<std::string>(), l[1].get<std::string>(), l[3].get<std::string>(), l[2].get<std::string>(), true, std::max<std::int64_t>(1, l[4].get<std::int64_t>()));
         }
     }
 

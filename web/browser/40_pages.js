@@ -111,6 +111,13 @@ function quoteHtml(l) {
 // 2.2.1: nothing but emojis: drawn big, as on Discord
 const onlyEmojis = t => { const s = String(t).replace(/:([a-z_-]{3,20}):/gi, (all, c) => OcCos.SKYRIM[c.toLowerCase().replace(/[_-]/g, '')] ? '\u2B50' : all), n = (s.match(/\p{Extended_Pictographic}/gu) || []).length; return n > 0 && n <= 12 && !/\S/.test(s.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]/gu, '')); };
 let wcRe = 0;   // the post the next message answers
+// 2.6.4: what you type goes to the channel you look at. (It went out as what the list beside the box said, Chat, whatever
+// channel was open, and the engine drew that list white on white.) In World, and in News, you pick; a pick elsewhere takes
+// you to that channel, where your line will stand.
+let wcMenu = false;
+const WC_SAY = CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news');
+const wcSay = () => wcType === 'chat' ? 'Say something in World chat\u2026' : wcType === 'party' ? 'Say something to your party\u2026' : wcType === 'faction' ? 'Say something to your faction\u2026' : 'Say something in ' + (KINDS[wcType] || wcType) + '\u2026';
+const tyPick = () => `<span class="tyw"><button type="button" class="tyb" data-act="wcty" title="Where it goes" style="color:${TYCOL[wcType] || '#ddd'}">${esc(KINDS[wcType] || 'Chat')} \u25BE</button>${wcMenu ? `<span class="tym">${WC_SAY.map(([c, n]) => `<button type="button" class="${c === wcType ? 'on' : ''}" data-act="wctype" data-c="${c}" style="color:${TYCOL[c] || '#ddd'}">${n}</button>`).join('')}</span>` : ''}</span>`;
 function lineHtml(l) {
   const quote = l.re ? quoteHtml(l) : '';
   const pics = l.pics.length ? `<div class="wpics">${l.pics.map((o, i) => `<img class="pic" src="${pic(o.f)}" alt="${esc(o.d || '')}" title="${esc(o.d || '')}" ${l.id ? `data-go="lb:${l.id}:${i}"` : ''}>`).join('')}${l.cap ? `<div class="wcap">${esc(l.cap)}</div>` : ''}</div>` : '';
@@ -126,7 +133,7 @@ function pageWorld() {
   return `<div class="wc"><nav class="chan"><h4>Channels</h4>${CHANS.map(([c, n]) => `<button class="${c === wcChan ? 'on' : ''}" data-act="chan" data-c="${c}"># ${n}${count(c) ? `<small>${count(c)}</small>` : ''}</button>`).join('')}
       <h4 style="margin-top:18px">About</h4><p style="font-size:13px;color:#8a7a5a;margin:0 6px">The chatbox's World chat in a big window. Hover a name's mark for its flare; click a name for their SkyBook page.</p></nav>
     <section class="main"><div class="log">${early ? `<button class="wcmore" data-act="wcmore">Earlier: ${early} more</button>` : ''}${list.length ? list.slice(-wcShown).map(lineHtml).join('') : empty(S.world ? 'Nothing in this channel yet.' : 'World chat is off (Oculory > World chat in the SKSE menu).')}</div>
-      ${S.world ? `<form data-form="world">${wcRe && S.posts.get(wcRe) ? `<button type="button" class="wrec" data-act="wcre" data-id="0" title="Not a reply after all">\u21AA ${esc(S.posts.get(wcRe).who || 'the Network')} \u00d7</button>` : ''}<select name="ty" aria-label="Chat type">${CHANS.filter(c => c[0] !== 'all' && c[0] !== 'news').map(([c, n]) => `<option value="${c}"${c === wcType ? ' selected' : ''}>${n}</option>`).join('')}</select><input id="wcIn" name="t" aria-label="Message" placeholder="Say something in World..." autocomplete="off"><button>Send</button></form>` : ''}</section>
+      ${S.world ? `<form data-form="world">${wcRe && S.posts.get(wcRe) ? `<button type="button" class="wrec" data-act="wcre" data-id="0" title="Not a reply after all">\u21AA ${esc(S.posts.get(wcRe).who || 'the Network')} \u00d7</button>` : ''}${tyPick()}<input id="wcIn" name="t" aria-label="Message" placeholder="${esc(wcSay())}" autocomplete="off"><button>Send</button></form>` : ''}</section>
     <aside class="online"><h4>In the channel (${S.roster.size})</h4>${online.map(r => `<div ${goP(r.name)}>${av(r.name, 28)}${nt(r.name, { badge: false })}</div>`).join('')}</aside></div>`;
 }
 
@@ -202,7 +209,7 @@ function profileHtml(name, sec) {
     <small>${score} renown and standing${flare < 10 ? ' \u00b7 ' + Math.max(0, next - score) + ' to ' + esc(FLARE_NAMES[flare + 1]) : ''}</small></div></div><div class="bar"><i style="width:${pct}%"></i></div>
     ${badges.length ? `<div class="bdgs">${badges.map(b => badgeChip(b, true)).join('')}</div>` : '<div class="nob">No faction badge</div>'}</div></section>`;
   const got = prof.received || (you ? S.you.received : null);
-  const today = got ? `<section class="card"><h5>Today</h5><div class="stat"><div><b>${got.likes || 0}</b><span>Likes</span></div><div><b>${got.dislikes || 0}</b><span>Dislikes</span></div><div><b>${got.hype || 0}</b><span>Hype</span></div></div></section>` : '';
+  const today = got ? `<section class="card"><h5>What ${you ? 'your' : 'their'} posts got <small style="font-weight:400;color:#8a8d91">today: ${got.likesToday || 0}, ${got.dislikesToday || 0}, ${got.hypeToday || 0}</small></h5><div class="stat"><div><b>${got.likes || 0}</b><span>Likes</span></div><div><b>${got.dislikes || 0}</b><span>Dislikes</span></div><div><b>${got.hype || 0}</b><span>Hype</span></div></div></section>` : '';
   const grid = (list, big) => list.length ? `<div class="pgrid${big ? ' big' : ''}">${list.map(o => `<figure><img src="${pic(o.f)}" alt="${esc(o.d || '')}" data-go="lbp:${encodeURIComponent(name)}:${pics.indexOf(o)}" loading="lazy">${big ? `<figcaption><b>${esc(kindLabel(o.k))}</b>${o.at ? ' \u00b7 ' + esc(o.at) : ''}${o.of ? ' \u00b7 of ' + esc(o.of) : ''}<br>${esc((o.d || '').slice(0, 160))}</figcaption>` : ''}</figure>`).join('')}</div>` : '';
   const knowsCard = knows.length ? `<section class="card"><h5>Knows <small style="font-weight:400;color:#8a8d91">${knows.length} ${knows.length > 1 ? 'people' : 'person'}</small></h5><div class="knows">${knows.slice(0, 6).map(k => knowsRow(k, prof.today, false)).join('')}</div>${knows.length > 6 ? `<button class="btn kall" data-go="p:${encodeURIComponent(name)}:knows">See all</button>` : ''}</section>` : '';
   const frGrid = (list, big) => `<div class="frgrid${big ? ' big' : ''}">${list.map(f => `<div ${goP(f)}>${av(f, big ? 72 : 60)}<span>${nt(f, { badge: false })}</span></div>`).join('')}</div>`;
@@ -254,7 +261,7 @@ function profileHtml(name, sec) {
   }
   const cbg = OcCos.bgCss(personOf(name).cos);
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${pic(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
-    <div class="headw"><div class="head"><div class="pic"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, 168)}${you ? nBadge() : ''}</div>
+    <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}"${you && S.notices.n ? ' data-go="book:@you:notices" style="cursor:pointer"' : ''}>${av(name, av(name, 40).includes('cosw') ? 138 : 168)}${you ? nBadge() : ''}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
       <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button>` : ''}`}</div></div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>

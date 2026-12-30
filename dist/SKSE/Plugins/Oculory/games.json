@@ -79,7 +79,7 @@
    "name": "Burning Bright",
    "what": "have somebody hype a post of yours",
    "every": "day",
-   "stat": "hype_got",
+   "stat": "boosts_got",
    "n": 1,
    "points": 200,
    "renown": 2,
@@ -119,7 +119,7 @@
    "name": "A New Face",
    "what": "make a friend on SkyBook",
    "every": "day",
-   "stat": "friends",
+   "stat": "friends_made",
    "n": 1,
    "points": 180,
    "renown": 2,
@@ -469,14 +469,14 @@
    "needs": [
     "wcShorts"
    ],
-   "only": "npc"
+   "only": ""
   },
   {
    "id": "views",
    "name": "Seen",
    "what": "have your shorts watched {n} times",
    "every": "day",
-   "stat": "views",
+   "stat": "views_all",
    "n": 40,
    "points": 150,
    "renown": 2,
@@ -488,7 +488,7 @@
    "needs": [
     "wcShorts"
    ],
-   "only": "npc"
+   "only": ""
   },
   {
    "id": "kitchen",
@@ -667,7 +667,7 @@
    "name": "Bonfire",
    "what": "be hyped {n} times",
    "every": "week",
-   "stat": "hype_got",
+   "stat": "boosts_got",
    "n": 4,
    "points": 900,
    "renown": 10,
@@ -704,7 +704,7 @@
    "name": "Everybody's Friend",
    "what": "make {n} friends",
    "every": "week",
-   "stat": "friends",
+   "stat": "friends_made",
    "n": 3,
    "points": 800,
    "renown": 10,
@@ -830,14 +830,14 @@
    "needs": [
     "wcShorts"
    ],
-   "only": "npc"
+   "only": ""
   },
   {
    "id": "w_views",
    "name": "Must See",
    "what": "have your shorts watched {n} times",
    "every": "week",
-   "stat": "views",
+   "stat": "views_all",
    "n": 400,
    "points": 900,
    "renown": 10,
@@ -849,14 +849,14 @@
    "needs": [
     "wcShorts"
    ],
-   "only": "npc"
+   "only": ""
   },
   {
    "id": "w_party",
    "name": "Follow Me",
    "what": "lead a full party",
    "every": "week",
-   "stat": "led",
+   "stat": "led_days",
    "n": 1,
    "points": 900,
    "renown": 10,

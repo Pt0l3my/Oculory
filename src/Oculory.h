@@ -299,7 +299,7 @@ namespace Party
     std::string Recall(const std::string& name);      // their party (and its private chat) for a talk; any thread
     std::string RankOf(const std::string& name);      // their faction rank's title ("Arch-Mage of the College"), "" none
     json PlayerRanks();                               // [{badge, title, leader}]
-    void Say(const std::string& channel, const std::string& text, const std::string& faction);   // "party" or "faction"
+    std::string Say(const std::string& channel, const std::string& text, const std::string& faction);   // "party" or "faction"; why not, or ""
     void Invite(const std::string& name);
     void Kick(const std::string& name);
     void Leave();
@@ -675,7 +675,13 @@ namespace Chat
     void Clear();
     json Backlog();
     void Trim();   // 2.3.0: historyLines was lowered
-    // 2.3.0: lines added while one of these lives go to the pages together, a hundred at a time (a save's history)
+    // 2.6.4: the rest of the box with the save (what SkyrimNet and the game said, notifications, its own notes): World chat,
+    // whispers, party and faction chat are kept by their own.
+    json Save();
+    void Load(const json& lines);   // kept until Restore
+    void Restore();                 // inside a Batch
+    // 2.3.0: lines added while one of these lives go to the pages together, a hundred at a time (a save's history).
+    // 2.6.4: in the order they were said, whoever added them.
     struct Batch
     {
         Batch();
@@ -1133,6 +1139,8 @@ namespace Snap
     void Drop(const std::string& file);              // the page took the attachment off
     bool Owns(const std::string& file);              // a picture the player took
     std::string Describe(const std::string& file);   // what it shows ("" not yet or never); any thread
+    std::string KindOf(const std::string& file);     // 2.6.4: of the player's own: "selfie", "photo" or "short" (a short's still); "" not one of theirs
+    void SendMine();                                 // 2.6.4: the player's own pictures to the emoji panel (cbPhotos); any thread
     // Game thread: a picture from elsewhere (Photo Mode) put in the box's picture slot and described; false when the
     // picture button is in use.
     bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {});

@@ -338,7 +338,7 @@ namespace Browser
             }
             auto text = Util::Trim(j.value("text", std::string{}));
             if (text.empty()) return;
-            if (text.size() > 600) text.resize(600);
+            text = Util::Utf8Prefix(text, 600);
             static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
             auto type = Util::Lower(j.value("type", std::string("chat")));
             if (!kTypes.contains(type)) type = "chat";
@@ -348,10 +348,10 @@ namespace Browser
         } else if (a_command == "party" || a_command == "faction") {   // {text}: party and faction chat (2.0.0)
             try {
                 const auto j = json::parse(a_arg);
-                Party::Say(a_command, j.value("text", std::string{}), j.value("faction", std::string{}));
+                if (const auto why = Party::Say(a_command, j.value("text", std::string{}), j.value("faction", std::string{})); !why.empty()) host->CallBrowser("obNote", Util::Dump(json(why)));   // 2.6.4
             } catch (...) {}
         } else if (a_command == "partycmd") {
-            Party::Command(a_arg);
+            if (!Friends::Command(a_arg) && !Party::Command(a_arg)) Chat::System("Unknown party command.");   // 2.6.4: /friend too
         } else if (a_command == "flare") {   // the Flare site (2.0.0): the catalogue, the player's points and items
             const auto you = WorldChat::FlareStatus();
             host->CallBrowser("obFlare", Util::Dump(json{ { "catalog", Shop::Catalog() }, { "state", Shop::State() },

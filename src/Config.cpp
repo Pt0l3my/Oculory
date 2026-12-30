@@ -365,6 +365,7 @@ namespace
             { "captureGameSubtitles", true },
             { "captureNotifications", true },
             { "wcFamiliarity", true },       // 2.1.4: who knows whom, kept with the save and told to World chat, profiles, whispers, the sandbox
+            { "wcPageInTalks", true },       // 2.6.4: what stands on their own SkyBook page (character bio: oculory_page), in talks and whispers
             { "wcTiesInTalks", true },       // 2.1.4: and to SkyrimNet's talks (character bio: oculory_ties)
             { "snSync", true },              // 2.1.4: World chat kept in step with SkyrimNet's history when a save is loaded
             { "snJournalMinutes", 2 },       // 2.1.4: the playthrough's journal written this often (and at each save)

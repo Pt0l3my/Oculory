@@ -232,7 +232,7 @@
 .prof .cover img{width:100%;height:100%;object-fit:cover}
 .prof .headw{background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.1)}
 .prof .head{max-width:1040px;margin:0 auto;padding:0 20px;display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
-.prof .pic{width:168px;height:168px;border-radius:50%;border:5px solid #fff;overflow:hidden;margin-top:-84px;background:#ccc;flex:none;position:relative;z-index:1}
+.prof .pic{width:168px;height:168px;border-radius:50%;border:5px solid #fff;overflow:hidden;margin-top:-84px;background:#ccc;flex:none;position:relative;z-index:1}.prof .pic.ringed{overflow:visible;border:0;background:none;display:grid;place-items:center}   /* 2.6.4: a ring reaches past the face: it was cut off */
 @media(max-width:640px){.prof .pic{width:120px;height:120px;margin-top:-60px}}
 .prof .who{flex:1;padding:16px 0 14px}
 .prof .who h1{margin:0;font:800 32px/1.1 var(--ui)}
@@ -268,7 +268,7 @@
 .prof .btns .sec{background:#e4e6eb;color:#050505}.prof .btns .frok{background:#e7f3e9;color:#1d6b3f;cursor:default}
 .sb.dark .prof .btns .frok{background:#22402c;color:#9fe0b4}
 .frgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:4px 16px 14px}.frgrid.big{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
-.frgrid>div{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;text-align:center;min-width:0}.frgrid>div span{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frgrid>div{display:flex;flex-direction:column;align-items:center;gap:5px;cursor:pointer;text-align:center;min-width:0}.frgrid>div>span:last-child{font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .knows .kp.frq{align-items:center}.knows .kp .frb{margin-left:auto;display:flex;gap:6px}.knows .kp .frb button{padding:6px 12px;border-radius:6px;font-weight:700;background:#e4e6eb}.knows .kp .frb .pri{background:#2f5f93;color:#fff}
 .sb.dark .knows .kp .frb button{background:#3a3b3c;color:#e4e6eb}.sb.dark .knows .kp .frb .pri{background:#2f5f93;color:#fff}
 .knows .kl.fr{background:#fff1d6;color:#8a5a00;margin-left:4px}

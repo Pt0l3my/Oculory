@@ -282,7 +282,7 @@ namespace Party
         void Keep(Said a_s)   // g_mx held
         {
             if (!a_s.ms) a_s.ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            if (!a_s.who.empty()) Ledger::Count(a_s.who, a_s.faction.empty() ? "party_lines" : "faction_lines");   // 2.3.0
+            Ledger::Count(a_s.who, a_s.faction.empty() ? "party_lines" : "faction_lines");   // 2.3.0; 2.6.4: yours too ("" is you: they were left out)
             g_said.push_back(std::move(a_s));
             while (g_said.size() > 240) g_said.pop_front();
         }
@@ -1185,6 +1185,22 @@ namespace Party
             }
             return;
         }
+        // 2.6.4: who leads a full party, once a day each, for the week's quest (the achievement counts a party's first time only)
+        if (const auto* cal = RE::Calendar::GetSingleton()) {
+            static std::map<std::uint32_t, int> s_told;
+            const int day = static_cast<int>(cal->GetDaysPassed());
+            std::vector<std::string> leads;
+            {
+                std::scoped_lock lock(g_mx);
+                const auto full = [&](std::uint32_t a_id, const std::string& a_lead, std::size_t a_n, int a_max) {
+                    if (static_cast<int>(a_n) + 1 < a_max) return;
+                    if (auto [it, fresh] = s_told.try_emplace(a_id, day); fresh || std::exchange(it->second, day) != day) leads.push_back(a_lead);
+                };
+                full(g_mine.id, {}, g_mine.members.size(), MaxPlayer());
+                for (const auto& g : g_npc) full(g.id, g.leader, g.members.size(), MaxNpc());
+            }
+            for (const auto& l : leads) Ledger::Count(l, "led_days");
+        }
         if (now >= g_nextGroups) {
             const auto m = minutes("ptGroupsMinutes", 10);
             g_nextGroups = m.count() ? now + m : Clock::time_point::max();
@@ -1211,20 +1227,20 @@ namespace Party
     }
 
     // ---- the player ------------------------------------------------------------------------------------------------------
-    void Say(const std::string& a_channel, const std::string& a_text, const std::string& a_faction)
+    std::string Say(const std::string& a_channel, const std::string& a_text, const std::string& a_faction)
     {
         auto text = Util::Trim(a_text);
-        if (text.empty()) return;
-        if (text.size() > 500) text.resize(500);
+        if (text.empty()) return {};
+        text = Util::Utf8Prefix(text, 500);
         if (!On()) {
             Chat::System("Parties are off (Oculory > World chat > Party).");
-            return;
+            return "Parties are off (Oculory > World chat > Party).";
         }
         if (a_channel == "faction") {
             const auto factions = PlayerFactions();
             if (factions.empty()) {
                 Chat::System("You are not in a faction.");
-                return;
+                return "You are not in a faction.";
             }
             auto f = a_faction.empty() ? g_faction : a_faction;
             if (std::find(factions.begin(), factions.end(), f) == factions.end()) f = factions.front();
@@ -1235,7 +1251,7 @@ namespace Party
             }
             ShowFaction(f, {}, text);
             if (!g_busy.load()) FactionTurn(f, text);
-            return;
+            return {};
         }
         Group g;
         {
@@ -1249,10 +1265,11 @@ namespace Party
         }
         if (!g.id) {
             Chat::System("You are not in a party.");
-            return;
+            return "You are not in a party.";
         }
         ShowParty(g, {}, text, true);
         if (!g_busy.load()) PartyTurn(text);
+        return {};
     }
 
     void Invite(const std::string& a_name)

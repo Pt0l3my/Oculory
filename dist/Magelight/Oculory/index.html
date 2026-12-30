@@ -700,6 +700,7 @@ body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 #emoGrid.memes input { grid-column: 1 / -1; box-sizing: border-box; width: 100%; padding: calc(4px * var(--s)) calc(8px * var(--s)); border: 1px solid rgba(201, 168, 76, 0.35); border-radius: 3px;
   background: rgba(0, 0, 0, 0.35); color: var(--text); font: calc(12px * var(--s)) var(--font-ui); outline: none; user-select: text; }
 #emoGrid.memes .mm { width: auto; height: calc(66px * var(--s)); padding: 0; overflow: hidden; background: rgba(0, 0, 0, 0.3); }
+#emoGrid.memes .mnote.older { cursor: pointer; color: var(--accent); }
 #emoGrid.memes .mm img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 #emoGrid.memes .mnote { grid-column: 1 / -1; width: auto; height: auto; font: calc(12px * var(--s))/1.35 var(--font-ui); color: var(--muted); padding: calc(6px * var(--s)); cursor: default; background: none; }
 #rxPick { display: none; position: absolute; z-index: 12; width: calc(270px * var(--s)); padding: calc(6px * var(--s));
@@ -1449,7 +1450,10 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     '.cosw{position:relative;display:inline-block;overflow:visible!important;flex:none;vertical-align:middle}',
     '.cosw>img,.cosw>.mono,.cosw>.av,.cosw>span.ini{border-radius:50%}',
     '.cosw.cos-hasfr::after{display:none!important}',
-    '.cos-fr,.cos-ad,.cos-ft{position:absolute;pointer-events:none}',
+    // 2.6.4: whatever a page says of the spans around it: its friends' names were kept to their column's width, and the rings with
+    // them (100% wide in place of 128%, so off to the left)
+    '.cosw{max-width:none!important;padding:0!important}',
+    '.cos-fr,.cos-ad,.cos-ft{position:absolute!important;display:block!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;pointer-events:none}',
     '.cos-fr{left:-14%;top:-14%;width:128%;height:128%;z-index:4}',
     '.cos-ad{left:-14%;top:-14%;width:128%;height:128%;z-index:5}',
     '.cos-fr svg,.cos-ad svg{display:block;width:100%;height:100%;overflow:visible}',
@@ -4567,6 +4571,7 @@ var OcHall = (function () {
   var EMOJI_PICK = [
     ['Skyrim', null],
     ['Memes', null, 'memes'],   // 2.2.1: everyone's meme pictures, to post or to reply with
+    ['Photos', null, 'photos'],   // 2.6.4: the pictures you took, the same way
     ['Flare \u2726', null, 'flare'],
     ['Faces', '❤️ 🫡 😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😙 😚 🤩 🤗 🤭 🫢 🫣 🤫 🤐 😋 😛 😜 🤪 😝 🤑 ' +
               '😎 🤓 🧐 🤔 🤨 😐 😑 😶 🫥 😏 😒 🙄 😬 😮‍💨 🤥 😌 😔 😪 🤤 😴 😷 🤒 🤕 🤢 🤮 🥵 🥶 🥴 😵 😵‍💫 🤯 🫠 🫨 🤠 🥳 ' +
@@ -4599,8 +4604,9 @@ var OcHall = (function () {
     });
     emoGrid.innerHTML = '';
     emoGrid.scrollTop = 0;
-    emoGrid.classList.toggle('memes', EMOJI_PICK[emoTab][2] === 'memes');
-    if (EMOJI_PICK[emoTab][2] === 'memes') { emoGrid.classList.remove('locked'); fillMemes(); return; }
+    var pics = EMOJI_PICK[emoTab][2] === 'memes' || EMOJI_PICK[emoTab][2] === 'photos';
+    emoGrid.classList.toggle('memes', pics);
+    if (pics) { emoGrid.classList.remove('locked'); fillMemes(); return; }
     var list = EMOJI_PICK[emoTab][1], flareTab = EMOJI_PICK[emoTab][2] === 'flare';
     var unlocked = !flareTab || ((state.worldYou && state.worldYou.flare) || 0) >= GLYPH_TIER;
     emoGrid.classList.toggle('locked', !unlocked);
@@ -4637,39 +4643,53 @@ var OcHall = (function () {
     memes = Array.isArray(d) ? d : [];
     if (emoOpen() && EMOJI_PICK[emoTab][2] === 'memes') drawMemes();
   });
+  // 2.6.4: your own pictures (photos, snips, selfies, your shorts' stills): [{ f file, d what it shows, ms when }], newest
+  // first; more: their small copies are still being made
+  var photos = null, photosMore = false, photoQuery = '', photosShown = 60;
+  window.cbPhotos = guarded('cbPhotos', function (arg) {
+    var d = parse(arg) || {};
+    photos = (Array.isArray(d.photos) ? d.photos : []).map(function (p) { return { f: String(p.f || ''), d: String(p.d || ''), w: '', i: '', ms: +p.ms || 0 }; });
+    photosMore = !!d.more;
+    if (emoOpen() && EMOJI_PICK[emoTab][2] === 'photos') drawMemes();
+  });
+  function ofPhotos() { return EMOJI_PICK[emoTab][2] === 'photos'; }
   function fillMemes() {
     var q = document.createElement('input');
-    q.type = 'text'; q.value = memeQuery; q.placeholder = 'Search: smug, rage, laughing, a name\u2026'; q.autocomplete = 'off'; q.spellcheck = false;
+    q.type = 'text'; q.value = ofPhotos() ? photoQuery : memeQuery; q.placeholder = ofPhotos() ? 'Search what they show: a name, a place\u2026' : 'Search: smug, rage, laughing, a name\u2026'; q.autocomplete = 'off'; q.spellcheck = false;
     q.addEventListener('mousedown', function (e) { e.stopPropagation(); });
-    q.addEventListener('input', function () { memeQuery = q.value; drawMemes(); });
+    q.addEventListener('input', function () { if (ofPhotos()) photoQuery = q.value; else memeQuery = q.value; photosShown = 60; drawMemes(); });
     q.addEventListener('keydown', function (e) {
       e.stopPropagation();
       if (e.key === 'Escape') { e.preventDefault(); closeEmoji(); input.focus(); }
       if (e.key === 'Enter') { var first = emoGrid.querySelector('.mm'); e.preventDefault(); if (first) first.click(); }
     });
     emoGrid.appendChild(q);
+    photosShown = 60;
     drawMemes();
-    if (worldAvailable()) send('memes', '');
+    if (worldAvailable()) send(ofPhotos() ? 'photos' : 'memes', '');
     setTimeout(function () { q.focus(); }, 0);
   }
   function drawMemes() {
     Array.prototype.slice.call(emoGrid.children, 1).forEach(function (n) { emoGrid.removeChild(n); });
-    var words = memeQuery.toLowerCase().split(/\s+/).filter(Boolean);
-    var list = (memes || []).filter(function (m) { var all = (m.d + ' ' + m.w + ' ' + m.i.replace(/_/g, ' ')).toLowerCase(); return words.every(function (w) { return all.indexOf(w) >= 0; }); });
+    var own = ofPhotos(), all = own ? photos : memes, most = own ? photosShown : 60;
+    var words = (own ? photoQuery : memeQuery).toLowerCase().split(/\s+/).filter(Boolean);
+    var list = (all || []).filter(function (m) { var all = (m.d + ' ' + m.w + ' ' + m.i.replace(/_/g, ' ')).toLowerCase(); return words.every(function (w) { return all.indexOf(w) >= 0; }); });
     if (!list.length) {
-      emoGrid.appendChild(span('mnote', !worldAvailable() ? 'Memes go to World chat, which is off.' : memes === null ? 'Looking for memes\u2026'
+      emoGrid.appendChild(span('mnote', !worldAvailable() ? (own ? 'Photos' : 'Memes') + ' go to World chat, which is off.'
+        : own ? (photos === null || photosMore ? 'Looking for your photos\u2026' : photos.length ? 'No photo like that.' : 'No photos yet: take one with the camera beside this button, or with those under your avatar.') : memes === null ? 'Looking for memes\u2026'
         : memes.length ? 'No meme like that.' : 'No memes yet: Oculory takes meme pictures of the people of the channel while they are near (Pictures > Meme pictures).'));
       return;
     }
-    list.slice(0, 60).forEach(function (m) {
+    list.slice(0, most).forEach(function (m) {
       var c = span('mm', ''), img = document.createElement('img');
-      img.alt = ''; img.src = picUrl(m.f);
+      img.alt = ''; img.src = own ? 'pictures/snapthumbs/' + encodeURIComponent(m.f) : picUrl(m.f);
       img.onerror = function () { c.style.display = 'none'; };
-      c.title = m.d;
+      c.title = own ? (m.ms ? new Date(m.ms).toLocaleString() + (m.d ? '\n' : '') : '') + m.d : m.d;
       c.appendChild(img);
       c.addEventListener('click', function () {   // posted at once, with whatever is typed beside it
         var typed = input.value.trim(), ch = channelOf(typed);
         sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '', pic: m.f });
+        if (own && snap.file === m.f) { resetSnap(); renderSnap(); }   // it waited by the input: posted now, and its x must not delete it
         input.value = '';
         updateMode();
         closeEmoji();
@@ -4677,7 +4697,11 @@ var OcHall = (function () {
       });
       emoGrid.appendChild(c);
     });
-    if (list.length > 60) emoGrid.appendChild(span('mnote', (list.length - 60) + ' more: search to find them.'));
+    if (list.length > most) {
+      var rest = span('mnote' + (own ? ' older' : ''), own ? 'Older photos: ' + (list.length - most) + ' more' : (list.length - most) + ' more: search to find them.');
+      if (own) rest.addEventListener('click', function () { var at = emoGrid.scrollTop; photosShown += 60; drawMemes(); emoGrid.scrollTop = at; });
+      emoGrid.appendChild(rest);
+    }
   }
   emoBtn.addEventListener('mousedown', function (ev) {
     ev.preventDefault();

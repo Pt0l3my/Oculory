@@ -118,7 +118,10 @@
     '.cosw{position:relative;display:inline-block;overflow:visible!important;flex:none;vertical-align:middle}',
     '.cosw>img,.cosw>.mono,.cosw>.av,.cosw>span.ini{border-radius:50%}',
     '.cosw.cos-hasfr::after{display:none!important}',
-    '.cos-fr,.cos-ad,.cos-ft{position:absolute;pointer-events:none}',
+    // 2.6.4: whatever a page says of the spans around it: its friends' names were kept to their column's width, and the rings with
+    // them (100% wide in place of 128%, so off to the left)
+    '.cosw{max-width:none!important;padding:0!important}',
+    '.cos-fr,.cos-ad,.cos-ft{position:absolute!important;display:block!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;pointer-events:none}',
     '.cos-fr{left:-14%;top:-14%;width:128%;height:128%;z-index:4}',
     '.cos-ad{left:-14%;top:-14%;width:128%;height:128%;z-index:5}',
     '.cos-fr svg,.cos-ad svg{display:block;width:100%;height:100%;overflow:visible}',

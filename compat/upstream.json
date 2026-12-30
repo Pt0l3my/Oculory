@@ -394,6 +394,37 @@
       ]
     },
     {
+      "label": "SN-PAGE",
+      "upstream": "skyrimnet",
+      "kind": "reads",
+      "summary": "what stands on an NPC's own SkyBook page, in a talk (2.6.4): prompts/submodules/character_bio/7170_oculory_page.prompt beside SkyrimNet's own character bio parts (render_mode full and thoughts, actorUUID, stable_split, decnpc), calling the decorator oculory_page registered with PublicRegisterDecoratorArgs",
+      "checks": [
+        {
+          "type": "exists",
+          "glob": "**/prompts/submodules/character_bio/7100_memories.prompt"
+        },
+        {
+          "type": "text-symbols",
+          "glob": "**/prompts/submodules/character_bio/7100_memories.prompt",
+          "symbols": [
+            "render_mode == \"full\"",
+            "actorUUID",
+            "stable_split",
+            "decnpc(actorUUID).name"
+          ]
+        },
+        {
+          "type": "binary-symbols",
+          "glob": "**/SKSE/Plugins/SkyrimNet.dll",
+          "symbols": [
+            "PublicRegisterDecoratorArgs",
+            "PublicGetEventPairCounts",
+            "render_character_profile"
+          ]
+        }
+      ]
+    },
+    {
       "label": "SN-SYNC",
       "upstream": "skyrimnet",
       "kind": "reads",

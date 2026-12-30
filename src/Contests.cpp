@@ -500,6 +500,15 @@ namespace
                 if (t && !r.over && !t->stat.empty() && (t->type.empty() || t->type == "race")) looks.push_back({ r.id, r.event, *t, r });
             }
         }
+        // 2.6.4: how far you are, on an open page as it grows
+        static std::map<std::string, long> s_have;
+        for (const auto& l : looks) {
+            const long have = Ledger::Fresh({}, l.task.stat);
+            if (auto [it, fresh] = s_have.try_emplace(l.task.stat, have); !fresh && std::exchange(it->second, have) != have) {
+                std::scoped_lock lock(g_mx);
+                Changed();
+            }
+        }
         for (const auto& l : looks) {
             auto got = Doing(l.task, l.run, Snapshot(l.task), false);
             std::erase_if(got, [&](const auto& g) { return std::find(l.run.done.begin(), l.run.done.end(), g.first) != l.run.done.end(); });

@@ -73,6 +73,35 @@ with sync_playwright() as p:
         go('lex:' + e['id'])
         if '[[' in pg.inner_text('#page .view.on') or 'undefined' in pg.inner_text('#page .view.on'): problems.append('entry ' + e['id'] + ' is drawn wrong')
     sent = pg.evaluate("() => window.__sent")
+    # 2.6.4: a ring stands round its face on every page: as wide as 1.28 faces, on the same middle
+    FL = {i['id']: i for i in json.loads((ROOT / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'flare_shop.json').read_text(encoding='utf-8'))['items']}
+    ring = {'frame': [FL['frame_gold']['style'], *FL['frame_gold'].get('colors', [])], 'adorn': [FL['adorn_crown']['style'], *FL['adorn_crown'].get('colors', [])]}
+    face = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 8 8%22%3E%3Crect width=%228%22 height=%228%22 fill=%22%23a66%22/%3E%3C/svg%3E'
+    names = ('Ysolda', 'Hulda', 'Hod', 'Mikael')
+    ringed = [dict(name=n, role='trader', group='local', renown=20, flare=2, cos=ring, avatar=face) for n in names]
+    call('cbWorld', dict(enabled=True, roster=ringed, you=dict(name='Dragonborn', flare=3, cos=ring, avatar=face), reactions=True)); call('obShow', dict(people=ringed, world=True))
+    call('cbFriends', dict(on=True, friends=[dict(name=n, day=3) for n in names], incoming=[dict(id=1, name='Hod', day=3)], outgoing=[], today=4))
+    call('cbMany', dict(messages=[dict(id=900 + i, cat=c, speaker=n, text='Good day.', target=t, time=1767000000000) for i, (n, c, t) in enumerate((('Ysolda', 'world', 'chat|id=90'), ('Hulda', 'world', 'chat|id=91|re=90|rew=Ysolda|rwd=Good'), ('Hod', 'party', 'p:1|n=Friends')))]))
+    call('obProfile', dict(name='Ysolda', role='trader', group='notable', renown=20, flare=2, posts=[], work=WORKS, deeds=deeds('Ysolda'), friends=dict(list=list(names[1:]), count=3, you='friends'),
+                           knows=[dict(name='Hulda', level=3, how='of the same town', since=1, last=2, notes=[], friends=True)], wall=[dict(id=1, who='Hod', text='Good wood.', ago=0, under=[dict(who='Mikael', text='Aye.')])]))
+    seen = 0
+    for where in ('p:Ysolda', 'p:Ysolda:friends', 'p:Ysolda:knows', 'p:Ysolda:deeds', 'p:Ysolda:about', 'book:@you', 'book:@you:friends', 'book:feed', 'book:people', 'book:groups', 'book:firms', 'tab:world', 'tab:games', 'tab:home', 'tab:mods'):
+        go(where); pg.wait_for_timeout(150)
+        bad = pg.evaluate("""() => { const out = []; let n = 0; document.querySelectorAll('#page .view.on .cosw').forEach(w => { const f = w.querySelector(':scope > .cos-fr'), i = w.querySelector(':scope > img, :scope > .av'); if (!f || !i) return;
+            const a = f.getBoundingClientRect(), b = i.getBoundingClientRect(); if (!b.width) return; n++;
+            const off = Math.max(Math.abs(a.left + a.width / 2 - b.left - b.width / 2), Math.abs(a.top + a.height / 2 - b.top - b.height / 2)); let cut = false; for (let e = w.parentElement; e && !e.classList.contains('view'); e = e.parentElement) { const o = getComputedStyle(e); if (o.overflowX === 'visible' || /auto|scroll/.test(o.overflowX + o.overflowY)) continue; const c = e.getBoundingClientRect(); if (a.left < c.left - 1 || a.right > c.right + 1 || a.top < c.top - 1 || a.bottom > c.bottom + 1) { cut = e.className || e.tagName; break; } }
+            if (cut || off > 1 || Math.abs(a.width / b.width - 1.28) > 0.04) out.push([w.parentElement.className, cut, Math.round(off), +(a.width / b.width).toFixed(2)]); }); return [n, out.slice(0, 4)]; }""")
+        seen += bad[0]
+        if bad[1]: problems.append('rings off on %s: %r' % (where, bad[1]))
+        if where in ('book:@you:friends', 'tab:home'): shot('7_rings_' + where.split(':')[1])
+    if seen < 25: problems.append('only %d rings were seen' % seen)
+    # commands in World's box: a channel's go there, a whisper is not posted for all to read
+    said = lambda: [x for x in pg.evaluate("() => window.__sent") if x.split('\x1f')[0] in ('world', 'party', 'faction', 'partycmd')]
+    go('tab:world')
+    def say(t): pg.evaluate("() => { window.__sent.length = 0; }"); pg.fill('#wcIn', t); pg.press('#wcIn', 'Enter'); pg.wait_for_timeout(120); return said(), pg.input_value('#wcIn')
+    for t, want in (('/p over here', (['party\x1f{"text":"over here"}'], '')), ('/2 WTB a broom', (['world\x1f{"type":"trade","text":"WTB a broom"}'], '')), ('/friend add Hod', (['partycmd\x1f/friend add Hod'], '')), ('/w Hod our secret', ([], '/w Hod our secret'))):
+        got = say(t)
+        if got != want: problems.append('%s sent %r' % (t, got))
     b.close()
 shutil.rmtree(WORK, ignore_errors=True)
 for want in ('firms\x1f', 'firmSuggest\x1f', 'firmName\x1fHonest Timber', 'lexicon\x1f'):

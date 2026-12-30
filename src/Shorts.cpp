@@ -2318,16 +2318,23 @@ namespace Shorts
         {
             std::string id, who;
             int views;
+            bool old;
         };
         std::vector<Seen> all;
         {
             std::scoped_lock lock(g_idxMx);
             LoadIndex();
             const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-            for (const auto& r : g_shorts) all.push_back({ r.id, r.who, ViewsOf(r, std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0)) });
+            for (const auto& r : g_shorts) all.push_back({ r.id, r.who, ViewsOf(r, std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0)), nowUnix - r.made > 3600 });
         }
         for (const auto& s : all) {
             Ledger::Reach(s.who, "views", s.views);
+            // 2.6.4: every view of every short, for quests (the achievement is for the most on one: a later short's never counted)
+            const long had = Ledger::Get(s.who, "seen:" + s.id);
+            if (s.views > had) {
+                Ledger::Reach(s.who, "seen:" + s.id, s.views, true);
+                if (had || !s.old) Ledger::Count(s.who, "views_all", s.views - had);
+            }
             for (const auto& [need, renown] : { std::pair{ 100, 2 }, std::pair{ 500, 5 }, std::pair{ 1000, 10 } }) {
                 if (s.views >= need && Ledger::Once(s.who, std::format("views:{}:{}", s.id, need))) Ledger::Took(s.who, renown, 0, std::format("{} views on a short", need));
             }

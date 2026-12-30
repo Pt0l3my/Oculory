@@ -2033,6 +2033,7 @@ namespace
 
         Section("In its talks");
         Toggle(v, "wcRecall", "NPCs recall the world chat in a talk", "Their own posts, what was written to or about them, the channel's latest (World chat > Network has the counts).");
+        Toggle(v, "wcPageInTalks", "NPCs know their own SkyBook page", "Friends, standing, likes, achievements, posts, pictures, shorts and work, with the numbers on the page: in talks, in whispers, and when you ask them in World chat.");
         Toggle(v, "wcTiesInTalks", "Who knows whom in talks", "Whom the speaker knows and how (needs Who knows whom, World chat > Writing).");
         Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true, "Someone near you brings up a post out loud now and then (at most one in 90 seconds).");
         Toggle(v, "wcAsked", "They message the chat when asked", "SkyrimNet's MessageWorldChat action.");

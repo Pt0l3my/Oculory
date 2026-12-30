@@ -2,6 +2,9 @@
 
 #include "PublicAPI.h"
 
+#include "stb_image.h"   // 2.6.4 (its implementation is PhotoMode.cpp's)
+
+#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -58,7 +61,7 @@ namespace
     std::string g_place, g_when;
 
     // file -> description ("" while it is described or when that failed); kept in snaps.json.
-    std::map<std::string, std::string> g_desc;
+    std::map<std::string, std::string> g_desc, g_kind;   // g_kind (2.6.4): "selfie" and "short"; the others are photos
     std::set<std::string> g_busy;
 
     // The Present hook.
@@ -83,6 +86,10 @@ namespace
     // colour at full resolution); the vision row is sent a copy of at most 1280 px, as before.
     constexpr int kKeptMax = 2560, kKeptQuality = 92, kVisionMax = 1280;
 
+    // 2.6.4: a picture of yours by its name (not the frozen screen of the cut), and its small copy
+    bool MineName(std::string_view a_file) { return a_file.starts_with("player_snap_") && !a_file.starts_with("player_snap_frame") && a_file.ends_with(".jpg"); }
+    std::filesystem::path SmallOf(const std::string& a_file) { return Pictures::FolderFs() / L"snapthumbs" / std::filesystem::path(a_file); }
+
     std::filesystem::path StoreFile() { return Pictures::FolderFs() / L"snaps.json"; }
 
     void Push(const json& a_state)
@@ -103,6 +110,9 @@ namespace
             for (const auto all = j.value("snaps", json::object()); const auto& [file, d] : all.items()) {
                 if (d.is_string()) g_desc[file] = d.get<std::string>();
             }
+            for (const auto all = j.value("kinds", json::object()); const auto& [file, k] : all.items()) {
+                if (k.is_string()) g_kind[file] = k.get<std::string>();
+            }
         } catch (...) {}
     }
 
@@ -115,7 +125,7 @@ namespace
         try {
             std::filesystem::create_directories(Pictures::FolderFs());
             std::ofstream out(StoreFile(), std::ios::binary | std::ios::trunc);
-            out << Util::Dump({ { "snaps", snaps } }, 1);
+            out << Util::Dump({ { "snaps", snaps }, { "kinds", json(g_kind) } }, 1);
         } catch (...) {}
     }
 
@@ -2273,6 +2283,7 @@ namespace Snap
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
                 g_desc[file] = "";
+                if (a_from == "selfie" || a_from == "short") g_kind[file] = a_from, Save();
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
             Push({ { "state", "attach" }, { "file", file }, { "from", a_from } });
@@ -2287,20 +2298,81 @@ namespace Snap
         {
             std::scoped_lock lock(g_mx);
             g_desc.erase(a_file);
+            g_kind.erase(a_file);
             g_busy.erase(a_file);
             Save();
         }
         std::error_code ec;
         std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(a_file), ec);
+        std::filesystem::remove(SmallOf(a_file), ec);
         logger::debug("Picture button: {} dropped", a_file);
     }
 
     bool Owns(const std::string& a_file)
     {
         if (!a_file.starts_with("player_snap_")) return false;
+        {
+            std::scoped_lock lock(g_mx);
+            Load();
+            if (g_desc.contains(a_file)) return true;
+        }
+        // 2.6.4: one of an earlier session that was never described
+        std::error_code ec;
+        return MineName(a_file) && Util::IsLeafName(a_file) && std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(a_file), ec);
+    }
+
+    std::string KindOf(const std::string& a_file)
+    {
+        if (!MineName(a_file)) return {};
         std::scoped_lock lock(g_mx);
         Load();
-        return g_desc.contains(a_file);
+        const auto it = g_kind.find(a_file);
+        return it == g_kind.end() ? "photo" : it->second;
+    }
+
+    // 2.6.4: the emoji panel's Photos tab: what you took, newest first, each with a small copy for the panel (they are up to
+    // 2560 pixels wide: sixty of them at once are too much for a page). Those that have none yet get it here, a dozen at a time.
+    void SendMine()
+    {
+        static std::atomic<bool> s_busy{ false };
+        if (s_busy.exchange(true)) return;
+        Util::Spawn("Your photos", [] {
+            Util::Safely("Your photos", [] {
+                std::vector<std::string> files;
+                std::error_code ec;
+                for (const auto& e : std::filesystem::directory_iterator(Pictures::FolderFs(), ec)) {
+                    if (auto name = e.path().filename().string(); MineName(name)) files.push_back(std::move(name));
+                }
+                std::sort(files.begin(), files.end(), std::greater<>{});   // the name carries when it was taken
+                if (files.size() > 500) files.resize(500);
+                json out = json::array();
+                const auto send = [&out](bool a_more) {
+                    if (auto* host = Hosts::Get()) host->Call("cbPhotos", Util::Dump(json{ { "photos", out }, { "more", a_more } }));
+                };
+                int made = 0;
+                for (const auto& file : files) {
+                    if (!std::filesystem::exists(SmallOf(file), ec)) {
+                        std::ifstream in(Pictures::FolderFs() / std::filesystem::path(file), std::ios::binary);
+                        const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                        int w = 0, h = 0, n = 0, ow = 0, oh = 0;
+                        auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4);
+                        if (!px) continue;   // not a picture (any more)
+                        const std::vector<std::uint8_t> whole(px, px + static_cast<std::size_t>(w) * h * 4);
+                        stbi_image_free(px);
+                        const auto small_ = Scaled(whole, w, 0, 0, w, h, 320, ow, oh);
+                        if (!WriteFile(SmallOf(file), Pictures::Jpeg(small_.data(), ow, oh, 85))) continue;
+                        if (++made % 12 == 0) send(true);
+                    }
+                    std::int64_t ms = 0;
+                    const std::string_view stamp = std::string_view(file).substr(std::strlen("player_snap_"));
+                    std::from_chars(stamp.data(), stamp.data() + stamp.size(), ms);
+                    out.push_back({ { "f", file }, { "d", Snap::Describe(file) }, { "ms", ms } });
+                }
+                if (made) logger::info("Picture button: {} small copies of your pictures made for the emoji panel", made);
+                send(false);
+            });
+            s_busy = false;
+        });
     }
 
     std::string Describe(const std::string& a_file)
