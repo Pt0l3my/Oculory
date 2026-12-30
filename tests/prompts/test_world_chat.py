@@ -439,6 +439,9 @@ check_d("recall full", {"render_mode": "full", "actorUUID": 7, "npc_name": "Keer
         want=["### Keerava in the World Chat\n", "- [today, LFM] Women are being snatched. Come to Bee and Barb."], absent=["{{", "{%"])
 check_d("recall stable split", {"render_mode": "full", "stable_split": True, "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL},
         want=["## Keerava in the World Chat\n"], absent=["### "])
+# 2.6.5: a memory, a diary page or a letter (no stable_split) gets its own, shorter recall
+check_d("recall for a memory", {"render_mode": "full", "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL + "- the channel\n", "recall_memory": RECALL}, want=["### Keerava in the World Chat\n", "snatched"], absent=["the channel"])
+check_d("recall in a talk", {"render_mode": "full", "stable_split": True, "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL + "- the channel\n", "recall_memory": RECALL}, want=["the channel"])
 check_d("recall thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL}, want=["### Keerava in the World Chat"])
 check_d("recall other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Keerava", "recall": RECALL},
         absent=["World Chat", "snatched"])
@@ -456,8 +459,9 @@ check_d("ties empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilka
 # 2.6.4: character_bio/7170_oculory_page: their own SkyBook page
 TPL_D = os.path.join(PROMPTS, "submodules", "character_bio", "7170_oculory_page.prompt")
 PAGE = "- Friends on SkyBook: 41 (Dragonborn, Farkas and 39 others)\n- Standing: Flare 5 (Crowned), 212 renown and standing\n"
-check_d("page full", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE},
-        want=["### Vilkas's own SkyBook page\n- Friends on SkyBook: 41 (", "standing\nVilkas can look this up at any time and knows it."], absent=["{{", "{%"])
+check_d("page for a memory", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE}, absent=["SkyBook"])
+check_d("page in thoughts", {"render_mode": "thoughts", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE},
+        want=["### Vilkas's own SkyBook page\n- Friends on SkyBook: 41 (", "standing\nVilkas knows this page. Asked about it, Vilkas tells it as it stands here"], absent=["{{", "{%"])
 check_d("page stable split", {"render_mode": "full", "stable_split": True, "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE}, want=["## Vilkas's own SkyBook page\n"], absent=["### "])
 check_d("page other modes", {"render_mode": "dialogue_target", "actorUUID": 7, "npc_name": "Vilkas", "page_text": PAGE}, absent=["SkyBook"])
 check_d("page empty", {"render_mode": "full", "actorUUID": 7, "npc_name": "Vilkas", "page_text": ""}, absent=["SkyBook"])
@@ -485,7 +489,7 @@ check_d("device, turned down", dev(others=[dict(FARKAS[0], refused=True, why="he
 TPL_D = os.path.join(PROMPTS, "oculory_put_away.prompt")
 PCTX = {"npc_name": "Farkas", "npc_uuid": 42, "asker": "Vilkas", "asker_uuid": 7, "tie": "brother", "said": "Look at me when I talk to you.", "reply": "",
         "doing": "writing a post on their resonator", "place": "Jorrvaskr", "time": "in the evening", "player_name": "Dragonborn", "player_near": False}
-check_d("put away", PCTX, want=["## Farkas\n<full profile of 42>", "Farkas is at Jorrvaskr in the evening, writing a post on their resonator.",
+check_d("put away", PCTX, want=["## Farkas\n<bio_summary profile of 42>\n<bio_personality profile of 42>\n<bio_relationships profile of 42>\n<bio_occupation profile of 42>", "Farkas is at Jorrvaskr in the evening, writing a post on their resonator.",
         'Vilkas (brother) just asked Farkas to put the resonator away, saying: "Look at me when I talk to you."', '{"puts_away": true, "why": ""}', "Does Farkas put it away?", "[ system ]", "[ end user ]"],
         absent=["{{", "{%", "answered", "close enough"])
 check_d("put away, answered", dict(PCTX, reply="In a moment.", player_near=True), want=['Farkas answered: "In a moment."', "They have already answered.", "Dragonborn is close enough to see it."], absent=["{{"])
@@ -631,7 +635,7 @@ UCTX = {"npc_name": "Serana", "npc_uuid": 42, "player_name": "Dragonborn", "plac
                    {"id": 2, "name": "Vampire Boots", "slots": "37 feet"}],
         "near": ["Lydia"], "player_near": True, "player_sees": True, "follower": True}
 check_d("undress decision", UCTX,
-        want=["Almost always the answer is no.", "## Serana\n<full profile of 42>", "Serana is at Castle Volkihar at night, taking selfies at Castle Volkihar.",
+        want=["Almost always the answer is no.", "## Serana\n<bio_summary profile of 42>\n<bio_personality profile of 42>\n<bio_relationships profile of 42>\n<bio_occupation profile of 42>", "Serana is at Castle Volkihar at night, taking selfies at Castle Volkihar.",
               "Serana travels with Dragonborn. Dragonborn is right there and can see them.", "Others within earshot: Lydia.",
               "1. Vampire Royal Armor: covers 32 body (the main outfit: torso and hips)\n2. Vampire Boots: covers 37 feet\n",
               '{"take_off": [], "reason": "", "selfies": 1}', "[ system ]", "[ user ]"],

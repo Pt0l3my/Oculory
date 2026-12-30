@@ -1700,10 +1700,14 @@ namespace
             "someone who asked for help in World knows it when you come to them.");
         {
             Dep d(!On(v, "wcRecall"));
+            Toggle(v, "snSmart", "Only what the talk needs",
+                "They are reminded of the newest few posts, and of older ones the talk touches: a name, a thing, a place that was just said. Asked about the network they get much more, "
+                "and their whole SkyBook page. Memories get their own posts and what was written to them. Saves most of what Oculory adds to SkyrimNet's prompts; the two counts below are then the most they get. "
+                "Off = all of it, every time.");
             Slider(v, "wcRecallOwn", "Their own posts", 0.0f, 250.0f, "%.0f", true,
-                "How many of their own last posts they are reminded of in a talk (up to 250 are kept). Every one is part of each of their replies' prompt.");
+                "How many of their own last posts they are reminded of in a talk (up to 250 are kept). With \"Only what the talk needs\" off, every one is part of each of their replies' prompt.");
             Slider(v, "wcRecallChannel", "The channel's latest", 0.0f, 250.0f, "%.0f lines", true,
-                "How many of World's latest lines they know in a talk. Every one is part of each of their replies' prompt.");
+                "How many of World's latest lines they know in a talk. With \"Only what the talk needs\" off, every one is part of each of their replies' prompt.");
         }
         Slider(v, "wcTalkChance", "Posts come up in talk", 0.0f, 100.0f, "%.0f%%", true,
             "The chance that a post by you or by someone beside you is brought up out loud in ordinary SkyrimNet dialogue: "

@@ -1,11 +1,12 @@
 {# SNC:SN-TIES Oculory (2.1.4): whom this character knows and how well, as Oculory keeps it with the save (Who knows
    whom): close (family, lovers, close friends), in person (friends, rivals, fellow guild members, their town, talks and
    events together, travelling with the player), and only from the resonance network (replies, names, reactions,
-   whispers, party chat). From Oculory.dll's decorator oculory_ties(actorUUID). Only for the one speaking ("full") and
+   whispers, party chat). From Oculory.dll's decorator oculory_ties(actorUUID, mode). Only for the one speaking ("full") and
    their thoughts; empty for the player, with World chat off, or with Who knows whom or "Tell it in talks" switched off
    in Oculory's menu. #}
 {% if render_mode == "full" or render_mode == "thoughts" %}
-{% set snc_ties = oculory_ties(actorUUID) %}
+{% if render_mode == "full" and not default(stable_split, false) %}{% set snc_mode = "memory" %}{% else %}{% set snc_mode = render_mode %}{% endif %}
+{% set snc_ties = oculory_ties(actorUUID, snc_mode) %}
 {% if snc_ties != "" %}
 {% if render_mode == "full" and default(stable_split, false) %}## Whom {{ decnpc(actorUUID).name }} knows{% else %}### Whom {{ decnpc(actorUUID).name }} knows{% endif %}{{ "\n" }}{{ snc_ties }}Someone {{ decnpc(actorUUID).name }} knows only from the network is a name and some messages, not a face. Those listed are known exactly this well and no better.
 {% endif %}

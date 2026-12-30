@@ -343,9 +343,30 @@ namespace Familiarity
         return out;
     }
 
+    static std::string Tell(const std::vector<Tie>& a_ties);
     std::string Text(const std::string& a_name, std::size_t a_max)
     {
-        const auto ties = Of(a_name, a_max);
+        return Tell(Of(a_name, a_max));
+    }
+    std::string TextFor(const std::string& a_name, const std::string& a_heard, std::size_t a_others)
+    {
+        const auto low = Util::Lower(a_heard);
+        std::vector<Tie> out, all = Of(a_name, 400);
+        std::size_t close = 0, more = 0;
+        for (auto& t : all) {
+            const auto name = Util::Lower(t.other);
+            const auto first = name.substr(0, name.find(' '));
+            const bool named = !name.empty() && (low.find(name) != std::string::npos || (first.size() > 3 && low.find(first) != std::string::npos));
+            if (named || (t.level >= kClose && close < 5) || more < a_others) {
+                if (!named) ++(t.level >= kClose ? close : more);
+                out.push_back(std::move(t));
+            }
+            if (out.size() >= 16) break;
+        }
+        return Tell(out);
+    }
+    static std::string Tell(const std::vector<Tie>& ties)
+    {
         if (ties.empty()) return {};
         std::string close, person, online;
         const auto add = [](std::string& a_list, const std::string& a_item) { a_list += (a_list.empty() ? "" : "; ") + a_item; };

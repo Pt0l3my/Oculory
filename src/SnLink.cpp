@@ -33,6 +33,7 @@ namespace
         { "oculory.eventsFriends", "snEventsFriends", 'b' },
         { "oculory.sync", "snSync", 'b' },
         { "oculory.recall", "wcRecall", 'b' },
+        { "oculory.smart", "snSmart", 'b' },
         { "oculory.ties", "wcTiesInTalks", 'b' },
         { "oculory.page", "wcPageInTalks", 'b' },
         { "oculory.familiarity", "wcFamiliarity", 'b' },

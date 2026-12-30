@@ -296,7 +296,7 @@ namespace Party
     json State();                                     // for the page (cbParty)
     void PushPage();
     std::string PublicTagOf(const std::string& name); // a public party's name for its member, else ""
-    std::string Recall(const std::string& name);      // their party (and its private chat) for a talk; any thread
+    std::string Recall(const std::string& name, std::size_t lines = 6);   // their party (and its private chat) for a talk; any thread
     std::string RankOf(const std::string& name);      // their faction rank's title ("Arch-Mage of the College"), "" none
     json PlayerRanks();                               // [{badge, title, leader}]
     std::string Say(const std::string& channel, const std::string& text, const std::string& faction);   // "party" or "faction"; why not, or ""
@@ -792,6 +792,7 @@ namespace SkyNet
     void Init();                                     // kDataLoaded
     bool Available();
     void Prefill();                                  // after a load; runs on a worker thread
+    std::string Heard(std::size_t lines);            // 2.6.5: the last spoken lines around the player ("Lydia: ..."), newest last; any thread
     void HandleInput(const std::string& text);       // game thread
     std::vector<std::string> NearbyNames();          // game thread, for @ autocomplete
 }
@@ -987,6 +988,7 @@ namespace Familiarity
     std::vector<Tie> Of(const std::string& name, std::size_t max = 24);   // whom they know, closest first
     json Json(const std::string& name, std::size_t max = 24);             // for SkyBook's profile page
     std::string Text(const std::string& name, std::size_t max = 16);      // for SkyrimNet's character bio ("" none)
+    std::string TextFor(const std::string& name, const std::string& heard, std::size_t others);   // 2.6.5: whoever the talk names, those close, and a few more
     // Game thread: the game's tie (relationship and association, guild badge, town) of pairs due a look.
     void Tick();
     RE::BGSLocation* TownOf(RE::BGSLocation* loc);

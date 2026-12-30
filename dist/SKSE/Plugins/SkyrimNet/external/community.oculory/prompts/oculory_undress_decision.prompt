@@ -19,7 +19,10 @@ Answer with one JSON object and nothing else:
 [ end system ]
 [ user ]
 ## {{ npc_name }}
-{{ render_character_profile("full", npc_uuid) }}
+{# 2.6.5: who they are, not all they know: enough for a yes or no #}{{ render_character_profile("bio_summary", npc_uuid) }}
+{{ render_character_profile("bio_personality", npc_uuid) }}
+{{ render_character_profile("bio_relationships", npc_uuid) }}
+{{ render_character_profile("bio_occupation", npc_uuid) }}
 
 ## Right now
 {{ npc_name }} is{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% else %}{{ " out in Skyrim" }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{{ ", taking selfies" }}{% if default(subject, "") != "" %}{{ " " }}{{ subject }}{% endif %}{{ "." }}

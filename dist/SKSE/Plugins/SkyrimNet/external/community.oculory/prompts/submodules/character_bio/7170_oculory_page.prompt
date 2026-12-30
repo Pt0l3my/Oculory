@@ -1,10 +1,12 @@
 {# SNC:SN-PAGE Oculory (2.6.4): what stands on this character's own SkyBook page: friends (how many and who), standing, what
    their posts got, what is counted, achievements, pictures, shorts, work, who sees where they are, what friends wrote on it.
-   From Oculory.dll's decorator oculory_page(actorUUID). Only for the one speaking ("full") and their thoughts; empty for the
+   From Oculory.dll's decorator oculory_page(actorUUID, mode): one line of it in a talk, the whole page when the
+   talk is about it, nothing for a memory (2.6.5). Only for the one speaking ("full") and their thoughts; empty for the
    player and the gods, with World chat off, or with "NPCs know their own SkyBook page" switched off in Oculory's menu. #}
 {% if render_mode == "full" or render_mode == "thoughts" %}
-{% set snc_page = oculory_page(actorUUID) %}
+{% if render_mode == "full" and not default(stable_split, false) %}{% set snc_mode = "memory" %}{% else %}{% set snc_mode = render_mode %}{% endif %}
+{% set snc_page = oculory_page(actorUUID, snc_mode) %}
 {% if snc_page != "" %}
-{% if render_mode == "full" and default(stable_split, false) %}## {{ decnpc(actorUUID).name }}'s own SkyBook page{% else %}### {{ decnpc(actorUUID).name }}'s own SkyBook page{% endif %}{{ "\n" }}{{ snc_page }}{{ decnpc(actorUUID).name }} can look this up at any time and knows it. Asked about their page, friends, posts or standing there, {{ decnpc(actorUUID).name }} tells it as it stands here, with these numbers and names, and says so when something asked is not on it. Unasked, it only comes up when the talk is about it.
+{% if render_mode == "full" and default(stable_split, false) %}## {{ decnpc(actorUUID).name }}'s own SkyBook page{% else %}### {{ decnpc(actorUUID).name }}'s own SkyBook page{% endif %}{{ "\n" }}{{ snc_page }}{{ decnpc(actorUUID).name }} knows this page. Asked about it, {{ decnpc(actorUUID).name }} tells it as it stands here, with these numbers and names, and says so when something is not on it. Unasked, it does not come up.
 {% endif %}
 {% endif %}

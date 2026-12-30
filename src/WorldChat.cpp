@@ -1,4 +1,5 @@
 #include "PageCore.h"
+#include "RecallCore.h"
 #include "Oculory.h"
 #include "Requests.h"
 
@@ -388,6 +389,14 @@ namespace
         "a faction chat that only its members read, where everyone's rank is known and the leader is the one the "
         "faction's own ranks or tradition name (the Arch-Mage of the College, the Harbinger of the Companions, a jarl "
         "of their court) until they die or step down.";
+    // 2.6.5: the same for whoever writes a turn: what bears on how people write.
+    constexpr auto kLoreShort =
+        "The world chat runs on Dwemer tonal machinery beneath Skyrim, abandoned thirty-seven centuries ago and kept in tune since by the Divines and the Daedric Princes, "
+        "who built some of it, write in its guide (the Lexicon) and speak in it when they please. Blackreach hums, and resonators, small brass slates with a glowing face, catch the hum: what is written into "
+        "one reaches every other at once, or a single one as a private whisper. They are common now, in homes, shops, inns and courts. Scholars such as Calcelmo study them without fully understanding them. "
+        "Posts people favour, and deeds the Network tells of, bring renown, and renown makes a name burn brighter (flare, ten degrees from Kindled to Et'Ada); it cannot be bought. "
+        "A resonator also opens Oculory: Skyrim.net for the news, SkyBook for everyone's page and shops, SkyTube for short films, and Flare, a market for adornments bought with Flare points. "
+        "Parties have a private chat; guilds, courts and orders have one for members and a badge beside the name.";
     // wcAware: that the network exists, in every NPC's prompts (SkyrimNet world knowledge, always injected), so it is
     // kept short; the lore (wcLore) is a second entry that only comes up when a talk touches on it.
     constexpr auto kAware =
@@ -399,6 +408,10 @@ namespace
         "and shops, SkyTube for short films, and Flare, a market of embellishments bought with Flare points. People form "
         "parties with a private party chat (some with a public name), and every guild, court and order has a "
         "members-only faction chat where ranks and the leader are known.";
+    constexpr auto kAwareShort =   // 2.6.5: in every prompt, so as short as it can be; the rest comes up when a talk touches on it
+        "Skyrim has a world chat that everyone knows and anyone can join with a resonator, a small Dwemer slate: what is written there is read at once by everyone in it, "
+        "wherever they are, and two can whisper privately. The Divines and Daedric Princes keep it and speak in it now and then. The same device opens Skyrim.net (news), "
+        "SkyBook (everyone's page, friends and shops), SkyTube (short films) and Flare (a market for adornments). Parties and factions have a chat of their own.";
     constexpr auto kAwareName = "Oculory: World chat";
     constexpr auto kLoreName = "Oculory: World chat lore";
     constexpr auto kHabitsName = "Oculory: how people use it";   // 2.2.1: a third entry, HabitsText below
@@ -3799,14 +3812,22 @@ namespace
         ctx["styles"] = { { "wow", Flag("wcWow") }, { "brainrot", Flag("wcBrainrot") }, { "emoji", Flag("wcEmoji") }, { "ascii", Flag("wcAscii") },
                            { "hashtags", Flag("wcHashtags") }, { "nsfw", Flag("wcNsfw") }, { "memes", Flag("wcModernMemes") } };
         ctx["network"] = { { "aware", Flag("wcAware") }, { "lore", Flag("wcLore") } };
-        ctx["lore_text"] = kLore;
+        const bool smart = Flag("snSmart");   // 2.6.5: a turn gets what its writers need, not everything there is
+        ctx["lore_text"] = smart ? kLoreShort : kLore;
         json emojis = json::array();
         for (const auto& [code, meaning] : kSkyrimEmojis) emojis.push_back({ { "code", code }, { "meaning", meaning } });
+        if (constexpr std::size_t kSome = 18; smart && emojis.size() > kSome) {   // others every quarter of an hour, so all of them get used
+            std::vector<json> all(emojis.begin(), emojis.end());
+            std::mt19937 rng{ static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::minutes>(std::chrono::system_clock::now().time_since_epoch()).count() / 15) };
+            std::shuffle(all.begin(), all.end(), rng);
+            all.resize(kSome);
+            emojis = all;
+        }
         ctx["skyrim_emojis"] = emojis;
         ctx["trigger"] = { { "kind", a_kind }, { "text", a_text }, { "to", a_to }, { "ad", a_ad.is_object() ? a_ad : json::object() } };
 
         const auto capValue = Config::Get("wcPromptRoster");
-        const std::size_t cap = static_cast<std::size_t>(std::clamp(capValue.is_number() ? capValue.get<int>() : 80, 20, 400));
+        const std::size_t cap = std::min(static_cast<std::size_t>(std::clamp(capValue.is_number() ? capValue.get<int>() : 80, 20, 400)), smart ? std::size_t{ 20 } : std::size_t{ 400 });
         std::scoped_lock lock(g_lock);
         json roster = json::array(), more = json::array(), followers = json::array();
         const auto entry = [](const Member& m) {
@@ -4048,14 +4069,21 @@ namespace
         {
             std::size_t all = static_cast<std::size_t>(std::clamp(static_cast<int>(Num("wcPromptLines")), 10, 250));
             std::size_t trade = !split ? all : forTrade ? all / 2 + 1 : all / 8 + 1, talk = !split ? all : forTrade ? all / 4 + 1 : all;
+            std::size_t notes = smart ? 2 : all;   // who became friends, who left: the last two are enough
             for (std::size_t i = g_log.size(); i-- > 0 && all;) {
+                if (g_log[i].type == "system") {
+                    if (!notes) continue;
+                    --notes;
+                }
                 auto& room = g_log[i].type == "trade" ? trade : talk;
                 if (room) --room, --all, shown.push_back(i);
             }
             std::reverse(shown.begin(), shown.end());
         }
         for (const auto i : shown) {
-            chat.push_back({ { "who", g_log[i].who }, { "text", Readable(g_log[i]) }, { "tag", TypeTag(g_log[i].type) }, { "id", g_log[i].id } });
+            // 2.6.5: what an older picture shows is told in its first words; the last ones, which get comments, whole
+            const bool late = i + 8 >= g_log.size();
+            chat.push_back({ { "who", g_log[i].who }, { "text", smart && !late ? RecallCore::Tight(Readable(g_log[i], 90), 110, 420) : Readable(g_log[i]) }, { "tag", TypeTag(g_log[i].type) }, { "id", g_log[i].id } });
         }
         ctx["chat"] = chat;
         json events = json::array();
@@ -4593,39 +4621,51 @@ namespace
 
     // 2.2.1: how people behave on the network, for a talk that touches on it (not always in the prompt), by what is
     // switched on: nobody knows of friends, memes or shorts that this game does not have.
-    std::string HabitsText()
+    // 2.6.5: a_part 0 all of it, 1 to 4 one subject each, so a talk gets what it touches and not the whole.
+    std::string HabitsText(int a_part = 0)
     {
-        std::string t = "How people use their resonators and Oculory in Skyrim:";
-        if (Flag("wcFlare") && Flag("wcReactions")) {
-            t += " Whoever reads a post in the world chat can answer it with a small picture. A thumbs-up, a heart, laughter, fire, a salute or applause resonates with it and "
-                 "raises its writer's renown; a thumbs-down, a red face, a clown, a cap (it is a lie) or a pouring salt shaker (the writer is salty: bitter, whining, a sore loser) strikes it "
-                 "with dissonance and lowers it. People stack the same picture under a post or set another against it, so a good joke or a stupid boast gathers a crowd.";
-            if (Flag("wcNpcHype")) t += " Once a day most people also hype a post they really favour, which pushes it up for everyone.";
+        static constexpr const char* kStart[] = { "How people use their resonators and Oculory in Skyrim:", "How people react to each other in Skyrim's world chat:", "What people share on the resonance network, on SkyBook and in memes:",
+            "How people buy, sell and find work through their resonators:", "What the gods, moderators and dragons do on the resonance network, quests and contests:" };
+        std::string t = kStart[std::clamp(a_part, 0, 4)];
+        const auto in = [a_part](int a_which) { return !a_part || a_part == a_which; };
+        if (in(1)) {
+            if (Flag("wcFlare") && Flag("wcReactions")) {
+                t += " Whoever reads a post in the world chat can answer it with a small picture. A thumbs-up, a heart, laughter, fire, a salute or applause resonates with it and "
+                     "raises its writer's renown; a thumbs-down, a red face, a clown, a cap (it is a lie) or a pouring salt shaker (the writer is salty: bitter, whining, a sore loser) strikes it "
+                     "with dissonance and lowers it. People stack the same picture under a post or set another against it, so a good joke or a stupid boast gathers a crowd.";
+                if (Flag("wcNpcHype")) t += " Once a day most people also hype a post they really favour, which pushes it up for everyone.";
+            }
         }
-        if (Flag("sbFriends")) t += " On SkyBook people send each other friend requests, which may be accepted or declined; who can't stand somebody blocks them, which everyone sees.";
-        if (Flag("wcPictures")) t += " They post pictures: selfies, photos of what they saw, and memes, a picture of a face or a pose with a few words on it.";
-        if (Flag("wcModernMemes") || Flag("wcMemeTalk")) {
-            t += " Sayings go round as memes too, such as \"six seven\" (it means nothing, which is the joke), \"let him cook\", or losing aura points for something embarrassing; "
-                 "the young and the idle quote them, and the old often miss the joke.";
+        if (in(2)) {
+            if (Flag("sbFriends")) t += " On SkyBook people send each other friend requests, which may be accepted or declined; who can't stand somebody blocks them, which everyone sees.";
+            if (Flag("wcPictures")) t += " They post pictures: selfies, photos of what they saw, and memes, a picture of a face or a pose with a few words on it.";
+            if (Flag("wcModernMemes") || Flag("wcMemeTalk")) {
+                t += " Sayings go round as memes too, such as \"six seven\" (it means nothing, which is the joke), \"let him cook\", or losing aura points for something embarrassing; "
+                     "the young and the idle quote them, and the old often miss the joke.";
+            }
+            if (Walls::On()) t += " Friends write on each other's pages on SkyBook, where everyone can read it.";
+            if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
         }
-        t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
-             "and a merchant who has it in stock may then whisper an offer.";
-        if (Flag("wcTradeChannel")) t += " Buying and selling have a channel of their own, Trade: WTS offers a thing, WTB asks for one; World is for everything else.";   // 2.3.0
-        if (Offers::On()) t += " Things for sale come with a card showing the thing, how many are left and the price; one buys, haggles or refuses right there, and it says when all are sold. Several things in one post have a small button each. Whoever has what somebody asks for sells it to them the same way.";
-        if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
-        if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
-        if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
-        t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
-        if (Whereabouts::On()) t += " A page on SkyBook shows where its owner is to everyone, to friends or to nobody, as they choose. Telling the channel where someone is who keeps it back is doxxing, and the gods who keep the network punish it.";
-        if (Moderators::On()) t += " Each day a Divine and a Daedric Prince are on duty in World chat. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
-        if (Moderators::On() && Flag("mdMotd")) t += " Each morning the two on duty each have a message of the day for everybody, pinned on Skyrim.net's front page and read out in World.";   // 2.6.0
-        if (Contests::On()) {   // 2.5.0
-            t += " The gods, the Daedric Princes and what dragons still live set the network quests: something small each day, something bigger each week, for Flare points and renown.";
-            if (Flag("chOn")) t += " They hold contests too, such as the meme of the day or the worst pickup line: one entry each, the channel likes or dislikes, and the host picks the winner, often rudely and not always the one the crowd wanted. "
-                                   "Winners hang in the Hall of Echoes on Oculory, each with a code such as H27, and people cite those codes, brag about their own and feel robbed.";
+        if (in(1) && Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
+        if (in(3)) {
+            t += " A whisper is private and people send one only with a reason. A merchant who whispers wares at strangers is thought a nuisance; whoever wants something asks in the world chat, "
+                 "and a merchant who has it in stock may then whisper an offer.";
+            if (Flag("wcTradeChannel")) t += " Buying and selling have a channel of their own, Trade: WTS offers a thing, WTB asks for one; World is for everything else.";   // 2.3.0
+            if (Offers::On()) t += " Things for sale come with a card showing the thing, how many are left and the price; one buys, haggles or refuses right there, and it says when all are sold. Several things in one post have a small button each. Whoever has what somebody asks for sells it to them the same way.";
+            if (Deals::On()) t += " What two people settle in a whisper is a deal: the gold is paid, the goods or the work follow, and most keep their word.";
+            if (Economy::On()) t += " SkyBook shows what someone does for a living, where and since when, and shops and businesses have pages there; the Network tells of shortages and prices.";
         }
-        if (Walls::On()) t += " Friends write on each other's pages on SkyBook, where everyone can read it.";
-        if (Flag("wcSandboxCourt")) t += " Staring at a resonator at a jarl's court is bad manners, and people are told off for it.";
+        if (in(4)) {
+            if (Ledger::On()) t += " The network also counts what people do and gives achievements for it in Bronze, Silver, Gold and Aetherium, some of them secret; people collect them and brag, or pretend not to care.";
+            t += " Whoever wants to know how any of it works looks it up in the Lexicon, a guide on Oculory that the Dwemer began and the gods keep adding to. The gods quote it in chat: blue words open the entry.";
+            if (Moderators::On()) t += " Each day a Divine and a Daedric Prince are on duty in World chat. They warn whoever spams, hounds somebody or gives them away, and curse those who go on: a day of speaking only in cheese, a cheese wheel for a head, a chicken that follows and pecks them. Everyone can see such a curse, laughs about it or keeps their distance, and knows it passes, sooner with an apology.";
+            if (Moderators::On() && Flag("mdMotd")) t += " Each morning the two on duty each have a message of the day for everybody, pinned on Skyrim.net's front page and read out in World.";   // 2.6.0
+            if (Contests::On()) {   // 2.5.0
+                t += " The gods, the Daedric Princes and what dragons still live set the network quests: something small each day, something bigger each week, for Flare points and renown.";
+                if (Flag("chOn")) t += " They hold contests too, such as the meme of the day or the worst pickup line: one entry each, the channel likes or dislikes, and the host picks the winner, often rudely and not always the one the crowd wanted. "
+                                       "Winners hang in the Hall of Echoes on Oculory, each with a code such as H27, and people cite those codes, brag about their own and feel robbed.";
+            }
+        }
         return t;
     }
 
@@ -4640,7 +4680,7 @@ namespace
             for (int i = 0; i < 60 && PublicIsMemorySystemReady && !PublicIsMemorySystemReady(); ++i) std::this_thread::sleep_for(1s);
             const bool on = On() && Available();
             const bool aware = on && Flag("wcAware");
-            const bool lore = aware && Flag("wcLore");
+            const bool lore = aware && Flag("wcLore"), smart = Flag("snSmart");
             // All of it: SkyrimNet lists the first maxCount entries in its own order, and with a big knowledge pack
             // installed ours were past the first 1000, so they were never found and were added again on every load.
             json list;
@@ -4705,13 +4745,24 @@ namespace
             int ourCount = 0;
             for (const auto& e : list) {
                 if (e.is_object() && (e.value("display_name", std::string{}) == kAwareName || e.value("display_name", std::string{}) == kLoreName ||
-                                          e.value("display_name", std::string{}) == kHabitsName)) ++ourCount;
+                                          e.value("display_name", std::string{}).starts_with("Oculory: "))) ++ourCount;
             }
             logger::debug("World chat: SkyrimNet lists {} world knowledge entries, {} of them World chat's", list.size(), ourCount);
-            sync(kAwareName, kAware, true, aware, { "Across Skyrim, its notable people", "Skyrim's notable people (jarls", "Skyrim has a world chat" });
-            sync(kLoreName, kLore, false, lore, { "The world chat runs" });
+            sync(kAwareName, smart ? kAwareShort : kAware, true, aware, { "Across Skyrim, its notable people", "Skyrim's notable people (jarls", "Skyrim has a world chat" });
+            // 2.6.5 (snSmart): in subjects, so a talk that touches on one gets that one: about a fifth of the whole
+            const std::string all = kLore;
+            const auto flareAt = all.find("Guilds, courts and orders tune"), sitesAt = all.find("A resonator also opens Oculory");
+            sync(kLoreName, smart ? all.substr(0, flareAt).c_str() : kLore, false, lore, { "The world chat runs" });
+            sync("Oculory: badges, renown and flare", ("On the resonance network: " + all.substr(flareAt, sitesAt - flareAt)).c_str(), false, lore && smart, { "On the resonance network: Guilds" });
+            sync("Oculory: its sites, parties and factions", ("On the resonance network: " + all.substr(sitesAt)).c_str(), false, lore && smart, { "On the resonance network: A resonator" });
             const auto habits = HabitsText();
-            sync(kHabitsName, habits.c_str(), false, aware, { "How people use their resonators and Oculory in Skyrim:" });
+            sync(kHabitsName, habits.c_str(), false, aware && !smart, { "How people use their resonators and Oculory in Skyrim:" });
+            constexpr std::pair<const char*, const char*> kSubjects[] = { { "Oculory: reactions and manners", "How people react to each other in Skyrim's" }, { "Oculory: friends, pictures and memes", "What people share on the resonance network" },
+                { "Oculory: trade, deals and work", "How people buy, sell and find work through" }, { "Oculory: gods, quests and contests", "What the gods, moderators and dragons do" } };
+            for (int i = 0; i < 4; ++i) {
+                const auto text = HabitsText(i + 1);
+                sync(kSubjects[i].first, text.c_str(), false, aware && smart && !text.ends_with(':'), { kSubjects[i].second });
+            }
         });
     }
 
@@ -5052,7 +5103,9 @@ namespace
         const int d = a_today - a_day;
         return d <= 0 ? "today" : d == 1 ? "yesterday" : d < 7 ? std::to_string(d) + " days ago" : d < 30 ? "weeks ago" : "long ago";
     }
-    std::string RecallText(const std::string& a_name, bool a_full)   // g_lock held
+    // 2.6.5: "full" a talk, "memory" (a memory, a diary page, a letter, a plan) or "thoughts". With snSmart, RecallCore chooses
+    // from everything kept: the newest few, and the older lines the talk touches; without it, the last of each as before.
+    std::string RecallText(const std::string& a_name, const std::string& a_mode, const std::string& a_heard)   // g_lock held
     {
         if (!Flag("wcRecall")) return {};
         const auto key = Util::Lower(a_name);
@@ -5060,21 +5113,26 @@ namespace
             const auto v = Config::Get(k);
             return std::clamp(v.is_number() ? v.get<int>() : d, lo, hi);
         };
-        const int ownMax = a_full ? num("wcRecallOwn", 20, 0, 250) : std::min(6, num("wcRecallOwn", 20, 0, 250));
-        const int chanMax = a_full ? num("wcRecallChannel", 15, 0, 250) : std::min(5, num("wcRecallChannel", 15, 0, 250));
-        const int aboutMax = a_full ? 10 : 3;
+        const bool smart = Flag("snSmart"), thoughts = a_mode == "thoughts";
+        const int ownSet = num("wcRecallOwn", 20, 0, 250), chanSet = num("wcRecallChannel", 15, 0, 250);
+        const int ownMax = smart ? (ownSet ? 250 : 0) : thoughts ? std::min(6, ownSet) : ownSet;
+        const int chanMax = smart ? (chanSet ? 250 : 0) : thoughts ? std::min(5, chanSet) : chanSet;
+        const int aboutMax = smart ? 40 : thoughts ? 3 : 10, whisperMax = smart ? 24 : 6;
         // 2.1.6 (wcPhysical): someone near you knows the channel as it was when they last had the device in hand
         const auto until = Sandbox::SeenUntil(a_name);
         const auto unseen = [&](const Line& l) { return until && l.ms > *until; };
         int missed = 0;
         const int today = GameDay();
         const auto player = Util::PlayerName();
-        std::string out;
-        if (const auto it = g_own.find(key); it != g_own.end() && !it->second.empty() && ownMax > 0) {
-            out += "What " + a_name + " wrote in the world chat themselves, oldest first (they remember writing it, and what they asked for or offered there still stands unless it was settled):\n";
+        const auto writer = [&](const Line& l) { return l.player ? player : l.who.empty() ? std::string("The Network") : l.who; };
+        const auto stands = [](const std::string& t) { return t == "trade" || t == "lfm" || t == "lfg"; };
+        using RecallCore::Part;
+        const auto role = [&](const Line& l) { const auto* m = l.player || l.who.empty() || !smart ? nullptr : MemberOf(l.who); return m ? m->role : std::string{}; };
+        std::vector<RecallCore::Line> lines;   // per part, oldest first
+        if (const auto it = g_own.find(key); it != g_own.end() && ownMax > 0) {
             const auto& own = it->second;
             for (std::size_t i = own.size() > static_cast<std::size_t>(ownMax) ? own.size() - ownMax : 0; i < own.size(); ++i) {
-                out += "- [" + WhenText(own[i].day, today) + ", " + TypeTag(own[i].type) + "] " + own[i].text + "\n";
+                lines.push_back({ Part::Own, {}, "[" + WhenText(own[i].day, today) + ", " + TypeTag(own[i].type) + "] " + own[i].text, stands(own[i].type) });
             }
         }
         std::vector<const Line*> about;   // to or about them in the log, newest last
@@ -5087,27 +5145,26 @@ namespace
             const bool news = std::any_of(it->subjects.begin(), it->subjects.end(), [&](const std::string& n) { return Util::Lower(n) == key; });
             if (named || answers || news) about.push_back(&*it);
         }
-        if (!about.empty()) {
-            out += "Written to or about " + a_name + " there lately:\n";
-            for (auto it = about.rbegin(); it != about.rend(); ++it) {
-                const auto* l = *it;
-                out += "- " + (l->player ? player : l->who.empty() ? std::string("The Network") : l->who) + ": " + Readable(*l) + "\n";
-                listed.insert(l);
-            }
+        for (auto it = about.rbegin(); it != about.rend(); ++it) {
+            lines.push_back({ Part::About, writer(**it), writer(**it) + ": " + Readable(**it), false, role(**it), (*it)->type == "system" });
+            listed.insert(*it);
         }
         std::vector<const Line*> whispers;
-        for (auto it = g_whispers.rbegin(); it != g_whispers.rend() && whispers.size() < 6; ++it) {
+        for (auto it = g_whispers.rbegin(); it != g_whispers.rend() && static_cast<int>(whispers.size()) < whisperMax; ++it) {
             if (it->type == "npc" || (it->player && unseen(*it))) continue;
             if (Util::Lower(it->with) == key) whispers.push_back(&*it);
         }
-        if (!whispers.empty()) {
-            out += "Private whispers between " + a_name + " and " + player + " (no one else read them):\n";
-            for (auto it = whispers.rbegin(); it != whispers.rend(); ++it) {
-                out += "- " + std::string((*it)->player ? player : a_name) + ": " + (*it)->text + "\n";
+        for (auto it = whispers.rbegin(); it != whispers.rend(); ++it) lines.push_back({ Part::Whisper, {}, ((*it)->player ? player : a_name) + ": " + (*it)->text, false });
+        // 2.0.0: their party and its private chat, their faction rank: what they are in stays, the party's lines are chosen from
+        std::string party;
+        {
+            std::istringstream in(Party::Recall(a_name, smart ? 24 : 6));
+            for (std::string l; std::getline(in, l);) {
+                if (l.starts_with("- ")) lines.push_back({ Part::Party, l.substr(2, l.find(':') == std::string::npos ? 0 : l.find(':') - 2), l.substr(2), false });
+                else if (!l.ends_with(':')) party += l + "\n";
             }
         }
-        out += Party::Recall(a_name);   // 2.0.0: their party and its private chat, their faction rank
-        if (chanMax > 0 && !g_log.empty()) {
+        if (chanMax > 0) {
             std::vector<const Line*> latest;
             for (auto it = g_log.rbegin(); it != g_log.rend() && static_cast<int>(latest.size()) < chanMax; ++it) {
                 if (it->type == "system" || listed.contains(&*it) || Util::Lower(it->who) == key) continue;
@@ -5117,20 +5174,47 @@ namespace
                 }
                 latest.push_back(&*it);
             }
-            if (!latest.empty()) {
-                out += missed ? "The latest in the world chat as " + a_name + " last saw it (oldest first); their resonator has been put away since, so they don't know what was posted after:\n"
-                              : std::string("The latest in the world chat, which everyone with a resonator reads (oldest first):\n");
-                for (auto it = latest.rbegin(); it != latest.rend(); ++it) {
-                    const auto* l = *it;
-                    out += "- [" + std::string(TypeTag(l->type.empty() ? "chat" : l->type)) + "] " +
-                           (l->player ? player : l->who.empty() ? std::string("The Network") : l->who) + ": " + Readable(*l) + "\n";
-                }
+            for (auto it = latest.rbegin(); it != latest.rend(); ++it) {
+                const auto* l = *it;
+                lines.push_back({ Part::Channel, writer(*l), "[" + std::string(TypeTag(l->type.empty() ? "chat" : l->type)) + "] " + writer(*l) + ": " + Readable(*l), stands(l->type), role(*l) });
             }
+        }
+        RecallCore::Pick pick;
+        if (smart) {
+            RecallCore::Ask ask{ thoughts ? RecallCore::For::Thought : a_mode == "memory" ? RecallCore::For::Memory : RecallCore::For::Talk, a_heard, { a_name, player }, ownSet, chanSet };
+            for (const auto& n : g_nearby) ask.present.push_back(n);
+            pick = RecallCore::Choose(lines, ask);
+        } else {
+            pick.kept.resize(lines.size());
+            std::iota(pick.kept.begin(), pick.kept.end(), std::size_t{ 0 });
+        }
+        std::string part[5];
+        std::size_t given[5]{};
+        for (const auto i : pick.kept) {
+            const auto p = static_cast<std::size_t>(lines[i].part);
+            part[p] += "- " + (smart ? RecallCore::Tight(lines[i].text, pick.picture, pick.all) : lines[i].text) + "\n";
+            ++given[p];
+        }
+        const auto have = [&](std::size_t p) { return static_cast<std::size_t>(std::count_if(lines.begin(), lines.end(), [&](const RecallCore::Line& l) { return static_cast<std::size_t>(l.part) == p; })); };
+        std::string out;
+        if (!part[0].empty()) {
+            out += "What " + a_name + " wrote in the world chat themselves, oldest first" + (given[0] < have(0) ? " (" + std::to_string(given[0]) + " of their " + std::to_string(have(0)) + " posts" : std::string(" (")) +
+                   (given[0] < have(0) ? "; " : "") + "they remember writing it, and what they asked for or offered there still stands unless it was settled):\n" + part[0];
+        }
+        if (!part[1].empty()) out += "Written to or about " + a_name + " there lately:\n" + part[1];
+        if (!part[2].empty()) out += "Private whispers between " + a_name + " and " + player + " (no one else read them):\n" + part[2];
+        out += party;
+        if (!part[3].empty()) out += "Their party chat lately (private to the party):\n" + part[3];
+        if (!part[4].empty()) {
+            out += missed ? "The latest in the world chat as " + a_name + " last saw it (oldest first); their resonator has been put away since, so they don't know what was posted after:\n" :
+                   smart  ? std::string("From the world chat, which everyone with a resonator reads (oldest first; what fits this talk, and the newest):\n") :
+                            std::string("The latest in the world chat, which everyone with a resonator reads (oldest first):\n");
+            out += part[4];
         }
         return out;
     }
     // 2.6.4: their own SkyBook page in words (PageCore), "" for a god or with it off. g_lock not held; any thread.
-    std::string OwnPage(const std::string& a_who)
+    std::string OwnPage(const std::string& a_who, bool a_brief = false)
     {
         if (!Flag("wcPageInTalks") || a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName())) return {};
         json p = { { "player", Util::PlayerName() } };
@@ -5166,7 +5250,7 @@ namespace
         json shorts = json::array();
         for (const auto& s : Shorts::PageList()) if (Util::Lower(Util::JStr(s, "who")) == Util::Lower(name)) shorts.push_back({ { "title", Util::JStr(s, "title") }, { "views", s.value("views", 0) }, { "likes", s.value("likes", 0) } });
         p["shorts"] = std::move(shorts);
-        return PageCore::Tell(p);
+        return a_brief ? PageCore::Brief(p) : PageCore::Tell(p);
     }
     // For a turn in which you write to them: the page of whoever you whisper to, or of up to two people you name in World when
     // you ask for something that stands on it: [{name, text}].
@@ -5194,7 +5278,7 @@ namespace
                     if (args.empty() || !args[0].is_number() || !On()) return {};
                     const auto fid = PublicUUIDToFormID(args[0].get<std::uint64_t>());
                     if (!fid || fid == 0x14) return {};
-                    const bool full = args.size() < 2 || !args[1].is_string() || args[1].get<std::string>() == "full";
+                    const auto mode = args.size() < 2 || !args[1].is_string() ? std::string("full") : args[1].get<std::string>();
                     std::string name;
                     {
                         std::scoped_lock lock(g_refNamesMx);
@@ -5202,12 +5286,15 @@ namespace
                     }
                     if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(args[0].get<std::uint64_t>());   // beyond the eight nearest (SkyrimNet gives UTF-8)
                     if (name.empty()) return {};
+                    const auto heard = mode == "full" ? SkyNet::Heard(6) : std::string{};
                     std::scoped_lock lock(g_lock);
-                    return RecallText(name, full);
+                    return RecallText(name, mode, heard);
                 } catch (...) {
                     return {};
                 }
             });
+        // 2.6.5: what they recall follows what was just said, so it is looked up anew each time, never taken from a reply made ready before
+        if (ok && PublicSetDecoratorVolatile) PublicSetDecoratorVolatile("oculory_world_recall");
         logger::info("World chat: {} (NPCs recall the world chat in a talk)", ok ? "the 'oculory_world_recall' decorator is registered" : "the recall decorator could not be registered");
         // 2.1.4 (Who knows whom): whom the speaker knows and how, as Oculory keeps it, for prompts/submodules/
         // character_bio/7160_oculory_ties (wcFamiliarity and wcTiesInTalks)
@@ -5227,7 +5314,8 @@ namespace
                     }
                     if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(uuid);
                     if (name.empty()) return std::string{};
-                    auto text = Familiarity::Text(name, 16);
+                    const auto mode = args.size() < 2 || !args[1].is_string() ? std::string("full") : args[1].get<std::string>();
+                    auto text = !Flag("snSmart") ? Familiarity::Text(name, 16) : Familiarity::TextFor(name, mode == "full" ? SkyNet::Heard(6) : std::string{}, 4);
                     if (Friends::On() && Friends::Are({}, name)) text += "- Friends with " + Util::PlayerName() + " on SkyBook\n";   // 2.1.4
                     return text;
                 } catch (...) {
@@ -5250,11 +5338,15 @@ namespace
                         if (const auto it = g_refNames.find(fid); it != g_refNames.end()) name = it->second;
                     }
                     if (name.empty() && PublicGetActorNameByUUID) name = PublicGetActorNameByUUID(uuid);
-                    return OwnPage(name);
+                    if (!Flag("snSmart")) return OwnPage(name);
+                    const auto mode = args.size() < 2 || !args[1].is_string() ? std::string("full") : args[1].get<std::string>();
+                    if (mode == "memory") return {};   // 2.6.5
+                    return OwnPage(name, mode != "full" || !PageCore::Talked(SkyNet::Heard(4)));
                 } catch (...) {
                     return {};
                 }
             });
+        if (PublicSetDecoratorVolatile) PublicSetDecoratorVolatile("oculory_page"), PublicSetDecoratorVolatile("oculory_ties");
         logger::info("World chat: {}", page ? "the 'oculory_page' decorator is registered (NPCs know their own SkyBook page)" : "the SkyBook page decorator could not be registered");
         // 2.4.0: what anybody near can see of a curse on somebody ("A dagger hilt sticks out of their back ..."), "" none:
         // user_final_instructions/0174_oculory_curses (snEvents and snEventsCurses)
@@ -8070,7 +8162,7 @@ namespace WorldChat
             });
             return;
         }
-        if (a_key == "worldChat" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
+        if (a_key == "worldChat" || a_key == "snSmart" || a_key == "wcAware" || a_key == "wcLore" || a_key == "wcFlare" || a_key == "wcReactions" || a_key == "wcNpcHype" || a_key == "sbFriends" ||
             a_key == "wcPictures" || a_key == "wcModernMemes" || a_key == "wcMemeTalk" || a_key == "wcSandboxCourt" || a_key == "wcTradeChannel") EnsureKnowledge();   // (and dlOn, ecOn, lgOn: Menu)
         if (a_key == "wcNsfw") Util::RunOnGameThread([]() { RebuildRoster(); });   // children leave or come back
         if (a_key == "worldChat" || a_key == "wcTitles" || a_key == "wcNpcWhispersBetween" || a_key == "wcBadges" || a_key == "wcFlare" ||

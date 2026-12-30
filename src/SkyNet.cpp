@@ -17,6 +17,8 @@ namespace
     std::atomic<std::uint32_t> g_lastNpcSpeaker{ 0 };
     std::atomic<std::int64_t> g_lastNpcAt{ 0 };
     std::atomic<bool> g_firstEventLogged{ false };
+    std::mutex g_heardMx;
+    std::deque<std::pair<std::int64_t, std::string>> g_heard;   // 2.6.5: the last spoken lines around the player, "Lydia: ..."
 
     constexpr std::uint32_t kPlayerFormId = 0x14;
     constexpr auto kLastSpeakerWindow = 180s;
@@ -126,6 +128,11 @@ namespace
             target.empty() ? "-" : target, text.size());
         if (!old && origin && (type == "dialogue" || type.starts_with("dialogue_player"))) {   // 2.1.7: who is in a talk now
             Sandbox::Spoke(origin, targetUuid && PublicUUIDToFormID ? PublicUUIDToFormID(targetUuid) : 0, text);
+        }
+        if (!old && type.starts_with("dialogue")) {
+            std::scoped_lock lock(g_heardMx);
+            g_heard.emplace_back(SteadyMs(), speaker + ": " + Util::Utf8Prefix(text, 400));
+            while (g_heard.size() > 12) g_heard.pop_front();
         }
         if (!old && origin && !fromPlayer && type == "dialogue") Shorts::Heard(origin, text);   // 2.1.0: a short's words
         if (std::string_view(cat) == Chat::kSnNpc && origin && !old) {
@@ -306,6 +313,17 @@ namespace SkyNet
     }
 
     bool Available() { return g_available.load(); }
+
+    std::string Heard(std::size_t a_lines)
+    {
+        std::scoped_lock lock(g_heardMx);
+        std::string out;
+        const auto now = SteadyMs();
+        for (std::size_t i = g_heard.size() > a_lines ? g_heard.size() - a_lines : 0; i < g_heard.size(); ++i) {
+            if (now - g_heard[i].first < 10 * 60 * 1000) out += g_heard[i].second + "\n";
+        }
+        return out;
+    }
 
     void Prefill()
     {

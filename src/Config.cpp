@@ -98,6 +98,7 @@ namespace
             { "wcRefuseHelmet", false },
             { "wcRefuseOrnament", false },
             { "wcVisionRow", "vision" },      // the SkyrimNet LLM row that describes the player's pictures (Snap)
+            { "snSmart", true },              // 2.6.5: a talk, a memory and a turn get what they need of Oculory, not all of it (RecallCore)
             { "wcRecall", true },             // NPCs recall the world chat in a talk (their own posts, what was said to them)
             { "wcRecallOwn", 20 },            // how many of their own last posts (up to 100 kept, 2.0.0)
             { "wcRecallChannel", 15 },        // the channel's latest lines in their talk

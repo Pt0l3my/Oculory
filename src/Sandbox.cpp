@@ -1333,6 +1333,9 @@ namespace Sandbox
         const auto text = own ? std::format("{} was {} and decided to put it away {}", name, a_doing, reason) :
                                 std::format("{} was interrupted while {}: {}", name, a_doing, reason);
         Activity::Note(name, own ? "decided to put the device away " + reason : "was interrupted: " + reason);
+        const auto smart = Config::Get("snSmart");   // 2.6.5: put away for its own sake is no event, only for a reason somebody can talk about
+        const bool dull = why == "they sat down or got up" || why == "an animation had them" || why == "their hands are busy" || why == "a break" || why == "done";
+        if (dull && (!smart.is_boolean() || smart.get<bool>())) return;
         OcEvents::Note(a_actor->GetFormID(), own ? "putaway" : "interrupted", text, with && with != a_actor ? with->GetFormID() : 0);
     }
 

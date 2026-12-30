@@ -28,6 +28,13 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.6.5
+
+- **Oculory adds far fewer tokens to your prompts.** People are reminded of the posts a talk touches instead of the last fifty. Ask about something older and they still find it, further back than before
+- Memories, diaries and letters no longer carry the whole channel, and scrolling on the device no longer fills the history
+- World chat turns are about half as long
+- To switch it off: World chat > Network > Only what the talk needs
+
 ### New in 2.6.4
 
 - **After loading a save the chatbox looks as it did when you saved.** In long playthroughs only a heap of old whispers was to be seen, because they were put below everything else

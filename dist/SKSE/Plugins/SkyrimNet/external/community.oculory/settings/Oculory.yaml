@@ -86,6 +86,12 @@ schema:
       description: "The speaker's character bio gets what they wrote in World chat, what was written to or about them, and the channel's latest lines."
       defaultValue: true
       category: "Oculory in SkyrimNet"
+    - name: "Only what the talk needs"
+      path: "oculory.smart"
+      type: "bool"
+      description: "Talks, memories and Oculory's own turns get what they need of it instead of everything: the newest few posts and the older ones the talk touches, the whole SkyBook page when it is asked about, no scrolling in the history. Saves most of what Oculory adds to prompts."
+      defaultValue: true
+      category: "Oculory in SkyrimNet"
     - name: "Who knows whom in talks"
       path: "oculory.ties"
       type: "bool"

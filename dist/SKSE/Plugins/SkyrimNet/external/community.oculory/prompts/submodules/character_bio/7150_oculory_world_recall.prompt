@@ -1,9 +1,11 @@
 {# SNC:SN-WORLD-RECALL Oculory (1.13.0): what this character wrote in the world chat themselves (their last posts,
    kept in the save), what was written to or about them, whispers with the player and the channel's latest lines, from
-   Oculory.dll's decorator oculory_world_recall(actorUUID, render_mode). Only for the one speaking ("full") and their
+   Oculory.dll's decorator oculory_world_recall(actorUUID, mode): "full" in a talk, "thoughts", or "memory" for a memory, a
+   diary page, a letter or a plan (2.6.5: those get their own posts and what was written to them, not the channel). Only for the one speaking ("full") and their
    thoughts; empty for the player, with World chat off, or with the recall switched off in Oculory's menu. #}
 {% if render_mode == "full" or render_mode == "thoughts" %}
-{% set snc_recall = oculory_world_recall(actorUUID, render_mode) %}
+{% if render_mode == "full" and not default(stable_split, false) %}{% set snc_mode = "memory" %}{% else %}{% set snc_mode = render_mode %}{% endif %}
+{% set snc_recall = oculory_world_recall(actorUUID, snc_mode) %}
 {% if snc_recall != "" %}
 {% if render_mode == "full" and default(stable_split, false) %}## {{ decnpc(actorUUID).name }} in the World Chat{% else %}### {{ decnpc(actorUUID).name }} in the World Chat{% endif %}{{ "\n" }}{{ snc_recall }}
 {% endif %}

@@ -19,6 +19,8 @@
 //    once in two minutes.
 //  - Settings: snEvents, and one per kind (snEventsPosts, snEventsDevice, snEventsPictures, snEventsShorts,
 //    snEventsFriends, snEventsInterrupted, snEventsPutAway).
+//  - 2.6.5 (snSmart): scrolling and browsing leave no event (prompts get what people do on the device live), nor does putting
+//    it away for no reason that has to do with anybody.
 
 namespace
 {
@@ -90,6 +92,8 @@ namespace OcEvents
     {
         if (!a_who || a_text.empty() || !On()) return;
         if (const char* key = KindKey(a_kind); key && !Flag(key, true)) return;
+        // 2.6.5: what somebody does on the device right now is told live (oculory_device); a history of scrolling isn't worth its place
+        if (a_kind == "device" && Flag("snSmart", true)) return;
         Util::RunOnGameThread([a_who, a_kind, a_text, a_with]() {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_who);
             if (!actor || !actor->Is3DLoaded() || actor->IsDisabled()) return;   // only the loaded world hears it

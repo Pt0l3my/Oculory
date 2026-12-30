@@ -1051,7 +1051,7 @@ namespace Party
         return g_playerRanks;
     }
 
-    std::string Recall(const std::string& a_name)
+    std::string Recall(const std::string& a_name, std::size_t a_lines)
     {
         std::scoped_lock lock(g_mx);
         std::string out;
@@ -1067,7 +1067,7 @@ namespace Party
             out += a_name + " is in a party" + (g->name.empty() ? std::string{} : " called " + g->name) + (with.empty() ? std::string{} : " with " + with) + ".\n";
             std::vector<const Said*> lines;
             const auto until = Sandbox::SeenUntil(a_name);   // 2.1.6: what came after they put the device away they don't know
-            for (auto it = g_said.rbegin(); it != g_said.rend() && lines.size() < 6; ++it) {
+            for (auto it = g_said.rbegin(); it != g_said.rend() && lines.size() < a_lines; ++it) {
                 if (it->party == g->id && !(until && it->ms > *until)) lines.push_back(&*it);
             }
             if (!lines.empty()) {

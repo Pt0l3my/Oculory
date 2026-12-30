@@ -150,6 +150,31 @@ namespace PageCore
         return out;
     }
 
+    // 2.6.5: the page in a line, for a talk that is about something else: enough not to be wrong about it.
+    inline std::string Brief(const json& a_p)
+    {
+        std::vector<std::string> t;
+        if (const auto& f = Sub(a_p, "friends"); f.is_object()) {
+            const auto n = static_cast<long>(Sub(f, "list").is_array() ? Sub(f, "list").size() : 0);
+            t.push_back(n ? Some(n, "friend", "friends") : std::string("no friends yet"));
+        }
+        if (const long tier = N(a_p, "tier")) t.push_back("Flare " + std::to_string(tier) + (S(a_p, "tierName").empty() ? "" : " (" + S(a_p, "tierName") + ")"));
+        if (const long n = N(Sub(a_p, "deeds"), "count")) t.push_back(Some(n, "achievement", "achievements"));
+        if (!S(a_p, "champion").empty()) t.push_back("champion of " + S(a_p, "champion"));
+        if (const auto& w = Sub(a_p, "work"); w.is_object() && !S(w, "role").empty()) t.push_back(S(w, "role") + (S(w, "place").empty() ? "" : ", " + S(w, "place")));
+        if (const auto& c = Sub(a_p, "curse"); c.is_object() && !S(c, "name").empty()) t.push_back("cursed by " + S(c, "god") + " (" + S(c, "name") + ")");
+        return t.empty() ? std::string{} : "- " + Join(t) + "\n";
+    }
+    // Whether a talk is about a page: narrower than Asks, since "like", "work" or "page" are said all day.
+    inline bool Talked(std::string a_text)
+    {
+        for (char& c : a_text) c = static_cast<unsigned char>(c) < 0x80 ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : c;
+        for (const char* w : { "skybook", "your profile", "my profile", "'s profile", "your page", "my page", "'s page", "achievement", "renown", "your flare", "my flare", "flare level", "how many friends", "how many likes", "how many posts",
+                 "how many selfies", "how many views", "how much hype", "your friends list", "friends on", "your badge", "your selfies", "your photos", "your pictures", "your shorts", "your posts", "followers", "your standing" })
+            if (a_text.find(w) != std::string::npos) return true;
+        return false;
+    }
+
     // Whether a message in World asks for something that stands on a page.
     inline bool Asks(std::string a_text)
     {

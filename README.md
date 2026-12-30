@@ -105,6 +105,18 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.6.5
+
+- **Only what the talk needs** (`snSmart`, on). What Oculory adds to SkyrimNet's prompts is chosen, no longer stacked:
+  - *Talks*: the newest few of someone's posts, of what was written to them and of the channel, and beside those the older lines the talk touches: a name, a role ("the jarl of Solitude"), a thing or its kind ("a cheap weapon" finds the daggers). It searches everything kept (250 lines), so older posts can come up than before. Asked about the network, people get much more of it. `src/RecallCore.h`, tested in `tests/live/recall.cpp`.
+  - *Memories, diary pages, letters and plans*: their own newest posts and what was written to them, not the channel.
+  - *SkyBook page*: one line of it, and the whole page when the talk is about it. *Who knows whom*: those the talk names, the close ones and a few more.
+  - *History*: scrolling and browsing, and putting the device away for no reason that has to do with anybody, leave no event. What someone does on it right now is told live, as before.
+  - *World knowledge*: the entry that is always there is shorter; the long ones come in subjects, so a talk gets the one it touches.
+  - *World chat turns*: the people of that turn and twenty others by name instead of up to 400, the lore in short, eighteen of the Skyrim emojis (others every quarter of an hour), older pictures in their first words, two of the channel's own notices.
+  - `wcRecallOwn` and `wcRecallChannel` are the most of the newest that is given. Off = everything, as before.
+- **Yes-or-no questions about one person** (put the device away? undress for selfies?) get who that person is, not their whole character sheet with inventory and quests.
+
 ## 2.6.4
 
 - **The chatbox after a load is as it was.** A save's posts and whispers were put back in the order they were said only when every one of them had a time. Lines from before 2.0.4 have none, and since a save keeps up to a thousand posts, a long playthrough still had some: then all the whispers stood below all the posts, and they were all one saw. Such lines get their place before the first one with a time now, and whatever comes back is put in order, party and faction chat too.
@@ -1385,6 +1397,7 @@ switched off.
 | `wcReactVariant` | "" | 2.1.5: the reactions turn on a row of its own (empty = Oculory's row); a row with no model falls back to Oculory's |
 | `wcRefuseBlindfold`, `wcRefuseMask`, `wcRefuseHelmet`, `wcRefuseOrnament` | false | 2.2.0: NPCs' selfies and photos of people are not kept when a face in them wears a blindfold, a mask or veil, a helmet, hat or hood, or another ornament |
 | `wcVisionRow` | "vision" | The SkyrimNet LLM row that describes your pictures (the picture button) and the NPCs' eye pictures; it needs a model that sees images |
+| `snSmart` | true | 2.6.5: talks, memories and World chat turns get what they need of Oculory, not all of it |
 | `wcRecall`, `wcRecallOwn`, `wcRecallChannel` | true, 20, 15 | NPCs recall the world chat in a talk: how many of their own last posts (up to 100, of 100 kept) and of the channel's latest lines (up to 100, of 120 kept) |
 | `wcEyes`, `wcEyesMinutes`, `wcEyesCount`, `wcEyesHold` | true, 5, 12, true | Eye pictures: on, at most one every so many minutes, kept per NPC, the screen held while the camera is at their eyes |
 | `wcEyesPoses` | true | With EnaPoser: a free NPC holds up the slate in a photo pose for an eye picture |
