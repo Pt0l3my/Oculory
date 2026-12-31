@@ -1,4 +1,5 @@
 #pragma once
+#include "AngleCore.h"
 // Module interfaces for Oculory. One header keeps the moving parts visible:
 //
 //   GameCapture --+
@@ -1142,6 +1143,7 @@ namespace Pictures
     // 2.2.0: head and shoulders of someone loaded, on a transparent ground (premultiplied in linear light); empty when it
     // failed. False when it could not be asked for. The answer comes on the game thread.
     bool Portrait(RE::FormID actor, int w, int h, const std::string& hints, std::function<void(std::vector<std::uint8_t>, int, int)> done);
+    bool Cutout(RE::FormID actor, int w, int h, const std::string& hints, std::function<void(std::vector<std::uint8_t>, int, int)> done);
     bool StudioReady();                               // Phantasm is there
     std::uint32_t PhantasmVersion();
     // The studio (2.0.0): a Portrait of an actor (a copy of the NPC), saved as the name's avatar and marked as from the
@@ -1345,7 +1347,10 @@ namespace Eyes
     bool SceneSelfie(RE::Actor* actor, char hand, const std::vector<RE::Actor*>& others, std::uint32_t session = 0);
     // 2.1.0: a short's background: one camera hop to `eye` looking along `fwd`, the actor hidden; the frame (RGBA) to
     // `done` on a worker, empty when it failed. Game thread.
-    bool Plate(RE::Actor* actor, const RE::NiPoint3& eye, const RE::NiPoint3& fwd, std::function<void(std::vector<std::uint8_t>, int, int)> done);
+    bool Plate(RE::Actor* actor, const RE::NiPoint3& eye, const RE::NiPoint3& fwd,
+        std::function<void(std::vector<std::uint8_t>, int, int)> done, float tall = 0.0f, const RE::NiPoint3& up = {});
+    bool RayBlocked(RE::Actor* actor, const RE::NiPoint3& from, const RE::NiPoint3& to);
+    float FaceHandBlock(RE::Actor* actor, const RE::NiPoint3& lens, const RE::NiPoint3& head, char holdingHand = 0);
     void Interrupt(RE::Actor* actor, const char* why);          // game thread: a selfie being posed for is stopped
     std::size_t Describing();                                   // descriptions not yet back
     void TestSecondCamera();                                    // game thread (2.1.9): the menu's test of the second camera
@@ -1525,9 +1530,24 @@ namespace Poses
     // 2.8.0: their face stays on this for a moment more (call it each frame): the neck and head turned over the frame's
     // animation until it is within 'dead' radians of it, whatever the game has them look at. Not in a scene, not you.
     void GazeAt(RE::Actor* actor, const RE::NiPoint3& at, float dead = 0.35f);
-    void GazeFrames();                               // game thread, once a drawn frame, before ArmFrames
+    void GazeFrames(bool allowPaused = false);       // game thread, once a drawn frame, before ArmFrames
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
-    void ArmFrames();                                // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
+    struct ArmSnapshot
+    {
+        bool valid = false;
+        char hand = 'r';
+        float scale = 1.0f;
+        float bust = 10.0f;
+        RE::NiPoint3 head{}, face{}, chest{}, targetPoint{};
+        RE::NiPoint3 right{}, fwd{}, up{};
+        RE::NiPoint3 shoulder{}, elbow{}, wrist{};
+        RE::NiPoint3 devAt{}, devNormal{}, devUp{};
+        AngleCore::Angle reached{};
+    };
+    void SetArmAngle(RE::Actor* actor, const AngleCore::Angle& angle, bool studio = false);
+    void ClearArmAngle(RE::Actor* actor);
+    std::optional<ArmSnapshot> GetArmSnapshot(RE::Actor* actor);
+    void ArmFrames(bool allowPaused = false);        // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
     // 2.2.0: the device in the hand of a held arm: the hand's node, and where it is in the world now (the way its screen
     // looks, its top). None while nobody holds an arm up here.
@@ -1612,6 +1632,8 @@ namespace Slate
     // 2.0.9: the device in this hand for a picture without a pose (a scene's selfie): it follows the hand, which the arm
     // alone holds (Poses::HoldArm; let go with Release); they are not held where they are.
     bool InHand(RE::Actor* actor, char hand);
+    bool StudioHold(RE::Actor* actor, char hand);
+    void StudioFrame(RE::Actor* actor);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
     void Shutter(RE::Actor* actor);                                 // game thread: the shutter's click at them (1.17.0)
     std::string TestSounds();                                       // game thread: 2.0.5, the menu's sound test at the player
@@ -1888,6 +1910,33 @@ namespace Hotkeys
 {
     void Off();
     void On();
+}
+
+namespace SelfieStudio
+{
+    // Selfie Studio (SelfieStudio.cpp): pose the arm and phone on a real NPC in the world, see the aim line, frustum,
+    // checks and hidden-camera preview, save titled angle profiles to SKSE/Plugins/Oculory/selfie_angles.json, and let
+    // every selfie pick from the enabled profiles.
+    struct ChosenAngle
+    {
+        std::size_t index = 0;
+        AngleCore::Angle angle;
+    };
+    void Init();                                      // kDataLoaded
+    void SetWorldReady(bool ready);                   // kPreLoadGame / kPostLoadGame
+    bool Open();                                      // any thread
+    RE::FormID EditingActor();                        // any thread
+    void OpenFor(RE::FormID actor = 0);               // any thread (0: crosshair / nearest loaded NPC)
+    void Close();                                     // any thread
+    void Frame();                                     // game thread, each drawn frame (and while paused when Open())
+    void RenderTab();                                 // SMF render thread (Menu.cpp)
+    float PicFullTanV();                              // full-frame vertical half-tangent for angle-profile shots
+    std::pair<float, float> PicHalfTans(int screenW = 0, int screenH = 0);   // (tanH, tanV) of the cropped selfie
+    std::size_t EnabledCount();                       // any thread
+    std::optional<ChosenAngle> PickAngle(RE::FormID actor, const std::vector<std::size_t>& exclude = {});   // any thread
+    void NoteUsed(RE::FormID actor, const std::string& title);   // any thread
+    AngleCore::CheckReport CheckActorAngle(RE::Actor* actor, const Poses::ArmSnapshot& snap,
+        const std::vector<RE::Actor*>& others = {});   // game thread
 }
 
 namespace Input

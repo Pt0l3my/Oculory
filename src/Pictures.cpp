@@ -75,6 +75,7 @@ namespace
         std::string idle;    // "" = standing (the idle cycle)
         bool strip = false;  // NSFW (1.13.0): taken with one or two worn pieces off; saved as "<id>_nsfw"
         bool skip = false;   // could not be taken now (they were in sight): the next one
+        std::optional<AngleCore::Angle> angle;   // Selfie Studio angle profile applied to this meme shot
     };
     struct Session
     {
@@ -91,7 +92,8 @@ namespace
         int queries = 0;
         json bestIdles;                 // the longest idle list answered so far
         Clock::time_point requery{};    // when to ask for the idles again (they fill in as Phantasm reads them)
-        int turned = 0, zoomed = 0;     // the camera moves of the current picture, taken back before the next
+        float turned = 0.0f, pitched = 0.0f;
+        int zoomed = 0;                 // the camera moves of the current picture, taken back before the next
         int timeoutsInRow = 0;          // two pictures in a row that time out end the session (1.13.0)
         // Undressed pictures (1.13.0): 1 the view frozen before the pieces come off, 2 off, 3 the view frozen before
         // they go back on. The view is frozen around each change, as Phantasm wants for outfit changes.
@@ -165,7 +167,7 @@ namespace
                 for (const auto& w : m.value("idle", json::array())) {
                     if (w.is_string() && !w.get<std::string>().empty()) meme.idle.push_back(w.get<std::string>());
                 }
-                if (const auto t = m.find("turn"); t != m.end() && t->is_number()) meme.turn = std::clamp(t->get<int>(), -90, 90);
+                if (const auto t = m.find("turn"); t != m.end() && t->is_number()) meme.turn = std::clamp(t->get<int>(), -180, 180);
                 if (const auto z = m.find("zoom"); z != m.end() && z->is_number()) meme.zoom = std::clamp(z->get<int>(), 0, 3);
                 meme.face = m.value("face", std::string{});
                 meme.needsFace = m.value("needsFace", false) && !meme.face.empty();
@@ -314,9 +316,11 @@ namespace
     void ResetCamera()
     {
         if (!g_s.view) return;
-        if (g_s.turned) g_api->Orbit(g_s.view, static_cast<float>(-g_s.turned), 0.0f);
+        if (std::abs(g_s.turned) > 0.01f || std::abs(g_s.pitched) > 0.01f) g_api->Orbit(g_s.view, -g_s.turned, -g_s.pitched);
         if (g_s.zoomed) g_api->Zoom(g_s.view, kZoomStep * static_cast<float>(g_s.zoomed), 0.5f, 0.5f);
-        g_s.turned = g_s.zoomed = 0;
+        g_s.turned = 0.0f;
+        g_s.pitched = 0.0f;
+        g_s.zoomed = 0;
     }
 
     // g_mx held: this picture's hints on the view.
@@ -542,14 +546,43 @@ namespace
     {
         const auto& job = g_s.jobs[g_s.next];
         ResetCamera();
-        if (job.meme.turn && g_api->Orbit(g_s.view, static_cast<float>(job.meme.turn), 0.0f) == PHANTASM_API::Result::Ok) g_s.turned = job.meme.turn;
-        if (job.meme.zoom && g_api->Zoom(g_s.view, -kZoomStep * static_cast<float>(job.meme.zoom), 0.5f, 0.5f) == PHANTASM_API::Result::Ok) g_s.zoomed = job.meme.zoom;
+        float turnDeg = static_cast<float>(job.meme.turn);
+        float pitchPx = 0.0f;
+        int zoomSteps = job.meme.zoom;
+        std::string aimMode = job.meme.framing == "face" ? "face" : "figure";
+        if (job.angle) {
+            const auto& a = *job.angle;
+            // Convert Selfie Studio [right, ahead, up] into Phantasm Orbit (positive turn = toward actor's left)
+            turnDeg = -std::atan2(a.at[0], a.at[1]) * 57.2957795f;
+            float tgtY = 4.0f, tgtZ = 3.0f;
+            if (a.target == "bust") tgtY = 10.0f, tgtZ = -21.0f;
+            else if (a.target == "groin") tgtY = 6.0f, tgtZ = -52.0f;
+            else if (a.target == "butt") tgtY = -10.0f, tgtZ = -52.0f;
+            const float dx = a.at[0], dy = a.at[1] - tgtY, dz = a.at[2] - tgtZ;
+            const float horiz = std::max(6.0f, std::hypot(dx, dy));
+            const float elevDeg = std::atan2(dz, horiz) * 57.2957795f;
+            pitchPx = std::clamp(elevDeg * 2.2f, -120.0f, 120.0f);
+            if (a.target == "face") {
+                aimMode = "face";
+                const float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
+                if (job.meme.zoom >= 0) zoomSteps = dist < 26.0f ? 2 : dist < 36.0f ? 1 : dist > 52.0f ? -1 : 0;
+            } else {
+                // Full-figure render at the exact azimuth & elevation; Save() crops to bust/groin/butt cleanly with zero pan drift
+                aimMode = "figure";
+                zoomSteps = 0;
+            }
+        }
+        if ((std::abs(turnDeg) > 0.1f || std::abs(pitchPx) > 0.1f) && g_api->Orbit(g_s.view, turnDeg, pitchPx) == PHANTASM_API::Result::Ok) {
+            g_s.turned = turnDeg;
+            g_s.pitched = pitchPx;
+        }
+        if (zoomSteps && g_api->Zoom(g_s.view, -kZoomStep * static_cast<float>(zoomSteps), 0.5f, 0.5f) == PHANTASM_API::Result::Ok) g_s.zoomed = zoomSteps;
         g_api->SetHint(g_s.view, "idle", job.idle.c_str());   // "" = the idle cycle
         if (!job.meme.expression.empty()) Poses::RestFace(g_s.fid, 25.0f);   // 2.2.0: the eyes (Poses::FaceFrames)
         g_api->SetHint(g_s.view, "expression", job.meme.expression.c_str());
         g_api->SetHint(g_s.view, "face", job.meme.face.c_str());   // "" = none; ignored by every Phantasm so far
         g_api->SetHint(g_s.view, "lighting", job.meme.lighting.c_str());
-        g_api->SetHint(g_s.view, "aim", job.meme.framing == "face" ? "face" : "figure");
+        g_api->SetHint(g_s.view, "aim", aimMode.c_str());
         g_s.due = Clock::now() + (job.idle.empty() ? 2s : 4s);   // the pose and the face settle first
         g_s.deadline = g_s.due + 20s;
         g_s.requested = false;
@@ -598,11 +631,11 @@ namespace
 
     // Worker thread: one picture to a JPEG file, then into the index.
     void Save(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, std::string a_key, std::string a_name, std::string a_id,
-        std::string a_description)
+        std::string a_description, std::optional<AngleCore::Angle> a_angle = std::nullopt)
     {
         ++g_writing;
         Util::Spawn("Pictures.cpp:557 worker", [rgba = std::move(a_rgba), w0 = a_w, h0 = a_h, key = std::move(a_key), name = std::move(a_name), id = std::move(a_id),
-                        description = std::move(a_description)]() {
+                        description = std::move(a_description), angle = std::move(a_angle)]() {
             std::vector<std::uint8_t> jpg;
             const auto put = [](void* ctx, void* data, int size) {
                 auto* out = static_cast<std::vector<std::uint8_t>*>(ctx);
@@ -612,12 +645,25 @@ namespace
             // at 92 (88 before)
             std::vector<std::uint8_t> px(rgba);   // the lambda's own copy is const
             int a_w = w0, a_h = h0;
-            // 2.1.1: cut down to the figure (Framing): a Figure still frames a standing figure with room to spare, and
-            // a pose on the ground filled a third of the picture
-            if (const auto cut = Framing::CutAround(Framing::FindFigure(px.data(), a_w, a_h), a_w, a_h); cut.cut) {
+            if (angle && angle->target != "face") {
+                if (const auto cut = Framing::CutTarget(Framing::FindFigure(px.data(), a_w, a_h), a_w, a_h, angle->target, angle->yaw, angle->pitch); cut.cut) {
+                    px = Framing::Crop(px, a_w, cut);
+                    a_w = a_h = cut.side;
+                    if (a_w < 512) {
+                        px = Framing::ScaleSquare(px, a_w, 512);
+                        a_w = a_h = 512;
+                    }
+                    logger::debug("Pictures: {} '{}' framed on {} ({}): {} px", name, id, angle->target, angle->title, a_w);
+                }
+            } else if (const auto cut = Framing::CutAround(Framing::FindFigure(px.data(), a_w, a_h), a_w, a_h); cut.cut) {
+                // 2.1.1: cut down to the figure (Framing): a Figure still frames a standing figure with room to spare, and
+                // a pose on the ground filled a third of the picture
                 px = Framing::Crop(px, a_w, cut);
                 logger::debug("Pictures: {} '{}' cut to the figure: {} px of {}", name, id, cut.side, a_w);
                 a_w = a_h = cut.side;
+            }
+            if (angle && std::abs(angle->roll) >= 0.5f && a_w == a_h) {
+                px = Framing::RotateZoom(px, a_w, angle->roll);
             }
             const bool nrLater = Neural::Deferred();   // 2.1.1: NR in a quiet moment (after the file is written)
             if (!nrLater) Neural::Process(px, a_w, a_h, "a meme picture");
@@ -691,9 +737,15 @@ namespace
             const std::size_t bytes = static_cast<std::size_t>(a_still->width) * a_still->height * 4;
             std::vector<std::uint8_t> rgba(a_still->rgba, a_still->rgba + bytes);
             auto description = Describe(job.meme, g_s.name);
+            if (job.angle && !job.angle->title.empty()) {
+                if (job.angle->target == "bust") description += ", framed on the bust/torso (" + job.angle->title + ")";
+                else if (job.angle->target == "groin") description += ", framed on the groin (" + job.angle->title + ")";
+                else if (job.angle->target == "butt") description += ", rear angle framed on the butt (" + job.angle->title + ")";
+                else description += " (" + job.angle->title + " angle)";
+            }
             if (undressed) description += "; " + g_s.name + " has " + g_s.missing + " off";
             Save(std::move(rgba), static_cast<int>(a_still->width), static_cast<int>(a_still->height), g_s.key, g_s.name,
-                undressed ? job.meme.id + "_nsfw" : job.meme.id, description);
+                undressed ? job.meme.id + "_nsfw" : job.meme.id, description, job.angle);
             ++g_s.saved;
             g_s.timeoutsInRow = 0;
         } else {
@@ -868,6 +920,15 @@ namespace
                 j.strip = true;
                 const auto at = std::uniform_int_distribution<std::size_t>(0, pick.size())(rng);
                 pick.insert(pick.begin() + static_cast<std::ptrdiff_t>(at), j);
+            }
+        }
+        // Unrestricted Selfie Studio angle profiles apply to meme pictures as well (face, bust, groin, butt, custom).
+        if (SelfieStudio::EnabledCount() > 0) {
+            for (auto& j : pick) {
+                if (const auto chosen = SelfieStudio::PickAngle(g_s.fid)) {
+                    j.angle = chosen->angle;
+                    SelfieStudio::NoteUsed(g_s.fid, chosen->angle.title);
+                }
             }
         }
         g_s.jobs = std::move(pick);
@@ -2190,6 +2251,28 @@ namespace Pictures
                     const bool ok = a_still && a_still->ok && a_still->rgba && a_still->width && a_still->height;
                     if (ok) rgba.assign(a_still->rgba, a_still->rgba + static_cast<std::size_t>(a_still->width) * a_still->height * 4);
                     else logger::info("Pictures: Phantasm drew no portrait ({})", a_still && a_still->reason ? a_still->reason : "no reason given");
+                    (*done)(std::move(rgba), ok ? static_cast<int>(a_still->width) : 0, ok ? static_cast<int>(a_still->height) : 0);
+                });
+            }, keep, &id);
+        if (r == PHANTASM_API::Result::Ok) return true;
+        delete keep;
+        return false;
+    }
+    bool Cutout(RE::FormID a_actor, int a_w, int a_h, const std::string& a_hints, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
+    {
+        if (!g_api || !a_done) return false;
+        using Done = std::function<void(std::vector<std::uint8_t>, int, int)>;
+        Poses::RestFace(a_actor, 6.0f);
+        auto* keep = new Done(std::move(a_done));
+        std::uint32_t id = 0;
+        const auto r = g_api->RequestStillHinted(g_client, a_actor, static_cast<std::uint32_t>(a_w), static_cast<std::uint32_t>(a_h), PHANTASM_API::Framing::Cutout, a_hints.c_str(),
+            [](const PHANTASM_API::Still* a_still, void* a_user) {
+                const std::unique_ptr<Done> done(static_cast<Done*>(a_user));
+                Util::Safely("Pictures: a cutout", [&] {
+                    std::vector<std::uint8_t> rgba;
+                    const bool ok = a_still && a_still->ok && a_still->rgba && a_still->width && a_still->height;
+                    if (ok) rgba.assign(a_still->rgba, a_still->rgba + static_cast<std::size_t>(a_still->width) * a_still->height * 4);
+                    else logger::info("Pictures: Phantasm drew no cutout ({})", a_still && a_still->reason ? a_still->reason : "no reason given");
                     (*done)(std::move(rgba), ok ? static_cast<int>(a_still->width) : 0, ok ? static_cast<int>(a_still->height) : 0);
                 });
             }, keep, &id);

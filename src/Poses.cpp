@@ -394,6 +394,10 @@ namespace
         bool scene = false;                            // 2.6.1: in a scene, held out clear of whoever is there (Scenes::Hold)
         RE::NiPoint3 lens;                             // a selfie's lens (SetArmLens): the device goes just short of it
         bool lensSet = false;
+        AngleCore::Angle angle;                        // Selfie Studio angle profile (SetArmAngle)
+        bool angleSet = false;
+        bool studio = false;
+        Poses::ArmSnapshot snap;
         std::chrono::steady_clock::time_point last{};
         int tap = 0;                                   // the other hand on the screen: 0 not, 1 scrolling (slides, a tap now and then), 2 typing
         float tapW = 0.0f;                             // that hand's own ease in and out
@@ -1070,7 +1074,12 @@ namespace Poses
         }
         h->use = a_use;
         h->hand = a_hand == 'l' ? 'l' : 'r';
-        if (a_use != ArmUse::Selfie) h->lensSet = false;
+        if (a_use != ArmUse::Selfie) {
+            h->lensSet = false;
+            h->angleSet = false;
+            h->studio = false;
+            h->snap = {};
+        }
         if (a_use != ArmUse::Read) h->tap = 0;   // the other hand taps only on a device at the chest
         if (h->phase == 0.0f) h->phase = std::uniform_real_distribution<float>(0.5f, 6.0f)(rng);
         g_armCount = static_cast<int>(g_arms.size());
@@ -1141,6 +1150,46 @@ namespace Poses
         }
     }
 
+    void SetArmAngle(RE::Actor* a_actor, const AngleCore::Angle& a_angle, bool a_studio)
+    {
+        if (!a_actor) return;
+        const auto clamped = AngleCore::Clamp(a_angle);
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid != a_actor->GetFormID()) continue;
+            h.angle = clamped;
+            if (h.hand != (clamped.hand == 'l' ? 'l' : 'r')) {
+                h.hand = clamped.hand == 'l' ? 'l' : 'r';
+                if (!a_studio) h.weight = 0.0f;
+            }
+            h.angleSet = true;
+            h.studio = a_studio;
+            if (a_studio) h.weight = 1.0f;
+        }
+    }
+
+    void ClearArmAngle(RE::Actor* a_actor)
+    {
+        if (!a_actor) return;
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid != a_actor->GetFormID()) continue;
+            h.angleSet = false;
+            h.studio = false;
+            h.snap = {};
+        }
+    }
+
+    std::optional<ArmSnapshot> GetArmSnapshot(RE::Actor* a_actor)
+    {
+        if (!a_actor || g_armCount.load() == 0) return std::nullopt;
+        std::scoped_lock armLock(g_armMx);
+        for (const auto& h : g_arms) {
+            if (h.fid == a_actor->GetFormID() && h.holds && h.snap.valid) return h.snap;
+        }
+        return std::nullopt;
+    }
+
     // a_scene: they are in a scene (OStim) and may hold the device there; a_grip: where (none: no hand of theirs is free now)
     static void ArmFrame(RE::Actor* a_actor, bool a_scene, const std::optional<Scenes::Grip>& a_grip)
     {
@@ -1154,10 +1203,11 @@ namespace Poses
         const float dt = std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
         h.last = now;
         h.t += dt;
-        if (a_grip && !h.leaving && h.hand != a_grip->hand) h.hand = a_grip->hand, h.weight = 0.0f;   // the other one is the freer now
+        if (a_grip && !h.angleSet && !h.leaving && h.hand != a_grip->hand) h.hand = a_grip->hand, h.weight = 0.0f;   // the other one is the freer now
         h.scene = a_scene;
-        const bool rest = a_scene && !a_grip;
-        h.weight = std::clamp(h.weight + (h.leaving || rest ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
+        const bool rest = a_scene && !a_grip && !h.angleSet;
+        if (h.studio && !h.leaving) h.weight = 1.0f;
+        else h.weight = std::clamp(h.weight + (h.leaving || rest ? -dt / 0.3f : dt / 0.35f), 0.0f, 1.0f);
         h.tapW = std::clamp(h.tapW + ((h.tap && !h.leaving && !a_scene && h.use == ArmUse::Read) ? dt / 0.45f : -dt / 0.3f), 0.0f, 1.0f);
         auto* root = a_actor->Get3D(false);
         const bool right = h.hand != 'l';
@@ -1173,6 +1223,7 @@ namespace Poses
             return;
         }
         h.holds = false;
+        h.snap.valid = false;
         if (!held.Whole()) return;
         const bool fine = mem.Begin(held);
         if (!otherMem.Begin(other) || !fine) {   // the animation's own arm is broken this frame: not touched
@@ -1182,11 +1233,26 @@ namespace Poses
         }
         auto* headBone = Bone(root, "NPC Head [Head]");
         auto body = headBone ? BodyOf(root, right ? held : other, right ? other : held) : std::nullopt;
-        if (a_grip && headBone && !body) {   // lying on a side: a scene's arm goes by the face, not by the chest
-            body = Body{};
-            body->fwd = a_grip->ahead, body->right = a_grip->right;
-            body->scale = std::clamp(headBone->world.scale, 0.3f, 3.0f);
-            body->chest = headBone->world.translate - a_grip->up * (20.0f * body->scale);
+        RE::NiPoint3 customUp{ 0.0f, 0.0f, 1.0f };
+        bool useCustomBasis = false;
+        if (headBone && !body) {   // lying on a side: a scene's arm goes by the face, not by the chest
+            if (a_grip) {
+                body = Body{};
+                body->fwd = a_grip->ahead, body->right = a_grip->right;
+                body->scale = std::clamp(headBone->world.scale, 0.3f, 3.0f);
+                body->chest = headBone->world.translate - a_grip->up * (20.0f * body->scale);
+                customUp = a_grip->up;
+                useCustomBasis = true;
+            } else if (h.angleSet) {
+                RE::NiPoint3 fh, fa, fu, fr;
+                Eyes::Face(a_actor, fh, fa, fu, fr);
+                body = Body{};
+                body->fwd = fa, body->right = fr;
+                body->scale = std::clamp(root->world.scale, 0.3f, 3.0f);
+                body->chest = headBone->world.translate - fu * (20.0f * body->scale);
+                customUp = fu;
+                useCustomBasis = true;
+            }
         }
         if (!body || rest) {   // no telling which way they face (lying on a side): the arm goes with the animation
             mem.End(held);
@@ -1201,7 +1267,7 @@ namespace Poses
         // heading as the game keeps them, smoothed: on a turn the arms came round after the body, running pulled them in,
         // and sitting down or getting up, where the animation carries the body off that place, left them hanging in the air.
         const float yaw = std::atan2(body->fwd.x, body->fwd.y);
-        if (!h.framed) {
+        if (!h.framed || h.studio) {
             h.yaw = yaw, h.chest = body->chest, h.bust = body->bust;
             h.framed = true;
         } else {
@@ -1213,22 +1279,46 @@ namespace Poses
             h.chest = body->chest + lag;
             h.bust = Smooth(h.bust, body->bust, dt, 0.4f);   // (it bounces)
         }
-        const auto up = a_grip ? a_grip->up : RE::NiPoint3{ 0.0f, 0.0f, 1.0f }, fwd = a_grip ? a_grip->ahead : RE::NiPoint3{ std::sin(h.yaw), std::cos(h.yaw), 0.0f };
+        const auto up = useCustomBasis ? customUp : (a_grip && !h.angleSet ? a_grip->up : RE::NiPoint3{ 0.0f, 0.0f, 1.0f });
+        const auto fwd = useCustomBasis ? body->fwd : (a_grip && !h.angleSet ? a_grip->ahead : RE::NiPoint3{ std::sin(h.yaw), std::cos(h.yaw), 0.0f });
         const auto rightV = Unit(Cross(fwd, up)), side = right ? rightV : rightV * -1.0f;
         const auto face = headBone->world.translate + (up * 3.0f + fwd * 4.0f) * s;
+        auto aimPoint = face;
+        if (h.angleSet && h.angle.target != "face") {
+            auto* pelvBone = Bone(root, "NPC Pelvis [Pelv]");
+            if (pelvBone) FreshUpTo(root, pelvBone);
+            const auto pelv = pelvBone ? pelvBone->world.translate : (body->chest - up * (30.0f * s));
+            if (h.angle.target == "bust") {
+                aimPoint = body->chest + fwd * (body->bust + 1.0f * s) - up * (1.0f * s);
+            } else if (h.angle.target == "groin") {
+                aimPoint = pelv + fwd * (5.5f * s) - up * (3.0f * s);
+            } else if (h.angle.target == "butt") {
+                aimPoint = pelv - fwd * (7.5f * s) - up * (1.5f * s);
+            }
+        }
         Device want;
-        if (a_grip) {   // 2.6.1: a scene: held out before their face, on the side where nobody is
+        float elbowRad = 0.0f;
+        if (h.angleSet) {   // Selfie Studio angle profile: relative to head position and chest facing
+            const auto targetAt = headBone->world.translate +
+                                  (rightV * h.angle.at[0] + fwd * h.angle.at[1] + up * h.angle.at[2]) * s;
+            want = TurnDevice(targetAt, aimPoint, up, h.angle.yaw, h.angle.pitch, h.angle.roll);
+            elbowRad = h.angle.elbow * kDegToRad;
+        } else if (a_grip) {   // 2.6.1: a scene: held out before their face, on the side where nobody is
             want.at = a_grip->at;
             want.normal = Unit(face - want.at);
+            want.up = up;
         } else if (h.lensSet) {   // a selfie: just short of the lens, below it and to the hand's side, as Oculory's snapped selfie
             want.at = h.lens - Unit(face - h.lens) * 1.0f + (side * 5.0f - up * 8.5f) * s;
             want.normal = Unit(face - want.at);
+            want.up = up;
         } else if (h.use == ArmUse::Film) {   // held up and ahead, the camera looking where they go
             want.at = headBone->world.translate + (up * -7.0f + fwd * 28.0f + side * 8.0f) * s;
             want.normal = Unit(face - want.at);
+            want.up = up;
         } else if (h.use == ArmUse::Selfie) {   // at arm's length before the face, as for a stream of themselves
             want.at = headBone->world.translate + (up * 4.5f + fwd * 34.0f + side * 12.0f) * s;
             want.normal = Unit(face - want.at);
+            want.up = up;
         } else {
             // reading or writing: before the chest, clear of it whatever its size, tilted half way to the face as a phone
             // is held; never quite still: a slow drift of a few millimetres, each at their own pace
@@ -1236,9 +1326,9 @@ namespace Poses
             const float ahead = std::clamp(h.bust / s + 14.0f, 23.0f, 31.0f);
             want.at = h.chest + (up * (8.0f + 0.4f * std::sin(t * 0.9f)) + fwd * (ahead + 0.3f * std::sin(t * 0.53f)) + side * (2.0f + 0.3f * std::sin(t * 0.37f))) * s;
             want.normal = Unit(Unit(face - want.at) - fwd * 0.5f);
+            want.up = up;
         }
-        want.up = up;
-        h.inHand = Hold(held, mem.anim[kHand], want, side, fwd, s);
+        h.inHand = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad);
         // Eased: between the animation's arm and the held one.
         for (std::size_t i = 0; i < kChain; ++i) {
             if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], h.weight);
@@ -1248,6 +1338,30 @@ namespace Poses
         h.holds = true;
         const auto& hand = held.b[kHand]->world;
         const Device dev{ hand.translate + hand.rotate * (h.inHand.at * hand.scale), Unit(hand.rotate * h.inHand.normal), Unit(hand.rotate * h.inHand.up) };
+        h.snap.valid = true;
+        h.snap.hand = h.hand;
+        h.snap.scale = s;
+        h.snap.bust = body->bust;
+        h.snap.head = headBone->world.translate;
+        h.snap.face = face;
+        h.snap.chest = body->chest;
+        h.snap.targetPoint = aimPoint;
+        h.snap.right = rightV;
+        h.snap.fwd = fwd;
+        h.snap.up = up;
+        h.snap.shoulder = held.b[1] ? held.b[1]->world.translate : RE::NiPoint3{};
+        h.snap.elbow = held.b[4] ? held.b[4]->world.translate : RE::NiPoint3{};
+        h.snap.wrist = hand.translate;
+        h.snap.devAt = dev.at;
+        h.snap.devNormal = dev.normal;
+        h.snap.devUp = dev.up;
+        if (h.angleSet) {
+            h.snap.reached = h.angle;
+            const auto rel = (dev.at - headBone->world.translate) * (1.0f / std::max(0.3f, s));
+            h.snap.reached.at = { Dot(rel, rightV), Dot(rel, fwd), Dot(rel, up) };
+            ReadTurn(dev, aimPoint, up, h.snap.reached.yaw, h.snap.reached.pitch, h.snap.reached.roll);
+            h.snap.reached = AngleCore::Clamp(std::move(h.snap.reached));
+        }
         if (!h.told) {
             h.handNode.reset(held.b[kHand]);
             h.put = hand.translate;
@@ -1370,19 +1484,22 @@ namespace Poses
         it->dead = a_dead;
         it->until = now + std::chrono::milliseconds(150);
     }
-    void GazeFrames()
+    void GazeFrames(bool a_allowPaused)
     {
         if (g_gazes.empty()) return;
-        if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) return;
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        const auto studioFid = SelfieStudio::Open() ? SelfieStudio::EditingActor() : 0;
+        if (paused && !a_allowPaused && !studioFid) return;
         const auto now = std::chrono::steady_clock::now();
         std::erase_if(g_gazes, [&](Gazing& g) {
+            if (paused && g.fid != studioFid) return false;
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
             auto* root = actor && actor->Is3DLoaded() ? actor->Get3D(false) : nullptr;
             if (!root || actor->IsDead()) return true;
             const float dt = std::clamp(std::chrono::duration<float>(now - g.last).count(), 0.0f, 0.1f);
             g.last = now;
             const bool on = now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
-            g.w = std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
+            g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
             const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w);   // the head bone's own way ahead: every skeleton's
             static int s_told = 0;
@@ -1391,14 +1508,19 @@ namespace Poses
         });
     }
 
-    void ArmFrames()
+    void ArmFrames(bool a_allowPaused)
     {
         if (g_armCount.load() == 0) return;
-        if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) return;   // 2.2.0: nothing is animated: the arms stay as they are
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        const auto studioFid = SelfieStudio::Open() ? SelfieStudio::EditingActor() : 0;
+        if (paused && !a_allowPaused && !studioFid) return;   // 2.2.0: nothing is animated: the arms stay as they are
         std::vector<std::pair<RE::FormID, bool>> held;
         {
             std::scoped_lock armLock(g_armMx);
-            for (const auto& h : g_arms) held.emplace_back(h.fid, h.use == ArmUse::Selfie);
+            for (const auto& h : g_arms) {
+                if (paused && h.fid != studioFid) continue;
+                held.emplace_back(h.fid, h.use == ArmUse::Selfie);
+            }
         }
         for (const auto& [fid, selfie] : held) {
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid);

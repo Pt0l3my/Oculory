@@ -359,6 +359,7 @@ namespace Scenes
         for (auto* o : a_all) {
             if (o != a_actor) others.push_back(o);
         }
+        const bool hasAngles = SelfieStudio::EnabledCount() > 0;
         char hand = Poses::SceneFreeHand(a_actor, a_all);
         if (MayHold(a_actor)) {   // 2.6.3: the hand a selfie can be taken with: the arm out, and a clear view of the face from there
             Out o;
@@ -366,13 +367,16 @@ namespace Scenes
             o.keep = 0;
             Look(a_actor, others, ArmWay() == "always", true, o);
             hand = o.hand;
-            if (hand && o.inWay > 6.0f) {
+            if (hand && o.inWay > 6.0f && !hasAngles) {
                 logger::debug("Scenes: no selfie of {} now: somebody is between the device and the face from every side ({:.0f} units)", NameOf(a_actor), o.inWay);
                 return false;
             }
         }
+        if (!hand && hasAngles && ArmWay() == "always") hand = 'r';
         if (!hand) return false;
         if (!Eyes::SceneSelfie(a_actor, hand, others, a_session)) return false;
+        if (const auto dev = Poses::DeviceInHand(a_actor); dev && dev->hand && std::string_view(dev->hand->name.c_str()).find("L Hand") != std::string_view::npos) hand = 'l';
+        else if (const auto snap = Poses::GetArmSnapshot(a_actor)) hand = snap->hand;
         Keep(a_actor, hand);
         std::string with;
         for (auto* o : others) with += (with.empty() ? "" : ", ") + NameOf(o);

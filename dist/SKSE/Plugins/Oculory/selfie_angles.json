@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "about": "Oculory Selfie Studio angle profiles. target: face, bust, groin, or butt; at: [right, ahead, up] from the head divided by skeleton scale; yaw/pitch/roll: degrees away from looking straight at the target; elbow: swing in degrees around the shoulder-to-wrist line. Used across all selfies and meme pictures.",
+  "angles": [
+    {
+      "title": "High right",
+      "on": true,
+      "weight": 1.0,
+      "hand": "r",
+      "target": "face",
+      "at": [12.0, 34.0, 11.0],
+      "yaw": 0.0,
+      "pitch": -6.0,
+      "roll": 4.0,
+      "elbow": 18.0
+    },
+    {
+      "title": "High left",
+      "on": true,
+      "weight": 1.0,
+      "hand": "l",
+      "target": "face",
+      "at": [-12.0, 34.0, 11.0],
+      "yaw": 0.0,
+      "pitch": -6.0,
+      "roll": -4.0,
+      "elbow": 18.0
+    },
+    {
+      "title": "Eye level",
+      "on": true,
+      "weight": 0.8,
+      "hand": "r",
+      "target": "face",
+      "at": [7.0, 36.0, 3.5],
+      "yaw": 0.0,
+      "pitch": -3.0,
+      "roll": 0.0,
+      "elbow": 8.0
+    },
+    {
+      "title": "Three-quarter",
+      "on": true,
+      "weight": 0.7,
+      "hand": "r",
+      "target": "face",
+      "at": [18.0, 31.0, 8.0],
+      "yaw": -4.0,
+      "pitch": -5.0,
+      "roll": 5.0,
+      "elbow": 22.0
+    },
+    {
+      "title": "Bust front",
+      "on": true,
+      "weight": 0.9,
+      "hand": "r",
+      "target": "bust",
+      "at": [4.0, 35.0, -14.0],
+      "yaw": 0.0,
+      "pitch": -4.0,
+      "roll": 0.0,
+      "elbow": 12.0
+    },
+    {
+      "title": "Bust angled",
+      "on": true,
+      "weight": 0.9,
+      "hand": "r",
+      "target": "bust",
+      "at": [22.0, 29.0, -11.0],
+      "yaw": -3.0,
+      "pitch": -5.0,
+      "roll": 5.0,
+      "elbow": 20.0
+    },
+    {
+      "title": "Groin front",
+      "on": true,
+      "weight": 0.8,
+      "hand": "r",
+      "target": "groin",
+      "at": [4.0, 31.0, -28.0],
+      "yaw": 0.0,
+      "pitch": 0.0,
+      "roll": 0.0,
+      "elbow": 8.0
+    },
+    {
+      "title": "Groin angled",
+      "on": true,
+      "weight": 0.8,
+      "hand": "r",
+      "target": "groin",
+      "at": [20.0, 26.0, -33.0],
+      "yaw": 0.0,
+      "pitch": 0.0,
+      "roll": 6.0,
+      "elbow": -8.0
+    },
+    {
+      "title": "Butt rear",
+      "on": true,
+      "weight": 0.8,
+      "hand": "r",
+      "target": "butt",
+      "at": [14.0, -27.0, -40.0],
+      "yaw": 0.0,
+      "pitch": 0.0,
+      "roll": 0.0,
+      "elbow": 5.0
+    },
+    {
+      "title": "Butt angled",
+      "on": true,
+      "weight": 0.8,
+      "hand": "r",
+      "target": "butt",
+      "at": [24.0, -22.0, -32.0],
+      "yaw": 0.0,
+      "pitch": 0.0,
+      "roll": -6.0,
+      "elbow": -10.0
+    }
+  ]
+}

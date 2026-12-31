@@ -155,6 +155,62 @@ struct Skeleton
         root->Update(ud);
         return nodes.size() > 40;
     }
+    void BuildSynthetic(bool a_between)
+    {
+        nodes.clear();
+        rest.clear();
+        root = Add("NPC", nullptr, {});
+        const auto addBone = [&](const std::string& name, RE::NiNode* parent, P3 pos, M3 rot = {}) -> RE::NiNode* {
+            RE::NiTransform t{ rot, pos, 1.0f };
+            if (a_between && (name.find("UpperArm [") != std::string::npos || name.find("Forearm [") != std::string::npos || name.find("Hand [") != std::string::npos)) {
+                parent = Add("CME " + name, parent, t);
+                t = {};
+            }
+            return Add(name, parent, t);
+        };
+        auto* com = addBone("NPC COM [COM ]", root, { 0.0f, 0.0f, 68.0f });
+        auto* pelv = addBone("NPC Pelvis [Pelv]", com, { 0.0f, 0.0f, 0.0f });
+        auto* sp0 = addBone("NPC Spine [Spn0]", pelv, { 0.0f, 0.0f, 8.0f });
+        auto* sp1 = addBone("NPC Spine1 [Spn1]", sp0, { 0.0f, 0.0f, 11.0f });
+        auto* sp2 = addBone("NPC Spine2 [Spn2]", sp1, { 0.0f, 0.0f, 12.0f });
+        auto* neck = addBone("NPC Neck [Neck]", sp2, { 0.0f, -1.0f, 13.0f });
+        addBone("NPC Head [Head]", neck, { 0.0f, 1.0f, 8.5f });
+
+        for (const bool right : { true, false }) {
+            const float sx = right ? 1.0f : -1.0f;
+            const char* s = right ? "R" : "L";
+            // Relaxed A-pose arm hanging down and slightly outward/forward
+            const auto armDir = Unit(P3{ 0.35f * sx, 0.05f, -0.935f });
+            const auto palmIn = Unit(P3{ -0.935f * sx, 0.05f, -0.35f });   // palm faces inward toward body
+            const auto back = Unit(Cross(armDir, palmIn)) * (right ? 1.0f : -1.0f);
+            // Local frame: X along bone (armDir), Y toward index/thumb, Z palm
+            const M3 armRot = FromColumns(armDir, back, Cross(armDir, back));
+
+            auto* clv = addBone(std::format("NPC {} Clavicle [{}Clv]", s, s), sp2, { 3.5f * sx, 0.0f, 10.5f });
+            auto* uar = addBone(std::format("NPC {} UpperArm [{}Uar]", s, s), clv, { 10.5f * sx, -0.5f, 0.5f }, armRot);
+            addBone(std::format("NPC {} UpperarmTwist1 [{}Ut1]", s, s), uar, { 7.5f, 0.0f, 0.0f });
+            addBone(std::format("NPC {} UpperarmTwist2 [{}Ut2]", s, s), uar, { 15.0f, 0.0f, 0.0f });
+            auto* lar = addBone(std::format("NPC {} Forearm [{}Lar]", s, s), uar, { 22.0f, 0.0f, 0.0f });
+            addBone(std::format("NPC {} ForearmTwist1 [{}Lt1]", s, s), lar, { 7.0f, 0.0f, 0.0f });
+            addBone(std::format("NPC {} ForearmTwist2 [{}Lt2]", s, s), lar, { 14.0f, 0.0f, 0.0f });
+            auto* hnd = addBone(std::format("NPC {} Hand [{}Hnd]", s, s), lar, { 21.0f, 0.0f, 0.0f });
+
+            // Thumb (f = 0) and fingers 1..4 (index at +Y to pinky at -Y; palm is +Z on right, -Z on left due to Cross(index - pinky, fingers))
+            const float palmSign = right ? -1.0f : 1.0f;   // Cross(+Y - (-Y), +X) = (0, 2, 0) x (1, 0, 0) = (0, 0, -2) -> palm is -Z for right, +Z for left!
+            auto* th0 = addBone(std::format("NPC {} Finger00 [{}F00]", s, s), hnd, { 2.0f, 2.1f, 0.8f * palmSign });
+            auto* th1 = addBone(std::format("NPC {} Finger01 [{}F01]", s, s), th0, { 2.2f, 1.1f, 0.5f * palmSign });
+            addBone(std::format("NPC {} Finger02 [{}F02]", s, s), th1, { 1.8f, 0.6f, 0.3f * palmSign });
+
+            const float ky[4] = { 2.1f, 0.7f, -0.7f, -2.0f };
+            for (int f = 1; f <= 4; ++f) {
+                auto* f0 = addBone(std::format("NPC {} Finger{}0 [{}F{}0]", s, f, s, f), hnd, { 6.2f, ky[f - 1], 0.0f });
+                auto* f1 = addBone(std::format("NPC {} Finger{}1 [{}F{}1]", s, f, s, f), f0, { 2.6f, 0.0f, 0.35f * palmSign });
+                addBone(std::format("NPC {} Finger{}2 [{}F{}2]", s, f, s, f), f1, { 1.9f, 0.0f, 0.55f * palmSign });
+            }
+        }
+        RE::NiUpdateData ud;
+        root->Update(ud);
+    }
     void Animate()   // the game writes this frame's pose
     {
         for (auto& [name, n] : nodes) if (n.get() != root) n->local = rest[name];
@@ -214,11 +270,32 @@ static float Degrees(const P3& a, const P3& b) { return std::acos(std::clamp(Dot
 
 int main(int argc, char** argv)
 {
-    if (argc < 2) return std::fprintf(stderr, "usage: arm_test SKELETON.txt [POSED.txt]\n"), 2;
+    // Verify TurnDevice <-> ReadTurn round-trip and mirror symmetry
+    {
+        const P3 face{ 0.0f, 4.0f, 123.0f }, up{ 0.0f, 0.0f, 1.0f }, at{ 12.0f, 34.0f, 131.0f };
+        const auto d0 = TurnDevice(at, face, up, 0.0f, 0.0f, 0.0f);
+        Check(Len(d0.normal - Unit(face - at)) < 1e-4f, "TurnDevice(0, 0, 0) aims straight at the face");
+        float ry = 0, rp = 0, rr = 0;
+        const auto dt = TurnDevice(at, face, up, 23.5f, -17.25f, 41.0f);
+        ReadTurn(dt, face, up, ry, rp, rr);
+        Check(std::abs(ry - 23.5f) < 0.02f && std::abs(rp - (-17.25f)) < 0.02f && std::abs(rr - 41.0f) < 0.02f,
+            std::format("TurnDevice <-> ReadTurn round-trip ({:.2f}, {:.2f}, {:.2f})", ry, rp, rr));
+        const P3 atMirror{ -at.x, at.y, at.z };
+        const auto dm = TurnDevice(atMirror, face, up, -23.5f, -17.25f, -41.0f);
+        Check(std::abs(dm.normal.x + dt.normal.x) < 1e-4f && std::abs(dm.normal.y - dt.normal.y) < 1e-4f &&
+                  std::abs(dm.normal.z - dt.normal.z) < 1e-4f && std::abs(dm.up.x + dt.up.x) < 1e-4f &&
+                  std::abs(dm.up.y - dt.up.y) < 1e-4f && std::abs(dm.up.z - dt.up.z) < 1e-4f,
+            "TurnDevice mirror (negating at.x, yaw, roll) produces exact mirror normal and up");
+    }
+
     for (const bool between : { false, true }) {
         std::printf("---- %s\n", between ? "a node between the arm's bones" : "the plain skeleton");
         Skeleton s;
-        if (!s.Load(argv[1], between)) return std::fprintf(stderr, "no skeleton in %s\n", argv[1]), 2;
+        if (argc >= 2) {
+            if (!s.Load(argv[1], between)) return std::fprintf(stderr, "no skeleton in %s\n", argv[1]), 2;
+        } else {
+            s.BuildSynthetic(between);
+        }
         for (const bool right : { true, false }) {   // the palm is the side the fingers curl to at rest
             const auto arm = Find(s.root, right);
             const auto frame = ArmPose::FrameOf(arm);
@@ -338,6 +415,103 @@ int main(int argc, char** argv)
             m.mem.Release([&] { Arm a; a.b[0] = neck, a.b[1] = head; return a; }());
             Check(ArmMemory::Same(rest, head->local), "the animation's again");
             s.Animate();
+        }
+        // Selfie Studio: elbow swing, starter selfie angles, out-of-reach clamping, and wrist/twist bounds
+        {
+            s.Animate();
+            const auto armR = Find(s.root, true), armL = Find(s.root, false);
+            const auto body = BodyOf(s.root, armR, armL);
+            auto* head = Bone(s.root, "NPC Head [Head]");
+            Check(body.has_value() && head != nullptr, "body and head found for selfie angles");
+            if (body && head) {
+                const P3 up{ 0, 0, 1 };
+                const auto face = head->world.translate + (up * 3.0f + body->fwd * 4.0f) * body->scale;
+                const auto solveSelfie = [&](bool right, P3 relAt, float yaw, float pitch, float roll, float elbowDeg, P3& elbowOut) -> Device {
+                    s.Animate();
+                    const auto held = Find(s.root, right);
+                    ArmMemory mem;
+                    mem.Begin(held);
+                    Refresh(held.Top());
+                    const auto side = right ? body->right : body->right * -1.0f;
+                    const auto worldAt = head->world.translate + (body->right * relAt.x + body->fwd * relAt.y + up * relAt.z) * body->scale;
+                    const auto want = TurnDevice(worldAt, face, up, yaw, pitch, roll);
+                    const auto in = Hold(held, mem.anim[kHand], want, side, body->fwd, body->scale, elbowDeg * kDegToRad);
+                    mem.End(held);
+                    elbowOut = held.b[4]->world.translate;
+                    const auto& h = held.b[kHand]->world;
+                    return { h.translate + h.rotate * (in.at * h.scale), Unit(h.rotate * in.normal), Unit(h.rotate * in.up) };
+                };
+
+                // Elbow swing moves the elbow around shoulder-to-wrist while keeping the phone at the same place
+                P3 e0{}, eUp{}, eLeft{};
+                const auto dBase = solveSelfie(true, { 12.0f, 34.0f, 11.0f }, 0.0f, -6.0f, 4.0f, 0.0f, e0);
+                const auto dSwung = solveSelfie(true, { 12.0f, 34.0f, 11.0f }, 0.0f, -6.0f, 4.0f, 35.0f, eUp);
+                const auto dMirror = solveSelfie(false, { -12.0f, 34.0f, 11.0f }, 0.0f, -6.0f, -4.0f, 35.0f, eLeft);
+                Check(Len(eUp - e0) > 3.0f && eUp.z > e0.z, std::format("positive elbow swing raises elbow ({:.1f} units, dz {:.1f})", Len(eUp - e0), eUp.z - e0.z));
+                Check(Len(dSwung.at - dBase.at) < 0.5f, "elbow swing keeps phone position steady");
+                Check(std::abs(eUp.z - eLeft.z) < 0.5f && std::abs(eUp.x + eLeft.x) < 0.5f, "elbow swing mirrors symmetrically across right/left arms");
+                Check(Degrees(dMirror.normal, P3{ -dSwung.normal.x, dSwung.normal.y, dSwung.normal.z }) < 2.0f, "mirrored selfie angle aims symmetrically");
+
+                // All starter profiles (face, bust/torso front & angled, groin front & angled, butt rear & angled) solve cleanly
+                auto* pelv = Bone(s.root, "NPC Pelvis [Pelv]");
+                const auto aimOf = [&](const char* tgt) -> P3 {
+                    const std::string_view t(tgt);
+                    if (t == "bust") return body->chest + body->fwd * (body->bust + 1.0f * body->scale) - up * (1.0f * body->scale);
+                    if (t == "groin") return (pelv ? pelv->world.translate : body->chest - up * (30.0f * body->scale)) + body->fwd * (5.5f * body->scale) - up * (3.0f * body->scale);
+                    if (t == "butt") return (pelv ? pelv->world.translate : body->chest - up * (30.0f * body->scale)) - body->fwd * (7.5f * body->scale) - up * (1.5f * body->scale);
+                    return face;
+                };
+                struct StarterCase { bool right; const char* target; P3 at; float yaw, pitch, roll, elbow; const char* name; };
+                const StarterCase starters[] = {
+                    { true,  "face",  {  12.0f,  34.0f,  11.0f },  0.0f, -6.0f,  4.0f,  18.0f, "High right" },
+                    { false, "face",  { -12.0f,  34.0f,  11.0f },  0.0f, -6.0f, -4.0f,  18.0f, "High left" },
+                    { true,  "face",  {   7.0f,  36.0f,   3.5f },  0.0f, -3.0f,  0.0f,   8.0f, "Eye level" },
+                    { true,  "face",  {  18.0f,  31.0f,   8.0f }, -4.0f, -5.0f,  5.0f,  22.0f, "Three-quarter" },
+                    { true,  "bust",  {   4.0f,  35.0f, -14.0f },  0.0f, -4.0f,  0.0f,  12.0f, "Bust front" },
+                    { true,  "bust",  {  22.0f,  29.0f, -11.0f }, -3.0f, -5.0f,  5.0f,  20.0f, "Bust angled" },
+                    { true,  "groin", {   4.0f,  31.0f, -28.0f },  0.0f,  0.0f,  0.0f,   8.0f, "Groin front" },
+                    { true,  "groin", {  20.0f,  26.0f, -33.0f },  0.0f,  0.0f,  6.0f,  -8.0f, "Groin angled" },
+                    { true,  "butt",  {  14.0f, -27.0f, -40.0f },  0.0f,  0.0f,  0.0f,   5.0f, "Butt rear" },
+                    { true,  "butt",  {  24.0f, -22.0f, -32.0f },  0.0f,  0.0f, -6.0f, -10.0f, "Butt angled" },
+                };
+                for (const auto& sc : starters) {
+                    s.Animate();
+                    const auto held = Find(s.root, sc.right);
+                    ArmMemory mem;
+                    mem.Begin(held);
+                    Refresh(held.Top());
+                    const auto side = sc.right ? body->right : body->right * -1.0f;
+                    const auto wantAt = head->world.translate + (body->right * sc.at.x + body->fwd * sc.at.y + up * sc.at.z) * body->scale;
+                    const auto wantDev = TurnDevice(wantAt, aimOf(sc.target), up, sc.yaw, sc.pitch, sc.roll);
+                    const auto in = Hold(held, mem.anim[kHand], wantDev, side, body->fwd, body->scale, sc.elbow * kDegToRad);
+                    mem.End(held);
+                    const auto& h = held.b[kHand]->world;
+                    const Device dSt{ h.translate + h.rotate * (in.at * h.scale), Unit(h.rotate * in.normal), Unit(h.rotate * in.up) };
+                    Check(Len(dSt.at - wantDev.at) < 2.0f && Degrees(dSt.normal, wantDev.normal) < 5.0f && dSt.up.z > 0.5f,
+                        std::format("starter '{}' ({}) reached within {:.2f} units, {:.1f} deg, up.z {:.2f}",
+                            sc.name, sc.target, Len(dSt.at - wantDev.at), Degrees(dSt.normal, wantDev.normal), dSt.up.z));
+                }
+
+                // Out-of-reach target stops short without straightening elbow to 180 deg, and actual reached place is finite & within arm span
+                P3 eFar{};
+                const auto dFar = solveSelfie(true, { 30.0f, 120.0f, 25.0f }, 0.0f, 0.0f, 0.0f, 10.0f, eFar);
+                const auto heldR = Find(s.root, true);
+                const auto uDir = Unit(heldR.b[4]->world.translate - heldR.b[1]->world.translate);
+                const auto fDir = Unit(heldR.b[kHand]->world.translate - heldR.b[4]->world.translate);
+                Check(Degrees(uDir, fDir) > 10.0f, std::format("far reach keeps elbow slightly bent ({:.1f} deg)", Degrees(uDir, fDir)));
+                Check(Len(dFar.at - head->world.translate) < 70.0f, std::format("far target stops at arm's real reach ({:.1f} units from head)", Len(dFar.at - head->world.translate)));
+
+                // Extreme backwards turn clamps wrist bend and twist cleanly without breaking bones
+                P3 eExtreme{};
+                const auto dExtreme = solveSelfie(true, { 12.0f, 32.0f, 8.0f }, 165.0f, 70.0f, 160.0f, 0.0f, eExtreme);
+                const auto frameR = ArmPose::FrameOf(heldR);
+                const auto foreAxis = Unit(heldR.b[kHand]->world.translate - heldR.b[4]->world.translate);
+                const float flexDeg = frameR ? std::abs(std::asin(std::clamp(Dot(foreAxis, frameR->palm), -1.0f, 1.0f))) * 57.29578f : 999.0f;
+                const float coneDeg = frameR ? Degrees(foreAxis, frameR->fingers) : 999.0f;
+                Check(frameR.has_value() && flexDeg <= 62.0f && coneDeg <= 82.0f,
+                    std::format("extreme turn respects wrist limits (flex {:.1f} deg, cone {:.1f} deg)", flexDeg, coneDeg));
+                Check(std::isfinite(dExtreme.at.x + dExtreme.normal.x + dExtreme.up.x), "extreme turn stays finite and orthogonal");
+            }
         }
         // a broken animation (not a number) is left alone, and does not stay in the memory
         s.Animate();

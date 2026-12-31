@@ -102,6 +102,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Eyes.cpp
     src/Poses.cpp
     src/Slate.cpp
+    src/SelfieStudio.cpp
     src/Selfies.cpp
     src/Undress.cpp
     src/PhotoMode.cpp

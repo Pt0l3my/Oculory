@@ -148,6 +148,13 @@ namespace
         bool after = false, afterOn = false;
         std::uint32_t taking = 0;   // 2.5.0: the hidden camera's picture on its way (Screen::Hidden's number)
         Clock::time_point takingAt{};
+        // Selfie Studio saved angle profile (unrestricted across every selfie)
+        bool useAngle = false;
+        SelfieStudio::ChosenAngle chosen{};
+        std::vector<std::size_t> triedAngles;
+        AngleCore::Angle bestAngle{};
+        float bestPenalty = 1.0e9f;
+        bool hasBest = false, restoredBest = false;
     };
 
     // 2.0.9: before a selfie or a photo, the device comes out by the arm alone and they tap and slide through it a few
@@ -470,6 +477,7 @@ namespace
         Util::Safely("Heads to the devices", [] { Poses::GazeFrames(); });   // 2.8.0: before the arms: the device's screen goes by the face
         Poses::ArmFrames();
         Slate::Frame();
+        SelfieStudio::Frame();
         LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
         Selfies::Frame();
         Sandbox::Frame();   // 2.0.9
@@ -491,9 +499,29 @@ namespace
         if (std::exchange(g_cameraRan, false)) return;
         auto* camera = RE::PlayerCamera::GetSingleton();
         auto* ui = RE::UI::GetSingleton();
-        if (!g_worldReady.load() || !camera || !camera->IsInFreeCameraMode() || !ui || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) return;
+        if (!g_worldReady.load() || !camera || !ui || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) return;
+        if (!camera->IsInFreeCameraMode()) {
+            if (SelfieStudio::Open()) {
+                Util::PlayClock::Tick(!ui->GameIsPaused());
+                Util::Safely("Selfie Studio paused frame", [] {
+                    Poses::GazeFrames(true);
+                    Poses::ArmFrames(true);
+                    if (auto* sa = RE::TESForm::LookupByID<RE::Actor>(SelfieStudio::EditingActor())) Slate::StudioFrame(sa);
+                    SelfieStudio::Frame();
+                });
+            }
+            return;
+        }
         if (ui->GameIsPaused()) {
             Util::PlayClock::Tick(false);
+            if (SelfieStudio::Open()) {
+                Util::Safely("Selfie Studio free-camera paused frame", [] {
+                    Poses::GazeFrames(true);
+                    Poses::ArmFrames(true);
+                    if (auto* sa = RE::TESForm::LookupByID<RE::Actor>(SelfieStudio::EditingActor())) Slate::StudioFrame(sa);
+                    SelfieStudio::Frame();
+                });
+            }
             return;
         }
         static bool s_told = false;
@@ -609,7 +637,16 @@ namespace
             RE::NiPoint3 origin, nowFwd;
             if (!cam->WindowPointToRay(1, 1, origin, nowFwd, 2.0f, 2.0f)) return;
             const Sit sit(*g_hopSeat);
-            if (g_prep.on && g_prep.scene && g_shot.selfie && g_prep.shot.serial == g_shot.serial) {   // 2.6.3: the face goes on moving in a scene
+            if (g_prep.on && g_prep.useAngle && g_shot.selfie && g_prep.shot.serial == g_shot.serial) {
+                if (auto* who = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid); who && who->Is3DLoaded()) {
+                    if (const auto snap = Poses::GetArmSnapshot(who)) {
+                        g_eye = snap->devAt + snap->devNormal * (3.0f * snap->scale);
+                        g_fwd = snap->devNormal;
+                        g_shot.up = snap->devUp;
+                        g_shot.tall = SelfieStudio::PicFullTanV();
+                    }
+                }
+            } else if (g_prep.on && g_prep.scene && g_shot.selfie && g_prep.shot.serial == g_shot.serial) {   // 2.6.3: the face goes on moving in a scene
                 auto* with = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr;
                 if (auto* who = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid); who && who->Is3DLoaded()) SceneView(who, with, g_shot, g_eye, g_fwd);
             }
@@ -1075,6 +1112,7 @@ namespace
         for (auto& handle : lists->highActorHandles) {
             auto a = handle.get();
             if (Util::Gone(a.get()) || a->IsDead() || a->IsInCombat() || !a->Is3DLoaded() || a->IsChild()) continue;
+            if (SelfieStudio::Open() && a->GetFormID() == SelfieStudio::EditingActor()) continue;
             if (speaker && speaker.get() == a.get()) continue;
             const char* raw = a->GetDisplayFullName();
             if (!raw || !*raw) continue;
@@ -1692,6 +1730,10 @@ namespace
         const auto session = g_prep.shot.session;
         auto* actor = RE::TESForm::LookupByID<RE::Actor>(g_prep.fid);
         if (actor && actor->Is3DLoaded()) {
+            if (g_prep.useAngle) {
+                Poses::ClearArmAngle(actor);
+                Poses::ReleaseArm(actor);
+            }
             Slate::Release(actor);
             if (g_prep.ena) Poses::Stop(actor);
             if (g_prep.shot.selfie && !g_prep.shot.face.empty()) Poses::ClearFace(actor);
@@ -2114,8 +2156,26 @@ namespace
                 g_prep.leadDone = true;
                 Slate::Tap(actor, 0);
                 Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_prep.grip);
+                if (g_prep.useAngle) Poses::SetArmAngle(actor, g_prep.chosen.angle);
             }
-            if (g_prep.scene) {   // 2.6.3
+            if (g_prep.useAngle) {
+                if (const auto snap = Poses::GetArmSnapshot(actor)) {
+                    lens = snap->devAt + snap->devNormal * (3.0f * snap->scale);
+                    look = snap->devNormal;
+                    g_prep.shot.up = snap->devUp;
+                    g_prep.shot.tall = SelfieStudio::PicFullTanV();
+                } else if (const auto dev = Poses::DeviceInHand(actor)) {
+                    lens = dev->at + dev->normal * (3.0f * dev->scale);
+                    look = dev->normal;
+                    g_prep.shot.up = dev->up;
+                    g_prep.shot.tall = SelfieStudio::PicFullTanV();
+                } else {
+                    const auto head = HeadOf(actor);
+                    lens = head + RE::NiPoint3{ std::sin(actor->GetAngleZ()), std::cos(actor->GetAngleZ()), 0.0f } * 36.0f;
+                    look = Unit(head - lens);
+                }
+                if (g_prep.ena) Poses::HideProps(actor, true);
+            } else if (g_prep.scene) {   // 2.6.3
                 auto* with = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr;
                 SceneView(actor, with, g_prep.shot, lens, look);
             } else if (g_prep.grip) {   // in their hand (2.0.0): the device's front camera, a forearm or two from the face
@@ -2129,13 +2189,58 @@ namespace
             }
             HeadToLens(g_prep.fid, lens);
             HeadToLens(g_prep.with, lens);
-            if (g_prep.posed && !g_prep.handCheck && !g_prep.grip) Slate::HoverAt(actor, lens, HeadOf(actor));   // the device hangs where the picture is taken from
+            if (g_prep.posed && !g_prep.handCheck && !g_prep.grip && !g_prep.useAngle) Slate::HoverAt(actor, lens, HeadOf(actor));   // the device hangs where the picture is taken from
         }
         if (!g_prep.solid && g_prep.ena) {   // EnaPoser's phone kept as the device: its screen opaque once it is there
             g_prep.solid = !Flag("wcPhoneScreen", true) || !Slate::Device().starts_with("phone") || Poses::SolidScreens(actor) > 0 || now - g_prep.started > 3s;
         }
         if (now < g_prep.shootAt || g_prep.heldRetry) return;
-        if (g_prep.scene && now < g_prep.shootAt + 2500ms && !Scenes::Settled(actor)) return;   // 2.6.3: the arm is still on its way out
+        if (g_prep.scene && !g_prep.useAngle && now < g_prep.shootAt + 2500ms && !Scenes::Settled(actor)) return;   // 2.6.3: the arm is still on its way out
+        if (g_prep.useAngle && g_prep.shot.selfie) {
+            if (const auto snap = Poses::GetArmSnapshot(actor)) {
+                std::vector<RE::Actor*> others;
+                if (g_prep.scene) {
+                    for (const auto f : Scenes::With(actor)) {
+                        if (auto* o = RE::TESForm::LookupByID<RE::Actor>(f); o && o->Is3DLoaded()) others.push_back(o);
+                    }
+                } else if (auto* w = g_prep.with ? RE::TESForm::LookupByID<RE::Actor>(g_prep.with) : nullptr; w && w->Is3DLoaded()) {
+                    others.push_back(w);
+                }
+                const auto report = SelfieStudio::CheckActorAngle(actor, *snap, others);
+                const float pen = report.Penalty();
+                if (!g_prep.hasBest || pen < g_prep.bestPenalty) {
+                    g_prep.hasBest = true;
+                    g_prep.bestPenalty = pen;
+                    g_prep.bestAngle = g_prep.chosen.angle;
+                }
+                if (!report.AllOk() && g_prep.triedAngles.size() < 3) {
+                    if (const auto next = SelfieStudio::PickAngle(actor->GetFormID(), g_prep.triedAngles)) {
+                        g_prep.triedAngles.push_back(next->index);
+                        g_prep.chosen = *next;
+                        g_prep.grip = next->angle.hand;
+                        Slate::Grip(actor, g_prep.grip);
+                        if (g_prep.scene) Scenes::Keep(actor, g_prep.grip);
+                        Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_prep.grip);
+                        Poses::SetArmAngle(actor, next->angle);
+                        g_prep.shootAt = now + 750ms;
+                        logger::debug("Selfies: {} tries another saved angle '{}' (attempt {} of 3)", g_prep.shot.name, next->angle.title, g_prep.triedAngles.size());
+                        return;
+                    }
+                }
+                if (!report.AllOk() && g_prep.hasBest && !g_prep.restoredBest && pen > g_prep.bestPenalty + 1.0f) {
+                    g_prep.restoredBest = true;
+                    g_prep.chosen.angle = g_prep.bestAngle;
+                    g_prep.grip = g_prep.bestAngle.hand;
+                    Slate::Grip(actor, g_prep.grip);
+                    if (g_prep.scene) Scenes::Keep(actor, g_prep.grip);
+                    Poses::HoldArm(actor, Poses::ArmUse::Selfie, g_prep.grip);
+                    Poses::SetArmAngle(actor, g_prep.bestAngle);
+                    g_prep.shootAt = now + 750ms;
+                    return;
+                }
+            }
+            SelfieStudio::NoteUsed(actor->GetFormID(), g_prep.chosen.angle.title);
+        }
         const bool hidden = HiddenOn();
         if (hidden && (g_slow || !Screen::HiddenFree())) return;   // 2.5.0: one a frame; the next one's turn comes
         if (!hidden && !Screen::QuickReady() && !Input::Overlay().empty()) {   // a menu, a window or another mod's page would be in the picture: a moment later
@@ -2184,7 +2289,7 @@ namespace
         } else if (g_prep.shot.selfie) {
             eye = lens;   // the slate is at the lens: out of the picture
             fwd = look;
-            if (!g_prep.ena && !g_prep.scene) {   // 2.0.9: a scene's selfie has its arm held already
+            if (!g_prep.ena && !g_prep.scene && !g_prep.useAngle) {   // 2.0.9: a scene's selfie has its arm held already
                 arm = { SelfieLens(actor, false), g_prep.shot.gesture };
             }
             g_prep.shot.people = PeopleInView(actor, eye, fwd);
@@ -2274,6 +2379,7 @@ namespace
         }
         const bool posesOn = a_selfie ? Flag("wcSelfiePoses", true) : Flag("wcEyesPoses", true);
         const bool handsFree = Flag("wcHandsFreePoses", false);   // 2.0.0: off = the device always in a hand
+        const auto studioPick = (a_selfie && !prep.photo) ? SelfieStudio::PickAngle(a_actor->GetFormID()) : std::nullopt;
         // A selfie (1.16.0): now and then the device held up in one of EnaPoser's phone selfies, mostly one of the
         // hundreds of poses of the installed pose packs with the device hovering in front of them (both hands free).
         // 2.0.4: with hands-free poses off, always a phone selfie: a pack pose with the device put in a free hand never
@@ -2292,8 +2398,38 @@ namespace
             }
             if (!prep.ena && Slate::Hover(a_actor)) prep.posed = 'p';
             prep.shot.style = "photo";
+        } else if (studioPick) {
+            // Unrestricted Selfie Studio angle profile: applies to every selfie (dressed, undressed, group, kneeling, posed).
+            if (posesOn && kneel) {
+                if (const auto kPoses = Poses::EnaPoses(Poses::Use::Kneel); !kPoses.empty()) {
+                    const auto pose = pick(kPoses);
+                    if (Poses::Play(a_actor, pose)) {
+                        prep.ena = true;
+                        prep.shot.pose = pose;
+                        Poses::HideProps(a_actor, true);
+                    }
+                }
+            } else if (posesOn && handsFree && Poses::PosingCount() > 0) {
+                if (const auto p = Poses::PickPosing(a_actor->GetFormID(), false)) {
+                    if (Poses::Play(a_actor, p->event)) {
+                        prep.ena = true;
+                        prep.shot.pose = p->event;
+                        Poses::HideProps(a_actor, true);
+                    }
+                }
+            }
+            Slate::Release(a_actor);
+            const char hand = studioPick->angle.hand == 'l' ? 'l' : 'r';
+            Slate::InHand(a_actor, hand);
+            prep.grip = Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, hand);
+            Poses::SetArmAngle(a_actor, studioPick->angle);
+            prep.useAngle = true;
+            prep.chosen = *studioPick;
+            prep.triedAngles = { studioPick->index };
+            prep.shot.style = "held";
+            prep.shot.tall = SelfieStudio::PicFullTanV();
         }
-        if (!prep.photo && posesOn && held && !poses.empty()) {
+        if (!prep.photo && !prep.useAngle && posesOn && held && !poses.empty()) {
             const auto pose = pick(poses);
             if (Poses::Play(a_actor, pose)) {
                 prep.ena = true;
@@ -2302,7 +2438,7 @@ namespace
                 Slate::Swap(a_actor);   // EnaPoser's phone becomes the slate (unless the smartphone is everyone's device)
             }
         }
-        if (a_selfie && !prep.photo && posesOn && !prep.ena && handsFree && Poses::PosingCount() > 0) {
+        if (a_selfie && !prep.photo && !prep.useAngle && posesOn && !prep.ena && handsFree && Poses::PosingCount() > 0) {
             for (int i = 0; i < 4 && !prep.posed; ++i) {
                 const auto p = Poses::PickPosing(a_actor->GetFormID(), !handsFree);
                 if (!p) break;
@@ -2321,7 +2457,7 @@ namespace
         }
         // 2.0.4: no pack pose would play: with hands-free poses off, one of EnaPoser's phone selfies rather than an arm
         // out with no device
-        if (a_selfie && !prep.photo && posesOn && !prep.ena && !handsFree && !poses.empty()) {
+        if (a_selfie && !prep.photo && !prep.useAngle && posesOn && !prep.ena && !handsFree && !poses.empty()) {
             for (int i = 0; i < 3 && !prep.ena; ++i) {
                 const auto pose = pick(poses);
                 if (Poses::Play(a_actor, pose)) {
@@ -2334,7 +2470,7 @@ namespace
         }
         // 2.0.4: hands-free poses off and the phone selfie would not play yet: tried again for a second and a half
         // (HeldRetry), then given up; never an arm out with no device
-        if (a_selfie && !prep.photo && posesOn && !prep.ena && !handsFree && !poses.empty()) {
+        if (a_selfie && !prep.photo && !prep.useAngle && posesOn && !prep.ena && !handsFree && !poses.empty()) {
             prep.heldRetry = true;
             prep.heldNext = prep.started + 250ms;
             prep.heldUntil = prep.started + 1500ms;
@@ -2343,7 +2479,7 @@ namespace
         if (prep.photo && !prep.ena && !prep.posed) return false;   // a photo needs the device (the session moves on)
         if (a_selfie && !prep.photo) {
             if (prep.shot.style.empty()) prep.shot.style = "snapped";
-            if (!prep.ena && Flag("wcSelfieGestures", true)) prep.shot.gesture = pick({ "vsign", "vsign", "thumbsup", "wave", "", "" });
+            if (!prep.ena && !prep.useAngle && Flag("wcSelfieGestures", true)) prep.shot.gesture = pick({ "vsign", "vsign", "thumbsup", "wave", "", "" });
             if (Flag("wcSelfieFaces", true)) {
                 prep.shot.face = Poses::PickSelfieFace();
                 if (!prep.shot.face.empty() && !Poses::SetFace(a_actor, prep.shot.face, true)) prep.shot.face.clear();
@@ -2354,14 +2490,14 @@ namespace
             prep.shot.look = Undress::Look(a_actor);
         }
         prep.shot.fid = a_actor->GetFormID();
-        prep.shot.device = (prep.ena || prep.posed) && !prep.handCheck;
+        prep.shot.device = prep.useAngle || ((prep.ena || prep.posed) && !prep.handCheck);
         prep.shot.phone = Slate::Device().starts_with("phone");
         prep.shot.wearing = WearingOf(a_actor);
         // 1.17.0: in the dark, the device's light comes on: toward their face for a selfie, out the back for a photo
         if (prep.shot.device && Flag("wcDeviceLight", true) && (Slate::Dark(a_actor) || prep.shot.lightFix > 0)) prep.shot.light = true;
         // The shutter once the pose has settled (the least below), or later: 2.0.3, the framing Device time gives them
         // (longer with someone else in the shot, and with the light to come on)
-        const auto settle = prep.photo ? 1600ms : prep.handCheck ? 2600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : 800ms;
+        const auto settle = prep.photo ? 1600ms : prep.handCheck ? 2600ms : prep.posed ? 2200ms : prep.ena ? 1700ms : prep.useAngle ? 1200ms : 800ms;
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(
             (prep.shot.device || prep.ena) ? Slate::FrameSeconds(prep.with ? 2 : 1, prep.shot.light) : 0.0f));
         prep.shootAt = prep.started + std::max<Clock::duration>(settle, frame);
@@ -2576,7 +2712,8 @@ namespace Eyes
 
     // 2.1.0: a short's background (Shorts.cpp): one hop of the camera to a_eye looking along a_fwd, with a_actor hidden
     // (what is behind them from their device), the frame handed to a_done on a worker (empty when it failed).
-    bool Plate(RE::Actor* a_actor, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd, std::function<void(std::vector<std::uint8_t>, int, int)> a_done)
+    bool Plate(RE::Actor* a_actor, const RE::NiPoint3& a_eye, const RE::NiPoint3& a_fwd,
+        std::function<void(std::vector<std::uint8_t>, int, int)> a_done, float a_tall, const RE::NiPoint3& a_up)
     {
         if (!a_actor || !a_actor->Is3DLoaded() || !a_done || !CanShootCore(true)) return false;
         Shot s;
@@ -2584,9 +2721,37 @@ namespace Eyes
         s.key = Util::Lower(s.name);
         s.fid = a_actor->GetFormID();   // hidden for the frame (not a selfie)
         s.plate = std::move(a_done);
+        s.tall = a_tall;
+        s.up = a_up;
         s.serial = ++g_serial;
         if (HiddenOn()) return StartHidden(s, a_eye, a_fwd) != 0;
         return StartHop(s, a_eye, a_fwd);
+    }
+
+    bool RayBlocked(RE::Actor* a_actor, const RE::NiPoint3& a_from, const RE::NiPoint3& a_to)
+    {
+        auto* cell = a_actor ? a_actor->GetParentCell() : nullptr;
+        auto* world = cell ? cell->GetbhkWorld() : nullptr;
+        if (!world) return false;
+        RE::bhkPickData pick;
+        const float scale = RE::bhkWorld::GetWorldScale();
+        pick.rayInput.from = RE::hkVector4(a_from * scale);
+        pick.rayInput.to = RE::hkVector4(a_to * scale);
+        pick.rayInput.filterInfo.SetCollisionLayer(RE::COL_LAYER::kLOS);
+        RE::BSReadLockGuard lock(world->worldLock);
+        return world->PickObject(pick) && pick.rayOutput.HasHit();
+    }
+
+    float FaceHandBlock(RE::Actor* a_actor, const RE::NiPoint3& a_lens, const RE::NiPoint3& a_head, char a_holdingHand)
+    {
+        auto pts = HandPoints(a_actor);
+        if (a_holdingHand) {
+            auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+            const float s = root ? std::clamp(root->world.scale, 0.3f, 3.0f) : 1.0f;
+            // Exclude fingertips/wrist gripping the phone right behind/around the lens itself; forearm or non-holding hand still counts.
+            std::erase_if(pts, [&](const RE::NiPoint3& p) { return p.GetDistance(a_lens) < 9.5f * s; });
+        }
+        return Blocks(a_lens, a_head, pts);
     }
 
     bool SceneSelfie(RE::Actor* a_actor, char a_hand, const std::vector<RE::Actor*>& a_others, std::uint32_t a_session)
@@ -2595,13 +2760,21 @@ namespace Eyes
         auto* seat = FreeSeat();
         if (!seat || SeatOf(a_actor->GetFormID())) return false;
         const Sit sit(*seat);
-        if (!Slate::InHand(a_actor, a_hand)) return false;
+        const auto studioPick = SelfieStudio::PickAngle(a_actor->GetFormID());
+        const char hand = studioPick ? (studioPick->angle.hand == 'l' ? 'l' : 'r') : a_hand;
+        if (!Slate::InHand(a_actor, hand)) return false;
         Prep prep;
         prep.on = true;
         prep.fid = a_actor->GetFormID();
         prep.started = Clock::now();
         prep.scene = true;
-        prep.grip = a_hand;
+        prep.grip = hand;
+        if (studioPick) {
+            prep.useAngle = true;
+            prep.chosen = *studioPick;
+            prep.triedAngles = { studioPick->index };
+            prep.shot.tall = SelfieStudio::PicFullTanV();
+        }
         prep.shot.name = Util::GameText(a_actor->GetDisplayFullName());
         prep.shot.key = Util::Lower(prep.shot.name);
         prep.shot.place = PlaceOf(a_actor);
@@ -2630,9 +2803,10 @@ namespace Eyes
         if (lead >= 0.5f) {   // 2.0.9: tapping at it first, the device at the chest; raised to the lens after
             prep.leadUntil = prep.started + Secs(lead);
             prep.leadDone = false;
-            Poses::HoldArm(a_actor, Poses::ArmUse::Read, a_hand);
+            Poses::HoldArm(a_actor, Poses::ArmUse::Read, hand);
         } else {
-            Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, a_hand);
+            Poses::HoldArm(a_actor, Poses::ArmUse::Selfie, hand);
+            if (prep.useAngle) Poses::SetArmAngle(a_actor, prep.chosen.angle);
         }
         const auto frame = std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(Slate::FrameSeconds(2, prep.shot.light)));
         prep.shootAt = std::max(prep.started, prep.leadUntil) + std::max<Clock::duration>(2200ms, frame);
@@ -2644,7 +2818,7 @@ namespace Eyes
             g_prep.shot.lightMiss = Slate::LightMiss(a_actor);
         }
         Activity::Note(g_prep.shot.name, std::format("raises the {} for a selfie in a scene with {} (the {} hand, the arm alone){}", Slate::Device(),
-            g_prep.shot.scene, a_hand == 'r' ? "right" : "left", g_prep.shot.place.empty() ? std::string{} : ", at " + g_prep.shot.place));
+            g_prep.shot.scene, hand == 'r' ? "right" : "left", g_prep.shot.place.empty() ? std::string{} : ", at " + g_prep.shot.place));
         return true;
     }
 
@@ -2841,6 +3015,7 @@ namespace Eyes
     bool Busy(RE::Actor* a_actor)
     {
         if (!a_actor) return false;
+        if (SelfieStudio::Open() && a_actor->GetFormID() == SelfieStudio::EditingActor()) return true;
         return SeatOf(a_actor->GetFormID()) ||
                (g_snapOn.load() && g_snapFid == a_actor->GetFormID());
     }

@@ -261,12 +261,14 @@ namespace ArmPose
         TurnWorld(a_arm.b[kHand], FromColumns(f1, p1, Cross(f1, p1)) * FromColumns(f0, p0, Cross(f0, p0)).Transpose());
     }
     // How far the hand is rolled about the forearm, past what the animation had: shared out along the forearm, as a real
-    // one turns, instead of all of it wrung at the wrist. The hand keeps its place and its turn.
-    inline float Unwring(const Arm& a_arm, const RE::NiTransform& a_animHand)
+    // one turns, instead of all of it wrung at the wrist. Forearm twist is capped around 80 degrees and residual wrist
+    // twist stays well within 60 degrees; any excess on extreme turns is clamped cleanly and reported in a_clampRot.
+    inline float Unwring(const Arm& a_arm, const RE::NiTransform& a_animHand, float a_maxForeTwist = 0.0f, float a_maxTotalTwist = 0.0f, M3* a_clampRot = nullptr)
     {
+        if (a_clampRot) *a_clampRot = M3{};
         auto *fore = a_arm.b[4], *hand = a_arm.b[kHand];
         if (!fore || !hand || !hand->parent) return 0.0f;
-        const auto keep = hand->world.rotate;
+        auto keep = hand->world.rotate;
         const auto axis = Unit(hand->world.translate - fore->world.translate);
         const auto q = keep * (hand->parent->world.rotate * a_animHand.rotate).Transpose();
         // the turn's part about the axis: where it takes a direction square to it
@@ -274,15 +276,22 @@ namespace ArmPose
         const auto moved = q * side;
         const auto flat = moved - axis * Dot(moved, axis);
         if (Len(flat) < 0.05f) return 0.0f;
-        const float roll = std::atan2(Dot(Cross(side, flat), axis), Dot(side, flat));
+        const float rawRoll = std::atan2(Dot(Cross(side, flat), axis), Dot(side, flat));
+        const float totalRoll = a_maxTotalTwist > 0.0f ? std::clamp(rawRoll, -a_maxTotalTwist, a_maxTotalTwist) : rawRoll;
+        if (std::abs(totalRoll - rawRoll) > 1e-4f) {
+            const auto fix = AxisAngle(axis, totalRoll - rawRoll);
+            keep = Square(fix * keep);
+            if (a_clampRot) *a_clampRot = fix;
+        }
+        const float foreRoll = a_maxForeTwist > 0.0f ? std::clamp(totalRoll, -a_maxForeTwist, a_maxForeTwist) : totalRoll;
         const bool hangs = Below(hand, fore);
-        TurnWorld(fore, AxisAngle(axis, roll * 0.45f));
-        if (auto* t = a_arm.b[5]) TurnWorld(t, AxisAngle(axis, roll * 0.18f));
-        if (auto* t = a_arm.b[6]) TurnWorld(t, AxisAngle(axis, roll * 0.36f));
-        if (!hangs) return roll;
+        TurnWorld(fore, AxisAngle(axis, foreRoll * 0.45f));
+        if (auto* t = a_arm.b[5]) TurnWorld(t, AxisAngle(axis, foreRoll * 0.18f));
+        if (auto* t = a_arm.b[6]) TurnWorld(t, AxisAngle(axis, foreRoll * 0.36f));
+        if (!hangs && std::abs(totalRoll - rawRoll) <= 1e-4f) return foreRoll;
         hand->local.rotate = Square(hand->parent->world.rotate.Transpose() * keep);
         Refresh(hand);
-        return roll;
+        return foreRoll;
     }
 
     // A finger's three joints bent toward the palm (radians, each on top of the last) and spread toward the index side.
@@ -346,34 +355,140 @@ namespace ArmPose
     {
         P3 at, normal, up;
     };
-    // The device hand round it. The device may end up elsewhere (an arm is only so long): what is given back is where it
-    // sits in the hand that holds it, in that hand's own axes.
+    constexpr float kDegToRad = 0.0174532925f, kRadToDeg = 57.2957795f;
+    constexpr float kMaxWristFlex = 60.0f * kDegToRad;    // wrist palm/back bend limit (~60 degrees)
+    constexpr float kMaxWristCone = 80.0f * kDegToRad;    // combined wrist bend + radial/ulnar cone
+    constexpr float kMaxTwist = 80.0f * kDegToRad;        // forearm twist limit (~80 degrees)
+    constexpr float kMaxTotalTwist = 120.0f * kDegToRad;  // forearm (80) + wrist assist (40) limit
+
+    // Builds a Device at a_at turned by (yaw, pitch, roll) in degrees away from looking straight at a_face.
+    inline Device TurnDevice(const P3& a_at, const P3& a_face, const P3& a_up, float a_yawDeg, float a_pitchDeg, float a_rollDeg)
+    {
+        const auto N0 = Unit(a_face - a_at, P3{ 0.0f, -1.0f, 0.0f });
+        const auto altUp = std::abs(N0.y) < 0.9f ? P3{ 0.0f, 1.0f, 0.0f } : P3{ 1.0f, 0.0f, 0.0f };
+        const auto U0 = Unit(a_up - N0 * Dot(a_up, N0), Unit(altUp - N0 * Dot(altUp, N0)));
+        const auto R0 = Unit(Cross(N0, U0));
+        const auto qYaw = AxisAngle(U0, a_yawDeg * kDegToRad);
+        const auto N1 = Unit(qYaw * N0), R1 = Unit(qYaw * R0);
+        const auto qPitch = AxisAngle(R1, a_pitchDeg * kDegToRad);
+        const auto N2 = Unit(qPitch * N1), U2 = Unit(qPitch * U0);
+        const auto U3 = Unit(AxisAngle(N2, a_rollDeg * kDegToRad) * U2);
+        return { a_at, N2, U3 };
+    }
+    // Inverse of TurnDevice: reads (yaw, pitch, roll) in degrees of an actual held Device relative to looking at a_face.
+    inline void ReadTurn(const Device& a_dev, const P3& a_face, const P3& a_up, float& a_yawDeg, float& a_pitchDeg, float& a_rollDeg)
+    {
+        const auto N0 = Unit(a_face - a_dev.at, P3{ 0.0f, -1.0f, 0.0f });
+        const auto altUp = std::abs(N0.y) < 0.9f ? P3{ 0.0f, 1.0f, 0.0f } : P3{ 1.0f, 0.0f, 0.0f };
+        const auto U0 = Unit(a_up - N0 * Dot(a_up, N0), Unit(altUp - N0 * Dot(altUp, N0)));
+        const auto R0 = Unit(Cross(N0, U0));
+        const auto N = Unit(a_dev.normal, N0);
+        const auto U = Unit(a_dev.up - N * Dot(a_dev.up, N), U0);
+        const float sinP = std::clamp(Dot(N, U0), -1.0f, 1.0f);
+        const float pitch = std::asin(sinP);
+        const float yaw = std::cos(pitch) > 1e-4f ? std::atan2(-Dot(N, R0), Dot(N, N0)) : 0.0f;
+        const auto R1 = Unit(AxisAngle(U0, yaw) * R0);
+        const auto U2 = Unit(AxisAngle(R1, pitch) * U0);
+        const float roll = std::atan2(Dot(U, R1), Dot(U, U2));
+        a_yawDeg = yaw * kRadToDeg;
+        a_pitchDeg = pitch * kRadToDeg;
+        a_rollDeg = roll * kRadToDeg;
+    }
+
+    // Turns a_basePole round the shoulder-to-wrist axis by a_elbowRad (positive swings the elbow outward/up symmetrically).
+    inline P3 SwingPole(const Arm& a_arm, const P3& a_wrist, const P3& a_basePole, const P3& a_side, float a_elbowRad)
+    {
+        auto* upper = a_arm.b[1];
+        if (!upper || std::abs(a_elbowRad) < 1e-5f) return a_basePole;
+        const auto sw = Unit(a_wrist - upper->world.translate, P3{ 0.0f, 1.0f, 0.0f });
+        auto perp = a_basePole - sw * Dot(a_basePole, sw);
+        if (Len(perp) < 1e-3f) perp = a_side - sw * Dot(a_side, sw);
+        if (Len(perp) < 1e-3f) perp = P3{ 0.0f, 0.0f, -1.0f } - sw * sw.z;
+        const float signedAngle = a_elbowRad * (a_arm.right ? -1.0f : 1.0f);
+        return AxisAngle(sw, signedAngle) * Unit(perp, a_basePole);
+    }
+
+    // The device hand round it. The device may end up elsewhere (an arm is only so long, and wrist bend / twist are bounded):
+    // what is given back is where it sits in the hand that holds it, in that hand's own axes.
     struct InHand
     {
         P3 at, normal, up;   // hand space
     };
-    inline InHand Hold(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
+    inline InHand Hold(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd,
+        float a_scale, float a_elbowRad = 0.0f, std::optional<P3> a_pole = std::nullopt)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
-        const auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
+        auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
         auto A = a_side * -1.0f;   // across it, to the far side
         A = A - N * Dot(A, N);
         A = Unit(A - U * Dot(A, U), Cross(N, U));
         // 2.6.0: a grip worked out on the skeleton's own hand with flesh on its bones (0.6 to 1.1 units about them): its back
-        // on the palm and the fingers, their last joints round the far edge onto the bezel, the thumb over the near one. The
-        // hold before it had the knuckles behind the device's middle: the fingers curled two units past its edge, round
-        // nothing, the thumb stood up beside it, and the device looked laid at the wrist.
-        const auto F = Unit(A * 0.699f + U * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - A * 0.111f);
-        const auto wrist = a_d.at - (A * 3.819f + U * 5.319f + N * 2.505f) * a_scale;
-        const auto pole = a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f;
+        // on the palm and the fingers, their last joints round the far edge onto the bezel, the thumb over the near one.
+        // For low or behind-the-back targets (groin, butt) where the arm reaches downward from the shoulder, grip from the
+        // phone's top edge (flipping grip U/A by 180 deg while keeping screen normal N and returned upright U unchanged) so
+        // the forearm flows naturally into the palm without twisting or hyperflexing the wrist.
+        auto Ug = U, Ag = A;
+        bool topGrip = false;
+        if (a_arm.b[1]) {
+            const auto armDir = Unit(a_d.at - a_arm.b[1]->world.translate, P3{ 0.0f, 1.0f, 0.0f });
+            const auto fUp = Unit(A * 0.699f + U * 0.711f + N * 0.078f);
+            const auto fDown = Unit(A * -0.699f - U * 0.711f + N * 0.078f);
+            if (Dot(armDir, fDown) > Dot(armDir, fUp) + 0.35f) {
+                Ug = U * -1.0f;
+                Ag = A * -1.0f;
+                topGrip = true;
+            }
+        }
+        auto F = Unit(Ag * 0.699f + Ug * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - Ag * 0.111f);
+        auto wrist = a_d.at - (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale;
+        const auto basePole = a_pole ? *a_pole : (topGrip ? (a_side * 0.65f - a_fwd * 0.55f + worldUp * 0.15f) : (a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f));
+        const auto pole = SwingPole(a_arm, wrist, basePole, a_side, a_elbowRad);
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
+        if (auto *fore = a_arm.b[4], *handNode = a_arm.b[kHand]; fore && handNode) {
+            const auto foreAxis = Unit(handNode->world.translate - fore->world.translate, F);
+            // Clamp palm/back wrist flexion (~60 deg) and total wrist cone (~80 deg)
+            bool clamped = false;
+            const float flex = std::asin(std::clamp(Dot(foreAxis, palm), -1.0f, 1.0f));
+            if (std::abs(flex) > kMaxWristFlex) {
+                const auto flexAxis = Cross(palm, foreAxis);
+                if (Len(flexAxis) > 1e-5f) {
+                    const auto fix = AxisAngle(flexAxis, (flex > 0.0f ? 1.0f : -1.0f) * (std::abs(flex) - kMaxWristFlex));
+                    F = Unit(fix * F), palm = Unit(fix * palm);
+                    N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
+                    Ug = Unit(fix * Ug - N * Dot(fix * Ug, N)), Ag = Unit(fix * Ag);
+                    clamped = true;
+                }
+            }
+            const float cone = std::acos(std::clamp(Dot(foreAxis, F), -1.0f, 1.0f));
+            if (cone > kMaxWristCone) {
+                const auto coneAxis = Cross(F, foreAxis);
+                const auto fix = AxisAngle(Len(coneAxis) > 1e-5f ? coneAxis : palm, cone - kMaxWristCone);
+                F = Unit(fix * F), palm = Unit(fix * palm);
+                N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
+                Ug = Unit(fix * Ug - N * Dot(fix * Ug, N)), Ag = Unit(fix * Ag);
+                clamped = true;
+            }
+            if (clamped) {
+                wrist = a_d.at - (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale;
+                Reach(a_arm, wrist, SwingPole(a_arm, wrist, basePole, a_side, a_elbowRad));
+            }
+        }
         Orient(a_arm, F, palm);
-        Unwring(a_arm, a_animHand);
+        M3 twistFix{};
+        Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist, &twistFix);
+        const bool twistClamped = std::abs(twistFix.entry[0][0] - 1.0f) > 1e-4f || std::abs(twistFix.entry[1][1] - 1.0f) > 1e-4f || std::abs(twistFix.entry[2][2] - 1.0f) > 1e-4f;
+        if (twistClamped) {
+            N = Unit(twistFix * N);
+            U = Unit(twistFix * U - N * Dot(twistFix * U, N));
+            A = Unit(twistFix * A);
+            Ug = Unit(twistFix * Ug - N * Dot(twistFix * Ug, N));
+            Ag = Unit(twistFix * Ag);
+        }
         const auto& hand = a_arm.b[kHand]->world;
-        const auto at = a_d.at + (hand.translate - wrist);
+        const auto at = twistClamped ? (hand.translate + (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale) : (a_d.at + (hand.translate - wrist));
         Fingers(a_arm, { Bend{ 0.125f, 0.0f, 0.05f, 0.045f }, Bend{ 0.227f, 0.023f, 0.789f, 0.019f }, Bend{ 0.255f, 0.056f, 0.804f, -0.159f }, Bend{ 0.129f, 0.102f, 0.756f, -0.251f } }, a_scale);
-        Thumb(a_arm, { U * 0.967f - A * 0.19f + N * 0.168f, A * 0.347f + U * 0.706f + N * 0.618f, A * 0.69f + U * 0.051f + N * 0.722f });
+        Thumb(a_arm, { Ug * 0.967f - Ag * 0.19f + N * 0.168f, Ag * 0.347f + Ug * 0.706f + N * 0.618f, Ag * 0.69f + Ug * 0.051f + N * 0.722f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };

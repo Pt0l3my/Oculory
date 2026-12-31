@@ -69,6 +69,7 @@ namespace
             Immersion::ApplySettings();
             PickHost();
             Menu::Register();
+            SelfieStudio::Init();
             GameCapture::StartPolling();
             FMR::StartPolling();
             Immersion::StartPolling();
@@ -90,6 +91,7 @@ namespace
             Shorts::SetWorldReady(false);
             Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
+            SelfieStudio::SetWorldReady(false);
             CurseShow::SetWorldReady(false);   // 2.4.0
             Chat::Clear();
             break;
@@ -108,6 +110,7 @@ namespace
             Shorts::SetWorldReady(true);
             Undress::SetWorldReady(true);
             Slate::SetWorldReady(true);
+            SelfieStudio::SetWorldReady(true);
             CurseShow::SetWorldReady(true);
             SkyNet::Prefill();
             if (SkyNet::Available()) Util::Spawn("SkyrimNet's history read back", []() {   // 2.6.5

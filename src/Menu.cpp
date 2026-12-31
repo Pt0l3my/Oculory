@@ -2706,6 +2706,11 @@ namespace
     {
         Dep all(!On(v, "wcSelfies"), false);
         if (!On(v, "wcSelfies")) Warn("Selfies are off (Sessions tab).");
+        Section("Selfie Studio");
+        if (Action("Angle profiles", "Open Selfie Studio", std::format("{} enabled", SelfieStudio::EnabledCount()),
+                "Open the in-game Selfie Studio to pose an NPC's arm and phone directly, preview the lens, and save angle profiles to SKSE/Plugins/Oculory/selfie_angles.json. Every selfie uses the enabled profiles without restrictions.")) {
+            SelfieStudio::OpenFor(0);
+        }
         Section("Poses");
         Toggle(v, "wcSelfiePoses", "Poses",
             "The poses of the Poser Hotkeys pose packs you have (EnaPoser's V-signs, hearts, standing, kneeling, sitting, dance "
@@ -3285,6 +3290,7 @@ namespace
         Spacing();
         SelfieChecker();
     }
+    void TabSelfieStudio(const json&) { SelfieStudio::RenderTab(); }
     void TabTiers(const json&) { FlarePanel(); }
 
     // ---- the pages ---------------------------------------------------------------------------------------------------
@@ -3352,7 +3358,7 @@ namespace
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##sfTabs",
-            { { "Phone use", TabSandbox }, { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Shorts", TabShorts },
+            { { "Selfie studio", TabSelfieStudio, false }, { "Phone use", TabSandbox }, { "Sessions", TabSessions }, { "Subjects", TabSubjects }, { "Poses", TabPoses }, { "The device", TabDevice }, { "Shorts", TabShorts },
                 { "Each NPC's selfies", TabSelfieList, false } },
             v);
     }

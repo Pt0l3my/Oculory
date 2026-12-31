@@ -64,6 +64,7 @@ namespace
         RE::NiPointer<RE::NiNode> parent;
         bool sent = false;
         bool external = false;   // held for a picture's pose (Eyes.cpp): it keeps the pose and ends it
+        bool studio = false;     // held for Selfie Studio (SelfieStudio.cpp): no expiration timer
         bool phone = false;      // EnaPoser's smartphone kept instead of the slate (wcDevicePhone)
         bool solid = false;      // its see-through screen made opaque (wcPhoneScreen, 1.15.0), or given up on
         RE::NiPoint3 hoverAt, hoverLook;   // a hovering device: where, and the face its screen turns to
@@ -1617,7 +1618,7 @@ namespace Slate
                 }
             }
             const bool broken = breaker != nullptr;
-            if (gone || broken || now >= u.until || (!On() && !u.external)) {
+            if (gone || broken || (!u.studio && now >= u.until) || (!On() && !u.external)) {
                 const std::string why = gone ? std::string("they were gone") : broken ? std::string("interrupted: ") + breaker : now >= u.until ? std::string("done") : std::string("the slate was switched off");
                 Finish(u, !gone && !u.external, why.c_str());
                 u.fid = 0;
@@ -1883,6 +1884,66 @@ namespace Slate
         u.until = u.started + 20s;
         g_users.push_back(std::move(u));
         return true;
+    }
+
+    bool StudioHold(RE::Actor* a_actor, char a_hand)
+    {
+        if (!a_actor || !a_actor->Is3DLoaded() || a_actor->IsDead()) return false;
+        SandboxEnd(a_actor, "for the selfie studio");
+        const char grip = a_hand == 'l' ? 'l' : 'r';
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID()) continue;
+            if (u.studio) {
+                u.grip = grip;
+                return true;
+            }
+            Finish(u, false, "for the selfie studio");
+            u.fid = 0;
+        }
+        std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
+        User u;
+        u.fid = a_actor->GetFormID();
+        u.name = a_actor->IsPlayerRef() ? Util::PlayerName() : Util::GameText(a_actor->GetDisplayFullName());
+        u.key = Util::Lower(u.name);
+        u.why = Why::Reading;
+        u.how = How::Hover;
+        u.external = true;
+        u.studio = true;
+        u.arm = true;
+        u.grip = grip;
+        u.started = Clock::now();
+        u.until = u.started + std::chrono::hours(1000);
+        if (!a_actor->IsPlayerRef()) {
+            HoldStill(a_actor, true);
+            u.held = true;
+        }
+        g_users.push_back(std::move(u));
+        return true;
+    }
+
+    void StudioFrame(RE::Actor* a_actor)
+    {
+        TendStill();
+        if (!a_actor || !a_actor->Is3DLoaded()) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || !u.studio) continue;
+            Tuck(u, a_actor);
+            if (const auto dev = Poses::DeviceInHand(a_actor)) {
+                u.hoverAt = u.hoverCur = dev->at;
+                u.hoverLook = dev->at + dev->normal * 40.0f;
+                u.hoverSet = true;
+                auto* hand = dev->hand->AsNode();
+                if (u.slate && u.parent.get() != hand) Detach(u);
+                if (!u.slate) AttachHover(u, a_actor, hand);
+                if (u.slate) {
+                    u.slate->local = hand->world.Invert() * HoverWorld(u.phone, dev->at, u.hoverLook, (u.phone ? 1.0f : 0.62f) * dev->scale, dev->up);
+                    RE::NiUpdateData ud{};
+                    u.slate->Update(ud);
+                }
+            }
+            Tend(u);
+            return;
+        }
     }
 
     void Tap(RE::Actor* a_actor, int a_mode)
