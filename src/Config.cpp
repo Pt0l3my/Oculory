@@ -38,6 +38,11 @@ namespace
             { "mediaDestShort", "ask" },
             { "mediaDestMeme", "chat" },
             { "mediaDestUpload", "chat" },
+            // 2.8.4: SkyrimNet event types -> per-event NPC action toggles (photo, selfie, short, meme, chat)
+            { "snEventTriggers", true },
+            { "snEventCooldown", 45 },
+            { "snEventChance", 100 },
+            { "snEventActions", json::object() },
             // World chat (WorldChat.cpp)
             { "worldChat", true },
             { "wcAmbientMinutes", 5.0 },      // they start a conversation on their own about this often (0 = never)

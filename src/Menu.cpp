@@ -49,6 +49,7 @@ namespace
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
         if (key == "typeOnly") Util::RunOnGameThread([] { Typing::OnSetting(); });   // 2.6.3
         if (key.starts_with("media")) UIState::PushMediaPrefs();   // 2.8.4
+        if (key.starts_with("snEvent")) SkyNet::SyncEventTriggers();   // 2.8.4
     }
     void Save(const char* a_key, const json& a_value)
     {
@@ -3329,6 +3330,107 @@ namespace
         TabRow("##cbTabs", { { "Opening", TabOpening }, { "Lines", TabLines }, { "Advanced", TabBoxAdvanced } }, v);
     }
 
+    // 2.8.4: SkyrimNet event types -> per-event NPC action triggers (photo, selfie, short, meme, chat)
+    void TabSnEvents(const json& v)
+    {
+        Section("SkyrimNet event triggers");
+        Toggle(v, "snEventTriggers", "Trigger NPC actions on SkyrimNet events",
+            "When a toggled SkyrimNet event fires, the acting NPC (or a nearby witness for player events) performs one of the enabled actions below: snapping a photo, selfie, short, meme, or chat post about what they are doing.");
+        {
+            Dep d(!On(v, "snEventTriggers", true));
+            Slider(v, "snEventCooldown", "Per-NPC cooldown", 5.0f, 300.0f, "%.0f s", true,
+                "Minimum seconds before the same NPC can be triggered again by another SkyrimNet event.");
+            Slider(v, "snEventChance", "Trigger chance", 5.0f, 100.0f, "%.0f%%", true,
+                "Chance that an enabled SkyrimNet event triggers an NPC action when it fires. If several action columns are checked on the same event, one of them is chosen at random.");
+        }
+
+        Section("Event types");
+        if (!SkyNet::Available()) Note("SkyrimNet is not detected; built-in and saved event types are still shown and will activate when SkyrimNet is running.");
+
+        static char filterBuf[96] = {};
+        static char addBuf[64] = {};
+        static bool onlyEnabled = false;
+        SetNextItemWidth(220.0f);
+        InputTextWithHint("##snEvFilter", "Filter event types...", filterBuf, sizeof(filterBuf));
+        SameLine();
+        Checkbox("Enabled only##snEvOnly", &onlyEnabled);
+        SameLine();
+        if (Button("Scan SkyrimNet##snEvScan")) SkyNet::ScanEventTypes();
+        Tip("Re-scans SkyrimNet's live recent events and Data/SKSE/Plugins/SkyrimNet files for any mod-added event types.");
+        SameLine();
+        SetNextItemWidth(170.0f);
+        InputTextWithHint("##snEvAdd", "Custom event type...", addBuf, sizeof(addBuf));
+        SameLine();
+        if (Button("Add##snEvAddBtn") && addBuf[0]) {
+            SkyNet::AddCustomEventType(addBuf);
+            addBuf[0] = 0;
+        }
+        Tip("Add any custom SkyrimNet event type string manually (even before a mod fires it).");
+
+        json actions = v.contains("snEventActions") && v["snEventActions"].is_object() ? v["snEventActions"] : json::object();
+        const auto events = SkyNet::EventTypes();
+        const auto needle = Util::Lower(Util::Trim(filterBuf));
+        int enabledRows = 0;
+        for (const auto& ev : events) {
+            if (actions.contains(ev.type) && actions[ev.type].is_object()) {
+                const auto& r = actions[ev.type];
+                if (r.value("photo", false) || r.value("selfie", false) || r.value("short", false) || r.value("meme", false) || r.value("chat", false)) ++enabledRows;
+            }
+        }
+        TextDisabled("%zu event type(s) found (%d enabled). Photo/Selfie/Short/Meme also post a comment in World chat; Chat posts what they are doing.", events.size(), enabledRows);
+
+        const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY;
+        if (BeginTable("##snEventsTable", 6, flags, ImVec2(0.0f, 420.0f))) {
+            TableSetupScrollFreeze(0, 1);
+            TableSetupColumn("Event Type", ImGuiTableColumnFlags_WidthStretch, 3.2f);
+            TableSetupColumn("Photo", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableSetupColumn("Selfie", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableSetupColumn("Short", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableSetupColumn("Meme", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableSetupColumn("Chat", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableHeadersRow();
+
+            bool dirty = false;
+            constexpr std::pair<const char*, const char*> kCols[5] = {
+                { "photo", "NPC takes a photo and posts it in chat with a comment." },
+                { "selfie", "NPC takes a selfie and posts it in chat with a comment." },
+                { "short", "NPC films a SkyTube short and posts it in chat with a comment." },
+                { "meme", "NPC posts a meme picture in chat with a comment." },
+                { "chat", "NPC posts in World chat about what they are doing." }
+            };
+            for (const auto& ev : events) {
+                if (!needle.empty() && ev.type.find(needle) == std::string::npos) continue;
+                json row = actions.contains(ev.type) && actions[ev.type].is_object() ? actions[ev.type] : json::object();
+                const bool anyOn = row.value("photo", false) || row.value("selfie", false) || row.value("short", false) || row.value("meme", false) || row.value("chat", false);
+                if (onlyEnabled && !anyOn) continue;
+
+                TableNextRow();
+                TableSetColumnIndex(0);
+                if (ev.seen > 0) Text("%s  (%u)", ev.type.c_str(), ev.seen);
+                else Text("%s", ev.type.c_str());
+                if (ev.source == "live" || ev.source == "disk" || ev.source == "custom") {
+                    SameLine();
+                    TextDisabled("[%s]", ev.source == "disk" ? "mod" : ev.source.c_str());
+                }
+                for (int c = 0; c < 5; ++c) {
+                    TableSetColumnIndex(c + 1);
+                    bool on = row.value(kCols[c].first, false);
+                    const std::string cid = std::format("##snEv_{}_{}", ev.type, kCols[c].first);
+                    if (Checkbox(cid.c_str(), &on)) {
+                        row[kCols[c].first] = on;
+                        const bool keep = row.value("photo", false) || row.value("selfie", false) || row.value("short", false) || row.value("meme", false) || row.value("chat", false);
+                        if (keep) actions[ev.type] = row;
+                        else actions.erase(ev.type);
+                        dirty = true;
+                    }
+                    Tip(kCols[c].second);
+                }
+            }
+            EndTable();
+            if (dirty) Save("snEventActions", actions);
+        }
+    }
+
     void __stdcall PageWorld()
     {
         Page page("##wcPage");
@@ -3338,7 +3440,7 @@ namespace
         g_pageOff = !v.value("worldChat", true);
         TabRow("##wcTabs",
             { { "Activity", TabActivity }, { "Writing", TabWriting }, { "Network", TabNetwork }, { "Decisions", TabDecisions }, { "People", TabPeople },
-                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Quests", TabGames }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "Advanced", TabWorldAdvanced } },
+                { "Roster", TabRoster, false }, { "Parties", TabParties }, { "Work", TabWork }, { "Quests", TabGames }, { "Achievements", TabDeeds }, { "SkyrimNet", TabSkyrimNet }, { "SN Events", TabSnEvents, false }, { "Advanced", TabWorldAdvanced } },
             v);
     }
 

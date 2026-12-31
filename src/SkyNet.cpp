@@ -3,6 +3,10 @@
 // SNC:SN-PUBLICAPI-HEADER SNC:SN-EVENT-API: vendored dev-kit headers; the Public* calls this file makes.
 #include "PublicAPI.h"
 
+#include <random>
+#include <regex>
+#include <set>
+
 // SkyrimNet side.
 //  - Lines: SN's public event callbacks (its own dialogue, the player's lines, narration, thoughts). Vanilla dialogue
 //    events (dialogue_npc / dialogue_background) are left to GameCapture, which reads the game's subtitles directly.
@@ -29,6 +33,54 @@ namespace
         "dialogue_player_telepathy", "dialogue_npc_telepathy", "direct_narration", "narration", "npc_thoughts",
         "player_thoughts",
     };
+
+    // 2.8.4: Canonical SkyrimNet & common mod event types seeded into the SKSE Menu catalog (also augmented live from
+    // PublicGetRecentEvents and by scanning Data/SKSE/Plugins/SkyrimNet/).
+    constexpr const char* kKnownSnEvents[] = {
+        "dialogue", "dialogue_player", "dialogue_player_text", "dialogue_player_stt", "direct_narration", "narration",
+        "npc_thoughts", "combat", "death", "hit", "kill", "spell_cast", "shout", "equip", "unequip", "crime", "bounty",
+        "arrest", "theft", "quest", "quest_stage", "location_change", "cell_change", "book_read", "sleep", "wait",
+        "eat", "drink", "trade", "barter", "gift", "craft", "smithing", "alchemy", "enchant", "level_up", "skill_up",
+        "dragon_soul", "marriage", "favor", "ostim_start", "ostim_end", "ostim_orgasm", "sexlab_start", "sexlab_end",
+    };
+
+    std::mutex g_evMx;
+    std::map<std::string, SkyNet::EventTypeInfo> g_evCatalog;   // lower-case type -> info (g_evMx)
+    std::map<std::string, std::uint64_t> g_triggerSubs;         // non-core event type -> callbackId (g_evMx)
+    std::map<RE::FormID, std::int64_t> g_npcTriggerAt;          // actor FormID -> steady ms of last SN event trigger (g_evMx)
+
+    bool IsCoreType(const std::string& a_type)
+    {
+        for (const char* t : kTypes) if (a_type == t) return true;
+        return false;
+    }
+
+    bool ValidEventType(const std::string& a_type)
+    {
+        if (a_type.empty() || a_type.size() > 64) return false;
+        if (a_type.starts_with("oculory_") || a_type == "*" || a_type == "all" || a_type == "none") return false;
+        for (const unsigned char c : a_type) {
+            if (!std::isalnum(c) && c != '_' && c != '-' && c != ':' && c != '.') return false;
+        }
+        return std::isalpha(static_cast<unsigned char>(a_type.front())) != 0;
+    }
+
+    void RememberEventType(const std::string& a_raw, const char* a_source, bool a_fired = false)
+    {
+        const auto t = Util::Lower(Util::Trim(a_raw));
+        if (!ValidEventType(t)) return;
+        std::scoped_lock lock(g_evMx);
+        auto& info = g_evCatalog[t];
+        if (info.type.empty()) {
+            info.type = t;
+            info.source = a_source;
+        } else if (std::string_view(a_source) == "live" && info.source != "live") {
+            info.source = "live";
+        }
+        if (a_fired) ++info.seen;
+    }
+
+    void MaybeTriggerSnEvent(const json& ev);
 
     std::int64_t SteadyMs()
     {
@@ -155,6 +207,116 @@ namespace
             }
         }
         Chat::Add(cat, speaker, text, target, old);
+        if (!old) MaybeTriggerSnEvent(ev);
+    }
+
+    void MaybeTriggerSnEvent(const json& ev)
+    {
+        const auto type = Util::Lower(Util::Trim(Str(ev, "type")));
+        if (!ValidEventType(type)) return;
+        RememberEventType(type, "live", true);
+
+        const auto masterOn = Config::Get("snEventTriggers");
+        if (masterOn.is_boolean() && !masterOn.get<bool>()) return;
+        if (!WorldChat::Enabled()) return;
+
+        const auto actionsCfg = Config::Get("snEventActions");
+        if (!actionsCfg.is_object() || !actionsCfg.contains(type) || !actionsCfg[type].is_object()) return;
+        const auto& rule = actionsCfg[type];
+        std::vector<std::string> enabled;
+        for (const char* k : { "photo", "selfie", "short", "meme", "chat" }) {
+            if (rule.value(k, false)) enabled.emplace_back(k);
+        }
+        if (enabled.empty()) return;
+
+        const auto chanceVal = Config::Get("snEventChance");
+        const int chance = chanceVal.is_number() ? std::clamp(static_cast<int>(chanceVal.get<double>()), 1, 100) : 100;
+        static thread_local std::mt19937 rng{ std::random_device{}() };
+        if (chance < 100 && std::uniform_int_distribution<int>(1, 100)(rng) > chance) return;
+
+        const std::string chosen = enabled[std::uniform_int_distribution<std::size_t>(0, enabled.size() - 1)(rng)];
+        const auto data = DataOf(ev);
+        const auto snippet = Util::Utf8Prefix(TextOf(data), 180);
+
+        const std::uint64_t originUuid = std::max(U64(ev, "originatingActorUUID"), U64(ev, "originatingActor"));
+        const std::uint64_t targetUuid = std::max(U64(ev, "targetActorUUID"), U64(ev, "targetActor"));
+        std::uint32_t originFid = static_cast<std::uint32_t>(U64(ev, "originatingActorFormId"));
+        if (!originFid && originUuid && PublicUUIDToFormID) originFid = PublicUUIDToFormID(originUuid);
+        std::uint32_t targetFid = static_cast<std::uint32_t>(U64(ev, "targetActorFormId"));
+        if (!targetFid && targetUuid && PublicUUIDToFormID) targetFid = PublicUUIDToFormID(targetUuid);
+
+        const auto cdVal = Config::Get("snEventCooldown");
+        const std::int64_t cooldownMs = static_cast<std::int64_t>(cdVal.is_number() ? std::clamp(cdVal.get<double>(), 5.0, 600.0) : 45.0) * 1000;
+
+        Util::RunOnGameThread([type, chosen, snippet, originFid, targetFid, cooldownMs]() {
+            const auto usableNpc = [](RE::Actor* a) {
+                return a && !Util::Gone(a) && !a->IsPlayerRef() && !a->IsDead() && a->Is3DLoaded() && !a->IsChild() && !a->IsInCombat();
+            };
+            RE::Actor* actor = originFid ? RE::TESForm::LookupByID<RE::Actor>(originFid) : nullptr;
+            if (!usableNpc(actor)) {
+                actor = targetFid ? RE::TESForm::LookupByID<RE::Actor>(targetFid) : nullptr;
+            }
+            if (!usableNpc(actor)) {
+                // Player-originated event: pick the nearest free loaded NPC of the World chat channel who witnessed it.
+                const auto wanted = WorldChat::Wanted();
+                auto* player = RE::PlayerCharacter::GetSingleton();
+                auto* lists = RE::ProcessLists::GetSingleton();
+                float bestD = 2200.0f;
+                if (player && lists) {
+                    for (auto& h : lists->highActorHandles) {
+                        auto ptr = h.get();
+                        auto* cand = ptr.get();
+                        if (!usableNpc(cand)) continue;
+                        const char* raw = cand->GetDisplayFullName();
+                        if (!raw || !*raw) continue;
+                        if (!wanted.contains(Util::Lower(Util::GameText(raw)))) continue;
+                        const float d = cand->GetPosition().GetDistance(player->GetPosition());
+                        if (d < bestD) { bestD = d; actor = cand; }
+                    }
+                }
+            }
+            if (!usableNpc(actor)) return;
+
+            const auto nowMs = SteadyMs();
+            {
+                std::scoped_lock lock(g_evMx);
+                auto& last = g_npcTriggerAt[actor->GetFormID()];
+                if (last > 0 && nowMs - last < cooldownMs) return;
+                last = nowMs;
+            }
+
+            const char* rawName = actor->GetDisplayFullName();
+            const std::string npcName = rawName && *rawName ? Util::GameText(rawName) : std::string{};
+            if (npcName.empty()) return;
+
+            std::string subjectHint;
+            if (targetFid && targetFid != actor->GetFormID()) {
+                if (auto* t = RE::TESForm::LookupByID<RE::Actor>(targetFid); t && t->Is3DLoaded()) {
+                    const char* tn = t->GetDisplayFullName();
+                    if (tn && *tn) subjectHint = Util::GameText(tn);
+                }
+            }
+            const std::string place = Eyes::Place(actor);
+            const std::string summary = snippet.empty()
+                ? std::format("{} just had a '{}' event{}", npcName, type, place.empty() ? "" : " at " + place)
+                : std::format("{} ({}{}): {}", npcName, type, place.empty() ? "" : " at " + place, snippet);
+
+            logger::info("SN Event Trigger: '{}' -> {} performs '{}' ({})", type, npcName, chosen, snippet.empty() ? place : snippet.substr(0, 80));
+            if (chosen == "photo") {
+                WorldChat::NoteSnEvent(summary);
+                Selfies::Ask(actor, true, subjectHint, true, "");
+            } else if (chosen == "selfie") {
+                WorldChat::NoteSnEvent(summary);
+                Selfies::Ask(actor, false, subjectHint, true, "");
+            } else if (chosen == "short") {
+                WorldChat::NoteSnEvent(summary);
+                if (!Shorts::Film(actor)) WorldChat::TriggerSnEvent(npcName, "chat", type, summary);
+            } else if (chosen == "meme") {
+                WorldChat::TriggerSnEvent(npcName, "meme", type, summary);
+            } else {
+                WorldChat::TriggerSnEvent(npcName, "chat", type, summary);
+            }
+        });
     }
 
     std::string TypesCsv()
@@ -318,6 +480,130 @@ namespace SkyNet
             }
         }
         g_available = true;
+        ScanEventTypes();
+        SyncEventTriggers();
+    }
+
+    void ScanEventTypes()
+    {
+        for (const char* t : kKnownSnEvents) RememberEventType(t, "builtin");
+        if (const auto cfg = Config::Get("snEventActions"); cfg.is_object()) {
+            for (const auto& [k, v] : cfg.items()) RememberEventType(k, "custom");
+        }
+        // Scan SkyrimNet's folder for mod-defined / registered event types in YAML/JSON definitions.
+        Util::Spawn("SkyNet: scan event types", []() {
+            if (g_available.load() && PublicGetRecentEvents) {
+                try {
+                    const auto raw = PublicGetRecentEvents(0, 300, "");
+                    const auto arr = json::parse(raw, nullptr, false);
+                    if (arr.is_array()) {
+                        for (const auto& ev : arr) {
+                            if (const auto t = Str(ev, "type"); !t.empty()) RememberEventType(t, "live");
+                        }
+                    }
+                } catch (...) {}
+            }
+            try {
+                const std::filesystem::path root = "Data/SKSE/Plugins/SkyrimNet";
+                std::error_code ec;
+                if (std::filesystem::exists(root, ec)) {
+                    static const std::regex kRxInline(R"((?:triggeringEventTypes|event_type|eventType)\s*[:=]\s*["'\[]?([A-Za-z0-9_,\s\-:\.]+))");
+                    int filesScanned = 0;
+                    for (const auto& entry : std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec)) {
+                        if (ec) { ec.clear(); continue; }
+                        if (!entry.is_regular_file(ec)) continue;
+                        const auto ext = Util::Lower(entry.path().extension().string());
+                        if (ext != ".yaml" && ext != ".yml" && ext != ".json") continue;
+                        const auto sz = entry.file_size(ec);
+                        if (ec || sz == 0 || sz > 262144) continue;
+                        if (++filesScanned > 450) break;
+                        std::ifstream in(entry.path(), std::ios::binary);
+                        if (!in) continue;
+                        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                        for (std::sregex_iterator it(text.begin(), text.end(), kRxInline), end; it != end; ++it) {
+                            const std::string list = (*it)[1].str();
+                            std::stringstream ss(list);
+                            for (std::string tok; std::getline(ss, tok, ',');) {
+                                tok = Util::Trim(tok);
+                                while (!tok.empty() && (tok.front() == '"' || tok.front() == '\'' || tok.front() == '[')) tok.erase(tok.begin());
+                                while (!tok.empty() && (tok.back() == '"' || tok.back() == '\'' || tok.back() == ']')) tok.pop_back();
+                                RememberEventType(tok, "disk");
+                            }
+                        }
+                    }
+                }
+            } catch (...) {}
+            SyncEventTriggers();
+        });
+    }
+
+    std::vector<EventTypeInfo> EventTypes()
+    {
+        std::vector<EventTypeInfo> out;
+        {
+            std::scoped_lock lock(g_evMx);
+            if (g_evCatalog.empty()) {
+                for (const char* t : kKnownSnEvents) g_evCatalog[t] = { t, "builtin", 0 };
+            }
+            out.reserve(g_evCatalog.size());
+            for (const auto& [k, info] : g_evCatalog) out.push_back(info);
+        }
+        return out;
+    }
+
+    void AddCustomEventType(const std::string& a_type)
+    {
+        RememberEventType(a_type, "custom");
+        SyncEventTriggers();
+    }
+
+    void SyncEventTriggers()
+    {
+        if (!g_available.load() || !PublicRegisterEventCallback) return;
+        const auto cfg = Config::Get("snEventActions");
+        std::set<std::string> want;
+        if (cfg.is_object()) {
+            for (const auto& [k, rule] : cfg.items()) {
+                if (!rule.is_object()) continue;
+                const bool any = rule.value("photo", false) || rule.value("selfie", false) || rule.value("short", false) ||
+                                 rule.value("meme", false) || rule.value("chat", false);
+                const auto low = Util::Lower(Util::Trim(k));
+                if (any && ValidEventType(low) && !IsCoreType(low)) want.insert(low);
+            }
+        }
+        std::vector<std::string> toAdd;
+        std::vector<std::pair<std::string, std::uint64_t>> toRemove;
+        {
+            std::scoped_lock lock(g_evMx);
+            for (const auto& t : want) {
+                if (!g_triggerSubs.contains(t)) toAdd.push_back(t);
+            }
+            for (const auto& [t, id] : g_triggerSubs) {
+                if (!want.contains(t)) toRemove.emplace_back(t, id);
+            }
+        }
+        for (const auto& [t, id] : toRemove) {
+            if (PublicUnregisterEventCallback && id) PublicUnregisterEventCallback(id);
+            std::scoped_lock lock(g_evMx);
+            g_triggerSubs.erase(t);
+        }
+        for (const auto& t : toAdd) {
+            const auto id = PublicRegisterEventCallback(t.c_str(), [](const char* text) {
+                if (!text) return;
+                try {
+                    MaybeTriggerSnEvent(json::parse(text));
+                } catch (const std::exception& e) {
+                    logger::warn("SN event trigger not readable: {}", e.what());
+                }
+            });
+            if (id) {
+                std::scoped_lock lock(g_evMx);
+                g_triggerSubs[t] = id;
+                logger::info("SN Event Trigger: subscribed to '{}'", t);
+            } else {
+                logger::warn("SN Event Trigger: SkyrimNet refused callback for '{}'", t);
+            }
+        }
     }
 
     bool Available() { return g_available.load(); }
@@ -361,6 +647,7 @@ namespace SkyNet
             } catch (const std::exception& e) {
                 logger::warn("SN history not readable: {}", e.what());
             }
+            ScanEventTypes();
         });
     }
 

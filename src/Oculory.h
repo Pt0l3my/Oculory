@@ -886,6 +886,16 @@ namespace SkyNet
     std::string Heard(std::size_t lines);            // 2.6.5: the last spoken lines around the player ("Lydia: ..."), newest last; any thread
     void HandleInput(const std::string& text);       // game thread
     std::vector<std::string> NearbyNames();          // game thread, for @ autocomplete
+    struct EventTypeInfo
+    {
+        std::string type;
+        std::string source;      // "live", "disk", "builtin", "custom"
+        std::uint32_t seen = 0;  // times fired this session
+    };
+    void ScanEventTypes();                           // 2.8.4: discover SkyrimNet event types (live + SkyrimNet files + config)
+    std::vector<EventTypeInfo> EventTypes();         // 2.8.4: sorted catalog for SKSE Menu
+    void AddCustomEventType(const std::string& type);// 2.8.4: add custom event type manually
+    void SyncEventTriggers();                        // 2.8.4: sync PublicRegisterEventCallback with snEventActions
 }
 
 namespace GameCapture
@@ -1006,6 +1016,8 @@ namespace WorldChat
     // reach (held until then): its name. Any thread.
     void SelfiePost(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& takenIn);
     void SelfieAsked(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& words, const std::string& takenIn);   // 2.6.3: at once
+    void NoteSnEvent(const std::string& summary);                                                                                     // 2.8.4: record SN event context for NPC posts
+    void TriggerSnEvent(const std::string& who, const std::string& action, const std::string& eventType, const std::string& summary); // 2.8.4: trigger NPC "meme" or "chat" post on SN event
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
     std::vector<std::string> FollowerNames();        // the followers seen with the player (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts
@@ -1422,6 +1434,7 @@ namespace Selfies
     void Rejected(std::uint32_t session, const std::string& subjectKey, const std::string& why, bool poor = false, int lightFix = 0);   // poor: they judged it poor and take it again
     bool Busy();                                                // a session is under way
     void RegisterActions();                                     // 2.6.1: SkyrimNet found: TakePhoto, TakeSelfie and TakeSelfieAndPost, and their choices
+    bool Ask(RE::Actor* actor, bool photo, const std::string& said, bool post = false, const std::string& words = {});   // 2.8.4: ask an NPC to take a photo or selfie (optionally posting to World)
     bool Has(RE::Actor* actor);                                 // that NPC is in a session
     void Wait(std::chrono::steady_clock::duration duration);    // no new session for that long
     json Save();                                                // the subjects each NPC has had (the save)

@@ -774,6 +774,12 @@ namespace
         Clock::time_point at;
     };
     std::deque<SelfieQueued> g_selfiePosts;
+    struct SnEventPost
+    {
+        std::string who, summary;
+        Clock::time_point at;
+    };
+    std::deque<SnEventPost> g_snEventPosts;   // 2.8.4: SkyrimNet-event-triggered NPC chat posts (g_lock)
 
     // Lines waiting to be posted. Each turn's lines come at random intervals that add up to the time until the next
     // turn of their kind: an idle turn's ("initial", new topics) over the conversation timer, and they hold nothing up;
@@ -7692,6 +7698,8 @@ namespace
                     kind = "askedanswer";
                 } else if (!g_selfiePosts.empty() && g_selfiePosts.front().at <= now) {
                     kind = "selfies";
+                } else if (!g_snEventPosts.empty() && g_snEventPosts.front().at <= now) {
+                    kind = "snevent";
                 } else if (g_followupAt && *g_followupAt <= now && !talkPending) {
                     kind = "followup";
                     g_followupAt.reset();
@@ -7798,6 +7806,17 @@ namespace
             const bool travels = [&] { std::scoped_lock lock(g_lock); return std::any_of(g_followers.begin(), g_followers.end(), [&](const auto& f) { return Util::Lower(f.name) == Util::Lower(q.who); }); }();
             StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn }, { "travels", travels },
                 { "when", when }, { "where", where } });
+            return;
+        }
+        if (kind == "snevent") {   // 2.8.4: an NPC triggered by a SkyrimNet event posts about what they are doing
+            SnEventPost ev;
+            {
+                std::scoped_lock lock(g_lock);
+                if (g_snEventPosts.empty()) return;
+                ev = std::move(g_snEventPosts.front());
+                g_snEventPosts.pop_front();
+            }
+            StartTurn("event", ev.summary, ev.who);
             return;
         }
         if (kind == "askedanswer") {   // the one whispered at someone's asking answers
@@ -8352,6 +8371,52 @@ namespace WorldChat
         line.pic = a_pictures.back().first;
         line.type = "chat";
         Enqueue(Pending{ now + std::chrono::duration_cast<Clock::duration>(Seconds(Rand(1.0f, 3.0f))), line, "asked", true, true });
+    }
+
+    void NoteSnEvent(const std::string& a_summary)
+    {
+        if (a_summary.empty()) return;
+        AddEvent(a_summary);
+    }
+
+    void TriggerSnEvent(const std::string& a_who, const std::string& a_action, const std::string& a_eventType, const std::string& a_summary)
+    {
+        if (a_who.empty() || !On()) return;
+        const std::string summary = a_summary.empty() ? std::format("{} just experienced {}", a_who, a_eventType) : a_summary;
+        AddEvent(summary);
+        if (a_action == "meme" && Flag("wcPictures")) {
+            std::string picFile, picDesc;
+            auto own = Pictures::Of(a_who);
+            if (!own.empty()) {
+                static std::mt19937 rng{ std::random_device{}() };
+                const auto& pick = own[std::uniform_int_distribution<std::size_t>(0, own.size() - 1)(rng)];
+                picFile = pick.file;
+                picDesc = pick.description;
+            } else {
+                auto all = Pictures::All();
+                std::vector<Pictures::Pic> pool;
+                for (const auto& [name, list] : all) {
+                    for (const auto& p : list) pool.push_back(p);
+                }
+                if (!pool.empty()) {
+                    static std::mt19937 rng{ std::random_device{}() };
+                    const auto& pick = pool[std::uniform_int_distribution<std::size_t>(0, pool.size() - 1)(rng)];
+                    picFile = pick.file;
+                    picDesc = pick.description;
+                }
+            }
+            if (!picFile.empty()) {
+                const std::string desc = (picDesc.empty() ? std::string("a meme picture") : picDesc) + " — posted as a meme reaction to: " + summary;
+                std::scoped_lock lock(g_lock);
+                while (g_selfiePosts.size() >= 6) g_selfiePosts.pop_back();
+                g_selfiePosts.push_front({ a_who, { { picFile, desc } }, "", Clock::now() });
+                return;
+            }
+        }
+        // "chat" (or fallback when no meme pictures exist yet): NPC posts in World chat about what they are doing
+        std::scoped_lock lock(g_lock);
+        while (g_snEventPosts.size() >= 6) g_snEventPosts.pop_back();
+        g_snEventPosts.push_front({ a_who, summary, Clock::now() });
     }
 
     std::unordered_set<std::string> Wanted()
