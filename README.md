@@ -105,6 +105,14 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.8.1
+
+**Selfie Studio & angle profiles** (`src/SelfieStudio.cpp`, `src/AngleCore.h`, `src/ArmPose.h`, `dist/SKSE/Plugins/Oculory/selfie_angles.json`)
+
+- **Selfie Studio.** Open **Pictures > Selfie angles** in the SKSE menu (or use the studio on any standing NPC or yourself) to pose the arm and device directly in the game: drag the device on screen, wheel for distance, right-drag for aim, adjust elbow swing, target region (`face`, `bust`, `groin`, `butt`), mirror left/right, undo/redo, preview the lens framing, and save named profiles to `SKSE/Plugins/Oculory/selfie_angles.json`.
+- **Unrestricted angle profiles for every selfie and meme.** Saved profiles (with weights, avoiding back-to-back repeats) are used across NPC selfies, player selfies, and meme photos/selfies without restriction.
+- **Ten starter profiles**, including face (`High right`, `High left`, `Eye level`, `Three-quarter`), bust/torso (`Bust front`, `Bust angled`), groin (`Groin front`, `Groin angled`), and butt (`Butt rear`, `Butt angled`), with automatic top-edge downward wrist grip for low and rear-hip angles.
+
 ## 2.8.0
 
 **Selling** (`src/Offers.cpp`, `src/OffersCore.h`, `web/deals.js`)

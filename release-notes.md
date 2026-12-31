@@ -29,6 +29,12 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.8.1
+
+- **Selfie Studio.** Pose the arm and device live in-game (from **Pictures > Selfie angles** in the SKSE menu): drag the device, wheel for distance, right-drag to aim, adjust elbow swing and target region (`face`, `bust`, `groin`, `butt`), mirror, undo/redo, preview framing, and save custom angle profiles to `SKSE/Plugins/Oculory/selfie_angles.json`
+- **Unrestricted angle profiles everywhere.** Saved profiles work across all NPC selfies, player selfies, and meme photos/selfies with weighted selection
+- **Ten starter profiles** covering face (`High right`, `High left`, `Eye level`, `Three-quarter`), bust/torso (`Bust front`, `Bust angled`), groin (`Groin front`, `Groin angled`), and butt (`Butt rear`, `Butt angled`), with automatic downward top-edge grip for low and rear-hip angles
+
 ### New in 2.8.0
 
 - **Sell anything you carry.** The list to sell from is complete, with a search, kinds and sorting. Tick several things, or mark them with Shift and Ctrl as in Windows, press Enter, set number and price of each: up to 12 go into one post
