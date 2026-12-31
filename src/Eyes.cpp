@@ -467,6 +467,7 @@ namespace
         // 2.1.6: the device arms, here, after the frame's animation: the game updates most NPCs' animation in
         // batches that never go through the vtable hooked above, so their arm stayed down with the device at it
         Poses::FaceFrames();   // 2.2.0
+        Util::Safely("Heads to the devices", [] { Poses::GazeFrames(); });   // 2.8.0: before the arms: the device's screen goes by the face
         Poses::ArmFrames();
         Slate::Frame();
         LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
@@ -595,6 +596,7 @@ namespace
             auto at = a_lens;
             process->SetHeadtrackTarget(actor, at);
         }
+        Poses::GazeAt(actor, a_lens, 0.3f);   // 2.8.0: and stay on it, whoever passes or speaks
     }
     void SceneView(RE::Actor* a_actor, RE::Actor* a_with, Shot& a_shot, RE::NiPoint3& a_eye, RE::NiPoint3& a_fwd);
     void HopFrame(RE::PlayerCamera* a_this)

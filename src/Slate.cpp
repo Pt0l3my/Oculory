@@ -99,6 +99,7 @@ namespace
         bool paused = false;
         Clock::time_point pausedSince{};
         const char* pausedWhy = nullptr;
+        Clock::time_point glanceTo{}, glanceNext{}, restAt{};   // 2.8.0: looking up until then, not again before then; the finger's rest in a talk
         std::vector<RE::NiPointer<RE::NiAVObject>> tucked;   // 2.6.1: what was in their hands, out of sight meanwhile
         Clock::time_point tuckAt{};
     };
@@ -698,6 +699,42 @@ namespace
             if (a_u.taps[i].Step(t, off)) lands = true;
         }
         return lands;
+    }
+
+    // 2.8.0, game thread, every frame: their eyes on the device in their hand. They look up only while nothing is typed,
+    // scrolled, tapped or photographed, and nothing is about to be: a glance now and then, more of them on the move; talked
+    // to, the finger rests and they look at whoever it is most of the time. (Until 2.7.2 the glances went by the clock alone,
+    // and whatever the game or SkyrimNet had them look at came before the device.)
+    void Gaze(User& a_u, RE::Actor* a_actor, Clock::time_point a_now)
+    {
+        const bool typing = (a_u.tap ? a_u.tap : a_u.why == Why::Typing && !a_u.sent ? 2 : 1) == 2;
+        bool up = false;
+        if (typing || a_u.external) {
+            a_u.glanceTo = {};
+        } else {
+            const bool talk = Sandbox::InTalk(a_actor), moving = a_actor->IsMoving();
+            if (talk && a_now >= a_u.restAt) {
+                a_u.restAt = a_now + 4s;
+                LiveScreens::Rests(a_u.name, 6.0f);
+            }
+            if (a_now < a_u.glanceTo) {
+                up = true;
+            } else if (a_now >= a_u.glanceNext) {
+                const float whim = static_cast<float>((a_u.fid * 2654435761u + static_cast<std::uint32_t>(a_now.time_since_epoch().count() >> 20)) % 1000u) / 1000.0f;
+                const float len = talk ? 2.4f + 1.6f * whim : 1.3f;
+                const auto live = LiveScreens::Quiet(a_actor, len + 0.3f);
+                if (live ? *live : Poses::TapQuiet(a_actor, len + 0.3f)) {
+                    up = true;
+                    const auto secs = [](float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); };
+                    a_u.glanceTo = a_now + secs(len);
+                    a_u.glanceNext = a_u.glanceTo + secs(talk ? 0.8f + whim : moving ? 3.0f + 3.0f * whim : 10.0f + 14.0f * whim);
+                }
+            }
+        }
+        if (up) return;   // the game turns their head
+        auto at = a_u.slate->world.translate;
+        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, at);   // (the eyes go by this)
+        Poses::GazeAt(a_actor, at);
     }
 
     // 2.6.1: what the game (or a mod) has put into their hands: a flagon, bread, a book, a broom. Wherever it hangs: anything
@@ -1622,16 +1659,7 @@ namespace Slate
                         u.slate->Update(ud);
                     }
                 }
-                // 2.1.6: they look at it, with a glance up now and then (more of them on the move)
-                if (u.sandbox && u.slate) {
-                    const float t = std::chrono::duration<float>(now - u.started).count() + static_cast<float>(u.fid % 97);
-                    // 2.1.7: in a talk they look up at whoever it is about half the time (the game turns their head there)
-                    const bool glance = Sandbox::InTalk(actor) ? std::fmod(t, 7.0f) < 3.6f : std::fmod(t, actor->IsMoving() ? 5.0f : 13.0f) < (actor->IsMoving() ? 1.8f : 1.6f);
-                    if (auto* process = actor->GetActorRuntimeData().currentProcess; process && !glance) {
-                        auto at = u.slate->world.translate;
-                        process->SetHeadtrackTarget(actor, at);
-                    }
-                }
+                if (u.slate) Gaze(u, actor, now);
                 Tend(u);
                 WantLive(u, actor);   // 2.1.4: the feed on its glass, with the finger; 2.1.5: whatever they do on it
                 // 2.1.4: the sounds of what the other hand really does on the screen, in the sandbox and out of it: a soft
@@ -1735,6 +1763,8 @@ namespace Slate
             }
             Tend(u);
             WantLive(u, actor);   // 2.1.4: the feed on its glass (a pose's own hand scrolls); 2.1.5: whatever they do on it
+            // 2.8.0: a pose looks at its device by itself; the head stays near it when the game would have it look elsewhere
+            if (!u.external && DeviceOut(u, actor)) if (const auto at = Where(actor)) Poses::GazeAt(actor, *at, 0.6f);
             // a pose's own hands (2.2.1): one sound each time one of its fingers really comes down on the screen, a key
             // while they write a post, else a tap. A clip of typing ran on for three seconds at a time before, over a
             // pose that may tap once.

@@ -66,6 +66,12 @@ namespace RE   // just what ArmPose.h uses of the game's classes
     {
     };
     struct NiNode;
+    struct NiAVObject;
+    struct Child
+    {
+        NiAVObject* p = nullptr;
+        NiAVObject* get() const { return p; }
+    };
     struct NiAVObject
     {
         std::string name;
@@ -73,6 +79,13 @@ namespace RE   // just what ArmPose.h uses of the game's classes
         NiTransform local, world;
         std::vector<NiAVObject*> children;
         void Update(NiUpdateData&);
+        NiAVObject* AsNode() { return this; }
+        std::vector<Child> GetChildren() const
+        {
+            std::vector<Child> out;
+            for (auto* c : children) out.push_back({ c });
+            return out;
+        }
         NiAVObject* GetObjectByName(const char* a_name)
         {
             if (name == a_name) return this;
@@ -281,6 +294,50 @@ int main(int argc, char** argv)
                 s.root->local = {};
                 s.root->Update(ud);
             }
+        }
+        // 2.8.0: the head to the device: near enough for the eyes, whatever the game had it look at, the hair carried along
+        {
+            auto* hair = s.Add("hair", s.nodes["NPC Head [Head]"].get(), { {}, { 0.0f, -4.0f, 6.0f }, 1.0f });
+            s.Animate();
+            auto *head = Bone(s.root, "NPC Head [Head]"), *neck = Bone(s.root, "NPC Neck [Neck]");
+            const auto ahead = head->world.rotate.Transpose() * P3{ 0, 1, 0 };
+            const auto device = Bone(s.root, "NPC Spine2 [Spn2]")->world.translate + P3{ 3, 27, 8 };
+            const auto off = [&](const P3& a_at) {
+                const auto f = Unit(head->world.rotate * ahead), up = Unit(head->world.translate - neck->world.translate);
+                return Degrees(f, Unit(a_at - (head->world.translate + f * 5.0f + up * 3.0f)));
+            };
+            const float dead = 0.25f, most = 1.3f;
+            HeadMemory m;
+            for (const float yaw : { 0.0f, 0.9f, -0.9f }) {   // looking ahead, and at somebody to either side
+                s.Animate();
+                head->local.rotate = head->local.rotate * AxisAngle(Unit(head->world.rotate.Transpose() * P3{ 0, 0, 1 }), yaw);
+                RE::NiUpdateData ud;
+                s.root->Update(ud);
+                const auto swing = P3{ 1.5f, 0.0f, 0.0f };
+                hair->world.translate = hair->world.translate + swing;   // the physics had it a little to the side
+                const auto was = head->world.Invert() * hair->world;
+                const float before = off(device);
+                Check(Look(s.root, m, ahead, device, dead, most, 1.0f), "the head can be turned");
+                Check(off(device) < 0.25f * 57.3f + 3.0f || before * 0.99f < 0.25f * 57.3f, std::format("looking {:.0f} degrees aside: {:.0f} from the device, then {:.0f}", yaw * 57.3f, before, off(device)));
+                const auto is = head->world.Invert() * hair->world;
+                Check(Len(is.translate - was.translate) < 0.01f, "the hair goes with the head as it hung");
+                const auto up = head->world.rotate * (head->world.rotate.Transpose() * P3{ 0, 0, 1 });
+                Check(up.z > 0.5f, "upright");
+                const float once = off(device);
+                for (int i = 0; i < 3000; ++i) Look(s.root, m, ahead, device, dead, most, 1.0f);   // no animation meanwhile
+                Check(std::fabs(off(device) - once) < 0.05f && Len((head->world.Invert() * hair->world).translate - was.translate) < 0.2f, std::format("3000 frames without animation: {:.2f} degrees on", std::fabs(off(device) - once)));
+                Look(s.root, m, ahead, device, dead, most, 0.0f);
+                Check(std::fabs(off(device) - before) < 0.1f, "let go: it looks where the game has it look");
+            }
+            s.Animate();
+            const auto rest = head->local;
+            Look(s.root, m, ahead, head->world.translate + P3{ 0, 60, 0 }, dead, most, 1.0f);
+            Check(m.turned < 0.02f, "looking there already: left alone");
+            Look(s.root, m, ahead, head->world.translate + P3{ 0, -60, 0 }, dead, most, 1.0f);
+            Check(m.turned == 0.0f, "nobody's head goes round");
+            m.mem.Release([&] { Arm a; a.b[0] = neck, a.b[1] = head; return a; }());
+            Check(ArmMemory::Same(rest, head->local), "the animation's again");
+            s.Animate();
         }
         // a broken animation (not a number) is left alone, and does not stay in the memory
         s.Animate();

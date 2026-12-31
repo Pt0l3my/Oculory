@@ -242,6 +242,13 @@ namespace Live
         if (a_span < 0 || a_span >= static_cast<int>(m_spans.size())) return;
         const auto& sp = m_spans[static_cast<std::size_t>(a_span)];
         const auto& v = sp.view;
+        // 2.8.0: every page, not only the chat (2.7.1): at an end of it, or where all of it shows, nobody goes on pushing.
+        // The lock screen has nothing to scroll: a swipe opens it.
+        if (sp.page != Page::Lock) {
+            const float now = SpanScroll(sp, a_span, t + 0.24f), room = a_back ? now : sp.max - now;
+            if (room < 40 * m_s) return Hover(Range(0.6f, 1.3f), v);
+            a_travel = std::min(a_travel, room / 1.7f);   // with its glide
+        }
         Beat g;
         g.kind = Beat::Kind::Swipe;
         g.span = a_span;
@@ -263,6 +270,22 @@ namespace Live
         g.scrollEnd = std::clamp(g.scrollLift + vel * kTau, 0.0f, sp.max);
         m_beats.push_back(g);
         t = g.t1, hx = g.x1, hy = g.y1 + (down ? 1 : -1) * 20 * m_s;
+    }
+
+    void Program::Browse(int a_span, float a_until)
+    {
+        if (a_span < 0 || a_span >= static_cast<int>(m_spans.size())) return;
+        const auto sp = m_spans[static_cast<std::size_t>(a_span)];
+        bool back = false;
+        while (t < a_until - 1.5f) {
+            Hover(std::min(Range(0.9f, 2.2f), a_until - t), sp.view);
+            if (t >= a_until - 1.5f) break;
+            const float now = SpanScroll(sp, a_span, t + 0.24f), ahead = sp.max - now, enough = 90 * m_s;
+            if (back ? now < enough : ahead < enough) back = !back;       // that end: the other way, after a look
+            else if (now > enough && Rnd() < 0.2f) back = !back;
+            if ((back ? now : ahead) >= enough) Swipe(a_span, back, Range(220, 340) * m_s);
+        }
+        if (t < a_until) Hover(a_until - t, sp.view);
     }
 
     void Program::ScrollTo(int a_span, float a_target)
@@ -364,6 +387,17 @@ namespace Live
         }
         const float k = 1.0f - std::exp(-(a_t - sw->touch1) / kTau);   // flung: glides on and slows
         return Lerp(sw->scrollLift, sw->scrollEnd, k);
+    }
+
+    bool Program::Quiet(float a_from, float a_seconds) const
+    {
+        const float to = a_from + a_seconds;
+        for (std::size_t i = 0; i < m_spans.size(); ++i) {
+            const auto& sp = m_spans[i];
+            if (sp.t0 >= to || (i + 1 < m_spans.size() && m_spans[i + 1].t0 <= a_from)) continue;
+            if (sp.page == Page::Compose || sp.page == Page::Camera || sp.page == Page::Editor) return false;
+        }
+        return std::none_of(m_beats.begin(), m_beats.end(), [&](const Beat& b) { return b.kind != Beat::Kind::Hover && b.t0 < to && b.touch1 + 0.35f > a_from; });
     }
 
     float Program::ScrollAt(int a_span, float a_t) const
@@ -614,6 +648,13 @@ namespace Live
                 ReadFeed(p, *p.feed, f, std::max(end, p.t + 6.0f), s);
                 break;
             }
+        case Activity::Kind::Rest:   // 2.8.0: talked to: the chat stays as it was, the finger off it
+            {
+                feedSpan(0.25f, 1, a_scroll0, *p.feed);
+                const Rect about{ p.hx - 20 * s, p.hy - 20 * s, 40 * s, 40 * s };
+                while (p.t < end) p.Hover(std::min(p.Range(1.5f, 3.0f), std::max(0.2f, end - p.t)), about);
+                break;
+            }
         case Activity::Kind::Write:
             {
                 // the post appears in World chat at 'end': a tap on the line under the posts, the keyboard comes up, the
@@ -786,10 +827,7 @@ namespace Live
                     p.t = bk + 0.12f;
                     sh = p.Show(Page::Shop, 0, l.Content(), content, 0.26f, -1, kept);
                 }
-                while (p.t < end - 1.5f) {
-                    p.Hover(p.Range(0.8f, 1.8f), l.Content());
-                    if (p.t < end - 1.5f) p.Swipe(sh, p.Rnd() < 0.3f, p.Range(220, 340) * s);
-                }
+                p.Browse(sh, end);
                 p.Hover(std::max(0.5f, end - p.t), l.Content());
                 break;
             }
@@ -823,10 +861,7 @@ namespace Live
                     p.t = bk + 0.12f;
                     pr = p.Show(Page::Profile, 0, l.Full(), content, 0.22f, -1, kept);
                 }
-                while (p.t < end - 1.5f) {
-                    p.Hover(p.Range(0.8f, 1.8f), l.Full());
-                    if (p.t < end - 1.5f) p.Swipe(pr, p.Rnd() < 0.25f, p.Range(220, 340) * s);
-                }
+                p.Browse(pr, end);
                 p.Hover(std::max(0.5f, end - p.t), l.Full());
                 break;
             }

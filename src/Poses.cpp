@@ -398,6 +398,8 @@ namespace
         int tap = 0;                                   // the other hand on the screen: 0 not, 1 scrolling (slides, a tap now and then), 2 typing
         float tapW = 0.0f;                             // that hand's own ease in and out
         float t = 0.0f, phase = 0.0f;                  // seconds held, and a phase of their own (no two tap alike)
+        bool quiet = false;                            // 2.8.0: the finger is off the screen (without a live one), and for how long yet
+        float quietFor = 0.0f;
         float liveW = 0.0f;                            // 2.1.4: how far the fingertip follows the live screen's script
         std::optional<LiveScreens::Tip> lastTip;       // its last place (eased out from there when the screen goes)
         float lastLift = 9.0f;                         // 2.1.4: the fingertip's height over the glass last frame (units)
@@ -1119,6 +1121,14 @@ namespace Poses
         return out;
     }
 
+    bool TapQuiet(RE::Actor* a_actor, float a_seconds)
+    {
+        if (!a_actor || g_armCount.load() == 0) return true;
+        std::scoped_lock armLock(g_armMx);
+        for (const auto& h : g_arms) if (h.fid == a_actor->GetFormID()) return h.tap == 0 || (h.tap == 1 && h.quiet && h.quietFor >= a_seconds);
+        return true;
+    }
+
     void SetArmLens(RE::Actor* a_actor, const RE::NiPoint3& a_lens)
     {
         if (!a_actor) return;
@@ -1246,7 +1256,7 @@ namespace Poses
         }
 
         // The other hand on the screen (tapping and sliding): its index finger at the glass, the rest curled.
-        // Scrolling: slow slides up and down with a tap now and then; typing: quick taps hopping about the lower half.
+        // Reading: held over it, a tap now and then (a live screen's script swipes); typing: quick taps hopping about the lower half.
         if (h.tapW > 0.0f && other.Whole()) {
             const auto screenUp = dev.up, across = Unit(Cross(dev.normal, dev.up), rightV);
             const auto screen = dev.at + dev.normal * (0.35f * s);
@@ -1262,28 +1272,22 @@ namespace Poses
                 const auto a = key(k), b = key(k + 1.0f);
                 touch = a + (b - a) * ease(0.15f, 0.85f, u);
                 lift = 1.4f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f);
-            } else {            // scrolling: a swipe up the screen every second and a half, now and then one down or a tap
-                constexpr float kCycle = 1.5f;
-                const float k = std::floor(t / kCycle), u = t / kCycle - k;
-                // where a cycle's gesture begins and where its finger rests at its end (the next one moves on from there)
-                const auto isTap = [&](float a_k) { return hash(a_k, 3.0f) < 0.2f; };
+            } else {
+                // reading. 2.8.0: with no live screen (too far off, or too many of them) the picture on it stands still, and a
+                // finger that went on swiping pushed a page that would not move: it is held over the screen now, with a tap
+                // every so often. What swipes is a live screen's own script (below), which knows where its page ends.
+                constexpr float kCycle = 6.5f;
+                const float k = std::floor(t / kCycle), u = (t / kCycle - k) * kCycle;   // seconds
+                const auto isTap = [&](float a_k) { return hash(a_k, 3.0f) < 0.45f; };
                 const auto tapAt = [&](float a_k) { return screen + (across * (hash(a_k, 5.0f) * 3.2f - 1.6f) + screenUp * (hash(a_k, 6.0f) * 4.0f - 2.0f)) * s; };
-                const auto dirOf = [&](float a_k) { return hash(a_k, 3.0f) < 0.32f ? -1.0f : 1.0f; };
-                const auto startOf = [&](float a_k) { return screen + (across * (hash(a_k, 4.0f) * 2.0f - 1.0f) + screenUp * (-2.8f * dirOf(a_k))) * s; };
-                const auto restOf = [&](float a_k) { return isTap(a_k) ? tapAt(a_k) : startOf(a_k); };
-                const auto from = restOf(k - 1.0f);
-                if (isTap(k)) {   // a tap somewhere on the screen
-                    const auto at = tapAt(k);
-                    touch = from + (at - from) * ease(0.0f, 0.15f, u);
-                    lift = 1.5f - 1.5f * ease(0.15f, 0.28f, u) + 1.5f * ease(0.32f, 0.45f, u);
-                } else {          // a swipe: down onto the screen, a drag of about 6 cm, off it, back above the start
-                    const float dir = dirOf(k);
-                    const auto start = startOf(k);
-                    const auto end = start + (screenUp * (5.6f * dir) + across * (0.6f * dir)) * s;
-                    const float drag = ease(0.12f, 0.45f, u), back = ease(0.55f, 0.95f, u);
-                    touch = from + (start - from) * ease(0.0f, 0.12f, u) + (end - start) * (drag * (1.0f - back));
-                    lift = 1.5f * (1.0f - ease(0.0f, 0.12f, u)) + 1.5f * ease(0.45f, 0.58f, u);
-                }
+                float last = k - 1.0f;   // where the last tap left it
+                while (last > k - 8.0f && !isTap(last)) last -= 1.0f;
+                const auto from = tapAt(last), drift = (across * (0.3f * std::sin(t * 0.7f)) + screenUp * (0.35f * std::sin(t * 0.47f))) * s;
+                touch = isTap(k) ? from + (tapAt(k) - from) * ease(0.0f, 0.35f, u) : from;
+                lift = isTap(k) ? 1.5f - 1.5f * ease(0.35f, 0.55f, u) + 1.5f * ease(0.7f, 0.95f, u) : 1.5f;
+                touch = touch + drift * std::clamp(lift / 1.5f, 0.0f, 1.0f);
+                h.quiet = !isTap(k) || u > 0.95f;
+                h.quietFor = (isTap(k + 1.0f) ? 0.0f : kCycle) + kCycle - u;
             }
             // 2.1.4: a live screen (LiveScreens.cpp): the fingertip where the screen's script has it, so the feed moves
             // with it; eased in and out over a third of a second when the screen comes on or goes
@@ -1337,6 +1341,54 @@ namespace Poses
             return HeldDevice{ hand, w.translate + w.rotate * (h.inHand.at * w.scale), Unit(w.rotate * h.inHand.normal), Unit(w.rotate * h.inHand.up), std::clamp(root->world.scale, 0.3f, 3.0f) };
         }
         return std::nullopt;
+    }
+
+    // 2.8.0: heads kept on what is in their hands (GazeAt).
+    struct Gazing
+    {
+        RE::FormID fid = 0;
+        RE::NiPoint3 at;
+        float dead = 0.35f, w = 0.0f;
+        std::chrono::steady_clock::time_point until{}, last{};
+        ArmPose::HeadMemory mem;
+    };
+    static std::vector<Gazing> g_gazes;   // game thread
+    void GazeAt(RE::Actor* a_actor, const RE::NiPoint3& a_at, float a_dead)
+    {
+        if (!a_actor || a_actor->GetFormID() == 0x14 || !std::isfinite(a_at.x + a_at.y + a_at.z)) return;
+        const auto now = std::chrono::steady_clock::now();
+        const auto fid = a_actor->GetFormID();
+        auto it = std::find_if(g_gazes.begin(), g_gazes.end(), [&](const Gazing& g) { return g.fid == fid; });
+        if (it == g_gazes.end()) {
+            if (g_gazes.size() >= 24) return;
+            g_gazes.emplace_back();
+            it = std::prev(g_gazes.end());
+            it->fid = fid, it->last = now;
+        }
+        // (the device moves with the hand that holds it: its place of the last frame, a little smoothed)
+        it->at = it->w > 0.0f && it->at.GetDistance(a_at) < 30.0f ? it->at + (a_at - it->at) * 0.35f : a_at;
+        it->dead = a_dead;
+        it->until = now + std::chrono::milliseconds(150);
+    }
+    void GazeFrames()
+    {
+        if (g_gazes.empty()) return;
+        if (auto* ui = RE::UI::GetSingleton(); ui && ui->GameIsPaused()) return;
+        const auto now = std::chrono::steady_clock::now();
+        std::erase_if(g_gazes, [&](Gazing& g) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
+            auto* root = actor && actor->Is3DLoaded() ? actor->Get3D(false) : nullptr;
+            if (!root || actor->IsDead()) return true;
+            const float dt = std::clamp(std::chrono::duration<float>(now - g.last).count(), 0.0f, 0.1f);
+            g.last = now;
+            const bool on = now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
+            g.w = std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
+            const float w = g.w * g.w * (3.0f - 2.0f * g.w);
+            const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w);   // the head bone's own way ahead: every skeleton's
+            static int s_told = 0;
+            if (done && g.w >= 1.0f && s_told < 3) ++s_told, logger::info("Poses: a head stays on the device in its hands, turned by {:.0f} degrees", g.mem.turned * 57.2958f);
+            return g.w <= 0.0f && !on;
+        });
     }
 
     void ArmFrames()

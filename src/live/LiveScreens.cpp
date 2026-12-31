@@ -1254,6 +1254,43 @@ namespace LiveScreens
         Queue(a_name, std::move(a));
     }
 
+    void Rests(const std::string& a_name, float a_seconds)
+    {
+        using Kind = Live::Activity::Kind;
+        const auto key = Util::Lower(a_name);
+        {   // what they write, react to or photograph goes on to its end
+            std::scoped_lock lock(g_mx);
+            for (auto& s : g_shared) {
+                if (!s.active || s.key != key || !s.cur) continue;
+                const auto kind = s.cur->program.Act().kind;
+                if (kind != Kind::Scroll && kind != Kind::Rest && kind != Kind::Shop && kind != Kind::Profile && ClockNow() - s.epoch < s.curStart + s.cur->program.Length() - 1.0f) return;
+            }
+        }
+        {
+            std::scoped_lock lock(g_pendMx);
+            for (const auto& p : g_pending) if (p.key == key && p.act.kind != Kind::Scroll && p.act.kind != Kind::Rest && ClockNow() - p.at < p.act.seconds) return;
+        }
+        Live::Activity a;
+        a.kind = Kind::Rest;
+        a.seconds = std::max(5.0f, a_seconds);
+        Queue(a_name, std::move(a));
+    }
+
+    std::optional<bool> Quiet(RE::Actor* a_actor, float a_seconds)
+    {
+        if (!a_actor || g_live.load() == 0) return std::nullopt;
+        const auto fid = a_actor->GetFormID();
+        std::scoped_lock lock(g_mx);
+        for (auto& s : g_shared) {
+            if (!s.active || s.fid != fid) continue;
+            float local = 0.0f;
+            const auto ep = At(s, static_cast<float>(ClockNow() - s.epoch), local);
+            if (!ep) return std::nullopt;
+            return ep->program.Quiet(local, a_seconds);
+        }
+        return std::nullopt;
+    }
+
     void Camera(const std::string& a_name, bool a_selfie, float a_seconds)
     {
         Live::Activity a;

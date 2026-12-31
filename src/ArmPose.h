@@ -441,4 +441,65 @@ namespace ArmPose
         }
         return b;
     }
+
+    // ---- the head (2.8.0) ---------------------------------------------------------------------------------------------------
+    // What hangs below a bone goes with it as one piece, from wherever it is in the world: hair and veils under physics have
+    // their places there and nowhere else (see above), so they are carried, never worked out again from their locals.
+    inline void CarryBelow(RE::NiAVObject* a_node, const RE::NiTransform& a_by, const RE::NiAVObject* a_but)
+    {
+        auto* node = a_node ? a_node->AsNode() : nullptr;
+        if (!node) return;
+        for (auto& c : node->GetChildren()) {
+            auto* o = c.get();
+            if (!o || o == a_but) continue;
+            o->world = a_by * o->world;
+            CarryBelow(o, a_by, a_but);
+        }
+    }
+    struct HeadMemory
+    {
+        ArmMemory mem;   // the neck and the head in its first two places
+        float turned = 0.0f;
+    };
+    // The face turned toward a_at until it is within a_dead of it, by a_most at the most (radians), a_w of it (0 to 1): the
+    // neck takes two fifths, the head the rest, and what is left the eyes do. Each frame from the animation's own head, so
+    // whatever the game had it look at meanwhile is made up for. a_ahead: the head bone's own axis out of the face. False:
+    // nothing done (no such bones, or a_at behind them). a_w 0: let go, back to the animation's.
+    inline bool Look(RE::NiAVObject* a_root, HeadMemory& a_m, const P3& a_ahead, const P3& a_at, float a_dead, float a_most, float a_w)
+    {
+        auto *neck = Bone(a_root, "NPC Neck [Neck]"), *head = Bone(a_root, "NPC Head [Head]");
+        if (!neck || !head || !neck->parent || !Below(head, neck)) return false;
+        Arm a;
+        a.b[0] = neck, a.b[1] = head;
+        std::vector<std::pair<RE::NiAVObject*, RE::NiTransform>> way;   // the head down to the neck (a skeleton may have more between them), where each was
+        for (RE::NiAVObject* n = head;; n = n->parent) {
+            if (!Finite(n->world)) return false;
+            way.emplace_back(n, n->world);
+            if (n == neck) break;
+        }
+        if (a_w <= 0.0f) a_m.mem.Release(a);
+        else if (!a_m.mem.Begin(a)) return false;
+        FreshUpTo(a_root, head);
+        a_m.turned = 0.0f;
+        if (a_w > 0.0f) {
+            const float s = std::clamp(head->world.scale, 0.3f, 3.0f);
+            const auto face = Unit(head->world.rotate * a_ahead), up = Unit(head->world.translate - neck->world.translate);
+            const auto to = Unit(a_at - (head->world.translate + (face * 5.0f + up * 3.0f) * s), face);
+            const float off = std::acos(std::clamp(Dot(face, to), -1.0f, 1.0f)), by = std::min(std::max(0.0f, off - a_dead), a_most) * a_w;
+            const auto axis = Cross(face, to);
+            if (by > 1e-3f && off < 2.4f && Len(axis) > 1e-4f) {
+                const auto turn = [&](RE::NiAVObject* a_node, float a_angle) {
+                    a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (AxisAngle(axis, a_angle) * a_node->world.rotate));
+                    a_node->world = a_node->parent->world * a_node->local;
+                };
+                turn(neck, by * 0.4f);
+                FreshUpTo(neck, head);
+                turn(head, by * 0.6f);
+                a_m.turned = by;
+            }
+            a_m.mem.End(a);
+        }
+        for (std::size_t i = 0; i < way.size(); ++i) CarryBelow(way[i].first, way[i].first->world * way[i].second.Invert(), i ? way[i - 1].first : nullptr);
+        return true;
+    }
 }

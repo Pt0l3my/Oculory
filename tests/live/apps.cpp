@@ -275,6 +275,43 @@ int main(int argc, char** argv)
                 }
             }
             if (swipes < 200 || back < swipes / 5) std::printf("FAIL reading: %d swipes, %d back to the newest\n", swipes, back), ++bad;
+            // 2.8.0: every other page as well: a swipe always moves it, whatever its length; nobody may look up while the
+            // finger works; and talked to, the finger rests
+            int moved = 0, quiet = 0;
+            for (int round = 0; round < 400; ++round) {
+                Activity b;
+                b.seconds = 24.0f;
+                const int k = round % 5;
+                b.kind = k == 0 ? Activity::Kind::Shop : k == 1 ? Activity::Kind::Profile : k == 2 ? Activity::Kind::Write : k == 3 ? Activity::Kind::React : Activity::Kind::Rest;
+                b.items.resize(static_cast<std::size_t>(round / 5 % 14), { "Sweetroll Lover", "badge", "For the ones who know.", 250, 0xF2A6C8 });
+                b.person.name = "Lydia";
+                b.person.pictures.resize(static_cast<std::size_t>(round / 5 % 13), hound);
+                if (round % 2) b.person.posts = { posts[0], posts[1] };
+                b.text = "who took the sweetrolls", b.post = posts[3].id, b.emoji = "\U0001F44D", b.target = posts[3];
+                auto f = std::make_shared<Feed>();
+                f->AsChat();
+                f->Set({ posts.begin(), posts.begin() + (round % 3 ? static_cast<std::ptrdiff_t>(posts.size()) : 4) });
+                const auto p = Program::Build(fonts, dev, f, b, ++seed);
+                bool down = false;
+                float from = 0, y0 = 0;
+                int span = 0;
+                for (float t = 0; t <= p.Length(); t += 1.0f / 60) {
+                    const auto g = p.FingerAt(t);
+                    if (k == 4 && g.touching) { std::printf("FAIL resting: a touch at %.1f\n", t), ++bad; break; }
+                    if (p.Quiet(t, 1.4f)) {
+                        ++quiet;
+                        for (float u = t; u < t + 1.4f; u += 1.0f / 30) if (p.FingerAt(u).touching) { std::printf("FAIL quiet at %.1f, a touch at %.1f\n", t, u), ++bad, t = 1e6f; break; }
+                    }
+                    if (g.touching && !down) span = p.SpanAt(t), from = p.ScrollAt(span, t), y0 = g.y;
+                    if (!g.touching && down && std::fabs(g.y - y0) > 20 && p.SpanAt(t) == span) {
+                        const float went = p.ScrollAt(span, t + 0.35f) - from;
+                        ++moved;
+                        if (std::fabs(went) < 20) std::printf("FAIL page %d: a swipe that moves nothing at %.1f (%.1f)\n", static_cast<int>(p.Spans()[static_cast<std::size_t>(span)].page), t, went), ++bad;
+                    }
+                    down = g.touching;
+                }
+            }
+            if (moved < 300 || quiet < 20000) std::printf("FAIL the other pages: %d swipes, quiet %d times\n", moved, quiet), ++bad;
             for (int round = 0; round < 30; ++round) {   // two posts: nowhere to go, so nothing is swiped
                 auto f = std::make_shared<Feed>();
                 f->AsChat();

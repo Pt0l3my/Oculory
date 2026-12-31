@@ -269,7 +269,7 @@ namespace Live
 
     struct Activity
     {
-        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit };
+        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit, Rest };   // Rest (2.8.0): the chat as it is, the finger off it (they are being talked to)
         Kind kind = Kind::Scroll;
         float seconds = 30.0f;    // how long: Write until the post is out, React until it lands, Camera until the shutter
         float pace = 1.0f;        // 2.6.6: Write, Edit: how fast the finger may go from key to key (0.5 to 2)
@@ -346,6 +346,7 @@ namespace Live
         const std::vector<Notice>& Notices() const { return m_notices; }
         Feed* FeedOf(float a_t) const;     // the feed to draw at a_t (with the sent post or the new reaction from their time)
         std::uint32_t PressedAt(float a_t) const;
+        bool Quiet(float a_from, float a_seconds) const;   // 2.8.0: nothing is typed, touched or about to be photographed in that time: they may look up
 
         std::shared_ptr<Feed> feed, feedSent, feedBumped;
         Post sent;                         // the post they wrote, on top once it is out
@@ -362,7 +363,8 @@ namespace Live
         void Hover(float a_secs, const Rect& a_area);
         void HoverTo(float a_x, float a_y, float a_secs);
         float Tap(float a_x, float a_y, float a_hold = 0.11f);
-        void Swipe(int a_span, bool a_down, float a_travel);
+        void Swipe(int a_span, bool a_down, float a_travel);   // 2.8.0: no further than there is something to see; nothing left that way: the finger waits
+        void Browse(int a_span, float a_until);                // 2.8.0: a page looked over: down it, up again, resting at its ends
         void ScrollTo(int a_span, float a_target);
         void Type(const std::string& a_text, const Rect& a_keys, float a_s, float a_seconds);
         void Add(Mark a_mark, float a_at, const Rect& a_r = {}, std::string a_s = {}, int a_n = 0);

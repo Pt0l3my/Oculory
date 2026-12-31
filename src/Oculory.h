@@ -1521,6 +1521,11 @@ namespace Poses
         bool typing = false, tapping = false;
     };
     ArmTouches TakeArmTouches(RE::Actor* actor);
+    bool TapQuiet(RE::Actor* actor, float seconds);   // 2.8.0: game thread: that hand is off the screen for that long (no live screen of theirs)
+    // 2.8.0: their face stays on this for a moment more (call it each frame): the neck and head turned over the frame's
+    // animation until it is within 'dead' radians of it, whatever the game has them look at. Not in a scene, not you.
+    void GazeAt(RE::Actor* actor, const RE::NiPoint3& at, float dead = 0.35f);
+    void GazeFrames();                               // game thread, once a drawn frame, before ArmFrames
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
     void ArmFrames();                                // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
@@ -1632,6 +1637,8 @@ namespace LiveScreens
     void Shops(const std::string& name, const std::string& bought, float seconds);   // the Flare shop ("" buys nothing)
     void Visits(const std::string& name, const std::string& whose, float seconds);   // a SkyBook page
     void Scrolls(const std::string& name, float seconds);                            // World chat
+    void Rests(const std::string& name, float seconds);                              // 2.8.0: talked to: the chat as it is, the finger off it (not while a post or a reaction is under way)
+    std::optional<bool> Quiet(RE::Actor* actor, float seconds);                      // 2.8.0: nothing typed, touched or photographed on it for that long; none: no live screen of theirs
     void Camera(const std::string& name, bool selfie, float seconds);                // the camera, the shutter in 'seconds'
     void Shot(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool selfie, float seconds);   // the photo just taken: the look at it
     void Edits(const std::string& name, const std::string& title, const std::string& filter, const std::vector<std::string>& tags, float seconds);   // a short posted
