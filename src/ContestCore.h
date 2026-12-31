@@ -238,20 +238,18 @@ namespace ContestCore
         a_hi = std::clamp(a_hi, 0, 5), a_lo = std::clamp(a_lo, 0, a_hi);
         // nothing that would be over before anybody could do it
         const double last = a_until - (a_week ? 2.2 : 0.4);
-        std::set<std::string> took;
-        for (int i = 0; i < a_hi && !a_hosts.empty(); ++i) {
-            const auto h = PickHost(a_hosts, a_drawn, a_rng);
+        auto left = a_hosts;
+        for (int i = 0; i < a_hi && !left.empty(); ++i) {
+            const auto h = PickHost(left, a_drawn, a_rng);
             if (h.name.empty()) break;
             a_drawn.push_back(h.name);
+            // each is somebody else's; a second challenge from the same one there never is, however few they are
+            if (a_kind == Kind::Challenge || a_hosts.size() > 5) std::erase_if(left, [&](const Patron& p) { return p.name == h.name; });
             const auto m = a_mood.find(h.name);
             const double will = Will(h.name, m == a_mood.end() ? 0.0 : m->second);
             const bool must = static_cast<int>(out.size()) < a_lo;
             if (a_moods && !must && roll(0, 1) > will * 0.9) {
                 a_shirk.push_back({ h.name, a_kind, a_week });
-                continue;
-            }
-            if (!took.insert(h.name).second && a_hosts.size() > 5) {
-                --a_hi;
                 continue;
             }
             const auto zeal = a_moods ? ZealOf(will) : Zeal::Usual;

@@ -625,8 +625,10 @@ namespace
         if (now == a_seen) return;
         a_seen = now;
         Images read;
-        for (const auto& [sign, file] : Emojis::AllSigns()) {
-            if (const auto img = read.Get(file, 128)) a_fonts.Picture(sign, *img);
+        const auto all = Emojis::AllSigns();
+        const int side = all.size() > 150 ? 64 : 128;   // 2.8.0: there may be a thousand: smaller then, a line's height is less
+        for (const auto& [sign, file] : all) {
+            if (const auto img = read.Get(file, side)) a_fonts.Picture(sign, *img);
         }
     }
 

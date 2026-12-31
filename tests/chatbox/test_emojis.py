@@ -5,7 +5,8 @@ Needs: pip install playwright pillow; playwright install chromium.
 In both: one is made in the panel's tab Yours (a picture asked for, the name taken from its file, a meaning by hand or
 suggested, a kind, what it counts as), a name refused, one changed, one deleted (asked twice); it goes into the line by a
 click, is drawn in posts (alone: large), as a reaction and in the tab of its kind, and stands there as its name when it is
-gone or copied. Pages that did not ask take no notice of the plugin's answers."""
+gone or copied. Pages that did not ask take no notice of the plugin's answers. 2.8.0: many at once (asked for, dropped, read,
+looked through and named, some left out, kept in one go), many deleted, a line to look for one, what they mean asked later."""
 import json, pathlib, shutil, subprocess, sys, tempfile, time
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
@@ -75,6 +76,35 @@ with sync_playwright() as p:
         want(sent('emojidel') == ['toadqueen'], who + 'deleted: %r' % sent('emojidel')); call('cbEmojis', OWN)
         call('cbEmojiSaved', dict(ok=True, code='x', why='')); call('cbEmojiDraft', dict(f='draft_1.png', code='x')); want(pg.locator(root + ' .oce-f, ' + root + ' input').count() == 0, who + 'a page that did not ask opens the form')
 
+    def crowd(root, who):   # 2.8.0: many at once
+        many = lambda: [x for x in sent('emojimany') if x != 'drop']
+        want('drop' in sent('emojimany'), who + 'the window is not told to take files'); n0 = len(many())
+        press('+ Add many...', root); shot(pg, who.strip(': ') + 'many_ask'); press('Choose files...', root); press('Choose a folder...', root); press('Paste', root); want(many()[n0:] == ['files', 'folder', 'paste'], who + 'asked: %r' % many())
+        call('cbEmojiDraft', dict(why='There are no files in the clipboard.')); want('no files' in says(root), who + 'not told why: %r' % says(root))
+        call('cbEmojiMany', dict(state='reading', done=12, of=50)); want('Reading 12 of 50' in pg.inner_text(root), who + 'how far it is'); shot(pg, who.strip(': ') + 'many_reading')
+        press('Stop', root); want(many()[-1] == 'stop', who + 'not stopped')
+        call('cbEmojiMany', dict(state='none', items=[], left='3 damaged', room=998)); want(says(root) == 'No picture to use in there: 3 damaged.', who + 'nothing in it: %r' % says(root))
+        items = [dict(f='many_1_%d.png' % i, code='toad%d' % i, have='sadfrog' if i == 1 else '') for i in range(50)]
+        for x in items: shutil.copy(PICS / ('draft_1.png' if x['f'][7] in '02468' else 'draft_2.png'), PICS / x['f'])
+        call('cbEmojiMany', dict(state='check', items=items, left='2 damaged, 1 there twice', room=998)); shot(pg, who.strip(': ') + 'many_check')
+        text = pg.inner_text(root); want('50 pictures' in text and 'Left out: 2 damaged, 1 there twice.' in text and '1 of 2' in text and 'You have it: :sadfrog:' in text, who + 'the list says %r' % text[:300])
+        want(pg.locator(root + ' .oce-k').count() == 40 and pg.locator(root + ' .oce-k.no').count() == 1, who + 'pictures on the first page')
+        put(root, 'n0', '9 Fine Toads'); want(val(root, 'n0') == 'finetoads', who + 'a name: %r' % val(root, 'n0')); put(root, 'n3', 'toad2'); want('A number goes behind it' in pg.inner_text(root), who + 'the same name twice')
+        pg.evaluate("r => document.querySelectorAll(r + ' .oce-k')[2].click()", root); pg.wait_for_timeout(40); want(pg.locator(root + ' .oce-k.no').count() == 2, who + 'a click does not leave one out')
+        press('\u203a', root); want(pg.locator(root + ' .oce-k').count() == 10, who + 'the second page'); press('None', root); press('All', root); press('Only new ones', root); press('\u2039', root); want(val(root, 'n0') == 'finetoads' and pg.locator(root + ' .oce-k.no').count() == 1, who + 'all, none, the new ones')
+        press('Meme', root); press('Dislike', root); press('Add 49', root); sentone = json.loads(sent('emojibatch')[-1])
+        want(len(sentone['items']) == 49 and sentone['items'][0] == dict(f='many_1_0.png', code='finetoads') and sentone['kind'] == 'memes' and sentone['react'] == -1 and sentone['look'] is True, who + 'kept as %r' % dict(sentone, items=len(sentone['items'])))
+        lots = OWN + [dict(c='toad%d' % i, f='many_1_%d.png' % i, m='' if i % 2 else 'toad number %d' % i, k='memes', r=2, was=[]) for i in range(49)] + [dict(c='hat%d' % i, f='draft_2.png', m='a hat', k='things', r=2, was=[]) for i in range(150)]
+        call('cbEmojis', lots); call('cbEmojiMany', dict(state='saved', n=49, why='')); call('cbEmojiAsking', dict(left=24, why='')); text = pg.inner_text(root)
+        want('49 are there now.' in text and '24 to go' in text and pg.locator(root + ' .oce-k').count() == 0, who + 'after it: %r' % text[:300]); shot(pg, who.strip(': ') + 'many_there')
+        call('cbEmojiAsking', dict(left=0, why='the vision model gives no answer')); want('no answer' in says(root), who + 'not told: %r' % says(root)); press('Let the vision model say it', root); want(sent('emojimeanings') == [''], who + 'their meanings are not asked for'); call('cbEmojiAsking', dict(left=0, why=''))
+        want(pg.locator(root + ' .oce-c').count() == 1 + 49 + 96, who + 'drawn at once: %d' % pg.locator(root + ' .oce-c').count()); press('55 more', root); want(pg.locator(root + ' .oce-c').count() == 201, who + 'the rest')
+        put(root, 'find', 'number 4'); want(pg.locator(root + ' .oce-c').count() == 9, who + 'looked for: %d' % pg.locator(root + ' .oce-c').count())
+        press('Delete some...', root); press('All shown', root); want('9 chosen' in pg.inner_text(root), who + 'chosen'); pg.evaluate("r => document.querySelectorAll(r + ' .oce-c')[0].click()", root); pg.wait_for_timeout(40); shot(pg, who.strip(': ') + 'many_delete'); n1 = len(sent('emojidel'))
+        press('Delete 8', root); want(len(sent('emojidel')) == n1, who + 'deleted without asking'); press('Click again to delete 8', root); want(sorted(json.loads(sent('emojidel')[-1])) == ['toad14', 'toad24', 'toad34', 'toad40', 'toad42', 'toad44', 'toad46', 'toad48'], who + 'deleted: %r' % sent('emojidel')[-1])
+        put(root, 'find', ''); call('cbEmojis', OWN)
+        call('cbEmojiMany', dict(state='reading', done=1, of=3)); call('cbEmojiMany', dict(state='check', items=items[:3], left='', room=1)); want('room for 1' in says(root), who + 'dropped unasked, and too many: %r' % says(root)); press('Cancel', root); want(many()[-1] == 'leave' and pg.locator(root + ' .oce-k').count() == 0, who + 'given up')
+
     # ---- the chatbox
     pg = page('index.html', 1600, 900)
     call('cbInit', dict(settings={'tab': 'world', 'layout': {'x': .2, 'y': .08, 'w': .45, 'h': .7}, 'style': {'fontSize': 15}}, messages=BACK, player='Dragonborn', world=True, host='test', sn=True, role='feed', emojis=OWN, open=True))
@@ -85,7 +115,7 @@ with sync_playwright() as p:
     want(drawn('[data-wid="101"] .rxrow img') == ['sadfrog'], 'chatbox: as a reaction'); want(pg.evaluate("() => document.querySelector('[data-wid=\"101\"] .rxrow .rx').className").find('dislike') > 0, 'chatbox: what it counts as'); shot(pg, "chatbox_posts")
     tab = lambda t: pg.evaluate("t => [...document.querySelectorAll('#emoTabs span')].filter(e => e.textContent === t)[0].dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))", t)
     pg.evaluate("() => document.getElementById('emoBtn').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))"); tab('Yours'); pg.wait_for_timeout(60)
-    making('#emoGrid', '#input', 'chatbox: ')
+    making('#emoGrid', '#input', 'chatbox: '); crowd('#emoGrid', 'chatbox: ')
     # the game's own keys and mouse: a click in a field, typing, Escape out of the form alone
     R = lambda s: pg.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }", s)
     keys = lambda *k: call('cbKeys', list(k)); K = dict(c=False, s=False, a=False)
@@ -105,7 +135,7 @@ with sync_playwright() as p:
     pg.fill('#url', 'world'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300)
     want(drawn('[data-post="101"] .txw img') == ['cart2', 'sadfrog'] and pg.locator('[data-post="102"] .txw.jumbo').count() == 1 and drawn('[data-post="103"] .txw img') == ['cryfrog'], 'browser: drawn in posts'); want('sadfrog' in drawn('[data-post="101"] .rx img'), 'browser: as a reaction'); shot(pg, 'browser_posts')
     pg.evaluate("() => [...document.querySelectorAll('[data-act=wcpanel]')].pop().click()"); pg.wait_for_timeout(80); pg.click('#wcPanel nav button:text-is("Yours")'); pg.wait_for_timeout(60)
-    making('#wcPanel .g', '#wcIn', 'browser: ')
+    making('#wcPanel .g', '#wcIn', 'browser: '); crowd('#wcPanel .g', 'browser: ')
     pg.click('#wcPanel .oce-b'); pg.click('#wcPanel input[data-id=code]'); pg.keyboard.type('my Elk9'); pg.keyboard.press('Tab'); pg.keyboard.type('a proud elk'); want(val('#wcPanel', 'code') == 'myelk9' and val('#wcPanel', 'm') == 'a proud elk', 'browser: typed: %r' % val('#wcPanel', 'code'))
     call('cbAdd', dict(id=60, cat='world', speaker='Ysolda', text='a new one', target='chat|id=160', time=now)); pg.wait_for_timeout(500); want(pg.locator('#wcPanel input[data-id=code]').count() == 1, 'browser: a post that came in closes the form'); pg.keyboard.press('Escape'); want(pg.locator('#wcPanel .oce-c').count() == 2, 'browser: Escape leaves more than the form')
     pg.click('#wcPanel .oce-c >> nth=0', position=dict(x=12, y=24)); want(pg.input_value('#wcIn') == ':sadfrog: ', 'browser: into the line: %r' % pg.input_value('#wcIn'))

@@ -485,6 +485,9 @@ check_d("describe picture of a part of somebody", dict(DCTX, people=["Hulda (a N
 TPL_D, PICTURE = os.path.join(PROMPTS, "oculory_describe_emoji.prompt"), TPL_D   # 2.7.1: what an emoji the player made means
 check_d("describe an emoji", {"imageDataUrl": "data:image/jpeg;base64,AAAA", "nsfw": False}, want=["\nname: one word", "\nmeaning: what it shows", "\nkind: one of faces", "without detail.\n[ image ]\ndata:image/jpeg;base64,AAAA\n[ end image ]"], absent=["{{", "{%"])
 check_d("describe an emoji nsfw", {"imageDataUrl": "data:image/jpeg;base64,AAAA", "nsfw": True}, want=["what can be seen of them.\n[ image ]\n"], absent=["without detail"])
+for n, more in ((2, "in one row."), (6, "the second row under the first.")):   # 2.8.0: several on one sheet
+    check_d("describe %d emojis" % n, {"imageDataUrl": "data:image/jpeg;base64,AAAA", "nsfw": False, "count": n},
+            want=["You are shown %d small pictures" % n, "from left to right, " + more, "\nFor each of the %d, a line with its number alone" % n, "exactly these three lines:\nname: one word", "\n[ image ]\n"], absent=["{{", "{%", "This is the emoji"])
 TPL_D = PICTURE
 check_d("describe picture of nobody", DCTX, want=["not a word about light, shadow"], absent=["the people listed above are the ones in it"])
 

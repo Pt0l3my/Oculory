@@ -49,6 +49,40 @@ int main()
         Check(std::abs(grey.px[4 * 40] - 128) <= 1, "each pixel is the average of what it covers");
     }
 
+    // many at once (2.8.0)
+    {
+        std::set<std::string> have = { "frog", "frog2", "emoji", "abcdefghijklmnopqrst" };
+        const auto taken = [&](const std::string& c) { return have.contains(c); };
+        Check(FreeName("cat", taken) == "cat" && FreeName("frog", taken) == "frog3" && FreeName("", taken) == "emoji2" && FreeName("abcdefghijklmnopqrst", taken) == "abcdefghijklmnopqrs2", "a name nobody has");
+        for (int i = 0; i < 300; ++i) { const auto c = FreeName("frog", taken); Check(Code(c) == c && have.insert(c).second, "three hundred frogs"); }
+        const auto face = [](int side, int mouth, int tint) {
+            std::vector<std::uint8_t> px(static_cast<std::size_t>(side) * side * 4, 0);
+            for (int y = 0; y < side; ++y) for (int x = 0; x < side; ++x) {
+                const double u = (x + 0.5) / side * 2 - 1, v = (y + 0.5) / side * 2 - 1;
+                if (u * u + v * v > 1) continue;
+                auto* p = &px[(static_cast<std::size_t>(y) * side + x) * 4];
+                p[0] = static_cast<std::uint8_t>(200 + tint), p[1] = 180, p[2] = 40, p[3] = 255;
+                if (std::abs(u) < 0.5 && std::abs(v - 0.4 - 0.1 * mouth) < 0.09) p[0] = p[1] = p[2] = 20;
+            }
+            return Fit(px, side, side);
+        };
+        const auto a = PrintOf(face(512, 0, 0)), b = PrintOf(face(900, 0, 0)), c = PrintOf(face(512, 2, 0)), d = PrintOf(face(512, 0, 40));
+        Check(Same(a, a) && Same(a, b), "the same drawing out of two files");
+        Check(!Same(a, c) && !Same(a, d) && !Same(a, Print{}) && !Same(Print{}, Print{}), "another mouth, another colour: others");
+        const auto sheet = Sheet({ face(128, 0, 0), face(128, 1, 0), face(64, 2, 0), face(128, 0, 20) }, [](std::vector<std::uint8_t>& p) { ShareCore::Ground(p); });
+        Check(sheet.w == 3 * 268 + 12 && sheet.h == 2 * 312 + 12 && sheet.px.size() == static_cast<std::size_t>(sheet.w) * sheet.h * 4, "four on one sheet");
+        Check(Sheet({}, [](std::vector<std::uint8_t>&) {}).px.empty(), "none, no sheet");
+        if (FILE* f = std::getenv("SHEET") ? std::fopen(std::getenv("SHEET"), "wb") : nullptr) {
+            std::fprintf(f, "P6 %d %d 255\n", sheet.w, sheet.h);
+            for (std::size_t i = 0; i < sheet.px.size(); i += 4) std::fwrite(&sheet.px[i], 1, 3, f);
+            std::fclose(f);
+        }
+        const auto said = Answers("Here they are:\n\n1.\nname: grumpy\nmeaning: a face in a bad mood\nkind: faces\n**2.** meaning: a sweetroll, somebody stole it\nkind: things\n\nEmoji 4:\n- meaning: 3 bears dancing\n- kind: memes\n9. meaning: not there", 5);
+        Check(said.size() == 5 && said[0].meaning == "a face in a bad mood" && said[0].name == "grumpy" && said[1].meaning == "a sweetroll, somebody stole it" && said[1].kind == "things" && said[2].meaning.empty() && said[3].meaning == "3 bears dancing" && said[4].meaning.empty(), "one answer for several");
+        Check(Answers("meaning: a frog", 1)[0].meaning == "a frog" && Answers("", 3).size() == 3, "for one, and none");
+        Check(Answers("1) a frog in tears\n2) a bow", 2)[1].meaning == "a bow", "in plain lines");
+    }
+
     // the list
     std::vector<Own> all = { Make("sadfrog", "a frog in tears", "faces", -1, 5), Make("cart2", "a carriage with two horses", "things", kNoReact, 6), Make("thumbs", "", "hands", 1, 7) };
     all[0].was = { "cryfrog" };

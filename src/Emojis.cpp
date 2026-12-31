@@ -15,6 +15,10 @@
 //    a reaction. Who only reads the words (a memory, a SkyrimNet talk) gets what it means in its place.
 //  - The people of the channel use them too (wcOwnEmojis): their prompt lists them with what they mean.
 //  - What it means may be left out: SkyrimNet's vision row looks at the picture then, or when "Suggest" is clicked.
+//  - 2.8.0, many at once: pictures, whole folders, .zip and .7z files, dropped on the game's window, chosen or pasted
+//    (Share.cpp reads them). They wait in the tab, to be looked through, named and unticked, and only what is taken then is
+//    kept. A drawing you have already is known by its looks (EmojiCore::Same). What they mean is asked in the background, six
+//    to a request, on one sheet with numbers.
 
 namespace
 {
@@ -30,6 +34,24 @@ namespace
     std::string g_draft;                        // the picture just chosen, waiting for its name
     std::vector<std::uint8_t> g_draftLook;      // the same, larger, for the vision model
     std::unordered_set<std::string> g_looking;  // files it is being asked about
+    // 2.8.0: many at once. Those read and not yet taken or left, and the vision model's queue: the files whose meaning it is
+    // to say, how often each was asked about, those whose kind it says too.
+    struct One
+    {
+        std::string file, code, have;           // have: the name of the one you have that looks the same
+        int w = 0, h = 0;
+        EmojiCore::Print print;
+    };
+    std::vector<One> g_many;
+    std::atomic<bool> g_reading{ false }, g_stop{ false };
+    int g_twice = 0, g_blank = 0, g_over = 0;   // left out while reading: the same drawing again, nothing to be seen, no room
+    std::unordered_map<std::string, EmojiCore::Print> g_prints;   // of those you have: the reading thread's alone
+    std::chrono::steady_clock::time_point g_told{};
+    std::deque<std::string> g_ask;
+    std::unordered_map<std::string, int> g_tries;
+    std::unordered_set<std::string> g_sort;
+    bool g_askingMany = false;
+    int g_refused = 0;                          // requests in a row that came to nothing
 
     std::filesystem::path Folder() { return Pictures::FolderFs() / L"emojis"; }
     std::filesystem::path PathOf(const std::string& a_file) { return Folder() / std::filesystem::path(a_file); }
@@ -150,6 +172,162 @@ namespace
         });
     }
 
+    // 2.8.0: what many mean, six to a request, one request after the other. Any thread.
+    std::optional<EmojiCore::Pix> PixOf(const std::string& a_file)
+    {
+        std::ifstream in(PathOf(a_file), std::ios::binary);
+        const std::vector<char> bytes{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+        int w = 0, h = 0, n = 0;
+        auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(reinterpret_cast<const std::uint8_t*>(bytes.data()), static_cast<int>(bytes.size()), &w, &h, &n, 4);
+        if (!px) return std::nullopt;
+        EmojiCore::Pix out{ { px, px + static_cast<std::size_t>(w) * h * 4 }, w, h };
+        stbi_image_free(px);
+        return out;
+    }
+    void SayAsking(const std::string& a_why = {})
+    {
+        std::size_t left = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!a_why.empty()) g_ask.clear(), g_tries.clear(), g_sort.clear(), g_askingMany = false;
+            left = g_ask.size();
+        }
+        Send("cbEmojiAsking", { { "left", left }, { "why", a_why } });
+    }
+    void AskNext()
+    {
+        std::vector<std::string> files;
+        {
+            std::scoped_lock lock(g_mx);
+            while (!g_ask.empty() && files.size() < static_cast<std::size_t>(EmojiCore::kOnSheet)) {
+                const auto file = g_ask.front();
+                g_ask.pop_front();
+                const auto it = std::find_if(g_all.begin(), g_all.end(), [&](const Own& e) { return e.file == file; });
+                if (it != g_all.end() && it->meaning.empty() && !g_looking.contains(file)) files.push_back(file);
+            }
+            if (files.empty()) g_askingMany = false, g_tries.clear(), g_sort.clear();
+        }
+        if (files.empty()) return SayAsking();
+        if (!SkyNet::Available() || !PublicSendCustomPromptToLLM || !PublicGetVersion || PublicGetVersion() < 8) return SayAsking("SkyrimNet isn't running");
+        std::vector<EmojiCore::Pix> pics;
+        std::erase_if(files, [&](const std::string& f) {
+            auto p = PixOf(f);
+            if (p) pics.push_back(std::move(*p));
+            return !p;
+        });
+        if (files.empty()) return AskNext();
+        const int n = static_cast<int>(files.size());
+        std::vector<std::uint8_t> jpg;
+        if (n == 1) jpg = LookOf(files[0]);
+        else if (const auto sheet = EmojiCore::Sheet(pics, [](std::vector<std::uint8_t>& a_px) { ShareCore::Ground(a_px); }); !sheet.px.empty()) jpg = Pictures::Jpeg(sheet.px.data(), sheet.w, sheet.h, 88);
+        if (jpg.empty()) return SayAsking("the pictures can't be read");
+        const auto rowValue = Config::Get("wcVisionRow");
+        auto row = rowValue.is_string() ? Util::Trim(rowValue.get<std::string>()) : std::string{};
+        if (row.empty()) row = "vision";
+        const json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(jpg) }, { "count", n }, { "nsfw", Config::Get("wcNsfw").is_boolean() && Config::Get("wcNsfw").get<bool>() } };
+        logger::info("Emojis: asking SkyrimNet's '{}' row what {} of yours show ({} KB)", row, n, jpg.size() / 1024);
+        const bool queued = PublicSendCustomPromptToLLM(kPrompt, row.c_str(), Util::Dump(ctx).c_str(), [files, n](const char* a_response, int a_success) {
+            Util::Safely("Emojis: the vision row's answer for several", [&] {
+                const auto said = a_success ? EmojiCore::Answers(a_response ? a_response : "", n) : std::vector<EmojiCore::Look>(static_cast<std::size_t>(n));
+                int good = 0;
+                bool enough = false;
+                {
+                    std::scoped_lock lock(g_mx);
+                    for (std::size_t i = 0; i < files.size() && i < said.size(); ++i) {
+                        const auto it = std::find_if(g_all.begin(), g_all.end(), [&](const Own& e) { return e.file == files[i]; });
+                        if (it == g_all.end()) continue;
+                        if (said[i].meaning.empty()) {
+                            if (++g_tries[files[i]] < 2) g_ask.push_back(files[i]);   // once more, with others
+                            continue;
+                        }
+                        ++good;
+                        if (it->meaning.empty()) it->meaning = said[i].meaning;
+                        if (g_sort.erase(files[i]) && !said[i].kind.empty()) it->kind = said[i].kind;
+                    }
+                    if (good) Keep();
+                    g_refused = good ? 0 : g_refused + 1;
+                    enough = g_refused >= 3;
+                }
+                if (good < n) logger::info("Emojis: the vision row said something of {} of {}", good, n);
+                if (good) Emojis::Push();
+                if (enough) return SayAsking("the vision model gives no answer: their names stand in for now");
+                SayAsking();
+                Util::Spawn("Emojis: the next to be looked at", [] { AskNext(); });
+            });
+        });
+        if (!queued) SayAsking("SkyrimNet would not take the request");
+    }
+    void AskMany(const std::vector<std::string>& a_files)
+    {
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& f : a_files) if (std::find(g_ask.begin(), g_ask.end(), f) == g_ask.end()) g_ask.push_back(f);
+            g_refused = 0;
+            if (g_ask.empty() || std::exchange(g_askingMany, true)) return;
+        }
+        SayAsking();
+        Util::Spawn("Emojis: what many of them mean", [] { AskNext(); });
+    }
+
+    // Pictures read for an import and not kept: gone. (g_mx not held)
+    void Sweep(const wchar_t* a_with, const std::wstring& a_but = {})
+    {
+        std::error_code ec;
+        std::vector<std::filesystem::path> old;
+        for (const auto& e : std::filesystem::directory_iterator(Folder(), ec)) {
+            const auto name = e.path().filename().wstring();   // (whatever else lies there may have any name)
+            if (name.starts_with(a_with) && name != a_but) old.push_back(e.path());
+        }
+        for (const auto& p : old) std::filesystem::remove(p, ec);
+    }
+
+    // {items: [{f, code}], kind ("" as the vision model sees it), react, look}: those of the import that are taken.
+    std::string SaveMany(const json& a_j, int& a_kept, std::vector<std::string>& a_ask)
+    {
+        const auto items = a_j.find("items");
+        if (items == a_j.end() || !items->is_array()) return "Nothing was chosen.";
+        const auto kindWanted = Util::JStr(a_j, "kind");
+        const auto react = a_j.find("react");
+        const int counts = react != a_j.end() && react->is_number_integer() && std::abs(react->get<int>()) <= 1 ? react->get<int>() : EmojiCore::kNoReact;
+        const bool look = Util::JBool(a_j, "look");
+        int full = 0, failed = 0;
+        std::scoped_lock lock(g_mx);
+        Load();
+        std::set<std::string> names;
+        for (const auto& e : g_all) names.insert(e.code);
+        std::uint32_t n = static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count() - 1'700'000'000);
+        for (const auto& o : g_all) n = std::max(n, o.n + 1);
+        for (const auto& j : *items) {
+            const auto file = Util::JStr(j, "f");
+            const auto it = std::find_if(g_many.begin(), g_many.end(), [&](const One& o) { return o.file == file; });
+            if (it == g_many.end()) continue;
+            if (g_all.size() >= EmojiCore::kMost) { ++full; continue; }
+            Own e;
+            e.code = EmojiCore::FreeName(EmojiCore::Code(Util::JStr(j, "code")), [&](const std::string& c) { return names.contains(c) || WorldChat::EmojiTaken(c); });
+            e.file = std::format("{}_{}.png", e.code, n);
+            std::error_code ec;
+            std::filesystem::rename(PathOf(file), PathOf(e.file), ec);
+            if (ec) { ++failed; continue; }
+            e.n = n++, e.sign = g_signs++;
+            e.kind = EmojiCore::Kind(kindWanted);
+            e.react = counts;
+            names.insert(e.code);
+            for (auto& o : g_all) std::erase(o.was, e.code);
+            if (look) {
+                a_ask.push_back(e.file);
+                if (kindWanted.empty()) g_sort.insert(e.file);
+            }
+            g_all.push_back(std::move(e));
+            ++a_kept;
+        }
+        g_many.clear();
+        if (!Keep()) return "They are there for now, but the list couldn't be written to its folder.";
+        logger::info("Emojis: {} added at once ({} in all)", a_kept, g_all.size());
+        if (full) return std::format("{} didn't fit: {} is the most there can be.", full, EmojiCore::kMost);
+        if (failed) return std::format("{} couldn't be kept (the folder can't be written to).", failed);
+        return {};
+    }
+
     // {f the picture (a draft, or the one it has), code, meaning, kind, react, was the name of the one changed ("" a new one)}
     std::string Save(const json& a_j, std::string& a_code, std::string& a_fill)
     {
@@ -204,35 +382,78 @@ namespace
         return {};
     }
 
-    void Delete(const std::string& a_code)
+    void Delete(const std::vector<std::string>& a_codes)
     {
-        Own gone;
+        std::vector<Own> gone;
         {
             std::scoped_lock lock(g_mx);
             Load();
-            const auto it = std::find_if(g_all.begin(), g_all.end(), [&](const Own& e) { return e.code == a_code; });
-            if (it == g_all.end()) return;
-            gone = *it;
-            g_all.erase(it);
+            const std::set<std::string> which(a_codes.begin(), a_codes.end());
+            std::erase_if(g_all, [&](const Own& e) {
+                if (!which.contains(e.code)) return false;
+                gone.push_back(e);
+                return true;
+            });
+            if (gone.empty()) return;
             Keep();
-            logger::info("Emojis: one deleted ({} left)", g_all.size());
+            logger::info("Emojis: {} deleted ({} left)", gone.size(), g_all.size());
         }
         std::error_code ec;
-        std::filesystem::remove(PathOf(gone.file), ec);
-        WorldChat::EmojiGone(gone.code);
-        for (const auto& w : gone.was) WorldChat::EmojiGone(w);
+        for (const auto& e : gone) {
+            std::filesystem::remove(PathOf(e.file), ec);
+            WorldChat::EmojiGone(e.code);
+            for (const auto& w : e.was) WorldChat::EmojiGone(w);
+        }
         Emojis::Push();
     }
 }
 
 namespace Emojis
 {
-    // The drafts' form asks: emojipick, emojipaste, emojisave, emojidel, emojilook. False: not one of them.
+    // The drafts' form asks: emojipick, emojipaste, emojisave, emojidel (one name, or 2.8.0 a list of them), emojilook; and for
+    // many at once emojimany (files, folder, paste; drop: the tab is open, so the window takes what is dropped on it; stop,
+    // leave), emojibatch (those taken) and emojimeanings (of all that have none). False: not one of them.
     bool Page(const std::string& a_command, const std::string& a_arg)
     {
         if (a_command == "emojipick") Share::Pick(true);
         else if (a_command == "emojipaste") Share::Paste(true, true);
-        else if (a_command == "emojidel") Delete(EmojiCore::Code(a_arg));
+        else if (a_command == "emojidel") {
+            std::vector<std::string> codes;
+            if (a_arg.starts_with('[')) {
+                try {
+                    for (const auto& c : json::parse(a_arg)) if (c.is_string()) codes.push_back(EmojiCore::Code(c.get<std::string>()));
+                } catch (...) { return true; }
+            } else codes.push_back(EmojiCore::Code(a_arg));
+            Delete(codes);
+        } else if (a_command == "emojimany") {
+            if (a_arg == "stop") g_stop = true;
+            else if (a_arg == "leave") {
+                {
+                    std::scoped_lock lock(g_mx);
+                    g_many.clear();
+                }
+                if (!g_reading.load()) Sweep(L"many_");
+            } else Share::Many(a_arg);
+        } else if (a_command == "emojibatch") {
+            json j;
+            try { j = json::parse(a_arg); } catch (...) { return true; }
+            if (!j.is_object()) return true;
+            int kept = 0;
+            std::vector<std::string> ask;
+            const auto why = SaveMany(j, kept, ask);
+            Sweep(L"many_");
+            Push();
+            Send("cbEmojiMany", { { "state", "saved" }, { "n", kept }, { "why", why } });
+            if (!ask.empty()) AskMany(ask);
+        } else if (a_command == "emojimeanings") {
+            std::vector<std::string> files;
+            {
+                std::scoped_lock lock(g_mx);
+                Load();
+                for (const auto& e : g_all) if (e.meaning.empty()) files.push_back(e.file);
+            }
+            AskMany(files);
+        }
         else if (a_command == "emojilook") {
             if (!EmojiCore::IsFile(a_arg)) return true;
             Look(a_arg, [file = a_arg](const EmojiCore::Look& a_look, const std::string& a_why) {
@@ -268,16 +489,87 @@ namespace Emojis
             g_draft = file;
             g_draftLook = std::move(look);
         }
-        std::vector<std::filesystem::path> old;   // those chosen before and not kept
-        for (const auto& e : std::filesystem::directory_iterator(Folder(), ec)) {
-            const auto name = e.path().filename().wstring();   // (whatever else lies there may have any name)
-            if (name.starts_with(L"draft_") && name != std::filesystem::path(file).wstring()) old.push_back(e.path());
-        }
-        for (const auto& p : old) std::filesystem::remove(p, ec);
+        Sweep(L"draft_", std::filesystem::path(file).wstring());   // those chosen before and not kept
         logger::info("Emojis: a picture for one, {}x{} made {}x{}", a_w, a_h, pic.w, pic.h);
         Send("cbEmojiDraft", { { "f", file }, { "w", pic.w }, { "h", pic.h }, { "code", EmojiCore::Code(a_name) } });
     }
     void Fail(const std::string& a_why) { Say(a_why); }
+
+    // Many at once (2.8.0), on one thread of Share's: Begin, Add for each picture, Reading now and then, Done.
+    bool ManyBegin()
+    {
+        if (g_reading.exchange(true)) return false;
+        g_stop = false;
+        g_twice = g_blank = g_over = 0;
+        std::error_code ec;
+        std::filesystem::create_directories(Folder(), ec);
+        std::vector<Own> all;
+        {
+            std::scoped_lock lock(g_mx);
+            Load();
+            g_many.clear();
+            all = g_all;
+        }
+        Sweep(L"many_");
+        std::erase_if(g_prints, [&](const auto& p) { return std::none_of(all.begin(), all.end(), [&](const Own& e) { return e.file == p.first; }); });
+        for (const auto& e : all) {
+            if (g_prints.contains(e.file)) continue;
+            if (const auto pic = PixOf(e.file)) g_prints.emplace(e.file, EmojiCore::PrintOf(*pic));
+        }
+        g_told = {};
+        return true;
+    }
+    bool ManyAdd(const std::vector<std::uint8_t>& a_px, int a_w, int a_h, const std::string& a_name)
+    {
+        const auto pic = EmojiCore::Fit(a_px, a_w, a_h);
+        if (pic.px.empty()) return ++g_blank, !g_stop.load();
+        One o;
+        o.print = EmojiCore::PrintOf(pic), o.w = pic.w, o.h = pic.h;
+        std::set<std::string> names;
+        std::size_t i = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            if (std::any_of(g_many.begin(), g_many.end(), [&](const One& a) { return EmojiCore::Same(a.print, o.print); })) return ++g_twice, !g_stop.load();
+            if (g_many.size() >= EmojiCore::kMost) return ++g_over, !g_stop.load();
+            for (const auto& e : g_all) {
+                names.insert(e.code);
+                if (const auto p = g_prints.find(e.file); o.have.empty() && p != g_prints.end() && EmojiCore::Same(p->second, o.print)) o.have = e.code;
+            }
+            for (const auto& a : g_many) names.insert(a.code);
+            i = g_many.size();
+        }
+        o.code = EmojiCore::FreeName(EmojiCore::Code(a_name), [&](const std::string& c) { return names.contains(c) || WorldChat::EmojiTaken(c); });
+        o.file = std::format("many_{}_{}.png", std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count(), i);
+        const auto png = Pictures::Png(pic.px.data(), pic.w, pic.h);
+        if (png.empty() || !Screen::Write(PathOf(o.file), png)) return false;
+        std::scoped_lock lock(g_mx);
+        g_many.push_back(std::move(o));
+        return !g_stop.load();
+    }
+    void ManyReading(int a_done, int a_of)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - g_told < 200ms) return;
+        g_told = now;
+        Send("cbEmojiMany", { { "state", "reading" }, { "done", a_done }, { "of", a_of } });
+    }
+    void ManyDone(const std::string& a_left)
+    {
+        json items = json::array();
+        std::size_t have = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& o : g_many) items.push_back({ { "f", o.file }, { "code", o.code }, { "have", o.have } });
+            have = g_all.size();
+        }
+        std::string left = a_left;
+        const auto add = [&](int a_n, const std::string& a_what) { if (a_n) left += (left.empty() ? "" : ", ") + std::to_string(a_n) + " " + a_what; };
+        add(g_twice, "there twice"), add(g_blank, "see-through all over"), add(g_over, "over the limit");
+        logger::info("Emojis: {} pictures read for an import{}{}", items.size(), g_stop.load() ? ", stopped" : "", left.empty() ? "" : "; left out: " + left);
+        const bool none = items.empty();
+        Send("cbEmojiMany", { { "state", none ? "none" : "check" }, { "items", std::move(items) }, { "left", left }, { "room", EmojiCore::kMost > have ? EmojiCore::kMost - have : 0 } });
+        g_reading = false;
+    }
 
     json Catalog()
     {

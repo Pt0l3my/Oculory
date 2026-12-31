@@ -179,7 +179,7 @@ function wcPicker(id, r) {
   shut(wcPick);
   pickFor = id;
   const own = (S.posts.get(id) || S.lines.find(l => l.id === id) || {}).you, first = quickRx(4);
-  [...first, ...[...REACT_PICK, ...OcEmo.reactions().map(x => x[0])].filter(e => !first.includes(e))].forEach(e => button(wcPick, '', '', OcCos.artHtml(e), () => { react(id, e); shut(wcPick); barOff(); }));
+  [...first, ...[...REACT_PICK, ...OcEmo.reactions(60).map(x => x[0])].filter(e => !first.includes(e))].forEach(e => button(wcPick, '', '', OcCos.artHtml(e), () => { react(id, e); shut(wcPick); barOff(); }));
   if (!own && S.boosts.length) {
     wcPick.appendChild(document.createElement('i'));
     S.boosts.forEach((b, k) => button(wcPick, 'h', b.name + ': ' + b.cost + ' hype', '\u2728' + esc(b.name), () => { hype(id, k); shut(wcPick); barOff(); }));

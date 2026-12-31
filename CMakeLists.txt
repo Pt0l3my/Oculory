@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.7.2 LANGUAGES CXX)
+project(Oculory VERSION 2.8.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -79,6 +79,24 @@ add_library(${PROJECT_NAME} SHARED
     src/Snap.cpp
     src/Share.cpp
     src/Emojis.cpp
+    # 2.8.0: pictures out of .zip and .7z files, for many emojis at once; 7-Zip's decoder is public domain (vendor/lzma)
+    src/Archive.cpp
+    vendor/lzma/7zAlloc.c
+    vendor/lzma/7zArcIn.c
+    vendor/lzma/7zBuf.c
+    vendor/lzma/7zCrc.c
+    vendor/lzma/7zCrcOpt.c
+    vendor/lzma/7zDec.c
+    vendor/lzma/7zStream.c
+    vendor/lzma/Bcj2.c
+    vendor/lzma/Bra.c
+    vendor/lzma/Bra86.c
+    vendor/lzma/CpuArch.c
+    vendor/lzma/Delta.c
+    vendor/lzma/Lzma2Dec.c
+    vendor/lzma/LzmaDec.c
+    vendor/lzma/Ppmd7.c
+    vendor/lzma/Ppmd7Dec.c
     src/PlayerSelfie.cpp
     src/Folders.cpp
     src/Eyes.cpp
@@ -104,6 +122,12 @@ add_library(${PROJECT_NAME} SHARED
 )
 set_source_files_properties(vendor/phantasm-nr/src/NeuralInProc.cpp vendor/phantasm-nr/src/NeuralSource.cpp
     PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+file(GLOB OCULORY_LZMA CONFIGURE_DEPENDS vendor/lzma/*.c)
+set_source_files_properties(${OCULORY_LZMA} PROPERTIES SKIP_PRECOMPILE_HEADERS ON COMPILE_DEFINITIONS Z7_PPMD_SUPPORT)
+set_source_files_properties(src/Archive.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+if(MSVC)
+    set_source_files_properties(${OCULORY_LZMA} PROPERTIES COMPILE_OPTIONS "/W3")
+endif()
 
 target_include_directories(${PROJECT_NAME} PRIVATE
     src
@@ -115,6 +139,7 @@ target_include_directories(${PROJECT_NAME} PRIVATE
     include/stb
     include
     vendor/phantasm-nr/src/core
+    vendor/lzma
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)

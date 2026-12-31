@@ -531,10 +531,20 @@ namespace
             if (events && g_nextEvent < 0) g_nextEvent = NextEvent(g_lastEvent, a_now, Num("evMin", 3, 1, 60), std::max(Num("evMin", 3, 1, 60), Num("evMax", 10, 1, 60)), g_rng);
             const bool special = events && a_now >= g_nextEvent && std::none_of(g_runs.begin(), g_runs.end(), [](const Run& r) { return r.event && !r.over; });
             auto drawn = g_hosts;
+            const auto unbusy = [&](const std::string& a_but = {}) {   // one challenge each at a time, dragons and gods: those with one, running or still to come, are left out
+                auto out = hosts;
+                std::erase_if(out, [&](const Patron& p) {
+                    if (p.name == a_but) return false;
+                    return std::any_of(g_contests.begin(), g_contests.end(), [&](const auto& c) { return c.host == p.name; }) ||
+                           std::any_of(g_plan.begin(), g_plan.end(), [&](const Due& d) { return d.kind == Kind::Challenge && d.host.name == p.name; }) ||
+                           std::any_of(slots.begin(), slots.end(), [&](const Slot& s) { return s.kind == Kind::Challenge && s.host.name == p.name; });
+                });
+                return out;
+            };
             // 2.8.0: one to three of each, a day and a week: how many is up to the gods, and they come over the day
             const auto ahead = [&](Kind a_kind, bool a_week, const char* a_min, const char* a_max) {
                 const int lo = Num(a_min, 1, 0, 5), hi = std::max(lo, Num(a_max, 3, 0, 5));
-                auto some = Plan(a_kind, a_week, a_now, a_week ? WeekEnd(a_now) : DayEnd(a_now), moods ? lo : hi, hi, moods, hosts, drawn, g_moods, g_shirk, g_rng);
+                auto some = Plan(a_kind, a_week, a_now, a_week ? WeekEnd(a_now) : DayEnd(a_now), moods ? lo : hi, hi, moods, a_kind == Kind::Challenge ? unbusy() : hosts, drawn, g_moods, g_shirk, g_rng);
                 logger::info("Contests: {} {} of the {} ({} to {})", some.size(), a_kind == Kind::Quest ? "quest(s)" : "challenge(s)", a_week ? "week" : "day", lo, hi);
                 g_plan.insert(g_plan.end(), some.begin(), some.end());
             };
@@ -581,7 +591,8 @@ namespace
                     if (it->starts_with(mark) && (a_kind == Kind::Event || [&] { const auto* t = g_book.Find(a_kind, it->substr(2)); return t && t->week == a_week; }())) lately.push_back(it->substr(2));
                 }
                 for (int i = 0; i < 6 && s.offered.empty(); ++i) {
-                    if (s.host.name.empty() || i) s.host = PickHost(hosts, drawn, g_rng);
+                    if (s.host.name.empty() || i) s.host = PickHost(a_kind == Kind::Challenge ? unbusy() : hosts, drawn, g_rng);
+                    if (s.host.name.empty()) break;
                     for (const auto* t : Choices(g_book.Of(a_kind), s.host, lately, [&](const Task& x) { return x.week == a_week && Can(x) && !on.contains(mark + x.id) && (a_kind != Kind::Event || x.type != "contest" || contests); }, 6, g_rng)) s.offered.push_back(*t);
                 }
                 if (s.offered.empty()) return;

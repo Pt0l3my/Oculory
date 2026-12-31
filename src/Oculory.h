@@ -1233,6 +1233,10 @@ namespace Share
     void Pick(bool emoji = false);                   // any thread: Windows' window to choose one (2.7.1 emoji: for an emoji of yours, not to post)
     void Paste(bool asked, bool emoji = false);      // any thread: the picture in the clipboard (asked: and told when there is none)
     void Face(bool paste, const std::string& who);   // 2.7.2: any thread: one for somebody's portrait (Pictures::OwnFace)
+    // 2.8.0: any thread: many for emojis: "files", "folder" (Windows' window), "paste", "drop" (the game's window takes files
+    // dropped on it for a quarter of an hour from now)
+    void Many(const std::string& how);
+    void Tick();                                     // game thread, each second: the window stops taking them
     bool InClipboard();
 }
 
@@ -1244,6 +1248,12 @@ namespace Emojis
     bool Page(const std::string& command, const std::string& arg);   // what the pages' form asks for; false: not one of its commands
     void Draft(std::vector<std::uint8_t> px, int w, int h, const std::string& name);   // the picture chosen (colours times alpha), its file's name for a first guess at a code
     void Fail(const std::string& why);               // none was chosen: why
+    // 2.8.0: many at once, from one thread of Share's: Begin (false: one import is being read already), Add for each picture
+    // (false: no more of them), Reading for the tab's line, Done (left: what was not taken, in words)
+    bool ManyBegin();
+    bool ManyAdd(const std::vector<std::uint8_t>& px, int w, int h, const std::string& name);
+    void ManyReading(int done, int of);
+    void ManyDone(const std::string& left);
     json Catalog();                                  // [{c code, f file, m meaning, k kind, r as a reaction (1, 0, -1; 2 not one), was}]
     void Push();                                     // to every page (cbEmojis)
     std::size_t Count();

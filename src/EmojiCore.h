@@ -6,10 +6,12 @@
 // reacts with it.
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <random>
 #include <set>
@@ -24,7 +26,7 @@ namespace EmojiCore
     using json = nlohmann::json;
 
     inline constexpr int kSide = 128;               // the longer side of the picture that is kept
-    inline constexpr std::size_t kMost = 300, kNameMin = 3, kNameMax = 20, kMeaningMax = 90;
+    inline constexpr std::size_t kMost = 1000, kNameMin = 3, kNameMax = 20, kMeaningMax = 90;
     inline constexpr int kNoReact = 2;              // not offered as a reaction
     inline constexpr const char* kKinds[] = { "faces", "hands", "things", "skyrim", "memes" };
 
@@ -140,6 +142,89 @@ namespace EmojiCore
                 for (int c = 0; c < 3; ++c) to[c] = static_cast<std::uint8_t>(std::clamp(std::lround(sum[c] * 255.0f / sum[3]), 0l, 255l));
                 to[3] = static_cast<std::uint8_t>(std::clamp(std::lround(sum[3]), 0l, 255l));
             }
+        }
+        return out;
+    }
+
+    // ---- many at once (2.8.0) ------------------------------------------------------------------------------------------------
+    // A name nobody has: the one it brings, with a number behind it when that one is taken; "emoji" when it brings none.
+    inline std::string FreeName(std::string a_code, const std::function<bool(const std::string&)>& a_taken)
+    {
+        if (a_code.empty()) a_code = "emoji";
+        if (!a_taken(a_code)) return a_code;
+        while (a_code.size() > kNameMin && std::isdigit(static_cast<unsigned char>(a_code.back()))) a_code.pop_back();
+        for (int i = 2;; ++i) {
+            const auto end = std::to_string(i);
+            const auto out = a_code.substr(0, kNameMax - end.size()) + end;
+            if (!a_taken(out)) return out;
+        }
+    }
+    // What a picture looks like, in 16 by 16: two of the same drawing are known for it, whatever file each came out of.
+    struct Print
+    {
+        std::array<std::uint8_t, 16 * 16 * 4> px{};
+        float shape = 0.0f;   // width by height
+    };
+    inline Print PrintOf(const Pix& a_pic)
+    {
+        Print out;
+        if (a_pic.w < 1 || a_pic.h < 1 || a_pic.px.size() < static_cast<std::size_t>(a_pic.w) * a_pic.h * 4) return out;
+        out.shape = static_cast<float>(a_pic.w) / static_cast<float>(a_pic.h);
+        for (int y = 0; y < 16; ++y) {
+            const int y0 = y * a_pic.h / 16, y1 = std::max(y0 + 1, (y + 1) * a_pic.h / 16);
+            for (int x = 0; x < 16; ++x) {
+                const int x0 = x * a_pic.w / 16, x1 = std::max(x0 + 1, (x + 1) * a_pic.w / 16);
+                std::uint32_t sum[4]{}, n = 0;
+                for (int v = y0; v < y1; ++v) {
+                    for (int u = x0; u < x1; ++u, ++n) {
+                        const auto* p = &a_pic.px[(static_cast<std::size_t>(v) * a_pic.w + u) * 4];
+                        for (int c = 0; c < 3; ++c) sum[c] += p[c] * p[3] / 255u;
+                        sum[3] += p[3];
+                    }
+                }
+                for (int c = 0; c < 4; ++c) out.px[static_cast<std::size_t>((y * 16 + x) * 4 + c)] = static_cast<std::uint8_t>(sum[c] / std::max(1u, n));
+            }
+        }
+        return out;
+    }
+    inline bool Same(const Print& a_a, const Print& a_b)
+    {
+        if (a_a.shape <= 0.0f || a_b.shape <= 0.0f || std::abs(a_a.shape / a_b.shape - 1.0f) > 0.03f) return false;
+        std::uint32_t sum = 0;
+        for (std::size_t i = 0; i < a_a.px.size(); ++i) {
+            const auto d = static_cast<std::uint32_t>(std::abs(static_cast<int>(a_a.px[i]) - static_cast<int>(a_b.px[i])));
+            if (d > 14) return false;
+            sum += d;
+        }
+        return sum <= a_a.px.size() * 2;
+    }
+    // Up to kOnSheet of them on one picture, three in a row, each under its number: the vision model says what all of them
+    // mean in one request. Colours times alpha, see-through ones each on the ground they need (a_ground).
+    inline constexpr int kOnSheet = 6;
+    inline Pix Sheet(const std::vector<Pix>& a_pics, const std::function<void(std::vector<std::uint8_t>&)>& a_ground)
+    {
+        static constexpr std::uint8_t kDigits[9][7] = {   // 1 to 9, five dots wide
+            { 4, 12, 4, 4, 4, 4, 14 }, { 14, 17, 1, 2, 4, 8, 31 }, { 31, 2, 4, 2, 1, 17, 14 }, { 2, 6, 10, 18, 31, 2, 2 }, { 31, 16, 30, 1, 1, 17, 14 },
+            { 6, 8, 16, 30, 17, 17, 14 }, { 31, 1, 2, 4, 8, 8, 8 }, { 14, 17, 17, 14, 17, 17, 14 }, { 14, 17, 17, 15, 1, 2, 12 } };
+        constexpr int tile = 256, gap = 12, head = 44, dot = 5;
+        const int n = std::min<int>(kOnSheet, static_cast<int>(a_pics.size())), cols = std::min(3, n), rows = (n + 2) / 3;
+        Pix out;
+        if (n < 1) return out;
+        out.w = cols * (tile + gap) + gap, out.h = rows * (tile + head + gap) + gap;
+        out.px.assign(static_cast<std::size_t>(out.w) * out.h * 4, 255);
+        const auto dotAt = [&](int x, int y, const std::uint8_t* a_rgb) { std::memcpy(&out.px[(static_cast<std::size_t>(y) * out.w + x) * 4], a_rgb, 3); };
+        for (int i = 0; i < n; ++i) {
+            const int x0 = gap + (i % 3) * (tile + gap), y0 = gap + (i / 3) * (tile + head + gap);
+            static constexpr std::uint8_t black[3]{};
+            for (int y = 0; y < 7 * dot; ++y) for (int x = 0; x < 5 * dot; ++x) if (kDigits[i][y / dot] >> (4 - x / dot) & 1) dotAt(x0 + tile / 2 - 12 + x, y0 + y, black);
+            const auto& p = a_pics[static_cast<std::size_t>(i)];
+            if (p.w < 1 || p.h < 1) continue;
+            auto px = p.px;
+            for (std::size_t k = 0; k + 3 < px.size(); k += 4) for (std::size_t c = 0; c < 3; ++c) px[k + c] = static_cast<std::uint8_t>((px[k + c] * px[k + 3] + 127) / 255);
+            a_ground(px);
+            const double f = static_cast<double>(tile) / std::max(p.w, p.h);
+            const int w = std::clamp(static_cast<int>(p.w * f), 1, tile), h = std::clamp(static_cast<int>(p.h * f), 1, tile), dx = (tile - w) / 2, dy = (tile - h) / 2;
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) dotAt(x0 + dx + x, y0 + head + dy + y, &px[(static_cast<std::size_t>(std::min(p.h - 1, static_cast<int>(y / f))) * p.w + std::min(p.w - 1, static_cast<int>(x / f))) * 4]);
         }
         return out;
     }
@@ -315,6 +400,43 @@ namespace EmojiCore
             } else if (plain.empty() && colon == std::string::npos) plain = line;
         }
         if (out.meaning.empty() && !plain.empty()) out.meaning = Meaning(plain);   // it only said what it shows
+        return out;
+    }
+    // Of several on one sheet (2.8.0): each begins with its number ("3.", "number: 3", "Emoji 3:"). a_n of them, empty ones
+    // for those it left out.
+    inline std::vector<Look> Answers(const std::string& a_text, int a_n)
+    {
+        std::vector<std::string> part(static_cast<std::size_t>(std::max(0, a_n)));
+        if (a_n == 1) return { Answer(a_text) };
+        int now = 0;
+        for (std::size_t at = 0; at < a_text.size();) {
+            const auto end = std::min(a_text.find('\n', at), a_text.size());
+            auto line = a_text.substr(at, end - at);
+            at = end + 1;
+            std::size_t i = 0;
+            const auto skip = [&](std::string_view a_of) { while (i < line.size() && a_of.find(line[i]) != std::string_view::npos) ++i; };
+            skip(" \t\r-*#>[(");
+            const auto from = i;
+            bool said = false;
+            for (const std::string_view word : { "number", "emoji", "picture", "no." }) {
+                if (line.size() < i + word.size() || !std::equal(word.begin(), word.end(), line.begin() + static_cast<std::ptrdiff_t>(i), [](char a, char b) { return a == std::tolower(static_cast<unsigned char>(b)); })) continue;
+                i += word.size(), said = true;
+                skip(" \t:*#");
+                break;
+            }
+            if (i < line.size() && line[i] >= '1' && line[i] <= '9' && (i + 1 >= line.size() || !std::isalnum(static_cast<unsigned char>(line[i + 1])))) {
+                const int k = line[i] - '0';
+                ++i;
+                if ((said || i >= line.size() || std::string_view(".):]*-\r").find(line[i]) != std::string_view::npos) && k <= a_n) {
+                    now = k;
+                    skip(" \t.):]*-\r");
+                    line = line.substr(i);
+                } else line = line.substr(from);
+            }
+            if (now) part[static_cast<std::size_t>(now - 1)] += line + "\n";
+        }
+        std::vector<Look> out;
+        for (const auto& p : part) out.push_back(Answer(p));
         return out;
     }
 }

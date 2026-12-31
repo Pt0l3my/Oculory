@@ -1668,7 +1668,8 @@ namespace
         }
         FolderButton(std::format("Emojis of your own: {}", Emojis::Count()).c_str(), "emojis");
         Note("To make one: the smile at the end of the line you type in, then Yours, then the + (a picture from your PC or the clipboard, a "
-             "name, what it means, a category). The pencil on one of them changes or deletes it.");
+             "name, what it means, a category). The pencil on one of them changes or deletes it. Many at once: Add many there, or drop pictures, "
+             "folders, .zip or .7z files on the game's window while that tab is open; you look through them before any is kept. A thousand at most.");
         Toggle(v, "wcAscii", "Text faces", "¯\\_(ツ)_/¯, (╯°□°)╯︵ ┻━┻, ( ͡° ͜ʖ ͡°), ಠ_ಠ, (づ｡◕‿‿◕｡)づ, o7, <3 and other kaomoji, now and then.");
         Toggle(v, "wcMarks", "Marked words", "People mark a word now and then, as on Discord: bold, italic, underlined, struck out for a joke, hidden until clicked, or a quote. Off: only you do.");
         Toggle(v, "wcHashtags", "Hashtags", "Now and then a hashtag meme made up for the moment: #ulfricsucks, #justiceforlydia, #sweetrollgate.");

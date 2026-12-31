@@ -7365,6 +7365,7 @@ namespace
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         SnLink::Tick();   // 2.1.4
+        Share::Tick();    // 2.8.0: files dropped on the window
         Notices::Push();        // 2.1.6: the red numbers, when they changed
         UIState::AskPump();     // 2.1.6: a pop-up waiting for a quiet moment
         if (On() && g_worldReady.load()) {   // 2.0.0

@@ -80,6 +80,13 @@ int main(int argc, char** argv)
             for (const auto& x : w) Check(x.at <= WeekEnd(7.3) - 2.2 + 1e-9, "a week's things leave days to do them");
             while (drawn.size() > 24) drawn.erase(drawn.begin());
         }
+        for (int i = 0; i < 300; ++i) {   // one challenge each, however few they are
+            const std::vector<Patron> few{ { "Alduin", "dragon" }, { "Paarthurnax", "dragon" }, { "Odahviing", "dragon" } };
+            std::set<std::string> who;
+            for (const auto& x : Plan(Kind::Challenge, false, 5.3, DayEnd(5.3), 3, 5, false, few, drawn, mood, none, rng)) Check(who.insert(x.host.name).second, "a dragon with two challenges");
+            Check(who.size() == 3, "three dragons, three challenges");
+            Check(Plan(Kind::Challenge, false, 5.3, DayEnd(5.3), 2, 3, false, { few[0] }, drawn, mood, none, rng).size() == 1, "one dragon, one challenge");
+        }
         Check(After(0, 0, false) < 0 && After(0, 6, false) > 0 && After(-0.45, 0, true) >= -0.45 && Fade(0.01) == 0 && Will("Sanguine", -0.4) >= 0.05, "moods");
         Check(Paid(c.quests[0], Pay(3, Zeal::Lazy)).points >= 10 && Paid(c.quests[0], 1).points == c.quests[0].points, "what it pays");
     }
