@@ -301,8 +301,11 @@ namespace
         // 1.16.0: walks are short and few. One that fails, and the rest of the session is taken where they stand
         // (1.15.0 sent them up to twenty metres and they slid along, the pose still on, when the game's pathing gave up).
         bool noWalk = false;
+        int walkFails = 0;               // 2.8.4: allow one blocked spot before giving up on walking for the session
         int unposeTries = 0;
         float walkBest = 0.0f;
+        float walkSpeed = 0.0f;          // 2.8.4: 1.0 = run (photos / longer approaches), 0.0 = walk
+        RE::NiPoint3 walkLastPos{};      // 2.8.4: track actual movement around obstacles (stairs, tables, pillars)
         bool walkRetried = false;        // 2.0.5: sent again, straight to the person or the thing itself
         bool reached = false;            // ...and that walk is the one under way
         Clock::time_point walkStart{};
@@ -703,6 +706,8 @@ namespace
                     if (Util::Lower(r.name) == low && r.group == "notable") score = 65;
                 }
                 if (Selfies::Has(b)) return;   // 2.5.0: busy with their own
+                bool losUnused = false;
+                if (!a_actor->HasLineOfSight(b, losUnused)) score -= 15;   // 2.8.4: prefer people already in clear sight
                 Subject s{ "person:" + low, name, "with " + name, Kind::Person, score };
                 s.ref = b->GetHandle();
                 s.at = b->GetPosition();
@@ -939,8 +944,9 @@ namespace
         std::uint32_t _id;
     };
 
-    // Actor.PathToReference(marker, walk): the game's own pathing (latent; the result comes back through WalkDone).
-    bool PathTo(RE::Actor* a_actor, RE::TESObjectREFR* a_target, std::uint32_t a_id)
+    // Actor.PathToReference(marker, speed): the game's own pathing (latent; the result comes back through WalkDone).
+    // a_speed: 0.0 = walk, 1.0 = run.
+    bool PathTo(RE::Actor* a_actor, RE::TESObjectREFR* a_target, std::uint32_t a_id, float a_speed = 0.0f)
     {
         auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
         if (!vm || !a_actor || !a_target) return false;
@@ -949,7 +955,7 @@ namespace
         if (!self.IsObject()) return false;
         auto object = self.GetObject();
         if (!object) return false;
-        auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(a_target), 0.0f);
+        auto* args = RE::MakeFunctionArguments(static_cast<RE::TESObjectREFR*>(a_target), float{ std::clamp(a_speed, 0.0f, 1.0f) });
         RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> done{ new WalkDone(a_id) };
         return vm->DispatchMethodCall(object, "PathToReference", args, done);
     }
@@ -1152,17 +1158,30 @@ namespace
         default: return pick({ "it was a moment worth keeping", "to remember the day" });
         }
     }
-    // Where to stand for a photo and which way to face: toward it, from a distance that fits it (no walk past the
-    // usual reach; from where they stand when it is far or walking is off). Whether it is in sight.
-    bool PlanPhoto(RE::Actor* a_actor, const Subject& a_s, RE::NiPoint3& a_spot, float& a_yaw, RE::NiPoint3& a_target, bool a_noWalk, int a_attempt = 0)
+    // Framing point for a photo: upper chest/shoulders for an actor, bounding center for objects.
+    RE::NiPoint3 PhotoTargetOf(RE::TESObjectREFR* a_ref, const RE::NiPoint3& a_fallback)
     {
-        const auto here = a_actor->GetPosition();
-        a_target = a_s.at;
-        if (auto ref = a_s.ref.get()) {
-            a_target = ref->GetPosition();
-            if (auto* root = ref->Get3D(); root && root->worldBound.radius > 1.0f) a_target = root->worldBound.center;
-            if (auto* actor = ref->As<RE::Actor>()) a_target.z += actor->GetHeight() * 0.55f;
+        if (!a_ref) return a_fallback;
+        if (auto* actor = a_ref->As<RE::Actor>()) {
+            auto head = Eyes::Head(actor);
+            head.z -= 16.0f;   // upper chest/neck: centers head & torso in frame instead of aiming over the head
+            return head;
         }
+        auto target = a_ref->GetPosition();
+        if (auto* root = a_ref->Get3D(); root && root->worldBound.radius > 1.0f) target = root->worldBound.center;
+        return target;
+    }
+    constexpr float kPersonPhotoWant = 200.0f;       // ~2.85 m: crisp framing for a person even on ultrawide
+    constexpr float kMaxPersonPhotoDist = 420.0f;    // ~6.0 m: never snap a person from further away than this
+    // Where to stand for a photo and which way to face: run closer when too far or occluded, and require clear
+    // line of sight (no walls/pillars in the way) before taking the shot.
+    bool PlanPhoto(RE::Actor* a_actor, const Subject& a_s, const RE::NiPoint3& a_anchor, RE::NiPoint3& a_spot, float& a_yaw, RE::NiPoint3& a_target, bool a_noWalk, int a_attempt = 0)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto here = a_actor->GetPosition();
+        auto ref = a_s.ref.get();
+        a_target = PhotoTargetOf(ref.get(), a_s.at);
+        const RE::NiPoint3 floorAt = ref ? ref->GetPosition() : a_s.at;
         if (a_s.kind == Kind::Sky || (!a_s.ref && a_s.at == RE::NiPoint3{})) {   // the sky, or where they are: from here, looking up
             const float yaw = std::isnan(a_s.yaw) ? a_actor->GetAngleZ() : a_s.yaw + 3.14159265f;
             a_spot = here;
@@ -1170,31 +1189,69 @@ namespace
             a_target = here + RE::NiPoint3{ std::sin(yaw), std::cos(yaw), 0.0f } * 4000.0f + RE::NiPoint3{ 0.0f, 0.0f, 900.0f + a_s.tilt * 40.0f };
             return true;
         }
-        const float d = Dist2D(a_target, here);
-        if (d > 6000.0f) return false;
-        const float want = a_s.kind == Kind::Food ? 70.0f : a_s.with ? 230.0f : std::clamp(a_s.radius * 2.4f, 160.0f, 1400.0f);
+        const float d = Dist2D(floorAt, here);
+        if (d > 6000.0f || d < 40.0f) return false;
+        const bool isPerson = a_s.with != 0;
+        const float want = a_s.kind == Kind::Food ? 70.0f : isPerson ? kPersonPhotoWant : std::clamp(a_s.radius * 2.4f, 160.0f, 1400.0f);
+        const float roam = static_cast<float>(Num("wcSelfieRoam", 1500, 300, 4000));
+        const float maxRun = std::clamp(roam, kMaxWalk, 1800.0f);
+        const float leash = a_actor->IsPlayerTeammate() ? 950.0f : 2800.0f;
+        const auto inBounds = [&](const RE::NiPoint3& p) {
+            return Dist2D(p, a_anchor) <= roam && (!player || Dist2D(p, player->GetPosition()) <= leash);
+        };
+        const auto hasLos = [&]() {
+            if (!ref || ref.get() == a_actor) return true;
+            bool unused = false;
+            return a_actor->HasLineOfSight(ref.get(), unused);
+        };
         a_spot = here;
-        if (a_attempt > 0) {   // 2.0.0: a retake after a rejected picture: from round the side and closer, if they can walk there
+        if (a_attempt > 0) {   // 2.0.0: a retake after a rejected picture: from round the side and closer, if they can reach it
             if (a_noWalk) return false;
             const float turn = (a_attempt % 2 ? 1.0f : -1.0f) * 1.05f;   // about 60 degrees round the subject
-            const auto from = Flat(here - a_target);
+            const auto from = Flat(here - floorAt);
             const RE::NiPoint3 dir{ from.x * std::cos(turn) - from.y * std::sin(turn), from.x * std::sin(turn) + from.y * std::cos(turn), 0.0f };
-            const float closer = want * 0.75f;
-            a_spot = a_target + Flat(dir) * closer;
-            a_spot.z = here.z;
-            if (Dist2D(a_spot, here) > kMaxWalk) return false;
+            const float closer = want * 0.78f;
+            a_spot = floorAt + Flat(dir) * closer;
+            a_spot.z = floorAt.z;
+            if (Dist2D(a_spot, here) > maxRun || !inBounds(a_spot)) return false;
             a_yaw = YawOf(Flat(a_target - a_spot));
             return true;
         }
-        if (!a_noWalk && d > want * 1.6f && d - want < kMaxWalk) {
-            a_spot = a_target + Flat(here - a_target) * want;
-            a_spot.z = here.z;
-        } else if (d < 40.0f) {
-            return false;   // right on top of it
-        } else if (auto ref = a_s.ref.get(); ref && ref.get() != a_actor) {   // 2.0.0: from here, only what they can see
-            bool unused = false;
-            if (!a_actor->HasLineOfSight(ref.get(), unused)) return false;
+        if (isPerson) {
+            if (d > want * 1.35f) {
+                if (!a_noWalk && d - want <= maxRun) {
+                    RE::NiPoint3 candidate = floorAt + Flat(here - floorAt) * want;
+                    candidate.z = floorAt.z;   // target's floor Z so markers don't float over stairs/dais
+                    if (inBounds(candidate)) {
+                        a_spot = candidate;
+                        a_yaw = YawOf(Flat(a_target - a_spot));
+                        return true;
+                    }
+                }
+                // Cannot run closer: only allow taking from here if already close enough and unobstructed.
+                if (d > kMaxPersonPhotoDist || !hasLos()) return false;
+            } else if (!hasLos()) {
+                // Close in 2D, but a wall or pillar is in the way: run around to a closer vantage point if walking is on.
+                if (a_noWalk) return false;
+                RE::NiPoint3 candidate = floorAt + Flat(here - floorAt) * 140.0f;
+                candidate.z = floorAt.z;
+                if (!inBounds(candidate)) return false;
+                a_spot = candidate;
+            }
+            a_yaw = YawOf(Flat(a_target - a_spot));
+            return true;
         }
+        if (!a_noWalk && d > want * 1.5f && d - want <= maxRun) {
+            RE::NiPoint3 candidate = floorAt + Flat(here - floorAt) * want;
+            candidate.z = floorAt.z;
+            if (inBounds(candidate)) {
+                a_spot = candidate;
+                a_yaw = YawOf(Flat(a_target - a_spot));
+                return true;
+            }
+        }
+        if (!hasLos()) return false;
+        if ((a_s.kind == Kind::Food || a_s.radius < 120.0f) && d > std::max(want * 2.5f, 450.0f)) return false;
         a_yaw = YawOf(Flat(a_target - a_spot));
         return true;
     }
@@ -1218,7 +1275,7 @@ namespace
             const auto retake = a_s.retakes.find(sub.key);
             // a retake for the light (they judged it too dark or washed out) is taken from the same spot
             const int attempt = retake == a_s.retakes.end() || a_s.lightFix.contains(sub.key) ? 0 : retake->second;
-            if (photo ? !PlanPhoto(a_actor, sub, spot, yaw, target, a_s.noWalk, attempt) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
+            if (photo ? !PlanPhoto(a_actor, sub, a_s.anchor, spot, yaw, target, a_s.noWalk, attempt) : !Plan(a_actor, sub, a_s.anchor, spot, yaw, a_s.noWalk)) {
                 a_s.used.insert(sub.key);   // out of reach from here this session
                 continue;
             }
@@ -1242,22 +1299,37 @@ namespace
             a_s.progressAt = Clock::now();
             if (!a_s.asked && a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
             if (sub.ref && away > 70.0f) {
+                const float speed = (photo || away > 260.0f) ? 1.0f : 0.0f;   // 2.8.4: run closer for photos and longer approaches
                 a_s.marker = PlaceMarker(a_actor, spot);
                 auto marker = a_s.marker.get();
                 WalkOn(a_s.id);
-                if (marker && PathTo(a_actor, marker.get(), a_s.id)) {
-                    logger::info("Selfies: {} walks to {} ({:.1f} m)", a_s.name, sub.name, away / 70.0f);
-                    SetStatus(a_s.name + " walks to " + sub.name + " (" + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ")");
+                if (marker && PathTo(a_actor, marker.get(), a_s.id, speed)) {
+                    const char* verb = speed >= 0.8f ? "runs" : "walks";
+                    const int msPerMeter = speed >= 0.8f ? 750 : 1250;
+                    logger::info("Selfies: {} {} to {} ({:.1f} m)", a_s.name, verb, sub.name, away / 70.0f);
+                    SetStatus(a_s.name + " " + verb + " to " + sub.name + " (" + std::to_string(a_s.taken + 1) + " of " + std::to_string(a_s.planned) + ")");
                     a_s.step = Step::Walk;
-                    a_s.stepAt = Clock::now() + std::chrono::milliseconds(std::min(12000, static_cast<int>(2500.0f + away / 70.0f * 1200.0f)));
+                    a_s.stepAt = Clock::now() + std::chrono::milliseconds(std::clamp(static_cast<int>(4500.0f + away / 70.0f * msPerMeter), 7000, 20000));
                     a_s.walkBest = away;
-                    a_s.walkCheck = Clock::now() + 3s;
+                    a_s.walkSpeed = speed;
+                    a_s.walkLastPos = a_actor->GetPosition();
+                    a_s.walkCheck = Clock::now() + 4s;
                     a_s.walkRetried = false;
                     a_s.reached = false;
                     a_s.walkStart = Clock::now();
                     return;
                 }
                 DropMarker(a_s);
+                if (photo && sub.with) {
+                    // Could not dispatch pathing to a distant/occluded person: skip rather than snapping from afar.
+                    bool losUnused = false;
+                    auto ref = sub.ref.get();
+                    if (!ref || Dist2D(ref->GetPosition(), a_actor->GetPosition()) > kMaxPersonPhotoDist || !a_actor->HasLineOfSight(ref.get(), losUnused)) {
+                        logger::debug("Selfies: {} could not be sent running to {}; skipping out-of-reach subject", a_s.name, sub.name);
+                        a_s.used.insert(sub.key);
+                        continue;
+                    }
+                }
                 logger::debug("Selfies: {} could not be sent walking to {}; taken where they stand", a_s.name, sub.name);
             }
             a_s.turnFrom = a_actor->GetHeading(false);
@@ -1731,12 +1803,13 @@ namespace Selfies
             return;
         }
         s.used.insert(s.cur.key);   // that subject did not work out: another one
-        if (++s.fails >= 2) {
+        const bool subjectLost = a_why == "subject is out of sight" || a_why == "subject moved too far away" || a_why == "subject is gone";
+        if (!subjectLost && ++s.fails >= 2) {
             Finish(s, "two shots failed");
             return;
         }
         s.step = Step::Gap;
-        s.stepAt = Clock::now() + 1500ms;
+        s.stepAt = Clock::now() + 1200ms;
     }
 
     void Expect(std::uint32_t a_session)
@@ -1834,16 +1907,51 @@ namespace Selfies
         switch (s.step) {
         case Step::Walk:
             {
-                const float left = Dist2D(actor->GetPosition(), s.spot);
+                const auto actorPos = actor->GetPosition();
+                const float left = Dist2D(actorPos, s.spot);
                 const bool ended = WalkEnded(s.id);
-                if (now > s.walkCheck && left <= s.walkBest - 35.0f) {   // getting closer: the next check in three seconds
-                    s.walkBest = left;
-                    s.walkCheck = now + 3s;
+                const auto startSettle = [&]() {
+                    s.walkFails = 0;
+                    s.turnFrom = actor->GetHeading(false);
+                    s.turnTo = s.cur.yaw;
+                    s.turnAt = now;
+                    s.step = Step::Settle;
+                    s.stepAt = now + 800ms;
+                    s.progressAt = now;
+                };
+                // 2.8.4: while running up for a photo of a person, track them live and stop as soon as we reach
+                // ideal photo range with an unobstructed line of sight (no walls/pillars between us).
+                if (s.cur.photo && s.cur.with) {
+                    auto* target = RE::TESForm::LookupByID<RE::Actor>(s.cur.with);
+                    if (!target || !target->Is3DLoaded() || target->IsDead()) {
+                        DropMarker(s);
+                        actor->EvaluatePackage(true, false);
+                        s.used.insert(s.cur.key);
+                        s.step = Step::Gap;
+                        s.stepAt = now + 400ms;
+                        break;
+                    }
+                    const float liveDist = Dist2D(actorPos, target->GetPosition());
+                    bool losUnused = false;
+                    if (liveDist <= kPersonPhotoWant * 1.35f && liveDist >= 65.0f && actor->HasLineOfSight(target, losUnused)) {
+                        DropMarker(s);
+                        actor->EvaluatePackage(true, false);
+                        s.cur.at = PhotoTargetOf(target, target->GetPosition());
+                        s.cur.yaw = YawOf(Flat(s.cur.at - actorPos));
+                        startSettle();
+                        break;
+                    }
                 }
-                // 2.0.5: the spot beside someone or in front of something can be off the walkable ground (a table, a
-                // wall): the game gave up at once ("could not get to" in 1.5 to 3 s, four times in one log). Sent once
-                // more, straight to the person or the thing; arriving there is close enough.
-                if (ended && !WalkOk(s.id) && !s.walkRetried && left >= 80.0f && now < s.walkStart + 4s && s.cur.ref) {
+                const bool moved = Dist2D(actorPos, s.walkLastPos) >= 45.0f;
+                const bool closer = left <= s.walkBest - 30.0f;
+                if (now > s.walkCheck && (closer || moved)) {   // getting closer or actively routing around an obstacle
+                    s.walkBest = std::min(s.walkBest, left);
+                    s.walkLastPos = actorPos;
+                    s.walkCheck = now + 4s;
+                }
+                const bool stalled = now > s.walkCheck && !closer && !moved;
+                const auto tryDirect = [&]() -> bool {
+                    if (s.walkRetried || !s.cur.ref) return false;
                     s.walkRetried = true;
                     RE::TESObjectREFR* to = nullptr;
                     if (s.cur.with) to = RE::TESForm::LookupByID<RE::Actor>(s.cur.with);
@@ -1852,36 +1960,68 @@ namespace Selfies
                         thing = s.cur.ref.get();
                         to = thing.get();
                     }
+                    if (!to) return false;
+                    const float toDist = Dist2D(actorPos, to->GetPosition());
                     WalkOn(s.id);
-                    if (to && PathTo(actor, to, s.id)) {
+                    if (PathTo(actor, to, s.id, s.walkSpeed)) {
                         DropMarker(s);
-                        logger::debug("Selfies: {} could not walk to the spot by {}; going straight to {}", s.name, s.cur.name, s.cur.with ? "them" : "it");
-                        s.walkBest = left;
-                        s.walkCheck = now + 3s;
-                        s.stepAt = now + std::chrono::milliseconds(std::min(12000, static_cast<int>(2500.0f + left / 70.0f * 1200.0f)));
+                        const int msPerMeter = s.walkSpeed >= 0.8f ? 750 : 1250;
+                        logger::debug("Selfies: {} could not path to the spot by {}; going straight to {}", s.name, s.cur.name, s.cur.with ? "them" : "it");
+                        s.walkBest = toDist;
+                        s.walkLastPos = actorPos;
+                        s.walkCheck = now + 4s;
+                        s.stepAt = now + std::chrono::milliseconds(std::clamp(static_cast<int>(4500.0f + toDist / 70.0f * msPerMeter), 7000, 18000));
                         s.reached = true;
-                        break;
+                        return true;
                     }
                     WalkEnds(s.id, false);
+                    return false;
+                };
+                // 2.0.5 / 2.8.4: if the marker spot is off navmesh or stalled behind furniture/stairs, retry once straight to the subject.
+                if (!s.walkRetried && left >= 80.0f && ((ended && !WalkOk(s.id) && now < s.walkStart + 6s) || stalled)) {
+                    if (tryDirect()) break;
                 }
                 const bool arrived = ended && WalkOk(s.id) && s.reached;   // straight to it, and there
                 if (left < 80.0f || (ended && left < 220.0f) || (now > s.stepAt && left < 220.0f) || arrived) {
                     DropMarker(s);
-                    if (arrived && left >= 220.0f && !s.cur.with) {   // from here: their back to it, or facing it for a photo
-                        s.cur.yaw = s.cur.photo ? YawOf(Flat(s.cur.at - actor->GetPosition())) : YawOf(Flat(actor->GetPosition() - s.cur.at));
+                    if (s.cur.photo && s.cur.ref) {
+                        auto ref = s.cur.ref.get();
+                        auto* target = s.cur.with ? RE::TESForm::LookupByID<RE::Actor>(s.cur.with) : nullptr;
+                        if (!ref || (s.cur.with && (!target || !target->Is3DLoaded() || target->IsDead()))) {
+                            s.used.insert(s.cur.key);
+                            s.step = Step::Gap;
+                            s.stepAt = now + 400ms;
+                            break;
+                        }
+                        s.cur.at = PhotoTargetOf(ref.get(), s.cur.at);
+                        s.cur.yaw = YawOf(Flat(s.cur.at - actorPos));
+                        const float liveDist = Dist2D(actorPos, ref->GetPosition());
+                        bool losUnused = false;
+                        const bool hasLos = ref.get() == actor || actor->HasLineOfSight(ref.get(), losUnused);
+                        const bool tooFar = target && liveDist > kMaxPersonPhotoDist + 30.0f;
+                        if (!hasLos || tooFar) {
+                            if (target && liveDist <= 1600.0f && tryDirect()) break;
+                            actor->EvaluatePackage(true, false);
+                            logger::info("Selfies: {} skips photo of {} ({}, {:.1f} m)", s.name, s.cur.name, !hasLos ? "no line of sight" : "moved too far away", liveDist / 70.0f);
+                            s.used.insert(s.cur.key);
+                            s.step = Step::Gap;
+                            s.stepAt = now + 500ms;
+                            break;
+                        }
+                    } else if (arrived && left >= 220.0f && !s.cur.with) {   // from here: their back to it
+                        s.cur.yaw = YawOf(Flat(actorPos - s.cur.at));
                     }
                     if (ended && !WalkOk(s.id) && left >= 80.0f) logger::debug("Selfies: {} stopped {:.1f} m short of {}", s.name, left / 70.0f, s.cur.name);
-                    s.turnFrom = actor->GetHeading(false);
-                    s.turnTo = s.cur.yaw;
-                    s.turnAt = now;
-                    s.step = Step::Settle;
-                    s.stepAt = now + 900ms;
-                    s.progressAt = now;
-                } else if (ended || now > s.stepAt || (now > s.walkCheck && left > s.walkBest - 35.0f)) {
+                    startSettle();
+                } else if (ended || now > s.stepAt || stalled) {
                     DropMarker(s);
                     actor->EvaluatePackage(true, false);
-                    logger::info("Selfies: {} could not get to {}; the rest of the session where they stand", s.name, s.cur.name);
-                    s.noWalk = true;
+                    if (++s.walkFails >= 2) {
+                        logger::info("Selfies: {} could not get to {}; the rest of the session where they stand", s.name, s.cur.name);
+                        s.noWalk = true;
+                    } else {
+                        logger::info("Selfies: {} could not get to {}; trying another subject", s.name, s.cur.name);
+                    }
                     s.used.insert(s.cur.key);
                     if (++s.skips >= 4) {
                         Park(s, "nowhere to get to");
@@ -1903,6 +2043,26 @@ namespace Selfies
                 if (t >= 1.0f) s.turnFrom = std::numeric_limits<float>::quiet_NaN();
             }
             if (now >= s.stepAt) {
+                // 2.8.4: re-verify live target, range, and line of sight right before striking the photo pose.
+                if (s.cur.photo && s.cur.ref) {
+                    auto ref = s.cur.ref.get();
+                    auto* target = s.cur.with ? RE::TESForm::LookupByID<RE::Actor>(s.cur.with) : nullptr;
+                    bool losUnused = false;
+                    const float liveDist = ref ? Dist2D(actor->GetPosition(), ref->GetPosition()) : 99999.0f;
+                    const bool gone = !ref || (s.cur.with && (!target || !target->Is3DLoaded() || target->IsDead()));
+                    const bool blocked = !gone && ref.get() != actor && !actor->HasLineOfSight(ref.get(), losUnused);
+                    const bool tooFar = !gone && target && liveDist > kMaxPersonPhotoDist + 40.0f;
+                    if (gone || blocked || tooFar) {
+                        logger::info("Selfies: {} cancels photo of {} before posing ({}, {:.1f} m)", s.name, s.cur.name,
+                            gone ? "gone" : blocked ? "no line of sight" : "too far away", liveDist / 70.0f);
+                        s.used.insert(s.cur.key);
+                        s.step = Step::Gap;
+                        s.stepAt = now + 500ms;
+                        break;
+                    }
+                    s.cur.at = PhotoTargetOf(ref.get(), s.cur.at);
+                    s.cur.yaw = YawOf(Flat(s.cur.at - actor->GetPosition()));
+                }
                 // In place: anything they chose to take off for these selfies comes off now, before the pose (1.16.0)
                 if (const int u = Undress::Prepare(actor, s.id); u != 0) {
                     s.stepAt = now + (u == 2 ? 1200ms : 300ms);

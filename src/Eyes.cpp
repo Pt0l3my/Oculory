@@ -2153,6 +2153,14 @@ namespace
         }
         RE::NiPoint3 lens, look;
         if (g_prep.photo) {   // 1.17.0: from the device, toward what it is of; they look at their screen
+            // 2.8.4: keep aiming at the live subject so a slightly moving NPC stays centered in the shot
+            if (g_prep.of) {
+                if (auto* target = RE::TESForm::LookupByID<RE::Actor>(g_prep.of); target && target->Is3DLoaded() && !target->IsDead()) {
+                    auto aim = HeadOf(target);
+                    aim.z -= 16.0f;
+                    g_prep.at = aim;
+                }
+            }
             const auto head = HeadOf(actor);
             const float yaw = actor->GetAngleZ();
             const RE::NiPoint3 ahead{ std::sin(yaw), std::cos(yaw), 0.0f };
@@ -2300,6 +2308,28 @@ namespace
         }
         if (g_prep.photo && g_prep.ena && !g_prep.shot.pose.empty()) {   // 2.2.0: a photo's screen is for who takes it, too
             if (const auto to = Slate::ScreenToFace(actor)) Poses::NoteScreen(g_prep.shot.pose, *to);
+        }
+        // 2.8.4: final range & line-of-sight guard right before the shutter fires so a wall or a subject who walked
+        // away during the lead-in/pose never produces a wasted reject.
+        if (g_prep.photo && g_prep.of) {
+            auto* target = RE::TESForm::LookupByID<RE::Actor>(g_prep.of);
+            if (!target || !target->Is3DLoaded() || target->IsDead()) {
+                logger::info("Selfies: {} cancels photo of {} (subject is gone)", g_prep.shot.name, g_prep.shot.subject);
+                EndPrep(false, "subject is gone");
+                return;
+            }
+            const float dist = target->GetPosition().GetDistance(actor->GetPosition());
+            if (dist > 500.0f) {
+                logger::info("Selfies: {} cancels photo of {} (subject moved {:.1f} m away)", g_prep.shot.name, g_prep.shot.subject, dist / 70.0f);
+                EndPrep(false, "subject moved too far away");
+                return;
+            }
+            bool losUnused = false;
+            if (!actor->HasLineOfSight(target, losUnused)) {
+                logger::info("Selfies: {} cancels photo of {} (no line of sight)", g_prep.shot.name, g_prep.shot.subject);
+                EndPrep(false, "subject is out of sight");
+                return;
+            }
         }
         g_prep.shot.deviceSeen = Slate::Describe(actor);   // 2.0.4: before it is hidden for the picture
         Activity::Note(g_prep.shot.name, std::format("takes the {} ({}): device: {}", KindOf(g_prep.shot), g_prep.shot.pose.empty() ? std::string("no pose") : g_prep.shot.pose, g_prep.shot.deviceSeen));
