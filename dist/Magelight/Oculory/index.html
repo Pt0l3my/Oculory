@@ -85,8 +85,9 @@ body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"]
 .tab {
   cursor: pointer; padding: calc(1px * var(--s)) calc(7px * var(--s)); border-radius: 3px;
   color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; font-size: calc(10px * var(--s));
+  transition: color 140ms ease, text-shadow 140ms ease, box-shadow 140ms ease, filter 140ms ease;
 }
-.tab:hover { color: var(--accent); }
+.tab:hover { color: #ffe7a8; text-shadow: 0 0 calc(8px * var(--s)) rgba(255, 222, 130, 0.72); }
 .tab.on { color: var(--accent); background: rgba(201, 168, 76, 0.14); box-shadow: inset 0 -1px 0 var(--accent); }
 #dragHint { margin-right: auto; opacity: 0.55; flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; }
 #tabs { flex: 0 1 auto; min-width: 0; overflow: hidden; }   /* 2.3.0: seven tabs: in a narrow box they close up, the icons keep their place */
@@ -98,9 +99,10 @@ body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"]
 #head.tight { gap: calc(5px * var(--s)); }
 .icon {
   cursor: pointer; color: var(--muted); font-size: calc(15px * var(--s)); line-height: 1;
-  padding: 0 calc(2px * var(--s));
+  padding: 0 calc(2px * var(--s)); border-radius: calc(4px * var(--s));
+  transition: color 140ms ease, filter 140ms ease, box-shadow 140ms ease;
 }
-.icon:hover { color: var(--accent); }
+.icon:hover { color: #ffe7a8; filter: drop-shadow(0 0 calc(6px * var(--s)) rgba(255, 220, 120, 0.85)); }
 #ocBtn svg { width: calc(14px * var(--s)); height: calc(14px * var(--s)); vertical-align: calc(-2px * var(--s)); }
 body:not(.open) #ocBtn { display: none; }
 
@@ -356,7 +358,7 @@ body.cs-oculory.qdiscord .msg.cat-world .quote { order: -1; position: relative; 
 body.cs-oculory.qdiscord .msg.cat-world .quote:hover, body.cs-oculory.qdiscord .msg.cat-world .quote.hv { background: none; filter: brightness(1.35); }
 body.cs-oculory.qdiscord .msg.cat-world .quote::before { content: ''; position: absolute; box-sizing: border-box; right: calc(100% + 0.3em); top: 0.62em; width: calc((0.35em + 1.05em * var(--avs, 1)) / 0.8 - 0.3em); height: 0.85em;
   border-left: 2px solid rgba(201, 168, 76, 0.5); border-top: 2px solid rgba(201, 168, 76, 0.5); border-top-left-radius: 0.45em; }
-body.cs-oculory.qdiscord .msg .quote .qav { display: flex; align-items: center; justify-content: center; position: static; flex: none; width: 1.35em; height: 1.35em; border-radius: 50%; overflow: hidden; background: #2a2318; box-shadow: none; }
+body.cs-oculory.qdiscord .msg .quote .qav { display: flex; align-items: center; justify-content: center; position: relative; flex: none; width: 1.35em; height: 1.35em; border-radius: 50%; overflow: hidden; background: #2a2318; box-shadow: none; }
 body.cs-oculory.qdiscord .msg .quote .qav img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
 body.cs-oculory.qdiscord .msg .quote .qav .mono { font: 700 0.6em/1 var(--font-ui); }
 body.cs-oculory.qdiscord .msg .quote .arrow { display: none; }
@@ -836,8 +838,25 @@ body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
   border-radius: calc(8px * var(--s)); background: rgba(40, 32, 22, 0.96); --pi: #281f15;   /* 2.6.6: laid out as Discord's */
 }
 body.open #inputRow { display: flex; }
-.tbx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(24px * var(--s)); height: calc(24px * var(--s)); color: #b5bac1; cursor: pointer; user-select: none; line-height: 0; }
-.tbx:hover, .tbx.hv, .tbx.on { color: #f2f3f5; }
+.tbx { flex: none; display: inline-flex; align-items: center; justify-content: center; width: calc(24px * var(--s)); height: calc(24px * var(--s)); border-radius: calc(5px * var(--s)); color: #b5bac1; cursor: pointer; user-select: none; line-height: 0; transition: color 140ms ease, filter 140ms ease, box-shadow 140ms ease, transform 120ms ease; }
+.tbx:hover, .tbx.hv, .tbx.on { color: #fff4d6; filter: drop-shadow(0 0 calc(6px * var(--s)) rgba(255, 224, 140, 0.85)); }
+.tbx.busy { opacity: 0.55; }
+#tbLock { transition: color 140ms ease, filter 140ms ease; }
+#tbLock:hover { color: #fff4d6; filter: drop-shadow(0 0 calc(6px * var(--s)) rgba(255, 224, 140, 0.85)); }
+#mode { transition: color 140ms ease, box-shadow 140ms ease, filter 140ms ease; }
+body.hasworld #mode:hover { box-shadow: 0 0 calc(8px * var(--s)) rgba(255, 220, 120, 0.45); filter: brightness(1.15); }
+@keyframes btnGlowOk {
+  0% { color: #7dffae; filter: drop-shadow(0 0 calc(10px * var(--s)) rgba(74, 222, 128, 1)) drop-shadow(0 0 calc(4px * var(--s)) rgba(134, 239, 172, 0.95)); box-shadow: 0 0 calc(10px * var(--s)) rgba(74, 222, 128, 0.55); transform: scale(1.08); }
+  100% { filter: none; box-shadow: none; transform: scale(1); }
+}
+@keyframes btnGlowErr {
+  0% { color: #ff7b7b; filter: drop-shadow(0 0 calc(10px * var(--s)) rgba(248, 113, 113, 1)) drop-shadow(0 0 calc(4px * var(--s)) rgba(252, 165, 165, 0.95)); box-shadow: 0 0 calc(10px * var(--s)) rgba(248, 113, 113, 0.65); transform: translateX(0); }
+  25% { transform: translateX(calc(-2px * var(--s))); }
+  55% { transform: translateX(calc(2px * var(--s))); }
+  100% { filter: none; box-shadow: none; transform: translateX(0); }
+}
+.glow-ok { animation: btnGlowOk 420ms ease-out !important; }
+.glow-err { animation: btnGlowErr 460ms ease-out !important; }
 #tbBtns { flex: none; display: flex; align-items: center; gap: calc(6px * var(--s)); }
 #tbBtns .tbsep { width: 1px; height: calc(18px * var(--s)); background: rgba(255, 235, 200, 0.14); }
 body:not(.hasworld) #tbBtns .pics, #foldBtn, body.tbfold #tbBtns:not(.over) > :not(#foldBtn) { display: none; }
@@ -1047,38 +1066,60 @@ body:not(.cs-oculory) .msg .quote .qthumb { height: 1.5em; }
   color: #ece3cf; font: 0.9em/1.3 var(--font-ui); opacity: 0; transition: opacity 0.25s; pointer-events: none; z-index: 50; }
 #qnote.on { opacity: 1; }
 
-/* The picture button (1.12.0): the camera by the emoji button, the picture waiting to be posted (pulsing while
-   SkyrimNet describes it, a green tick when it is ready), the frozen screen to cut it from, and the aim hint. */
-#snapChip {
-  flex: none; position: relative; display: inline-flex; align-items: center; height: calc(30px * var(--s));
-  border-radius: 4px; border: 1px solid rgba(201, 168, 76, 0.45); background: rgba(0, 0, 0, 0.35); user-select: none;
+/* The picture tray (1.12.0, multi-file stack + circular flow spinner + always-visible delete 2.8.3). */
+#snapTray {
+  flex: none; display: inline-flex; align-items: center; gap: calc(7px * var(--s));
+  padding: calc(2px * var(--s)) 0; user-select: none;
 }
-#snapChip img { display: block; height: 100%; max-width: calc(64px * var(--s)); object-fit: cover; border-radius: 3px; }
-#snapChip.saving img { visibility: hidden; width: calc(40px * var(--s)); }
-#snapChip.saving, #snapChip.describing { animation: snapPulse 1.1s ease-in-out infinite; }
-@keyframes snapPulse {
-  0%, 100% { opacity: 0.45; box-shadow: 0 0 0 0 rgba(201, 168, 76, 0.55); }
-  50% { opacity: 1; box-shadow: 0 0 0 calc(4px * var(--s)) rgba(201, 168, 76, 0); }
+.snap-item {
+  flex: none; position: relative; display: inline-flex; align-items: center; justify-content: center;
+  height: calc(30px * var(--s)); min-width: calc(32px * var(--s));
+  border-radius: calc(4px * var(--s)); border: 1px solid rgba(201, 168, 76, 0.5);
+  background: rgba(0, 0, 0, 0.42); user-select: none;
 }
-#snapChip .tick {
-  display: none; position: absolute; right: calc(-6px * var(--s)); bottom: calc(-6px * var(--s));
+.snap-item img { display: block; height: 100%; max-width: calc(60px * var(--s)); min-width: calc(32px * var(--s)); object-fit: cover; border-radius: calc(3px * var(--s)); cursor: pointer; }
+.snap-item.saving { width: calc(34px * var(--s)); border-color: rgba(255, 214, 112, 0.65); }
+.snap-item.describing img { opacity: 0.55; }
+.snap-item.ready { border-color: rgba(74, 222, 128, 0.72); }
+.snap-item.failed { border-color: rgba(248, 113, 113, 0.75); }
+.snap-spin {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; z-index: 2;
+}
+.snap-spin svg { width: calc(20px * var(--s)); height: calc(20px * var(--s)); animation: snapRingSpin 1.15s linear infinite; filter: drop-shadow(0 0 calc(4px * var(--s)) rgba(255, 215, 110, 0.9)); }
+.snap-spin circle.track { fill: none; stroke: rgba(255, 235, 190, 0.2); stroke-width: 2.6; }
+.snap-spin circle.arc { fill: none; stroke: #ffd875; stroke-width: 2.6; stroke-linecap: round; stroke-dasharray: 42 60; animation: snapRingDash 1.3s ease-in-out infinite; }
+@keyframes snapRingSpin { to { transform: rotate(360deg); } }
+@keyframes snapRingDash {
+  0% { stroke-dasharray: 8 70; stroke-dashoffset: 0; }
+  50% { stroke-dasharray: 44 70; stroke-dashoffset: -14; }
+  100% { stroke-dasharray: 8 70; stroke-dashoffset: -58; }
+}
+.snap-item .tick {
+  display: none; position: absolute; right: calc(-5px * var(--s)); bottom: calc(-5px * var(--s)); z-index: 3;
+  width: calc(14px * var(--s)); height: calc(14px * var(--s)); border-radius: 50%;
+  font: 700 calc(9.5px * var(--s)) / calc(14px * var(--s)) var(--font-ui); font-style: normal; text-align: center; color: #fff;
+}
+.snap-item.ready .tick { display: block; background: #2fa84f; box-shadow: 0 0 5px rgba(47, 168, 79, 0.85); }
+.snap-item.ready .tick::before { content: '\2713'; }
+.snap-item.failed .tick { display: block; background: #d96b38; box-shadow: 0 0 4px rgba(217, 107, 56, 0.8); }
+.snap-item.failed .tick::before { content: '!'; }
+#snapTray.want::after {
+  content: 'posting\2026'; font: calc(9.5px * var(--s)) var(--font-ui); color: #ffd875; white-space: nowrap;
+}
+.snap-item .x {
+  display: flex; align-items: center; justify-content: center;
+  position: absolute; right: calc(-6px * var(--s)); top: calc(-6px * var(--s)); z-index: 4; cursor: pointer;
   width: calc(15px * var(--s)); height: calc(15px * var(--s)); border-radius: 50%;
-  font: 700 calc(10px * var(--s)) / calc(15px * var(--s)) var(--font-ui); font-style: normal; text-align: center; color: #fff;
+  background: rgba(24, 17, 12, 0.96); border: 1px solid rgba(255, 160, 145, 0.65);
+  color: #f3e4cf; font: 700 calc(11px * var(--s)) / 1 var(--font-ui); text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
-#snapChip.ready .tick { display: block; background: #2fa84f; box-shadow: 0 0 4px rgba(47, 168, 79, 0.8); }
-#snapChip.ready .tick::before { content: '\2713'; }
-#snapChip.failed .tick { display: block; background: #c98a2c; }
-#snapChip.failed .tick::before { content: '!'; }
-#snapChip.want::after {
-  content: 'posting\2026'; position: absolute; left: 0; bottom: 100%; white-space: nowrap;
-  font: calc(9px * var(--s)) var(--font-ui); color: var(--muted);
+.snap-item .x:hover {
+  background: #c93b3b; border-color: #ff9c9c; color: #fff;
+  box-shadow: 0 0 calc(7px * var(--s)) rgba(248, 113, 113, 0.95);
 }
-#snapChip .x {
-  display: none; position: absolute; right: calc(-6px * var(--s)); top: calc(-6px * var(--s)); cursor: pointer;
-  width: calc(14px * var(--s)); height: calc(14px * var(--s)); border-radius: 50%; background: rgba(20, 16, 10, 0.95);
-  border: 1px solid rgba(201, 168, 76, 0.5); color: var(--text); font: 700 calc(10px * var(--s)) / calc(12px * var(--s)) var(--font-ui); text-align: center;
-}
-#snapChip:hover .x { display: block; }
 #snapPick { display: none; position: fixed; inset: 0; z-index: 50; cursor: crosshair; pointer-events: auto; background: #000; user-select: none; }
 body.snapping #snapPick { display: block; }
 body.snapping #box { visibility: hidden; }
@@ -1447,7 +1488,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
           <span id="tbGrip" title="Drag to move the type box"><svg viewBox="0 0 8 14" aria-hidden="true"><circle cx="2" cy="2" r="1.3"/><circle cx="6" cy="2" r="1.3"/><circle cx="2" cy="7" r="1.3"/><circle cx="6" cy="7" r="1.3"/><circle cx="2" cy="12" r="1.3"/><circle cx="6" cy="12" r="1.3"/></svg></span>
           <span id="plusBtn" class="tbx" title="Share a picture: one from your PC, or one taken before"></span>
           <span id="mode">Say</span>
-          <span id="snapChip" style="display:none"><img alt=""><i class="tick"></i><b class="x" title="Take the picture off">&times;</b></span>
+          <span id="snapTray" style="display:none"></span>
           <input id="input" type="text" autocomplete="off" spellcheck="false" placeholder="Say something...">
           <span id="hint">Enter send &middot; Esc close</span>
           <span id="tbBtns"><span id="foldBtn" class="tbx" title="Selfie, photo, snip, short, memes, emojis"></span><span id="selfieBtn" class="tbx pics" title="Selfie: you, with what is behind you"></span><span id="quickBtn" class="tbx pics" title="Photo: what you are looking at, at once"></span><span id="snapBtn" class="tbx pics" title="Snip: aim, take the picture, cut out the part you want (Ctrl on its own does the same)"></span><span id="shortBtn" class="tbx pics" title="Short: films what you see, for SkyTube"></span><span class="tbsep pics"></span><span id="memeBtn" class="tbx" title="Memes: everyone's meme pictures, to post or to answer with"><b>MEME</b></span><span id="emoBtn" class="tbx" title="Emojis"></span></span>
@@ -1936,7 +1977,7 @@ var OcDeals = (function () {
   var CSS = '.ocd{--g:#e3bd63;position:relative;box-sizing:border-box;width:100%;margin:.25em 0 .1em;padding:.35em .5em .35em .35em;border:1px solid rgba(227,189,99,.42);border-radius:.45em;background:linear-gradient(180deg,rgba(38,31,20,.94),rgba(20,16,11,.94));color:#e9dfc8;font:500 1em/1.28 var(--font-ui,var(--ui,sans-serif));text-shadow:none;overflow:hidden;pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .8em}'
     + '.ocd .top{display:flex;gap:.6em;align-items:center;flex:1 1 13em;min-width:0}.ocd .im{flex:none;width:3.7em;height:3.7em;border-radius:.35em;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(227,189,99,.26),rgba(0,0,0,.28) 72%)}.ocd .im img{width:100%;height:100%;object-fit:contain;display:block}.ocd .im svg{width:58%;height:58%}'
     + '.ocd .tx{flex:1 1 0;min-width:0}.ocd .nm,.ocd .lg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ocd .nm{font-weight:700;color:#fff3d2}.ocd .lf{color:#b3a78c;font-size:.86em;font-weight:500}.ocd .pr{font-weight:700;color:var(--g);overflow-wrap:anywhere}.ocd .pr s{color:#8f8672;font-weight:500;margin-right:.35em}.ocd .pr small{color:#b3a78c;font-weight:500;font-size:.86em}'
-    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
+    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd.sv-train .lg{white-space:normal;line-height:1.35;margin-top:.15em}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
     + '.ocd .ct{flex:1 1 14.5em;max-width:24em;margin-left:auto;min-width:0}.ocd .bt{display:flex;flex-wrap:wrap;gap:.35em}.ocd button{flex:1 1 4em;padding:.42em .4em;border-radius:.35em;border:1px solid rgba(227,189,99,.45);background:rgba(227,189,99,.12);color:#f3e3b8;font:600 .94em/1.2 var(--font-ui,var(--ui,sans-serif));white-space:nowrap;cursor:pointer}.ocd button:hover{background:rgba(227,189,99,.26)}.ocd button.go{background:linear-gradient(#f6d27a,#cf9c3d);border-color:#ffe6a8;color:#1d1303}.ocd button.go:hover{filter:brightness(1.1)}.ocd button.no{border-color:rgba(200,120,110,.4);background:rgba(200,90,80,.1);color:#e2b3aa}.ocd button[disabled]{opacity:.45;cursor:default}'
     + '.ocd .rw{display:flex;align-items:center;gap:.35em}.ocd .rw>span{flex:none;color:#b3a78c;font-size:.88em}.ocd .rw button{flex:none;width:1.8em;padding:.12em 0}.ocd input{flex:1 1 0;min-width:2.5em;height:1.2em;margin:0;accent-color:#e3bd63}.ocd .rw b{flex:none;min-width:2.2em;text-align:right;color:#fff3d2}'
     + '.ocd .bt .sum{flex:1 0 auto;max-width:100%;align-self:center;white-space:nowrap;font-size:.92em}.ocd .sum b{color:var(--g)}.ocd .rw+.bt,.ocd .rw+.rw{margin-top:.3em}'
@@ -2002,6 +2043,7 @@ var OcDeals = (function () {
     var u = ui[id] || (ui[id] = { step: '', n: 0, price: 0 });
     var mine = c.byYou, open = c.state === 'open', bidOn = mine && !!c.bidder, stands = c.yours || c.price, each = bidOn ? c.bid : stands;
     host.classList.toggle('off', !open);
+    host.classList.toggle('sv-train', c.service === 'training');
     // the thing
     var top = el('div', 'top'), im = el('div', 'im'), tx = el('div', 'tx');
     icon(c, im);
@@ -2016,8 +2058,11 @@ var OcDeals = (function () {
     tx.appendChild(pr);
     if ((c.log && c.log.length) || c.bought) {   // the last words of it in one line; the pointer on it shows all
       var lg = el('div', 'lg');
-      if (c.bought) lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
-      (c.log || []).slice(-2).forEach(function (s) { lg.appendChild(el('b', '', s[0] + ': ')); lg.appendChild(document.createTextNode(s[1] + '  ')); });
+      if (c.bought && c.service !== 'training') lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
+      (c.log || []).slice(c.service === 'training' ? -3 : -2).forEach(function (s, idx, arr) {
+        lg.appendChild(el('b', '', s[0] + ': '));
+        lg.appendChild(document.createTextNode(s[1] + (idx + 1 < arr.length ? '  ' : '')));
+      });
       lg.title = (c.log || []).map(function (s) { return s[0] + ': ' + s[1]; }).join('\n');
       tx.appendChild(lg);
     }
@@ -5999,9 +6044,30 @@ var OcLinks = (function () {
 
   function close() { send('close', ''); }
 
+  // 2.8.3: green activation flash / red blocked-or-error flash on chatbox buttons & symbols
+  function flashBtn(el, ok) {
+    if (!el) return;
+    var cls = ok ? 'glow-ok' : 'glow-err';
+    el.classList.remove('glow-ok', 'glow-err');
+    void el.offsetWidth;
+    el.classList.add(cls);
+    clearTimeout(el._glowT);
+    el._glowT = setTimeout(function () { el.classList.remove('glow-ok', 'glow-err'); }, 500);
+  }
+  if ($('head')) {
+    $('head').addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.icon, .tab') : null;
+      if (btn) flashBtn(btn, true);
+    });
+  }
+  if ($('tbLock')) {
+    $('tbLock').addEventListener('click', function () { flashBtn($('tbLock'), true); });
+  }
+
   modeEl.addEventListener('mousedown', function (e) { e.preventDefault(); });
   modeEl.addEventListener('click', function () {
-    if (!worldAvailable()) return;
+    if (!worldAvailable()) { flashBtn(modeEl, false); return; }
+    flashBtn(modeEl, true);
     setChannel(state.channel === 'say' ? 'world' : 'say');
     input.focus();
   });
@@ -6028,17 +6094,22 @@ var OcLinks = (function () {
       updateSuggest();
       return;
     }
+    if (e.key === 'Backspace' && !input.value && snapAttached()) {
+      e.preventDefault();
+      removeLastSnap();
+      return;
+    }
     if (e.key === 'Enter') {
       e.preventDefault();
       var text = OcTags.raw(input).trim(), fw = fwd;
       if (fwd && !snapAttached()) text = withForward(text);   // 2.6.6
-      if (snapAttached()) {   // a picture waits: Enter posts it to World with the words (once it is described)
+      if (snapAttached()) {   // picture(s) waiting: Enter posts the whole stack to World once described
         var sc = text ? channelOf(text) : { ch: 'world', text: '' };
         if (sc.ch === 'world' && !sc.bare) {
           if (text) typedLine(text);
           input.value = '';
           updateMode();
-          if (snap.state === 'ready' || snap.state === 'failed') postSnap(sc.text, sc.type);
+          if (!snapBusy() && snap.items.length) postSnap(sc.text, sc.type);
           else { snap.want = true; snap.wantText = sc.text; snap.wantType = sc.type || ''; renderSnap(); }
           return;
         }
@@ -6285,7 +6356,7 @@ var OcLinks = (function () {
       c.addEventListener('click', function () {   // posted at once, with whatever is typed beside it
         var typed = OcTags.raw(input).trim(), ch = channelOf(typed);
         sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '', pic: m.f });
-        if (own && snap.file === m.f) { resetSnap(); renderSnap(); }   // it waited by the input: posted now, and its x must not delete it
+        if (own) { removeSnapFile(m.f, true); }   // if it waited in the input stack: posted now, do not drop it
         input.value = '';
         updateMode();
         closeEmoji();
@@ -6320,15 +6391,16 @@ var OcLinks = (function () {
   [['emoBtn', 'smile', ''], ['memeBtn', '', 'memes']].forEach(function (x) {
     var b = $(x[0]);
     if (x[1]) b.appendChild(pIcon(x[1]));
-    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); if (ev.button === 0) openPanelAt(x[2]); });
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); if (ev.button === 0) { flashBtn(b, true); openPanelAt(x[2]); } });
   });
   $('plusBtn').appendChild(pIcon('plus'));
   $('foldBtn').appendChild(pIcon('apps'));
   $('snapBtn').appendChild(pIcon('snip'));
   [['selfieBtn', 'selfie', 'selfie'], ['quickBtn', 'cam', 'snapquick'], ['shortBtn', 'film', 'filmshort']].forEach(function (x) {
-    $(x[0]).appendChild(pIcon(x[1]));
-    $(x[0]).addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
-    $(x[0]).addEventListener('click', function (ev) { ev.stopPropagation(); quickPicture(x[2]); });
+    var b = $(x[0]);
+    b.appendChild(pIcon(x[1]));
+    b.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });
+    b.addEventListener('click', function (ev) { ev.stopPropagation(); quickPicture(x[2], b); });
   });
   // folded into one until the pointer is on them (and while the panel they opened is up)
   var foldT = 0, tbBtns = $('tbBtns');
@@ -6342,14 +6414,21 @@ var OcLinks = (function () {
   $('plusBtn').addEventListener('mousedown', function (ev) {
     ev.preventDefault(); ev.stopPropagation();
     if (ev.button !== 0) return;
+    flashBtn(this, true);
     if (menuEl === this || Date.now() - plusShut < 60) { closePostMenu(); return; }
     closePostMenu(); closeEmoji();
     menuEl = this;
     postMenu.innerHTML = '';
     function item(icon, text, fn) { menuRow(icon, text, function () { closePostMenu(); fn(); }); }
     if (worldAvailable()) {
-      item('upload', 'Share an Image...', function () { send('shareimg', ''); });
-      item('paste', 'Paste an Image', function () { send('pasteimg', 'asked'); });
+      item('upload', 'Share an Image...', function () {
+        if (snapBusy() || snap.items.length >= SNAP_MAX) { flashBtn($('plusBtn'), false); return; }
+        snap.activeBtn = $('plusBtn'); send('shareimg', '');
+      });
+      item('paste', 'Paste an Image', function () {
+        if (snapBusy() || snap.items.length >= SNAP_MAX) { flashBtn($('plusBtn'), false); return; }
+        snap.activeBtn = $('plusBtn'); send('pasteimg', 'asked');
+      });
       postMenu.lastChild.appendChild(span('pk', 'Ctrl+V'));
       menuLine();
     }
@@ -6365,37 +6444,147 @@ var OcLinks = (function () {
     if (emoOpen() && !emoPick.contains(ev.target) && !(ev.target.closest && ev.target.closest('.tbx'))) closeEmoji();
   }, true);
 
-  // ---- the picture button: aim (the box steps aside), the open key takes the screen, a drag on the frozen screen
-  // cuts a part out (a click takes it all), then SkyrimNet's vision row describes it. The picture waits by the input,
-  // pulsing until it is described, then shows a green tick; Enter posts it to World with whatever was typed.
-  var snapBtn = $('snapBtn'), snapChip = $('snapChip'), snapPick = $('snapPick'), snapSel = $('snapSel'), snapFrame = $('snapFrame');
-  var snap = { state: '', file: '', desc: '', why: '', key: 'Enter', pickAt: 0, want: false, wantText: '', wantType: '', keep: false, draft: '' };
+  // ---- the picture tray (2.8.3: multi-file stack, circular wait spinner, conflict guard, always-visible x & Backspace)
+  var SNAP_MAX = 8;
+  var snapBtn = $('snapBtn'), snapTray = $('snapTray'), snapPick = $('snapPick'), snapSel = $('snapSel'), snapFrame = $('snapFrame');
+  var snap = { active: '', activeBtn: null, activeTimer: 0, items: [], key: 'Enter', pickAt: 0, want: false, wantText: '', wantType: '', keep: false, draft: '' };
   var snapFrom = null;
-  function snapAttached() { return snap.state === 'saving' || ((snap.state === 'describing' || snap.state === 'ready' || snap.state === 'failed') && !!snap.file); }
+  function snapAttached() { return snap.active === 'saving' || snap.items.length > 0; }
+  function snapBusy() {
+    if (snap.active === 'aim' || snap.active === 'grab' || snap.active === 'pick' || snap.active === 'saving') return true;
+    for (var i = 0; i < snap.items.length; i++) if (snap.items[i].state === 'describing') return true;
+    return false;
+  }
+  function clearActiveSnap() {
+    snap.active = '';
+    clearTimeout(snap.activeTimer);
+    snap.activeTimer = 0;
+  }
+  function startSavingGuard(btn) {
+    snap.active = 'saving';
+    snap.activeBtn = btn || snap.activeBtn;
+    clearTimeout(snap.activeTimer);
+    snap.activeTimer = setTimeout(function () {
+      if (snap.active === 'saving') {
+        var b = snap.activeBtn;
+        clearActiveSnap();
+        flashBtn(b, false);
+        renderSnap();
+      }
+    }, 25000);
+  }
+  var SPIN_SVG = '<span class="snap-spin"><svg viewBox="0 0 24 24" aria-hidden="true"><circle class="track" cx="12" cy="12" r="9"/><circle class="arc" cx="12" cy="12" r="9"/></svg></span>';
   var film = { on: false, left: 0, key: 'Enter' };   // 2.6.3: your own short, while it is filmed
   function renderSnap() {
     var feed = state.role === 'feed';
-    document.body.classList.toggle('snapaim', (feed && snap.state === 'aim') || film.on);
+    document.body.classList.toggle('snapaim', (feed && snap.active === 'aim') || film.on);
     document.body.classList.toggle('filming', film.on);
     if (film.on) $('snapHint').textContent = 'Filming what you see \u00B7 ' + film.left + ' s left \u00B7 ' + film.key + ' stops it';
     else $('snapHint').textContent = '\uD83D\uDCF7 Aim the camera, then press ' + snap.key + ' to take the picture \u00B7 Esc gives up';
-    document.body.classList.toggle('snapping', !feed && snap.state === 'pick');
+    document.body.classList.toggle('snapping', !feed && snap.active === 'pick');
     var has = !feed && snapAttached();
-    snapChip.style.display = has ? '' : 'none';
-    snapChip.className = has ? snap.state + (snap.want ? ' want' : '') : '';
-    var img = snapChip.querySelector('img'), src = snap.file ? picUrl(snap.file) : '';
-    if (img.getAttribute('data-file') !== snap.file) { img.setAttribute('data-file', snap.file); if (src) img.src = src; else img.removeAttribute('src'); }
-    snapChip.title = snap.state === 'ready' ? 'Ready: ' + snap.desc
-      : snap.state === 'failed' ? 'Not described (' + snap.why + '): it can still be posted, but people only see that it is a picture.'
-      : 'SkyrimNet is looking at it\u2026';
-    snapBtn.classList.toggle('on', has || snap.state === 'pick');
+    var busy = snapBusy();
+    ['selfieBtn', 'quickBtn', 'snapBtn', 'shortBtn'].forEach(function (id) {
+      var b = $(id); if (b) b.classList.toggle('busy', busy);
+    });
+    snapTray.style.display = has ? '' : 'none';
+    snapTray.className = snap.want ? 'want' : '';
+    snapTray.innerHTML = '';
+    if (has) {
+      snap.items.forEach(function (it, idx) {
+        var chip = document.createElement('span');
+        chip.className = 'snap-item ' + it.state;
+        chip.title = it.state === 'ready' ? 'Ready: ' + (it.desc || 'picture')
+          : it.state === 'failed' ? 'Not described (' + (it.why || 'unknown') + '): can still be posted.'
+          : 'Vision model is processing this image\u2026 please wait';
+        var img = document.createElement('img');
+        img.alt = '';
+        img.src = picUrl(it.file);
+        img.addEventListener('mousedown', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          openPicture(picUrl(it.file), '');
+        });
+        chip.appendChild(img);
+        if (it.state === 'describing') {
+          var sp = document.createElement('span');
+          sp.innerHTML = SPIN_SVG;
+          chip.appendChild(sp.firstChild);
+        }
+        var tk = document.createElement('i');
+        tk.className = 'tick';
+        chip.appendChild(tk);
+        var x = document.createElement('b');
+        x.className = 'x';
+        x.textContent = '\u00D7';
+        x.title = 'Remove picture';
+        x.addEventListener('mousedown', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          removeSnapAt(idx);
+          input.focus();
+        });
+        chip.appendChild(x);
+        snapTray.appendChild(chip);
+      });
+      if (snap.active === 'saving') {
+        var waitChip = document.createElement('span');
+        waitChip.className = 'snap-item saving';
+        waitChip.title = 'Capturing & processing picture\u2026 please wait';
+        waitChip.innerHTML = SPIN_SVG;
+        var wx = document.createElement('b');
+        wx.className = 'x';
+        wx.textContent = '\u00D7';
+        wx.title = 'Cancel capture';
+        wx.addEventListener('mousedown', function (e) {
+          e.preventDefault(); e.stopPropagation();
+          clearActiveSnap();
+          send('snapcancel', '');
+          if (!snap.items.length) snap.want = false;
+          renderSnap();
+          input.focus();
+        });
+        waitChip.appendChild(wx);
+        snapTray.appendChild(waitChip);
+      }
+    }
+    snapBtn.classList.toggle('on', has || snap.active === 'pick');
   }
   function resetSnap() {
-    snap.state = ''; snap.file = ''; snap.desc = ''; snap.why = ''; snap.want = false; snap.wantText = ''; snap.wantType = '';
+    clearActiveSnap();
+    snap.items = [];
+    snap.want = false; snap.wantText = ''; snap.wantType = '';
+  }
+  function removeSnapAt(idx) {
+    if (idx < 0 || idx >= snap.items.length) return;
+    var removed = snap.items.splice(idx, 1)[0];
+    if (removed && removed.file) send('snapdrop', removed.file);
+    if (!snapAttached()) snap.want = false;
+    renderSnap();
+  }
+  function removeSnapFile(file, silent) {
+    for (var i = snap.items.length - 1; i >= 0; i--) {
+      if (snap.items[i].file === file) {
+        snap.items.splice(i, 1);
+        if (!silent && file) send('snapdrop', file);
+      }
+    }
+    if (!snapAttached()) snap.want = false;
+    renderSnap();
+  }
+  function removeLastSnap() {
+    if (snap.active === 'saving') {
+      clearActiveSnap();
+      send('snapcancel', '');
+      if (!snap.items.length) snap.want = false;
+      renderSnap();
+      return;
+    }
+    if (snap.items.length) removeSnapAt(snap.items.length - 1);
   }
   function postSnap(text, type) {
     if (text === undefined) { text = snap.wantText; type = snap.wantType; }
-    sayWorld({ type: type || state.worldType, text: String(text || '').trim(), pic: snap.file });
+    var files = snap.items.map(function (x) { return x.file; }).filter(Boolean);
+    if (!files.length) { resetSnap(); renderSnap(); return; }
+    sayWorld({ type: type || state.worldType, text: String(text || '').trim(), pic: files[0], pics: files });
     resetSnap();
     renderSnap();
   }
@@ -6404,7 +6593,7 @@ var OcLinks = (function () {
   }
   function cutSnap(r) {
     send('snapcut', JSON.stringify(r));
-    snap.state = 'saving'; snap.file = '';
+    startSavingGuard(snapBtn);
     snapPick.classList.remove('dragging');
     setChannel('world');
     renderSnap();
@@ -6412,16 +6601,25 @@ var OcLinks = (function () {
   }
   function cancelPick() {
     send('snapcancel', '');
-    resetSnap();
+    clearActiveSnap();
     snapPick.classList.remove('dragging');
     renderSnap();
     setTimeout(function () { input.focus(); }, 0);
   }
   function startSnap() {
-    if (!worldAvailable()) { localSystem('Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).'); return; }
-    if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') return;
-    if (snap.file) send('snapdrop', snap.file);   // a new picture takes the old one's place
-    resetSnap();
+    if (!worldAvailable()) {
+      flashBtn(snapBtn, false);
+      localSystem('Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).');
+      return;
+    }
+    if (snapBusy()) { flashBtn(snapBtn, false); return; }
+    if (snap.items.length >= SNAP_MAX) {
+      flashBtn(snapBtn, false);
+      localSystem('You can stack up to ' + SNAP_MAX + ' pictures in one post.');
+      return;
+    }
+    flashBtn(snapBtn, true);
+    snap.activeBtn = snapBtn;
     snap.keep = true; snap.draft = OcTags.raw(input);   // what was typed comes back when the box opens over the screen
     closeEmoji();
     renderSnap();
@@ -6443,19 +6641,8 @@ var OcLinks = (function () {
   document.addEventListener('keyup', function (e) {
     if (e.key !== 'Control' || !ctrlAlone) return;
     ctrlAlone = false;
-    if (state.role !== 'feed' && state.open && snap.state !== 'pick') startSnap();
+    if (state.role !== 'feed' && state.open && snap.active !== 'pick') startSnap();
   }, true);
-  snapChip.querySelector('.x').addEventListener('mousedown', function (e) {
-    e.preventDefault(); e.stopPropagation();
-    if (snap.file) send('snapdrop', snap.file);
-    resetSnap();
-    renderSnap();
-    input.focus();
-  });
-  snapChip.addEventListener('mousedown', function (e) {
-    e.preventDefault(); e.stopPropagation();
-    if (snap.file && snap.state !== 'saving') openPicture(picUrl(snap.file), '');
-  });
   snapPick.addEventListener('mousedown', function (e) {
     e.preventDefault(); e.stopPropagation();
     if (e.button === 2) { cancelPick(); return; }
@@ -6475,55 +6662,81 @@ var OcLinks = (function () {
     if (!snapFrom) return;
     var r = snapRect(snapFrom, { x: e.clientX, y: e.clientY }), W = snapPick.clientWidth || 1, H = snapPick.clientHeight || 1;
     snapFrom = null;
-    if (snap.state !== 'pick') return;
+    if (snap.active !== 'pick') return;
     if (r.w < 8 || r.h < 8) cutSnap({ x: 0, y: 0, w: 1, h: 1 });   // a click: the whole screen
     else cutSnap({ x: r.x / W, y: r.y / H, w: r.w / W, h: r.h / H });
   });
   document.addEventListener('keydown', function (e) {
-    if (snap.state !== 'pick' || state.role === 'feed') return;
+    if (snap.active !== 'pick' || state.role === 'feed') return;
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelPick(); }
     else if (e.key === 'Enter') {   // the whole screen; not the key that took it (still held, or its repeat)
       e.preventDefault(); e.stopPropagation();
       if (!e.repeat && Date.now() - snap.pickAt > 500 && Date.now() - state.openedAt > 300) cutSnap({ x: 0, y: 0, w: 1, h: 1 });
     }
   }, true);
+  function findSnapItem(file) {
+    for (var i = 0; i < snap.items.length; i++) if (snap.items[i].file === file) return snap.items[i];
+    return null;
+  }
   window.cbSnap = guarded('cbSnap', function (arg) {
     var d = parse(arg);
-    if (d.state === 'gone') { if (d.file === snap.file) { resetSnap(); renderSnap(); } return; }   // 2.6.6: posted, or let go, on Oculory's page
+    if (d.state === 'gone') { removeSnapFile(d.file, true); return; }   // 2.6.6: posted, or let go, on Oculory's page
     if (d.state === 'film' || d.state === 'filmed') {
       film.on = d.state === 'film'; film.left = d.left || 0; film.key = d.key || 'Enter';
       renderSnap();
       return;
     }
-    if (d.state === 'aim') { snap.state = 'aim'; snap.key = d.key || 'Enter'; }
-    else if (d.state === 'grab') { if (snap.state === 'aim') snap.state = 'grab'; }
+    if (d.state === 'aim') { clearActiveSnap(); snap.active = 'aim'; snap.key = d.key || 'Enter'; }
+    else if (d.state === 'grab') { if (snap.active === 'aim') snap.active = 'grab'; }
     else if (d.state === 'pick') {
-      snap.state = 'pick';
+      clearActiveSnap();
+      snap.active = 'pick';
       snap.pickAt = Date.now();
       snapPick.classList.remove('dragging');
       snapFrame.src = 'pictures/' + encodeURIComponent(d.frame || '');   // a new name each time: no stale image
     }
-    else if (d.state === 'saving') { if (snap.state !== 'describing' && snap.state !== 'ready') { snap.state = 'saving'; snap.file = ''; } }
-    else if (d.state === 'describing') { snap.state = 'describing'; snap.file = d.file || ''; }
-    else if (d.state === 'attach') {   // a picture from elsewhere (Photo Mode, 1.14.0) takes the slot, unless one is being taken
-      if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick' || snap.state === 'saving') return;
-      if (snap.file && snap.file !== d.file && state.role !== 'feed') send('snapdrop', snap.file);
-      resetSnap();
-      snap.state = 'describing'; snap.file = d.file || '';
+    else if (d.state === 'saving') { startSavingGuard(snap.activeBtn); }
+    else if (d.state === 'describing' || d.state === 'attach') {
+      if (d.state === 'attach' && (snap.active === 'aim' || snap.active === 'grab' || snap.active === 'pick')) return;
+      clearActiveSnap();
+      if (d.file && !findSnapItem(d.file)) {
+        if (snap.items.length >= SNAP_MAX && state.role !== 'feed') {
+          var dropped = snap.items.shift();
+          if (dropped && dropped.file) send('snapdrop', dropped.file);
+        }
+        snap.items.push({ file: d.file, state: 'describing', desc: '', why: '' });
+      }
+      setChannel('world');
     }
     else if (d.state === 'ready') {
-      if (d.file !== snap.file) return;
-      snap.state = 'ready'; snap.desc = d.desc || '';
-      if (snap.want) { postSnap(); return; }
+      var itR = findSnapItem(d.file);
+      if (!itR) return;
+      itR.state = 'ready'; itR.desc = d.desc || '';
+      if (snap.want && !snapBusy()) { postSnap(); return; }
     }
     else if (d.state === 'failed') {
-      if (!d.file) { if (snap.state === 'saving') { resetSnap(); localSystem('Couldn\'t keep the picture: ' + (d.why || 'unknown') + '.'); } }
-      else if (d.file === snap.file) {
-        snap.state = 'failed'; snap.why = d.why || 'no description';
-        if (snap.want) { postSnap(); return; }
+      if (!d.file) {
+        if (snap.active === 'saving') {
+          var fb = snap.activeBtn;
+          clearActiveSnap();
+          flashBtn(fb, false);
+          localSystem('Couldn\'t keep the picture: ' + (d.why || 'unknown') + '.');
+        }
+      } else {
+        var itF = findSnapItem(d.file);
+        if (itF) {
+          itF.state = 'failed'; itF.why = d.why || 'no description';
+          if (snap.want && !snapBusy()) { postSnap(); return; }
+        }
       }
     }
-    else if (d.state === 'cancel') { if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') resetSnap(); }
+    else if (d.state === 'cancel') {
+      if (snap.active === 'aim' || snap.active === 'grab' || snap.active === 'pick' || snap.active === 'saving') {
+        var cb = snap.activeBtn;
+        clearActiveSnap();
+        flashBtn(cb, false);
+      }
+    }
     renderSnap();
   });
 
@@ -7050,17 +7263,29 @@ var OcLinks = (function () {
     var from = y.from || 0, next = y.next || 0;
     return next > from ? Math.max(0, Math.min(100, (y.score - from) * 100 / (next - from))) : 100;
   }
-  function quickPicture(cmd) {
-    if (cmd === 'snap' || cmd === 'filmshort') {   // 2.6.3: the camera by the input, here too; your own short
-      closeNotes(); hideYouCard();
-      if (cmd === 'snap') startSnap(); else send(cmd, '');
+  function quickPicture(cmd, btn) {
+    if (!worldAvailable()) {
+      flashBtn(btn, false);
+      localSystem('Pictures go to World chat, which is off (SKSE Menu Framework: Oculory > World chat).');
       return;
     }
-    if (snap.state === 'aim' || snap.state === 'grab' || snap.state === 'pick') return;
-    if (snap.file) send('snapdrop', snap.file);   // a new picture takes the old one's place
-    resetSnap();
+    if (cmd === 'snap' || cmd === 'filmshort') {   // 2.6.3: the camera by the input, here too; your own short
+      if (snapBusy()) { flashBtn(btn, false); return; }
+      closeNotes(); hideYouCard();
+      if (cmd === 'snap') startSnap();
+      else { flashBtn(btn, true); send(cmd, ''); }
+      return;
+    }
+    if (snapBusy()) { flashBtn(btn, false); return; }
+    if (snap.items.length >= SNAP_MAX) {
+      flashBtn(btn, false);
+      localSystem('You can stack up to ' + SNAP_MAX + ' pictures in one post.');
+      return;
+    }
+    flashBtn(btn, true);
     snap.keep = true; snap.draft = OcTags.raw(input);   // what was typed comes back with the box
     closeNotes(); hideYouCard();
+    startSavingGuard(btn);
     renderSnap();
     send(cmd, '');
   }
@@ -8339,7 +8564,7 @@ var OcLinks = (function () {
     state.open = false;
     if (ask.item) renderAsk();
     if (snap.want) { snap.want = false; snap.keep = true; snap.draft = snap.wantText; renderSnap(); }   // closed before it was described: the words wait
-    if (snap.state === 'pick') { send('snapcancel', ''); resetSnap(); renderSnap(); }
+    if (snap.active === 'pick') { send('snapcancel', ''); clearActiveSnap(); renderSnap(); }
     closeNotes();
     closeNameMenu();
     hideCard();

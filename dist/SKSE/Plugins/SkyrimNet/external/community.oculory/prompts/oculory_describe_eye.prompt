@@ -14,7 +14,7 @@ This is what {{ npc_name }} saw{% if default(place, "") != "" %}{{ " at " }}{{ p
 {% if length(default(people, [])) > 0 %}In front of them, from left to right: {{ join(people, ", ") }}.
 {% else %}Nobody they know is in front of them.
 {% endif %}
-First look at the picture itself. If there is nothing to make out in it, answer only with one line, REJECT: and the reason in a few words, and nothing else: reject it when most of it is a wall, a floor, a ceiling, a rock face or a blank surface close up, or it is too dark or blurred to tell what it shows.
+First look at the picture itself. If there is nothing to make out in it, answer only with one line, REJECT: and the reason in a few words, and nothing else: reject it ONLY when almost the entire frame is a blank wall, floor, ceiling, or rock face close up, or it is too dark or blurred to tell what it shows. Never reject a clear scene just because some or all of the people listed above are off-screen, turned away, or out of view — simply describe what is actually visible.
 
 Otherwise describe what you really see, in one or two sentences, under 60 words, from {{ npc_name }}'s side, and never anyone or anything the picture does not show:
 - what is in front of them: the place and what is going on there, and anyone in it and what they are doing;

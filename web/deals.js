@@ -12,7 +12,7 @@ var OcDeals = (function () {
   var CSS = '.ocd{--g:#e3bd63;position:relative;box-sizing:border-box;width:100%;margin:.25em 0 .1em;padding:.35em .5em .35em .35em;border:1px solid rgba(227,189,99,.42);border-radius:.45em;background:linear-gradient(180deg,rgba(38,31,20,.94),rgba(20,16,11,.94));color:#e9dfc8;font:500 1em/1.28 var(--font-ui,var(--ui,sans-serif));text-shadow:none;overflow:hidden;pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .8em}'
     + '.ocd .top{display:flex;gap:.6em;align-items:center;flex:1 1 13em;min-width:0}.ocd .im{flex:none;width:3.7em;height:3.7em;border-radius:.35em;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(227,189,99,.26),rgba(0,0,0,.28) 72%)}.ocd .im img{width:100%;height:100%;object-fit:contain;display:block}.ocd .im svg{width:58%;height:58%}'
     + '.ocd .tx{flex:1 1 0;min-width:0}.ocd .nm,.ocd .lg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ocd .nm{font-weight:700;color:#fff3d2}.ocd .lf{color:#b3a78c;font-size:.86em;font-weight:500}.ocd .pr{font-weight:700;color:var(--g);overflow-wrap:anywhere}.ocd .pr s{color:#8f8672;font-weight:500;margin-right:.35em}.ocd .pr small{color:#b3a78c;font-weight:500;font-size:.86em}'
-    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
+    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd.sv-train .lg{white-space:normal;line-height:1.35;margin-top:.15em}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
     + '.ocd .ct{flex:1 1 14.5em;max-width:24em;margin-left:auto;min-width:0}.ocd .bt{display:flex;flex-wrap:wrap;gap:.35em}.ocd button{flex:1 1 4em;padding:.42em .4em;border-radius:.35em;border:1px solid rgba(227,189,99,.45);background:rgba(227,189,99,.12);color:#f3e3b8;font:600 .94em/1.2 var(--font-ui,var(--ui,sans-serif));white-space:nowrap;cursor:pointer}.ocd button:hover{background:rgba(227,189,99,.26)}.ocd button.go{background:linear-gradient(#f6d27a,#cf9c3d);border-color:#ffe6a8;color:#1d1303}.ocd button.go:hover{filter:brightness(1.1)}.ocd button.no{border-color:rgba(200,120,110,.4);background:rgba(200,90,80,.1);color:#e2b3aa}.ocd button[disabled]{opacity:.45;cursor:default}'
     + '.ocd .rw{display:flex;align-items:center;gap:.35em}.ocd .rw>span{flex:none;color:#b3a78c;font-size:.88em}.ocd .rw button{flex:none;width:1.8em;padding:.12em 0}.ocd input{flex:1 1 0;min-width:2.5em;height:1.2em;margin:0;accent-color:#e3bd63}.ocd .rw b{flex:none;min-width:2.2em;text-align:right;color:#fff3d2}'
     + '.ocd .bt .sum{flex:1 0 auto;max-width:100%;align-self:center;white-space:nowrap;font-size:.92em}.ocd .sum b{color:var(--g)}.ocd .rw+.bt,.ocd .rw+.rw{margin-top:.3em}'
@@ -78,6 +78,7 @@ var OcDeals = (function () {
     var u = ui[id] || (ui[id] = { step: '', n: 0, price: 0 });
     var mine = c.byYou, open = c.state === 'open', bidOn = mine && !!c.bidder, stands = c.yours || c.price, each = bidOn ? c.bid : stands;
     host.classList.toggle('off', !open);
+    host.classList.toggle('sv-train', c.service === 'training');
     // the thing
     var top = el('div', 'top'), im = el('div', 'im'), tx = el('div', 'tx');
     icon(c, im);
@@ -92,8 +93,11 @@ var OcDeals = (function () {
     tx.appendChild(pr);
     if ((c.log && c.log.length) || c.bought) {   // the last words of it in one line; the pointer on it shows all
       var lg = el('div', 'lg');
-      if (c.bought) lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
-      (c.log || []).slice(-2).forEach(function (s) { lg.appendChild(el('b', '', s[0] + ': ')); lg.appendChild(document.createTextNode(s[1] + '  ')); });
+      if (c.bought && c.service !== 'training') lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
+      (c.log || []).slice(c.service === 'training' ? -3 : -2).forEach(function (s, idx, arr) {
+        lg.appendChild(el('b', '', s[0] + ': '));
+        lg.appendChild(document.createTextNode(s[1] + (idx + 1 < arr.length ? '  ' : '')));
+      });
       lg.title = (c.log || []).map(function (s) { return s[0] + ': ' + s[1]; }).join('\n');
       tx.appendChild(lg);
     }

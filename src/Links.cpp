@@ -396,9 +396,9 @@ namespace Links
                 out["color"] = "#c39bf5";
                 const auto today = Moderators::Today();
                 const auto d = Util::JStr(today, "divine"), p = Util::JStr(today, "prince");
-                out["title"] = "Today's Moderators";
+                out["title"] = "Today's Hosts & Moderators";
                 out["meta"] = !d.empty() && !p.empty() ? (d + " & " + p) : "";
-                out["desc"] = !d.empty() && !p.empty() ? ("On duty today: " + d + " and " + p + ".") : "The Divines and Daedric Princes keeping watch over World chat.";
+                out["desc"] = !d.empty() && !p.empty() ? ("Today's hosts: " + d + " and " + p + ". Every Divine and Daedric Prince moderates World chat.") : "Every Divine and Daedric Prince moderates World chat.";
                 out["summary"] = out["desc"].get<std::string>();
                 return out;
             }

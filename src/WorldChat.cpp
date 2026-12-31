@@ -4196,7 +4196,6 @@ namespace
                 std::string said = a_text;
                 for (std::size_t i = g_log.size() > 4 ? g_log.size() - 4 : 0; i < g_log.size(); ++i) said += "\n" + g_log[i].text;
                 if (auto entry = Hall::Mentioned(said); entry.is_object()) ctx["hall"] = std::move(entry);
-                if (auto lnks = Links::ForPrompt(said); lnks.is_array() && !lnks.empty()) ctx["links"] = std::move(lnks);
                 ctx["hall_recent"] = Hall::Recent(3);
             }
             ctx["lexicon"] = a_kind == "ad" || a_kind == "news" || a_kind == "divine" ? json::array() : Lexicon::Look(asked);
@@ -5010,6 +5009,16 @@ namespace
         try {
             ctx = BuildContext(a_kind, a_text, a_to, a_ad);
             ctx["pages"] = PagesFor(a_kind, a_text, a_to);   // 2.6.4
+            // 2.8.3: resolve Oculory links outside g_lock (Links::ForPrompt reads WorldChat::People/Profile)
+            if (a_kind != "ad" && a_kind != "news" && a_kind != "npcwhisper") {
+                std::string said = a_text;
+                if (ctx.contains("chat") && ctx["chat"].is_array()) {
+                    const auto& ch = ctx["chat"];
+                    const std::size_t from = ch.size() > 6 ? ch.size() - 6 : 0;
+                    for (std::size_t i = from; i < ch.size(); ++i) said += "\n" + Util::JStr(ch[i], "text");
+                }
+                if (auto lnks = Links::ForPrompt(said); lnks.is_array() && !lnks.empty()) ctx["links"] = std::move(lnks);
+            }
             if (Merge() && Talk(a_kind)) ctx["riders"] = GetOn();   // 2.7.0
         } catch (const std::exception& ex) {   // 1.12.0 and 1.13.0 ended the game here on a player's whisper
             logger::error("World chat: the {} turn could not be prepared: {}", a_kind, ex.what());
@@ -7057,7 +7066,17 @@ namespace
             if (g_dead.contains(Util::Lower(m.name))) continue;
             (m.group == "divine" ? gods : mortals).push_back(&m);
         }
-        if (auto c = Moderators::Next()) return c;   // 2.4.0: a case for one of the day's moderators
+        // 2.8.3: gather Divines & Daedric Princes currently active in chat (all gods hold moderator rights)
+        std::vector<std::string> activeGods;
+        for (std::size_t i = g_log.size(); i-- > 0 && g_log.size() - i <= 40;) {
+            if (g_log[i].group == "divine" && !g_log[i].who.empty()) {
+                if (std::find(activeGods.begin(), activeGods.end(), g_log[i].who) == activeGods.end()) activeGods.push_back(g_log[i].who);
+            }
+        }
+        for (const auto* g : gods) {
+            if (std::find(activeGods.begin(), activeGods.end(), g->name) == activeGods.end()) activeGods.push_back(g->name);
+        }
+        if (auto c = Moderators::Next(activeGods)) return c;   // 2.4.0 & 2.8.3: Today's Hosts + any active god/Prince
         {   // 2.7.1: the day's hosts go before the other gods, when they have something to say and the channel has room for it
             const auto since = WallMs() - 120000;
             int lately = 0;
@@ -8151,11 +8170,17 @@ namespace WorldChat
         PushPageAll();   // (a save's reactions with it)
     }
 
-    void PlayerSays(const std::string& a_text, const std::string& a_type, const std::string& a_pic, std::uint32_t a_re)
+    void PlayerSays(const std::string& a_text, const std::string& a_type, const std::string& a_pic, std::uint32_t a_re, const std::vector<std::string>& a_more)
     {
         auto text = Util::Trim(a_text);
         const auto lex = Lexicon::Cite(text);   // 2.3.0: you may quote it too: [[spam]]
-        if (text.empty() && a_pic.empty()) return;
+        std::string firstPic = a_pic;
+        std::vector<std::string> morePics = a_more;
+        if (firstPic.empty() && !morePics.empty()) {
+            firstPic = std::move(morePics.front());
+            morePics.erase(morePics.begin());
+        }
+        if (text.empty() && firstPic.empty()) return;
         if (!On()) {
             Chat::System("World chat is off (SKSE Menu Framework: Oculory > World chat).");
             return;
@@ -8164,7 +8189,8 @@ namespace WorldChat
         if (type.empty()) type = "chat";
         Line line{ Util::PlayerName(), text, true, "", "", type };
         line.lex = lex;
-        line.pic = a_pic;   // the player's own picture (Snap): their words go beside it, no caption on it
+        line.pic = firstPic;   // the player's own picture(s) (Snap): their words go beside them, no caption
+        line.more = std::move(morePics);
         line.re = a_re;     // a comment on a post, from the picture view (1.13.0)
         if (a_re) {
             std::scoped_lock lock(g_lock);
@@ -8174,7 +8200,7 @@ namespace WorldChat
         Post(line);
         if (a_re) Notices::Answered({}, a_re);   // 2.7.1
         MaybeTalkAbout(line);
-        logger::debug("World chat: you wrote {} chars{}", text.size(), a_pic.empty() ? "" : " with a picture");
+        logger::debug("World chat: you wrote {} chars{}", text.size(), firstPic.empty() ? "" : line.more.empty() ? " with a picture" : std::format(" with {} pictures", 1 + line.more.size()));
         if (!Available()) {
             Chat::System("World chat needs SkyrimNet: nobody can answer.");
             return;
@@ -8658,10 +8684,19 @@ namespace WorldChat
         for (const auto& v : g_vendors) {
             if (Util::Lower(v.name) != Util::Lower(a_name)) continue;
             if (const auto it = g_vendorRefs.find(v.base); !out.ref && it != g_vendorRefs.end()) out.ref = it->second;
-            if (out.skill.empty() && v.skill >= 0) out.skill = kSkillNames[v.skill];
+            if (out.skill.empty() && v.skill >= 0) {
+                out.skill = kSkillNames[v.skill];
+                out.skillIdx = v.skill;
+                out.maxLevel = v.maxLevel;
+            }
         }
         if (!out.ref) out.ref = Who(a_name).ref;
         return out;
+    }
+    RE::FormID ActorRefOf(const std::string& a_name)
+    {
+        if (const auto found = FindActor(a_name); found && found->second) return found->second;
+        return Who(a_name).ref;
     }
     RE::TESObjectREFR* ChestOf(const std::string& a_merchant)
     {

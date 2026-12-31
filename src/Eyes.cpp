@@ -99,10 +99,15 @@ namespace
         float tall = 0.0f;                      // 2.6.3: the lens's own view: half its height as a tangent; 0: an everyday one (Lens)
         RE::NiPoint3 up;                        // which way is up in it (a face lying down is upright on its phone); 0: the world's
         std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
+        std::string angleTitle, angleTarget;    // 2.8.3: Selfie Studio angle profile & body target ("face", "bust", "groin", "butt")
         // 2.1.0: a short's background (Shorts.cpp): the frame is handed here (empty when it failed), not kept as a picture
         std::function<void(std::vector<std::uint8_t>, int, int)> plate;
     };
     Shot g_shot;
+    // 2.8.3: latest selfie angle target per actor (for SkyrimNet decorator `oculory_selfie_angle`)
+    std::mutex g_angleMx;
+    std::unordered_map<RE::FormID, std::pair<std::string, std::string>> g_lastAngle;
+    std::atomic<bool> g_angleDecReg{ false };
 
     // A pose struck before the shot (a selfie; an eye picture in EnaPoser's photo pose). Game thread.
     struct Prep
@@ -1368,7 +1373,9 @@ namespace
         const auto rowValue = Config::Get("wcVisionRow");
         auto row = rowValue.is_string() ? Util::Trim(rowValue.get<std::string>()) : std::string{};
         if (row.empty()) row = "vision";
-        const auto seen = Screen::VisionJpeg(pic, ow, oh, a_shot.selfie && ow < oh ? 1024 : 1280);   // 2.0.8: the old size for the vision row
+        // 2.8.3: preserve finer facial detail on ultrawide (21:9) selfies where 1280px wide shrinks faces to ~540px tall
+        const int visionMax = a_shot.selfie && ow < oh ? 1024 : (a_shot.selfie && ow >= oh * 2 ? 1600 : 1280);
+        const auto seen = Screen::VisionJpeg(pic, ow, oh, visionMax);
         json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(seen) }, { "npc_name", a_shot.name },
             { "place", a_shot.place }, { "time", a_shot.when }, { "people", a_shot.people }, { "player_name", Util::PlayerName() },
             { "nsfw", Flag("wcNsfw", false) } };
@@ -1386,6 +1393,14 @@ namespace
             ctx["look"] = a_shot.look;               // how they look with those pieces off (described from a render)
             ctx["photo"] = a_shot.photo;             // 1.17.0: a photo of the subject, not a selfie
             ctx["why"] = a_shot.why;
+            // 2.8.3: angle profile target ("face", "bust", "groin", "butt") so vision evaluates the intended body area
+            ctx["angle_target"] = a_shot.angleTarget.empty() ? std::string("face") : a_shot.angleTarget;
+            ctx["angle_title"] = a_shot.angleTitle;
+            ctx["companion_missing"] = !a_shot.with.empty() && a_shot.people.empty();
+            if (a_shot.fid) {
+                std::scoped_lock lock(g_angleMx);
+                g_lastAngle[a_shot.fid] = { ctx["angle_target"].get<std::string>(), a_shot.angleTitle };
+            }
         }
         ctx["light"] = a_shot.light && a_shot.lightMiss != "off";   // 1.17.0: their device's light lit it
         ctx["light_miss"] = a_shot.light ? a_shot.lightMiss : "";     // 2.0.0: "strong", "weak", "off" (asked for, did not fire)
@@ -1402,9 +1417,12 @@ namespace
         }
         ctx["wearing"] = a_shot.wearing;             // what they really wear: no nudity is made up in a dark picture
         ++g_describing;
-        logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}); asking the '{}' row", what, a_shot.name,
+        const std::string angleTag = a_shot.selfie && !a_shot.angleTarget.empty()
+            ? std::format(", angle {} [{}]", a_shot.angleTitle.empty() ? std::string("custom") : a_shot.angleTitle, a_shot.angleTarget)
+            : std::string{};
+        logger::info("{}: {} took a {} at {} ({}x{}, {} KB, {} others in view{}{}); asking the '{}' row", what, a_shot.name,
             a_shot.photo ? "photo" : a_shot.selfie ? "selfie" : "picture", a_shot.place.empty() ? std::string("?") : a_shot.place, ow, oh, jpg.size() / 1024,
-            a_shot.people.size(), a_shot.off.empty() ? std::string{} : ", " + a_shot.off + " off", row);
+            a_shot.people.size(), a_shot.off.empty() ? std::string{} : ", " + a_shot.off + " off", angleTag, row);
         const auto day = static_cast<int>(RE::Calendar::GetSingleton() ? RE::Calendar::GetSingleton()->GetDaysPassed() : 0.0f);
         const bool queued = PublicSendCustomPromptToLLM(a_shot.photo ? "oculory_describe_photo" : a_shot.selfie ? "oculory_describe_selfie" : "oculory_describe_eye", row.c_str(), Util::Dump(ctx).c_str(),
             [file, a_shot, day, what, nsfw](const char* a_response, int a_success) {
@@ -1444,9 +1462,12 @@ namespace
                     auto why = Util::Trim(text.substr(6));
                     while (!why.empty() && (why.front() == ':' || why.front() == '-' || why.front() == ' ')) why.erase(0, 1);
                     if (why.empty()) why = "it did not show what it was of";
-                    logger::info("{}: {}'s picture is not kept: {}", what, a_shot.name, why.substr(0, 200));
-                    Activity::Note(a_shot.name, std::format("the {} is not kept: {} [{}; pose {}; device: {}]", KindOf(a_shot), why.substr(0, 200), file,
-                        a_shot.pose.empty() ? std::string("none") : a_shot.pose, a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen));
+                    logger::info("{}: {}'s picture is not kept{}: {}", what, a_shot.name,
+                        a_shot.angleTarget.empty() ? std::string{} : std::format(" [angle {} ({})]", a_shot.angleTitle, a_shot.angleTarget), why.substr(0, 200));
+                    Activity::Note(a_shot.name, std::format("the {} is not kept: {} [{}; pose {}; angle {}; device: {}]", KindOf(a_shot), why.substr(0, 200), file,
+                        a_shot.pose.empty() ? std::string("none") : a_shot.pose,
+                        a_shot.angleTarget.empty() ? std::string("default") : (a_shot.angleTitle + "/" + a_shot.angleTarget),
+                        a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen));
                     Pictures::Remove(file);
                     // 2.0.0: too dark to make out: the retake has the device's light on (or turned up), as anyone would
                     if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why, false, (a_shot.selfie || a_shot.photo) ? LightFixFor(why, a_shot) : 0);
@@ -2240,6 +2261,8 @@ namespace
                 }
             }
             SelfieStudio::NoteUsed(actor->GetFormID(), g_prep.chosen.angle.title);
+            g_prep.shot.angleTitle = g_prep.chosen.angle.title;
+            g_prep.shot.angleTarget = g_prep.chosen.angle.target;
         }
         const bool hidden = HiddenOn();
         if (hidden && (g_slow || !Screen::HiddenFree())) return;   // 2.5.0: one a frame; the next one's turn comes
@@ -2604,6 +2627,22 @@ namespace Eyes
     void SetWorldReady(bool a_ready)
     {
         g_worldReady = a_ready;
+        if (a_ready && !g_angleDecReg.exchange(true) && PublicRegisterDecoratorArgs && PublicUUIDToFormID) {
+            PublicRegisterDecoratorArgs("oculory_selfie_angle", "Oculory: active selfie angle target and profile title for an actor",
+                [](const char* a_args) -> std::string {
+                    try {
+                        const auto args = json::parse(a_args ? a_args : "[]");
+                        if (!args.is_array() || args.empty() || !args[0].is_number_unsigned()) return "{}";
+                        const auto fid = PublicUUIDToFormID(args[0].get<std::uint64_t>());
+                        std::scoped_lock lock(g_angleMx);
+                        const auto it = g_lastAngle.find(fid);
+                        if (it == g_lastAngle.end()) return R"({"target":"face","title":""})";
+                        return Util::Dump(json{ { "target", it->second.first }, { "title", it->second.second } });
+                    } catch (...) {
+                        return "{}";
+                    }
+                });
+        }
         if (!a_ready && (g_hopOn.load() || Seated())) {
             Util::RunOnGameThread([]() {
                 if (g_hopOn.load()) Restore(false);

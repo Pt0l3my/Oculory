@@ -85,6 +85,9 @@ namespace Curses
         for (const auto& b : kBook) {
             if (Util::Lower(b.god) == k) return "a god";
         }
+        for (const char* extra : { "shor", "sithis", "magnus", "auri-el", "y'ffre", "phynaster", "ithelia", "night mother" }) {
+            if (k == extra) return "a god";
+        }
         std::scoped_lock lock(g_mx);
         if (g_child.contains(k)) return "a child";
         if (Physical(*c, false)) {
@@ -100,6 +103,15 @@ namespace Curses
         std::vector<std::string> out;
         for (const auto& c : kBook) {
             if (Util::Lower(c.god) == Util::Lower(a_god) && Refused(a_name, c.id).empty()) out.push_back(c.id);
+        }
+        // 2.8.3: every Divine and Daedric Prince has moderator rights; deities without bespoke entries fall back to general curses
+        if (out.empty()) {
+            for (const auto& c : kBook) {
+                if ((c.kind == Kind::Chat || c.kind == Kind::Looks || c.kind == Kind::Page) && Refused(a_name, c.id).empty()) {
+                    out.push_back(c.id);
+                    if (out.size() >= 3) break;
+                }
+            }
         }
         return out;
     }

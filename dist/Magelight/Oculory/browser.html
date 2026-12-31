@@ -952,8 +952,8 @@ img{display:block;max-width:100%}
 .tbx .mm{padding:4px;border-radius:4px;background:currentColor;font:800 10px/1 var(--ui);-webkit-text-fill-color:var(--pi)}
 .wc form.tbar .tyb{padding:5px 9px;border:0;border-radius:5px;background:rgba(255,235,200,.07);font-size:13px}
 .tbtns{flex:none;display:flex;align-items:center;gap:7px}.tbtns i{width:1px;height:20px;background:rgba(255,235,200,.14)}.tbtns .fold1,.tbtns.fold:not(:hover):not(.on)>:not(.fold1){display:none!important}.wc form.tbar .tbtns.fold:not(:hover):not(.on)>.fold1{display:inline-flex!important}
-.tbar .slot{position:relative;flex:none;width:34px;height:34px}.tbar .slot img{width:100%;height:100%;object-fit:cover;border-radius:5px;border:1px solid rgba(201,168,76,.45);box-sizing:border-box}.tbar .slot.describing img{animation:slotp 1.1s ease-in-out infinite alternate}@keyframes slotp{to{opacity:.35}}.tbar .slot.ready img{border-color:#5fd07a;box-shadow:0 0 0 1px #5fd07a}.tbar .slot.failed img{border-color:#fa777c}
-.wc form.tbar .slot button{position:absolute;right:-6px;top:-6px;width:16px;height:16px;padding:0;border-radius:50%;background:#b5bac1;color:#1c160f;font:700 12px/16px var(--ui)}
+.tbar .slot{position:relative;flex:none;width:34px;height:34px}.tbar .slot img{width:100%;height:100%;object-fit:cover;border-radius:5px;border:1px solid rgba(201,168,76,.45);box-sizing:border-box}.tbar .slot.describing img{opacity:.5}.tbar .slot .sspin{position:absolute;inset:7px;border-radius:50%;border:2px solid rgba(255,235,190,.25);border-top-color:#ffd875;animation:sspin .9s linear infinite;pointer-events:none}@keyframes sspin{to{transform:rotate(360deg)}}.tbar .slot.ready img{border-color:#5fd07a;box-shadow:0 0 0 1px #5fd07a}.tbar .slot.failed img{border-color:#fa777c}
+.wc form.tbar .slot button{position:absolute;right:-6px;top:-6px;width:16px;height:16px;padding:0;border-radius:50%;background:#261d14;border:1px solid rgba(255,160,145,.7);color:#f3e4cf;font:700 12px/14px var(--ui);z-index:3}.wc form.tbar .slot button:hover{background:#c93b3b;border-color:#ff9c9c;color:#fff;box-shadow:0 0 6px rgba(248,113,113,.9)}
 #page.n800 .tbtns{gap:3px}
 </style>
 <script>
@@ -1420,7 +1420,7 @@ var OcDeals = (function () {
   var CSS = '.ocd{--g:#e3bd63;position:relative;box-sizing:border-box;width:100%;margin:.25em 0 .1em;padding:.35em .5em .35em .35em;border:1px solid rgba(227,189,99,.42);border-radius:.45em;background:linear-gradient(180deg,rgba(38,31,20,.94),rgba(20,16,11,.94));color:#e9dfc8;font:500 1em/1.28 var(--font-ui,var(--ui,sans-serif));text-shadow:none;overflow:hidden;pointer-events:auto;display:flex;flex-wrap:wrap;align-items:center;gap:.35em .8em}'
     + '.ocd .top{display:flex;gap:.6em;align-items:center;flex:1 1 13em;min-width:0}.ocd .im{flex:none;width:3.7em;height:3.7em;border-radius:.35em;display:grid;place-items:center;background:radial-gradient(circle at 50% 42%,rgba(227,189,99,.26),rgba(0,0,0,.28) 72%)}.ocd .im img{width:100%;height:100%;object-fit:contain;display:block}.ocd .im svg{width:58%;height:58%}'
     + '.ocd .tx{flex:1 1 0;min-width:0}.ocd .nm,.ocd .lg{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ocd .nm{font-weight:700;color:#fff3d2}.ocd .lf{color:#b3a78c;font-size:.86em;font-weight:500}.ocd .pr{font-weight:700;color:var(--g);overflow-wrap:anywhere}.ocd .pr s{color:#8f8672;font-weight:500;margin-right:.35em}.ocd .pr small{color:#b3a78c;font-weight:500;font-size:.86em}'
-    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
+    + '.ocd .lg{font-size:.88em;color:#cfc4aa}.ocd.sv-train .lg{white-space:normal;line-height:1.35;margin-top:.15em}.ocd .lg b{color:#d9c48f;font-weight:600}.ocd .lg .you{color:#9fd6a0}'
     + '.ocd .ct{flex:1 1 14.5em;max-width:24em;margin-left:auto;min-width:0}.ocd .bt{display:flex;flex-wrap:wrap;gap:.35em}.ocd button{flex:1 1 4em;padding:.42em .4em;border-radius:.35em;border:1px solid rgba(227,189,99,.45);background:rgba(227,189,99,.12);color:#f3e3b8;font:600 .94em/1.2 var(--font-ui,var(--ui,sans-serif));white-space:nowrap;cursor:pointer}.ocd button:hover{background:rgba(227,189,99,.26)}.ocd button.go{background:linear-gradient(#f6d27a,#cf9c3d);border-color:#ffe6a8;color:#1d1303}.ocd button.go:hover{filter:brightness(1.1)}.ocd button.no{border-color:rgba(200,120,110,.4);background:rgba(200,90,80,.1);color:#e2b3aa}.ocd button[disabled]{opacity:.45;cursor:default}'
     + '.ocd .rw{display:flex;align-items:center;gap:.35em}.ocd .rw>span{flex:none;color:#b3a78c;font-size:.88em}.ocd .rw button{flex:none;width:1.8em;padding:.12em 0}.ocd input{flex:1 1 0;min-width:2.5em;height:1.2em;margin:0;accent-color:#e3bd63}.ocd .rw b{flex:none;min-width:2.2em;text-align:right;color:#fff3d2}'
     + '.ocd .bt .sum{flex:1 0 auto;max-width:100%;align-self:center;white-space:nowrap;font-size:.92em}.ocd .sum b{color:var(--g)}.ocd .rw+.bt,.ocd .rw+.rw{margin-top:.3em}'
@@ -1486,6 +1486,7 @@ var OcDeals = (function () {
     var u = ui[id] || (ui[id] = { step: '', n: 0, price: 0 });
     var mine = c.byYou, open = c.state === 'open', bidOn = mine && !!c.bidder, stands = c.yours || c.price, each = bidOn ? c.bid : stands;
     host.classList.toggle('off', !open);
+    host.classList.toggle('sv-train', c.service === 'training');
     // the thing
     var top = el('div', 'top'), im = el('div', 'im'), tx = el('div', 'tx');
     icon(c, im);
@@ -1500,8 +1501,11 @@ var OcDeals = (function () {
     tx.appendChild(pr);
     if ((c.log && c.log.length) || c.bought) {   // the last words of it in one line; the pointer on it shows all
       var lg = el('div', 'lg');
-      if (c.bought) lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
-      (c.log || []).slice(-2).forEach(function (s) { lg.appendChild(el('b', '', s[0] + ': ')); lg.appendChild(document.createTextNode(s[1] + '  ')); });
+      if (c.bought && c.service !== 'training') lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
+      (c.log || []).slice(c.service === 'training' ? -3 : -2).forEach(function (s, idx, arr) {
+        lg.appendChild(el('b', '', s[0] + ': '));
+        lg.appendChild(document.createTextNode(s[1] + (idx + 1 < arr.length ? '  ' : '')));
+      });
       lg.title = (c.log || []).map(function (s) { return s[0] + ': ' + s[1]; }).join('\n');
       tx.appendChild(lg);
     }
@@ -3355,7 +3359,7 @@ function pageHome() {
   const renowned = [...S.people].filter(p => p.renown).sort((a, b) => b.renown - a.renown).slice(0, 6);
   const count = S.roster.size;
   return `<div class="home ${THEME.home}">
-  <header class="hero" style="--bgimg:url(${photo({ scene: 'vista', seed: 21, w: 1200, h: 420 })})">
+  <header class="hero" data-key="home:hero" style="--bgimg:url(${photo({ scene: 'vista', seed: 21, w: 1200, h: 420 })})">
     <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
@@ -3363,14 +3367,14 @@ function pageHome() {
   ${todayBox()}
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
-    ${lead ? `<article class="lead" data-go="lb:${lead.id}:0"><img src="${picS(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || plainWords(lead.text).slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
-    <div class="news">${news.length ? news.map(l => `<div class="nitem"><div class="av">${l.who ? av(l.who, 44) : netMark(l.type)}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
+    ${lead ? `<article class="lead" data-key="lead:${lead.id}:${esc(lead.pics[0].f)}" data-go="lb:${lead.id}:0"><img src="${picS(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || plainWords(lead.text).slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
+    <div class="news">${news.length ? news.map(l => `<div class="nitem" data-key="news:${l.lid || l.id || l.time}"><div class="av">${l.who ? av(l.who, 44) : netMark(l.type)}</div><div><div class="t">${l.who ? `<b ${goP(l.who)}>${esc(l.who)}</b> ` : ''}${textHtml(l.text)}</div><div class="m">${esc(KINDS[l.type])} \u00b7 ${esc(ago(l.time))}</div></div></div>`).join('') : empty('No news yet. The network reports deeds, deaths and quests as they happen.')}</div>
     </div><div class="mods">${gamesBox()}<section class="mod"><div class="mh"><h2 style="margin:0">Talked about <small>the posts with the most reactions</small></h2><button class="open" data-go="tab:world">Open World chat</button></div>
-      ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${picS(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + plainWords(p.text)).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
+      ${top.length ? `<div class="tposts">${top.slice(0, 5).map(p => `<div class="tpost" data-key="tpost:${p.id}" ${p.pics.length ? `data-go="lb:${p.id}:0"` : goP(p.who)}>${p.pics.length ? `<img src="${picS(p.pics[0].f)}" alt="">` : av(p.who, 56)}<div><b>${nt(p.who)}</b><span>${esc((p.cap ? p.cap + ' \u2014 ' : '') + plainWords(p.text)).slice(0, 140)}</span><small>${plural(reactRow(p.id).total, 'reaction')} \u00b7 ${plural((S.comments.get(p.id) || []).length, 'comment')}</small></div></div>`).join('')}</div>` : empty('Nothing has been posted since you loaded.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0">${tubeLogo(26)} SkyTube <small>shorts from all over Skyrim</small></h2><button class="open" data-go="tab:skytube">Open SkyTube</button></div>
       ${S.shorts.length ? `<div class="shelf">${S.shorts.slice(0, 8).map(s => shortThumb(s, true)).join('')}</div>` : empty('No shorts yet.')}</section>
     <section class="mod"><div class="mh"><h2 style="margin:0"><span style="color:#8fb7e6">sky</span>book <small>people of the channel</small></h2><button class="open" data-go="tab:skybook">Open SkyBook</button></div>
-      ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
+      ${known.length ? `<div class="people">${known.map(p => `<button class="pcard" data-key="pcard:${esc(p.name)}" ${goP(p.name)}>${av(p.name, 64)}<div><b>${nt(p.name)}</b>${esc(p.title || p.role || GROUPS[p.group] || '')}</div></button>`).join('')}</div>` : empty('Faces appear once Phantasm has taken a portrait of someone (Oculory > Pictures).')}</section>
   </div></main>
   <aside class="side">
     <div class="box"><h2>Most renowned</h2>${renowned.length ? renowned.map(p => `<div class="row" ${goP(p.name)}><span>${nt(p.name, { badge: false })}</span><span>${p.renown} renown</span></div>`).join('') : '<p style="margin:0;color:#bcd0da">Nobody has earned renown yet.</p>'}</div>
@@ -3841,7 +3845,7 @@ const PI = {
                '🥁 🎉 🎲 🏆 ✅ ❌ ❓ ❗ ‼️ ⚠️ 🚫 🔔 📢 💬']
   ];
 const pIc = k => `<span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true">${PI[k]}</svg></span>`;
-const wcp = { ed: 0, sure: false, fwd: null, used: {}, open: new Set(), tab: 'Skyrim', memes: null, photos: null, morePhotos: false, q: { memes: '', photos: '', selfies: '' }, snap: { state: '', file: '', why: '', want: null } };
+const wcp = { ed: 0, sure: false, fwd: null, used: {}, open: new Set(), tab: 'Skyrim', memes: null, photos: null, morePhotos: false, q: { memes: '', photos: '', selfies: '' }, snaps: [], snapWant: null };
 
 // ---- words marked as on Discord, and a post passed on (as the chatbox writes it)
 const FWD_RX = /^([\s\S]*?)\s*Forwarded from ([^:"\n]{1,60}): "([\s\S]*)"$/;
@@ -4087,14 +4091,14 @@ function typeBar() {
   const strip = f ? `<div class="strip">Forwarding <b>${esc(f.who)}</b><em>${esc(plainWords(f.text))}</em>` : to ? `<div class="strip">Replying to <b>${esc(to.who || 'the Network')}</b><em>${esc(plainWords(wordsOf(to)))}</em>` : '';
   const b = (act, k, title, html, cls) => `<button type="button" class="tbx${cls || ''}" data-act="${act}" data-k="${k}" title="${title}">${html}</button>`;
   const shoots = 'Oculory closes for it, and the picture waits in the chatbox for your words';
-  const sn = wcp.snap, slot = sn.file ? `<span class="slot ${sn.state}" title="${esc(sn.state === 'ready' ? 'Ready: ' + sn.desc : sn.state === 'failed' ? 'Not described (' + sn.why + '): it can still be posted, but people only see that it is a picture.' : 'SkyrimNet is looking at it\u2026')}"><img src="${picS(sn.file)}" alt=""><button type="button" data-act="slotoff" title="Let it go">\u00d7</button></span>` : '';
+  const slot = wcp.snaps.length ? wcp.snaps.map((sn, idx) => `<span class="slot ${sn.state}" title="${esc(sn.state === 'ready' ? 'Ready: ' + sn.desc : sn.state === 'failed' ? 'Not described (' + sn.why + '): it can still be posted, but people only see that it is a picture.' : 'Vision model is processing\u2026')}"><img src="${picS(sn.file)}" alt="">${sn.state === 'describing' ? '<span class="sspin"></span>' : ''}<button type="button" data-act="slotoff" data-i="${idx}" title="Remove picture">\u00d7</button></span>`).join('') : '';
   return `<form class="tbar" data-form="world">${strip ? strip + '<button type="button" data-act="wcre" data-id="0" title="Not after all">\u00d7</button></div>' : ''}<div class="tbox">${b('wcplus', '', 'Share a picture', pIc('plus'))}${slot}${tyPick()}<input id="wcIn" name="t" aria-label="Message" placeholder="${esc(wcSay())}" autocomplete="off"><button hidden></button>
     <span class="tbtns${(S.quote || {}).fold ? ' fold' : ''}${lit(wcPanel) ? ' on' : ''}">${b('wcpanel', '', 'Selfie, photo, snip, short, memes, emojis', pIc('apps'), ' fold1')}${b('wcpic', 'selfie', 'Selfie: you, with what is behind you. ' + shoots, pIc('selfie'))}${b('wcpic', 'snapquick', 'Photo: what you are looking at. ' + shoots, pIc('cam'))}${b('wcpic', 'snap', 'Snip: aim, take the picture, cut out the part you want. ' + shoots, pIc('snip'))}${b('wcpic', 'filmshort', 'Short: films what you see, for SkyTube. Oculory closes for it', pIc('film'))}<i></i>${b('wcpanel', 'Memes', "Memes: everyone's meme pictures, to post or to answer with", '<b class="mm">MEME</b>')}${b('wcpanel', 'Skyrim', 'Emojis', pIc('smile'))}</span></div></form>`;
 }
 function wcAct(d, a) {
   switch (d.act) {
     case 'wcpic': send(d.k, ''); break;
-    case 'slotoff': { const f = wcp.snap.file; slotOff(); if (f) send('snapdrop', f); wcAgain(true); break; }
+    case 'slotoff': { const idx = +d.i; const rm = wcp.snaps.splice(idx >= 0 ? idx : wcp.snaps.length - 1, 1)[0]; if (rm && rm.file) send('snapdrop', rm.file); if (!wcp.snaps.length) wcp.snapWant = null; wcAgain(true); break; }
     case 'spoil': wcp.open.add(d.k); a.classList.add('on'); a.title = ''; break;
     case 'edcancel': edOff(); break;
     case 'edsave': wcSave(a.closest('form')); break;
@@ -4174,21 +4178,43 @@ function drawPics(kind) {
 window.cbMemes = guard('cbMemes', a => { const d = parse(a); wcp.memes = Array.isArray(d) ? d : []; if (lit(wcPanel) && wcp.tab === 'Memes') drawPics('memes'); });
 window.cbPhotos = guard('cbPhotos', a => { const d = parse(a) || {}; wcp.photos = Array.isArray(d.photos) ? d.photos : []; wcp.morePhotos = !!d.more; if (lit(wcPanel) && (wcp.tab === 'Photos' || wcp.tab === 'Selfies')) drawPics(lower(wcp.tab)); });
 
-// ---- a picture that waits for your words (one from your PC, or taken before): the same one as in the chatbox
-function slotOff() { wcp.snap = { state: '', file: '', why: '', desc: '', want: null }; }
+// ---- stacked pictures waiting for your words (2.8.3: multi-file stack + Backspace removal, synced with chatbox)
+function slotOff() { wcp.snaps = []; wcp.snapWant = null; }
+function slotBusy() { return wcp.snaps.some(s => s.state === 'describing'); }
 function slotPost() {   // with the words of the moment it was sent
-  const n = wcp.snap, d = n.want;
+  const files = wcp.snaps.map(s => s.file).filter(Boolean), d = wcp.snapWant;
   slotOff();
-  send('world', Object.assign({}, d, { pic: n.file }));
+  if (files.length) send('world', Object.assign({}, d, { pic: files[0], pics: files }));
   wcAgain(false);
 }
 window.cbSnap = guard('cbSnap', a => {
-  const d = parse(a) || {}, n = wcp.snap;
-  if (d.state === 'attach' || (d.state === 'describing' && d.file)) wcp.snap = { state: 'describing', file: d.file || '', why: '', desc: '', want: null };
-  else if ((d.state === 'ready' || d.state === 'failed') && d.file && d.file === n.file) { n.state = d.state; n.desc = d.desc || ''; n.why = d.why || 'no description'; if (n.want) { slotPost(); return; } }
-  else if (d.state === 'gone' && d.file === n.file) slotOff();
-  else return;
+  const d = parse(a) || {};
+  if ((d.state === 'attach' || d.state === 'describing') && d.file) {
+    if (!wcp.snaps.some(s => s.file === d.file)) {
+      if (wcp.snaps.length >= 8) wcp.snaps.shift();
+      wcp.snaps.push({ state: 'describing', file: d.file, why: '', desc: '' });
+    }
+  } else if ((d.state === 'ready' || d.state === 'failed') && d.file) {
+    const it = wcp.snaps.find(s => s.file === d.file);
+    if (!it) return;
+    it.state = d.state; it.desc = d.desc || ''; it.why = d.why || 'no description';
+    if (wcp.snapWant && !slotBusy()) { slotPost(); return; }
+  } else if (d.state === 'gone' && d.file) {
+    const before = wcp.snaps.length;
+    wcp.snaps = wcp.snaps.filter(s => s.file !== d.file);
+    if (wcp.snaps.length === before) return;
+    if (!wcp.snaps.length) wcp.snapWant = null;
+  } else return;
   if (inWorld()) wcAgain(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Backspace' && e.target && e.target.id === 'wcIn' && !e.target.value && wcp.snaps.length) {
+    e.preventDefault();
+    const rm = wcp.snaps.pop();
+    if (rm && rm.file) send('snapdrop', rm.file);
+    if (!wcp.snaps.length) wcp.snapWant = null;
+    wcAgain(true);
+  }
 });
 
 // ---- the line you type in: emojis put in, marks, keys
@@ -4308,17 +4334,17 @@ const madeAgo = s => { const t = ago((s.made || 0) * 1000); return !t || t === '
 const durOf = s => { const n = Math.max(1, Math.round(s.secs || 0)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 // a short upright, as on a shelf, on Skyrim.net's front page and on SkyBook
 function shortThumb(s, who) {
-  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">${durOf(s)}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
+  return `<div class="sthumb" data-key="sthumb:${esc(s.id)}" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">${durOf(s)}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
 }
 const chGo = who => `data-go="tube:ch:${encodeURIComponent(who)}"`;
 // a card of the front page: the short on a wide frame, blurred out to its sides, and below it who, what and when
 function tubeCard(s, noWho) {
-  return `<div class="vcard" data-go="short:${esc(s.id)}"><div class="vt"><img class="bg" src="${esc(s.thumb)}" alt=""><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div>
+  return `<div class="vcard" data-key="vcard:${esc(s.id)}" data-go="short:${esc(s.id)}"><div class="vt"><img class="bg" src="${esc(s.thumb)}" alt=""><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div>
     <div class="vm">${noWho ? '' : `<span class="va" ${chGo(s.who)}>${av(s.who, 36)}</span>`}<div><b class="vtl">${esc(s.title)}</b>${noWho ? '' : `<span class="vw" ${chGo(s.who)}>${nt(s.who, { badge: false })}</span>`}<span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div></div>`;
 }
 // a row beside the player
 function tubeRow(s) {
-  return `<div class="vrow" data-go="short:${esc(s.id)}"><div class="vt"><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div><div><b class="vtl">${esc(s.title)}</b><span class="vw">${esc(s.who)}</span><span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div>`;
+  return `<div class="vrow" data-key="vrow:${esc(s.id)}" data-go="short:${esc(s.id)}"><div class="vt"><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div><div><b class="vtl">${esc(s.title)}</b><span class="vw">${esc(s.who)}</span><span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div>`;
 }
 const tubeHeat = s => (s.views || 0) * (1 + 0.04 * ((s.likes || 0) - (s.dislikes || 0))) / Math.pow(Math.max(1, (Date.now() / 1000 - (s.made || 0)) / 86400) + 1, 0.6);
 const byHeat = list => [...list].sort((a, b) => tubeHeat(b) - tubeHeat(a));
@@ -4390,15 +4416,15 @@ function tubeWatch(s, i) {   // one short in the player, the ones around it a st
   const rxMap = s.reacts || {}, myRx = new Set(s.myReacts || []), quickEmos = ['👍', '❤️', '😂', '🔥', '😮', '👏', '💀', ':sweetroll:', ':fusrodah:', ':dragon:'];
   const customEmos = typeof OcEmo !== 'undefined' && OcEmo.list ? OcEmo.list().slice(0, 6).map(x => ':' + x.code + ':') : [];
   const rxShown = Object.keys(rxMap).filter(k => rxMap[k] > 0);
-  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${txt(e)} <b>${rxMap[e]}</b></button>`).join('')}</div>
-    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${txt(e)}</button>`).join('')}</div></div>`;
+  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${OcCos.artHtml(esc(e))} <b>${rxMap[e]}</b></button>`).join('')}</div>
+    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${OcCos.artHtml(esc(e))}</button>`).join('')}</div></div>`;
   const cmts = s.comments || [];
   const cmtBox = `<div class="tcmts"><h3>Comments <small>(${cmts.length})</small></h3>
     <form class="tcmt-form" data-form="tubeComment" data-id="${esc(s.id)}">
       <div class="tcmt-row"><input name="t" placeholder="Add a comment or post (supports emojis & links)..." autocomplete="off" maxlength="400"><button type="submit">Post</button></div>
-      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${txt(e)}</button>`).join('')}</div>
+      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${OcCos.artHtml(esc(e))}</button>`).join('')}</div>
     </form>
-    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${txt(c.text)}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
+    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${cosText(c.who, wordsHtml(c.text))}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
   return `<div class="sp" data-short="${esc(s.id)}">
     <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
     <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}
@@ -4675,11 +4701,11 @@ function pageMods() {
   if (!M) return `<div class="md"><div class="mdin">${empty('Asking the gods...')}</div></div>`;
   if (!M.on) return `<div class="md"><div class="mdin"><h1>The moderators</h1><p>The gods look the other way: moderation is switched off (the menu: World chat > The moderators).</p></div></div>`;
   const when = d => d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
-  const duty = (n, k, w) => `<div class="mdduty" ${goP(n)}>${av(n, 84)}<div><small>${k} moderating today</small><b>${nt(n)}</b>${w ? `<p class="mdsay">\u201C${esc(w)}\u201D</p>` : ''}</div></div>`;
+  const duty = (n, k, w) => `<div class="mdduty" data-key="mhost:${esc(n || k)}" ${goP(n)}>${av(n, 84)}<div><small>${k} hosting today</small><b>${nt(n)}</b>${w ? `<p class="mdsay">\u201C${esc(w)}\u201D</p>` : ''}</div></div>`;
   const gods = [...new Set(M.book.map(c => c.god))], kinds = { Chat: '\uD83D\uDCAC', Page: '\uD83D\uDCD6', Looks: '\uD83D\uDC41', Sound: '\uD83D\uDD14', Body: '\uD83E\uDD38', Animal: '\uD83D\uDC14' };
   const book = M.book.filter(c => !modGod || c.god === modGod);
   return `<div class="md"><div class="mdin"><h1>The moderators</h1>
-    <p>All the gods and Princes keep order in World chat, and each day two of them, a Divine and a Daedric Prince, are the day\u2019s moderators. (Whoever has set the day\u2019s quests and challenges is a <a class="lxl" data-go="lex:hosts">host</a>, which is something else.) A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
+    <p>Every Divine and Daedric Prince is a moderator with full moderator rights whenever active in World chat. Each day, two of them — a Divine and a Daedric Prince — serve as <b>Today\u2019s Hosts</b>, on duty with the message of the day and hosting quests and challenges (see <a class="lxl" data-go="lex:hosts">hosts</a>). A warning comes first, then a curse for a day, and three hours of silence for whoever still goes on. Quarrels are allowed: see the <a class="lxl" data-go="lex:rules">rules of conduct</a>. An apology in World shortens a curse, or ends it.</p>
     <div class="mdduties">${duty(M.divine, 'The Divine', (M.motd || {}).divine)}${duty(M.prince, 'The Prince', (M.motd || {}).prince)}</div>
     <h2>Cursed now</h2>${M.cursed.length ? `<div class="mdnow">${M.cursed.map(c => `<div class="mdc" ${goP(c.who)}>${av(c.who, 48)}<div><b>${esc(c.who)}</b><span>${esc(c.name)} <small>by ${esc(c.god)}, ${c.left > 1 ? c.left + ' hours' : 'an hour'} to go</small></span><p>${esc(c.what)}.</p><small>For: ${esc(c.why)}</small></div></div>`).join('')}</div>` : '<p class="mdnone">Nobody. Give it a day.</p>'}
     ${M.silent.length ? `<h2>Silenced</h2><p>${M.silent.map(s => `${esc(personOf(s.who).name)}, ${plural(s.hours, 'hour')}`).join('; ')}</p>` : ''}
@@ -4792,7 +4818,7 @@ const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
 function askCard({ x, k }) {
   const n = +x.n || 0, bar = k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1;
   const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
-  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" role="button" data-go="tab:games">
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="tab:games">
     <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
     ${bar >= 0 ? `<div class="gmbar"><i style="width:${bar}%"></i><span>${x.mine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
@@ -4802,10 +4828,10 @@ function askCard({ x, k }) {
 function todayBox() {
   const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
   const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 9);
-  const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} moderating today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
+  const duty = (n, k, words) => `<article class="god" data-key="host:${esc(n || k)}" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} hosting today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
   const D = M && M.motd || {};
   return `<div class="today">
-    <section class="tdm"><header><h2>The moderators today${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>
+    <section class="tdm"><header><h2>Today\u2019s Hosts${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>
       ${M && M.on ? `<div class="gods">${duty(M.divine, 'The Divine', D.divine)}${duty(M.prince, 'The Prince', D.prince)}</div>${M.cursed.length ? `<div class="ld">${M.cursed.slice(0, 6).map(x => `<span ${goP(x.who)}>${av(x.who, 30)}</span>`).join('')}<span>${plural(M.cursed.length, 'person', 'people')} cursed now: ${M.cursed.slice(0, 3).map(x => `<b>${esc(x.who)}</b> (${esc(x.name)})`).join(', ')}</span></div>` : ''}` : `<p>${M ? 'Switched off (the menu: World chat > Activity).' : 'Asking the gods...'}</p>`}</section>
     <section><header><h2>Quests and challenges</h2><button data-go="tab:games">See all of them</button></header>
       ${list.length ? `<div class="asks">${list.map(askCard).join('')}</div>` : `<p>${!G ? 'Asking the gods...' : !G.on ? 'Switched off (the menu: World chat > Quests).' : 'Nothing is asked just now. The day\u2019s quest comes in the morning.'}</p>`}</section></div>`;
@@ -4927,17 +4953,19 @@ function want(r) {
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
 const OWN = 'a.lexref,a.hcode,a.oclink,.oclcard,.ocd,.ocg';
-const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
+const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.classList.contains('oclcard') && n.dataset.oclink ? 'link:' + n.dataset.oclink : n.dataset.key ? 'k:' + n.dataset.key : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : n.nodeName === 'IMG' && n.getAttribute('src') ? 'img:' + n.getAttribute('src') : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return b; }
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return a; }
   if (a.matches(OWN) || b.matches(OWN)) {
-    if (keyOf(a).startsWith('deal') && keyOf(a) === keyOf(b)) return a;
+    const ka = keyOf(a), kb = keyOf(b);
+    if ((ka.startsWith('deal') || ka.startsWith('link:')) && ka === kb) return a;
     a.replaceWith(b); return b;
   }
   for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
   for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  if (a.nodeName === 'IMG') return a;   // 2.8.3: never tear down children/texture of an existing <img>
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { if (a !== document.activeElement && a.id !== 'wcIn' && a.value !== b.value) a.value = b.value; if (a.nodeName !== 'SELECT') return a; }
   const olds = [...a.childNodes], news = [...b.childNodes], used = new Set(), pair = new Map();
   const byKey = new Map(), byHtml = new Map(), put = (m, k, n) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); };
@@ -4987,6 +5015,23 @@ function paint(t, keep) {
   if (!keep) want(r);
   if (t === cur) syncShort();
 }
+// 2.8.3: compact signature of Home's visible data so chat messages that don't change Home never trigger a redraw/flash
+let homeSig = '', homeTimer = 0;
+function homeFingerprint() {
+  const news = S.lines.filter(l => l.type === 'news' || l.type === 'hardcore').slice(-8);
+  const top = trending(8);
+  const lead = top.find(p => p.pics.length);
+  return [
+    THEME.home, S.world ? 1 : 0, S.roster.size, S.people.length, S.shorts.length,
+    S.shorts.slice(0, 8).map(s => s.id + ':' + (s.views || 0)).join(','),
+    news.map(l => (l.lid || l.id || l.time) + ':' + l.text.length).join(','),
+    lead ? (lead.id + ':' + lead.pics[0].f) : '',
+    top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
+    S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).length + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
+    S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
+  ].join('|');
+}
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
@@ -4999,6 +5044,14 @@ function onData(d) {
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
     if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.id !== 'wcIn' && a.id !== 'wcEd') { t.later = true; return; }   // not while typing
+    if (r.p === 'home') {
+      const sig = homeFingerprint();
+      if (!d.all && sig === homeSig) return;
+      homeSig = sig;
+      clearTimeout(homeTimer);
+      homeTimer = setTimeout(() => { if (cur === t && cur.hist[cur.hi].p === 'home') paint(t, true); }, 120);
+      return;
+    }
     paint(t, true);
   });
 }
@@ -5255,12 +5308,12 @@ page.addEventListener('submit', e => {
   const val = f.elements.t ? OcTags.raw(f.elements.t).trim() : '';
   switch (f.dataset.form) {
     case 'world':
-      if (wcp.snap.file && !/^\//.test(val) && !wcp.fwd) {   // 2.6.6: the picture that waits, with these words (once it is described)
+      if (wcp.snaps.length && !/^\//.test(val) && !wcp.fwd) {   // 2.6.6 & 2.8.3: stacked pictures waiting, posted once described
         const d = { type: wcType === 'party' || wcType === 'faction' ? 'chat' : wcType, text: val }, re = wcRe;
         if (re) d.re = re;
         f.elements.t.value = ''; wcRe = 0;
-        wcp.snap.want = d;
-        if (wcp.snap.state === 'describing') { note('It is posted as soon as SkyrimNet has looked at it'); setTimeout(() => wcAgain(true), 0); } else slotPost();
+        wcp.snapWant = d;
+        if (slotBusy()) { note('Posted as soon as SkyrimNet finishes looking at the picture(s)'); setTimeout(() => wcAgain(true), 0); } else slotPost();
         break;
       }
       if (!val && !wcp.fwd) break;
@@ -5326,13 +5379,15 @@ function isKey(e, n) {
   return !!vk && (e.keyCode || e.which) === vk;
 }
 function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
+let shownAt = 0;   // 2.8.3: open-grace timestamp to prevent hotkey keydown bleed from immediately closing
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
     if (lb) { lb.classList.remove('on'); LB.src = ''; e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
-    send('close', ''); return;
+    if (e.repeat || Date.now() - shownAt < 180) return;
+    send('close', 'key'); return;
   }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target.closest && e.target.closest('input,textarea')) && tubeStep(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); return; }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
@@ -5341,12 +5396,16 @@ addEventListener('keydown', e => {
     e.preventDefault(); send('chatbox', 'key'); return;
   }
   if (mod && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
-    e.preventDefault(); send('close', ''); return;
+    if (e.repeat || Date.now() - shownAt < 350) { e.preventDefault(); return; }
+    e.preventDefault(); send('close', 'key'); return;
   }
   // Oculory's own key (2.0.0) closes it; one that types a character only when no text field has the focus
   const own = S.key.own || 0;
   if (own && isKey(e, own) && !e.shiftKey && !e.ctrlKey && !e.altKey &&
-      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); send('close', ''); }
+      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) {
+    if (e.repeat || Date.now() - shownAt < 350) { e.preventDefault(); return; }
+    e.preventDefault(); send('close', 'key');
+  }
 });
 
 // ---- the window: drag, resize, full screen, text size ---------------------------------------------------------------
@@ -5354,7 +5413,7 @@ let uiSize = 1;
 function setUi(v) { uiSize = clamp(v, 0.7, 1.6); win.style.setProperty('--uis', win.classList.contains('full') ? 1 : uiSize); saveState(); }
 function setFull(on) { win.classList.toggle('full', on); win.style.setProperty('--uis', on ? 1 : uiSize); $('#fullBtn').textContent = on ? '\u2750' : '\u26F6'; saveState(); }
 $('#fullBtn').onclick = () => setFull(!win.classList.contains('full'));
-$('#closeBtn').onclick = () => send('close', '');
+$('#closeBtn').onclick = () => send('close', 'btn');
 $('#uiBtn').onclick = () => openSite('settings');
 $('#titlebar').addEventListener('dblclick', e => { if (!e.target.closest('.tab,button')) setFull(!win.classList.contains('full')); });
 function rect() { const r = win.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
@@ -5413,7 +5472,7 @@ function restore(st) {
 }
 function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S.key.code] || 'The open key')}</b> writes in the chatbox \u00b7 ` : ''}${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
 function onHide() { wcShut(); const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 

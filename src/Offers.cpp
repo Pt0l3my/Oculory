@@ -364,7 +364,10 @@ namespace
         if (a_ad.service == "room") {
             c.item = "A room for the night";
             if (!c.price) c.price = 10;
-        } else if (a_ad.service == "training") c.item = a_t.skill.empty() ? "Training" : a_t.skill + " training";
+        } else if (a_ad.service == "training") {
+            c.item = a_t.skill.empty() ? "Training" : a_t.skill + " training";
+            c.next = Clock::now() + Secs(Rand(25, 75));   // 2.8.3: allow shopper NPCs to train on this card too
+        }
         else if (a_ad.service == "ride") c.item = "A ride";
         else c.item = "A sword for hire";
         c.until = Clock::now() + 90min;
@@ -393,6 +396,35 @@ namespace
         }
         RE::BSTSmartPointer<RE::BSScript::Object> object;
     };
+    // 2.8.3: map WorldChat's kSkillNames index (0..17) or trainer class to Skyrim's RE::ActorValue.
+    RE::ActorValue SkillAVOf(const WorldChat::Trader& a_t, RE::Actor* a_trainer)
+    {
+        if (a_t.skillIdx >= 0 && a_t.skillIdx < 18) {
+            return static_cast<RE::ActorValue>(static_cast<int>(RE::ActorValue::kOneHanded) + a_t.skillIdx);
+        }
+        if (a_trainer) {
+            if (const auto* npc = a_trainer->GetActorBase(); npc && npc->npcClass && npc->npcClass->data.maximumTrainingLevel > 0) {
+                const int idx = static_cast<int>(npc->npcClass->data.teaches.get());
+                if (idx >= 0 && idx < 18) return static_cast<RE::ActorValue>(static_cast<int>(RE::ActorValue::kOneHanded) + idx);
+            }
+        }
+        return RE::ActorValue::kNone;
+    }
+    int TrainingLevelCost(int a_curLevel)
+    {
+        const int lv = std::max(1, a_curLevel);
+        return (lv < 51 ? 10 : lv < 76 ? 30 : 50) * lv;
+    }
+    std::string GoldText(int a_n)
+    {
+        const std::string s = std::to_string(std::max(0, a_n));
+        std::string out;
+        for (std::size_t i = 0; i < s.size(); ++i) {
+            if (i && (s.size() - i) % 3 == 0) out += ',';
+            out += s[i];
+        }
+        return out;
+    }
     // Rent and Train: the game's own doing, as when you ask them in person. "" begun, else why not. Game thread.
     std::string Serve(const Card& a_c)
     {
@@ -405,10 +437,56 @@ namespace
         if (a_c.service == "training") {
             if (t.skill.empty()) return a_c.seller + " trains nobody. Whisper to them.";
             if (player->IsInCombat()) return "Not in the middle of a fight.";
+            const int beforeGold = player->GetGoldAmount();
+            const auto skillAv = SkillAVOf(t, actor);
+            const auto* avOwner = player->AsActorValueOwner();
+            const float beforeSkill = (avOwner && skillAv != RE::ActorValue::kNone) ? avOwner->GetBaseActorValue(skillAv) : -1.0f;
             UIState::Close();
             Browser::Close();
             if (!vm->DispatchStaticCall("Game", "ShowTrainingMenu", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), none)) return "The training menu could not be opened.";
             logger::info("Offers: training with {} ({})", a_c.seller, t.skill);
+            // 2.8.3: watch TrainingMenu close, then announce who trained, how many levels, and for how much inside the same card.
+            Util::Spawn("Offers: training watched", [id = a_c.id, seller = a_c.seller, skill = t.skill, skillAv, beforeGold, beforeSkill] {
+                bool sawOpen = false;
+                const auto deadline = Clock::now() + std::chrono::minutes(10);
+                for (int i = 0; i < 60 && !sawOpen; ++i) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                    auto* ui = RE::UI::GetSingleton();
+                    if (ui && ui->IsMenuOpen(RE::TrainingMenu::MENU_NAME)) sawOpen = true;
+                }
+                if (!sawOpen) return;
+                while (Clock::now() < deadline) {
+                    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+                    auto* ui = RE::UI::GetSingleton();
+                    if (!ui || !ui->IsMenuOpen(RE::TrainingMenu::MENU_NAME)) break;
+                }
+                Util::RunOnGameThread([id, seller, skill, skillAv, beforeGold, beforeSkill] {
+                    auto* pc = RE::PlayerCharacter::GetSingleton();
+                    if (!pc) return;
+                    const int paid = std::max(0, beforeGold - pc->GetGoldAmount());
+                    int levels = 0;
+                    if (beforeSkill >= 0.0f && skillAv != RE::ActorValue::kNone) {
+                        if (const auto* av = pc->AsActorValueOwner()) {
+                            levels = std::max(0, static_cast<int>(std::lround(av->GetBaseActorValue(skillAv) - beforeSkill)));
+                        }
+                    }
+                    if (levels <= 0 && paid <= 0) return;
+                    const std::string customer = Util::PlayerName();
+                    const std::string msg = levels > 0
+                        ? std::format("Trained {} {} {} for {} gold.", levels, skill, levels == 1 ? "level" : "levels", GoldText(paid))
+                        : std::format("Trained {} for {} gold.", skill, GoldText(paid));
+                    {
+                        std::scoped_lock lock(g_mx);
+                        if (const auto it = g_cards.find(id); it != g_cards.end()) Log(it->second, customer, msg);
+                    }
+                    if (paid > 0) Economy::Pay({}, seller, paid);
+                    Ledger::Count(seller, "deals");
+                    Activity::Note(seller, std::format("trained {} in {} (+{} {}) for {} gold", customer, skill, levels, levels == 1 ? "level" : "levels", paid));
+                    Chat::System(std::format("{} trained {} {} {} with {} for {} gold.", customer, levels > 0 ? std::to_string(levels) : "some", skill, levels == 1 ? "level" : "levels", seller, GoldText(paid)));
+                    logger::info("Offers: {} trained {} {} level(s) with {} for {} gold", customer, levels, skill, seller, paid);
+                    Offers::Flush();
+                });
+            });
             return {};
         }
         // A room: the innkeeper's own script (RentRoomScript.RentRoom), which takes the gold and gives you the bed.
@@ -1022,9 +1100,9 @@ namespace Offers
                     g_dirty.insert(id);
                     continue;
                 }
-                if (c.toYou || !c.service.empty() || now < c.next || !c.bidder.empty()) continue;
+                if (c.toYou || (!c.service.empty() && c.service != "training") || now < c.next || !c.bidder.empty()) continue;
                 if (std::any_of(g_events.begin(), g_events.end(), [&](const Event& e) { return e.card == id; })) continue;   // somebody is at it
-                c.next = now + Secs(Rand(35, 110));
+                c.next = now + Secs(Rand(c.service == "training" ? 55.0f : 35.0f, c.service == "training" ? 160.0f : 110.0f));
                 looks.push_back(id);
             }
         }
@@ -1039,7 +1117,7 @@ namespace Offers
         if (!looks.empty()) {
             const auto shoppers = WorldChat::Shoppers();
             for (const auto id : looks) {
-                std::scoped_lock lock(g_mx);
+                std::unique_lock lock(g_mx);
                 const auto it = g_cards.find(id);
                 if (it == g_cards.end()) continue;
                 auto& c = it->second;
@@ -1054,6 +1132,48 @@ namespace Offers
                 }
                 if (shoppers.empty()) break;
                 const auto& who = shoppers[static_cast<std::size_t>(Rand(0, static_cast<float>(shoppers.size()) - 0.01f))];
+                if (c.service == "training") {   // 2.8.3: NPCs can train their real in-game skills on training cards too
+                    const auto whoKey = Util::Lower(who);
+                    if (whoKey == Util::Lower(c.seller) || c.talks.contains(whoKey) || Rand(0, 1) > 0.28f) continue;
+                    const std::string seller = c.seller;
+                    c.talks.try_emplace(whoKey);
+                    lock.unlock();
+                    const auto tr = WorldChat::TraderOf(seller);
+                    auto* trainer = tr.ref ? RE::TESForm::LookupByID<RE::Actor>(tr.ref) : nullptr;
+                    const auto skillAv = SkillAVOf(tr, trainer);
+                    const int cap = tr.maxLevel > 0 ? tr.maxLevel : (trainer && trainer->GetActorBase() && trainer->GetActorBase()->npcClass ? trainer->GetActorBase()->npcClass->data.maximumTrainingLevel : 0);
+                    const auto npcRef = WorldChat::ActorRefOf(who);
+                    auto* pupil = npcRef ? RE::TESForm::LookupByID<RE::Actor>(npcRef) : nullptr;
+                    auto* avOwner = pupil && !pupil->IsDead() ? pupil->AsActorValueOwner() : nullptr;
+                    if (!tr.skill.empty() && skillAv != RE::ActorValue::kNone && cap > 0 && avOwner) {
+                        const int cur = std::max(0, static_cast<int>(std::lround(avOwner->GetBaseActorValue(skillAv))));
+                        const int room = std::min(5, cap - cur);
+                        if (room > 0) {
+                            const int want = std::clamp(static_cast<int>(Rand(1.0f, static_cast<float>(room) + 0.99f)), 1, room);
+                            const int purse = Economy::GoldOf(who);
+                            int gained = 0, cost = 0;
+                            for (int lv = 0; lv < want; ++lv) {
+                                const int stepCost = TrainingLevelCost(cur + lv);
+                                if (purse >= 0 && cost + stepCost > purse) break;
+                                cost += stepCost;
+                                ++gained;
+                            }
+                            if (gained > 0 && cost > 0) {
+                                avOwner->SetBaseActorValue(skillAv, static_cast<float>(cur + gained));
+                                Economy::Pay(who, seller, cost);
+                                Ledger::Count(seller, "deals");
+                                Activity::Note(seller, std::format("trained {} in {} (+{} {}, now {}) for {} gold", who, tr.skill, gained, gained == 1 ? "level" : "levels", cur + gained, cost));
+                                Activity::Note(who, std::format("trained {} {} {} with {} for {} gold", gained, tr.skill, gained == 1 ? "level" : "levels", seller, cost));
+                                logger::info("Offers: {} trains {} {} level(s) ({} -> {}) with {} for {} gold", who, gained, tr.skill, cur, cur + gained, seller, cost);
+                                std::scoped_lock lk2(g_mx);
+                                if (const auto it2 = g_cards.find(id); it2 != g_cards.end() && it2->second.state == "open") {
+                                    Log(it2->second, who, std::format("Trained {} {} {} for {} gold.", gained, tr.skill, gained == 1 ? "level" : "levels", GoldText(cost)));
+                                }
+                            }
+                        }
+                    }
+                    continue;
+                }
                 if (c.want) {   // somebody has it and brings it round: not often, so there is something left for you
                     if (Util::Lower(who) != Util::Lower(c.seller) && Rand(0, 1) < 0.09f) g_events.push_back({ now + Secs(Rand(1, 6)), id, who, {}, std::clamp(static_cast<int>(Rand(1, static_cast<float>(c.left) + 0.99f)), 1, c.left), c.price });
                     continue;

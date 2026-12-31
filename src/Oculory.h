@@ -552,7 +552,7 @@ namespace Moderators
     bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
     bool Waiting();                                   // a case no god has yet
-    std::optional<json> Next();                       // the next case, for a god's turn
+    std::optional<json> Next(const std::vector<std::string>& activeGods = {});   // the next case, for a god's turn
     void Decide(const json& ad, std::string& text);   // the god's answer: the verdict taken off it and done
     bool Silenced(const std::string& name);
     void Pardoned(const std::string& name, const std::string& god, bool over);
@@ -920,7 +920,7 @@ namespace WorldChat
     json Earlier(const std::string& about);          // 2.6.5: World's older posts on what was said: [{when, tag, who, text}], five at most; any thread, g_lock not held
     void Init();                                     // kDataLoaded, after SkyNet::Init
     void SetWorldReady(bool ready);                  // load events (game thread)
-    void PlayerSays(const std::string& text, const std::string& type = "chat", const std::string& pic = {}, std::uint32_t re = 0);   // a line the player wrote to World, in a chat type
+    void PlayerSays(const std::string& text, const std::string& type = "chat", const std::string& pic = {}, std::uint32_t re = 0, const std::vector<std::string>& more = {});   // a line the player wrote to World, in a chat type
     void PlayerWhispers(const std::string& to, const std::string& text);   // a whisper to one person (WoW's /w)
     void WhisperCommand(const std::string& rest);    // "Name text" after /w: the longest name in the channel first
     void Reply(const std::string& text);             // WoW's /r: to whoever whispered last
@@ -952,8 +952,11 @@ namespace WorldChat
     {
         std::uint32_t ref = 0;
         std::string skill;   // what they teach, "" nothing
+        int skillIdx = -1;   // 2.8.3: index into kSkillNames (0..17 -> RE::ActorValue::kOneHanded + skillIdx)
+        int maxLevel = 0;    // 2.8.3: trainer's maximumTrainingLevel
     };
     Trader TraderOf(const std::string& name);         // game thread
+    RE::FormID ActorRefOf(const std::string& name);   // 2.8.3: game thread, actor reference for an NPC by name (0 none)
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
     std::uint32_t PostOfCard(std::uint32_t card);    // 2.8.0: the post it stands under, 0 none
     struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };

@@ -649,15 +649,34 @@ namespace UIState
             std::string text = arg;
             std::string type = "chat";
             std::string pic;   // a picture the player took (Snap), posted with the words
+            std::vector<std::string> morePics;   // 2.8.3: stacked additional pictures in the same post
             std::uint32_t re = 0;   // the post a comment answers (the picture view, 1.13.0)
             bool world = command == "world";
-            if (world && !text.empty() && text.front() == '{') {   // the page: {type, text, pic}
+            if (world && !text.empty() && text.front() == '{') {   // the page: {type, text, pic, pics}
                 try {
                     const auto j = json::parse(text);
                     type = j.value("type", std::string("chat"));
                     text = j.value("text", std::string{});
-                    pic = j.value("pic", std::string{});
-                    if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic) && !Eyes::Has(pic)) pic.clear();   // 2.2.1: or anyone's meme picture (the emoji panel)
+                    const auto validPic = [](const std::string& f) {
+                        return !f.empty() && (Snap::Owns(f) || Pictures::HasMeme(f) || Eyes::Has(f));
+                    };
+                    std::vector<std::string> pics;
+                    if (const auto arr = j.find("pics"); arr != j.end() && arr->is_array()) {
+                        for (const auto& it : *arr) {
+                            if (pics.size() >= 8) break;
+                            if (it.is_string()) {
+                                const auto f = it.get<std::string>();
+                                if (validPic(f) && std::find(pics.begin(), pics.end(), f) == pics.end()) pics.push_back(f);
+                            }
+                        }
+                    }
+                    if (const auto single = j.value("pic", std::string{}); validPic(single) && std::find(pics.begin(), pics.end(), single) == pics.end()) {
+                        pics.insert(pics.begin(), single);
+                    }
+                    if (!pics.empty()) {
+                        pic = pics.front();
+                        if (pics.size() > 1) morePics.assign(pics.begin() + 1, pics.end());
+                    }
                     if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
                 } catch (...) {
                     logger::warn("page sent a World line that is not JSON");
@@ -696,8 +715,9 @@ namespace UIState
             }
             if (done) {
             } else if (world) {
-                WorldChat::PlayerSays(text, type, pic, re);
+                WorldChat::PlayerSays(text, type, pic, re, morePics);
                 Snap::Posted(pic);   // 2.6.6
+                for (const auto& mp : morePics) Snap::Posted(mp);
                 if (pic.starts_with("player_snap_")) Shorts::Titled(pic, text);   // 2.6.3: your short's still, if that is what it is
             } else {
                 SkyNet::HandleInput(text);

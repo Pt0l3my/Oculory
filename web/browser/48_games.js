@@ -100,7 +100,7 @@ const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
 function askCard({ x, k }) {
   const n = +x.n || 0, bar = k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1;
   const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
-  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" role="button" data-go="tab:games">
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="tab:games">
     <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
     ${bar >= 0 ? `<div class="gmbar"><i style="width:${bar}%"></i><span>${x.mine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
@@ -110,10 +110,10 @@ function askCard({ x, k }) {
 function todayBox() {
   const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
   const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 9);
-  const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} moderating today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
+  const duty = (n, k, words) => `<article class="god" data-key="host:${esc(n || k)}" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} hosting today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
   const D = M && M.motd || {};
   return `<div class="today">
-    <section class="tdm"><header><h2>The moderators today${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>
+    <section class="tdm"><header><h2>Today\u2019s Hosts${M && M.motd ? ' <small>and their message of the day</small>' : ''}</h2><button data-go="tab:mods">The moderators\u2019 page</button></header>
       ${M && M.on ? `<div class="gods">${duty(M.divine, 'The Divine', D.divine)}${duty(M.prince, 'The Prince', D.prince)}</div>${M.cursed.length ? `<div class="ld">${M.cursed.slice(0, 6).map(x => `<span ${goP(x.who)}>${av(x.who, 30)}</span>`).join('')}<span>${plural(M.cursed.length, 'person', 'people')} cursed now: ${M.cursed.slice(0, 3).map(x => `<b>${esc(x.who)}</b> (${esc(x.name)})`).join(', ')}</span></div>` : ''}` : `<p>${M ? 'Switched off (the menu: World chat > Activity).' : 'Asking the gods...'}</p>`}</section>
     <section><header><h2>Quests and challenges</h2><button data-go="tab:games">See all of them</button></header>
       ${list.length ? `<div class="asks">${list.map(askCard).join('')}</div>` : `<p>${!G ? 'Asking the gods...' : !G.on ? 'Switched off (the menu: World chat > Quests).' : 'Nothing is asked just now. The day\u2019s quest comes in the morning.'}</p>`}</section></div>`;

@@ -324,8 +324,7 @@ namespace Moderators
         if (c.lines.empty()) return a_name + " has written nothing lately that anyone could look at.";
         c.text = Util::PlayerName() + " has reported " + a_name + (a_why.empty() ? std::string{} : ": " + Util::Utf8Prefix(a_why, 160));
         Open(std::move(c));
-        const auto [divine, prince] = Duty();
-        return "Reported. " + divine + " or " + prince + " will look at what " + a_name + " wrote.";
+        return "Reported. The gods will look at what " + a_name + " wrote.";
     }
 
     bool Waiting()
@@ -334,16 +333,34 @@ namespace Moderators
         return std::any_of(g_cases.begin(), g_cases.end(), [](const Case& c) { return c.god.empty(); });
     }
     // The next case, for a god who speaks now (World chat's divine turn), or nothing. World chat's lock may be held.
-    std::optional<json> Next()
+    std::optional<json> Next(const std::vector<std::string>& a_activeGods)
     {
         const auto [divine, prince] = Duty();
+        // 2.8.3: Today's Hosts are on duty, while EVERY Divine & Daedric Prince active in chat has moderator rights.
+        std::vector<std::string> pool;
+        const auto addGod = [&](const std::string& g) {
+            if (g.empty()) return;
+            for (const auto& x : pool) if (Util::Lower(x) == Util::Lower(g)) return;
+            pool.push_back(g);
+        };
+        addGod(divine);
+        addGod(prince);
+        for (const auto& ag : a_activeGods) addGod(ag);
         json ad;
         std::string god, who;
         {
             std::scoped_lock lock(g_mx);
             const auto it = std::find_if(g_cases.begin(), g_cases.end(), [](const Case& c) { return c.god.empty(); });
             if (it == g_cases.end()) return std::nullopt;
-            it->god = god = !it->must.empty() ? it->must : g_rng() % 2 ? divine : prince, it->given = Clock::now();
+            if (!it->must.empty()) {
+                god = it->must;
+            } else if (pool.size() > 2 && (g_rng() % 100) < 55) {
+                // Prefer an active god/Prince currently participating in chat (beyond just the 2 daily hosts)
+                god = pool[2 + (g_rng() % (pool.size() - 2))];
+            } else {
+                god = (g_rng() % 2) ? divine : prince;
+            }
+            it->god = god, it->given = Clock::now();
             who = it->who;
             json lines = json::array();
             for (std::size_t i = it->lines.size() > 5 ? it->lines.size() - 5 : 0; i < it->lines.size(); ++i) lines.push_back(Util::Utf8Prefix(it->lines[i], 200));

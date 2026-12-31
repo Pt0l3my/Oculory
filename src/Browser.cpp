@@ -18,6 +18,7 @@ namespace Browser
         std::atomic<bool> g_pending{ false };
         std::atomic<bool> g_ready{ false };
         std::chrono::steady_clock::time_point g_lastClose{};
+        std::chrono::steady_clock::time_point g_lastOpen{};
         std::chrono::steady_clock::time_point g_pendingSince{};
 
         // The page's own state (window place and size, text size, theme, the tabs it had open), kept as it gives it.
@@ -188,6 +189,7 @@ namespace Browser
     {
         g_pending = false;
         if (g_open.exchange(true)) return;
+        g_lastOpen = std::chrono::steady_clock::now();
         logger::info("Oculory open");
         Probe::Start("the browser has the keyboard");
         UIState::HoldIdle(true, "browser");
@@ -238,6 +240,11 @@ namespace Browser
         }
         if (!g_open.load()) return;   // nothing below comes from a closed page
         if (a_command == "close") {
+            // 2.8.3: ignore hotkey bleed immediately after opening (the same keypress that opened view 26)
+            if (a_arg == "key" && std::chrono::steady_clock::now() - g_lastOpen < std::chrono::milliseconds(350)) {
+                logger::debug("Oculory: ignored hotkey close right after opening");
+                return;
+            }
             Close();
         } else if (a_command == "save") {   // the page's own state, as an object
             try {
@@ -376,7 +383,7 @@ namespace Browser
         } else if (a_command == "linkPreview") {   // 2.8.2: Discord-style site preview inside Oculory browser
             const auto p = Links::Preview(a_arg);
             if (p.is_object() && !p.empty()) host->CallBrowser("obLinkPreview", Util::Dump(p));
-        } else if (a_command == "world") {   // {type, text, re}: a post or a comment in World
+        } else if (a_command == "world") {   // {type, text, re, pic?, pics?}: a post or a comment in World
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }
             if (!WorldChat::Enabled()) {
@@ -384,17 +391,34 @@ namespace Browser
                 return;
             }
             auto text = Util::Trim(j.value("text", std::string{}));
-            auto pic = Util::JStr(j, "pic");   // 2.6.6: a meme or a photo of yours
-            if (!pic.empty() && !Snap::Owns(pic) && !Pictures::HasMeme(pic) && !Eyes::Has(pic)) pic.clear();
-            if (text.empty() && pic.empty()) return;
+            const auto validPic = [](const std::string& f) {
+                return !f.empty() && (Snap::Owns(f) || Pictures::HasMeme(f) || Eyes::Has(f));
+            };
+            std::vector<std::string> pics;
+            if (const auto arr = j.find("pics"); arr != j.end() && arr->is_array()) {
+                for (const auto& it : *arr) {
+                    if (pics.size() >= 8) break;
+                    if (it.is_string()) {
+                        const auto f = it.get<std::string>();
+                        if (validPic(f) && std::find(pics.begin(), pics.end(), f) == pics.end()) pics.push_back(f);
+                    }
+                }
+            }
+            if (const auto single = Util::JStr(j, "pic"); validPic(single) && std::find(pics.begin(), pics.end(), single) == pics.end()) {
+                pics.insert(pics.begin(), single);
+            }
+            if (text.empty() && pics.empty()) return;
             text = Util::Utf8Prefix(text, 1000);
             static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
             auto type = Util::Lower(j.value("type", std::string("chat")));
             if (!kTypes.contains(type)) type = "chat";
             std::uint32_t re = 0;
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();
-            WorldChat::PlayerSays(text, type, pic, re);
-            Snap::Posted(pic);
+            const std::string firstPic = pics.empty() ? std::string{} : pics.front();
+            std::vector<std::string> morePics;
+            if (pics.size() > 1) morePics.assign(pics.begin() + 1, pics.end());
+            WorldChat::PlayerSays(text, type, firstPic, re, morePics);
+            for (const auto& f : pics) Snap::Posted(f);
         } else if (Emojis::Page(a_command, a_arg)) {   // 2.7.1: emojis of your own
         } else if (a_command == "shareimg") {   // 2.6.6: a picture from your PC
             Share::Pick();

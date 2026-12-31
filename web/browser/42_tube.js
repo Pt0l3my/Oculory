@@ -24,17 +24,17 @@ const madeAgo = s => { const t = ago((s.made || 0) * 1000); return !t || t === '
 const durOf = s => { const n = Math.max(1, Math.round(s.secs || 0)); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
 // a short upright, as on a shelf, on Skyrim.net's front page and on SkyBook
 function shortThumb(s, who) {
-  return `<div class="sthumb" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">${durOf(s)}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
+  return `<div class="sthumb" data-key="sthumb:${esc(s.id)}" data-go="short:${esc(s.id)}"><img src="${esc(s.thumb)}" alt=""><span class="views">\u25B6 ${fmtViews(s.views)}</span><span class="dur">${durOf(s)}</span><div class="cap">${esc(s.title)}</div>${who ? `<small>${esc(s.who)}</small>` : ''}</div>`;
 }
 const chGo = who => `data-go="tube:ch:${encodeURIComponent(who)}"`;
 // a card of the front page: the short on a wide frame, blurred out to its sides, and below it who, what and when
 function tubeCard(s, noWho) {
-  return `<div class="vcard" data-go="short:${esc(s.id)}"><div class="vt"><img class="bg" src="${esc(s.thumb)}" alt=""><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div>
+  return `<div class="vcard" data-key="vcard:${esc(s.id)}" data-go="short:${esc(s.id)}"><div class="vt"><img class="bg" src="${esc(s.thumb)}" alt=""><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div>
     <div class="vm">${noWho ? '' : `<span class="va" ${chGo(s.who)}>${av(s.who, 36)}</span>`}<div><b class="vtl">${esc(s.title)}</b>${noWho ? '' : `<span class="vw" ${chGo(s.who)}>${nt(s.who, { badge: false })}</span>`}<span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div></div>`;
 }
 // a row beside the player
 function tubeRow(s) {
-  return `<div class="vrow" data-go="short:${esc(s.id)}"><div class="vt"><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div><div><b class="vtl">${esc(s.title)}</b><span class="vw">${esc(s.who)}</span><span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div>`;
+  return `<div class="vrow" data-key="vrow:${esc(s.id)}" data-go="short:${esc(s.id)}"><div class="vt"><img class="fg" src="${esc(s.thumb)}" alt=""><span class="dur">${durOf(s)}</span></div><div><b class="vtl">${esc(s.title)}</b><span class="vw">${esc(s.who)}</span><span class="vs">${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</span></div></div>`;
 }
 const tubeHeat = s => (s.views || 0) * (1 + 0.04 * ((s.likes || 0) - (s.dislikes || 0))) / Math.pow(Math.max(1, (Date.now() / 1000 - (s.made || 0)) / 86400) + 1, 0.6);
 const byHeat = list => [...list].sort((a, b) => tubeHeat(b) - tubeHeat(a));
@@ -106,15 +106,15 @@ function tubeWatch(s, i) {   // one short in the player, the ones around it a st
   const rxMap = s.reacts || {}, myRx = new Set(s.myReacts || []), quickEmos = ['👍', '❤️', '😂', '🔥', '😮', '👏', '💀', ':sweetroll:', ':fusrodah:', ':dragon:'];
   const customEmos = typeof OcEmo !== 'undefined' && OcEmo.list ? OcEmo.list().slice(0, 6).map(x => ':' + x.code + ':') : [];
   const rxShown = Object.keys(rxMap).filter(k => rxMap[k] > 0);
-  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${txt(e)} <b>${rxMap[e]}</b></button>`).join('')}</div>
-    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${txt(e)}</button>`).join('')}</div></div>`;
+  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${OcCos.artHtml(esc(e))} <b>${rxMap[e]}</b></button>`).join('')}</div>
+    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${OcCos.artHtml(esc(e))}</button>`).join('')}</div></div>`;
   const cmts = s.comments || [];
   const cmtBox = `<div class="tcmts"><h3>Comments <small>(${cmts.length})</small></h3>
     <form class="tcmt-form" data-form="tubeComment" data-id="${esc(s.id)}">
       <div class="tcmt-row"><input name="t" placeholder="Add a comment or post (supports emojis & links)..." autocomplete="off" maxlength="400"><button type="submit">Post</button></div>
-      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${txt(e)}</button>`).join('')}</div>
+      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${OcCos.artHtml(esc(e))}</button>`).join('')}</div>
     </form>
-    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${txt(c.text)}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
+    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${cosText(c.who, wordsHtml(c.text))}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
   return `<div class="sp" data-short="${esc(s.id)}">
     <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
     <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}

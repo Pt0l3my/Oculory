@@ -27,11 +27,15 @@ You describe pictures for people who cannot see them. Each picture is a selfie s
 [ end system ]
 [ user ]
 This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}{{ "." }}
-{% if default(face, "") != "" %}They were pulling a face they would call "{{ face }}"{% if default(gesture, "") == "vsign" %}{{ " and making a V sign with their other hand" }}{% else if default(gesture, "") == "thumbsup" %}{{ " and giving a thumbs-up" }}{% else if default(gesture, "") == "wave" %}{{ " and waving" }}{% endif %}{{ "." }}
+{% if default(angle_target, "face") == "face" %}{% if default(face, "") != "" %}They were pulling a face they would call "{{ face }}"{% if default(gesture, "") == "vsign" %}{{ " and making a V sign with their other hand" }}{% else if default(gesture, "") == "thumbsup" %}{{ " and giving a thumbs-up" }}{% else if default(gesture, "") == "wave" %}{{ " and waving" }}{% endif %}{{ "." }}
 {% else if default(gesture, "") != "" %}{% if gesture == "vsign" %}They were making a V sign.{% else if gesture == "thumbsup" %}They were giving a thumbs-up.{% else %}They were waving.{% endif %}
+{% endif %}{% else if default(angle_target, "face") == "bust" %}They framed this selfie specifically on their upper torso, chest, and bust{% if default(angle_title, "") != "" %}{{ " (" }}{{ angle_title }}{{ ")" }}{% endif %}: their head or face is NOT expected to be in frame.
+{% else if default(angle_target, "face") == "groin" %}They framed this selfie specifically on their lower torso, hips, groin, and upper thighs{% if default(angle_title, "") != "" %}{{ " (" }}{{ angle_title }}{{ ")" }}{% endif %}: their head or face is NOT expected to be in frame.
+{% else if default(angle_target, "face") == "butt" %}They framed this selfie from behind specifically on their backside, rear, and hips{% if default(angle_title, "") != "" %}{{ " (" }}{{ angle_title }}{{ ")" }}{% endif %}: their head or face is NOT expected to be in frame and they are facing away from the lens.
 {% endif %}{% if default(scene, "") != "" %}They took it in the middle of an intimate moment with {{ scene }}, holding their resonator up in one free hand while the moment went on; {{ scene }} may be close beside, behind or under them in the frame.
-{% endif %}{% if default(subject, "") != "" %}They took it {{ subject }}: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.
-{% endif %}{% if length(default(people, [])) > 0 %}Behind or beside them, from left to right: {{ join(people, ", ") }}.
+{% endif %}{% if default(subject, "") != "" %}{% if default(companion_missing, false) %}They meant to take it {{ subject }}, though the other person may have stepped out of view (do not reject the selfie if {{ npc_name }} themselves is visible).
+{% else %}They took it {{ subject }}: that is what the selfie is about, and its name, which the picture alone would not tell you, goes in the description.
+{% endif %}{% endif %}{% if length(default(people, [])) > 0 %}Behind or beside them, from left to right: {{ join(people, ", ") }}.
 {% endif %}{% if default(light_miss, "") == "strong" %}It was dark, and their resonator's light misjudged it and flared far too bright: their face may be washed out, shiny or flat.
 {% else if default(light_miss, "") == "weak" %}It was dark, and their resonator's light came on too faint: the picture may be dim, their face half in shadow.
 {% else if default(light_miss, "") == "off" %}It was dark, and their resonator's light failed to come on: the picture may be very dark.
@@ -43,17 +47,36 @@ This is a selfie {{ npc_name }} took{% if default(place, "") != "" %}{{ " at " }
 {% else %}They are wearing nothing at all.
 {% endif %}{% if default(undressed, "") != "" %}They took off {{ undressed }} for these selfies.{% if default(look, "") != "" %}{{ " How they look like that: " }}{{ look }}{% endif %}
 {% endif %}
-First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it. If it does not clearly show {{ npc_name }}'s face, or their head with whatever they wear on it, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it when:
-- something in the way hides their head (a wall, a rock, a pillar, their own resonator, someone else), or only a sliver of it shows;
-- they are cut off or mostly out of the frame;
-- it is so dark or blurred that you cannot make them out at all;
-- most of the frame is a wall, a floor, a ceiling, a rock face or a blank surface.
-A picture that is only badly taken is kept: too bright or washed out, too dark but they can still be made out, harsh or uneven light, grainy, a bit blurred or crooked.
+First look at the picture itself, not at what it was meant to be. The details above say what they tried to take; the picture may not show it.
+{% if default(angle_target, "face") == "bust" %}This selfie was deliberately angled at {{ npc_name }}'s upper torso / chest / bust. Do NOT reject it because their face or head is out of frame or cropped — only reject it (answering only with one line: REJECT: and the reason in a few words) when:
+- something in the way completely hides their torso/chest (a wall, a rock, a pillar, their own resonator, someone else);
+- their torso/chest is completely out of the frame;
+- it is pitch-black or so blurred that you cannot make out their body at all;
+- the entire frame is just an empty wall, floor, ceiling, rock face, or blank surface with none of {{ npc_name }}'s upper torso visible.
+{% else if default(angle_target, "face") == "groin" %}This selfie was deliberately angled at {{ npc_name }}'s lower torso / hips / groin / thighs. Do NOT reject it because their face or head is out of frame — only reject it (answering only with one line: REJECT: and the reason in a few words) when:
+- something in the way completely hides their hips/groin/lower torso (a wall, a rock, a pillar, their own resonator, someone else);
+- their lower body/hips/groin is completely out of the frame;
+- it is pitch-black or so blurred that you cannot make out their body at all;
+- the entire frame is just an empty wall, floor, ceiling, rock face, or blank surface with none of {{ npc_name }}'s lower torso/hips visible.
+{% else if default(angle_target, "face") == "butt" %}This selfie was deliberately angled from behind at {{ npc_name }}'s backside / rear / hips. Do NOT reject it because their face or head is not visible or they are turned away — only reject it (answering only with one line: REJECT: and the reason in a few words) when:
+- something in the way completely hides their rear/hips/back (a wall, a rock, a pillar, their own resonator, someone else);
+- their rear/hips are completely out of the frame;
+- it is pitch-black or so blurred that you cannot make out their body at all;
+- the entire frame is just an empty wall, floor, ceiling, rock face, or blank surface with none of {{ npc_name }}'s rear/hips visible.
+{% else %}If it does not show {{ npc_name }}'s face, or their head with whatever they wear on it, answer only with one line, REJECT: and the reason in a few words, and nothing else. Reject it ONLY when:
+- something in the way hides their head (a wall, a rock, a pillar, their own resonator, someone else), or only a tiny sliver of it shows;
+- their head/face itself is cut off or missing from the frame (a tight close-up showing their face and shoulders is completely fine and MUST be kept; cropped bystanders at the edge of the frame are NOT a reason to reject);
+- it is so dark or blurred that you cannot make their face out at all;
+- the frame is an empty wall, floor, ceiling, rock face or blank surface with NO visible face (on a wide or ultrawide indoor shot, room walls and architecture naturally fill the sides around a centered face — NEVER reject a shot for background walls when {{ npc_name }}'s face is visible).
+Do NOT reject a clear solo selfie just because a companion mentioned above is not visible in the frame.
+{% endif %}A picture that is only badly taken is kept: too bright or washed out, too dark but they can still be made out, harsh or uneven light, grainy, a bit blurred or crooked.
 What they wear or have on their face is part of how they look, never something in the way: a blindfold, a mask, a veil, a helmet, a hat, a hood, a scarf, glasses, jewellery, paint, a beard, hair across it. Keep such a picture, say what they have on, and never ask to retake it for that.
 {% if length(default(refuse, [])) > 0 %}Except these, which are not wanted in these pictures: reject it when {{ npc_name }} wears {{ join(refuse, ", or ") }}.
 {% endif %}
-Otherwise describe what you really see, in one or two sentences, under 70 words, and never what should be there but is not (the face and pose they meant are only a hint; say what their face and pose really look like):
-- {{ npc_name }}: their face and expression, the pose and the gesture, how they look in it (proud, silly, smug, tired, alluring...);
+Otherwise describe what you really see, in one or two sentences, under 70 words, and never what should be there but is not (the face and pose they meant are only a hint; say what really appears in the frame):
+{% if default(angle_target, "face") == "face" %}- {{ npc_name }}: their face and expression, the pose and the gesture, how they look in it (proud, silly, smug, tired, alluring...);
+{% else %}- {{ npc_name }}: the angle and body area shown ({{ angle_target }}), what they are wearing (or bare skin if undressed), their posture and mood;
+{% endif %}
 - where they are and what is behind them (by the name given above, if one is), and anyone listed above by name where you can tell which one is which; never give anyone else a name;
 - anything striking, odd or funny in it: what someone in the background is doing, a thing out of place, how they look next to where they are;
 - its light, angle or sharpness only when that is the striking or funny thing about it; most pictures need no word on it (their own verdict is the place for that);

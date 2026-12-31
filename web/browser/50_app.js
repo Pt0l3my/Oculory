@@ -109,17 +109,19 @@ function want(r) {
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
 const OWN = 'a.lexref,a.hcode,a.oclink,.oclcard,.ocd,.ocg';
-const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
+const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.classList.contains('oclcard') && n.dataset.oclink ? 'link:' + n.dataset.oclink : n.dataset.key ? 'k:' + n.dataset.key : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : n.nodeName === 'IMG' && n.getAttribute('src') ? 'img:' + n.getAttribute('src') : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return b; }
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return a; }
   if (a.matches(OWN) || b.matches(OWN)) {
-    if (keyOf(a).startsWith('deal') && keyOf(a) === keyOf(b)) return a;
+    const ka = keyOf(a), kb = keyOf(b);
+    if ((ka.startsWith('deal') || ka.startsWith('link:')) && ka === kb) return a;
     a.replaceWith(b); return b;
   }
   for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
   for (const x of [...b.attributes]) if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value);
+  if (a.nodeName === 'IMG') return a;   // 2.8.3: never tear down children/texture of an existing <img>
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(a.nodeName)) { if (a !== document.activeElement && a.id !== 'wcIn' && a.value !== b.value) a.value = b.value; if (a.nodeName !== 'SELECT') return a; }
   const olds = [...a.childNodes], news = [...b.childNodes], used = new Set(), pair = new Map();
   const byKey = new Map(), byHtml = new Map(), put = (m, k, n) => { if (!m.has(k)) m.set(k, []); m.get(k).push(n); };
@@ -169,6 +171,23 @@ function paint(t, keep) {
   if (!keep) want(r);
   if (t === cur) syncShort();
 }
+// 2.8.3: compact signature of Home's visible data so chat messages that don't change Home never trigger a redraw/flash
+let homeSig = '', homeTimer = 0;
+function homeFingerprint() {
+  const news = S.lines.filter(l => l.type === 'news' || l.type === 'hardcore').slice(-8);
+  const top = trending(8);
+  const lead = top.find(p => p.pics.length);
+  return [
+    THEME.home, S.world ? 1 : 0, S.roster.size, S.people.length, S.shorts.length,
+    S.shorts.slice(0, 8).map(s => s.id + ':' + (s.views || 0)).join(','),
+    news.map(l => (l.lid || l.id || l.time) + ':' + l.text.length).join(','),
+    lead ? (lead.id + ':' + lead.pics[0].f) : '',
+    top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
+    S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).length + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
+    S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
+  ].join('|');
+}
 // Something the page shows changed: drawn again, keeping its scroll, an open picture and what is being typed.
 function onData(d) {
   if (d.all || d.people || d.friends) $('#me').innerHTML = av(S.player, 34) + nBadge();
@@ -181,6 +200,14 @@ function onData(d) {
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
     if (a && a.closest && a.closest('#page') && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.value && a.id !== 'wcIn' && a.id !== 'wcEd') { t.later = true; return; }   // not while typing
+    if (r.p === 'home') {
+      const sig = homeFingerprint();
+      if (!d.all && sig === homeSig) return;
+      homeSig = sig;
+      clearTimeout(homeTimer);
+      homeTimer = setTimeout(() => { if (cur === t && cur.hist[cur.hi].p === 'home') paint(t, true); }, 120);
+      return;
+    }
     paint(t, true);
   });
 }
@@ -437,12 +464,12 @@ page.addEventListener('submit', e => {
   const val = f.elements.t ? OcTags.raw(f.elements.t).trim() : '';
   switch (f.dataset.form) {
     case 'world':
-      if (wcp.snap.file && !/^\//.test(val) && !wcp.fwd) {   // 2.6.6: the picture that waits, with these words (once it is described)
+      if (wcp.snaps.length && !/^\//.test(val) && !wcp.fwd) {   // 2.6.6 & 2.8.3: stacked pictures waiting, posted once described
         const d = { type: wcType === 'party' || wcType === 'faction' ? 'chat' : wcType, text: val }, re = wcRe;
         if (re) d.re = re;
         f.elements.t.value = ''; wcRe = 0;
-        wcp.snap.want = d;
-        if (wcp.snap.state === 'describing') { note('It is posted as soon as SkyrimNet has looked at it'); setTimeout(() => wcAgain(true), 0); } else slotPost();
+        wcp.snapWant = d;
+        if (slotBusy()) { note('Posted as soon as SkyrimNet finishes looking at the picture(s)'); setTimeout(() => wcAgain(true), 0); } else slotPost();
         break;
       }
       if (!val && !wcp.fwd) break;
@@ -508,13 +535,15 @@ function isKey(e, n) {
   return !!vk && (e.keyCode || e.which) === vk;
 }
 function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B) || (n >= 0x1E && n <= 0x29) || (n >= 0x2B && n <= 0x35) || n === 0x39; }
+let shownAt = 0;   // 2.8.3: open-grace timestamp to prevent hotkey keydown bleed from immediately closing
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
     if (lb) { lb.classList.remove('on'); LB.src = ''; e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
-    send('close', ''); return;
+    if (e.repeat || Date.now() - shownAt < 180) return;
+    send('close', 'key'); return;
   }
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(e.target.closest && e.target.closest('input,textarea')) && tubeStep(e.key === 'ArrowDown' ? 1 : -1)) { e.preventDefault(); return; }
   const mod = [false, e.shiftKey, e.ctrlKey, e.altKey][S.key.mod || 0];
@@ -523,12 +552,16 @@ addEventListener('keydown', e => {
     e.preventDefault(); send('chatbox', 'key'); return;
   }
   if (mod && isKey(e, S.key.code) && !(e.target.closest && e.target.closest('input,textarea') && e.target.value)) {
-    e.preventDefault(); send('close', ''); return;
+    if (e.repeat || Date.now() - shownAt < 350) { e.preventDefault(); return; }
+    e.preventDefault(); send('close', 'key'); return;
   }
   // Oculory's own key (2.0.0) closes it; one that types a character only when no text field has the focus
   const own = S.key.own || 0;
   if (own && isKey(e, own) && !e.shiftKey && !e.ctrlKey && !e.altKey &&
-      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) { e.preventDefault(); send('close', ''); }
+      !(charKey(own) && e.target.closest && e.target.closest('input,textarea'))) {
+    if (e.repeat || Date.now() - shownAt < 350) { e.preventDefault(); return; }
+    e.preventDefault(); send('close', 'key');
+  }
 });
 
 // ---- the window: drag, resize, full screen, text size ---------------------------------------------------------------
@@ -536,7 +569,7 @@ let uiSize = 1;
 function setUi(v) { uiSize = clamp(v, 0.7, 1.6); win.style.setProperty('--uis', win.classList.contains('full') ? 1 : uiSize); saveState(); }
 function setFull(on) { win.classList.toggle('full', on); win.style.setProperty('--uis', on ? 1 : uiSize); $('#fullBtn').textContent = on ? '\u2750' : '\u26F6'; saveState(); }
 $('#fullBtn').onclick = () => setFull(!win.classList.contains('full'));
-$('#closeBtn').onclick = () => send('close', '');
+$('#closeBtn').onclick = () => send('close', 'btn');
 $('#uiBtn').onclick = () => openSite('settings');
 $('#titlebar').addEventListener('dblclick', e => { if (!e.target.closest('.tab,button')) setFull(!win.classList.contains('full')); });
 function rect() { const r = win.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }
@@ -595,7 +628,7 @@ function restore(st) {
 }
 function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S.key.code] || 'The open key')}</b> writes in the chatbox \u00b7 ` : ''}${keyText()} or Escape closes Oculory \u00b7 drag the title bar, resize from any edge`; }
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
-function onShow() { fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
+function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
 function onHide() { wcShut(); const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
 

@@ -6,7 +6,7 @@
 // ===================================================================================================================
 const PI = /*@CHATBOX:PI@*/{}, EMOJI_PICK = /*@CHATBOX:EMOJI_PICK@*/{};
 const pIc = k => `<span class="pi"><svg viewBox="0 0 24 24" aria-hidden="true">${PI[k]}</svg></span>`;
-const wcp = { ed: 0, sure: false, fwd: null, used: {}, open: new Set(), tab: 'Skyrim', memes: null, photos: null, morePhotos: false, q: { memes: '', photos: '', selfies: '' }, snap: { state: '', file: '', why: '', want: null } };
+const wcp = { ed: 0, sure: false, fwd: null, used: {}, open: new Set(), tab: 'Skyrim', memes: null, photos: null, morePhotos: false, q: { memes: '', photos: '', selfies: '' }, snaps: [], snapWant: null };
 
 // ---- words marked as on Discord, and a post passed on (as the chatbox writes it)
 const FWD_RX = /^([\s\S]*?)\s*Forwarded from ([^:"\n]{1,60}): "([\s\S]*)"$/;
@@ -252,14 +252,14 @@ function typeBar() {
   const strip = f ? `<div class="strip">Forwarding <b>${esc(f.who)}</b><em>${esc(plainWords(f.text))}</em>` : to ? `<div class="strip">Replying to <b>${esc(to.who || 'the Network')}</b><em>${esc(plainWords(wordsOf(to)))}</em>` : '';
   const b = (act, k, title, html, cls) => `<button type="button" class="tbx${cls || ''}" data-act="${act}" data-k="${k}" title="${title}">${html}</button>`;
   const shoots = 'Oculory closes for it, and the picture waits in the chatbox for your words';
-  const sn = wcp.snap, slot = sn.file ? `<span class="slot ${sn.state}" title="${esc(sn.state === 'ready' ? 'Ready: ' + sn.desc : sn.state === 'failed' ? 'Not described (' + sn.why + '): it can still be posted, but people only see that it is a picture.' : 'SkyrimNet is looking at it\u2026')}"><img src="${picS(sn.file)}" alt=""><button type="button" data-act="slotoff" title="Let it go">\u00d7</button></span>` : '';
+  const slot = wcp.snaps.length ? wcp.snaps.map((sn, idx) => `<span class="slot ${sn.state}" title="${esc(sn.state === 'ready' ? 'Ready: ' + sn.desc : sn.state === 'failed' ? 'Not described (' + sn.why + '): it can still be posted, but people only see that it is a picture.' : 'Vision model is processing\u2026')}"><img src="${picS(sn.file)}" alt="">${sn.state === 'describing' ? '<span class="sspin"></span>' : ''}<button type="button" data-act="slotoff" data-i="${idx}" title="Remove picture">\u00d7</button></span>`).join('') : '';
   return `<form class="tbar" data-form="world">${strip ? strip + '<button type="button" data-act="wcre" data-id="0" title="Not after all">\u00d7</button></div>' : ''}<div class="tbox">${b('wcplus', '', 'Share a picture', pIc('plus'))}${slot}${tyPick()}<input id="wcIn" name="t" aria-label="Message" placeholder="${esc(wcSay())}" autocomplete="off"><button hidden></button>
     <span class="tbtns${(S.quote || {}).fold ? ' fold' : ''}${lit(wcPanel) ? ' on' : ''}">${b('wcpanel', '', 'Selfie, photo, snip, short, memes, emojis', pIc('apps'), ' fold1')}${b('wcpic', 'selfie', 'Selfie: you, with what is behind you. ' + shoots, pIc('selfie'))}${b('wcpic', 'snapquick', 'Photo: what you are looking at. ' + shoots, pIc('cam'))}${b('wcpic', 'snap', 'Snip: aim, take the picture, cut out the part you want. ' + shoots, pIc('snip'))}${b('wcpic', 'filmshort', 'Short: films what you see, for SkyTube. Oculory closes for it', pIc('film'))}<i></i>${b('wcpanel', 'Memes', "Memes: everyone's meme pictures, to post or to answer with", '<b class="mm">MEME</b>')}${b('wcpanel', 'Skyrim', 'Emojis', pIc('smile'))}</span></div></form>`;
 }
 function wcAct(d, a) {
   switch (d.act) {
     case 'wcpic': send(d.k, ''); break;
-    case 'slotoff': { const f = wcp.snap.file; slotOff(); if (f) send('snapdrop', f); wcAgain(true); break; }
+    case 'slotoff': { const idx = +d.i; const rm = wcp.snaps.splice(idx >= 0 ? idx : wcp.snaps.length - 1, 1)[0]; if (rm && rm.file) send('snapdrop', rm.file); if (!wcp.snaps.length) wcp.snapWant = null; wcAgain(true); break; }
     case 'spoil': wcp.open.add(d.k); a.classList.add('on'); a.title = ''; break;
     case 'edcancel': edOff(); break;
     case 'edsave': wcSave(a.closest('form')); break;
@@ -339,21 +339,43 @@ function drawPics(kind) {
 window.cbMemes = guard('cbMemes', a => { const d = parse(a); wcp.memes = Array.isArray(d) ? d : []; if (lit(wcPanel) && wcp.tab === 'Memes') drawPics('memes'); });
 window.cbPhotos = guard('cbPhotos', a => { const d = parse(a) || {}; wcp.photos = Array.isArray(d.photos) ? d.photos : []; wcp.morePhotos = !!d.more; if (lit(wcPanel) && (wcp.tab === 'Photos' || wcp.tab === 'Selfies')) drawPics(lower(wcp.tab)); });
 
-// ---- a picture that waits for your words (one from your PC, or taken before): the same one as in the chatbox
-function slotOff() { wcp.snap = { state: '', file: '', why: '', desc: '', want: null }; }
+// ---- stacked pictures waiting for your words (2.8.3: multi-file stack + Backspace removal, synced with chatbox)
+function slotOff() { wcp.snaps = []; wcp.snapWant = null; }
+function slotBusy() { return wcp.snaps.some(s => s.state === 'describing'); }
 function slotPost() {   // with the words of the moment it was sent
-  const n = wcp.snap, d = n.want;
+  const files = wcp.snaps.map(s => s.file).filter(Boolean), d = wcp.snapWant;
   slotOff();
-  send('world', Object.assign({}, d, { pic: n.file }));
+  if (files.length) send('world', Object.assign({}, d, { pic: files[0], pics: files }));
   wcAgain(false);
 }
 window.cbSnap = guard('cbSnap', a => {
-  const d = parse(a) || {}, n = wcp.snap;
-  if (d.state === 'attach' || (d.state === 'describing' && d.file)) wcp.snap = { state: 'describing', file: d.file || '', why: '', desc: '', want: null };
-  else if ((d.state === 'ready' || d.state === 'failed') && d.file && d.file === n.file) { n.state = d.state; n.desc = d.desc || ''; n.why = d.why || 'no description'; if (n.want) { slotPost(); return; } }
-  else if (d.state === 'gone' && d.file === n.file) slotOff();
-  else return;
+  const d = parse(a) || {};
+  if ((d.state === 'attach' || d.state === 'describing') && d.file) {
+    if (!wcp.snaps.some(s => s.file === d.file)) {
+      if (wcp.snaps.length >= 8) wcp.snaps.shift();
+      wcp.snaps.push({ state: 'describing', file: d.file, why: '', desc: '' });
+    }
+  } else if ((d.state === 'ready' || d.state === 'failed') && d.file) {
+    const it = wcp.snaps.find(s => s.file === d.file);
+    if (!it) return;
+    it.state = d.state; it.desc = d.desc || ''; it.why = d.why || 'no description';
+    if (wcp.snapWant && !slotBusy()) { slotPost(); return; }
+  } else if (d.state === 'gone' && d.file) {
+    const before = wcp.snaps.length;
+    wcp.snaps = wcp.snaps.filter(s => s.file !== d.file);
+    if (wcp.snaps.length === before) return;
+    if (!wcp.snaps.length) wcp.snapWant = null;
+  } else return;
   if (inWorld()) wcAgain(false);
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Backspace' && e.target && e.target.id === 'wcIn' && !e.target.value && wcp.snaps.length) {
+    e.preventDefault();
+    const rm = wcp.snaps.pop();
+    if (rm && rm.file) send('snapdrop', rm.file);
+    if (!wcp.snaps.length) wcp.snapWant = null;
+    wcAgain(true);
+  }
 });
 
 // ---- the line you type in: emojis put in, marks, keys
