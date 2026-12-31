@@ -29,6 +29,17 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.8.0
+
+- **Sell anything you carry.** The list to sell from is complete, with a search, kinds and sorting. Tick several things, or mark them with Shift and Ctrl as in Windows, press Enter, set number and price of each: up to 12 go into one post
+- **Answer in the trade window itself.** It has its own line: Shift and the open key put the cursor there. A price is a haggle, "deal" and "no" are the buttons
+- **Quests and challenges have a card under the host's post**: that it is new, what is to be done, until when, what it is worth, how far you are, a link to its page, and **Enter this**, which works with one click
+- **One to three quests and challenges a day, and one to three a week**, by how the gods feel. Each has a temper and a mood: keen ones pay more, lazy ones come late or not at all. Nobody hosts two challenges at once. 100 quests and 100 challenges, some for everybody together, some a wager between two gods
+- **Add many emojis at once**: drop pictures, folders, .zip or .7z files on the game's window while the emoji panel's tab Yours is open, or choose or paste them. You look through them before any is kept. A thousand emojis at most
+- **Pictures open over the whole screen**, and are as large as your screen (Pictures: Size and Shape of pictures)
+- **People don't swipe where there is nothing left to scroll**, and their eyes stay on the device while they type, scroll or take a picture
+- **Who is** in the menu of a name opens their SkyBook page
+
 ### New in 2.7.2
 
 - **You are in people's pictures.** Followers, friends and people who know you well take selfies with you and photos of you, in first person too. How often is a slider (Pictures: "How often you are in them")

@@ -72,7 +72,7 @@ A message carries the kind it belongs to: Chat for talk, LFM and LFG for [[parti
 entry('trade', 'Trade', F, ['trade channel', 'wts', 'wtb', 'where do i sell', 'selling'], '''
 The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought "something nice".
 
-Under such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so.
+Under such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so. Who sells may set out a dozen things in one post, each with its price.
 
 An answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].''',
   'Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. The rest is settled in a whisper.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
@@ -214,26 +214,26 @@ There are also secrets. This entry is not permitted to say more, and has a list 
 entry('quests', 'Quests', M, ['quest', 'quests', 'quest of the day', 'quest of the week', 'special event', 'event', 'champion', 'what do the gods want'], '''
 The Architects tested the lattice by asking it for things. The [[keepers]] ask the people on it.
 
-Each morning one of them, a Divine or a Prince, wants something done before the night is over, and once a week something that takes longer. So do dragons, those that are left. Whoever wants it is its [[hosts|host]], and is the one to ask. It may be a dozen likes, a sword sold, a cave made quiet. Everyone who does it is paid in points and [[flare|renown]], and what one has done before that morning does not count.
+Each morning one of them, a Divine or a Prince, wants something done before the night is over, and each week something that takes longer. So do dragons, those that are left. By evening there may be two or three such wishes. How many depends on who is in the mood; some keepers have not set anything since the lattice was new, and call it patience. Whoever wants it is its [[hosts|host]], and is the one to ask. It may be a dozen likes, a sword sold, a cave made quiet. Some want two things at once, or one thing from everybody together, or have a wager on with another keeper. Everyone who does it is paid in points and [[flare|renown]], and what one has done before it was set does not count. A card under the host's post says how far one is.
 
 Where a thing cannot be asked of a miller, a good day at the mill will do.
 
 Now and then, never twice in the same few days, there is something larger: points that count double, a [[flare-shop|market]] at half its senses, two [[orders]] set against each other, a riddle, somebody hiding. It is announced. It is always announced.
 
 Whoever pleases one host more than anybody else becomes their champion, and wears it until somebody pleases them more.''',
-  'Each day, and for something bigger each week, a god, a Prince or a living dragon sets everyone a quest on the network, for Flare points and renown, and hosts it: ask the host what is to be done. Every 3 to 10 days there is a special event. Whoever pleases one host the most is their champion. What is asked now stands on the page Quests and challenges (skyrim.net/quests).',
+  'Each day one or a few gods, Princes or living dragons set everyone a quest on the network, and each week one or a few bigger ones, as their mood has it, for Flare points and renown. Whoever set it hosts it: ask the host what is to be done, or read the card under their post. Every 3 to 10 days there is a special event. Whoever pleases one host the most is their champion. What is asked now stands on the page Quests and challenges (skyrim.net/quests).',
   [('Sheogorath', 'I asked for soup once. They brought SWORDS.'), ('Malacath', 'Finish it or do not begin.'), ('Paarthurnax', 'What is asked of you matters less than that you answer.')], ['qsOn', 'lgOn'])
 entry('challenges', 'Challenges', M, ['challenge', 'challenges', 'contest', 'meme of the day', 'meme of the week', 'winner', 'verdict', 'entry', 'robbed'], '''
 A quest has as many winners as it has hands. A challenge has one.
 
-The [[hosts|host]] says what is wanted: a meme on a theme, a face that ought not to be shown, the worst line ever said to a tavern keeper. One answers the host's own post, once. A second answer takes the place of the first. Until the end the channel does what it always does, and gives [[reactions]].
+The [[hosts|host]] says what is wanted: a meme on a theme, a face that ought not to be shown, the worst line ever said to a tavern keeper. One answers the host's own post, once, or presses Enter on the card under it. A second answer takes the place of the first. Until the end the channel does what it always does, and gives [[reactions]].
 
 Then the three best liked are laid before the host, who chooses. The host is not bound by the count, only to say why. This has caused feeling.
 
 With fewer than three entries the time is stretched once. After that it is called off, and the host has something to say about that as well.
 
 Winners hang in the [[hall|Hall of Echoes]].''',
-  'A challenge is a contest of the day or the week held by a god, a Prince or a dragon: one entry each, as an answer to the host\'s post, before the time is up. The channel likes and dislikes; the host picks one of the three best liked, may overrule the crowd, and says why. Fewer than three entries: extended once, then cancelled.',
+  'A challenge is a contest of the day or the week held by a god, a Prince or a dragon, who never has two of them on at once: one entry each, as an answer to the host\'s post, before the time is up. The channel likes and dislikes; the host picks one of the three best liked, may overrule the crowd, and says why. Fewer than three entries: extended once, then cancelled.',
   [('Dibella', 'I look at all of them. Someone has to.'), ('Molag Bal', 'I have never been wrong. I have been outnumbered.'), ('Mara', 'You were lovely too, dear. All of you.')], ['chOn'])
 entry('hosts', 'Hosts', M, ['host', 'hosts', 'chat host', "today's host", "today's hosts", 'who is hosting', 'hosting', 'on duty', 'game master'], '''
 All of the [[keepers]] keep order. Only a few are hosts, and only while something of theirs is on.

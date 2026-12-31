@@ -105,6 +105,46 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.8.0
+
+**Selling** (`src/Offers.cpp`, `src/OffersCore.h`, `web/deals.js`)
+
+- **Everything you carry is in the list.** It showed 40 things at most, and whatever sorted behind them could not be sold. It has a search, kinds (weapons, armour, potions, ingredients, food, books and so on) and a sort by name, number, value or weight.
+- **Several things in one post**: tick them, or as in Windows: a click, Ctrl and a click, Shift and a click for a stretch, Ctrl+A, the arrow keys. Enter or the button goes on to a page with number and price of each. Up to 12 go into one post; the rest are offered as the next one.
+- What you wear, what is improved, enchanted, renamed or poisoned, and what a quest needs is never in the list, and it says how much is held back and why. Favourites (`dcFavourites`) and stolen things (`dcStolen`) only if you say so. What changes hands is a plain piece, never the improved one beside it.
+- **The trade window has a line of its own.** What you typed went into the chatbox's line behind it. Shift and the open key put the cursor into the window's line (while the window shows; at other times that opens Oculory, as before). A price there is a haggle, "deal" and "no" are the buttons, and anything else goes to whoever you trade with.
+
+**Quests and challenges** (`src/Contests.cpp`, `src/ContestCore.h`, `web/gamecards.js`, `games.json`)
+
+- **A card under every post of a host** about what they have set, in the chatbox and on Oculory's pages (`qsNotices`): New quest or New challenge while it is one, its name, what is to be done, until when, what it is worth, how far you are or how many are in it. Its link opens the place on Skyrim.net's page. The hosts say that it is new, too.
+- **Enter this** on the card begins an entry with one press: the line opens, says whose challenge it is for, and what you send is your entry. An answer to any of the host's posts about it counts, not only to the first.
+- **One to three of each a day, and one to three a week** (`qsDayMin`, `qsDayMax`, `qsWeekMin`, `qsWeekMax`, `chDayMin`, `chDayMax`, `chWeekMin`, `chWeekMax`). The least come in any case; each one beyond is some god's turn, and they may not feel like it. The first of the day comes in the morning, the others later. Several at once pay less each.
+- **Moods** (`qsMoods`): each god has a temper, and is pleased or sulks by how many did what they asked last time. A keen one pays more and writes with zest; a lazy one comes late, writes little, pays less, or leaves it. Who could not be bothered is told of by the Network and on the page.
+- **Nobody hosts two challenges at once**, neither god nor dragon.
+- 100 quests and 100 challenges (50 of each before). New kinds: two things in one quest, one that everybody works on together, and a wager between two gods. A quest counts from when it was set.
+
+**Many emojis at once** (`src/Emojis.cpp`, `src/Share.cpp`, `src/ArchiveCore.h`, `web/emojis.js`, `vendor/lzma`)
+
+- **+ Add many** in the emoji panel's tab Yours: pictures, whole folders, .zip and .7z files, mixed as you like. Drop them on the game's window while the tab is open (the game in a window, borderless too), choose them, or paste what you copied in Explorer.
+- **You look through them first**: a name each, taken from the file's, some left out, one category for all or by what they show. What you have already is known by its looks and not ticked. A line says how many were left out and why.
+- **What they mean** is said by SkyrimNet's vision row in the background, six to a request, or not at all: then their names stand in. "Let the vision model say it" asks later.
+- Archives are opened in memory; nothing of them is written to disk but the small pictures you keep. Those with a password are named as such; .rar has to be unpacked first.
+- A thousand emojis at most (300 before), a line to look for one, and **Delete some** for many at once.
+
+**Pictures** (`src/Pictures.cpp`, `src/Eyes.cpp`, `src/Snap.cpp`)
+
+- A picture opens over the whole screen, not in the chatbox: the wheel and a click zoom, the mouse drags.
+- Pictures have as many pixels as the screen, and its shape (`wcPictureSize`, `wcPictureShape`). The chat, the pages and the devices load small copies, so nothing gets slower; the menu says what all of it takes on disk.
+
+**The device in people's hands** (`src/live`, `src/Poses.cpp`, `src/ArmPose.h`, `src/Slate.cpp`)
+
+- **No page is pushed past its end.** The chat had learned that in 2.7.1; the Flare shop and SkyBook had not. On a device whose screen is not live (too far off, or more of them than `wcLiveMax`) the finger swiped over a picture that stands still: it is held over it now, with a tap now and then.
+- **They look at what they do.** While somebody types, scrolls, taps or takes a picture their face stays on the device, or on the lens for a selfie, whoever passes or speaks. They glance up only when nothing is under way. Talked to, they let the finger rest and look at whoever it is.
+
+**Also**
+
+- **Who is** in the menu of a name opens their SkyBook page.
+
 ## 2.7.2
 
 **You in people's pictures** (`src/Selfies.cpp`, `src/Eyes.cpp`)
@@ -157,7 +197,7 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **People use them too** (`wcOwnEmojis`): World chat's prompt lists up to 14, those in the posts they read first and others in turn, each with its meaning and category; the reactions prompt up to 10. A face, a gesture or a meme stands for a mood; a thing goes beside the word it shows or is left out.
 - **Who only reads the words** (memories, SkyrimNet talks, the moderators) gets what it means: `[emoji: a frog in tears]`.
 - **Changing**: the pencil on it, or a right click. A new name keeps the old posts as they are. Deleted (asked once more), posts show its name in words, and a like or a dislike given with it stays one.
-- They are kept in `pictures/emojis` beside the page (the pictures and `emojis.json`), for every save, 300 at most. The SKSE menu opens the folder (World chat > Writing).
+- They are kept in `pictures/emojis` beside the page (the pictures and `emojis.json`), for every save, a thousand at most (300 before 2.8.0). The SKSE menu opens the folder (World chat > Writing).
 
 **The chatbox**
 
@@ -1492,13 +1532,17 @@ switched off.
 | `dcInWorld` | true | 2.6.0: cards on trade posts show in World too; off: in Trade alone |
 | `dcPlain` | true | 2.6.0: posts in people's own words get a card, requests, rooms and training too |
 | `dcOn`, `dcWords`, `dcSell` | true, false, true | 2.3.0: offer cards; the model writes the ads' words; you may sell |
+| `dcFavourites`, `dcStolen` | false | 2.8.0: favourites, and stolen things, in the list to sell from too |
 | `dcPop`, `dcSide`, `dcPos` | true, "drag" | 2.3.0: the window for offers to you, and where: `drag`, `left`, `right`, `top`, `below` |
 | `ecNames` | true | 2.3.0: a business in no named place gets a name from the model, once |
 | `qsOn`, `chOn`, `evOn` | true | 2.5.0: quests, challenges and special events |
 | `evMin`, `evMax` | 3, 10 | 2.5.0: game days between special events |
 | `qsModel` | true | 2.5.0: the hosts choose and announce with the model; off: drawn, with ready words |
 | `qsDragons` | all | 2.5.0: living dragons as hosts: `all`, `met` or `off` |
-| `qsNews`, `qsNotices` | true | 2.5.0: winners in the news; the plain facts under a host's announcement (2.7.1) |
+| `qsNews`, `qsNotices` | true | 2.5.0: winners in the news; a card under every post of a host about what they set (2.8.0; the plain facts in brackets in 2.7.1) |
+| `qsDayMin`, `qsDayMax`, `qsWeekMin`, `qsWeekMax` | 1, 3, 1, 3 | 2.8.0: quests a day and a week, at least and at most (0 to 5) |
+| `chDayMin`, `chDayMax`, `chWeekMin`, `chWeekMax` | 1, 3, 1, 3 | 2.8.0: challenges a day and a week, at least and at most (0 to 5); nobody hosts two at once |
+| `qsMoods` | true | 2.8.0: how many there are, when they come and what they pay goes by the gods' tempers and moods; off: as many as the most |
 | `qsHostPosts` | 2 | 2.7.1: a host's own posts a game day, at most (0 none) |
 | `qsShare` | 40 | 2.7.1: of a hundred people who write in World, how many at most go for a quest or a contest on a game day (0 none) |
 | `chEntries`, `chVision` | 6, true | 2.5.0: about how many NPCs take part; the host sees the pictures |
@@ -1582,6 +1626,7 @@ switched off.
 | `wcPostPicsMin`, `wcPostPicsMax` | 1, 3 | An NPC's own photos in one World post: at least, at most (memes stay one) |
 | `wcSelfiePoses`, `wcSelfieGestures`, `wcSelfieFaces` | true, true, true | Pose packs' poses with the device hovering (else the snapped pose), the free hand's gesture, a face |
 | `wcSelfieHeldChance` | 25 | With EnaPoser: % of selfies that are its phone selfies held up instead | Only with `wcHandsFreePoses` on: with it off (the default), every selfie is a phone selfie (2.0.4), and it is given up rather than taken with no device when no phone selfie will play |
+| `wcPictureSize`, `wcPictureShape` | screen, screen | 2.8.0: pictures at the screen's own pixels, or `2560` or `1920` at most; the screen's shape, `upright` (selfies 4:5) or `classic` (selfies 4:5, photos 16:9) |
 | `wcPictureExposure` | true | Dark selfies and eye pictures brightened |
 | `wcNsfwSelfies` | true | With `wcNsfw` on: an NPC may choose to take something off for selfies, for a reason of their own |
 | `wcUndressAskChance`, `wcUndressAskDays`, `wcUndressSeconds` | 35, 1, 60 | % of sessions that ask, at most once in so many game days per NPC, seconds for each undressed selfie |

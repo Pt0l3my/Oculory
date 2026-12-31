@@ -1993,7 +1993,7 @@ namespace
         {
             Dep d(!On(v, "chOn"));
             Slider(v, "chDayMin", "A day, at least", 0.0f, 5.0f, "%.0f", true, "Challenges of the day.");
-            Slider(v, "chDayMax", "A day, at most", 0.0f, 5.0f, "%.0f", true, "Challenges of the day. Each is a contest of its own, with its entries and a verdict: more of them use more requests to the model.");
+            Slider(v, "chDayMax", "A day, at most", 0.0f, 5.0f, "%.0f", true, "Challenges of the day. No god or dragon hosts two at once. Each is a contest of its own, with its entries and a verdict: more of them use more requests to the model.");
             Slider(v, "chWeekMin", "A week, at least", 0.0f, 5.0f, "%.0f", true, "Challenges of the week.");
             Slider(v, "chWeekMax", "A week, at most", 0.0f, 5.0f, "%.0f", true, "Challenges of the week.");
             Slider(v, "chEntries", "NPCs who take part, about", 3.0f, 15.0f, "%.0f", true, "Each writes one turn of World chat's LLM row; a picture is taken or drawn as for any other post. Fewer in each when several are on.");
