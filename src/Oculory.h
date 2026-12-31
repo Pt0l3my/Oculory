@@ -551,7 +551,7 @@ namespace Moderators
 {
     bool On();
     std::pair<std::string, std::string> Duty();       // the day's Divine and Prince
-    void Read(const std::string& name, const std::string& text, const std::string& to);   // a post, as written; to: whom it answers or calls, ""
+    void Read(const std::string& name, const std::string& text, const std::string& to, const std::string& chan = "chat", bool reply = false);   // a post, as written; to: whom it answers or calls, ""
     void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line, bool plain);
     bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you

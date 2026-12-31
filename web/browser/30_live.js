@@ -42,7 +42,7 @@ function field(target, key) {
   const raw = t.slice(at + key.length + 2).split('|')[0];
   try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
 }
-const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
+const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Recruit', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
 function readLine(m) {
   const target = String(m.target || ''), head = target.split('|')[0].split(':');
   const type = head[0] || 'chat', mark = head[1] || '';

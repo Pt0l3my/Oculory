@@ -9,8 +9,50 @@
 
 namespace ModCore
 {
-    struct Post { std::string who, text, to; double at = 0; };   // names in small letters ("" you); to: whom it answers or calls; at: seconds
-    struct Found { std::string kind, who, about; std::vector<std::string> lines; };   // kind: spam, cruelty
+    struct Post { std::string who, text, to; double at = 0; std::string chan = "chat"; bool reply = false; };   // names in small letters ("" you); to: whom it answers or calls; at: seconds; chan: chat|trade|lfm|guild
+    struct Found { std::string kind, who, about; std::vector<std::string> lines; };   // kind: spam, cruelty, offtopic
+
+    inline bool HasTopicWord(const std::string& a_low, std::initializer_list<const char*> a_words)
+    {
+        for (const char* w : a_words) {
+            const std::size_t n = std::strlen(w);
+            for (std::size_t at = a_low.find(w); at != std::string::npos; at = a_low.find(w, at + 1)) {
+                const bool leftOk = at == 0 || !std::isalnum(static_cast<unsigned char>(a_low[at - 1]));
+                const bool rightOk = at + n >= a_low.size() || !std::isalnum(static_cast<unsigned char>(a_low[at + n])) || a_low[at + n] == 's';
+                if (leftOk && rightOk) return true;
+            }
+        }
+        return false;
+    }
+    inline bool HasGoldAmount(const std::string& a_low)
+    {
+        for (std::size_t i = 0; i + 1 < a_low.size(); ++i) {
+            if (std::isdigit(static_cast<unsigned char>(a_low[i])) && a_low[i + 1] == 'g' &&
+                (i + 2 >= a_low.size() || !std::isalnum(static_cast<unsigned char>(a_low[i + 2])))) return true;
+        }
+        return false;
+    }
+    // 2.8.4: Whether a top-level message in a dedicated topic channel (trade, lfm, guild/recruit) is clearly off-topic.
+    inline bool OffTopic(const std::string& a_chan, const std::string& a_text, bool a_reply)
+    {
+        if (a_reply) return false;
+        if (a_chan != "trade" && a_chan != "lfm" && a_chan != "guild") return false;
+        int words = 0;
+        for (const auto& b : CurseCore::Bits(a_text)) if (b.word) ++words;
+        if (words < 6) return false;   // short acknowledgements or quick questions never trip off-topic
+        const auto low = CurseCore::Low(a_text);
+        if (low.find("skyrim.net/") != std::string::npos) return false;   // shared links can be on-topic
+        if (a_chan == "trade") {
+            if (HasGoldAmount(low)) return false;
+            return !HasTopicWord(low, { "wts", "wtb", "wtt", "sell", "selling", "sold", "buy", "buying", "bought", "gold", "septim", "coin", "price", "cost", "worth", "offer", "haggle", "deal", "bid", "pay", "paying", "cheap", "shop", "store", "stock", "ware", "trade", "merchant", "vendor", "train", "training", "trainer", "room", "bed", "inn", "forge", "smith", "smithing", "enchant", "alchemy", "brew", "potion", "herb", "ingredient", "ore", "ingot", "pelt", "hide", "gem", "soul", "armor", "armour", "weapon", "sword", "blade", "bow", "dagger", "axe", "mace", "shield", "ring", "amulet", "robe", "cloak", "book", "spell", "scroll", "mead", "ale", "wine", "food", "hire", "hireling", "sellsword", "carriage", "ride", "ferry", "passage", "deliver", "delivery", "chest", "each" });
+        }
+        if (a_chan == "lfm") {
+            if (HasGoldAmount(low)) return false;
+            return !HasTopicWord(low, { "lfm", "lfg", "help", "quest", "bounty", "contract", "hunt", "hunting", "slay", "clear", "clearing", "kill", "need", "needed", "looking", "seeking", "wanted", "deliver", "delivery", "bring", "find", "photo", "pic", "picture", "shot", "selfie", "evidence", "proof", "scout", "scouting", "short", "skytube", "meme", "skybook", "wall", "reward", "gold", "septim", "coin", "pay", "paying", "task", "job", "work", "favor", "favour", "errand", "dungeon", "ruin", "cave", "fort", "lair", "camp", "bandit", "dragon", "draugr", "giant", "troll", "vampire", "forsworn", "wolf", "wolves", "bear", "spider", "sabre", "skeleton", "group", "party", "join", "interested", "count", "omw", "taken", "done" });
+        }
+        // guild / Recruitment channel
+        return !HasTopicWord(low, { "recruit", "recruiting", "recruitment", "join", "joining", "apply", "applying", "application", "member", "members", "membership", "guild", "faction", "order", "clan", "house", "rank", "ranks", "initiate", "apprentice", "novice", "officer", "leader", "roster", "looking", "seeking", "open", "spot", "slot", "whisper", "dm", "pst", "companion", "jorrvaskr", "college", "winterhold", "bard", "solitude", "dawnguard", "volkihar", "legion", "imperial", "stormcloak", "blade", "vigilant", "thieves", "brotherhood", "telvanni", "redoran", "synod", "mage", "warrior", "soldier", "fighter", "archer", "healer", "shield", "brother", "sister", "banner", "oath", "trial", "hall", "headquarters", "fort" });
+    }
 
     inline std::string Bare(const std::string& a_text)   // the words alone, small: the same thing said twice
     {
@@ -40,13 +82,15 @@ namespace ModCore
             _posts.push_back(a_p);
             while (_posts.size() > 120) _posts.pop_front();
             const auto bare = Bare(a_p.text);
-            Found spam{ "spam", a_p.who, "", {} }, cruel{ "cruelty", a_p.who, a_p.to, {} };
+            Found spam{ "spam", a_p.who, "", {} }, cruel{ "cruelty", a_p.who, a_p.to, {} }, off{ "offtopic", a_p.who, a_p.chan, {} };
             int all = 0, back = 0;
+            const bool isOff = OffTopic(a_p.chan, a_p.text, a_p.reply);
             for (const auto& p : _posts) {
                 if (p.who == a_p.who && a_p.at - p.at < 900) {
                     if (bare.size() > 7 && Same(bare, Bare(p.text))) spam.lines.push_back(p.text);
                     all += a_p.at - p.at < 60;
                     if (!a_p.to.empty() && p.to == a_p.to && CurseCore::HarshIn(p.text)) cruel.lines.push_back(p.text);
+                    if (isOff && p.chan == a_p.chan && OffTopic(p.chan, p.text, p.reply)) off.lines.push_back(p.text);
                 }
                 if (!a_p.to.empty() && p.who == a_p.to && p.to == a_p.who && a_p.at - p.at < 1200 && CurseCore::HarshIn(p.text)) ++back;
             }
@@ -57,6 +101,12 @@ namespace ModCore
             }
             // one person, again and again, who does not give as good as they get; and this one is part of it
             if (CurseCore::HarshIn(a_p.text) && cruel.lines.size() >= cruelAt && back * 2 < static_cast<int>(cruel.lines.size())) return Forget(cruel);
+            // 2.8.4: off-topic chatter in Trade, LFM, or Recruitment (repeated, or a glaring long story in strict/normal)
+            if (isOff) {
+                int wc = 0;
+                for (const auto& b : CurseCore::Bits(a_p.text)) if (b.word) ++wc;
+                if (off.lines.size() >= (a_strict ? 1u : 2u) || wc >= 14) return Forget(off);
+            }
             return std::nullopt;
         }
         std::vector<std::string> Lately(const std::string& a_who, std::size_t a_n) const

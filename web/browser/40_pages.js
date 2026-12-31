@@ -121,7 +121,7 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 let wcChan = 'all', wcType = 'chat';
 const WC_LINES = 100, FEED_POSTS = 30;
 let wcShown = WC_LINES, bookShown = FEED_POSTS;   // 2.6.1: the newest, and more when asked (a thousand lines took the engine a third of a second at every change)
-const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
+const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Recruit'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
 const TYCOL = { chat: '#e8dcc4', trade: '#ff9a52', lfm: '#66e6d2', lfg: '#8cc8ff', defense: '#ff7a66', guild: '#7fe38a', news: '#ffd36e', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 // 2.0.0: each chat type's words in its own colour, as in the chatbox (ordinary chat keeps the page's own)
 const TXTCOL = { trade: '#e8915a', lfm: '#7fe8d6', lfg: '#9fd0ff', defense: '#ff8f7a', guild: '#92e89b', news: '#f6d98a', hardcore: '#ffb0a6', party: '#c4c4ff', faction: '#8cff8c' };

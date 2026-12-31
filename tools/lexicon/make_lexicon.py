@@ -67,15 +67,31 @@ What the news says of a person counts towards their [[flare]].''',
 entry('world', 'World', F, ['world chat', 'world channel', 'channel', 'general chat'], '''
 The channel everyone reads. What is written here reaches every [[resonator]] in the province in the time it takes to regret it.
 
-A message carries the kind it belongs to: Chat for talk, LFM and LFG for [[parties|finding company]], Defense for a threat to a place, Guild for an order speaking for itself. Buying and selling belong in [[trade|Trade]].''',
-  'World is the one channel everybody reads. Talk is [Chat]; [LFM] and [LFG] find company, [Defense] warns of a threat, [Guild] is for orders. Buying and selling belong in Trade.')
+A message carries the kind it belongs to: Chat for general talk, [[defense|Defense]] for a threat to a place, and separate dedicated channels for [[trade|Trade]] (wares and services), [[lfm|LFM]] (real quests and doable jobs), and [[recruitment|Recruitment]] (factions and guilds seeking members). Keep each channel to its subject, or the [[moderators]] will remind you.''',
+  'World is the channel everybody reads for general talk ([Chat]) and warnings ([Defense]). Dedicated channels exist for Trade (wares and services), LFM (real quests and doable jobs), and Recruitment (factions and guilds seeking members).')
 entry('trade', 'Trade', F, ['trade channel', 'wts', 'wtb', 'where do i sell', 'selling'], '''
 The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought "something nice".
 
 Under such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so. Who sells may set out a dozen things in one post, each with its price.
 
+Trade is for commerce only: gossip, stories of one's youth and idle chatter belong in [[world|World]]. Off-topic posts in Trade draw the [[moderators]].
+
 An answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].''',
-  'Trade is the channel for wares, work and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. The rest is settled in a whisper.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
+  'Trade is strictly for wares, services and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. Idle chatter in Trade is off-topic and moderated.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
+entry('lfm', 'LFM', F, ['lfm', 'lfg', 'looking for more', 'bounty', 'commission', 'doable', 'fake quest'], '''
+The channel for real work that someone can actually carry out: unfinished quests from those who need hands in the hold, real non-quest Skyrim items to acquire and deliver on a card, [[pictures|photos]] and evidence taken on a [[resonator]], scouting shots of a place, [[skytube|SkyTube]] shorts, [[memes|meme commissions]], bounties on beasts and bandits, and [[skybook|SkyBook]] favours.
+
+Every task posted in LFM must be genuine and completable. Idle gossip, wares for sale (see [[trade|Trade]]), faction recruiting (see [[recruitment|Recruitment]]), and invented errands for imaginary keys or nonexistent heirlooms are off-topic and draw the [[moderators]].''',
+  'LFM is strictly for real, completable work: unfinished Skyrim quests, real non-quest item deliveries, photo/evidence/scouting commissions, SkyTube shorts, meme jobs, creature/bandit bounties, and SkyBook favours. Invented errands and idle chatter are off-topic.',
+  [('Hircine', 'Name real prey. I have no patience for phantom deer.'), ('Peryite', 'A real task, completed in order, paid in full. Keep the chatter in World.')])
+entry('recruitment', 'Recruitment', F, ['recruit', 'recruitment', 'recruiting', 'guild recruitment', 'join a faction', 'join a guild'], '''
+The channel where Skyrim's public factions, guilds, colleges, legions and orders advertise for new members: what they stand for, who they are looking for, and where applicants should report in person.
+
+Open orders—the Companions, the College of Winterhold, the Bards College, the Dawnguard, the Imperial Legion, the Stormcloaks—recruit openly here. Certain quieter orders in the Ratway or behind black doors do not advertise in public, and anyone claiming they do is lying or about to be visited.
+
+Recruitment is strictly for faction and guild recruiting and inquiries about joining. General banter, wares and random quests belong in [[world|World]], [[trade|Trade]] or [[lfm|LFM]]; off-topic posts here draw the [[moderators]].''',
+  'Recruitment ([Recruit] / /recruit) is where Skyrim\'s public factions and guilds advertise for new members and answer joining inquiries. Secret orders do not advertise openly. Off-topic chatter belongs in World, Trade or LFM.',
+  [('Talos', 'Good steel and a clear call. Jorrvaskr and the Legion both know how to fill a hall.'), ('Nocturnal', 'Anyone advertising in my name has never met me.')])
 entry('whisper', 'Whispers', F, ['whisper', 'private message', 'dm'], '''
 A tone tuned to a single other plate. Nobody else hears it.
 
@@ -121,17 +137,17 @@ Those who keep the lattice now have found that insufficient. In short:
 - Do not come back and back to one person only to wound them: see [[cruelty]].
 - Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].
 - Someone's dead, someone's child and someone's grief are not material.
-- Wares belong in [[trade|Trade]]. A [[whisper]] wants a reason.
+- Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, or inventing fake uncompletable jobs in LFM, draws the [[moderators]]. A [[whisper]] wants a reason.
 
 What becomes of those who disagree is set down under [[moderators]].''',
-  'The network\'s rules: quarrels, boasts and jokes are fine, about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; wares belong in Trade and a whisper needs a reason.',
+  'The network\'s rules: quarrels, boasts and jokes are fine in World [Chat], about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; keep Trade to commerce, LFM to real quests and doable tasks, and Recruitment to factions seeking members; a whisper needs a reason.',
   [('Stendarr', 'Mercy in the reading of these, and none in the breaking.'), ('Boethiah', 'I would strike the fourth. I have been outvoted.'), ('Molag Bal', 'As have I.')])
-entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'moderating', "day's moderators", 'banned'], '''
-All of the [[keepers]] keep order here. Two of them, one Divine and one Prince, are the day's moderators, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]]. Whoever asks something of the channel that day is another matter: see [[hosts]].
+entry('moderators', 'The moderators', C, ['moderator', 'moderators', 'moderation', 'report', 'reported', 'warned', 'silenced', 'silence', 'moderating', "day's moderators", 'banned', 'off-topic', 'off topic'], '''
+All of the [[keepers]]—every Divine and Daedric Prince—hold moderator rights whenever they are active in chat. Two of them each day, one Divine and one Prince, serve as today's hosts on duty, by a turn that nobody has managed to bribe. Their page tells who they are today, and so does [[oculory|Skyrim.net's front page]]. Whoever sets a contest or quest that day is also a [[hosts|host]].
 
 Each morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.
 
-They read. When someone is plainly at [[spam]], at [[cruelty]] or at telling where another hides, one of the two speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
+They read. When someone is plainly at [[spam]], at [[cruelty]], at telling where another hides, or posting off-topic chatter in [[trade|Trade]], [[lfm|LFM]] or [[recruitment|Recruitment]], a moderator speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
 
 Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
 

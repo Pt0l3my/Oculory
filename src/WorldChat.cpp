@@ -628,7 +628,7 @@ namespace
 
     // The chat types inside World, as WoW's channels: each message goes in the one that fits its subject.
     constexpr std::pair<const char*, const char*> kTypes[] = { { "chat", "Chat" }, { "trade", "Trade" }, { "lfm", "LFM" },
-        { "lfg", "LFG" }, { "defense", "Defense" }, { "guild", "Guild" } };
+        { "lfg", "LFG" }, { "defense", "Defense" }, { "guild", "Recruit" } };
 
     // A tag as the model or the player writes it ("Trade", "WTS", "General", "LocalDefense"...) to a type key, or "".
     std::string TypeOf(std::string a_tag)
@@ -640,9 +640,10 @@ namespace
         while (!key.empty() && std::isdigit(static_cast<unsigned char>(key.front()))) key.erase(0, 1);   // "2. Trade"
         static const std::unordered_map<std::string, std::string> kAlias = { { "chat", "chat" }, { "general", "chat" },
             { "world", "chat" }, { "say", "chat" }, { "trade", "trade" }, { "wts", "trade" }, { "wtb", "trade" },
-            { "lfm", "lfm" }, { "lookingformore", "lfm" }, { "recruit", "lfm" }, { "recruiting", "lfm" }, { "help", "lfm" },
+            { "lfm", "lfm" }, { "lookingformore", "lfm" }, { "help", "lfm" },
             { "lfg", "lfg" }, { "lookingforgroup", "lfg" }, { "defense", "defense" }, { "localdefense", "defense" },
             { "worlddefense", "defense" }, { "defence", "defense" }, { "guild", "guild" }, { "guildrecruitment", "guild" },
+            { "recruit", "guild" }, { "recruiting", "guild" }, { "recruitment", "guild" },
             { "whisper", "chat" }, { "whispers", "chat" }, { "news", "news" }, { "network", "news" } };   // a "[Whisper]" in front of a whisper answer (seen from Gemma 4 26B)
         const auto it = kAlias.find(key);
         return it == kAlias.end() ? std::string{} : it->second;
@@ -1577,7 +1578,7 @@ namespace
                 }
             }
         }
-        if (!a_changed) Moderators::Read(name, a_line.text, to);
+        if (!a_changed) Moderators::Read(name, a_line.text, to, a_line.type, a_line.re != 0);
         if (!Curses::On()) return true;
         const auto id = Curses::Id(name);
         if (const auto mercy = id.empty() ? std::string{} : Curses::Sorry(name, a_line.text); !mercy.empty()) {   // an apology
@@ -4742,9 +4743,9 @@ namespace
             }
             if (lines.empty() || checked != lines.front().text) logger::info("World chat: {}'s ad was rewritten plainly", to);
             // The type for the subject: trade for wares and services (a sword for hire looks for a group),
-            // looking for more for a real quest or grounded LFM task; a quest giver's own choice (a guild recruiting) stays.
+            // looking for more for a real quest or grounded LFM task, guild/Recruit for faction recruitment; a quest giver's own choice stays.
             const auto adType = adInfo.value("type", std::string{});
-            std::string type = (adType == "quest" || adType == "lfm_task") ? "lfm" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
+            std::string type = (adType == "quest" || adType == "lfm_task") ? "lfm" : adType == "recruit" ? "guild" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
             const auto chosen = lines.empty() ? std::string{} : lines.front().type;
             if (adType == "quest" && (chosen == "lfm" || chosen == "guild" || chosen == "defense")) type = chosen;
             lines.clear();
@@ -7638,14 +7639,96 @@ namespace
         return ad;
     }
 
+    // 2.8.4: WoW-style public faction & guild recruitment ads for the [Recruit] channel (secret orders stay quiet).
+    std::optional<json> PickRecruit()   // game thread
+    {
+        if (!Flag("wcAds")) return std::nullopt;
+        const auto catalog = Flare::BadgeCatalog();
+        if (!catalog.is_object() || catalog.empty()) return std::nullopt;
+        const auto removed = NameSet("wcRemoved");
+        struct Recruiter { std::string name, role, badge, faction; RE::FormID ref = 0; };
+        std::vector<Recruiter> cands;
+        {
+            std::scoped_lock lock(g_lock);
+            for (const auto& m : g_roster) {
+                const auto k = Util::Lower(m.name);
+                if (m.group == "divine" || g_dead.contains(k) || removed.contains(k) || AwayWhy(m)) continue;
+                if (std::find(g_recentAds.begin(), g_recentAds.end(), k) != g_recentAds.end()) continue;
+                const auto it = g_badgeOf.find(k);
+                if (it == g_badgeOf.end() || it->second.empty() || !catalog.contains(it->second)) continue;
+                const auto& info = catalog[it->second];
+                if (info.value("secret", false)) continue;   // Dark Brotherhood, Thieves Guild, etc. never advertise openly
+                const auto label = Util::JStr(info, "label");
+                if (label.empty()) continue;
+                cands.push_back({ m.name, m.role, it->second, label, m.ref });
+            }
+        }
+        if (cands.empty()) return std::nullopt;
+        const auto& pick = cands[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(cands.size()) - 0.001f))];
+        {
+            std::scoped_lock lock(g_lock);
+            g_recentAds.push_back(Util::Lower(pick.name));
+            while (g_recentAds.size() > 8) g_recentAds.pop_front();
+        }
+        std::string rank;
+        if (pick.ref) {
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(pick.ref)) {
+                const auto fr = Flare::RankIn(a, pick.badge);
+                if (!fr.title.empty()) rank = fr.title;
+            }
+        }
+        if (rank.empty()) rank = pick.role;
+
+        const auto lowFac = Util::Lower(pick.faction + " " + pick.badge);
+        std::string hq, pitch;
+        if (lowFac.find("companion") != std::string::npos) {
+            hq = "Jorrvaskr, Whiterun";
+            pitch = "strong arms and shield-brothers/sisters for guild contracts, sparring, and glory — all weapon styles welcome, speak to Kodlak or the Circle";
+        } else if (lowFac.find("college") != std::string::npos && lowFac.find("bard") == std::string::npos) {
+            hq = "the College of Winterhold";
+            pitch = "new apprentices with magical aptitude for arcane study, library access, and safe spellcraft — report to the bridge for a quick ward or spell test";
+        } else if (lowFac.find("bard") != std::string::npos) {
+            hq = "the Bards College, Solitude";
+            pitch = "poets, musicians, and quick-tongued travellers for festival work, verse, and patronage across the holds — speak with Viarmo";
+        } else if (lowFac.find("dawnguard") != std::string::npos) {
+            hq = "Fort Dawnguard, east of Riften";
+            pitch = "vampire hunters, crossbowmen, and fearless fighters to hold the line against the undead — gear and training provided";
+        } else if (lowFac.find("imperial") != std::string::npos || lowFac.find("legion") != std::string::npos) {
+            hq = "Castle Dour, Solitude";
+            pitch = "disciplined recruits for the Imperial Legion — steady pay, steel armor, and a place in the ranks under General Tullius";
+        } else if (lowFac.find("stormcloak") != std::string::npos) {
+            hq = "Palace of the Kings, Windhelm";
+            pitch = "true fighters ready to take up arms for Skyrim's independence under Ulfric Stormcloak — speak with Galmar Stone-Fist";
+        } else if (lowFac.find("blade") != std::string::npos) {
+            hq = "Sky Haven Temple";
+            pitch = "capable dragon-hunters ready to stand watch with the Blades against the returning wyrms";
+        } else if (lowFac.find("vigilant") != std::string::npos) {
+            hq = "the Hall of the Vigilant";
+            pitch = "devout healers and warriors sworn to hunt Daedra, witches, and the undead in Stendarr's name";
+        } else {
+            hq = "";
+            pitch = "capable new members who fit the order's work and code — whisper for details on joining";
+        }
+
+        json ad = BaseAd("recruit", pick.name, hq, "");
+        ad["faction"] = pick.faction;
+        ad["rank"] = rank;
+        ad["hq"] = hq;
+        ad["pitch"] = pitch;
+        ad["fallback"] = std::format("<{}> is recruiting! Looking for {}. Whisper me or report{}.",
+            pick.faction, pitch, hq.empty() ? " in person" : (" at " + hq));
+        logger::info("World chat: picked [Recruit] ad by {} for {}", pick.name, pick.faction);
+        return ad;
+    }
+
     std::optional<json> PickAd()
     {
         if (auto answer = PickAnswer()) return answer;
-        std::vector<int> order = { 0, 1, 2, 3, 4 };   // 0 trade, 1 service, 2 real quest, 3 WTB, 4 grounded doable LFM task (2.8.4)
+        std::vector<int> order = { 0, 1, 2, 3, 4, 5 };   // 0 trade, 1 service, 2 real quest, 3 WTB, 4 grounded doable LFM task, 5 faction recruitment (2.8.4)
         thread_local std::mt19937 rng{ std::random_device{}() };
         std::shuffle(order.begin(), order.end(), rng);
         for (const int c : order) {
-            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : c == 2 ? PickQuest() : c == 3 ? PickWanted() : PickLfmTask();
+            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : c == 2 ? PickQuest() : c == 3 ? PickWanted() : c == 4 ? PickLfmTask() : PickRecruit();
             if (ad) return ad;
         }
         return std::nullopt;
@@ -7688,6 +7771,11 @@ namespace
             const bool hasTarget = target.empty() || lower.find(Loose(target)) != std::string::npos ||
                                    (target.find(' ') != std::string::npos && lower.find(Loose(target.substr(0, target.find(' ')))) != std::string::npos);
             if (!a_text.empty() && hasTarget && lower.find(reward) != std::string::npos) return a_text;
+            return a_ad.value("fallback", std::string{});
+        }
+        if (type == "recruit") {
+            const auto fac = a_ad.value("faction", std::string{});
+            if (!a_text.empty() && (fac.empty() || lower.find(Loose(fac)) != std::string::npos)) return a_text;
             return a_ad.value("fallback", std::string{});
         }
         if (a_ad.value("type", std::string{}) == "sell") {

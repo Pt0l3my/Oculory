@@ -81,7 +81,7 @@ body.open #head { display: flex; }
 body.hasfmr #tabs, body.hasworld #tabs { display: flex; }
 body.hasfmr #title, body.hasworld #title { display: none; }
 body:not(.hastrade) .tab[data-tab="trade"] { display: none; }
-body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"], body:not(.hasworld) .tab[data-tab="world"] { display: none; }
+body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"], body:not(.hasworld) .tab[data-tab="world"], body:not(.hasworld) .tab[data-tab="lfm"], body:not(.hasworld) .tab[data-tab="recruit"] { display: none; }
 .tab {
   cursor: pointer; padding: calc(1px * var(--s)) calc(7px * var(--s)); border-radius: 3px;
   color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; font-weight: 600; font-size: calc(10px * var(--s));
@@ -112,7 +112,7 @@ body:not(.open) #ocBtn { display: none; }
 #feedCol { order: 1; flex: 1 1 0px; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #paneRow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .pane { display: none; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0px; }
-body.tab-faction #paneGeneral, body.tab-party #paneGeneral, body.tab-trade #paneGeneral,
+body.tab-faction #paneGeneral, body.tab-party #paneGeneral, body.tab-trade #paneGeneral, body.tab-lfm #paneGeneral, body.tab-recruit #paneGeneral,
 body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr { display: flex; }
 #splitter { display: none; flex: 0 0 calc(9px * var(--s)); position: relative; cursor: col-resize; order: 1; }
 #paneGeneral { order: 0; }
@@ -451,8 +451,10 @@ body.cs-oculory .msg.cat-faction .txt { color: #c4f7c4; }
 /* The tab's bar: who is in the party (or which faction), above the log. */
 #ptBar { display: none; flex: none; align-items: center; gap: 0.5em; flex-wrap: wrap; padding: 0.3em 0.6em; margin: 0 0.2em 0.2em;
   border-radius: 6px; background: rgba(170, 170, 255, 0.08); font: 600 calc(12px * var(--s))/1.3 var(--font-ui); color: #cfcfff; pointer-events: auto; }
-body.open.tab-party #ptBar, body.open.tab-faction #ptBar, body.open.tab-trade #ptBar { display: flex; }
+body.open.tab-party #ptBar, body.open.tab-faction #ptBar, body.open.tab-trade #ptBar, body.open.tab-lfm #ptBar, body.open.tab-recruit #ptBar { display: flex; }
 body.tab-trade #ptBar { background: rgba(232, 145, 90, 0.09); color: #f0c3a2; }
+body.tab-lfm #ptBar { background: rgba(102, 230, 210, 0.09); color: #b5f5eb; }
+body.tab-recruit #ptBar { background: rgba(127, 227, 138, 0.09); color: #c4f7c8; }
 #ptBar button { margin-left: auto; }
 body.open #ptBar { margin-top: calc(30px * var(--s)); }   /* below the header, which lies over the panes while the box is open: it covered this bar */
 body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
@@ -1291,7 +1293,7 @@ body.ms-open #mediaStudio { display: flex; }
 #youPanel { display: none; flex: 0 0 calc(12px * var(--s) + 28px * var(--s) * var(--yas, 1)); order: 9; flex-direction: column; align-items: center; min-height: 0; overflow: hidden;
   box-sizing: border-box; padding: calc(8px * var(--s)) 0; border-left: 1px solid rgba(201, 168, 76, 0.18); opacity: var(--o); }
 body.panel-left #youPanel { order: -1; border-left: 0; border-right: 1px solid rgba(201, 168, 76, 0.18); }
-body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel, body.panel.tab-trade #youPanel { display: flex; }
+body.panel.tab-general #youPanel, body.panel.tab-world #youPanel, body.panel.tab-faction #youPanel, body.panel.tab-party #youPanel, body.panel.tab-trade #youPanel, body.panel.tab-lfm #youPanel, body.panel.tab-recruit #youPanel { display: flex; }
 #youPanel .rail { display: flex; flex-direction: column; align-items: center; gap: calc(6px * var(--s)); cursor: pointer; padding: calc(2px * var(--s)); border-radius: 6px; }
 body.open #youPanel .rail:hover, #youPanel .rail.pinned { background: rgba(201, 168, 76, 0.1); }
 /* 2.0.3: your avatar's size is the gear page's Your avatar (--yas, 0.5 to 3): the whole rail grows with it. */
@@ -1637,7 +1639,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   <div id="box">
     <div id="head">
       <span id="title">Chat</span>
-      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="trade" title="The Trade channel: wares, work and prices">Trade</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
+      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="trade" title="The Trade channel: wares, work and prices">Trade</span><span class="tab" data-tab="lfm" title="LFM: real Skyrim quests, bounties, photo & item jobs">LFM</span><span class="tab" data-tab="recruit" title="Recruitment: Skyrim factions & guilds seeking new members">Recruit</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
       <span id="dragHint">drag to move</span>
       <span class="icon" id="ocBtn" title="Oculory: Skyrim.net, SkyBook, SkyTube (2.0.0)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="currentColor"/></svg></span>
       <span class="icon" id="gear" title="Settings">&#9881;</span>
@@ -3484,7 +3486,7 @@ var OcLinks = (function () {
   // ---- tabs, scopes and styles ---------------------------------------------------------------------------------
   var SCOPES = ['general', 'fmr', 'splitGeneral', 'splitFmr'];
   var TABS = ['general', 'fmr', 'split'];               // tabs with their own backdrop
-  var VIEW_TABS = ['general', 'world', 'trade', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
+  var VIEW_TABS = ['general', 'world', 'trade', 'lfm', 'recruit', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
   function num() {
     for (var i = 0; i < arguments.length; i++) {
       var v = Number(arguments[i]);
@@ -3532,11 +3534,11 @@ var OcLinks = (function () {
   function currentTab() {
     var t = state.settings.tab;
     if (t === 'trade') return worldAvailable() ? (tradeOn() ? t : 'world') : 'general';   // 2.3.0
-    if (t === 'world' || t === 'faction' || t === 'party') return worldAvailable() ? t : 'general';
+    if (t === 'world' || t === 'lfm' || t === 'recruit' || t === 'faction' || t === 'party') return worldAvailable() ? t : 'general';
     if (t === 'fmr' || t === 'split') return fmrAvailable() ? t : 'general';
     return 'general';
   }
-  function backdropTab(tab) { return tab === 'world' || tab === 'trade' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
+  function backdropTab(tab) { return tab === 'world' || tab === 'trade' || tab === 'lfm' || tab === 'recruit' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
   function tabOfScope(scope) { return scope === 'general' ? 'general' : scope === 'fmr' ? 'fmr' : 'split'; }
   function paneScope(pane) {
     var split = currentTab() === 'split';
@@ -3871,6 +3873,8 @@ var OcLinks = (function () {
   function lineVisible(cat, el) {
     var tab = currentTab(), trade = cat === 'world' && !!el && el.classList.contains('wt-trade');
     if (tab === 'trade') return trade;
+    if (tab === 'lfm') return cat === 'world' && !!el && (el.classList.contains('wt-lfm') || el.classList.contains('wt-lfg'));
+    if (tab === 'recruit') return cat === 'world' && !!el && el.classList.contains('wt-guild');
     if (tab === 'world' && trade && tradeOn() && !state.trade.inWorld && !el.classList.contains('wyou')) return false;
     if (tab === 'world') return cat === 'world' || cat === 'whisper' || cat === 'party' || cat === 'faction';
     if (tab === 'faction') return cat === 'faction';
@@ -4184,10 +4188,11 @@ var OcLinks = (function () {
   // [Type] [Name]: text. The plugin sends the chat type as the target ("trade"), with ":you" on your own lines and
   // ":divine" on the Princes' and Divines' (lines saved by older versions: "you", "divine" or nothing, as [Chat]);
   // everyone else gets a WoW class colour picked from their name, so a name keeps its colour.
-  var WORLD_TYPES = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild' };
-  // WoW's numbered channels: /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 Guild (also by name, and /world).
+  var WORLD_TYPES = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Recruit' };
+  // WoW's numbered channels: /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 /7 Recruit (also by name, and /world).
   var TYPE_SLASH = { '1': 'chat', world: 'chat', chat: 'chat', general: 'chat', '2': 'trade', trade: 'trade',
-                     '3': 'lfm', lfm: 'lfm', '4': 'lfg', lfg: 'lfg', '5': 'defense', defense: 'defense', '6': 'guild', guild: 'guild' };
+                     '3': 'lfm', lfm: 'lfm', '4': 'lfg', lfg: 'lfg', '5': 'defense', defense: 'defense',
+                     '6': 'guild', guild: 'guild', '7': 'guild', recruit: 'guild', recruitment: 'guild' };
   function worldTarget(t) {
     t = String(t || '').split('|')[0];   // "|pic=<file>": a meme picture (picOf)
     var parts = t.split(':'), type = WORLD_TYPES.hasOwnProperty(parts[0]) ? parts[0] : 'chat';
@@ -5430,6 +5435,8 @@ var OcLinks = (function () {
       postMenu.appendChild(span('pmh', 'Forward to'));
       menuRow('', 'World', then(function () { startForward(el, 'world', '', 'chat'); }));
       if (tradeOn()) menuRow('', 'Trade', then(function () { startForward(el, 'world', '', 'trade'); }));
+      menuRow('', 'LFM', then(function () { startForward(el, 'world', '', 'lfm'); }));
+      menuRow('', 'Recruit', then(function () { startForward(el, 'world', '', 'guild'); }));
       menuRow('', 'Party', then(function () { startForward(el, 'party'); }));
       if (((state.worldYou || {}).ranks || []).length || state.partyFaction) menuRow('', 'Faction', then(function () { startForward(el, 'faction'); }));
       var some = [], all = log.querySelectorAll('.msg.cat-whisper .name[data-name]');
@@ -6006,7 +6013,13 @@ var OcLinks = (function () {
   var seen = {}, seenOrder = [], chanCount = {};
   // 2.3.0: each channel keeps its own last lines, so a busy World never pushes your party's words out
   function chanOf(m) {
-    if (m.cat === 'world') return String(m.target || '').indexOf('trade') === 0 ? 'trade' : 'world';
+    if (m.cat === 'world') {
+      var tg = String(m.target || '');
+      if (tg.indexOf('trade') === 0) return 'trade';
+      if (tg.indexOf('lfm') === 0 || tg.indexOf('lfg') === 0) return 'lfm';
+      if (tg.indexOf('guild') === 0) return 'recruit';
+      return 'world';
+    }
     return m.cat === 'whisper' || m.cat === 'party' || m.cat === 'faction' ? m.cat : 'game';
   }
   function trimChannel(ch) {
@@ -6119,13 +6132,15 @@ var OcLinks = (function () {
     if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
     placeHold();
-    modeEl.title = worldAvailable() ? 'Click: Say / World. /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 Guild' : '';
+    modeEl.title = worldAvailable() ? 'Click: Say / World. /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 /recruit' : '';
     updateMode();
   }
 
   function placeHold() {   // what the empty line says
     input.placeholder = state.beside && !state.keys ? 'Click here to write...' : replyTo && replyTo.entry && state.channel === 'world' ? (/^(words|caption)$/.test(replyTo.medium) ? 'Write your entry for ' + replyTo.entry + '...' : replyTo.medium === 'meme' ? 'Your entry: pick a meme (the MEME button), with a caption if you like...' : 'Your entry: take a ' + (replyTo.medium === 'selfie' ? 'selfie' : 'photo') + ' with the buttons here, or pick one of yours...') : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
       state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
+      state.channel === 'world' && state.worldType === 'lfm' ? 'Message LFM (real quests, bounties, photo & item jobs)...' :
+      state.channel === 'world' && state.worldType === 'guild' ? 'Message Recruitment (factions & guilds seeking members)...' :
       state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
       state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
   }
@@ -7673,8 +7688,10 @@ var OcLinks = (function () {
     applyFilters();
     var ct = currentTab();
     if (ct === 'trade') setChannel('world', '', 'trade');
+    else if (ct === 'lfm') setChannel('world', '', 'lfm');
+    else if (ct === 'recruit') setChannel('world', '', 'guild');
     else {
-      if (state.worldType === 'trade' && tradeOn()) state.worldType = 'chat';   // World is for talk again
+      if ((state.worldType === 'trade' && tradeOn()) || state.worldType === 'lfm' || state.worldType === 'guild') state.worldType = 'chat';   // World is for talk again
       setChannel(ct === 'world' || ct === 'faction' || ct === 'party' ? ct : 'say');
     }
     renderPartyBar();
@@ -8369,6 +8386,10 @@ var OcLinks = (function () {
         sb.addEventListener('click', function (e) { e.stopPropagation(); openSell(''); });
         bar.appendChild(sb);
       }
+    } else if (tab === 'lfm') {
+      bar.appendChild(span('', 'Real quests, bounties, photo & item jobs — doable tasks only.'));
+    } else if (tab === 'recruit') {
+      bar.appendChild(span('', 'Faction & guild recruitment — Skyrim\'s open orders seeking new members.'));
     }
     if (tab === 'party') {
       var members = pt.members || [];

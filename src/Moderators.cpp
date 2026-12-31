@@ -174,6 +174,12 @@ namespace
     {
         if (a_c.kind == "spam") return a_c.who + " keeps posting the same thing over and over";
         if (a_c.kind == "cruelty") return a_c.who + " keeps coming back to " + Spelt(a_c.about) + " only to hurt them";
+        if (a_c.kind == "offtopic") {
+            if (a_c.about == "trade") return a_c.who + " posted off-topic chatter in the Trade channel (Trade is only for wares, services, and prices)";
+            if (a_c.about == "lfm") return a_c.who + " posted off-topic chatter in the LFM channel (LFM is only for real quests, bounties, and doable tasks)";
+            if (a_c.about == "guild") return a_c.who + " posted off-topic chatter in the Recruitment channel (Recruitment is only for factions and guilds seeking members)";
+            return a_c.who + " posted off-topic chatter in a dedicated channel";
+        }
         return a_c.text;
     }
     void Pin(int a_day, std::string a_divine, std::string a_prince)   // game thread
@@ -286,18 +292,25 @@ namespace Moderators
     }
     std::pair<std::string, std::string> Duty() { return ModCore::Duty(static_cast<int>(Days())); }
 
-    void Read(const std::string& a_name, const std::string& a_text, const std::string& a_to)
+    void Read(const std::string& a_name, const std::string& a_text, const std::string& a_to, const std::string& a_chan, bool a_reply)
     {
         if (!On() || a_text.empty() || God(a_name)) return;
         Objection(a_name, a_text, a_to);
         std::optional<ModCore::Found> f;
         {
             std::scoped_lock lock(g_mx);
-            f = g_watch.Read({ Key(a_name), a_text, a_to.empty() ? std::string("-") : Key(a_to), std::chrono::duration<double>(Clock::now().time_since_epoch()).count() }, Flag("mdStrict", false));
+            f = g_watch.Read({ Key(a_name), a_text, a_to.empty() ? std::string("-") : Key(a_to), std::chrono::duration<double>(Clock::now().time_since_epoch()).count(), a_chan.empty() ? std::string("chat") : a_chan, a_reply }, Flag("mdStrict", false));
         }
-        if (!f || f->about == "-") {
-            if (f) f->about.clear();
-            if (!f || f->kind == "cruelty") return;
+        if (!f) return;
+        if (f->kind == "offtopic") {
+            Case c{ "offtopic", Spelt(a_name), f->about, "", f->lines };
+            c.doubt = f->lines.size() < 2;
+            Open(std::move(c));
+            return;
+        }
+        if (f->about == "-") {
+            f->about.clear();
+            if (f->kind == "cruelty") return;
         }
         Case c{ f->kind, Spelt(a_name), a_to, f->kind == "cruelty" ? Spelt(a_to) : std::string{}, f->lines };
         Open(std::move(c));

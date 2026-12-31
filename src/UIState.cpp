@@ -690,7 +690,7 @@ namespace UIState
             static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/worldchat ", "chat" }, { "/world ", "chat" }, { "/1 ", "chat" },
                 { "/chat ", "chat" }, { "/2 ", "trade" }, { "/trade ", "trade" }, { "/3 ", "lfm" }, { "/lfm ", "lfm" },
                 { "/4 ", "lfg" }, { "/lfg ", "lfg" }, { "/5 ", "defense" }, { "/defense ", "defense" }, { "/6 ", "guild" },
-                { "/guild ", "guild" } };
+                { "/guild ", "guild" }, { "/7 ", "guild" }, { "/recruit ", "guild" }, { "/recruitment ", "guild" } };
             for (const auto& [prefix, t] : kPrefixes) {
                 if (lower.starts_with(prefix)) {
                     world = true;

@@ -3022,7 +3022,7 @@ function field(target, key) {
   const raw = t.slice(at + key.length + 2).split('|')[0];
   try { return decodeURIComponent(raw); } catch (e) { return raw.replace(/%7C/gi, '|').replace(/%25/g, '%'); }
 }
-const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Guild', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
+const KINDS = { chat: 'Chat', trade: 'Trade', lfm: 'LFM', lfg: 'LFG', defense: 'Defense', guild: 'Recruit', news: 'News', hardcore: 'Hardcore', system: 'Network', party: 'Party', faction: 'Faction' };
 function readLine(m) {
   const target = String(m.target || ''), head = target.split('|')[0].split(':');
   const type = head[0] || 'chat', mark = head[1] || '';
@@ -3412,7 +3412,7 @@ function tubeLogo(h = 26) { return `<svg viewBox="0 0 34 26" style="height:${h}p
 let wcChan = 'all', wcType = 'chat';
 const WC_LINES = 100, FEED_POSTS = 30;
 let wcShown = WC_LINES, bookShown = FEED_POSTS;   // 2.6.1: the newest, and more when asked (a thousand lines took the engine a third of a second at every change)
-const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Guild'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
+const CHANS = [['all', 'World'], ['chat', 'Chat'], ['trade', 'Trade'], ['lfm', 'LFM'], ['lfg', 'LFG'], ['defense', 'Defense'], ['guild', 'Recruit'], ['news', 'News'], ['faction', 'Faction'], ['party', 'Party']];
 const TYCOL = { chat: '#e8dcc4', trade: '#ff9a52', lfm: '#66e6d2', lfg: '#8cc8ff', defense: '#ff7a66', guild: '#7fe38a', news: '#ffd36e', hardcore: '#ff4a4a', system: '#a89a80', party: '#aaaaff', faction: '#40ff40' };
 // 2.0.0: each chat type's words in its own colour, as in the chatbox (ordinary chat keeps the page's own)
 const TXTCOL = { trade: '#e8915a', lfm: '#7fe8d6', lfg: '#9fd0ff', defense: '#ff8f7a', guild: '#92e89b', news: '#f6d98a', hardcore: '#ffb0a6', party: '#c4c4ff', faction: '#8cff8c' };
@@ -5208,6 +5208,7 @@ function openShareMenu(anchor, item) {
     <button type="button" data-st="chat"><i>\uD83D\uDCAC</i>World chat<small>#chat</small></button>
     <button type="button" data-st="trade"><i>\u2696</i>Trade chat<small>#trade</small></button>
     <button type="button" data-st="lfm"><i>\uD83D\uDCE3</i>LFM chat<small>#lfm</small></button>
+    <button type="button" data-st="guild"><i>\uD83D\uDEE1\uFE0F</i>Recruitment<small>#recruit</small></button>
     <button type="button" data-st="party"><i>\uD83D\uDEE1</i>Party chat<small>/p</small></button>
     <button type="button" data-st="faction"><i>\u2694</i>Faction chat<small>/f</small></button>
     <div class="sp-sep"></div>
@@ -5438,7 +5439,7 @@ function wcAgain(focus) {
 // The chatbox's commands: those for a channel and the party's work here too; any other goes nowhere (a "/w Name ..." was
 // posted to all of World). False: not sent, the words stay.
 const WC_CMD = [[/^\/(?:p|party|partychat)\s+/i, 'party'], [/^\/(?:f|faction|factionchat)\s+/i, 'faction'], [/^\/(?:1|worldchat|world|chat|general)\s+/i, 'chat'], [/^\/(?:2|trade)\s+/i, 'trade'],
-  [/^\/(?:3|lfm)\s+/i, 'lfm'], [/^\/(?:4|lfg)\s+/i, 'lfg'], [/^\/(?:5|defense)\s+/i, 'defense'], [/^\/(?:6|guild)\s+/i, 'guild']];
+  [/^\/(?:3|lfm)\s+/i, 'lfm'], [/^\/(?:4|lfg)\s+/i, 'lfg'], [/^\/(?:5|defense)\s+/i, 'defense'], [/^\/(?:6|7|guild|recruit|recruitment)\s+/i, 'guild']];
 function wcPrivate(val) {
   if (!/^\/[a-z]/i.test(val)) return false;
   note(/^\/(w|whisper|t|tell|r|reply)(\s|$)/i.test(val) ? 'Whispers are written in the chatbox. Nothing was sent.' : 'That command works in the chatbox, not here. Nothing was sent.');

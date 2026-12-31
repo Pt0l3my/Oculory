@@ -421,9 +421,10 @@ namespace Browser
                         return;
                     }
                     static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
-                    const std::string type = kTypes.contains(target) ? target : std::string("chat");
+                    const std::string normTarget = (target == "recruit" || target == "recruitment") ? std::string("guild") : target;
+                    const std::string type = kTypes.contains(normTarget) ? normTarget : std::string("chat");
                     WorldChat::PlayerSays(Util::Utf8Prefix(chatMsg, 1000), type, {}, 0);
-                    const std::string label = type == "chat" ? "World chat" : type == "trade" ? "Trade chat" : type == "lfm" ? "LFM chat" : type == "lfg" ? "LFG chat" : type == "defense" ? "Defense chat" : "Guild chat";
+                    const std::string label = type == "chat" ? "World chat" : type == "trade" ? "Trade chat" : type == "lfm" ? "LFM chat" : type == "lfg" ? "LFG chat" : type == "defense" ? "Defense chat" : "Recruitment chat";
                     host->CallBrowser("obNote", Util::Dump(json("Shared to " + label + ".")));
                 }
             } catch (...) {}
@@ -458,6 +459,7 @@ namespace Browser
             text = Util::Utf8Prefix(text, 1000);
             static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
             auto type = Util::Lower(j.value("type", std::string("chat")));
+            if (type == "recruit" || type == "recruitment") type = "guild";
             if (!kTypes.contains(type)) type = "chat";
             std::uint32_t re = 0;
             if (const auto r = j.find("re"); r != j.end() && r->is_number_unsigned()) re = r->get<std::uint32_t>();

@@ -317,6 +317,7 @@ function openShareMenu(anchor, item) {
     <button type="button" data-st="chat"><i>\uD83D\uDCAC</i>World chat<small>#chat</small></button>
     <button type="button" data-st="trade"><i>\u2696</i>Trade chat<small>#trade</small></button>
     <button type="button" data-st="lfm"><i>\uD83D\uDCE3</i>LFM chat<small>#lfm</small></button>
+    <button type="button" data-st="guild"><i>\uD83D\uDEE1\uFE0F</i>Recruitment<small>#recruit</small></button>
     <button type="button" data-st="party"><i>\uD83D\uDEE1</i>Party chat<small>/p</small></button>
     <button type="button" data-st="faction"><i>\u2694</i>Faction chat<small>/f</small></button>
     <div class="sp-sep"></div>
@@ -547,7 +548,7 @@ function wcAgain(focus) {
 // The chatbox's commands: those for a channel and the party's work here too; any other goes nowhere (a "/w Name ..." was
 // posted to all of World). False: not sent, the words stay.
 const WC_CMD = [[/^\/(?:p|party|partychat)\s+/i, 'party'], [/^\/(?:f|faction|factionchat)\s+/i, 'faction'], [/^\/(?:1|worldchat|world|chat|general)\s+/i, 'chat'], [/^\/(?:2|trade)\s+/i, 'trade'],
-  [/^\/(?:3|lfm)\s+/i, 'lfm'], [/^\/(?:4|lfg)\s+/i, 'lfg'], [/^\/(?:5|defense)\s+/i, 'defense'], [/^\/(?:6|guild)\s+/i, 'guild']];
+  [/^\/(?:3|lfm)\s+/i, 'lfm'], [/^\/(?:4|lfg)\s+/i, 'lfg'], [/^\/(?:5|defense)\s+/i, 'defense'], [/^\/(?:6|7|guild|recruit|recruitment)\s+/i, 'guild']];
 function wcPrivate(val) {
   if (!/^\/[a-z]/i.test(val)) return false;
   note(/^\/(w|whisper|t|tell|r|reply)(\s|$)/i.test(val) ? 'Whispers are written in the chatbox. Nothing was sent.' : 'That command works in the chatbox, not here. Nothing was sent.');
