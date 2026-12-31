@@ -100,9 +100,27 @@ namespace
     }
 
     std::mutex g_evMx;
-    std::map<std::string, SkyNet::EventTypeInfo> g_evCatalog;   // lower-case type -> info (g_evMx)
-    std::map<std::string, std::uint64_t> g_triggerSubs;         // non-core event type -> callbackId (g_evMx)
-    std::map<RE::FormID, std::int64_t> g_npcTriggerAt;          // actor FormID -> steady ms of last SN event trigger (g_evMx)
+    std::map<std::string, SkyNet::EventTypeInfo> g_evCatalog;              // lower-case type -> info (g_evMx)
+    std::map<std::string, std::uint64_t> g_triggerSubs;                    // non-core event type -> callbackId (g_evMx)
+    std::map<std::string, std::int64_t> g_npcTriggerAt;                    // "fid|type|action" -> steady ms of last trigger (g_evMx)
+
+    bool ActionOn(const json& a_rule, const char* a_key)
+    {
+        if (!a_rule.is_object() || !a_rule.contains(a_key)) return false;
+        const auto& v = a_rule[a_key];
+        if (v.is_boolean()) return v.get<bool>();
+        if (v.is_object()) return v.value("on", false);
+        return false;
+    }
+
+    int ActionCooldownSec(const json& a_rule, const char* a_key, int a_defaultSec)
+    {
+        if (a_rule.is_object() && a_rule.contains(a_key) && a_rule[a_key].is_object()) {
+            const auto& v = a_rule[a_key];
+            if (v.contains("cd") && v["cd"].is_number()) return std::clamp(static_cast<int>(v["cd"].get<double>()), 0, 600);
+        }
+        return std::clamp(a_defaultSec, 0, 600);
+    }
 
     bool IsCoreType(const std::string& a_type)
     {
@@ -331,7 +349,7 @@ namespace
         const auto& rule = actionsCfg[type];
         std::vector<std::string> enabled;
         for (const char* k : { "photo", "selfie", "short", "meme", "chat" }) {
-            if (rule.value(k, false)) enabled.emplace_back(k);
+            if (ActionOn(rule, k)) enabled.emplace_back(k);
         }
         if (enabled.empty()) return;
 
@@ -352,7 +370,8 @@ namespace
         if (!targetFid && targetUuid && PublicUUIDToFormID) targetFid = PublicUUIDToFormID(targetUuid);
 
         const auto cdVal = Config::Get("snEventCooldown");
-        const std::int64_t cooldownMs = static_cast<std::int64_t>(cdVal.is_number() ? std::clamp(cdVal.get<double>(), 5.0, 600.0) : 45.0) * 1000;
+        const int defaultCd = cdVal.is_number() ? std::clamp(static_cast<int>(cdVal.get<double>()), 0, 600) : 45;
+        const std::int64_t cooldownMs = static_cast<std::int64_t>(ActionCooldownSec(rule, chosen.c_str(), defaultCd)) * 1000;
 
         Util::RunOnGameThread([type, chosen, snippet, originFid, targetFid, cooldownMs]() {
             const auto usableNpc = [](RE::Actor* a) {
@@ -384,10 +403,11 @@ namespace
             if (!usableNpc(actor)) return;
 
             const auto nowMs = SteadyMs();
+            const std::string cdKey = std::format("{:08X}|{}|{}", actor->GetFormID(), type, chosen);
             {
                 std::scoped_lock lock(g_evMx);
-                auto& last = g_npcTriggerAt[actor->GetFormID()];
-                if (last > 0 && nowMs - last < cooldownMs) return;
+                auto& last = g_npcTriggerAt[cdKey];
+                if (cooldownMs > 0 && last > 0 && nowMs - last < cooldownMs) return;
                 last = nowMs;
             }
 
@@ -648,8 +668,8 @@ namespace SkyNet
         if (cfg.is_object()) {
             for (const auto& [k, rule] : cfg.items()) {
                 if (!rule.is_object()) continue;
-                const bool any = rule.value("photo", false) || rule.value("selfie", false) || rule.value("short", false) ||
-                                 rule.value("meme", false) || rule.value("chat", false);
+                const bool any = ActionOn(rule, "photo") || ActionOn(rule, "selfie") || ActionOn(rule, "short") ||
+                                 ActionOn(rule, "meme") || ActionOn(rule, "chat");
                 const auto low = Util::Lower(Util::Trim(k));
                 if (any && ValidEventType(low) && !IsCoreType(low)) want.insert(low);
             }

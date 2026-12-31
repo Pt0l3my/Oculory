@@ -3654,7 +3654,7 @@ var OcLinks = (function () {
     $('quoteRowsVal').textContent = qr + (qr === 1 ? ' line' : ' lines');
     $('quoteFlareToggle').classList.toggle('on', st.style.quoteFlare !== false);
     applyScale();
-    $('uiSize').value = uiSize(); $('uiSizeVal').textContent = uiSize() + '%';
+    if (uiSizePending === null) { $('uiSize').value = uiSize(); $('uiSizeVal').textContent = uiSize() + '%'; }
     $('barSize').value = barSize(); $('barSizeVal').textContent = barSize() + '%';
     $('avSize').value = avs;
     keepLeast();
@@ -7834,7 +7834,28 @@ var OcLinks = (function () {
   $('histLines').addEventListener('input', function () { $('histLinesVal').textContent = this.value; });
   $('histLines').addEventListener('change', function () { setHistory(this.value); send('history', String(this.value)); });
   function resized() { applyScale(); headWas.key = ''; leastWas = ''; keepLeast(); applyLayout(); drawCaret(); }
-  $('uiSize').addEventListener('input', function () { state.settings.style.uiSize = Number(this.value); resized(); saveStyle(); });   // 2.7.1
+  // 2.8.4: wait until the user releases the UI size slider + 1s delay before resizing so the slider doesn't shift under the pointer
+  var uiSizePending = null, uiSizeTimer = 0;
+  function commitUiSizeSoon(val) {
+    uiSizePending = clamp(Math.round(Number(val) || 100), 60, 160);
+    $('uiSizeVal').textContent = uiSizePending + '%';
+    clearTimeout(uiSizeTimer);
+    uiSizeTimer = setTimeout(function () {
+      uiSizeTimer = 0;
+      if (uiSizePending === null) return;
+      state.settings.style.uiSize = uiSizePending;
+      uiSizePending = null;
+      resized();
+      saveStyle();
+    }, 1000);
+  }
+  $('uiSize').addEventListener('input', function () {
+    uiSizePending = clamp(Math.round(Number(this.value) || 100), 60, 160);
+    $('uiSizeVal').textContent = uiSizePending + '%';
+    clearTimeout(uiSizeTimer);
+  });
+  $('uiSize').addEventListener('change', function () { commitUiSizeSoon(this.value); });
+  $('uiSize').addEventListener('mouseup', function () { if (uiSizePending !== null && !uiSizeTimer) commitUiSizeSoon(this.value); });
   $('barSize').addEventListener('input', function () { tbSettings().size = Number(this.value); resized(); saveStyle(); });
   [['avSize', 'avatarSize', 300], ['youSize', 'yourAvatarSize', 300]].forEach(function (a) {
     $(a[0]).addEventListener('input', function () {

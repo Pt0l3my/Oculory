@@ -3330,22 +3330,39 @@ namespace
         TabRow("##cbTabs", { { "Opening", TabOpening }, { "Lines", TabLines }, { "Advanced", TabBoxAdvanced } }, v);
     }
 
-    // 2.8.4: SkyrimNet event types -> per-event NPC action triggers (photo, selfie, short, meme, chat)
+    // 2.8.4: SkyrimNet event types -> horizontal Oculory action tabs on top, event types down the side,
+    // with per-event toggle + cooldown slider (matching SkyrimNet's Per-Event Settings layout).
     void TabSnEvents(const json& v)
     {
         Section("SkyrimNet event triggers");
         Toggle(v, "snEventTriggers", "Trigger NPC actions on SkyrimNet events",
-            "When a toggled SkyrimNet event fires, the acting NPC (or a nearby witness for player events) performs one of the enabled actions below: snapping a photo, selfie, short, meme, or chat post about what they are doing.");
+            "When a toggled SkyrimNet event fires, the acting NPC (or a nearby witness for player events) performs one of the enabled Oculory actions below.");
         {
             Dep d(!On(v, "snEventTriggers", true));
-            Slider(v, "snEventCooldown", "Per-NPC cooldown", 5.0f, 300.0f, "%.0f s", true,
-                "Minimum seconds before the same NPC can be triggered again by another SkyrimNet event.");
+            Slider(v, "snEventCooldown", "Default cooldown", 0.0f, 600.0f, "%.0f s", true,
+                "Default per-event cooldown in seconds when an event's own cooldown slider hasn't been customized.");
             Slider(v, "snEventChance", "Trigger chance", 5.0f, 100.0f, "%.0f%%", true,
-                "Chance that an enabled SkyrimNet event triggers an NPC action when it fires. If several action columns are checked on the same event, one of them is chosen at random.");
+                "Chance that an enabled SkyrimNet event triggers an NPC action when it fires. If several action tabs are enabled for the same event, one is chosen at random.");
         }
 
-        Section("Event types");
-        if (!SkyNet::Available()) Note("SkyrimNet is not detected; built-in and saved event types are still shown and will activate when SkyrimNet is running.");
+        Section("Per-event settings");
+        if (!SkyNet::Available()) Note("SkyrimNet is not detected; registered and saved event types are still shown and will activate when SkyrimNet is running.");
+
+        const auto isActOn = [](const json& row, const char* k) -> bool {
+            if (!row.is_object() || !row.contains(k)) return false;
+            const auto& val = row[k];
+            if (val.is_boolean()) return val.get<bool>();
+            if (val.is_object()) return val.value("on", false);
+            return false;
+        };
+        const auto getActCd = [](const json& row, const char* k, int defCd) -> int {
+            if (row.is_object() && row.contains(k) && row[k].is_object() && row[k].contains("cd") && row[k]["cd"].is_number()) {
+                return std::clamp(static_cast<int>(row[k]["cd"].get<double>()), 0, 600);
+            }
+            return std::clamp(defCd, 0, 600);
+        };
+        const int defaultCd = v.contains("snEventCooldown") && v["snEventCooldown"].is_number()
+            ? std::clamp(static_cast<int>(v["snEventCooldown"].get<double>()), 0, 600) : 45;
 
         static char filterBuf[96] = {};
         static char addBuf[64] = {};
@@ -3384,73 +3401,95 @@ namespace
         }
         Tip("Add any custom SkyrimNet event type string manually.");
 
+        struct ActTab { const char* key; const char* title; const char* desc; };
+        constexpr ActTab kActTabs[5] = {
+            { "photo",  "Photo",  "NPC takes a photo and posts it in chat along with a comment." },
+            { "selfie", "Selfie", "NPC takes a selfie and posts it in chat along with a comment." },
+            { "short",  "Short",  "NPC films a SkyTube short and posts it in chat along with a comment." },
+            { "meme",   "Meme",   "NPC posts a meme picture in chat along with a comment." },
+            { "chat",   "Chat",   "NPC posts in World chat about what they are doing." },
+        };
+
         const auto needle = Util::Lower(Util::Trim(filterBuf));
-        int enabledRows = 0;
-        for (const auto& ev : events) {
-            if (actions.contains(ev.type) && actions[ev.type].is_object()) {
-                const auto& r = actions[ev.type];
-                if (r.value("photo", false) || r.value("selfie", false) || r.value("short", false) || r.value("meme", false) || r.value("chat", false)) ++enabledRows;
-            }
-        }
-        TextDisabled("%zu registered SN & plugin event type(s) (%d enabled). Photo/Selfie/Short/Meme also post a comment in World chat; Chat posts what they are doing.", events.size(), enabledRows);
-
-        const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY;
-        if (BeginTable("##snEventsTable", 8, flags, ImVec2(0.0f, 430.0f))) {
-            TableSetupScrollFreeze(0, 1);
-            TableSetupColumn("Event Type", ImGuiTableColumnFlags_WidthStretch, 2.0f);
-            TableSetupColumn("Display Name", ImGuiTableColumnFlags_WidthStretch, 2.2f);
-            TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 108.0f);
-            TableSetupColumn("Photo", ImGuiTableColumnFlags_WidthFixed, 56.0f);
-            TableSetupColumn("Selfie", ImGuiTableColumnFlags_WidthFixed, 56.0f);
-            TableSetupColumn("Short", ImGuiTableColumnFlags_WidthFixed, 56.0f);
-            TableSetupColumn("Meme", ImGuiTableColumnFlags_WidthFixed, 56.0f);
-            TableSetupColumn("Chat", ImGuiTableColumnFlags_WidthFixed, 56.0f);
-            TableHeadersRow();
-
+        if (BeginTabBar("##snActionTabs")) {
             bool dirty = false;
-            constexpr std::pair<const char*, const char*> kCols[5] = {
-                { "photo", "NPC takes a photo and posts it in chat with a comment." },
-                { "selfie", "NPC takes a selfie and posts it in chat with a comment." },
-                { "short", "NPC films a SkyTube short and posts it in chat with a comment." },
-                { "meme", "NPC posts a meme picture in chat with a comment." },
-                { "chat", "NPC posts in World chat about what they are doing." }
-            };
-            for (const auto& ev : events) {
-                if (!catFilter.empty() && ev.category != catFilter) continue;
-                if (!needle.empty() && ev.type.find(needle) == std::string::npos && Util::Lower(ev.displayName).find(needle) == std::string::npos &&
-                    Util::Lower(ev.category).find(needle) == std::string::npos) continue;
-                json row = actions.contains(ev.type) && actions[ev.type].is_object() ? actions[ev.type] : json::object();
-                const bool anyOn = row.value("photo", false) || row.value("selfie", false) || row.value("short", false) || row.value("meme", false) || row.value("chat", false);
-                if (onlyEnabled && !anyOn) continue;
+            for (const auto& tab : kActTabs) {
+                int countOn = 0;
+                for (const auto& ev : events) {
+                    if (actions.contains(ev.type) && isActOn(actions[ev.type], tab.key)) ++countOn;
+                }
+                const std::string tabLabel = countOn > 0
+                    ? std::format("{} ({})###snAct_{}", tab.title, countOn, tab.key)
+                    : std::format("{}###snAct_{}", tab.title, tab.key);
+                if (BeginTabItem(tabLabel.c_str())) {
+                    TextDisabled("%s  (%zu registered SN & plugin events, %d enabled for %s)", tab.desc, events.size(), countOn, tab.title);
+                    const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY;
+                    if (BeginTable("##snEventsActionTable", 5, flags, ImVec2(0.0f, 410.0f))) {
+                        TableSetupScrollFreeze(0, 1);
+                        TableSetupColumn("Event Type", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+                        TableSetupColumn("Display Name", ImGuiTableColumnFlags_WidthStretch, 2.3f);
+                        TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 110.0f);
+                        TableSetupColumn("Enabled", ImGuiTableColumnFlags_WidthFixed, 64.0f);
+                        TableSetupColumn("Cooldown", ImGuiTableColumnFlags_WidthFixed, 155.0f);
+                        TableHeadersRow();
 
-                TableNextRow();
-                TableSetColumnIndex(0);
-                if (ev.seen > 0) Text("%s (%u)", ev.type.c_str(), ev.seen);
-                else if (!ev.snEnabled) TextDisabled("%s", ev.type.c_str());
-                else Text("%s", ev.type.c_str());
+                        for (const auto& ev : events) {
+                            if (!catFilter.empty() && ev.category != catFilter) continue;
+                            if (!needle.empty() && ev.type.find(needle) == std::string::npos && Util::Lower(ev.displayName).find(needle) == std::string::npos &&
+                                Util::Lower(ev.category).find(needle) == std::string::npos) continue;
+                            json row = actions.contains(ev.type) && actions[ev.type].is_object() ? actions[ev.type] : json::object();
+                            bool on = isActOn(row, tab.key);
+                            if (onlyEnabled && !on) continue;
+                            int cd = getActCd(row, tab.key, defaultCd);
 
-                TableSetColumnIndex(1);
-                if (!ev.snEnabled) TextDisabled("%s (off in SN)", ev.displayName.c_str());
-                else Text("%s", ev.displayName.c_str());
+                            TableNextRow();
+                            TableSetColumnIndex(0);
+                            if (ev.seen > 0) Text("%s (%u)", ev.type.c_str(), ev.seen);
+                            else if (!ev.snEnabled) TextDisabled("%s", ev.type.c_str());
+                            else Text("%s", ev.type.c_str());
 
-                TableSetColumnIndex(2);
-                TextDisabled("%s", ev.category.c_str());
+                            TableSetColumnIndex(1);
+                            if (!ev.snEnabled) TextDisabled("%s (off in SN)", ev.displayName.c_str());
+                            else Text("%s", ev.displayName.c_str());
 
-                for (int c = 0; c < 5; ++c) {
-                    TableSetColumnIndex(c + 3);
-                    bool on = row.value(kCols[c].first, false);
-                    const std::string cid = std::format("##snEv_{}_{}", ev.type, kCols[c].first);
-                    if (Checkbox(cid.c_str(), &on)) {
-                        row[kCols[c].first] = on;
-                        const bool keep = row.value("photo", false) || row.value("selfie", false) || row.value("short", false) || row.value("meme", false) || row.value("chat", false);
-                        if (keep) actions[ev.type] = row;
-                        else actions.erase(ev.type);
-                        dirty = true;
+                            TableSetColumnIndex(2);
+                            TextDisabled("%s", ev.category.c_str());
+
+                            TableSetColumnIndex(3);
+                            const std::string cid = std::format("##snEv_{}_{}", ev.type, tab.key);
+                            bool rowChanged = false;
+                            if (Checkbox(cid.c_str(), &on)) {
+                                rowChanged = true;
+                            }
+                            Tip(tab.desc);
+
+                            TableSetColumnIndex(4);
+                            {
+                                Dep cdDep(!on);
+                                SetNextItemWidth(145.0f);
+                                const std::string sid = std::format("##snCd_{}_{}", ev.type, tab.key);
+                                if (SliderInt(sid.c_str(), &cd, 0, 600, "%ds")) {
+                                    rowChanged = true;
+                                }
+                                Tip("Cooldown in seconds before this NPC can trigger this action on this event again (0s = no cooldown).");
+                            }
+
+                            if (rowChanged) {
+                                if (on) row[tab.key] = json{ { "on", true }, { "cd", cd } };
+                                else row.erase(tab.key);
+                                bool anyLeft = false;
+                                for (const auto& t2 : kActTabs) if (isActOn(row, t2.key)) { anyLeft = true; break; }
+                                if (anyLeft) actions[ev.type] = row;
+                                else actions.erase(ev.type);
+                                dirty = true;
+                            }
+                        }
+                        EndTable();
                     }
-                    Tip(kCols[c].second);
+                    EndTabItem();
                 }
             }
-            EndTable();
+            EndTabBar();
             if (dirty) Save("snEventActions", actions);
         }
     }
