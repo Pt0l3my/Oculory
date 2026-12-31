@@ -698,6 +698,89 @@ img{display:block;max-width:100%}
 .share-pop button:hover{background:rgba(79,143,230,.2)}
 .share-pop button i{font-style:normal;width:18px;text-align:center;flex:none;opacity:.92}
 .share-pop button small{margin-left:auto;font-size:11px;opacity:.62}
+/* 2.8.4: WoW-style SkyBook Guild Halls & Faction Management */
+.gdir{cursor:pointer;display:flex;flex-direction:column;transition:transform 120ms,box-shadow 120ms}
+.gdir:hover{transform:translateY(-2px);box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.gtrow{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.gbadge-pill{display:inline-flex;align-items:center;padding:2px 7px;border-radius:4px;font:700 11px/1.2 var(--ui);letter-spacing:.05em;color:var(--bc,#c9a35a);border:1px solid var(--bc,#c9a35a);background:rgba(0,0,0,.22)}
+.gbadge-pill.big{font-size:12.5px;padding:3px 9px}
+.gpill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:99px;font:700 11px/1.3 var(--ui);background:rgba(127,127,127,.18);color:inherit}
+.gpill.open{background:rgba(70,196,120,.2);color:#5fe093}
+.gpill.closed{background:rgba(210,140,70,.2);color:#f0b673}
+.gpill.mem{background:rgba(79,143,230,.22);color:#7cb8ff}
+.gpill.apps{background:rgba(230,175,65,.22);color:#ffd26a}
+.sb:not(.dark) .gpill.open{color:#157340}.sb:not(.dark) .gpill.closed{color:#9a5b14}.sb:not(.dark) .gpill.mem{color:#1c5eb8}.sb:not(.dark) .gpill.apps{color:#946200}
+.gmotd-p{margin:0 16px 12px;font-size:13px;line-height:1.4;color:#9ea2aa;font-style:italic}
+.sb:not(.dark) .gmotd-p{color:#5a5d63}
+.gfoot{margin-top:auto;padding:10px 16px 13px;border-top:1px solid rgba(127,127,127,.16);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gopen{margin-left:auto;font:700 12.5px var(--ui);color:#6eb2ff}
+.sb:not(.dark) .gopen{color:#1b64c7}
+.gcrumb{margin-bottom:12px}
+.ghero{padding:20px 22px;border-top:4px solid var(--bc,#c9a35a);background:linear-gradient(135deg,color-mix(in srgb,var(--bc,#c9a35a) 16%,transparent),transparent 62%);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.gh-id{display:flex;align-items:center;gap:16px;min-width:0;flex:1}
+.gh-id svg{width:56px;height:56px;flex:none}
+.gh-id h1{margin:0;font-size:26px;line-height:1.15}
+.gh-sub{margin-top:5px;font-size:13.5px;color:#9ea2aa}
+.sb:not(.dark) .gh-sub{color:#5a5d63}
+.gh-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.gtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:1px solid rgba(127,127,127,.2);padding-bottom:8px}
+.gtabs button{padding:7px 14px;border-radius:8px;font:600 13.5px var(--ui);color:inherit;opacity:.75;background:transparent}
+.gtabs button:hover{background:rgba(127,127,127,.14);opacity:1}
+.gtabs button.on{background:rgba(79,143,230,.2);color:#7cb8ff;opacity:1}
+.sb:not(.dark) .gtabs button.on{color:#1b64c7;background:rgba(27,100,199,.12)}
+.gh-grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:14px}
+@media(max-width:860px){.gh-grid{grid-template-columns:1fr}}
+.gsec{padding:16px 18px;margin-bottom:14px}
+.gsec h5{margin:0 0 10px;font-size:16px;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.gsec h5 small{font:400 12.5px var(--ui);color:#8a8d91}
+.gmotd{margin:0 0 10px;font-size:14.5px;line-height:1.5;font-style:italic}
+.gctl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gctl.col{flex-direction:column;align-items:stretch}
+.gctl input,.gctl select{flex:1;min-width:140px;padding:8px 11px;border-radius:7px;border:1px solid rgba(127,127,127,.32);background:rgba(0,0,0,.22);color:inherit;font:13.5px var(--ui);outline:0}
+.sb:not(.dark) .gctl input,.sb:not(.dark) .gctl select{background:#fff}
+.gstats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:12px}
+.gstats div{padding:10px;border-radius:8px;background:rgba(127,127,127,.1);text-align:center}
+.gstats b{display:block;font-size:20px}.gstats span{font-size:12px;color:#8a8d91}
+.gmeta{display:flex;flex-direction:column;gap:5px;font-size:13.5px;padding-top:8px;border-top:1px solid rgba(127,127,127,.16)}
+.gnotice{padding:10px 12px;border-radius:8px;background:rgba(127,127,127,.09);margin-top:8px}
+.gnh{display:flex;justify-content:space-between;font-size:12.5px;margin-bottom:4px;color:#8a8d91}
+.gnotice p{margin:0;font-size:14px;line-height:1.45}
+.gnone{margin:4px 0;font-size:13px;color:#8a8d91}
+.gtable-w{overflow-x:auto}
+.gtable{width:100%;border-collapse:collapse;font-size:13.5px}
+.gtable th{text-align:left;padding:8px 10px;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:#8a8d91;border-bottom:1px solid rgba(127,127,127,.22)}
+.gtable td{padding:8px 10px;border-bottom:1px solid rgba(127,127,127,.12);vertical-align:middle}
+.gtable tr.gyou{background:rgba(79,143,230,.1)}.gtable tr.gdead{opacity:.55}
+.gmem{display:flex;align-items:center;gap:9px;cursor:pointer}
+.gmem small{display:block;font-size:11.5px;color:#8a8d91}
+.grole,.gnote{color:#9ea2aa;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb:not(.dark) .grole,.sb:not(.dark) .gnote{color:#5a5d63}
+.grank{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11.5px var(--ui)}
+.grank.r4{background:rgba(240,198,116,.24);color:#ffd578}
+.grank.r3{background:rgba(176,120,255,.24);color:#caa0ff}
+.grank.r2{background:rgba(79,143,230,.24);color:#7cb8ff}
+.grank.r1{background:rgba(70,196,120,.2);color:#6ee09c}
+.grank.r0{background:rgba(127,127,127,.2);color:#a0a4ac}
+.sb:not(.dark) .grank.r4{color:#8c5e00}.sb:not(.dark) .grank.r3{color:#6a32b5}.sb:not(.dark) .grank.r2{color:#1b5cb8}.sb:not(.dark) .grank.r1{color:#14703e}.sb:not(.dark) .grank.r0{color:#555}
+.gmgr{white-space:nowrap}
+.gmb{padding:3px 7px;border-radius:5px;margin-right:4px;background:rgba(127,127,127,.16);color:inherit;font:700 12px var(--ui)}
+.gmb:hover{background:rgba(79,143,230,.28)}.gmb.kick:hover{background:rgba(220,70,70,.32);color:#ff8a8a}
+.grec-bar{display:flex;gap:8px;flex-wrap:wrap}
+.gapp{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border-radius:8px;background:rgba(127,127,127,.09);margin-top:8px;flex-wrap:wrap}
+.gapp p{margin:3px 0 0;font-size:13px}.gapp-b{display:flex;gap:6px}
+.gbank-bal{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+.gbank-bal div{padding:11px;border-radius:8px;background:rgba(127,127,127,.1)}
+.gbank-bal small{display:block;font-size:11.5px;color:#8a8d91;margin-bottom:3px}.gbank-bal b{font-size:17px}
+.gbank-forms{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+.gvrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;background:rgba(127,127,127,.08);margin-top:6px}
+.gvrow>div{flex:1;min-width:0}.gvrow small{display:block;font-size:11.5px;color:#8a8d91}.gvc{font-weight:700;color:#7cb8ff;margin-left:4px}
+.glog{display:flex;flex-direction:column;gap:6px}
+.glr{display:flex;align-items:baseline;gap:8px;font-size:13px;padding:4px 0;border-bottom:1px solid rgba(127,127,127,.1)}
+.glr small{margin-left:auto;color:#8a8d91;white-space:nowrap;font-size:11.5px}
+.glk{flex:none;padding:1px 6px;border-radius:4px;font:700 10.5px var(--ui);text-transform:uppercase;background:rgba(127,127,127,.2)}
+.glk.join{background:rgba(70,196,120,.2);color:#6ee09c}.glk.kick,.glk.leave{background:rgba(220,70,70,.2);color:#ff8a8a}
+.glk.bank{background:rgba(240,198,116,.2);color:#ffd578}.glk.rank{background:rgba(176,120,255,.2);color:#caa0ff}
+.glk.recruit{background:rgba(79,143,230,.2);color:#7cb8ff}
 </style>
 <style>
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
@@ -3212,6 +3295,9 @@ function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'rec
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
+S.groups = []; S.guilds = {};
+window.obGroups = guard('obGroups', a => { const d = parse(a); if (Array.isArray(d)) { S.groups = d; changed('groups'); } });
+window.obGuild = guard('obGuild', a => { const d = parse(a); if (d && d.id) { S.guilds[d.id] = d; changed('groups'); } });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
 window.obLinkPreview = guard('obLinkPreview', a => { const d = parse(a); if (d && typeof OcLinks !== 'undefined') OcLinks.set(d); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
@@ -3472,6 +3558,7 @@ function sbTop(active) {
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'group') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${guildHallHtml(r.id, r.sec || 'overview')}</div>`;
   if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
   if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
@@ -3498,13 +3585,126 @@ function groupsHtml() {
   (S.you.badges || []).forEach(b => { if (badgeOk(b)) (by[b] = by[b] || []).unshift(S.player); });
   const fam = {};
   S.people.forEach(p => { if (p.group) (fam[p.group] = fam[p.group] || []).push(p.name); });
-  const card = (title, sub, color, icon, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh">${icon}<div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
-      <div class="gm">${names.slice(0, 40).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 40 ? `<div class="more">and ${names.length - 40} more</div>` : ''}</div></section>`;
-  const badges = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
-  return `<div class="groups"><h2>Groups <small>a group for each faction; its badge sits beside its members' names everywhere on Skyrim.net and in World chat</small></h2>
-    <div class="ggrid">${badges.map(b => card(S.badges[b].label, plural(by[b].length, 'member') + (S.badges[b].secret ? ' \u00b7 secret: only members see it' : ''), S.badges[b].color, BADGE_ICON[b] || '', by[b])).join('') || empty('Nobody carries a badge yet (Oculory > Standing > Badges).')}</div>
-    <h2 style="margin-top:22px">How they know you <small>the channel by how each came into it</small></h2>
-    <div class="ggrid">${Object.keys(fam).map(g => card(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', '', fam[g])).join('')}</div></div>`;
+  const dir = (S.groups && S.groups.length) ? S.groups : Object.keys(by).filter(b => b !== 'daedra' && b !== 'aedra').sort((a, b) => by[b].length - by[a].length).map(b => ({
+    id: b, label: (S.badges[b] || {}).label || b, tag: (S.badges[b] || {}).tag || '', color: (S.badges[b] || {}).color || '#c9a35a',
+    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', appCount: 0
+  }));
+  const guildCard = g => `<section class="card grp gdir" style="--bc:${esc(g.color)}" data-go="group:${esc(g.id)}">
+    <div class="gh">${BADGE_ICON[g.id] || ''}<div style="flex:1;min-width:0">
+      <div class="gtrow"><b>${esc(g.label)}</b>${g.tag ? `<span class="gbadge-pill" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}${g.isMember ? `<span class="gpill mem">${esc(g.myRankName || 'Member')}</span>` : ''}</div>
+      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
+    </div></div>
+    ${g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
+    <div class="gfoot"><span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret order' : g.openRecruit ? 'Recruiting' : 'Invite only'}</span>${g.appCount ? `<span class="gpill apps">${g.appCount} pending</span>` : ''}<span class="gopen">Open Guild Hall \u2192</span></div>
+  </section>`;
+  const famCard = (title, sub, color, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh"><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+      <div class="gm">${names.slice(0, 30).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 30 ? `<div class="more">and ${names.length - 30} more</div>` : ''}</div></section>`;
+  return `<div class="groups"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and announcements. Click any faction to enter its Guild Hall.</small></h2>
+    <div class="ggrid">${dir.map(guildCard).join('') || empty('Loading faction halls\u2026')}</div>
+    <h2 style="margin-top:26px">How they know you <small>the channel by how each came into it</small></h2>
+    <div class="ggrid">${Object.keys(fam).map(g => famCard(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
+}
+function guildHallHtml(id, sec) {
+  const g = S.guilds[id];
+  if (!g) return `<div class="groups"><div class="card" style="padding:28px;text-align:center"><b>Loading Guild Hall\u2026</b><p style="color:#8a8d91">Reading roster, ranks, and bank ledger from Skyrim.</p><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div></div>`;
+  const agoD = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')], ['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)'], ['log', 'Activity Log']];
+  const url = 'http://skyrim.net/skybook/group/' + encodeURIComponent(id);
+  const heroBtns = g.isMember
+    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
+    : `${g.playerApplied ? '<span class="gpill apps" style="padding:7px 12px">Application pending</span>' : `<button class="pri" data-act="gact" data-a="${g.openRecruit ? 'join' : 'apply'}" data-id="${esc(id)}">${g.openRecruit ? '\uFF0B Join Guild' : '\u2709 Apply to Join'}</button>`}${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}`;
+  let body = '';
+  if (sec === 'overview') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
+          <div class="glist">${g.notices.length ? g.notices.map(n => `<div class="gnotice"><div class="gnh"><b>${esc(n.by)}</b><small>${esc(agoD(n.ago))}</small></div><p>${textHtml(n.text)}</p></div>`).join('') : '<p class="gnone">No announcements posted yet.</p>'}</div></section>
+      </div>
+      <aside class="gh-side">
+        <section class="card gsec"><h5>Guild Summary</h5><div class="gstats">
+          <div><b>${g.memberCount}</b><span>Members</span></div>
+          <div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div>
+          <div><b>${g.vault.length}</b><span>Vault Items</span></div>
+          <div><b>${g.apps.length}</b><span>Pending Apps</span></div>
+        </div>
+        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div></div></section>
+        <section class="card gsec"><h5>Recent Activity</h5><div class="glog">${g.log.slice(0, 8).map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">Quiet so far.</p>'}</div></section>
+      </aside>
+    </div>`;
+  } else if (sec === 'roster') {
+    body = `<section class="card gsec"><h5>Guild Roster <small>${plural(g.memberCount, 'member')} \u00b7 sorted by rank &amp; renown</small></h5>
+      <div class="gtable-w"><table class="gtable"><thead><tr><th>Member</th><th>Rank</th><th>Role</th><th>Renown</th><th>Bank Dues</th><th>Note</th>${g.canManage ? '<th>Manage</th>' : ''}</tr></thead><tbody>
+      ${g.roster.map(m => `<tr class="${m.you ? 'gyou' : ''}${m.dead ? ' gdead' : ''}">
+        <td><div class="gmem" ${m.you ? 'data-go="book:@you"' : goP(m.name)}>${av(m.name, 34)}<div><b>${nt(m.name, { badge: false })}</b>${m.dead ? '<small>dead</small>' : m.custom ? '<small>recruited</small>' : ''}</div></div></td>
+        <td><span class="grank r${m.rank}">${esc(m.rankName)}</span></td>
+        <td class="grole">${esc(m.role || '')}</td>
+        <td>${m.renown || 0}</td>
+        <td>${m.contributed ? m.contributed.toLocaleString('en-GB') + 'g' : '\u2014'}</td>
+        <td class="gnote">${esc(m.note || '')}</td>
+        ${g.canManage ? `<td class="gmgr">${!m.you && m.rank < g.myRank ? `${m.rank + 1 < g.myRank ? `<button class="gmb" data-act="gact" data-a="promote" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Promote">\u2191</button>` : ''}${m.rank > 0 ? `<button class="gmb" data-act="gact" data-a="demote" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Demote">\u2193</button>` : ''}<button class="gmb kick" data-act="gact" data-a="kick" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Kick from guild">\u2715</button>` : '<span class="gnone">\u2014</span>'}</td>` : ''}
+      </tr>`).join('')}</tbody></table></div></section>`;
+  } else if (sec === 'recruit') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Recruitment Pitch <small>${g.openRecruit ? 'Open recruitment' : 'Invite / application only'}</small></h5>
+          <p class="gmotd">${esc(g.pitch || '')}</p>
+          ${g.canManage ? `<div class="grec-bar">
+            <button class="${g.openRecruit ? 'pri' : 'sec'}" data-act="gact" data-a="openrecruit" data-id="${esc(id)}" data-open="${g.openRecruit ? '0' : '1'}">${g.openRecruit ? '\u2713 Open Recruitment (Click to Close)' : 'Invite Only (Click to Open)'}</button>
+            <button class="pri" data-act="gact" data-a="postad" data-id="${esc(id)}">\uD83D\uDCE3 Post Ad in [Recruit] Chat</button>
+          </div>
+          <form class="gctl" data-form="gact" data-a="pitch" data-id="${esc(id)}" style="margin-top:10px"><input name="t" maxlength="240" value="${esc(g.pitch || '')}" placeholder="Edit recruitment pitch..." autocomplete="off"><button class="sec">Save Pitch</button></form>` : !g.isMember && !g.playerApplied ? `<form class="gctl" data-form="gact" data-a="apply" data-id="${esc(id)}"><input name="t" maxlength="200" placeholder="Why do you want to join ${esc(g.label)}?" autocomplete="off"><button class="pri">${g.openRecruit ? 'Join Now' : 'Send Application'}</button></form>` : ''}
+        </section>
+        <section class="card gsec"><h5>Pending Applications <small>${g.apps.length} waiting</small></h5>
+          <div class="glist">${g.apps.length ? g.apps.map(a => `<div class="gapp"><div class="gmem" ${a.you ? 'data-go="book:@you"' : goP(a.name)}>${av(a.name, 40)}<div><b>${esc(a.name)}</b><small>${esc(agoD(a.ago))}</small><p>${esc(a.message)}</p></div></div>
+            ${g.canManage ? `<div class="gapp-b"><button class="pri" data-act="gact" data-a="appaccept" data-id="${esc(id)}" data-n="${esc(a.name)}">Accept</button><button class="sec" data-act="gact" data-a="appdecline" data-id="${esc(id)}" data-n="${esc(a.name)}">Decline</button></div>` : ''}</div>`).join('') : '<p class="gnone">No pending applications right now.</p>'}</div></section>
+      </div>
+      <aside class="gh-side">
+        ${g.canManage ? `<section class="card gsec"><h5>Recruit / Invite NPC</h5><p style="margin:0 0 10px;font-size:13px;color:#8a8d91">Invite someone from the resonance channel directly into ${esc(g.label)}.</p>
+          ${g.inviteCands.length ? `<form class="gctl col" data-form="gact" data-a="invite" data-id="${esc(id)}"><select name="n">${g.inviteCands.map(c => `<option value="${esc(c.name)}">${esc(c.name)}${c.role ? ' \u2014 ' + esc(c.role.slice(0, 34)) : ''}</option>`).join('')}</select><button class="pri">\uFF0B Recruit into Guild</button></form>` : '<p class="gnone">Everyone in the channel is already recruited.</p>'}</section>` : ''}
+      </aside>
+    </div>`;
+  } else if (sec === 'bank') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Guild Gold Treasury</h5>
+          <div class="gbank-bal"><div><small>Treasury Balance</small><b>${(g.gold || 0).toLocaleString('en-GB')} gold</b></div><div><small>Your Purse</small><b>${(g.playerGold || 0).toLocaleString('en-GB')} gold</b></div><div><small>Your Withdrawal Allowance</small><b>${!g.isMember ? 'Members only' : g.dailyLimit < 0 ? 'Unlimited (Leader)' : g.dailyLimit > 0 ? g.canWithdraw.toLocaleString('en-GB') + 'g left today' : 'Deposit only'}</b></div></div>
+          ${g.isMember ? `<div class="gbank-forms">
+            <form class="gctl" data-form="gact" data-a="depositgold" data-id="${esc(id)}"><input name="amt" type="number" min="1" max="${Math.max(1, g.playerGold || 1)}" placeholder="Gold to deposit"><button class="pri">Deposit Gold</button></form>
+            ${g.canWithdraw > 0 ? `<form class="gctl" data-form="gact" data-a="withdrawgold" data-id="${esc(id)}"><input name="amt" type="number" min="1" max="${g.canWithdraw}" placeholder="Gold to withdraw"><button class="sec">Withdraw Gold</button></form>` : ''}
+          </div>` : '<p class="gnone" style="margin-top:10px">Join this guild to deposit or withdraw from its treasury.</p>'}
+        </section>
+        <section class="card gsec"><h5>Shared Item Vault <small>${g.vault.length} stored stack(s)</small></h5>
+          ${g.isMember ? `<form class="gctl" data-form="gact" data-a="deposititem" data-id="${esc(id)}" style="margin-bottom:12px">
+            <select name="form">${(g.playerItems || []).map(it => `<option value="${it.form}">${esc(it.name)} (x${it.count}, ${it.value}g)</option>`).join('') || '<option value="0">No depositable items in inventory</option>'}</select>
+            <input name="cnt" type="number" min="1" max="50" value="1" style="max-width:74px" title="Quantity">
+            <button class="pri"${!(g.playerItems || []).length ? ' disabled' : ''}>Deposit Item</button>
+          </form>` : ''}
+          <div class="gvault">${g.vault.length ? g.vault.map(v => `<div class="gvrow"><div><b>${esc(v.name)}</b> <span class="gvc">x${v.count}</span><small>Deposited by ${esc(v.by)} \u00b7 ${esc(agoD(v.ago))}</small></div>${g.isMember && g.myRank >= 1 ? `<button class="sec" data-act="gact" data-a="withdrawitem" data-id="${esc(id)}" data-vid="${v.id}" data-cnt="1">Take 1</button>${v.count > 1 ? `<button class="sec" data-act="gact" data-a="withdrawitem" data-id="${esc(id)}" data-vid="${v.id}" data-cnt="${v.count}">Take All</button>` : ''}` : ''}</div>`).join('') : '<p class="gnone">The guild vault is empty. Deposit spare gear, potions, or materials above.</p>'}</div>
+        </section>
+      </div>
+      <aside class="gh-side">
+        <section class="card gsec"><h5>Bank Ledger</h5><div class="glog">${g.log.filter(l => l.kind === 'bank').slice(0, 18).map(l => `<div class="glr"><span class="glk bank">bank</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">No bank transactions yet.</p>'}</div></section>
+      </aside>
+    </div>`;
+  } else {
+    body = `<section class="card gsec"><h5>Guild Activity Log <small>${g.log.length} entries</small></h5>
+      <div class="glog">${g.log.map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">No activity recorded yet.</p>'}</div></section>`;
+  }
+  return `<div class="groups ghall">
+    <div class="gcrumb"><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div>
+    <header class="card ghero" style="--bc:${esc(g.color)}">
+      <div class="gh-id">${BADGE_ICON[id] || ''}<div>
+        <div class="gtrow"><h1>${esc(g.label)}</h1>${g.tag ? `<span class="gbadge-pill big" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}<span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret Order' : g.openRecruit ? 'Recruiting' : 'Invite Only'}</span></div>
+        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b>${g.isMember ? ` \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
+      </div></div>
+      <div class="gh-acts">${heroBtns}</div>
+    </header>
+    <nav class="gtabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="group:${esc(id)}:${k}">${n}</button>`).join('')}</nav>
+    ${body}
+  </div>`;
 }
 function profileHtml(name, sec) {
   const you = isYou(name), P = personOf(name), key = lower(you ? S.player : name), prof = S.profiles[key] || {};
@@ -4921,6 +5121,7 @@ function urlOf(r) {
   if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
   if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
   if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book' && r.v === 'group') return 'http://skyrim.net/skybook/group/' + encodeURIComponent(r.id) + (r.sec && r.sec !== 'overview' ? '/' + r.sec : '');
   if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'http://oculory/' + r.p;
 }
@@ -4928,6 +5129,7 @@ function titleOf(r) {
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
   if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
+  if (r.p === 'book' && r.v === 'group') return ((S.guilds[r.id] || S.badges[r.id] || {}).label || r.id) + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
   if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
@@ -4990,6 +5192,8 @@ function want(r) {
   if (r.p === 'home') { send('games', ''); send('mods', ''); return; }   // 2.6.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
+  if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
+  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -5092,7 +5296,7 @@ function onData(d) {
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
-    if (r.p === 'book' && /^(people|groups|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.notices || d.you)) return;
+    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.notices || d.you)) return;
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
@@ -5126,6 +5330,7 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/group\/([^/]+)(?:\/(\w+))?\/?$/))) return ['skybook', { p: 'book', v: 'group', id: decodeURIComponent(m[1]), sec: m[2] || 'overview' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/post\/(\d+)(?:\/(\d+))?\/?$/))) {
     const pid = +m[1], idx = +(m[2] || 0), p = S.posts.get(pid);
     pendingLb = { kind: 'post', postId: pid, idx, at: Date.now() };
@@ -5297,6 +5502,7 @@ function goTo(v) {
   if (k === 'hall') return openSite('hall', { p: 'hall', v: a || '' });   // 2.5.0
   if (k === 'lex') { LEX.q = ''; return openSite('lexicon', { p: 'lexicon', v: a || '' }); }   // 2.3.0
   if (k === 'firm') return openSite('skybook', { p: 'book', v: 'firm', id: decodeURIComponent(v.slice(5)) });
+  if (k === 'group') return openSite('skybook', { p: 'book', v: 'group', id: decodeURIComponent(a || ''), sec: b || 'overview' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
   if (k === 'tube') {   // 2.2.1: SkyTube's own pages: home, trend, friends, liked, ch:<who>[:sort], tag:<tag>
     const x = decodeURIComponent(b || '');
@@ -5421,6 +5627,17 @@ page.addEventListener('click', e => {
     case 'report': send('report', { name: d.n, why: '' }); break;
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
+    case 'gchat': send('draft', { text: '/f ' }); break;   // 2.8.4: jump straight to Faction chat
+    case 'gact': {   // 2.8.4: Guild Hall action button
+      const payload = { id: d.id, act: d.a };
+      if (d.n) payload.name = d.n;
+      if (d.r !== undefined) payload.rank = +d.r;
+      if (d.open !== undefined) payload.open = d.open === '1';
+      if (d.vid !== undefined) payload.vaultId = +d.vid;
+      if (d.cnt !== undefined) payload.count = +d.cnt;
+      send('guildAct', payload);
+      break;
+    }
     case 'flitem': flOpen = d.id; paint(cur, true); break;
     case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
     case 'flbuy': send('flareBuy', d.id); break;
@@ -5504,6 +5721,16 @@ page.addEventListener('submit', e => {
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
+    case 'gact': {   // 2.8.4: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem)
+      const payload = { id: f.dataset.id, act: f.dataset.a };
+      if (f.elements.t) { payload.text = f.elements.t.value.trim(); if (f.dataset.a === 'notice' || f.dataset.a === 'apply') f.elements.t.value = ''; }
+      if (f.elements.n) payload.name = f.elements.n.value;
+      if (f.elements.amt) { payload.amount = parseInt(f.elements.amt.value, 10) || 0; f.elements.amt.value = ''; }
+      if (f.elements.form) payload.form = parseInt(f.elements.form.value, 10) || 0;
+      if (f.elements.cnt) payload.count = parseInt(f.elements.cnt.value, 10) || 1;
+      send('guildAct', payload);
+      break;
+    }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }

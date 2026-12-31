@@ -87,7 +87,7 @@ Every task posted in LFM must be genuine and completable. Idle gossip, wares for
 entry('recruitment', 'Recruitment', F, ['recruit', 'recruitment', 'recruiting', 'guild recruitment', 'join a faction', 'join a guild'], '''
 The channel where Skyrim's public factions, guilds, colleges, legions and orders advertise for new members: what they stand for, who they are looking for, and where applicants should report in person.
 
-Open orders—the Companions, the College of Winterhold, the Bards College, the Dawnguard, the Imperial Legion, the Stormcloaks—recruit openly here. Certain quieter orders in the Ratway or behind black doors do not advertise in public, and anyone claiming they do is lying or about to be visited.
+Open orders—the Companions, the College of Winterhold, the Bards College, the Dawnguard, the Imperial Legion, the Stormcloaks—recruit openly here and keep full Guild Halls on [[skybook|SkyBook]] with rosters, ranks, applications, announcements, and a shared guild bank. Certain quieter orders in the Ratway or behind black doors do not advertise in public, and anyone claiming they do is lying or about to be visited.
 
 Recruitment is strictly for faction and guild recruiting and inquiries about joining. General banter, wares and random quests belong in [[world|World]], [[trade|Trade]] or [[lfm|LFM]]; off-topic posts here draw the [[moderators]].''',
   'Recruitment ([Recruit] / /recruit) is where Skyrim\'s public factions and guilds advertise for new members and answer joining inquiries. Secret orders do not advertise openly. Off-topic chatter belongs in World, Trade or LFM.',

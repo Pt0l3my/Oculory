@@ -304,14 +304,17 @@ namespace Flare
             static const std::unordered_set<std::string> kNine = { "akatosh", "arkay", "dibella", "julianos", "kynareth", "mara", "stendarr", "talos", "zenithar" };
             return kNine.contains(Util::Lower(a_name)) ? "aedra" : "daedra";
         }
-        if (const auto it = Curated().find(Util::Lower(a_name)); it != Curated().end()) return it->second;
+        if (const auto custom = Factions::MemberGuild(a_name); !custom.empty()) return custom;
+        if (const auto it = Curated().find(Util::Lower(a_name)); it != Curated().end()) {
+            if (!Factions::MemberKicked(it->second, a_name)) return it->second;
+        }
         if (a_group == "court") {
-            if (auto c = CourtFromRole(a_role); !c.empty()) return c;
+            if (auto c = CourtFromRole(a_role); !c.empty() && !Factions::MemberKicked(c, a_name)) return c;
         }
         if (auto* npc = a_base ? RE::TESForm::LookupByID<RE::TESNPC>(a_base) : nullptr) {
             for (const auto& fr : npc->factions) {
                 if (fr.rank < 0) continue;
-                if (auto b = BadgeOfFaction(fr.faction); !b.empty()) return b;
+                if (auto b = BadgeOfFaction(fr.faction); !b.empty() && !Factions::MemberKicked(b, a_name)) return b;
             }
         }
         return {};
@@ -319,16 +322,26 @@ namespace Flare
 
     std::vector<std::string> PlayerBadges()
     {
-        std::scoped_lock lock(g_mx);
-        ScanFactions();
-        std::vector<std::string> out;
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        if (!player) return out;
-        for (const auto& [f, b] : g_badgeFactions) {
-            if (std::find(out.begin(), out.end(), b) != out.end()) continue;
-            if (player->IsInFaction(f)) out.push_back(b);
-            if (out.size() >= 3) break;
+        std::vector<std::string> raw;
+        {
+            std::scoped_lock lock(g_mx);
+            ScanFactions();
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            if (player) {
+                for (const auto& [f, b] : g_badgeFactions) {
+                    if (std::find(raw.begin(), raw.end(), b) != raw.end()) continue;
+                    if (player->IsInFaction(f)) raw.push_back(b);
+                }
+            }
         }
+        std::vector<std::string> out;
+        for (const auto& b : raw) {
+            if (!Factions::PlayerLeft(b)) out.push_back(b);
+        }
+        for (const auto& b : Factions::PlayerGuilds()) {
+            if (std::find(out.begin(), out.end(), b) == out.end()) out.push_back(b);
+        }
+        if (out.size() > 6) out.resize(6);
         return out;
     }
 

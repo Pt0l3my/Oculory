@@ -7906,7 +7906,7 @@ namespace
             { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
-            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); }
             { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
             { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }
@@ -9996,6 +9996,7 @@ namespace WorldChat
         j["minds"] = Minds::Save();               // 2.7.0
         j["notices"] = Notices::Save();           // 2.7.1
         j["walls"] = Walls::Save();               // 2.5.0
+        j["factions"] = Factions::Save();         // 2.8.4
         j["box"] = Chat::Save();                  // 2.6.4
         return j;
     }
@@ -10364,6 +10365,7 @@ namespace WorldChat
                 Minds::Load(j.value("minds", json::object()));              // 2.7.0
                 Notices::Load(j.value("notices", json::array()));           // 2.7.1
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
+                Factions::Load(j.value("factions", json::object()), a_intfc);   // 2.8.4
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
                 g_lfmTasks.clear();
@@ -10405,6 +10407,7 @@ namespace WorldChat
         clear("Clearing: contests", [] { Contests::Clear(); });
         clear("Clearing: the Hall", [] { Hall::Clear(); });
         clear("Clearing: walls", [] { Walls::Clear(); });
+        clear("Clearing: factions", [] { Factions::Clear(); });
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();

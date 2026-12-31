@@ -181,6 +181,7 @@ function sbTop(active) {
 }
 function pageBook(r) {
   if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'group') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${guildHallHtml(r.id, r.sec || 'overview')}</div>`;
   if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
   if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
@@ -207,13 +208,126 @@ function groupsHtml() {
   (S.you.badges || []).forEach(b => { if (badgeOk(b)) (by[b] = by[b] || []).unshift(S.player); });
   const fam = {};
   S.people.forEach(p => { if (p.group) (fam[p.group] = fam[p.group] || []).push(p.name); });
-  const card = (title, sub, color, icon, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh">${icon}<div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
-      <div class="gm">${names.slice(0, 40).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 40 ? `<div class="more">and ${names.length - 40} more</div>` : ''}</div></section>`;
-  const badges = Object.keys(by).sort((a, b) => by[b].length - by[a].length);
-  return `<div class="groups"><h2>Groups <small>a group for each faction; its badge sits beside its members' names everywhere on Skyrim.net and in World chat</small></h2>
-    <div class="ggrid">${badges.map(b => card(S.badges[b].label, plural(by[b].length, 'member') + (S.badges[b].secret ? ' \u00b7 secret: only members see it' : ''), S.badges[b].color, BADGE_ICON[b] || '', by[b])).join('') || empty('Nobody carries a badge yet (Oculory > Standing > Badges).')}</div>
-    <h2 style="margin-top:22px">How they know you <small>the channel by how each came into it</small></h2>
-    <div class="ggrid">${Object.keys(fam).map(g => card(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', '', fam[g])).join('')}</div></div>`;
+  const dir = (S.groups && S.groups.length) ? S.groups : Object.keys(by).filter(b => b !== 'daedra' && b !== 'aedra').sort((a, b) => by[b].length - by[a].length).map(b => ({
+    id: b, label: (S.badges[b] || {}).label || b, tag: (S.badges[b] || {}).tag || '', color: (S.badges[b] || {}).color || '#c9a35a',
+    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', appCount: 0
+  }));
+  const guildCard = g => `<section class="card grp gdir" style="--bc:${esc(g.color)}" data-go="group:${esc(g.id)}">
+    <div class="gh">${BADGE_ICON[g.id] || ''}<div style="flex:1;min-width:0">
+      <div class="gtrow"><b>${esc(g.label)}</b>${g.tag ? `<span class="gbadge-pill" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}${g.isMember ? `<span class="gpill mem">${esc(g.myRankName || 'Member')}</span>` : ''}</div>
+      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
+    </div></div>
+    ${g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
+    <div class="gfoot"><span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret order' : g.openRecruit ? 'Recruiting' : 'Invite only'}</span>${g.appCount ? `<span class="gpill apps">${g.appCount} pending</span>` : ''}<span class="gopen">Open Guild Hall \u2192</span></div>
+  </section>`;
+  const famCard = (title, sub, color, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh"><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+      <div class="gm">${names.slice(0, 30).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 30 ? `<div class="more">and ${names.length - 30} more</div>` : ''}</div></section>`;
+  return `<div class="groups"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and announcements. Click any faction to enter its Guild Hall.</small></h2>
+    <div class="ggrid">${dir.map(guildCard).join('') || empty('Loading faction halls\u2026')}</div>
+    <h2 style="margin-top:26px">How they know you <small>the channel by how each came into it</small></h2>
+    <div class="ggrid">${Object.keys(fam).map(g => famCard(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
+}
+function guildHallHtml(id, sec) {
+  const g = S.guilds[id];
+  if (!g) return `<div class="groups"><div class="card" style="padding:28px;text-align:center"><b>Loading Guild Hall\u2026</b><p style="color:#8a8d91">Reading roster, ranks, and bank ledger from Skyrim.</p><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div></div>`;
+  const agoD = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')], ['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)'], ['log', 'Activity Log']];
+  const url = 'http://skyrim.net/skybook/group/' + encodeURIComponent(id);
+  const heroBtns = g.isMember
+    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
+    : `${g.playerApplied ? '<span class="gpill apps" style="padding:7px 12px">Application pending</span>' : `<button class="pri" data-act="gact" data-a="${g.openRecruit ? 'join' : 'apply'}" data-id="${esc(id)}">${g.openRecruit ? '\uFF0B Join Guild' : '\u2709 Apply to Join'}</button>`}${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}`;
+  let body = '';
+  if (sec === 'overview') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
+          <div class="glist">${g.notices.length ? g.notices.map(n => `<div class="gnotice"><div class="gnh"><b>${esc(n.by)}</b><small>${esc(agoD(n.ago))}</small></div><p>${textHtml(n.text)}</p></div>`).join('') : '<p class="gnone">No announcements posted yet.</p>'}</div></section>
+      </div>
+      <aside class="gh-side">
+        <section class="card gsec"><h5>Guild Summary</h5><div class="gstats">
+          <div><b>${g.memberCount}</b><span>Members</span></div>
+          <div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div>
+          <div><b>${g.vault.length}</b><span>Vault Items</span></div>
+          <div><b>${g.apps.length}</b><span>Pending Apps</span></div>
+        </div>
+        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div></div></section>
+        <section class="card gsec"><h5>Recent Activity</h5><div class="glog">${g.log.slice(0, 8).map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">Quiet so far.</p>'}</div></section>
+      </aside>
+    </div>`;
+  } else if (sec === 'roster') {
+    body = `<section class="card gsec"><h5>Guild Roster <small>${plural(g.memberCount, 'member')} \u00b7 sorted by rank &amp; renown</small></h5>
+      <div class="gtable-w"><table class="gtable"><thead><tr><th>Member</th><th>Rank</th><th>Role</th><th>Renown</th><th>Bank Dues</th><th>Note</th>${g.canManage ? '<th>Manage</th>' : ''}</tr></thead><tbody>
+      ${g.roster.map(m => `<tr class="${m.you ? 'gyou' : ''}${m.dead ? ' gdead' : ''}">
+        <td><div class="gmem" ${m.you ? 'data-go="book:@you"' : goP(m.name)}>${av(m.name, 34)}<div><b>${nt(m.name, { badge: false })}</b>${m.dead ? '<small>dead</small>' : m.custom ? '<small>recruited</small>' : ''}</div></div></td>
+        <td><span class="grank r${m.rank}">${esc(m.rankName)}</span></td>
+        <td class="grole">${esc(m.role || '')}</td>
+        <td>${m.renown || 0}</td>
+        <td>${m.contributed ? m.contributed.toLocaleString('en-GB') + 'g' : '\u2014'}</td>
+        <td class="gnote">${esc(m.note || '')}</td>
+        ${g.canManage ? `<td class="gmgr">${!m.you && m.rank < g.myRank ? `${m.rank + 1 < g.myRank ? `<button class="gmb" data-act="gact" data-a="promote" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Promote">\u2191</button>` : ''}${m.rank > 0 ? `<button class="gmb" data-act="gact" data-a="demote" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Demote">\u2193</button>` : ''}<button class="gmb kick" data-act="gact" data-a="kick" data-id="${esc(id)}" data-n="${esc(m.name)}" data-r="${m.rank}" title="Kick from guild">\u2715</button>` : '<span class="gnone">\u2014</span>'}</td>` : ''}
+      </tr>`).join('')}</tbody></table></div></section>`;
+  } else if (sec === 'recruit') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Recruitment Pitch <small>${g.openRecruit ? 'Open recruitment' : 'Invite / application only'}</small></h5>
+          <p class="gmotd">${esc(g.pitch || '')}</p>
+          ${g.canManage ? `<div class="grec-bar">
+            <button class="${g.openRecruit ? 'pri' : 'sec'}" data-act="gact" data-a="openrecruit" data-id="${esc(id)}" data-open="${g.openRecruit ? '0' : '1'}">${g.openRecruit ? '\u2713 Open Recruitment (Click to Close)' : 'Invite Only (Click to Open)'}</button>
+            <button class="pri" data-act="gact" data-a="postad" data-id="${esc(id)}">\uD83D\uDCE3 Post Ad in [Recruit] Chat</button>
+          </div>
+          <form class="gctl" data-form="gact" data-a="pitch" data-id="${esc(id)}" style="margin-top:10px"><input name="t" maxlength="240" value="${esc(g.pitch || '')}" placeholder="Edit recruitment pitch..." autocomplete="off"><button class="sec">Save Pitch</button></form>` : !g.isMember && !g.playerApplied ? `<form class="gctl" data-form="gact" data-a="apply" data-id="${esc(id)}"><input name="t" maxlength="200" placeholder="Why do you want to join ${esc(g.label)}?" autocomplete="off"><button class="pri">${g.openRecruit ? 'Join Now' : 'Send Application'}</button></form>` : ''}
+        </section>
+        <section class="card gsec"><h5>Pending Applications <small>${g.apps.length} waiting</small></h5>
+          <div class="glist">${g.apps.length ? g.apps.map(a => `<div class="gapp"><div class="gmem" ${a.you ? 'data-go="book:@you"' : goP(a.name)}>${av(a.name, 40)}<div><b>${esc(a.name)}</b><small>${esc(agoD(a.ago))}</small><p>${esc(a.message)}</p></div></div>
+            ${g.canManage ? `<div class="gapp-b"><button class="pri" data-act="gact" data-a="appaccept" data-id="${esc(id)}" data-n="${esc(a.name)}">Accept</button><button class="sec" data-act="gact" data-a="appdecline" data-id="${esc(id)}" data-n="${esc(a.name)}">Decline</button></div>` : ''}</div>`).join('') : '<p class="gnone">No pending applications right now.</p>'}</div></section>
+      </div>
+      <aside class="gh-side">
+        ${g.canManage ? `<section class="card gsec"><h5>Recruit / Invite NPC</h5><p style="margin:0 0 10px;font-size:13px;color:#8a8d91">Invite someone from the resonance channel directly into ${esc(g.label)}.</p>
+          ${g.inviteCands.length ? `<form class="gctl col" data-form="gact" data-a="invite" data-id="${esc(id)}"><select name="n">${g.inviteCands.map(c => `<option value="${esc(c.name)}">${esc(c.name)}${c.role ? ' \u2014 ' + esc(c.role.slice(0, 34)) : ''}</option>`).join('')}</select><button class="pri">\uFF0B Recruit into Guild</button></form>` : '<p class="gnone">Everyone in the channel is already recruited.</p>'}</section>` : ''}
+      </aside>
+    </div>`;
+  } else if (sec === 'bank') {
+    body = `<div class="gh-grid">
+      <div class="gh-main">
+        <section class="card gsec"><h5>Guild Gold Treasury</h5>
+          <div class="gbank-bal"><div><small>Treasury Balance</small><b>${(g.gold || 0).toLocaleString('en-GB')} gold</b></div><div><small>Your Purse</small><b>${(g.playerGold || 0).toLocaleString('en-GB')} gold</b></div><div><small>Your Withdrawal Allowance</small><b>${!g.isMember ? 'Members only' : g.dailyLimit < 0 ? 'Unlimited (Leader)' : g.dailyLimit > 0 ? g.canWithdraw.toLocaleString('en-GB') + 'g left today' : 'Deposit only'}</b></div></div>
+          ${g.isMember ? `<div class="gbank-forms">
+            <form class="gctl" data-form="gact" data-a="depositgold" data-id="${esc(id)}"><input name="amt" type="number" min="1" max="${Math.max(1, g.playerGold || 1)}" placeholder="Gold to deposit"><button class="pri">Deposit Gold</button></form>
+            ${g.canWithdraw > 0 ? `<form class="gctl" data-form="gact" data-a="withdrawgold" data-id="${esc(id)}"><input name="amt" type="number" min="1" max="${g.canWithdraw}" placeholder="Gold to withdraw"><button class="sec">Withdraw Gold</button></form>` : ''}
+          </div>` : '<p class="gnone" style="margin-top:10px">Join this guild to deposit or withdraw from its treasury.</p>'}
+        </section>
+        <section class="card gsec"><h5>Shared Item Vault <small>${g.vault.length} stored stack(s)</small></h5>
+          ${g.isMember ? `<form class="gctl" data-form="gact" data-a="deposititem" data-id="${esc(id)}" style="margin-bottom:12px">
+            <select name="form">${(g.playerItems || []).map(it => `<option value="${it.form}">${esc(it.name)} (x${it.count}, ${it.value}g)</option>`).join('') || '<option value="0">No depositable items in inventory</option>'}</select>
+            <input name="cnt" type="number" min="1" max="50" value="1" style="max-width:74px" title="Quantity">
+            <button class="pri"${!(g.playerItems || []).length ? ' disabled' : ''}>Deposit Item</button>
+          </form>` : ''}
+          <div class="gvault">${g.vault.length ? g.vault.map(v => `<div class="gvrow"><div><b>${esc(v.name)}</b> <span class="gvc">x${v.count}</span><small>Deposited by ${esc(v.by)} \u00b7 ${esc(agoD(v.ago))}</small></div>${g.isMember && g.myRank >= 1 ? `<button class="sec" data-act="gact" data-a="withdrawitem" data-id="${esc(id)}" data-vid="${v.id}" data-cnt="1">Take 1</button>${v.count > 1 ? `<button class="sec" data-act="gact" data-a="withdrawitem" data-id="${esc(id)}" data-vid="${v.id}" data-cnt="${v.count}">Take All</button>` : ''}` : ''}</div>`).join('') : '<p class="gnone">The guild vault is empty. Deposit spare gear, potions, or materials above.</p>'}</div>
+        </section>
+      </div>
+      <aside class="gh-side">
+        <section class="card gsec"><h5>Bank Ledger</h5><div class="glog">${g.log.filter(l => l.kind === 'bank').slice(0, 18).map(l => `<div class="glr"><span class="glk bank">bank</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">No bank transactions yet.</p>'}</div></section>
+      </aside>
+    </div>`;
+  } else {
+    body = `<section class="card gsec"><h5>Guild Activity Log <small>${g.log.length} entries</small></h5>
+      <div class="glog">${g.log.map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">No activity recorded yet.</p>'}</div></section>`;
+  }
+  return `<div class="groups ghall">
+    <div class="gcrumb"><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div>
+    <header class="card ghero" style="--bc:${esc(g.color)}">
+      <div class="gh-id">${BADGE_ICON[id] || ''}<div>
+        <div class="gtrow"><h1>${esc(g.label)}</h1>${g.tag ? `<span class="gbadge-pill big" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}<span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret Order' : g.openRecruit ? 'Recruiting' : 'Invite Only'}</span></div>
+        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b>${g.isMember ? ` \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
+      </div></div>
+      <div class="gh-acts">${heroBtns}</div>
+    </header>
+    <nav class="gtabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="group:${esc(id)}:${k}">${n}</button>`).join('')}</nav>
+    ${body}
+  </div>`;
 }
 function profileHtml(name, sec) {
   const you = isYou(name), P = personOf(name), key = lower(you ? S.player : name), prof = S.profiles[key] || {};

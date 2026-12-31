@@ -316,6 +316,29 @@ namespace Browser
             host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses
             PushFirms();
+        } else if (a_command == "groups") {   // 2.8.4: SkyBook's Guild Halls directory
+            Util::RunOnGameThread([]() {
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obGroups", Util::Dump(Factions::Directory()));
+            });
+        } else if (a_command == "guild") {   // 2.8.4: full Guild Hall page data for one faction id
+            if (a_arg.empty() || a_arg.size() > 64) return;
+            Util::RunOnGameThread([id = Util::Lower(a_arg)]() {
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obGuild", Util::Dump(Factions::Page(id)));
+            });
+        } else if (a_command == "guildAct") {   // 2.8.4: join/apply/leave/promote/demote/kick/invite/bank/motd/notice/postad
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::Lower(Util::JStr(j, "id"));
+                if (id.empty() || id.size() > 64) return;
+                Util::RunOnGameThread([j, id]() {
+                    const auto msg = Factions::Act(j);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) {
+                        if (!msg.empty()) h->CallBrowser("obNote", Util::Dump(json(msg)));
+                        h->CallBrowser("obGuild", Util::Dump(Factions::Page(id)));
+                        h->CallBrowser("obGroups", Util::Dump(Factions::Directory()));
+                    }
+                });
+            } catch (...) {}
         } else if (a_command == "firmSuggest") {   // the model makes one up
             Economy::NameIt("e:you");
             PushFirms();

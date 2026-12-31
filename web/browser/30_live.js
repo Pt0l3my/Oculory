@@ -232,6 +232,9 @@ function friendRel(name) {   // you and name on SkyBook: 'friends', 'sent', 'rec
 window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name) { S.profiles[lower(p.name)] = p; changed('profile'); } });
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
+S.groups = []; S.guilds = {};
+window.obGroups = guard('obGroups', a => { const d = parse(a); if (Array.isArray(d)) { S.groups = d; changed('groups'); } });
+window.obGuild = guard('obGuild', a => { const d = parse(a); if (d && d.id) { S.guilds[d.id] = d; changed('groups'); } });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
 window.obLinkPreview = guard('obLinkPreview', a => { const d = parse(a); if (d && typeof OcLinks !== 'undefined') OcLinks.set(d); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));

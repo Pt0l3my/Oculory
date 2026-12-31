@@ -1932,6 +1932,21 @@ namespace Walls   // 2.5.0: friends write on each other's pages on SkyBook (Wall
     void Clear();
 }
 
+namespace Factions   // 2.8.4: WoW-style faction guild management, recruitment & guild bank (Factions.cpp)
+{
+    std::vector<std::string> PlayerGuilds();                            // guilds joined by player through Oculory
+    bool PlayerLeft(const std::string& guildId);                        // guild player left via Oculory
+    std::string MemberGuild(const std::string& name);                   // custom guild an NPC was recruited into, "" none
+    bool MemberKicked(const std::string& guildId, const std::string& name);
+    json Directory();                                                   // summary cards for SkyBook Groups directory
+    json Page(const std::string& guildId);                              // full Guild Hall data (roster, apps, bank, vault, log)
+    std::string Act(const json& req);                                   // game thread: join/apply/leave/promote/demote/kick/invite/bank/motd
+    void Tick();                                                        // game thread: autonomous NPC dues & applications
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Clear();
+}
+
 namespace Typing
 {
     // 2.1.4: typing in the game (Typing.cpp): while the box is typed into, Oculory takes the keyboard and the mouse

@@ -234,10 +234,26 @@ namespace Links
                     return out;
                 }
                 if (rest == "groups") {
-                    out["title"] = "Groups | SkyBook";
-                    out["desc"] = "Guilds, courts, factions, and legends on SkyBook.";
-                    out["summary"] = "SkyBook Groups directory.";
+                    out["title"] = "Groups & Guild Halls | SkyBook";
+                    out["desc"] = "Guilds, courts, factions, and orders on SkyBook.";
+                    out["summary"] = "SkyBook Groups & Guild Halls directory.";
                     return out;
+                }
+                if (rest.starts_with("group/")) {
+                    const auto gid = rest.substr(6);
+                    const auto catalog = Flare::BadgeCatalog();
+                    if (catalog.is_object() && catalog.contains(gid)) {
+                        const auto& info = catalog[gid];
+                        const auto nm = Util::JStr(info, "label", gid);
+                        const auto col = Util::JStr(info, "color", "#4a8ee8");
+                        out["color"] = col;
+                        out["kind"] = "group";
+                        out["id"] = gid;
+                        out["title"] = nm + " · Guild Hall | SkyBook";
+                        out["desc"] = "Guild Hall, roster, recruitment, and shared bank for " + nm + " on SkyBook.";
+                        out["summary"] = "SkyBook Guild Hall page for " + nm + " (roster, ranks, recruitment, guild bank, and announcements).";
+                        return out;
+                    }
                 }
                 if (rest == "businesses") {
                     out["title"] = "Businesses | SkyBook";

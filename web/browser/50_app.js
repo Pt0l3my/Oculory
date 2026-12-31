@@ -30,6 +30,7 @@ function urlOf(r) {
   if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
   if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
   if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book' && r.v === 'group') return 'http://skyrim.net/skybook/group/' + encodeURIComponent(r.id) + (r.sec && r.sec !== 'overview' ? '/' + r.sec : '');
   if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
   return 'http://oculory/' + r.p;
 }
@@ -37,6 +38,7 @@ function titleOf(r) {
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
   if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
+  if (r.p === 'book' && r.v === 'group') return ((S.guilds[r.id] || S.badges[r.id] || {}).label || r.id) + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
   if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
@@ -99,6 +101,8 @@ function want(r) {
   if (r.p === 'home') { send('games', ''); send('mods', ''); return; }   // 2.6.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
+  if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
+  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -201,7 +205,7 @@ function onData(d) {
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
-    if (r.p === 'book' && /^(people|groups|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.notices || d.you)) return;
+    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.notices || d.you)) return;
     const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
@@ -235,6 +239,7 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/group\/([^/]+)(?:\/(\w+))?\/?$/))) return ['skybook', { p: 'book', v: 'group', id: decodeURIComponent(m[1]), sec: m[2] || 'overview' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/post\/(\d+)(?:\/(\d+))?\/?$/))) {
     const pid = +m[1], idx = +(m[2] || 0), p = S.posts.get(pid);
     pendingLb = { kind: 'post', postId: pid, idx, at: Date.now() };
@@ -406,6 +411,7 @@ function goTo(v) {
   if (k === 'hall') return openSite('hall', { p: 'hall', v: a || '' });   // 2.5.0
   if (k === 'lex') { LEX.q = ''; return openSite('lexicon', { p: 'lexicon', v: a || '' }); }   // 2.3.0
   if (k === 'firm') return openSite('skybook', { p: 'book', v: 'firm', id: decodeURIComponent(v.slice(5)) });
+  if (k === 'group') return openSite('skybook', { p: 'book', v: 'group', id: decodeURIComponent(a || ''), sec: b || 'overview' });
   if (k === 'fl') { flOpen = ''; return openSite('flare', { p: 'flare', v: a || 'featured' }); }
   if (k === 'tube') {   // 2.2.1: SkyTube's own pages: home, trend, friends, liked, ch:<who>[:sort], tag:<tag>
     const x = decodeURIComponent(b || '');
@@ -530,6 +536,17 @@ page.addEventListener('click', e => {
     case 'report': send('report', { name: d.n, why: '' }); break;
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
+    case 'gchat': send('draft', { text: '/f ' }); break;   // 2.8.4: jump straight to Faction chat
+    case 'gact': {   // 2.8.4: Guild Hall action button
+      const payload = { id: d.id, act: d.a };
+      if (d.n) payload.name = d.n;
+      if (d.r !== undefined) payload.rank = +d.r;
+      if (d.open !== undefined) payload.open = d.open === '1';
+      if (d.vid !== undefined) payload.vaultId = +d.vid;
+      if (d.cnt !== undefined) payload.count = +d.cnt;
+      send('guildAct', payload);
+      break;
+    }
     case 'flitem': flOpen = d.id; paint(cur, true); break;
     case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
     case 'flbuy': send('flareBuy', d.id); break;
@@ -613,6 +630,16 @@ page.addEventListener('submit', e => {
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
+    case 'gact': {   // 2.8.4: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem)
+      const payload = { id: f.dataset.id, act: f.dataset.a };
+      if (f.elements.t) { payload.text = f.elements.t.value.trim(); if (f.dataset.a === 'notice' || f.dataset.a === 'apply') f.elements.t.value = ''; }
+      if (f.elements.n) payload.name = f.elements.n.value;
+      if (f.elements.amt) { payload.amount = parseInt(f.elements.amt.value, 10) || 0; f.elements.amt.value = ''; }
+      if (f.elements.form) payload.form = parseInt(f.elements.form.value, 10) || 0;
+      if (f.elements.cnt) payload.count = parseInt(f.elements.cnt.value, 10) || 1;
+      send('guildAct', payload);
+      break;
+    }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
