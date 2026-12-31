@@ -1915,6 +1915,7 @@ namespace Walls   // 2.5.0: friends write on each other's pages on SkyBook (Wall
     bool On();
     void Tick();                                     // game thread
     std::string Write(const std::string& owner, const std::string& text);              // you; "" done, else why not
+    void PostOwn(const std::string& text, const std::string& pic = {});                // 2.8.4: post text/link and/or picture onto your own SkyBook page wall
     void PostPicture(const std::string& pic, const std::string& text);                 // 2.8.4: upload a picture onto your SkyBook page wall
     std::string Answer(const std::string& owner, int id, const std::string& text);     // you, under a post
     struct Open { std::string who, text; };          // 2.7.0, for Minds

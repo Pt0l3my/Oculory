@@ -44,12 +44,19 @@ const plural = (n, one, many) => n + ' ' + (n === 1 ? one : many || one + 's');
 const kindLabel = k => ({ portrait: 'Picture', selfie: 'Selfie', photo: 'Photo', eye: 'Eye picture' }[k] || 'Picture');
 
 // ---- reactions and comments under a post -----------------------------------------------------------------------------
-function reactsHtml(id, compact) {
+const SHARE_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>';
+const LINK_SVG = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
+function shareBtnHtml(url, title, site) {
+  return `<button type="button" class="share-btn" data-act="shareMenu" data-url="${esc(url)}" data-title="${esc(title || '')}" data-site="${esc(site || 'skybook')}" title="Share to chat or another site">${SHARE_SVG}Share</button>`;
+}
+function reactsHtml(id, compact, noShare) {
   const R = reactRow(id);
   const chips = R.list.map(x => `<button class="rx${R.mine === x.e ? ' mine' : ''}" data-act="react" data-id="${id}" data-e="${esc(x.e)}" title="${esc(x.who.map(w => w || S.player).join(', '))}">${OcCos.artHtml(x.e)} ${x.n}</button>`).join('');
   const mine = (S.posts.get(+id) || {}).you;
   const add = S.reactions ? `<span class="rxadd"><button class="rx plus" data-act="rxpick" data-id="${id}" title="${mine ? 'Add a reaction' : 'Add a reaction, or hype'}">${compact ? pIc('smile') : '\u263A+'}</button></span>` : '';
-  return compact ? (chips ? `<div class="re">${chips}${add}</div>` : '') : `<div class="stats"><span class="emo">${chips || '<span class="none">No reactions yet</span>'}${add}</span><span>${plural((S.comments.get(id) || []).length, 'comment')}</span></div>`;
+  const post = !compact && !noShare ? S.posts.get(+id) : null;
+  const share = post ? shareBtnHtml('http://skyrim.net/skybook/post/' + post.id, (post.who || 'SkyBook') + '\u2019s post', 'skybook') : '';
+  return compact ? (chips ? `<div class="re">${chips}${add}</div>` : '') : `<div class="stats"><span class="emo">${chips || '<span class="none">No reactions yet</span>'}${add}</span><span class="stats-r"><span>${plural((S.comments.get(id) || []).length, 'comment')}</span>${share}</span></div>`;
 }
 function commentsHtml(id) {
   const list = S.comments.get(id) || [];
@@ -317,7 +324,7 @@ function wallHtml(name, prof, you) {
   const row = (w, t) => `<div class="cmt">${av(w, 30)}<div><b ${goP(w)}>${esc(w)}</b><span>${textHtml(t)}</span></div></div>`;
   return `<section class="card wall"><h5>${you ? 'On your page' : 'On ' + esc(name) + '\u2019s page'} <small style="font-weight:400;color:#8a8d91">from friends</small></h5>
     ${you || !may ? '' : `<form class="cmtform" data-form="wall" data-n="${esc(name)}">${av(S.player, 32)}<input name="t" maxlength="500" placeholder="Write something on ${esc(name)}\u2019s page..." autocomplete="off" aria-label="Write on the page"></form>`}
-    ${list.map(p => `<div class="wpost">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who, { badge: false })}</b><small>${p.ago ? p.ago === 1 ? 'yesterday' : p.ago + ' days ago' : 'today'}</small>${p.text ? `<p>${textHtml(p.text)}</p>` : ''}${p.pic ? `<div class="memepic" data-pic="${esc(p.pic)}" style="margin-top:6px"><img src="pictures/${encodeURIComponent(p.pic)}" alt=""></div>` : ''}${p.under.map(u => row(u.who, u.text)).join('')}
+    ${list.map(p => `<div class="wpost">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who, { badge: false })}</b><small>${p.ago ? p.ago === 1 ? 'yesterday' : p.ago + ' days ago' : 'today'}</small>${p.text ? `<p>${textHtml(p.text)}</p>` : ''}${p.pic ? `<div class="memepic" data-act="bigpic" data-f="${esc(p.pic)}" data-n="${esc(p.who || name)}" data-d="${esc(p.text || '')}" style="margin-top:6px;cursor:pointer" title="View picture"><img src="pictures/${encodeURIComponent(p.pic)}" alt=""></div>` : ''}${p.under.map(u => row(u.who, u.text)).join('')}
       ${may && (you || isYou(p.who)) ? `<form class="cmtform" data-form="wall" data-n="${esc(name)}" data-id="${p.id}"><input name="t" maxlength="400" placeholder="Answer..." autocomplete="off" aria-label="Answer"></form>` : ''}</div></div>`).join('')}</section>`;
 }
 
@@ -440,23 +447,48 @@ function pageAbout() {
 let faceFor = '';   // 2.7.2: whose portrait's buttons are shown on their page
 // ---- the picture viewer ------------------------------------------------------------------------------------------------------
 function lightboxHtml() { return `<div class="lb ${THEME.book}" role="dialog" aria-label="Picture"><div class="im"><div class="pan"><div class="hold"><img alt="" draggable="false"></div></div><button class="x" data-act="lbclose" aria-label="Close">\u2715</button><div class="zoomb"><button data-act="lbzoom" data-a="-1" title="Further away">\u2212</button><button class="t" data-act="lbzoom" data-a="0" title="All of it">Whole</button><button data-act="lbzoom" data-a="1" title="Closer (or click the picture)">+</button></div></div><aside></aside></div>`; }
-function openLightbox(src, who, kind, desc, postId) {
+function openLightbox(src, who, kind, desc, postId, opts) {
   const lb = cur.el.querySelector('.lb'); if (!lb) return;
   const img = lb.querySelector('img'), aside = lb.querySelector('aside');
+  const o = opts || {}, idx = o.idx || 0;
   if (LB.src !== src) { LB.src = src; LB.z = 1; LB.x = LB.y = 0; LB.side = 0; }   // the same one again (the page was drawn anew): as it was
   img.onload = () => lbLay(true);
   if (img.getAttribute('src') !== src) img.src = src;
   lb.dataset.post = postId || '';
+  lb.dataset.i = idx;
+  let directUrl = o.url || '';
+  if (!directUrl) {
+    if (postId) directUrl = 'http://skyrim.net/skybook/post/' + postId + (idx > 0 ? '/' + idx : '');
+    else if (who && (o.id || o.file)) directUrl = 'http://skyrim.net/skybook/' + (isYou(who) ? 'me' : slug(who)) + '/photo/' + encodeURIComponent(o.id || o.file);
+  }
+  LB.url = directUrl; LB.who = who || ''; LB.kind = kind || ''; LB.desc = desc || ''; LB.postId = postId || 0;
+  LB.opts = { url: directUrl, id: o.id || '', file: o.file || '', idx };
+  if (directUrl) {
+    urlIn.value = directUrl;
+    $('#status').textContent = directUrl;
+  }
   const p = postId ? S.posts.get(postId) : null;
+  const shareTitle = (who || 'SkyBook') + (kind ? ' \u00b7 ' + kind.split(' \u00b7 ')[0] : '');
+  const acts = directUrl ? `<div class="lb-acts">${shareBtnHtml(directUrl, shareTitle, 'skybook')}<button type="button" class="share-btn" data-act="copyLink" data-url="${esc(directUrl)}" title="Copy direct link">${LINK_SVG}Copy link</button></div>` : '';
   aside.innerHTML = `<div style="display:flex;gap:10px;align-items:center">${av(who, 40)}<div><b ${goP(who)}>${nt(who)}</b><div style="font-size:13px;color:#8a8d91">${esc(kind)}</div></div></div>
-    ${p && p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}<div class="desc">${esc(desc || '')}</div>${p ? reactsHtml(p.id) + commentsHtml(p.id) : ''}`;
+    ${acts}${p && p.text ? `<div class="body">${textHtml(p.text)}</div>` : ''}<div class="desc">${esc(desc || '')}</div>${p ? reactsHtml(p.id, false, true) + commentsHtml(p.id) : ''}`;
   lb.classList.add('on');
   lbLay(true);
   aside.scrollTop = LB.side;
 }
+function closeLightbox() {
+  const lb = cur && cur.el && cur.el.querySelector('.lb');
+  if (lb) lb.classList.remove('on');
+  LB.src = ''; LB.url = ''; LB.postId = 0; LB.who = ''; LB.kind = ''; LB.desc = ''; LB.opts = null;
+  if (cur && cur.hist && cur.hist[cur.hi]) {
+    const u = urlOf(cur.hist[cur.hi]);
+    urlIn.value = u;
+    $('#status').textContent = u;
+  }
+}
 // 2.7.2: the picture whole at first (a tall one was cut off below), then closer: a click on it or the buttons, Ctrl and the
 // wheel. What does not fit scrolls: the wheel, the bars, or dragged with the mouse.
-const LB = { src: '', z: 1, x: 0, y: 0, side: 0, drag: null };
+const LB = { src: '', url: '', who: '', kind: '', desc: '', postId: 0, opts: null, z: 1, x: 0, y: 0, side: 0, drag: null };
 function lbOn() { return cur && cur.el.querySelector('.lb.on'); }
 function lbSizes(lb) {
   const pan = lb.querySelector('.pan'), img = lb.querySelector('img'), im = lb.querySelector('.im');

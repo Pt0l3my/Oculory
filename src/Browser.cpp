@@ -392,6 +392,41 @@ namespace Browser
                     host->CallBrowser("obNote", Util::Dump(json("Shared short to World chat.")));
                 }
             } catch (...) {}
+        } else if (a_command == "share") {   // 2.8.4: {target, url, title?, text?}: share any SkyBook/SkyTube item to chat channels or SkyBook
+            try {
+                const auto j = json::parse(a_arg);
+                const auto target = Util::Lower(Util::JStr(j, "target"));
+                const auto url = Util::Trim(Util::JStr(j, "url"));
+                const auto title = Util::Trim(Util::JStr(j, "title"));
+                const auto extra = Util::Trim(Util::JStr(j, "text"));
+                if (url.empty() || url.size() > 360) return;
+                const auto urlLow = Util::Lower(url);
+                if (!urlLow.starts_with("http://skyrim.net") && !urlLow.starts_with("https://skyrim.net") && !urlLow.starts_with("http://oculory/")) return;
+                const std::string chatMsg = extra.empty() ? url : (extra + " " + url);
+                if (target == "skybook") {
+                    const std::string wallMsg = !extra.empty() ? (extra + " " + url) : (!title.empty() ? ("Shared " + title + " " + url) : ("Shared " + url));
+                    Walls::PostOwn(Util::Utf8Prefix(wallMsg, 600));
+                    host->CallBrowser("obNote", Util::Dump(json("Shared to your SkyBook page.")));
+                } else if (target == "party" || target == "faction") {
+                    if (const auto why = Party::Say(target, Util::Utf8Prefix(chatMsg, 1000), {}); !why.empty()) {
+                        host->CallBrowser("obNote", Util::Dump(json(why)));
+                    } else {
+                        host->CallBrowser("obNote", Util::Dump(json(target == "party" ? "Shared to Party chat." : "Shared to Faction chat.")));
+                    }
+                } else if (target == "draft") {
+                    if (UIState::ToBox() || UIState::TryOpen()) host->Call("cbDraft", Util::Dump(json{ { "text", url + " " } }));
+                } else {
+                    if (!WorldChat::Enabled()) {
+                        host->CallBrowser("obNote", Util::Dump(json("World chat is off (Oculory > World chat in the SKSE menu).")));
+                        return;
+                    }
+                    static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
+                    const std::string type = kTypes.contains(target) ? target : std::string("chat");
+                    WorldChat::PlayerSays(Util::Utf8Prefix(chatMsg, 1000), type, {}, 0);
+                    const std::string label = type == "chat" ? "World chat" : type == "trade" ? "Trade chat" : type == "lfm" ? "LFM chat" : type == "lfg" ? "LFG chat" : type == "defense" ? "Defense chat" : "Guild chat";
+                    host->CallBrowser("obNote", Util::Dump(json("Shared to " + label + ".")));
+                }
+            } catch (...) {}
         } else if (a_command == "linkPreview") {   // 2.8.2: Discord-style site preview inside Oculory browser
             const auto p = Links::Preview(a_arg);
             if (p.is_object() && !p.empty()) host->CallBrowser("obLinkPreview", Util::Dump(p));

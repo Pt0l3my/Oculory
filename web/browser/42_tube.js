@@ -118,7 +118,7 @@ function tubeWatch(s, i) {   // one short in the player, the ones around it a st
   return `<div class="sp" data-short="${esc(s.id)}">
     <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
     <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}
-      <button class="ra" data-act="shortShare" data-id="${esc(s.id)}" title="Share directly to World chat"><i>${tubeIcon('share', 22)}</i><span>Share</span></button>
+      <button class="ra" data-act="shortShare" data-id="${esc(s.id)}" data-url="http://skyrim.net/skytube/${esc(s.id)}" data-title="${esc(s.title || (s.who + '\u2019s short'))}" title="Share to chat or SkyBook"><i>${tubeIcon('share', 22)}</i><span>Share</span></button>
       <button class="ra" data-act="shortCopy" data-id="${esc(s.id)}" title="Copy http:// link"><i>${tubeIcon('copy', 22)}</i><span>Link</span></button>
       <button class="ra" data-act="shortSound" title="Sound"><i>${tubeIcon(shortMuted ? 'mute' : 'sound', 24)}</i><span>Sound</span></button>${act('', 'again', 'Again', false, 'data-act="shortRestart" title="From the start"')}
       <span class="gap"></span><button class="ra step" ${prev ? `data-go="short:${esc(prev.id)}"` : 'disabled'} title="Newer" aria-label="Newer"><i>${tubeIcon('prev', 24)}</i></button><button class="ra step" ${next ? `data-go="short:${esc(next.id)}"` : 'disabled'} title="Older" aria-label="Older"><i>${tubeIcon('next', 24)}</i></button></div>

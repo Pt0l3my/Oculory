@@ -219,7 +219,8 @@ namespace Links
             if (low == "skyrim.net/skybook" || low.starts_with("skyrim.net/skybook/")) {
                 out["site"] = "SkyBook";
                 out["color"] = "#4a8ee8";
-                const std::string rest = low.size() > 19 ? low.substr(19) : std::string{};
+                const std::string restOrig = a_norm.size() > 19 ? a_norm.substr(19) : std::string{};
+                const std::string rest = Util::Lower(restOrig);
                 if (rest.empty()) {
                     out["title"] = "SkyBook Feed";
                     out["desc"] = "Posts, pictures, and updates from people across Skyrim.";
@@ -262,10 +263,50 @@ namespace Links
                     out["summary"] = "A SkyBook business page.";
                     return out;
                 }
-                // Profile: /skybook/<slug>[/<sec>]
+                // Direct SkyBook post: /skybook/post/<id>[/<picIdx>]
+                if (rest.starts_with("post/")) {
+                    const auto tail = rest.substr(5);
+                    const auto sl = tail.find('/');
+                    const auto idStr = sl == std::string::npos ? tail : tail.substr(0, sl);
+                    std::uint32_t postId = 0;
+                    try { postId = static_cast<std::uint32_t>(std::stoul(idStr)); } catch (...) {}
+                    if (postId) {
+                        if (const auto post = WorldChat::PostById(postId)) {
+                            const std::string who = post->player ? Util::PlayerName() : (post->who.empty() ? "The Network" : post->who);
+                            const std::string typeLbl = post->type.empty() ? "Chat" : post->type;
+                            std::string picDesc;
+                            if (!post->pic.empty()) {
+                                picDesc = Eyes::Describe(post->pic);
+                                if (picDesc.empty()) picDesc = Pictures::Describe(post->pic);
+                            }
+                            out["kind"] = "post";
+                            out["id"] = std::to_string(postId);
+                            out["title"] = who + " on SkyBook";
+                            out["meta"] = std::format("{} · {} likes{}", typeLbl, post->likes, post->boosts ? std::format(" · {} hype", post->boosts) : "");
+                            if (!post->text.empty()) out["desc"] = TrimCut(post->text, 160);
+                            else if (!picDesc.empty()) out["desc"] = TrimCut(picDesc, 160);
+                            else out["desc"] = post->pic.empty() ? ("SkyBook post by " + who + ".") : ("Picture posted by " + who + ".");
+                            if (!post->pic.empty()) out["thumb"] = "pictures/" + post->pic;
+                            else if (const auto av = Pictures::AvatarOf(who); !av.empty()) out["thumb"] = av;
+
+                            std::string sum = std::format("SkyBook post #{} by {} ({}, {} likes)", postId, who, typeLbl, post->likes);
+                            if (!post->text.empty()) sum += ": \"" + TrimCut(post->text, 180) + "\"";
+                            if (!picDesc.empty()) sum += " [Picture: " + TrimCut(picDesc, 180) + "]";
+                            out["summary"] = sum;
+                            return out;
+                        }
+                    }
+                    out["kind"] = "post";
+                    out["title"] = "SkyBook Post";
+                    out["desc"] = "A post on SkyBook (no longer in the recent log).";
+                    out["summary"] = "A SkyBook post link that is no longer in the recent log.";
+                    return out;
+                }
+                // Profile or direct profile photo/upload: /skybook/<slug>[/<sec> | /photo/<idOrFile>]
                 const auto slash = rest.find('/');
                 const auto pslug = slash == std::string::npos ? rest : rest.substr(0, slash);
                 const auto sec = slash == std::string::npos ? std::string{} : rest.substr(slash + 1);
+                const auto secOrig = slash == std::string::npos ? std::string{} : restOrig.substr(slash + 1);
                 std::string target;
                 if (pslug == "me") {
                     target = Util::PlayerName();
@@ -274,6 +315,113 @@ namespace Links
                         const auto nm = Util::JStr(p, "name");
                         if (Slug(nm) == pslug) { target = nm; break; }
                     }
+                }
+                // Direct upload/photo: /skybook/<slug>/photo/<idOrFile>
+                if (!target.empty() && sec.starts_with("photo/")) {
+                    const std::string wantRaw = DecodeQuery(secOrig.substr(6));
+                    const std::string wantLow = Util::Lower(wantRaw);
+                    auto matchKey = [&](const std::string& id, const std::string& file) {
+                        if (!id.empty() && Util::Lower(id) == wantLow) return true;
+                        if (!file.empty()) {
+                            const auto fl = Util::Lower(file);
+                            if (fl == wantLow) return true;
+                            const auto slPos = fl.rfind('/');
+                            if (slPos != std::string::npos && fl.substr(slPos + 1) == wantLow) return true;
+                        }
+                        return false;
+                    };
+                    auto kindNice = [](const std::string& k) -> std::string {
+                        if (k == "selfie") return "Selfie";
+                        if (k == "photo") return "Photo";
+                        if (k == "eye") return "What their eyes caught";
+                        if (k == "portrait") return "Portrait";
+                        if (k == "meme") return "Meme";
+                        if (k == "snip") return "Snip";
+                        return "Picture";
+                    };
+                    std::string mFile, mKind, mDesc, mPlace, mOf, mId;
+                    // 1. Eyes (NPC selfies, photos, eye shots)
+                    for (const auto& [nm, list] : Eyes::List()) {
+                        if (Util::Lower(nm) != Util::Lower(target)) continue;
+                        for (const auto& e : list) {
+                            if (matchKey(e.id, e.file)) {
+                                mFile = e.file;
+                                mKind = e.selfie ? "Selfie" : (e.photo ? "Photo" : "What their eyes caught");
+                                mDesc = e.description;
+                                mPlace = e.place;
+                                mOf = e.subject;
+                                mId = e.id.empty() ? e.file : e.id;
+                                break;
+                            }
+                        }
+                        if (!mFile.empty()) break;
+                    }
+                    // 2. Pictures (Phantasm portraits, memes)
+                    if (mFile.empty()) {
+                        for (const auto& p : Pictures::Of(target)) {
+                            if (matchKey(p.id, p.file)) {
+                                mFile = p.file;
+                                mKind = kindNice(p.id);
+                                mDesc = p.description;
+                                mId = p.id.empty() ? p.file : p.id;
+                                break;
+                            }
+                        }
+                    }
+                    // 3. Player SkyBook uploads
+                    if (mFile.empty() && pslug == "me") {
+                        if (const auto mine = Snap::SkyBookUploads(); mine.is_array()) {
+                            for (const auto& item : mine) {
+                                const auto f = Util::JStr(item, "f"), id = Util::JStr(item, "id");
+                                if (matchKey(id, f)) {
+                                    mFile = f;
+                                    mKind = kindNice(Util::JStr(item, "k"));
+                                    mDesc = Util::JStr(item, "d");
+                                    mPlace = Util::JStr(item, "at");
+                                    mOf = Util::JStr(item, "of");
+                                    mId = id.empty() ? f : id;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    // 4. Wall pictures
+                    if (mFile.empty()) {
+                        if (const auto wall = Walls::Page(pslug == "me" ? std::string{} : target); wall.is_array()) {
+                            for (const auto& w : wall) {
+                                const auto f = Util::JStr(w, "pic");
+                                if (!f.empty() && matchKey("", f)) {
+                                    mFile = f;
+                                    mKind = "Upload";
+                                    mDesc = Util::JStr(w, "text");
+                                    mId = f;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    out["kind"] = "photo";
+                    if (!mFile.empty()) {
+                        out["id"] = mId;
+                        out["title"] = target + " · " + mKind;
+                        std::string meta = "SkyBook";
+                        if (!mPlace.empty()) meta += " · " + mPlace;
+                        if (!mOf.empty()) meta += " · of " + mOf;
+                        out["meta"] = meta;
+                        out["desc"] = TrimCut(mDesc.empty() ? (target + "'s " + Util::Lower(mKind) + " on SkyBook.") : mDesc, 160);
+                        out["thumb"] = "pictures/" + mFile;
+                        std::string sum = std::format("SkyBook {} uploaded by {}", Util::Lower(mKind), target);
+                        if (!mPlace.empty()) sum += " at " + mPlace;
+                        if (!mOf.empty()) sum += " (of " + mOf + ")";
+                        if (!mDesc.empty()) sum += ": " + TrimCut(mDesc, 220);
+                        else sum += ".";
+                        out["summary"] = sum;
+                        return out;
+                    }
+                    out["title"] = target + " · Picture | SkyBook";
+                    out["desc"] = "An uploaded picture on " + target + "'s SkyBook page.";
+                    out["summary"] = "A SkyBook picture link on " + target + "'s page.";
+                    return out;
                 }
                 if (!target.empty()) {
                     const auto prof = WorldChat::Profile(target);

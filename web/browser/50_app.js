@@ -45,7 +45,7 @@ function titleOf(r) {
 function drawTabs() {
   strip.innerHTML = tabs.map(t => `<div class="tab ${t === cur ? 'on' : ''}" role="tab" aria-selected="${t === cur}" data-tab="${t.id}" title="${esc(titleOf(t.hist[t.hi]))}">${t.site === 'skybook' && S.notices.n ? `<span class="favn">${SITES[t.site].fav}${nBadge()}</span>` : SITES[t.site].fav}<span class="ttl">${esc(titleOf(t.hist[t.hi]))}</span>${t.site === 'home' ? '<span class="pin" title="The homepage stays open">\uD83D\uDCCC</span>' : `<button class="x" data-close="${t.id}" aria-label="Close tab">\u00D7</button>`}</div>`).join('');
   const r = cur.hist[cur.hi];
-  urlIn.value = urlOf(r); $('#back').disabled = cur.hi === 0; $('#fwd').disabled = cur.hi >= cur.hist.length - 1;
+  urlIn.value = (lbOn() && LB.url) ? LB.url : urlOf(r); $('#back').disabled = cur.hi === 0; $('#fwd').disabled = cur.hi >= cur.hist.length - 1;
 }
 function openSite(site, route) {
   let t = tabs.find(x => x.site === site);
@@ -58,6 +58,7 @@ function openSite(site, route) {
   return t;
 }
 function focusTab(t) {
+  closeShareMenu();
   if (cur && cur !== t) cur.el.classList.remove('on');
   cur = t; t.el.classList.add('on');
   if (t.dirty) paint(t);
@@ -71,6 +72,7 @@ function closeTab(id) {
   saveState();
 }
 function go(t, route, noFocus) {
+  closeShareMenu();
   wcShown = WC_LINES; bookShown = FEED_POSTS;
   t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(route); t.hi++;
   if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
@@ -155,21 +157,26 @@ function paint(t, keep) {
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
-  if (!keep) wcShut();   // 2.6.6: another page: its floating pieces go
+  if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(into);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span,.tcmt-txt').forEach(x => { OcHall.link(x); OcGames.link(x); OcLinks.link(x, x.closest('.post,.cmt,.wmsg,.tpost,.tcmt-body') || x.parentNode); }); else into.querySelectorAll('.cmt span').forEach(x => { OcHall.link(x); OcLinks.link(x, x.closest('.cmt') || x.parentNode); });   // 2.5.0 & 2.8.2
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span,.tcmt-txt,.wpost p').forEach(x => { OcHall.link(x); OcGames.link(x); OcLinks.link(x, x.closest('.post,.cmt,.wmsg,.tpost,.tcmt-body,.wpost') || x.parentNode); }); else into.querySelectorAll('.cmt span').forEach(x => { OcHall.link(x); OcLinks.link(x, x.closest('.cmt') || x.parentNode); });   // 2.5.0, 2.8.2 & 2.8.4
   if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
   if (r.p === 'games' && gameAt) setTimeout(showGame, 0);
   if (keep) sc.scrollTop = top;
-  $('#status').textContent = urlOf(r);
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
-  if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(LB.src || lb0.querySelector('img').getAttribute('src'), p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
+  if (lb0 && lb0.dataset.post) {
+    const p = S.posts.get(+lb0.dataset.post), idx = +(lb0.dataset.i || 0);
+    if (p) openLightbox(LB.src || lb0.querySelector('img').getAttribute('src'), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), (p.pics[idx] || {}).d, p.id, { idx, file: (p.pics[idx] || {}).f || '', url: LB.url });
+  } else if (lb0 && LB.src && LB.who) {
+    openLightbox(LB.src, LB.who, LB.kind, LB.desc, 0, LB.opts);
+  }
+  $('#status').textContent = (lbOn() && LB.url) ? LB.url : urlOf(r);
   if (!keep) want(r);
-  if (t === cur) syncShort();
+  if (t === cur) { syncShort(); tryOpenPendingLb(); }
 }
 // 2.8.3: compact signature of Home's visible data so chat messages that don't change Home never trigger a redraw/flash
 let homeSig = '', homeTimer = 0;
@@ -212,7 +219,8 @@ function onData(d) {
   });
 }
 function routeFrom(text) {
-  const s = text.trim().replace(/^</, '').replace(/>$/, '').replace(/^(?:https?|res):\/\//i, '').replace(/^www\./i, '').toLowerCase();
+  const orig = text.trim().replace(/^</, '').replace(/>$/, '').replace(/^(?:https?|res):\/\//i, '').replace(/^www\./i, '');
+  const s = orig.toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
@@ -227,6 +235,21 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/post\/(\d+)(?:\/(\d+))?\/?$/))) {
+    const pid = +m[1], idx = +(m[2] || 0), p = S.posts.get(pid);
+    pendingLb = { kind: 'post', postId: pid, idx, at: Date.now() };
+    return ['skybook', p ? { p: 'book', v: 'profile', who: isYou(p.who) ? '@you' : p.who, sec: 'posts' } : { p: 'book', v: 'feed' }];
+  }
+  if ((m = orig.match(/^(?:skyrim\.net\/)?skybook\/([^/]+)\/photo\/(.+)$/i))) {
+    const pslug = m[1].toLowerCase();
+    let pid = m[2].replace(/\/+$/, '');
+    try { pid = decodeURIComponent(pid); } catch (x) {}
+    const who = pslug === 'me' ? '@you' : (S.people.find(p => slug(p.name) === pslug) || {}).name;
+    if (who) {
+      pendingLb = { kind: 'photo', who: who === '@you' ? S.player : who, id: pid, at: Date.now() };
+      return ['skybook', { p: 'book', v: 'profile', who, sec: 'posts' }];
+    }
+  }
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook(?:\/([^/]+)(?:\/(\w+))?)?/))) {
     if (!m[1]) return ['skybook', { p: 'book', v: 'feed' }];
     if (m[1] === 'groups' || m[1] === 'people') return ['skybook', { p: 'book', v: m[1] }];
@@ -237,6 +260,95 @@ function routeFrom(text) {
   if (/^(skyrim\.net\/)?world/.test(s)) return ['world', { p: 'world' }];
   return null;
 }
+let pendingLb = null;   // 2.8.4: direct SkyBook post/photo URL waiting to open in lightbox once profile/page renders
+function tryOpenPendingLb() {
+  if (!pendingLb || !cur || cur.site !== 'skybook') return;
+  if (Date.now() - pendingLb.at > 5000) { pendingLb = null; return; }
+  const req = pendingLb;
+  if (req.kind === 'post') {
+    const p = S.posts.get(req.postId);
+    if (!p) return;
+    pendingLb = null;
+    if (p.pics && p.pics.length) {
+      const idx = Math.min(req.idx || 0, p.pics.length - 1);
+      openLightbox(pic(p.pics[idx].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[idx].d, p.id, { idx, file: p.pics[idx].f });
+    } else {
+      const el = cur.el.querySelector(`.post[data-post="${p.id}"]`);
+      if (el) {
+        try { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (x) { el.scrollIntoView(); }
+        el.classList.remove('hl'); void el.offsetWidth; el.classList.add('hl');
+        setTimeout(() => el.classList.remove('hl'), 2400);
+      }
+      const u = 'http://skyrim.net/skybook/post/' + p.id;
+      urlIn.value = u; $('#status').textContent = u;
+    }
+    return;
+  }
+  if (req.kind === 'photo') {
+    const key = lower(req.who), prof = S.profiles[key] || {}, pics = prof.pictures || S.pictures[req.who] || [];
+    const want = lower(req.id);
+    const match = (id, f) => (id && lower(id) === want) || (f && (lower(f) === want || lower(f).split('/').pop() === want));
+    const o = pics.find(x => match(x.id, x.f));
+    if (o) {
+      pendingLb = null;
+      openLightbox(pic(o.f), req.who, kindLabel(o.k) + (o.at ? ' \u00b7 ' + o.at : ''), o.d, 0, { id: o.id || '', file: o.f });
+      return;
+    }
+    const wp = (prof.wall || []).find(w => w.pic && match('', w.pic));
+    if (wp) {
+      pendingLb = null;
+      openLightbox(pic(wp.pic), wp.who || req.who, 'Upload', wp.text || '', 0, { file: wp.pic });
+    }
+  }
+}
+let sharePopEl = null;   // 2.8.4: floating Share menu across SkyBook & SkyTube
+function closeShareMenu() {
+  if (sharePopEl) { sharePopEl.remove(); sharePopEl = null; }
+}
+function openShareMenu(anchor, item) {
+  const prevSame = sharePopEl && sharePopEl._anchor === anchor;
+  closeShareMenu();
+  if (prevSame || !item || !item.url) return;
+  const pop = document.createElement('div');
+  const isLight = (item.site === 'skytube' ? THEME.tube : THEME.book) === 'light';
+  pop.className = 'share-pop' + (isLight ? ' light' : '');
+  pop._anchor = anchor;
+  pop.innerHTML = `<div class="sp-h">Share to chat</div>
+    <button type="button" data-st="chat"><i>\uD83D\uDCAC</i>World chat<small>#chat</small></button>
+    <button type="button" data-st="trade"><i>\u2696</i>Trade chat<small>#trade</small></button>
+    <button type="button" data-st="lfm"><i>\uD83D\uDCE3</i>LFM chat<small>#lfm</small></button>
+    <button type="button" data-st="party"><i>\uD83D\uDEE1</i>Party chat<small>/p</small></button>
+    <button type="button" data-st="faction"><i>\u2694</i>Faction chat<small>/f</small></button>
+    <div class="sp-sep"></div>
+    <div class="sp-h">Share to site</div>
+    <button type="button" data-st="skybook"><i>\uD83D\uDCD8</i>Your SkyBook page<small>Wall</small></button>
+    <button type="button" data-st="draft"><i>\u270E</i>Draft in chatbox\u2026<small>Edit</small></button>
+    <div class="sp-sep"></div>
+    <button type="button" data-st="copy"><i>\uD83D\uDD17</i>Copy link</button>`;
+  document.body.appendChild(pop);
+  const r = anchor.getBoundingClientRect(), pw = pop.offsetWidth || 224, ph = pop.offsetHeight || 280;
+  let left = r.left, top = r.bottom + 6;
+  if (left + pw > innerWidth - 10) left = Math.max(10, r.right - pw);
+  if (top + ph > innerHeight - 10) top = Math.max(10, r.top - ph - 6);
+  pop.style.left = Math.round(left) + 'px';
+  pop.style.top = Math.round(top) + 'px';
+  pop.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-st]'); if (!b) return;
+    const target = b.dataset.st;
+    closeShareMenu();
+    if (target === 'copy') {
+      send('clip', item.url);
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(item.url); } catch (ex) {}
+      note('Copied link: ' + item.url);
+      return;
+    }
+    send('share', { target, url: item.url, title: item.title || '', site: item.site || '' });
+  });
+  sharePopEl = pop;
+}
+document.addEventListener('mousedown', e => {
+  if (sharePopEl && !sharePopEl.contains(e.target) && !(e.target.closest && e.target.closest('[data-act="shareMenu"],[data-act="shortShare"]'))) closeShareMenu();
+}, true);
 function note(text) { $('#status').textContent = String(text); }
 
 // ---- clicks -------------------------------------------------------------------------------------------------------
@@ -301,13 +413,12 @@ function goTo(v) {
   if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
-    openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id);
-    const lb = cur.el.querySelector('.lb'); if (lb) lb.dataset.i = b;
+    openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id, { idx: +b, file: p.pics[+b].f });
     return;
   }
   if (k === 'lbp') {
     const name = decodeURIComponent(a), prof = S.profiles[lower(name)] || {}, list = prof.pictures || S.pictures[name] || [], o = list[+b];
-    if (o) openLightbox(pic(o.f), name, kindLabel(o.k) + (o.at ? ' \u00b7 ' + o.at : ''), o.d, 0);
+    if (o) openLightbox(pic(o.f), name, kindLabel(o.k) + (o.at ? ' \u00b7 ' + o.at : ''), o.d, 0, { id: o.id || '', file: o.f });
   }
 }
 const isHere = who => { const r = cur.hist[cur.hi]; return r.p === 'book' && r.v === 'profile' && (lower(r.who) === lower(who) || (isYou(r.who) && isYou(who))); };   // their own page, open already
@@ -337,9 +448,21 @@ page.addEventListener('click', e => {
       send('tubeVote', { id: s.id, v });
       break;
     }
-    case 'shortShare': {   // 2.8.2: share SkyTube short directly into World chat
-      if (!d.id) break;
-      send('tubeShare', { id: d.id, type: 'chat' });
+    case 'shortShare': {   // 2.8.4: open multi-destination share menu for SkyTube short
+      const url = d.url || (d.id ? 'http://skyrim.net/skytube/' + d.id : '');
+      if (url) openShareMenu(a, { url, title: d.title || '', site: 'skytube' });
+      break;
+    }
+    case 'shareMenu': {   // 2.8.4: open multi-destination share menu for SkyBook post/upload
+      if (d.url) openShareMenu(a, { url: d.url, title: d.title || '', site: d.site || 'skybook' });
+      break;
+    }
+    case 'copyLink': {   // 2.8.4: copy direct link from lightbox/post
+      if (!d.url) break;
+      send('clip', d.url);
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(d.url); } catch (ex) {}
+      a.classList.add('ok'); setTimeout(() => a.classList.remove('ok'), 1200);
+      note('Copied link: ' + d.url);
       break;
     }
     case 'shortCopy': {   // 2.8.2: copy http:// link for this short
@@ -391,14 +514,14 @@ page.addEventListener('click', e => {
     case 'react': react(d.id, d.e); break;
     case 'rxpick': wcPicker(+d.id, a.getBoundingClientRect()); break;   // 2.6.6: 41_posts.js, as the bar's
     case 'wcplus': case 'wcpanel': case 'wcpic': case 'spoil': case 'edcancel': case 'edsave': case 'slotoff': wcAct(d, a); break;
-    case 'lbclose': cur.el.querySelector('.lb').classList.remove('on'); LB.src = ''; break;
+    case 'lbclose': closeLightbox(); break;
     case 'lbzoom': lbZoom(+d.a); break;   // 2.7.2
     case 'facemenu': { const k = lower(d.n || S.player); faceFor = faceFor === k ? '' : k; paint(cur, true); break; }
     case 'face': send('face', { act: d.a, name: d.n || '' }); faceFor = ''; paint(cur, true); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
     case 'answerpost': { const c = S.games.contests.find(x => x.post === +d.id); send('draft', { re: +d.id, who: c ? c.host : '', text: c ? c.said : '' }); break; }   // 2.5.0
-    case 'bigpic': openLightbox(pic(d.f), d.n, '', '', 0); break;
+    case 'bigpic': openLightbox(pic(d.f), d.n, 'Upload', d.d || '', 0, { file: d.f }); break;
     case 'hallf': hallQ[d.k] = d.v; paint(cur, true); break;
     case 'hallvote': send('hallVote', { n: +d.n, v: +d.v }); break;
     case 'hallshare': send('draft', { text: 'H' + d.n + ' ' }); break;
@@ -538,9 +661,10 @@ function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B
 let shownAt = 0;   // 2.8.3: open-grace timestamp to prevent hotkey keydown bleed from immediately closing
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (sharePopEl) { closeShareMenu(); e.preventDefault(); return; }
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
-    if (lb) { lb.classList.remove('on'); LB.src = ''; e.preventDefault(); return; }
+    if (lb) { closeLightbox(); e.preventDefault(); return; }
     if (flOpen) { flOpen = ''; paint(cur, true); e.preventDefault(); return; }
     if (e.repeat || Date.now() - shownAt < 180) return;
     send('close', 'key'); return;
@@ -630,7 +754,7 @@ function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
 function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
-function onHide() { wcShut(); const lb = cur && cur.el.querySelector('.lb.on'); if (lb) lb.classList.remove('on'); }
+function onHide() { wcShut(); closeShareMenu(); closeLightbox(); }
 
 openSite('home');
 drawHint();

@@ -247,10 +247,10 @@ namespace Walls
         return {};
     }
 
-    void PostPicture(const std::string& a_pic, const std::string& a_text)
+    void PostOwn(const std::string& a_text, const std::string& a_pic)
     {
-        if (a_pic.empty()) return;
         const auto text = Util::Trim(a_text);
+        if (text.empty() && a_pic.empty()) return;
         {
             std::scoped_lock lock(g_mx);
             auto& w = g_walls[""];
@@ -265,6 +265,12 @@ namespace Walls
             if (w.size() > 30) w.erase(w.begin());
         }
         Browser::ProfileAgain(Util::PlayerName());
+    }
+
+    void PostPicture(const std::string& a_pic, const std::string& a_text)
+    {
+        if (a_pic.empty()) return;
+        PostOwn(a_text, a_pic);
     }
 
     json Page(const std::string& a_owner)   // newest first; World chat's lock may be held
