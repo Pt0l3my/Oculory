@@ -55,8 +55,11 @@ img{display:block;max-width:100%}
 #addr:focus-within{border-color:var(--brass2)}
 #addr .sig{display:flex;align-items:flex-end;gap:2px;height:14px;flex:none}
 #addr .sig i{width:3px;background:var(--brass);border-radius:1px}
-#addr input{flex:1;background:none;border:0;color:var(--ink);font:15px var(--ui);outline:0}
-#addr .proto{color:var(--brass2);font-size:14px}
+#addr input{flex:1;background:none;border:0;color:var(--ink);font:15px var(--ui);outline:0;user-select:text;-webkit-user-select:text}
+#addr .copybtn{display:grid;place-items:center;width:26px;height:26px;border-radius:13px;color:var(--dim);flex:none;cursor:pointer}
+#addr .copybtn:hover{background:#2a2216;color:var(--brass)}
+#addr .copybtn.ok{color:#7fe0c4}
+#addr .copybtn svg{width:15px;height:15px}
 #me{width:34px;height:34px;border-radius:50%;overflow:hidden;border:1px solid #5a4a2e;flex:none}
 #page{flex:1;position:relative;overflow:hidden;background:#0e0e0e}
 .view{position:absolute;inset:0;overflow:hidden;display:none}
@@ -79,7 +82,7 @@ img{display:block;max-width:100%}
     <button class="nb" id="fwd" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
     <button class="nb" id="reload" title="Reload" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
     <button class="nb" id="homeBtn" title="Skyrim.net" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
-    <form id="addr" autocomplete="off"><span class="sig" title="Resonance signal: strong (the Blackreach relay)"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span><span class="proto">res://</span><input id="url" aria-label="Address" spellcheck="false"></form>
+    <form id="addr" autocomplete="off"><span class="sig" title="Resonance signal: strong (the Blackreach relay)"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span><input id="url" aria-label="Address" spellcheck="false"><button type="button" class="copybtn" id="copyUrlBtn" title="Copy page link (http://...)" aria-label="Copy link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></form>
     <button class="nb" id="menuBtn" title="Oculory settings" aria-label="Oculory settings"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     <button class="nb" id="flareBtn" title="Flare, the points market" aria-label="Flare"><svg viewBox="0 0 16 16"><path d="M8 1.2C9.4 4 12.6 5.4 12.6 9.2A4.6 4.6 0 0 1 3.4 9.2C3.4 7 4.6 5.8 5.6 4.8C5.6 6.4 6.4 7.2 7.2 7.4C6.8 5 7.2 3 8 1.2z" fill="#ffb347"/></svg></button>
     <div id="me" title="You" data-go="book:@you"></div>
@@ -647,6 +650,39 @@ img{display:block;max-width:100%}
 .wcmore { display: block; margin: 6px auto 12px; padding: 7px 18px; border-radius: 99px; border: 1px solid rgba(201,163,90,.45); background: rgba(201,163,90,.12); color: inherit; font: 600 13px var(--ui); cursor: pointer; }
 .wcmore:hover { background: rgba(201,163,90,.25); }
 #page [data-who] { cursor: pointer; }
+.trxs{margin:12px 0;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.06);display:flex;flex-direction:column;gap:8px}
+.tube.light .trxs{background:rgba(0,0,0,.05)}
+.trx-pills{display:flex;flex-wrap:wrap;gap:6px}
+.trx-pills:empty{display:none}
+.trx{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:16px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.14);font-size:14px;color:inherit}
+.tube.light .trx{background:rgba(0,0,0,.06);border-color:rgba(0,0,0,.12)}
+.trx:hover{background:rgba(255,255,255,.18)}
+.trx.on{background:rgba(255,77,77,.22);border-color:rgba(255,110,110,.65)}
+.trx b{font-size:12.5px;font-weight:700}
+.trx-add{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.trxq{padding:3px 6px;border-radius:8px;font-size:16px;line-height:1.2;background:rgba(255,255,255,.05);border:1px solid transparent}
+.trxq:hover{background:rgba(255,255,255,.16);transform:scale(1.08)}
+.trxq.on{border-color:rgba(255,110,110,.7);background:rgba(255,77,77,.2)}
+.tcmts{margin:14px 0 18px}
+.tcmts h3{margin:0 0 10px;font-size:16px}
+.tcmts h3 small{font-weight:400;opacity:.7}
+.tcmt-form{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.tcmt-row{display:flex;gap:8px}
+.tcmt-row input{flex:1;padding:8px 12px;border-radius:18px;border:1px solid rgba(255,255,255,.18);background:rgba(0,0,0,.28);color:inherit;font:14px var(--ui);outline:0}
+.tube.light .tcmt-row input{background:#fff;border-color:rgba(0,0,0,.2)}
+.tcmt-row input:focus{border-color:#ff6b6b}
+.tcmt-row button{padding:7px 15px;border-radius:18px;background:#ff4d4d;color:#fff;font:700 13.5px var(--ui)}
+.tcmt-row button:hover{filter:brightness(1.12)}
+.tcmt-emos{display:flex;flex-wrap:wrap;gap:4px}
+.tcmt-emos button{padding:2px 6px;border-radius:6px;font-size:15px;background:rgba(255,255,255,.06)}
+.tcmt-emos button:hover{background:rgba(255,255,255,.16)}
+.tcmt-list{display:flex;flex-direction:column;gap:10px}
+.tcmt{display:flex;gap:9px;align-items:flex-start}
+.tcmt-av{flex:none;cursor:pointer}
+.tcmt-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.tcmt-h{display:flex;align-items:baseline;gap:8px;font-size:13px}
+.tcmt-h b{cursor:pointer}
+.tcmt-txt{font-size:14px;line-height:1.4;word-break:break-word}
 </style>
 <style>
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
@@ -2322,6 +2358,184 @@ window.OcEmo = (function () {
     value: function (e) { var x = get(String(e).replace(/:/g, '')); return x && x.r !== 2 ? x.r : 0; }
   };
 })();
+// Oculory browser hyperlinks & Discord-style site previews (2.8.2): shared by the chatbox (index.html) and Oculory
+// (browser.html); tools/browser/build.py copies this file into both. ES5.
+// - Matches http://skyrim.net/..., https://skyrim.net/..., res://skyrim.net/..., bare skyrim.net/..., and
+//   http://oculory/(settings|about).
+// - Plain links show a Discord-style site preview card below the message.
+// - Wrapping a link in <...> hides the preview card while keeping the clickable hyperlink (just like Discord).
+// Both pages: OcLinks.init(openUrl, askPreview), OcLinks.set(preview), OcLinks.link(textEl, msgEl).
+var OcLinks = (function () {
+  var openFn = function () {}, askFn = function () {}, cache = {}, asked = {}, cardsByNorm = {};
+  var CSS = 'a.oclink{color:#6ec3ff!important;-webkit-text-fill-color:#6ec3ff;text-decoration:none;border-bottom:1px solid rgba(110,195,255,.45);cursor:pointer;pointer-events:auto;word-break:break-all}'
+    + 'a.oclink:hover{color:#a8dcff!important;-webkit-text-fill-color:#a8dcff;border-bottom-color:#a8dcff}'
+    + '.oclcard{display:flex;align-items:stretch;gap:10px;margin-top:5px;padding:7px 10px 7px 11px;max-width:28em;border-radius:6px;background:rgba(16,14,11,.92);border:1px solid rgba(201,168,76,.22);border-left:3.5px solid var(--oc-lc,#4ec9b0);cursor:pointer;pointer-events:auto;font:400 12.5px/1.38 var(--font-ui,var(--ui,sans-serif));color:#e6dcc8;text-shadow:none;box-shadow:0 2px 8px rgba(0,0,0,.38);transition:background 110ms linear,border-color 110ms linear}'
+    + '.oclcard:hover{background:rgba(28,24,18,.96);border-color:rgba(201,168,76,.48);border-left-color:var(--oc-lc,#4ec9b0)}'
+    + '.oclcard .oclb{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}'
+    + '.oclcard .ocls{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--oc-lc,#4ec9b0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.oclcard .oclt{font-size:13.5px;font-weight:700;color:#fff4dc;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+    + '.oclcard .ocld{font-size:12px;color:#cbbca0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}'
+    + '.oclcard .oclm{font-size:11px;color:#9b8e76;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '.oclcard .oclth{position:relative;flex:none;width:58px;height:58px;border-radius:5px;overflow:hidden;background:#0d0b08;align-self:center}'
+    + '.oclcard.is-short .oclth{width:50px;height:78px}'
+    + '.oclcard .oclth img{width:100%;height:100%;object-fit:cover;display:block}'
+    + '.oclcard .oclplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.34);color:#fff;font-size:18px;text-shadow:0 1px 4px #000}'
+    + '.msg.haslink > .oclcard{order:7;flex:0 0 100%;box-sizing:border-box}';
+
+  function style() {
+    if (document.getElementById('oclcss')) return;
+    var s = document.createElement('style');
+    s.id = 'oclcss';
+    s.textContent = CSS;
+    document.head.appendChild(s);
+  }
+
+  function normUrl(raw) {
+    var s = String(raw || '').trim();
+    s = s.replace(/^(?:https?|res):\/\//i, '').replace(/^www\./i, '');
+    s = s.replace(/[.,!?;)\]]+$/, '');
+    while (s.length > 1 && s.charAt(s.length - 1) === '/') s = s.slice(0, -1);
+    return s;
+  }
+
+  function guessMeta(norm) {
+    var l = norm.toLowerCase();
+    if (l.indexOf('skyrim.net/skytube') === 0) return { url: 'http://' + norm, norm: l, site: 'SkyTube', color: '#ff4d4d', title: 'SkyTube', desc: 'Short video on SkyTube', kind: l.length > 19 ? 'short' : 'page' };
+    if (l.indexOf('skyrim.net/skybook') === 0) return { url: 'http://' + norm, norm: l, site: 'SkyBook', color: '#4a8ee8', title: 'SkyBook', desc: 'Page on SkyBook', kind: 'page' };
+    if (l.indexOf('skyrim.net/flare') === 0) return { url: 'http://' + norm, norm: l, site: 'Flare', color: '#b078ff', title: 'Flare Points Market', desc: 'Spend Flare points on name effects, frames, and badges.', kind: 'page' };
+    if (l.indexOf('skyrim.net/hall') === 0) return { url: 'http://' + norm, norm: l, site: 'The Hall of Echoes', color: '#f0c674', title: 'The Hall of Echoes', desc: 'Challenge and contest winners.', kind: 'hall' };
+    if (l.indexOf('skyrim.net/quests') === 0) return { url: 'http://' + norm, norm: l, site: 'Quests and challenges', color: '#f0c674', title: 'Quests and challenges', desc: 'Active quests, challenges, and events.', kind: 'page' };
+    if (l.indexOf('skyrim.net/lexicon') === 0) return { url: 'http://' + norm, norm: l, site: 'The Lexicon', color: '#c9a35a', title: 'The Lexicon', desc: 'Guide to the resonance network.', kind: 'page' };
+    if (l.indexOf('skyrim.net/moderators') === 0) return { url: 'http://' + norm, norm: l, site: 'The Moderators', color: '#c39bf5', title: 'Today\'s Moderators', desc: 'The Divines and Daedric Princes on duty.', kind: 'page' };
+    if (l.indexOf('skyrim.net/world') === 0) return { url: 'http://' + norm, norm: l, site: 'World chat', color: '#c9a35a', title: 'World chat', desc: 'Live resonance channel across Skyrim.', kind: 'page' };
+    if (l.indexOf('oculory/') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory', color: '#6fd6ff', title: l.indexOf('about') >= 0 ? 'About Oculory' : 'Oculory Settings', desc: 'Oculory browser page.', kind: 'page' };
+    return { url: 'http://' + norm, norm: l, site: 'Skyrim.net', color: '#4ec9b0', title: 'Skyrim.net', desc: 'Skyrim.net front page.', kind: 'page' };
+  }
+
+  function fillCard(card, p) {
+    card.style.setProperty('--oc-lc', p.color || '#4ec9b0');
+    card.classList.toggle('is-short', p.kind === 'short');
+    card.innerHTML = '';
+    var body = document.createElement('div');
+    body.className = 'oclb';
+    var site = document.createElement('div'); site.className = 'ocls'; site.textContent = p.site || 'Skyrim.net';
+    var title = document.createElement('div'); title.className = 'oclt'; title.textContent = p.title || p.url;
+    body.appendChild(site);
+    body.appendChild(title);
+    if (p.desc) { var d = document.createElement('div'); d.className = 'ocld'; d.textContent = p.desc; body.appendChild(d); }
+    if (p.meta) { var m = document.createElement('div'); m.className = 'oclm'; m.textContent = p.meta; body.appendChild(m); }
+    card.appendChild(body);
+    if (p.thumb) {
+      var th = document.createElement('div'); th.className = 'oclth';
+      var im = document.createElement('img'); im.src = p.thumb; im.alt = '';
+      im.onerror = function () { th.remove(); };
+      th.appendChild(im);
+      if (p.kind === 'short') {
+        var pl = document.createElement('span'); pl.className = 'oclplay'; pl.textContent = '\u25B6';
+        th.appendChild(pl);
+      }
+      card.appendChild(th);
+    }
+  }
+
+  function makeCard(norm) {
+    var key = norm.toLowerCase();
+    var p = cache[key] || guessMeta(norm);
+    var card = document.createElement('div');
+    card.className = 'oclcard';
+    card.setAttribute('data-oclink', key);
+    card.title = 'Open ' + p.url + ' in Oculory';
+    fillCard(card, p);
+    card.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    card.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openFn(p.url || ('http://' + norm)); });
+    if (!cardsByNorm[key]) cardsByNorm[key] = [];
+    cardsByNorm[key].push(card);
+    if (!cache[key] && !asked[key]) {
+      asked[key] = true;
+      askFn('http://' + norm);
+    }
+    return card;
+  }
+
+  function set(p) {
+    if (!p || !p.norm) return;
+    var key = String(p.norm).toLowerCase();
+    cache[key] = p;
+    var list = cardsByNorm[key];
+    if (!list) return;
+    var live = [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].isConnected) { fillCard(list[i], p); live.push(list[i]); }
+    }
+    cardsByNorm[key] = live;
+  }
+
+  function anchor(url, label) {
+    var a = document.createElement('a');
+    a.className = 'oclink';
+    a.textContent = label;
+    a.title = 'Open ' + url + ' in Oculory';
+    a.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    a.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openFn(url); });
+    return a;
+  }
+
+  function link(host, container) {
+    if (!host) return;
+    var rawText = host.textContent || '';
+    if (!/skyrim\.net|oculory\/(?:settings|about)/i.test(rawText)) return;
+    style();
+    var target = container || host.parentNode;
+    var previews = [], seenPrev = {};
+    var w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT), nodes = [], n;
+    while ((n = w.nextNode())) {
+      if (!(n.parentNode && n.parentNode.closest && n.parentNode.closest('a'))) nodes.push(n);
+    }
+    var re = /(<)?((?:(?:https?|res):\/\/)?(?:www\.)?(?:(?:skyrim\.net(?:\/[^\s<>)"']*)?)|(?:oculory\/(?:settings|about))))(>)?/gi;
+    nodes.forEach(function (t) {
+      var s = t.nodeValue, m, last = 0, f = null;
+      re.lastIndex = 0;
+      while ((m = re.exec(s))) {
+        var openBr = !!m[1], closeBr = !!m[3], suppressed = openBr && closeBr;
+        var matched = m[2], trail = '';
+        var tm = matched.match(/([.,!?;)\]]+)$/);
+        if (tm && !suppressed) { trail = tm[1]; matched = matched.slice(0, -trail.length); }
+        var norm = normUrl(matched);
+        if (!norm) continue;
+        var full = 'http://' + norm;
+        f = f || document.createDocumentFragment();
+        f.appendChild(document.createTextNode(s.slice(last, m.index + (suppressed ? 0 : (openBr ? 1 : 0)))));
+        f.appendChild(anchor(full, matched));
+        if (trail) f.appendChild(document.createTextNode(trail));
+        if (!suppressed && closeBr) f.appendChild(document.createTextNode('>'));
+        last = m.index + m[0].length;
+        if (!suppressed) {
+          var k = norm.toLowerCase();
+          if (!seenPrev[k]) { seenPrev[k] = true; previews.push(norm); }
+        }
+      }
+      if (f) {
+        f.appendChild(document.createTextNode(s.slice(last)));
+        t.parentNode.replaceChild(f, t);
+      }
+    });
+    if (previews.length && target) {
+      if (target.classList) target.classList.add('haslink');
+      for (var i = 0; i < previews.length && i < 3; i++) {
+        var k = previews[i].toLowerCase();
+        if (target.querySelector && target.querySelector('.oclcard[data-oclink="' + k.replace(/"/g, '\\"') + '"]')) continue;
+        target.appendChild(makeCard(previews[i]));
+      }
+    }
+  }
+
+  return {
+    init: function (o, a) { if (o) openFn = o; if (a) askFn = a; },
+    set: set,
+    link: link,
+    norm: normUrl
+  };
+})();
 </script>
 <script>
 "use strict";
@@ -2980,6 +3194,7 @@ window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
+window.obLinkPreview = guard('obLinkPreview', a => { const d = parse(a); if (d && typeof OcLinks !== 'undefined') OcLinks.set(d); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
 // 2.6.6: a World post changed by its writer, or taken back
 window.cbEdit = guard('cbEdit', a => {
@@ -3611,6 +3826,7 @@ const PI = {
     ['Memes', null, 'memes'],   // 2.2.1: everyone's meme pictures, to post or to reply with
     ['Selfies', null, 'selfies'],   // 2.6.6: yours, then everyone's
     ['Photos', null, 'photos'],   // 2.6.4: the pictures you took, the same way; 2.6.6: then those of others
+    ['Shorts', null, 'shorts'],   // 2.8.2: SkyTube shorts, click to add directly to chat
     ['Yours', null, 'yours'],   // 2.7.1: emojis you made, and where they are made (web/emojis.js)
     ['Flare \u2726', null, 'flare'],
     ['Faces', '❤️ 🫡 😀 😃 😄 😁 😆 😅 😂 🤣 🥲 🥹 😊 😇 🙂 🙃 😉 😍 🥰 😘 😗 😙 😚 🤩 🤗 🤭 🫢 🫣 🤫 🤐 😋 😛 😜 🤪 😝 🤑 ' +
@@ -4082,6 +4298,8 @@ const TICON = {
   up: '<path d="M7.5 10.5V20H4.8a1 1 0 01-1-1v-7.5a1 1 0 011-1zM7.5 10.5L11.4 4c1.5 0 2.5 1.1 2.2 2.6L13 9.7h5.3a1.7 1.7 0 011.7 2.1l-1.5 6.7A2 2 0 0116.5 20h-9"/>',
   sound: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M15.8 9a4.2 4.2 0 010 6M18.3 6.5a7.7 7.7 0 010 11"/>', mute: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   again: '<path d="M5.5 9.5A7.2 7.2 0 1112 19.2a7.2 7.2 0 01-6.7-4.5M5 4.8v4.9h4.9"/>', prev: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>', next: '<path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/>',
+  share: '<path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
   walk: '<circle cx="13" cy="4.8" r="1.8"/><path d="M12.5 8.5l-1 6 3 2.3 1 3.7M11.5 14.5L9 20.5M8.5 12l1.2-3 2.8-.6 2 2.6 2.5.7"/>',
 };
 const tubeIcon = (k, s) => TI(TICON[k] || '', s);
@@ -4169,15 +4387,30 @@ function tubeWatch(s, i) {   // one short in the player, the ones around it a st
   const theirs = S.shorts.filter(x => x !== s && lower(x.who) === lower(s.who)).slice(0, 3);
   const after = S.shorts.slice(i + 1).concat(S.shorts.slice(0, i)).filter(x => !theirs.includes(x)).slice(0, 8);
   const vote = v => `data-act="shortVote" data-id="${esc(s.id)}" data-v="${v}"`;
+  const rxMap = s.reacts || {}, myRx = new Set(s.myReacts || []), quickEmos = ['👍', '❤️', '😂', '🔥', '😮', '👏', '💀', ':sweetroll:', ':fusrodah:', ':dragon:'];
+  const customEmos = typeof OcEmo !== 'undefined' && OcEmo.list ? OcEmo.list().slice(0, 6).map(x => ':' + x.code + ':') : [];
+  const rxShown = Object.keys(rxMap).filter(k => rxMap[k] > 0);
+  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${txt(e)} <b>${rxMap[e]}</b></button>`).join('')}</div>
+    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${txt(e)}</button>`).join('')}</div></div>`;
+  const cmts = s.comments || [];
+  const cmtBox = `<div class="tcmts"><h3>Comments <small>(${cmts.length})</small></h3>
+    <form class="tcmt-form" data-form="tubeComment" data-id="${esc(s.id)}">
+      <div class="tcmt-row"><input name="t" placeholder="Add a comment or post (supports emojis & links)..." autocomplete="off" maxlength="400"><button type="submit">Post</button></div>
+      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${txt(e)}</button>`).join('')}</div>
+    </form>
+    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${txt(c.text)}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
   return `<div class="sp" data-short="${esc(s.id)}">
     <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
     <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}
+      <button class="ra" data-act="shortShare" data-id="${esc(s.id)}" title="Share directly to World chat"><i>${tubeIcon('share', 22)}</i><span>Share</span></button>
+      <button class="ra" data-act="shortCopy" data-id="${esc(s.id)}" title="Copy http:// link"><i>${tubeIcon('copy', 22)}</i><span>Link</span></button>
       <button class="ra" data-act="shortSound" title="Sound"><i>${tubeIcon(shortMuted ? 'mute' : 'sound', 24)}</i><span>Sound</span></button>${act('', 'again', 'Again', false, 'data-act="shortRestart" title="From the start"')}
       <span class="gap"></span><button class="ra step" ${prev ? `data-go="short:${esc(prev.id)}"` : 'disabled'} title="Newer" aria-label="Newer"><i>${tubeIcon('prev', 24)}</i></button><button class="ra step" ${next ? `data-go="short:${esc(next.id)}"` : 'disabled'} title="Older" aria-label="Older"><i>${tubeIcon('next', 24)}</i></button></div>
     <div class="side"><h1>${esc(s.title)}</h1>
       <div class="chl"><div class="who" ${chGo(s.who)}>${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><span class="vs">${plural(theirs.length ? S.shorts.filter(x => lower(x.who) === lower(s.who)).length : 1, 'short')}</span></div></div>${S.friends.on !== false && personOf(s.who).group !== 'divine' ? `<div class="chbtn">${friendBtns(s.who)}</div>` : ''}</div>
       <div class="desc"><b>${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</b>${s.tags && s.tags.length ? ` ${s.tags.map(t => `<a data-go="tube:tag:${encodeURIComponent(t)}">${esc(t)}</a>`).join(' ')}` : ''}
         ${s.line ? `<p>\u201C${esc(s.line)}\u201D</p>` : ''}<p class="vs">${[s.place ? 'Filmed at ' + s.place + (s.when ? ', ' + s.when : '') : s.when ? 'Filmed ' + s.when : '', s.walk ? 'filmed walking' : '', s.audio ? 'their own voice and the place, as their resonator heard it' : 'no sound: Skyrim\u2019s sound is recorded on Windows 11'].filter(Boolean).map(esc).join(' \u00b7 ')}</p></div>
+      ${rxBar}${cmtBox}
       ${theirs.length ? `<h3>More from ${esc(s.who)}</h3>${theirs.map(tubeRow).join('')}` : ''}${after.length ? `<h3>Up next</h3>${after.map(tubeRow).join('')}` : ''}</div></div>`;
 }
 function pageTube(r) {
@@ -4605,18 +4838,18 @@ const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube'
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
-  if (r.p === 'home') return 'skyrim.net/';
-  if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
-  if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
-  if (r.p === 'mods') return 'skyrim.net/moderators';
-  if (r.p === 'games') return 'skyrim.net/quests';
-  if (r.p === 'hall') return 'skyrim.net/hall' + (r.v ? '/h' + r.v : '');
-  if (r.p === 'lexicon') return 'skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
-  if (r.p === 'book' && r.v === 'firm') return 'skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
-  if (r.p === 'book' && r.v === 'firms') return 'skyrim.net/skybook/businesses';
-  if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
-  return 'oculory/' + r.p;
+  if (r.p === 'home') return 'http://skyrim.net/';
+  if (r.p === 'world') return 'http://skyrim.net/world';
+  if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
+  if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'mods') return 'http://skyrim.net/moderators';
+  if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
+  if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
+  if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
+  if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
+  if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
+  return 'http://oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
@@ -4693,7 +4926,7 @@ function want(r) {
 // 2.6.0: a page drawn again changes only what is different in it. It was thrown away and built anew at every change (a picture
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
-const OWN = 'a.lexref,a.hcode,.ocd,.ocg';
+const OWN = 'a.lexref,a.hcode,a.oclink,.oclcard,.ocd,.ocg';
 const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
@@ -4743,12 +4976,12 @@ function paint(t, keep) {
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(into);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span').forEach(x => { OcHall.link(x); OcGames.link(x); }); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span,.tcmt-txt').forEach(x => { OcHall.link(x); OcGames.link(x); OcLinks.link(x, x.closest('.post,.cmt,.wmsg,.tpost,.tcmt-body') || x.parentNode); }); else into.querySelectorAll('.cmt span').forEach(x => { OcHall.link(x); OcLinks.link(x, x.closest('.cmt') || x.parentNode); });   // 2.5.0 & 2.8.2
   if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
   if (r.p === 'games' && gameAt) setTimeout(showGame, 0);
   if (keep) sc.scrollTop = top;
-  $('#status').textContent = 'res://' + urlOf(r);
+  $('#status').textContent = urlOf(r);
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
   if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(LB.src || lb0.querySelector('img').getAttribute('src'), p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
   if (!keep) want(r);
@@ -4770,7 +5003,7 @@ function onData(d) {
   });
 }
 function routeFrom(text) {
-  const s = text.trim().replace(/^res:\/\//i, '').replace(/^www\./i, '').toLowerCase();
+  const s = text.trim().replace(/^</, '').replace(/>$/, '').replace(/^(?:https?|res):\/\//i, '').replace(/^www\./i, '').toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
@@ -4781,7 +5014,7 @@ function routeFrom(text) {
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
-  if (/^(?:skyrim\.net\/)?(quests?|challenges?|games)\/?$/.test(s)) return ['games', { p: 'games' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
@@ -4811,10 +5044,19 @@ $('#menuBtn').onclick = () => openSite('settings');
 $('#flareBtn').onclick = () => goTo('fl:featured');
 $('#addr').addEventListener('submit', e => {
   e.preventDefault(); const r = routeFrom(urlIn.value);
-  if (!r) { note('No page answers at res://' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube, flare and world)'); return; }
+  if (!r) { note('No page answers at ' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube, flare and world)'); return; }
   const [site, route] = r; const t = tabs.find(k => k.site === site);
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
+urlIn.addEventListener('focus', () => { setTimeout(() => urlIn.select(), 0); });
+$('#copyUrlBtn').addEventListener('click', () => {
+  const u = urlIn.value.trim(); if (!u) return;
+  send('clip', u);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u); } catch (e) {}
+  const b = $('#copyUrlBtn'); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 1200);
+  note('Copied link: ' + u);
+});
+if (typeof OcLinks !== 'undefined') OcLinks.init(u => goTo('url:' + u), u => send('linkPreview', u));
 window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
 let gameAt = '';   // 2.8.0: the quest or challenge to show on its page, once it is drawn
 function showGame() {
@@ -4824,6 +5066,11 @@ function showGame() {
   gameAt = ''; x.scrollIntoView({ block: 'center' }); x.classList.add('here'); setTimeout(() => x.classList.remove('here'), 2600);
 }
 function goTo(v) {
+  if (v && v.startsWith('url:')) {
+    const r = routeFrom(v.slice(4));
+    if (r) { const [site, route] = r; const t = tabs.find(k => k.site === site); if (t) { focusTab(t); go(t, route); } else openSite(site, route); }
+    return;
+  }
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
   if (k === 'book') {
@@ -4879,6 +5126,34 @@ page.addEventListener('click', e => {
       const s = S.shorts.find(x => x.id === d.id); if (!s) break;
       const v = +d.v === s.vote ? 0 : +d.v;
       send('tubeVote', { id: s.id, v });
+      break;
+    }
+    case 'shortShare': {   // 2.8.2: share SkyTube short directly into World chat
+      if (!d.id) break;
+      send('tubeShare', { id: d.id, type: 'chat' });
+      break;
+    }
+    case 'shortCopy': {   // 2.8.2: copy http:// link for this short
+      if (!d.id) break;
+      const u = 'http://skyrim.net/skytube/' + d.id;
+      send('clip', u);
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u); } catch (ex) {}
+      note('Copied link: ' + u);
+      break;
+    }
+    case 'shortReact': {   // 2.8.2: toggle emoji reaction on a short
+      if (!d.id || !d.e) break;
+      send('tubeReact', { id: d.id, emoji: d.e });
+      break;
+    }
+    case 'shortEmoIns': {   // 2.8.2: insert emoji into the short comment box
+      const inp = cur && cur.el && cur.el.querySelector('.tcmt-form input[name="t"]');
+      if (!inp || !d.e) break;
+      const v = inp.value, st = inp.selectionStart == null ? v.length : inp.selectionStart, en = inp.selectionEnd == null ? st : inp.selectionEnd;
+      const ins = (st > 0 && !/\s/.test(v.charAt(st - 1)) ? ' ' : '') + d.e + ' ';
+      inp.value = v.slice(0, st) + ins + v.slice(en);
+      inp.focus();
+      inp.selectionStart = inp.selectionEnd = st + ins.length;
       break;
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
@@ -4997,6 +5272,7 @@ page.addEventListener('submit', e => {
     case 'post': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
+    case 'tubeComment': { if (val && f.dataset.id) { send('tubeComment', { id: f.dataset.id, text: val }); f.elements.t.value = ''; } break; }
     case 'mind': {   // 2.7.0: your status or about line, empty takes it off
       S.you[f.dataset.kind] = val; send('mind', { kind: f.dataset.kind, text: val }); f.elements.t.blur(); note(val ? 'On your page now' : 'Taken off your page'); setTimeout(() => paint(cur, true), 0); break;
     }

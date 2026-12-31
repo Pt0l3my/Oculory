@@ -20,18 +20,18 @@ const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube'
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
-  if (r.p === 'home') return 'skyrim.net/';
-  if (r.p === 'world') return 'skyrim.net/world';
-  if (r.p === 'tube') return 'skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
-  if (r.p === 'flare') return 'skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
-  if (r.p === 'mods') return 'skyrim.net/moderators';
-  if (r.p === 'games') return 'skyrim.net/quests';
-  if (r.p === 'hall') return 'skyrim.net/hall' + (r.v ? '/h' + r.v : '');
-  if (r.p === 'lexicon') return 'skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
-  if (r.p === 'book' && r.v === 'firm') return 'skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
-  if (r.p === 'book' && r.v === 'firms') return 'skyrim.net/skybook/businesses';
-  if (r.p === 'book') return 'skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
-  return 'oculory/' + r.p;
+  if (r.p === 'home') return 'http://skyrim.net/';
+  if (r.p === 'world') return 'http://skyrim.net/world';
+  if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
+  if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'mods') return 'http://skyrim.net/moderators';
+  if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
+  if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
+  if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
+  if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
+  if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
+  return 'http://oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
@@ -108,7 +108,7 @@ function want(r) {
 // 2.6.0: a page drawn again changes only what is different in it. It was thrown away and built anew at every change (a picture
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
-const OWN = 'a.lexref,a.hcode,.ocd,.ocg';
+const OWN = 'a.lexref,a.hcode,a.oclink,.oclcard,.ocd,.ocg';
 const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
@@ -158,12 +158,12 @@ function paint(t, keep) {
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(into);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span').forEach(x => { OcHall.link(x); OcGames.link(x); }); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span,.tcmt-txt').forEach(x => { OcHall.link(x); OcGames.link(x); OcLinks.link(x, x.closest('.post,.cmt,.wmsg,.tpost,.tcmt-body') || x.parentNode); }); else into.querySelectorAll('.cmt span').forEach(x => { OcHall.link(x); OcLinks.link(x, x.closest('.cmt') || x.parentNode); });   // 2.5.0 & 2.8.2
   if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
   if (r.p === 'games' && gameAt) setTimeout(showGame, 0);
   if (keep) sc.scrollTop = top;
-  $('#status').textContent = 'res://' + urlOf(r);
+  $('#status').textContent = urlOf(r);
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
   if (lb0 && lb0.dataset.post) { const p = S.posts.get(+lb0.dataset.post); if (p) openLightbox(LB.src || lb0.querySelector('img').getAttribute('src'), p.who, KINDS[p.type] || 'Post', (p.pics[+(lb0.dataset.i || 0)] || {}).d, p.id); }
   if (!keep) want(r);
@@ -185,7 +185,7 @@ function onData(d) {
   });
 }
 function routeFrom(text) {
-  const s = text.trim().replace(/^res:\/\//i, '').replace(/^www\./i, '').toLowerCase();
+  const s = text.trim().replace(/^</, '').replace(/>$/, '').replace(/^(?:https?|res):\/\//i, '').replace(/^www\./i, '').toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
@@ -196,7 +196,7 @@ function routeFrom(text) {
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
-  if (/^(?:skyrim\.net\/)?(quests?|challenges?|games)\/?$/.test(s)) return ['games', { p: 'games' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
   if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
@@ -226,10 +226,19 @@ $('#menuBtn').onclick = () => openSite('settings');
 $('#flareBtn').onclick = () => goTo('fl:featured');
 $('#addr').addEventListener('submit', e => {
   e.preventDefault(); const r = routeFrom(urlIn.value);
-  if (!r) { note('No page answers at res://' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube, flare and world)'); return; }
+  if (!r) { note('No page answers at ' + urlIn.value + ' (the relay knows skyrim.net, skybook, skytube, flare and world)'); return; }
   const [site, route] = r; const t = tabs.find(k => k.site === site);
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
+urlIn.addEventListener('focus', () => { setTimeout(() => urlIn.select(), 0); });
+$('#copyUrlBtn').addEventListener('click', () => {
+  const u = urlIn.value.trim(); if (!u) return;
+  send('clip', u);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u); } catch (e) {}
+  const b = $('#copyUrlBtn'); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 1200);
+  note('Copied link: ' + u);
+});
+if (typeof OcLinks !== 'undefined') OcLinks.init(u => goTo('url:' + u), u => send('linkPreview', u));
 window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
 let gameAt = '';   // 2.8.0: the quest or challenge to show on its page, once it is drawn
 function showGame() {
@@ -239,6 +248,11 @@ function showGame() {
   gameAt = ''; x.scrollIntoView({ block: 'center' }); x.classList.add('here'); setTimeout(() => x.classList.remove('here'), 2600);
 }
 function goTo(v) {
+  if (v && v.startsWith('url:')) {
+    const r = routeFrom(v.slice(4));
+    if (r) { const [site, route] = r; const t = tabs.find(k => k.site === site); if (t) { focusTab(t); go(t, route); } else openSite(site, route); }
+    return;
+  }
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
   if (k === 'book') {
@@ -294,6 +308,34 @@ page.addEventListener('click', e => {
       const s = S.shorts.find(x => x.id === d.id); if (!s) break;
       const v = +d.v === s.vote ? 0 : +d.v;
       send('tubeVote', { id: s.id, v });
+      break;
+    }
+    case 'shortShare': {   // 2.8.2: share SkyTube short directly into World chat
+      if (!d.id) break;
+      send('tubeShare', { id: d.id, type: 'chat' });
+      break;
+    }
+    case 'shortCopy': {   // 2.8.2: copy http:// link for this short
+      if (!d.id) break;
+      const u = 'http://skyrim.net/skytube/' + d.id;
+      send('clip', u);
+      try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(u); } catch (ex) {}
+      note('Copied link: ' + u);
+      break;
+    }
+    case 'shortReact': {   // 2.8.2: toggle emoji reaction on a short
+      if (!d.id || !d.e) break;
+      send('tubeReact', { id: d.id, emoji: d.e });
+      break;
+    }
+    case 'shortEmoIns': {   // 2.8.2: insert emoji into the short comment box
+      const inp = cur && cur.el && cur.el.querySelector('.tcmt-form input[name="t"]');
+      if (!inp || !d.e) break;
+      const v = inp.value, st = inp.selectionStart == null ? v.length : inp.selectionStart, en = inp.selectionEnd == null ? st : inp.selectionEnd;
+      const ins = (st > 0 && !/\s/.test(v.charAt(st - 1)) ? ' ' : '') + d.e + ' ';
+      inp.value = v.slice(0, st) + ins + v.slice(en);
+      inp.focus();
+      inp.selectionStart = inp.selectionEnd = st + ins.length;
       break;
     }
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
@@ -412,6 +454,7 @@ page.addEventListener('submit', e => {
     case 'post': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val }); f.elements.t.value = ''; note('Posted to World chat'); } break;
     case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
+    case 'tubeComment': { if (val && f.dataset.id) { send('tubeComment', { id: f.dataset.id, text: val }); f.elements.t.value = ''; } break; }
     case 'mind': {   // 2.7.0: your status or about line, empty takes it off
       S.you[f.dataset.kind] = val; send('mind', { kind: f.dataset.kind, text: val }); f.elements.t.blur(); note(val ? 'On your page now' : 'Taken off your page'); setTimeout(() => paint(cur, true), 0); break;
     }

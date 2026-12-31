@@ -217,6 +217,9 @@ namespace Shorts
     bool Film(RE::Actor* actor);                     // game thread: this NPC films one (the sandbox)
     bool MayFilm(RE::Actor* actor);                  // game thread: one of World chat in the groups and factions ticked (no guards)
     void Vote(const std::string& id, int vote);      // your vote on SkyTube: 1, -1, 0
+    std::string Comment(const std::string& id, const std::string& who, const std::string& text);   // 2.8.2: comment on a short; "" on success
+    void React(const std::string& id, const std::string& emoji);   // 2.8.2: toggle an emoji reaction on a short
+    json Find(const std::string& id);                // 2.8.2: full short info for link previews & prompts, or null
     std::filesystem::path Folder();                  // 2.2.0: the shorts' own
     std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
     void FilmYours();                                // 2.6.3, game thread: your own: what you see, filmed; again: stop
@@ -331,6 +334,7 @@ namespace Dragons
 {
     bool On();
     bool Is(const std::string& name);                 // any thread
+    bool IsNpc(const RE::TESNPC* npc);                // 2.8.2: template-aware dragon check (handles FoxRace TPLT placeholders)
     void Again(const std::string& name);              // any thread: painted anew
     void Tick();                                      // game thread, once a second
     void Clear();                                     // a game is loaded
@@ -639,6 +643,15 @@ namespace Shop
 }
 
 // Oculory, the browser (Browser.cpp): Skyrim.net's Home, World chat, SkyBook and SkyTube in a window of its own.
+// 2.8.2: Oculory browser hyperlinks, Discord-style site previews & NPC link access (Links.cpp).
+namespace Links
+{
+    struct Match { std::string url, norm; bool noPreview = false; };
+    std::vector<Match> Extract(const std::string& text);
+    json Preview(const std::string& url);
+    json ForPrompt(const std::string& text);
+}
+
 namespace Browser
 {
     bool Open(const std::string& at = {});            // game thread; false when refused at once; at: a place in it ("lex:spam")

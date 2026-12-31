@@ -1,0 +1,8 @@
+{# Oculory World chat, user block (2.8.2): Oculory browser links posted in recent chat (Links.cpp).
+   NPCs can open and check any http://skyrim.net/... link posted by the player or others (SkyTube shorts,
+   SkyBook profiles, Hall of Echoes entries, Lexicon articles, quests, businesses, Flare). Variables: links [{url, site, title, summary}]. #}
+{% if render_mode == "user" and length(default(links, [])) > 0 and trigger.kind != "entry" %}
+Someone shared Oculory link(s) in the chat, and whoever answers has opened and checked them:
+{% for l in links %}- {{ l.url }} ({{ l.site }} — {{ l.title }}): {{ l.summary }}
+{% endfor %}React naturally to what you actually saw on the linked page (its title, creator, words, comments, or details). You may also share an Oculory link like http://skyrim.net/... when pointing someone to a page, or wrap it in <http://...> to skip the preview card.
+{% endif %}

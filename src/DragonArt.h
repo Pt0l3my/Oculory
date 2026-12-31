@@ -21,9 +21,11 @@ namespace DragonArt
         V3 hide{ 0.30f, 0.29f, 0.28f };    // where a model has no picture to wear
         float turn = 13.0f, pitch = 33.0f, roll = 4.0f;   // degrees: from its front, from above, leaning
         std::uint32_t seed = 7;
+        bool autoLook = false;             // 2.8.2: derive matching mist/rim/fleck/eye palette from sampled hide + theme
+        std::string theme;                 // optional elemental/archetype hint ("frost", "fire", "undead", "blood", "serpentine", ...)
     };
-    // The four everybody knows; the others by the mood of any dragon. a_low: the name in small letters.
-    inline Look For(const std::string& a_low)
+    // The four everybody knows; the others keep the same painterly model style, with background/rim/eyes matched to their own hide & theme.
+    inline Look For(const std::string& a_low, const std::string& a_theme = {})
     {
         Look l;
         std::uint32_t h = 2166136261u;
@@ -33,6 +35,21 @@ namespace DragonArt
         else if (a_low == "paarthurnax") l.eye = { 0.95f, 0.90f, 0.62f }, l.mist = { 0.38f, 0.46f, 0.56f }, l.rim = { 0.80f, 0.90f, 1.0f }, l.turn = -15, l.pitch = 30, l.roll = -3;
         else if (a_low == "odahviing") l.eye = { 1.0f, 0.55f, 0.10f }, l.mist = { 0.30f, 0.28f, 0.33f }, l.rim = { 0.72f, 0.80f, 1.0f }, l.turn = 16, l.pitch = 31;
         else if (a_low == "durnehviir") l.eye = { 0.55f, 0.95f, 0.75f }, l.mist = { 0.25f, 0.18f, 0.36f }, l.rim = { 0.66f, 0.62f, 1.0f }, l.fleck = { 0.72f, 0.55f, 1.0f }, l.turn = -12, l.pitch = 34, l.roll = -5;
+        else {
+            l.autoLook = true;
+            l.theme = a_theme;
+            const float sign = (h & 1u) ? 1.0f : -1.0f;
+            l.turn = sign * (10.0f + static_cast<float>((h >> 1) % 8u));
+            l.pitch = 29.0f + static_cast<float>((h >> 4) % 7u);
+            l.roll = sign * (2.0f + static_cast<float>((h >> 7) % 4u));
+            if (l.theme.empty()) {
+                if (a_low == "sahloknir" || a_low == "vulthuryol" || a_low == "nahagliiv" || a_low == "vuljotnaak") l.theme = "fire";
+                else if (a_low == "naaslaarum" || a_low == "voslaarum" || a_low == "relonikiv") l.theme = "frost";
+                else if (a_low == "sahrotaar") l.theme = "serpentine";
+                else if (a_low == "krosulhah") l.theme = "blood";
+                else if (a_low == "viinturuth" || a_low == "kruziikrel" || a_low == "mirmulnir") l.theme = "elder";
+            }
+        }
         return l;
     }
     struct Image
@@ -344,6 +361,55 @@ namespace DragonArt
                 fold[i] = 1 - 0.85f * shut / n;
             }
         }
+        // ---- 2.8.2: for lesser & mod dragons, harmonize mist, rim, flecks, and eye glow with the dragon's actual hide colors & element
+        Look look = a_l;
+        if (look.autoLook) {
+            double sr = 0, sg = 0, sb = 0;
+            std::size_t cnt = 0;
+            for (std::size_t i = 0; i < cells; ++i) {
+                if (deep[i] < 1e29f) { sr += colour[i].x, sg += colour[i].y, sb += colour[i].z; ++cnt; }
+            }
+            if (cnt > 0) {
+                V3 avg{ static_cast<float>(sr / cnt), static_cast<float>(sg / cnt), static_cast<float>(sb / cnt) };
+                const float mx = std::max({ avg.x, avg.y, avg.z, 0.01f });
+                const V3 chroma{ avg.x / mx, avg.y / mx, avg.z / mx };
+                const float warm = chroma.x - chroma.z;
+                const float green = chroma.y - 0.5f * (chroma.x + chroma.z);
+                const auto th = Low(look.theme);
+                if (th == "frost" || th == "ice" || th == "snow" || (th.empty() && warm < -0.10f)) {
+                    look.mist = Mix({ 0.20f, 0.30f, 0.44f }, chroma * 0.42f, 0.35f);
+                    look.rim = { 0.72f, 0.90f, 1.0f };
+                    look.fleck = { 0.85f, 0.95f, 1.0f };
+                    look.eye = { 0.58f, 0.90f, 1.0f };
+                } else if (th == "undead" || th == "skeletal" || th == "shadow") {
+                    look.mist = Mix({ 0.22f, 0.17f, 0.32f }, chroma * 0.35f, 0.30f);
+                    look.rim = { 0.68f, 0.66f, 0.96f };
+                    look.fleck = { 0.72f, 0.62f, 0.98f };
+                    look.eye = { 0.50f, 0.95f, 0.82f };
+                } else if (th == "serpentine" || th == "blood" || th == "forest" || th == "poison" || (th.empty() && green > 0.07f)) {
+                    look.mist = Mix({ 0.18f, 0.29f, 0.24f }, chroma * 0.38f, 0.45f);
+                    look.rim = { 0.66f, 0.90f, 0.76f };
+                    look.fleck = { 0.74f, 0.95f, 0.66f };
+                    look.eye = { 0.96f, 0.84f, 0.22f };
+                } else if (th == "fire" || th == "revered" || th == "ancient" || (th.empty() && warm > 0.14f)) {
+                    look.mist = Mix({ 0.34f, 0.21f, 0.15f }, chroma * 0.40f, 0.45f);
+                    look.rim = { 0.98f, 0.76f, 0.48f };
+                    look.fleck = { 1.0f, 0.62f, 0.24f };
+                    look.eye = { 1.0f, 0.52f, 0.10f };
+                } else if (th == "elder" || th == "legendary") {
+                    look.mist = Mix({ 0.32f, 0.27f, 0.20f }, chroma * 0.42f, 0.45f);
+                    look.rim = { 0.96f, 0.88f, 0.66f };
+                    look.fleck = { 1.0f, 0.86f, 0.55f };
+                    look.eye = { 1.0f, 0.72f, 0.18f };
+                } else {
+                    // Purely hide-derived atmospheric harmony
+                    look.mist = { std::clamp(0.14f + chroma.x * 0.26f, 0.14f, 0.44f), std::clamp(0.14f + chroma.y * 0.26f, 0.14f, 0.44f), std::clamp(0.16f + chroma.z * 0.28f, 0.16f, 0.48f) };
+                    look.rim = { std::clamp(0.55f + chroma.x * 0.42f, 0.55f, 1.0f), std::clamp(0.55f + chroma.y * 0.42f, 0.55f, 1.0f), std::clamp(0.58f + chroma.z * 0.40f, 0.58f, 1.0f) };
+                    look.fleck = Mix(look.rim, V3{ 1.0f, 0.92f, 0.78f }, 0.35f);
+                    look.eye = warm >= 0 ? V3{ 1.0f, 0.66f, 0.16f } : V3{ 0.70f, 0.92f, 1.0f };
+                }
+            }
+        }
         // ---- light
         const auto W = static_cast<std::size_t>(w);
         std::vector<V3> paint(W * W);
@@ -351,9 +417,9 @@ namespace DragonArt
         const V3 key = Unit({ -0.55f, 0.72f, 0.42f }), back = Unit({ 0.72f, 0.45f, -0.30f }), cold{ 0.86f, 0.94f, 1.0f };
         for (int y = 0; y < w; ++y) for (int x = 0; x < w; ++x) {
             const float fx = static_cast<float>(x) / w, fy = static_cast<float>(y) / w;
-            const float puff = Cloud(fx * 3.2f, fy * 3.2f + 3, a_l.seed), wisp = Cloud(fx * 7 + 9, fy * 4, a_l.seed + 40);
+            const float puff = Cloud(fx * 3.2f, fy * 3.2f + 3, look.seed), wisp = Cloud(fx * 7 + 9, fy * 4, look.seed + 40);
             const float glowUp = Soft(1.05f, 0.0f, fy) * 0.75f + 0.25f;
-            const V3 behind = Mix(a_l.mist * 0.16f, a_l.mist * 0.95f, std::pow(std::clamp((puff * 0.9f + wisp * 0.35f - 0.22f) * glowUp * 1.25f, 0.0f, 1.0f), 1.3f));
+            const V3 behind = Mix(look.mist * 0.16f, look.mist * 0.95f, std::pow(std::clamp((puff * 0.9f + wisp * 0.35f - 0.22f) * glowUp * 1.25f, 0.0f, 1.0f), 1.3f));
             V3 sum;
             float light = 0, whole = 0, line = 0;
             for (int s = 0; s < 4; ++s) {
@@ -366,18 +432,18 @@ namespace DragonArt
                 const float grey = c.x * 0.3f + c.y * 0.55f + c.z * 0.15f;
                 c = Mix({ grey, grey, grey }, c, 1.06f);   // its own colour, a little more of it
                 c = { std::max(0.004f, c.x), std::max(0.004f, c.y), std::max(0.004f, c.z) };
-                V3 lum = cold * (0.05f + 0.30f * sky * sky * open) + Mix(V3{ 1, 1, 1 }, a_l.rim, 0.55f) * (1.75f * kd * kd * (0.15f + 0.85f * open * open)) + a_l.mist * (0.40f * open * open);
+                V3 lum = cold * (0.05f + 0.30f * sky * sky * open) + Mix(V3{ 1, 1, 1 }, look.rim, 0.55f) * (1.75f * kd * kd * (0.15f + 0.85f * open * open)) + look.mist * (0.40f * open * open);
                 V3 o = Times(c, lum);
                 const V3 half = Unit(key + V3{ 0, 0, 1 });
                 o = o + cold * (gloss[i] * 0.07f * std::pow(std::max(0.0f, Dot(n, half)), 40.0f) * open * open);
                 const float rim = std::pow(1 - std::min(1.0f, face), 3.0f) * (0.25f + 0.75f * std::max(0.0f, Dot(Unit({ n.x, n.y, 0 }), back) * 0.6f + n.y * 0.5f + 0.25f));
-                o = o + a_l.rim * (rim * 0.95f * (0.25f + 0.75f * open));
+                o = o + look.rim * (rim * 0.95f * (0.25f + 0.75f * open));
                 const float ridgeLine = std::pow(Soft(0.12f, 0.80f, curve), 1.3f) * (0.22f + 0.78f * std::max(kd, 0.6f * sky)) * (0.35f + 0.65f * open);
-                o = o + a_l.rim * (ridgeLine * 0.34f);
+                o = o + look.rim * (ridgeLine * 0.34f);
                 o = o * (1 - 0.82f * Soft(0.04f, 0.6f, -curve));
                 const float fog = 1 - std::exp(-std::max(0.0f, deep[i] - near_ - span * 0.80f) / (span * 0.38f));   // the body goes back into the mist, a shade in it
                 o = Mix(o, behind * 0.72f, std::clamp(fog, 0.0f, 0.95f));
-                if (eyeAt[i] > 0) o = Mix(o * 0.35f, a_l.eye * (0.55f + 1.6f * grey * 3.0f), 0.8f), light += 0.25f;
+                if (eyeAt[i] > 0) o = Mix(o * 0.35f, look.eye * (0.55f + 1.6f * grey * 3.0f), 0.8f), light += 0.25f;
                 sum = sum + o, whole += 0.25f, line += 0.25f * ridgeLine;
             }
             const auto i = static_cast<std::size_t>(y) * W + static_cast<std::size_t>(x);
@@ -398,9 +464,9 @@ namespace DragonArt
             const auto i = static_cast<std::size_t>(y) * W + static_cast<std::size_t>(x);
             const float fx = static_cast<float>(x) / w - 0.5f, fy = static_cast<float>(y) / w - 0.5f;
             V3 c = Mix(paint[i], plain[i], 0.16f + 0.45f * lit[i]);
-            c = c + a_l.rim * (edge[i] * 0.24f);
+            c = c + look.rim * (edge[i] * 0.24f);
             const float g = std::min(1.0f, glow[i] * 1.5f + halo[i] * 2.2f);
-            c = { 1 - (1 - c.x) * (1 - a_l.eye.x * g * 0.85f), 1 - (1 - c.y) * (1 - a_l.eye.y * g * 0.85f), 1 - (1 - c.z) * (1 - a_l.eye.z * g * 0.85f) };
+            c = { 1 - (1 - c.x) * (1 - look.eye.x * g * 0.85f), 1 - (1 - c.y) * (1 - look.eye.y * g * 0.85f), 1 - (1 - c.z) * (1 - look.eye.z * g * 0.85f) };
             const float dim = 1 - 0.62f * Soft(0.34f, 0.76f, std::sqrt(fx * fx + fy * fy));
             c = c * dim;
             for (auto* v : { &c.x, &c.y, &c.z }) *v = std::clamp(*v, 0.0f, 1.0f), *v = Mix(*v, *v * *v * (3 - 2 * *v), 0.6f);   // darks darker, lights lighter
@@ -408,14 +474,14 @@ namespace DragonArt
         }
         // ---- what flies in the mist
         for (std::uint32_t k = 0; k < 34; ++k) {
-            const float x = Chance(k, 1, a_l.seed) * w, y = Chance(k, 2, a_l.seed) * w, big = (0.6f + 2.2f * Chance(k, 3, a_l.seed) * Chance(k, 4, a_l.seed)) * a_side / 200.0f, dx = 0.55f, dy = 0.84f, longer = 1.5f + 2.5f * Chance(k, 5, a_l.seed);
-            const float much = 0.25f + 0.5f * Chance(k, 6, a_l.seed);
+            const float x = Chance(k, 1, look.seed) * w, y = Chance(k, 2, look.seed) * w, big = (0.6f + 2.2f * Chance(k, 3, look.seed) * Chance(k, 4, look.seed)) * a_side / 200.0f, dx = 0.55f, dy = 0.84f, longer = 1.5f + 2.5f * Chance(k, 5, look.seed);
+            const float much = 0.25f + 0.5f * Chance(k, 6, look.seed);
             for (int j = static_cast<int>(y - big * 6); j <= static_cast<int>(y + big * 6); ++j) for (int i = static_cast<int>(x - big * 6); i <= static_cast<int>(x + big * 6); ++i) {
                 if (i < 0 || j < 0 || i >= w || j >= w) continue;
                 const float u = ((i - x) * dx + (j - y) * dy) / (big * longer), v = ((i - x) * dy - (j - y) * dx) / big, q = static_cast<std::size_t>(j) * W + static_cast<std::size_t>(i) < cover.size() ? cover[static_cast<std::size_t>(j) * W + static_cast<std::size_t>(i)] : 0;
                 const float m = std::exp(-(u * u + v * v)) * much * (k % 3 ? 1 - 0.75f * q : 0.8f);
                 auto& c = paint[static_cast<std::size_t>(j) * W + static_cast<std::size_t>(i)];
-                c = { 1 - (1 - c.x) * (1 - a_l.fleck.x * m), 1 - (1 - c.y) * (1 - a_l.fleck.y * m), 1 - (1 - c.z) * (1 - a_l.fleck.z * m) };
+                c = { 1 - (1 - c.x) * (1 - look.fleck.x * m), 1 - (1 - c.y) * (1 - look.fleck.y * m), 1 - (1 - c.z) * (1 - look.fleck.z * m) };
             }
         }
         // ---- half as large, and done; a picture with next to nothing in it is none

@@ -149,6 +149,11 @@ namespace
     std::string SoundGamePath(const std::string& a_id) { return "Sound\\FX\\Oculory\\shorts\\" + a_id + ".wav"; }
 
     // ---- The shorts kept (index.json beside them) ------------------------------------------------------------------
+    struct CommentRec
+    {
+        std::string who, text;
+        std::int64_t at = 0;
+    };
     struct ShortRec
     {
         std::string id, who, title, say, place, when, filter, line;
@@ -164,6 +169,9 @@ namespace
         int likes = 0, dislikes = 0, boosts = 0; // its World post's, as last seen
         std::string post;                        // 2.6.3: yours: the picture it was posted with ("" short_<id>.jpg)
         bool loose = false;                      // 2.6.0: made before its pictures had a folder of their own, and not moved yet
+        std::vector<CommentRec> comments;        // 2.8.2: comments/posts directly on the SkyTube short
+        std::map<std::string, int> reacts;       // 2.8.2: emoji -> count
+        std::set<std::string> myReacts;          // 2.8.2: emojis toggled by the player
     };
     int ViewsOf(const ShortRec& r, double a_minutes) { return r.baseViews + r.views + static_cast<int>(std::sqrt(a_minutes) * (2.0 + r.baseViews * 0.15)); }
     int Rating(const ShortRec& r) { return r.likes - r.dislikes + 2 * r.boosts + 3 * r.vote; }
@@ -173,10 +181,17 @@ namespace
 
     json ToJson(const ShortRec& r)
     {
+        json cmts = json::array();
+        for (const auto& c : r.comments) cmts.push_back({ { "who", c.who }, { "text", c.text }, { "at", c.at } });
+        json rx = json::object();
+        for (const auto& [k, v] : r.reacts) if (v > 0) rx[k] = v;
+        json myRx = json::array();
+        for (const auto& k : r.myReacts) myRx.push_back(k);
         return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "say", r.say }, { "place", r.place }, { "when", r.when }, { "filter", r.filter },
             { "line", r.line }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "effects", r.effects }, { "frames", r.frames }, { "fps", r.fps },
             { "secs", r.secs }, { "audio", r.audio }, { "mp4", r.mp4 }, { "made", r.made }, { "baseViews", r.baseViews }, { "views", r.views },
-            { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts }, { "post", r.post } };
+            { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts }, { "post", r.post },
+            { "comments", cmts }, { "reacts", rx }, { "myReacts", myRx } };
     }
     ShortRec FromJson(const json& j)
     {
@@ -196,6 +211,21 @@ namespace
         r.baseViews = j.value("baseViews", 0), r.views = j.value("views", 0);
         r.walk = j.value("walk", false), r.vote = std::clamp(j.value("vote", 0), -1, 1);
         r.likes = j.value("likes", 0), r.dislikes = j.value("dislikes", 0), r.boosts = j.value("boosts", 0);
+        if (j.contains("comments") && j["comments"].is_array()) {
+            for (const auto& c : j["comments"]) {
+                if (!c.is_object()) continue;
+                CommentRec cr{ Util::JStr(c, "who"), Util::JStr(c, "text"), c.value("at", std::int64_t{ 0 }) };
+                if (!cr.text.empty()) r.comments.push_back(std::move(cr));
+            }
+        }
+        if (j.contains("reacts") && j["reacts"].is_object()) {
+            for (auto it = j["reacts"].begin(); it != j["reacts"].end(); ++it) {
+                if (it.value().is_number_integer() && it.value().get<int>() > 0) r.reacts[it.key()] = it.value().get<int>();
+            }
+        }
+        if (j.contains("myReacts") && j["myReacts"].is_array()) {
+            for (const auto& e : j["myReacts"]) if (e.is_string() && !e.get<std::string>().empty()) r.myReacts.insert(e.get<std::string>());
+        }
         return r;
     }
     void LoadIndex()   // g_idxMx held
@@ -2249,6 +2279,89 @@ namespace Shorts
         if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
     }
 
+    json MakePageItem(const ShortRec& r, std::int64_t nowUnix)
+    {
+        const double minutes = std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0);
+        const int views = ViewsOf(r, minutes);
+        const auto base = "shorts/" + r.id + (r.loose ? "/" : "/frames/");
+        json cmts = json::array();
+        for (const auto& c : r.comments) cmts.push_back({ { "who", c.who }, { "text", c.text }, { "at", c.at } });
+        json rx = json::object();
+        for (const auto& [k, v] : r.reacts) if (v > 0) rx[k] = v;
+        json myRx = json::array();
+        for (const auto& k : r.myReacts) myRx.push_back(k);
+        return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", base }, { "thumb", base + "thumb.jpg" },
+            { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
+            { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
+            { "likes", r.likes + (r.vote > 0 ? 1 : 0) }, { "dislikes", r.dislikes + (r.vote < 0 ? 1 : 0) }, { "vote", r.vote }, { "rating", Rating(r) },
+            { "comments", cmts }, { "reacts", rx }, { "myReacts", myRx } };
+    }
+
+    std::string Comment(const std::string& a_id, const std::string& a_who, const std::string& a_text)
+    {
+        const auto text = Util::Utf8Prefix(Util::Trim(a_text), 400);
+        if (text.empty()) return "Write something first.";
+        const auto who = Util::Trim(a_who).empty() ? Util::PlayerName() : Util::Trim(a_who);
+        const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        bool found = false;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (auto& r : g_shorts) {
+                if (r.id != a_id) continue;
+                r.comments.push_back({ who, text, nowUnix });
+                if (r.comments.size() > 200) r.comments.erase(r.comments.begin());
+                found = true;
+                break;
+            }
+            if (found) SaveIndex();
+        }
+        if (!found) return "That short is no longer available.";
+        if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
+        return {};
+    }
+
+    void React(const std::string& a_id, const std::string& a_emoji)
+    {
+        const auto e = Util::Trim(a_emoji);
+        if (e.empty()) return;
+        bool changed = false;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (auto& r : g_shorts) {
+                if (r.id != a_id) continue;
+                if (r.myReacts.contains(e)) {
+                    r.myReacts.erase(e);
+                    if (auto it = r.reacts.find(e); it != r.reacts.end()) {
+                        if (--it->second <= 0) r.reacts.erase(it);
+                    }
+                } else {
+                    r.myReacts.insert(e);
+                    ++r.reacts[e];
+                }
+                changed = true;
+                break;
+            }
+            if (changed) SaveIndex();
+        }
+        if (changed) {
+            if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
+        }
+    }
+
+    json Find(const std::string& a_id)
+    {
+        std::scoped_lock lock(g_idxMx);
+        LoadIndex();
+        Rescore();
+        const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        for (const auto& r : g_shorts) {
+            if (r.id == a_id) return MakePageItem(r, nowUnix);
+        }
+        return json();
+    }
+
     json PageList()
     {
         json out = json::array();
@@ -2256,16 +2369,7 @@ namespace Shorts
         LoadIndex();
         Rescore();
         const auto nowUnix = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-        for (auto it = g_shorts.rbegin(); it != g_shorts.rend(); ++it) {
-            const auto& r = *it;
-            const double minutes = std::max<double>(0.0, static_cast<double>(nowUnix - r.made) / 60.0);
-            const int views = ViewsOf(r, minutes);
-            const auto base = "shorts/" + r.id + (r.loose ? "/" : "/frames/");
-            out.push_back({ { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", base }, { "thumb", base + "thumb.jpg" },
-                { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
-                { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
-                { "likes", r.likes + (r.vote > 0 ? 1 : 0) }, { "dislikes", r.dislikes + (r.vote < 0 ? 1 : 0) }, { "vote", r.vote }, { "rating", Rating(r) } });
-        }
+        for (auto it = g_shorts.rbegin(); it != g_shorts.rend(); ++it) out.push_back(MakePageItem(*it, nowUnix));
         return out;
     }
 

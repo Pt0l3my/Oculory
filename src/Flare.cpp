@@ -445,7 +445,7 @@ namespace Flare
             // 9, Ascendant: the other Divines (Talos, the mortal who rose, among them) and Princes.
             set(9, { "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Talos", "Zenithar", "Azura", "Boethiah",
                      "Clavicus Vile", "Hircine", "Malacath", "Mephala", "Meridia", "Namira", "Nocturnal", "Peryite", "Sanguine",
-                     "Vaermina", "Jyggalag" });
+                     "Vaermina", "Jyggalag", "Magnus", "Auri-El", "Y'ffre", "Phynaster", "Ithelia" });
             // 8, Mythic: demigods and world-ending powers.
             set(8, { "Alduin", "Tsun", "Shor", "Barbas", "Sithis" });
             // 7, Heartsung: living legends, the Emperor, the eldest dragons and vampire lords, the Night Mother.

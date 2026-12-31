@@ -565,6 +565,19 @@ namespace UIState
             if (!Browser::Open("hall:" + arg)) Chat::System("Oculory can't open right now.");
             return;
         }
+        if (command == "openUrl") {   // 2.8.2: Oculory browser hyperlink clicked in chat
+            if (!arg.empty() && !Browser::Open("url:" + arg)) Chat::System("Oculory can't open right now.");
+            return;
+        }
+        if (command == "linkPreview") {   // 2.8.2: Discord-style site preview for an Oculory link
+            const auto p = Links::Preview(arg);
+            if (p.is_object() && !p.empty()) host->Call("cbLinkPreview", Util::Dump(p));
+            return;
+        }
+        if (command == "shorts") {   // 2.8.2: SkyTube shorts list for the chatbox media picker
+            host->Call("cbShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+            return;
+        }
         if (command == "place") {   // 2.3.0: who may see where you are
             Whereabouts::SetYours(arg);
             WorldChat::PushPage();

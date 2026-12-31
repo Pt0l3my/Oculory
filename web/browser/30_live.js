@@ -233,6 +233,7 @@ window.obProfile = guard('obProfile', a => { const p = parse(a); if (p && p.name
 window.obShop = guard('obShop', a => { const d = parse(a); if (d && d.name) { S.shops[lower(d.name)] = d.items || []; changed('profile'); } });
 window.obPeople = guard('obPeople', a => { const d = parse(a) || {}; S.people = d.people || S.people; S.pictures = d.pictures || S.pictures; changed('people'); });
 window.obNote = guard('obNote', a => { if (typeof note === 'function') note(parse(a) || String(a)); });
+window.obLinkPreview = guard('obLinkPreview', a => { const d = parse(a); if (d && typeof OcLinks !== 'undefined') OcLinks.set(d); });
 window.cbAdd = guard('cbAdd', a => addLine(parse(a)));
 // 2.6.6: a World post changed by its writer, or taken back
 window.cbEdit = guard('cbEdit', a => {

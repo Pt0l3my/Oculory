@@ -1057,6 +1057,12 @@ namespace
             }
         }
         auto god = FaceCore::GodOf(low, s_gods);
+        if (god.empty()) {
+            // 2.8.2: match names with hyphens/apostrophes (e.g. "Auri-El" -> "auriel", "Y'ffre" -> "yffre")
+            std::string stripped;
+            for (const char c : low) if (c != '-' && c != '\'') stripped += c;
+            if (stripped != low) god = FaceCore::GodOf(stripped, s_gods);
+        }
         if (!god.empty()) {
             std::replace(god.begin(), god.end(), ' ', '_');
             if (low != "" && Slug(a_name) != god) logger::info("Pictures: {} is {}: the drawn avatar, no portrait", a_name, god);

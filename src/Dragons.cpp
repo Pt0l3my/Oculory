@@ -22,6 +22,7 @@ namespace
     struct Job
     {
         std::string name;
+        std::string theme;
         std::vector<Worn> worn;
         bool asked = false;   // you want it: told if it can't be
     };
@@ -31,24 +32,113 @@ namespace
     std::atomic<bool> g_busy{ false };
     Clock::time_point g_next{};         // game thread
 
+    bool DirectDragonRace(const RE::TESRace* a_race)
+    {
+        if (!a_race) return false;
+        if (a_race->HasKeywordString("ActorTypeDragon")) return true;
+        const char* id = a_race->GetFormEditorID();
+        const auto low = Util::Lower(id ? id : "");
+        return (low.find("dragon") != std::string::npos || low.find("alduin") != std::string::npos) && low.find("dragonpriest") == std::string::npos;
+    }
+
+    bool DirectDragon(const RE::TESNPC* a_npc)
+    {
+        if (!a_npc) return false;
+        if (a_npc->HasKeywordString("ActorTypeDragon")) return true;
+        return DirectDragonRace(a_npc->race);
+    }
+
+    bool HasSkinnedDragonModel(const RE::TESNPC* a_npc)
+    {
+        if (!a_npc || !DirectDragonRace(a_npc->race)) return false;
+        const auto* skin = a_npc->skin ? a_npc->skin : a_npc->race->skin;
+        if (!skin) return false;
+        for (const auto* part : skin->armorAddons) {
+            if (!part || !part->IsValidRace(a_npc->race)) continue;
+            const char* p = part->bipedModels[RE::SEXES::kMale].GetModel();
+            if (p && *p) return true;
+        }
+        return false;
+    }
+
+    // 2.8.2: resolve TESNPC / TESLevCharacter template chains (TPLT). Named lesser dragons like Mirmulnir (0001CA05) and
+    // Sahloknir (00032D9B) inherit race/skin/keywords from a template and keep Creation Kit's FoxRace placeholder on their
+    // own TESNPC record. Walk baseTemplateForm (including leveled lists) to find the real concrete dragon template.
+    void CollectTemplateDragons(const RE::TESForm* a_form, std::vector<const RE::TESNPC*>& a_out, std::set<RE::FormID>& a_seen, int a_depth)
+    {
+        if (!a_form || a_depth > 8 || !a_seen.insert(a_form->GetFormID()).second) return;
+        if (const auto* npc = a_form->As<RE::TESNPC>()) {
+            if (HasSkinnedDragonModel(npc)) a_out.push_back(npc);
+            if (npc->baseTemplateForm) CollectTemplateDragons(npc->baseTemplateForm, a_out, a_seen, a_depth + 1);
+            return;
+        }
+        if (const auto* lev = a_form->As<RE::TESLevCharacter>()) {
+            for (std::uint8_t i = 0; i < lev->numEntries; ++i) {
+                if (const auto* f = lev->entries[i].form) CollectTemplateDragons(f, a_out, a_seen, a_depth + 1);
+            }
+        }
+    }
+
+    const RE::TESNPC* ResolveDragon(const RE::TESNPC* a_npc, std::uint32_t a_seed = 7)
+    {
+        if (!a_npc) return nullptr;
+        if (HasSkinnedDragonModel(a_npc)) return a_npc;
+        std::vector<const RE::TESNPC*> found;
+        std::set<RE::FormID> seen{ a_npc->GetFormID() };
+        if (a_npc->baseTemplateForm) CollectTemplateDragons(a_npc->baseTemplateForm, found, seen, 0);
+        if (found.empty()) return nullptr;
+        // Prefer non-skeletal living dragons over skeletal variants when multiple exist
+        std::vector<const RE::TESNPC*> living;
+        for (const auto* cand : found) {
+            const auto eid = Util::Lower(cand->GetFormEditorID() ? cand->GetFormEditorID() : "");
+            const auto sk = cand->skin && cand->skin->GetFormEditorID() ? Util::Lower(cand->skin->GetFormEditorID()) : std::string{};
+            if (eid.find("skel") == std::string::npos && sk.find("skel") == std::string::npos) living.push_back(cand);
+        }
+        const auto& pool = living.empty() ? found : living;
+        return pool[a_seed % pool.size()];
+    }
+
     bool Dragon(const RE::TESNPC* a_npc)
     {
-        const auto* race = a_npc ? a_npc->race : nullptr;
-        if (!race) return false;
-        if (a_npc->HasKeywordString("ActorTypeDragon") || race->HasKeywordString("ActorTypeDragon")) return true;
-        const char* id = race->GetFormEditorID();
-        const auto low = Util::Lower(id ? id : "");
-        return low.find("dragon") != std::string::npos && low.find("dragonpriest") == std::string::npos;
+        if (!a_npc) return false;
+        if (DirectDragon(a_npc)) return true;
+        return ResolveDragon(a_npc) != nullptr;
+    }
+
+    std::string ThemeOf(const RE::TESNPC* a_npc, const RE::TESNPC* a_src, const RE::TESObjectARMO* a_skin)
+    {
+        std::string all;
+        const auto add = [&](const char* s) { if (s && *s) { all += ' '; all += Util::Lower(s); } };
+        if (a_npc) { add(a_npc->GetFormEditorID()); add(a_npc->GetName()); if (a_npc->race) add(a_npc->race->GetFormEditorID()); }
+        if (a_src && a_src != a_npc) { add(a_src->GetFormEditorID()); if (a_src->race) add(a_src->race->GetFormEditorID()); }
+        if (a_skin) add(a_skin->GetFormEditorID());
+        if (all.find("undead") != std::string::npos || all.find("skel") != std::string::npos || all.find("bone") != std::string::npos) return "undead";
+        if (all.find("frost") != std::string::npos || all.find("snow") != std::string::npos || all.find("ice") != std::string::npos) return "frost";
+        if (all.find("serpent") != std::string::npos) return "serpentine";
+        if (all.find("blood") != std::string::npos || all.find("forest") != std::string::npos || all.find("swamp") != std::string::npos) return "blood";
+        if (all.find("elder") != std::string::npos) return "elder";
+        if (all.find("ancient") != std::string::npos) return "ancient";
+        if (all.find("revered") != std::string::npos) return "revered";
+        if (all.find("legend") != std::string::npos) return "legendary";
+        if (all.find("fire") != std::string::npos || all.find("flame") != std::string::npos || all.find("tundra") != std::string::npos) return "fire";
+        return {};
     }
 
     // Game thread: which files they are made of. Forms are read, nothing else.
     Job Look(const std::string& a_name, const RE::TESNPC* a_npc)
     {
-        Job job{ a_name, {} };
-        auto* race = a_npc->race;
-        const auto* skin = a_npc->skin ? a_npc->skin : race ? race->skin : nullptr;
-        if (!skin) return job;
-        const auto sex = a_npc->GetSex() == RE::SEX::kFemale ? RE::SEXES::kFemale : RE::SEXES::kMale;
+        Job job{ a_name, {}, {} };
+        std::uint32_t seed = 2166136261u;
+        for (const char c : Util::Lower(a_name)) seed = (seed ^ static_cast<unsigned char>(c)) * 16777619u;
+        const auto* src = ResolveDragon(a_npc, seed);
+        if (!src) src = a_npc;
+        auto* race = src && DirectDragonRace(src->race) ? src->race : a_npc->race;
+        const auto* skin = (a_npc->skin && DirectDragonRace(a_npc->race)) ? a_npc->skin
+            : (src && src->skin) ? src->skin
+            : (a_npc->skin ? a_npc->skin : (race ? race->skin : nullptr));
+        job.theme = ThemeOf(a_npc, src, skin);
+        if (!skin || !race) return job;
+        const auto sex = src->GetSex() == RE::SEX::kFemale ? RE::SEXES::kFemale : RE::SEXES::kMale;
         for (const auto* part : skin->armorAddons) {
             if (!part || !part->IsValidRace(race)) continue;
             const auto* m = &part->bipedModels[sex];
@@ -121,7 +211,7 @@ namespace
         if (all.shapes.empty()) return fail(why);
         std::map<std::string, DdsCore::Picture> pictures;
         int read = 0, lost = 0;
-        const auto image = DragonArt::Paint(all, DragonArt::For(Util::Lower(a_job.name)), [&](const std::string& a_path) -> const DdsCore::Picture* {
+        const auto image = DragonArt::Paint(all, DragonArt::For(Util::Lower(a_job.name), a_job.theme), [&](const std::string& a_path) -> const DdsCore::Picture* {
             const auto it = pictures.find(a_path);
             if (it != pictures.end()) return &it->second;
             const auto bytes = File(a_path);
@@ -144,6 +234,7 @@ namespace Dragons
         const auto v = Config::Get("wcDragonFaces");
         return !v.is_boolean() || v.get<bool>();
     }
+    bool IsNpc(const RE::TESNPC* a_npc) { return Dragon(a_npc); }
     bool Is(const std::string& a_name)   // one of the channel's; any thread (forms are read)
     {
         const auto low = Util::Lower(a_name);

@@ -344,6 +344,38 @@ namespace Browser
                 const int v = j.value("v", 0);
                 if (!id.empty() && id.size() <= 120) Util::RunOnGameThread([id, v]() { Shorts::Vote(id, v); });
             } catch (...) {}
+        } else if (a_command == "tubeComment") {   // 2.8.2: {id, text}: comment on a SkyTube short
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id"), text = Util::JStr(j, "text");
+                if (!id.empty() && id.size() <= 120) {
+                    if (const auto why = Shorts::Comment(id, Util::PlayerName(), text); !why.empty()) host->CallBrowser("obTold", Util::Dump(json{ { "text", why } }));
+                }
+            } catch (...) {}
+        } else if (a_command == "tubeReact") {   // 2.8.2: {id, emoji}: toggle emoji reaction on a SkyTube short
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id"), emoji = Util::JStr(j, "emoji");
+                if (!id.empty() && id.size() <= 120 && !emoji.empty() && emoji.size() <= 64) Shorts::React(id, emoji);
+            } catch (...) {}
+        } else if (a_command == "tubeShare") {   // 2.8.2: {id, type?, text?}: share a SkyTube short directly to chat
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id");
+                const auto extra = Util::Trim(Util::JStr(j, "text"));
+                if (!id.empty() && id.size() <= 120 && WorldChat::Enabled()) {
+                    const std::string link = "http://skyrim.net/skytube/" + id;
+                    const std::string msg = extra.empty() ? link : (extra + " " + link);
+                    static const std::unordered_set<std::string> kTypes{ "chat", "trade", "lfm", "lfg", "defense", "guild" };
+                    auto type = Util::Lower(Util::JStr(j, "type"));
+                    if (!kTypes.contains(type)) type = "chat";
+                    WorldChat::PlayerSays(Util::Utf8Prefix(msg, 1000), type, {}, 0);
+                    host->CallBrowser("obNote", Util::Dump(json("Shared short to World chat.")));
+                }
+            } catch (...) {}
+        } else if (a_command == "linkPreview") {   // 2.8.2: Discord-style site preview inside Oculory browser
+            const auto p = Links::Preview(a_arg);
+            if (p.is_object() && !p.empty()) host->CallBrowser("obLinkPreview", Util::Dump(p));
         } else if (a_command == "world") {   // {type, text, re}: a post or a comment in World
             json j;
             try { j = json::parse(a_arg); } catch (...) { return; }

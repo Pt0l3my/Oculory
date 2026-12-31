@@ -105,6 +105,31 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.8.2
+
+**Chatbox & usability** (`dist/Magelight/Oculory/index.html`, `src/Config.cpp`)
+
+- **Top bar opacity:** separate `Top bar opacity` slider in Chatbox settings (defaults to **100%**) so scrolling chat text no longer bleeds behind the tab bar.
+- **Input box visibility:** new `Input box visibility` setting (**Always show** by default, or **Auto hide**).
+- **Default font:** Sans is now the default chatbox font.
+
+**Oculory hyperlinks, Discord-style previews & NPC link access** (`src/Links.cpp`, `web/links.js`, `web/browser/00_head.html`, `web/browser/50_app.js`, `1275_links.prompt`)
+
+- Selectable, copyable `http://skyrim.net/...` and `http://oculory/...` addresses in the browser address bar with a one-click Copy button.
+- Links pasted in any chat become clickable hyperlinks with Discord-style site preview cards; wrapping a link in `<...>` suppresses the preview while keeping the clickable link.
+- NPCs can open and check linked Oculory pages (SkyTube shorts, SkyBook profiles, Hall of Echoes entries, Lexicon articles, quests, businesses) and respond to what is on them.
+
+**SkyTube shorts: comments, emoji reactions & chat sharing** (`src/Shorts.cpp`, `web/browser/42_tube.js`, `dist/Magelight/Oculory/index.html`)
+
+- Post comments (with emoji quick-insert) and toggle emoji reactions directly on any SkyTube short.
+- Share shorts directly to World chat from SkyTube or insert any SkyTube short from the new **Shorts** tab in the chatbox media picker.
+
+**Dragons, deities & medallion avatars** (`src/Dragons.cpp`, `src/DragonArt.h`, `src/WorldChat.cpp`, `src/Pictures.cpp`, `src/Flare.cpp`, `dist/Magelight/Oculory/avatars/`)
+
+- Fixed template-inherited lesser dragons (`Mirmulnir`, `Sahloknir`, and other `TPLT`/`FoxRace`-placeholder dragons) so they paint from their actual in-game models with hide- and element-matched painterly backgrounds instead of falling back to `emblem_dragon.png`.
+- Added the 9 remaining vanilla/DLC named dragons (`Nahagliiv`, `Viinturuth`, `Vuljotnaak`, `Naaslaarum`, `Voslaarum`, `Sahrotaar`, `Krosulhah`, `Kruziikrel`, `Relonikiv`) plus mod-aware auto-detection of named dragons from installed mods.
+- Added `Shor`, `Sithis`, `Magnus`, `Auri-El`, `Y'ffre`, `Phynaster`, and `Ithelia`, fixed `Night Mother` joining without a `TESNPC`, and shipped new sculpted medallion sigil avatars for them plus remade medallions for `Akatosh`, `Arkay`, `Julianos`, `Kynareth`, and `Stendarr`.
+
 ## 2.8.1
 
 **Selfie Studio & angle profiles** (`src/SelfieStudio.cpp`, `src/AngleCore.h`, `src/ArmPose.h`, `dist/SKSE/Plugins/Oculory/selfie_angles.json`)

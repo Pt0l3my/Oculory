@@ -29,6 +29,14 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.8.2
+
+- **Chatbox improvements:** separate **Top bar opacity** slider (defaults to 100%), **Input box visibility** toggle (**Always show** default vs. **Auto hide**), and **Sans** as the default chatbox font
+- **Oculory hyperlinks & Discord-style previews:** selectable/copyable `http://` URLs with a Copy button in the browser address bar, clickable hyperlinks with rich preview cards in chat (`<...>` hides the preview), and NPC link access so NPCs can open and check linked pages
+- **SkyTube shorts interaction & sharing:** comments/posts and emoji reactions on shorts, one-click **Share** to World chat from SkyTube, and a new **Shorts** tab in the chatbox media picker to insert shorts directly into chat
+- **Lesser & modded dragons:** resolved `TESNPC` / `TESLevCharacter` templates so lesser dragons (`Mirmulnir`, `Sahloknir`, etc.) paint from their real in-game models with color-matched backgrounds, added the 9 remaining vanilla/DLC named dragons, and added automatic detection of named dragons from installed mods
+- **New deities, Night Mother & medallion avatars:** added `Shor`, `Sithis`, `Magnus`, `Auri-El`, `Y'ffre`, `Phynaster`, `Ithelia`, fixed `Night Mother` joining without a `TESNPC`, and included new sculpted medallion avatars for them plus remade medallions for `Akatosh`, `Arkay`, `Julianos`, `Kynareth`, and `Stendarr`
+
 ### New in 2.8.1
 
 - **Selfie Studio.** Pose the arm and device live in-game (from **Pictures > Selfie angles** in the SKSE menu): drag the device, wheel for distance, right-drag to aim, adjust elbow swing and target region (`face`, `bust`, `groin`, `butt`), mirror, undo/redo, preview framing, and save custom angle profiles to `SKSE/Plugins/Oculory/selfie_angles.json`

@@ -55,8 +55,11 @@ img{display:block;max-width:100%}
 #addr:focus-within{border-color:var(--brass2)}
 #addr .sig{display:flex;align-items:flex-end;gap:2px;height:14px;flex:none}
 #addr .sig i{width:3px;background:var(--brass);border-radius:1px}
-#addr input{flex:1;background:none;border:0;color:var(--ink);font:15px var(--ui);outline:0}
-#addr .proto{color:var(--brass2);font-size:14px}
+#addr input{flex:1;background:none;border:0;color:var(--ink);font:15px var(--ui);outline:0;user-select:text;-webkit-user-select:text}
+#addr .copybtn{display:grid;place-items:center;width:26px;height:26px;border-radius:13px;color:var(--dim);flex:none;cursor:pointer}
+#addr .copybtn:hover{background:#2a2216;color:var(--brass)}
+#addr .copybtn.ok{color:#7fe0c4}
+#addr .copybtn svg{width:15px;height:15px}
 #me{width:34px;height:34px;border-radius:50%;overflow:hidden;border:1px solid #5a4a2e;flex:none}
 #page{flex:1;position:relative;overflow:hidden;background:#0e0e0e}
 .view{position:absolute;inset:0;overflow:hidden;display:none}
@@ -79,7 +82,7 @@ img{display:block;max-width:100%}
     <button class="nb" id="fwd" title="Forward" aria-label="Forward"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M9 5l7 7-7 7"/></svg></button>
     <button class="nb" id="reload" title="Reload" aria-label="Reload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
     <button class="nb" id="homeBtn" title="Skyrim.net" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg></button>
-    <form id="addr" autocomplete="off"><span class="sig" title="Resonance signal: strong (the Blackreach relay)"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span><span class="proto">res://</span><input id="url" aria-label="Address" spellcheck="false"></form>
+    <form id="addr" autocomplete="off"><span class="sig" title="Resonance signal: strong (the Blackreach relay)"><i style="height:5px"></i><i style="height:8px"></i><i style="height:11px"></i><i style="height:14px"></i></span><input id="url" aria-label="Address" spellcheck="false"><button type="button" class="copybtn" id="copyUrlBtn" title="Copy page link (http://...)" aria-label="Copy link"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button></form>
     <button class="nb" id="menuBtn" title="Oculory settings" aria-label="Oculory settings"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg></button>
     <button class="nb" id="flareBtn" title="Flare, the points market" aria-label="Flare"><svg viewBox="0 0 16 16"><path d="M8 1.2C9.4 4 12.6 5.4 12.6 9.2A4.6 4.6 0 0 1 3.4 9.2C3.4 7 4.6 5.8 5.6 4.8C5.6 6.4 6.4 7.2 7.2 7.4C6.8 5 7.2 3 8 1.2z" fill="#ffb347"/></svg></button>
     <div id="me" title="You" data-go="book:@you"></div>

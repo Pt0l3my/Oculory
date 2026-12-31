@@ -286,7 +286,16 @@ namespace
         { "Quaranir", "a monk of the Psijic Order", "legend" },
         { "Mirmulnir", "a dragon", "legend" },
         { "Sahloknir", "a dragon", "legend" },
-        { "Vulthuryol", "a dragon", "legend" },
+        { "Vulthuryol", "a dragon of Blackreach", "legend" },
+        { "Nahagliiv", "ancient dragon of Rorikstead", "legend" },
+        { "Viinturuth", "ancient dragon of Lake Yorgrim", "legend" },
+        { "Vuljotnaak", "ancient dragon of the Reach", "legend" },
+        { "Naaslaarum", "revered dragon of the Forgotten Vale", "legend" },
+        { "Voslaarum", "revered dragon of the Forgotten Vale", "legend" },
+        { "Sahrotaar", "serpentine dragon of Apocrypha", "legend" },
+        { "Krosulhah", "dragon of Solstheim", "legend" },
+        { "Kruziikrel", "dragon of Solstheim", "legend" },
+        { "Relonikiv", "dragon of Solstheim", "legend" },
         { "Barbas", "Clavicus Vile's talking dog", "legend" },
         { "M'aiq the Liar", "wandering Khajiit", "legend" },
 
@@ -317,6 +326,13 @@ namespace
         { "Stendarr", "god of mercy", "divine" },
         { "Talos", "Tiber Septim ascended, banned by the White-Gold Concordat", "divine" },
         { "Zenithar", "god of work and commerce", "divine" },
+        { "Shor", "Nordic god of Sovngarde and mankind", "divine" },
+        { "Sithis", "Dread Father, the Void", "divine" },
+        { "Magnus", "god of magic, Architect of Mundus", "divine" },
+        { "Auri-El", "Elven Dragon God of Time and the Sun", "divine" },
+        { "Y'ffre", "Bosmer god of song, forest and the Green Pact", "divine" },
+        { "Phynaster", "Altmer hero-god of travel and longevity", "divine" },
+        { "Ithelia", "Daedric Prince of Paths, the Unseen", "divine" },
     };
 
     // Skyrim emojis: the page draws each code (":sweetroll:") as a small picture; the prompt lists them.
@@ -4178,8 +4194,9 @@ namespace
             if (a_kind != "ad" && a_kind != "news" && a_kind != "npcwhisper") {   // 2.5.0: what gods and dragons have set, and the Hall's entry somebody points at
                 if (auto games = Contests::ForPrompt(writers); games.is_object()) ctx["games"] = std::move(games);
                 std::string said = a_text;
-                for (std::size_t i = g_log.size() > 2 ? g_log.size() - 2 : 0; i < g_log.size(); ++i) said += "\n" + g_log[i].text;
+                for (std::size_t i = g_log.size() > 4 ? g_log.size() - 4 : 0; i < g_log.size(); ++i) said += "\n" + g_log[i].text;
                 if (auto entry = Hall::Mentioned(said); entry.is_object()) ctx["hall"] = std::move(entry);
+                if (auto lnks = Links::ForPrompt(said); lnks.is_array() && !lnks.empty()) ctx["links"] = std::move(lnks);
                 ctx["hall_recent"] = Hall::Recent(3);
             }
             ctx["lexicon"] = a_kind == "ad" || a_kind == "news" || a_kind == "divine" ? json::array() : Lexicon::Look(asked);
@@ -7984,7 +8001,7 @@ namespace WorldChat
                 RE::FormID base = 0;
                 if (const auto it = g_uniqueByName.find(Util::Lower(m.name)); it != g_uniqueByName.end()) base = it->second;
                 else if (const auto any = g_anyByName.find(Util::Lower(m.name)); any != g_anyByName.end()) base = any->second;   // dragons, spirits: not flagged unique
-                if (!base) {
+                if (!base && Util::Lower(m.name) != "night mother") {
                     ++missing;
                     logger::debug("World chat: '{}' is not in this game", s.name);
                     continue;
@@ -7996,10 +8013,56 @@ namespace WorldChat
         }
         logger::info("World chat: {} notable NPC(s) found ({} not in this game), {} Daedric Prince(s) and god(s)", found, missing,
             g_seeded.size() - found);
+        // 2.8.2: auto-detect genuinely named dragons from installed mods (only when their source mod is loaded).
+        if (auto* handler = RE::TESDataHandler::GetSingleton()) {
+            std::set<std::string> have;
+            for (const auto& m : g_seeded) have.insert(Util::Lower(m.name));
+            static const std::set<std::string> kBaseFiles{ "skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm" };
+            static const std::set<std::string> kGenericDragon{
+                "dragon", "blood dragon", "frost dragon", "elder dragon", "ancient dragon", "revered dragon", "legendary dragon",
+                "serpentine dragon", "skeletal dragon", "bone dragon", "lesser dragon", "greater dragon", "wild dragon",
+                "swamp dragon", "forest dragon", "tundra dragon", "mountain dragon", "lava dragon", "shadow dragon",
+                "storm dragon", "plague dragon", "poison dragon", "dark dragon", "white dragon", "black dragon", "red dragon",
+                "blue dragon", "green dragon", "gold dragon", "silver dragon", "bronze dragon", "ice dragon", "fire dragon",
+                "necrotic dragon", "spectral dragon", "ghost dragon", "wounded dragon", "young dragon", "wyrm", "drake",
+                "dragon whelp", "fire wyrm", "frost wyrm", "ice wyrm", "shadow wyrm"
+            };
+            std::vector<std::string> modDragons;
+            for (auto* npc : handler->GetFormArray<RE::TESNPC>()) {
+                if (!npc || !Dragons::IsNpc(npc)) continue;
+                const auto* origin = npc->GetFile(0);
+                if (!origin || !origin->fileName[0]) continue;
+                const auto pluginLow = Util::Lower(origin->fileName);
+                if (kBaseFiles.contains(pluginLow)) continue;
+                const char* rawName = npc->GetName();
+                if (!rawName || !*rawName) continue;
+                const auto name = Util::Trim(Util::GameText(rawName));
+                const auto key = Util::Lower(name);
+                if (name.size() < 3 || have.contains(key) || kGenericDragon.contains(key)) continue;
+                const auto eid = Util::Lower(npc->GetFormEditorID() ? npc->GetFormEditorID() : "");
+                if (key.find("dragon") != std::string::npos || key.find("wyrm") != std::string::npos || key.find("drake") != std::string::npos ||
+                    key.find("corpse") != std::string::npos || key.find("skeleton") != std::string::npos || key.find("test") != std::string::npos ||
+                    eid.find("dead") != std::string::npos || eid.find("corpse") != std::string::npos || eid.find("skel") != std::string::npos ||
+                    eid.find("mound") != std::string::npos || eid.find("dummy") != std::string::npos || eid.find("lod") != std::string::npos) continue;
+                std::string modLabel = origin->fileName;
+                if (const auto dot = modLabel.rfind('.'); dot != std::string::npos) modLabel.resize(dot);
+                Member m{ name, "a dragon (" + modLabel + ")", "legend" };
+                m.base = npc->GetFormID();
+                g_seeded.push_back(std::move(m));
+                have.insert(key);
+                modDragons.push_back(name + " [" + origin->fileName + "]");
+            }
+            if (!modDragons.empty()) {
+                std::string joined;
+                for (std::size_t i = 0; i < modDragons.size(); ++i) joined += (i ? ", " : "") + modDragons[i];
+                logger::info("World chat: detected {} named dragon(s) from installed mods: {}", modDragons.size(), joined);
+            }
+        }
         FindVendors();
         {   // 2.0.0: who is a creature, by race, for their drawn emblem (Pictures)
             const auto kindOf = [](RE::FormID a_base) -> std::string {
                 auto* npc = a_base ? RE::TESForm::LookupByID<RE::TESNPC>(a_base) : nullptr;
+                if (npc && Dragons::IsNpc(npc)) return "dragon";
                 const char* id = npc && npc->race ? npc->race->GetFormEditorID() : nullptr;
                 const auto race = Util::Lower(id ? id : "");
                 if (race.find("dragon") != std::string::npos || race.find("alduin") != std::string::npos) return "dragon";

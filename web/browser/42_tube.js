@@ -14,6 +14,8 @@ const TICON = {
   up: '<path d="M7.5 10.5V20H4.8a1 1 0 01-1-1v-7.5a1 1 0 011-1zM7.5 10.5L11.4 4c1.5 0 2.5 1.1 2.2 2.6L13 9.7h5.3a1.7 1.7 0 011.7 2.1l-1.5 6.7A2 2 0 0116.5 20h-9"/>',
   sound: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M15.8 9a4.2 4.2 0 010 6M18.3 6.5a7.7 7.7 0 010 11"/>', mute: '<path d="M4.5 9.5v5h3.3L12.5 19V5L7.8 9.5z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>',
   again: '<path d="M5.5 9.5A7.2 7.2 0 1112 19.2a7.2 7.2 0 01-6.7-4.5M5 4.8v4.9h4.9"/>', prev: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>', next: '<path d="M12 5v14M5.5 12.5L12 19l6.5-6.5"/>',
+  share: '<path d="M4 12v7a1 1 0 001 1h14a1 1 0 001-1v-7M16 6l-4-4-4 4M12 2v13"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 01-1-1V4a1 1 0 011-1h10a1 1 0 011 1v1"/>',
   walk: '<circle cx="13" cy="4.8" r="1.8"/><path d="M12.5 8.5l-1 6 3 2.3 1 3.7M11.5 14.5L9 20.5M8.5 12l1.2-3 2.8-.6 2 2.6 2.5.7"/>',
 };
 const tubeIcon = (k, s) => TI(TICON[k] || '', s);
@@ -101,15 +103,30 @@ function tubeWatch(s, i) {   // one short in the player, the ones around it a st
   const theirs = S.shorts.filter(x => x !== s && lower(x.who) === lower(s.who)).slice(0, 3);
   const after = S.shorts.slice(i + 1).concat(S.shorts.slice(0, i)).filter(x => !theirs.includes(x)).slice(0, 8);
   const vote = v => `data-act="shortVote" data-id="${esc(s.id)}" data-v="${v}"`;
+  const rxMap = s.reacts || {}, myRx = new Set(s.myReacts || []), quickEmos = ['👍', '❤️', '😂', '🔥', '😮', '👏', '💀', ':sweetroll:', ':fusrodah:', ':dragon:'];
+  const customEmos = typeof OcEmo !== 'undefined' && OcEmo.list ? OcEmo.list().slice(0, 6).map(x => ':' + x.code + ':') : [];
+  const rxShown = Object.keys(rxMap).filter(k => rxMap[k] > 0);
+  const rxBar = `<div class="trxs"><div class="trx-pills">${rxShown.map(e => `<button class="trx${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="Toggle reaction">${txt(e)} <b>${rxMap[e]}</b></button>`).join('')}</div>
+    <div class="trx-add"><span class="vs">React:</span>${quickEmos.concat(customEmos).map(e => `<button class="trxq${myRx.has(e) ? ' on' : ''}" data-act="shortReact" data-id="${esc(s.id)}" data-e="${esc(e)}" title="React ${esc(e)}">${txt(e)}</button>`).join('')}</div></div>`;
+  const cmts = s.comments || [];
+  const cmtBox = `<div class="tcmts"><h3>Comments <small>(${cmts.length})</small></h3>
+    <form class="tcmt-form" data-form="tubeComment" data-id="${esc(s.id)}">
+      <div class="tcmt-row"><input name="t" placeholder="Add a comment or post (supports emojis & links)..." autocomplete="off" maxlength="400"><button type="submit">Post</button></div>
+      <div class="tcmt-emos">${['😂', '🔥', '❤️', '👍', '👏', '😮', '💀', ':sweetroll:', ':cheese:', ':dragon:'].map(e => `<button type="button" data-act="shortEmoIns" data-e="${esc(e)}" title="Insert ${esc(e)}">${txt(e)}</button>`).join('')}</div>
+    </form>
+    <div class="tcmt-list">${cmts.length ? [...cmts].reverse().map(c => `<div class="tcmt"><span class="tcmt-av" ${goP(c.who)}>${av(c.who, 30)}</span><div class="tcmt-body"><div class="tcmt-h"><b ${goP(c.who)}>${nt(c.who, { badge: false })}</b><span class="vs">${c.at ? esc(ago(c.at * 1000) === 'just now' ? 'just now' : ago(c.at * 1000) + ' ago') : ''}</span></div><span class="tcmt-txt">${txt(c.text)}</span></div></div>`).join('') : `<p class="tnote">No comments yet. Be the first to comment or react!</p>`}</div></div>`;
   return `<div class="sp" data-short="${esc(s.id)}">
     <div class="stage"><img class="fr" src="${esc(s.base)}f0000.jpg" alt=""><canvas class="fr" width="720" height="1280"></canvas><div class="txs"></div><div class="cc"></div><div class="bar" style="width:0"></div></div>
     <div class="rail">${act('votes up', 'up', fmtViews(s.likes), s.vote > 0, vote(1) + ' title="Like"')}${act('votes down', 'up', fmtViews(s.dislikes), s.vote < 0, vote(-1) + ' title="Dislike"')}
+      <button class="ra" data-act="shortShare" data-id="${esc(s.id)}" title="Share directly to World chat"><i>${tubeIcon('share', 22)}</i><span>Share</span></button>
+      <button class="ra" data-act="shortCopy" data-id="${esc(s.id)}" title="Copy http:// link"><i>${tubeIcon('copy', 22)}</i><span>Link</span></button>
       <button class="ra" data-act="shortSound" title="Sound"><i>${tubeIcon(shortMuted ? 'mute' : 'sound', 24)}</i><span>Sound</span></button>${act('', 'again', 'Again', false, 'data-act="shortRestart" title="From the start"')}
       <span class="gap"></span><button class="ra step" ${prev ? `data-go="short:${esc(prev.id)}"` : 'disabled'} title="Newer" aria-label="Newer"><i>${tubeIcon('prev', 24)}</i></button><button class="ra step" ${next ? `data-go="short:${esc(next.id)}"` : 'disabled'} title="Older" aria-label="Older"><i>${tubeIcon('next', 24)}</i></button></div>
     <div class="side"><h1>${esc(s.title)}</h1>
       <div class="chl"><div class="who" ${chGo(s.who)}>${av(s.who, 40)}<div><b>${nt(s.who, { badge: false })}</b><span class="vs">${plural(theirs.length ? S.shorts.filter(x => lower(x.who) === lower(s.who)).length : 1, 'short')}</span></div></div>${S.friends.on !== false && personOf(s.who).group !== 'divine' ? `<div class="chbtn">${friendBtns(s.who)}</div>` : ''}</div>
       <div class="desc"><b>${fmtViews(s.views)} views${madeAgo(s) ? ' \u00b7 ' + esc(madeAgo(s)) : ''}</b>${s.tags && s.tags.length ? ` ${s.tags.map(t => `<a data-go="tube:tag:${encodeURIComponent(t)}">${esc(t)}</a>`).join(' ')}` : ''}
         ${s.line ? `<p>\u201C${esc(s.line)}\u201D</p>` : ''}<p class="vs">${[s.place ? 'Filmed at ' + s.place + (s.when ? ', ' + s.when : '') : s.when ? 'Filmed ' + s.when : '', s.walk ? 'filmed walking' : '', s.audio ? 'their own voice and the place, as their resonator heard it' : 'no sound: Skyrim\u2019s sound is recorded on Windows 11'].filter(Boolean).map(esc).join(' \u00b7 ')}</p></div>
+      ${rxBar}${cmtBox}
       ${theirs.length ? `<h3>More from ${esc(s.who)}</h3>${theirs.map(tubeRow).join('')}` : ''}${after.length ? `<h3>Up next</h3>${after.map(tubeRow).join('')}` : ''}</div></div>`;
 }
 function pageTube(r) {

@@ -430,9 +430,10 @@ namespace
                         { "game_dialogue", true }, { "game_floating", true }, { "notification", true },
                         { "system", true }, { "world", true }, { "whisper", true } } },
                   { "style",
-                      { { "fontSize", 11 }, { "font", "serif" }, { "textOpacity", 1.0 }, { "textOutline", 0.7 },
-                        { "bgIdle", 0.30 }, { "bgFocus", 0.80 },
+                      { { "fontSize", 11 }, { "font", "sans" }, { "textOpacity", 1.0 }, { "textOutline", 0.7 },
+                        { "bgIdle", 0.30 }, { "bgFocus", 0.80 }, { "headOpacity", 1.0 },
                         { "fadeAfter", 0 }, { "showTimestamps", false } } },
+                  { "typeBox", { { "vis", "always" } } },
                   // Tabs (General, World, FMR, Split) and the Split tab's divider. Per-tab "styles" and "backdrops" are not
                   // defaulted here: the page seeds them from "style" the first time, so older settings carry over.
                   { "tab", "general" },
