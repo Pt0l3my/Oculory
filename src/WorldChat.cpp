@@ -908,6 +908,29 @@ namespace
     std::vector<Member> g_questGivers;                        // the player's hold's quest givers (quest leads)
     std::atomic<RE::FormID> g_playerHold{ 0 };                // the hold the player was last in (game thread sets it)
 
+    // 2.8.4: Grounded, verifiable [LFM] tasks (real non-quest items, Oculory photo/evidence/short/meme commissions, hunts, SkyBook favors).
+    struct LfmTask
+    {
+        std::uint32_t id = 0;
+        std::uint32_t postId = 0;
+        std::string who;
+        std::string kind;      // item_fetch | photo_person | photo_place | short_film | meme_roast | hunt_bounty | skybook_wall
+        std::string target;    // exact item name / NPC name / place name / creature category
+        std::string matchKey;  // lower-case match token
+        RE::FormID form = 0;
+        int count = 1;
+        int progress = 0;
+        int reward = 100;
+        int renown = 4;
+        std::uint32_t dealCard = 0;
+        bool done = false;
+        std::int64_t createdMs = 0;
+    };
+    std::deque<LfmTask> g_lfmTasks;      // active grounded [LFM] tasks (g_lock)
+    std::uint32_t g_nextLfmId = 1;       // g_lock
+    void CheckLfmPlayerPost(const Line& a_line);
+    void CheckLfmKill(RE::Actor* a_victim, RE::Actor* a_killer);
+
     // The hold a location lies in: itself or the first parent with the LocTypeHold keyword (keywords keep their EDIDs).
     RE::FormID HoldOf(RE::BGSLocation* a_loc)
     {
@@ -1684,6 +1707,10 @@ namespace
                 if (g_threadIds.size() > 400) g_threadIds.clear();
                 g_threadIds[line.key] = line.id;
             }
+            if (line.id && line.tag.starts_with("lfm:")) {   // 2.8.4: bind posted message id to its grounded LFM task
+                const auto lid = static_cast<std::uint32_t>(std::strtoul(line.tag.c_str() + 4, nullptr, 10));
+                for (auto& t : g_lfmTasks) if (t.id == lid) { t.postId = line.id; break; }
+            }
             FillComment(line);
         }
         if (!line.player && line.type != "system") {   // 2.0.4: the activity log (the Network's own news too)
@@ -1737,6 +1764,9 @@ namespace
             given = Whereabouts::GivenAway(line.player ? std::string{} : line.who, line.text, [&](const std::string& n) { return Names(low, n); });
         }
         if (!given.who.empty()) Doxxed(line, given.who, given.plain);
+        if (line.player && line.type != "system") {
+            Util::RunOnGameThread([line]() { CheckLfmPlayerPost(line); });
+        }
         std::scoped_lock lock(g_lock);
         Remember(line);
         TellLedger(line);   // 2.3.0
@@ -3224,8 +3254,11 @@ namespace
         RE::BSEventNotifyControl ProcessEvent(const RE::TESDeathEvent* a_event, RE::BSTEventSource<RE::TESDeathEvent>*) override
         {
             if (a_event && a_event->dead && g_worldReady.load() && On() && a_event->actorDying && a_event->actorKiller) {
-                OnKill(a_event->actorDying->As<RE::Actor>(), a_event->actorKiller->As<RE::Actor>());
-                if (auto* dead = a_event->actorDying->As<RE::Actor>(); dead && dead->IsDragon()) {   // 2.3.0: for those who were there (yours: the souls you took)
+                auto* victim = a_event->actorDying->As<RE::Actor>();
+                auto* killer = a_event->actorKiller->As<RE::Actor>();
+                OnKill(victim, killer);
+                CheckLfmKill(victim, killer);
+                if (victim && victim->IsDragon()) {   // 2.3.0: for those who were there (yours: the souls you took)
                     std::scoped_lock lock(g_lock);
                     for (const auto& p : PartyNames()) Ledger::Count(p, "dragons");
                 }
@@ -4709,9 +4742,9 @@ namespace
             }
             if (lines.empty() || checked != lines.front().text) logger::info("World chat: {}'s ad was rewritten plainly", to);
             // The type for the subject: trade for wares and services (a sword for hire looks for a group),
-            // looking for more for a request; a quest giver's own choice (a guild recruiting) stays.
+            // looking for more for a real quest or grounded LFM task; a quest giver's own choice (a guild recruiting) stays.
             const auto adType = adInfo.value("type", std::string{});
-            std::string type = adType == "quest" ? "lfm" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
+            std::string type = (adType == "quest" || adType == "lfm_task") ? "lfm" : adInfo.value("service", std::string{}) == "hireling" ? "lfg" : "trade";
             const auto chosen = lines.empty() ? std::string{} : lines.front().type;
             if (adType == "quest" && (chosen == "lfm" || chosen == "guild" || chosen == "defense")) type = chosen;
             lines.clear();
@@ -4723,7 +4756,12 @@ namespace
                 boosted = FlareTierOf(to) >= static_cast<int>(Num("wcAdFlare"));
             }
             if (!boosted) logger::debug("World chat: {}'s ad goes out as an ordinary post (flare below {})", to, Num("wcAdFlare"));
-            if (!checked.empty()) lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
+            if (!checked.empty()) {
+                lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
+                if (adType == "lfm_task") {
+                    if (const auto lid = adInfo.value("lfm_id", 0u)) lines.back().tag = "lfm:" + std::to_string(lid);
+                }
+            }
             if (!lines.empty() && reply && Flag("wcReplies")) {   // it answers the request, with its quote above
                 std::scoped_lock lock(g_lock);
                 lines.back().re = adInfo.value("re", 0u);
@@ -4742,6 +4780,21 @@ namespace
             repeats = DropRepeats(lines, g_log, queued, !ad);
             if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
                 for (auto& l : lines) if (!l.own) TidyReply(l);
+            }
+            // 2.8.4: Anti-hallucination guard for [LFM]: ambient/followup/event NPC turns never invent new [LFM] jobs
+            // (real NPC [LFM] posts only come from grounded quest leads or PickLfmTask ads). Replies to an existing [LFM]
+            // thread or answers to a player's [LFM] message stay in [LFM].
+            if (!ad) {
+                const bool playerWasLfm = (kind == "player" && Util::Lower(asked).find("[lfm]") != std::string::npos);
+                for (auto& l : lines) {
+                    if (l.type != "lfm") continue;
+                    const auto* parent = l.re ? LineById(l.re) : nullptr;
+                    const bool repliesLfm = (parent && parent->type == "lfm") || (l.own != 0 && std::any_of(lines.begin(), lines.end(), [&](const Line& x) { return x.order == l.own && x.type == "lfm"; }));
+                    if (!repliesLfm && !playerWasLfm) {
+                        logger::debug("World chat: demoted ungrounded [LFM] from {} to [Chat]: {}", l.who, l.text.substr(0, 80));
+                        l.type = "chat";
+                    }
+                }
             }
             // 2.0.5: one message from each person at a time: a second line from someone in the same answer,
             // or while one of theirs is still waiting to be posted, is the same answer again in other words
@@ -6944,13 +6997,17 @@ namespace
                 if (auto* actor = form->As<RE::Actor>(); actor && (actor->IsDead() || actor->IsDisabled())) continue;
             }
             const auto area = l.value("locationName", std::string{});
+            const auto pitch = Util::Trim(JoinText(l.value("pitch", json::array())));
+            const auto line = Util::Trim(l.value("line", std::string{}));
+            const auto reply = Util::Trim(JoinText(l.value("reply", json::array())));
+            if (pitch.empty() && line.empty() && reply.empty()) continue;   // 2.8.4: never ask the model to invent a quest from an empty lead
             json ad = BaseAd("quest", name, area, "");
             const auto quest = l.value("questName", std::string{});
             ad["quest"] = quest;
             ad["misc"] = l.value("questIsMisc", false);
-            ad["pitch"] = JoinText(l.value("pitch", json::array()));
-            ad["line"] = l.value("line", std::string{});
-            ad["reply"] = JoinText(l.value("reply", json::array()));
+            ad["pitch"] = pitch;
+            ad["line"] = line;
+            ad["reply"] = reply;
             {
                 std::scoped_lock lock(g_lock);
                 auto& qa = g_questAds[questId];
@@ -7246,14 +7303,349 @@ namespace
         return std::nullopt;
     }
 
+    // 2.8.4: Grounded, completable [LFM] task payouts & verifiers.
+    void PayLfmReward(const LfmTask& a_task, const std::string& a_how, bool a_giveGold)   // game thread, g_lock NOT held
+    {
+        if (a_giveGold && a_task.reward > 0) {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+            if (player && coin) player->AddObjectToContainer(coin, nullptr, a_task.reward, nullptr);
+        }
+        {
+            std::scoped_lock lock(g_lock);
+            GiveRenown("", a_task.renown);
+        }
+        Shop::Earn("", a_task.renown * 15, "LFM task for " + a_task.who);
+        Ledger::Count("", "deals");
+        Activity::Note(a_task.who, std::format("paid {} ({} gold, +{} renown) for LFM: {}", Util::PlayerName(), a_task.reward, a_task.renown, a_how));
+        Chat::System(std::format("LFM completed ({}): {} — {}+{} renown, +{} Flare points!",
+            a_task.who, a_how, a_giveGold ? std::format("+{} gold, ", a_task.reward) : std::string{}, a_task.renown, a_task.renown * 15));
+        const std::string thanks = a_giveGold
+            ? std::format("@{} Just what I needed — sent {} gold your way. Appreciate it.", Util::PlayerName(), a_task.reward)
+            : std::format("@{} Got the delivery, thanks! Pleasure doing business.", Util::PlayerName());
+        Held h{ 0, Clock::now() + Seconds(Rand(3.0f, 7.0f)), Line{ a_task.who, thanks, false, "", "", "lfm" } };
+        h.line.ready = true;
+        h.line.re = a_task.postId;
+        {
+            std::scoped_lock lock(g_lock);
+            if (h.line.re) FillComment(h.line);
+            if (g_heldPosts.size() < 60) g_heldPosts.push_back(std::move(h));
+        }
+    }
+
+    void CheckLfmPlayerPost(const Line& a_line)   // game thread
+    {
+        if (!a_line.player) return;
+        const auto nowMs = WallMs();
+        constexpr std::int64_t kLfmExpireMs = 2LL * 60 * 60 * 1000;
+        const bool hasPic = !a_line.pic.empty();
+        const std::string picDesc = hasPic ? Util::Lower(PictureText(a_line.pic)) : std::string{};
+        const std::string textLow = Util::Lower(a_line.text + " " + a_line.cap);
+        const auto* player = RE::PlayerCharacter::GetSingleton();
+        const std::string hereLow = Util::Lower(PlaceName() + " " + (player ? Eyes::Place(const_cast<RE::PlayerCharacter*>(player)) : std::string{}));
+
+        // Extract any valid SkyTube short ids linked in this post
+        std::vector<std::string> linkedShorts;
+        for (const auto& m : Links::Extract(a_line.text)) {
+            const auto nl = Util::Lower(m.norm);
+            if (nl.starts_with("skyrim.net/skytube/")) {
+                auto tail = m.norm.substr(19);
+                if (const auto sl = tail.find('/'); sl != std::string::npos) tail.resize(sl);
+                const auto tl = Util::Lower(tail);
+                if (!tail.empty() && tl != "trend" && tl != "friends" && tl != "liked" && !tl.starts_with("search?") && !tl.starts_with("tag") && !tl.starts_with("@")) {
+                    if (const auto s = Shorts::Find(tail); s.is_object() && !s.empty()) linkedShorts.push_back(tail);
+                }
+            }
+        }
+
+        std::vector<std::pair<LfmTask, std::string>> done;
+        {
+            std::scoped_lock lock(g_lock);
+            std::erase_if(g_lfmTasks, [&](const LfmTask& t) { return t.done || (nowMs - t.createdMs > kLfmExpireMs); });
+            for (auto& t : g_lfmTasks) {
+                if (t.done) continue;
+                const bool direct = (a_line.re != 0 && a_line.re == t.postId);
+                const bool inLfm = (a_line.type == "lfm");
+                if (!direct && !inLfm) continue;
+
+                if (t.kind == "photo_person" && hasPic) {
+                    bool ok = Names(picDesc + " " + textLow, t.target);
+                    if (!ok && direct && player) {
+                        const auto tLow = Util::Lower(t.target);
+                        for (const auto& [nm, ref] : g_nearbyRefs) {
+                            if (ref && Util::Lower(nm) == tLow) {
+                                if (auto* a = RE::TESForm::LookupByID<RE::Actor>(ref); a && !a->IsDead()) {
+                                    ok = a->GetPosition().GetDistance(player->GetPosition()) <= 1600.0f;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    if (ok) {
+                        t.done = true;
+                        done.emplace_back(t, "photo of " + t.target);
+                    }
+                } else if (t.kind == "photo_place" && hasPic) {
+                    if (!t.matchKey.empty() && (hereLow.find(t.matchKey) != std::string::npos || picDesc.find(t.matchKey) != std::string::npos)) {
+                        t.done = true;
+                        done.emplace_back(t, "scouting photo of " + t.target);
+                    }
+                } else if (t.kind == "short_film" && !linkedShorts.empty()) {
+                    t.done = true;
+                    done.emplace_back(t, "SkyTube short linked (" + linkedShorts.front() + ")");
+                } else if (t.kind == "meme_roast" && hasPic) {
+                    const bool isMeme = Pictures::HasMeme(a_line.pic) || !a_line.cap.empty() || Util::Lower(a_line.pic).find("meme") != std::string::npos || direct;
+                    if (isMeme && (direct || Names(textLow + " " + picDesc, t.target))) {
+                        t.done = true;
+                        done.emplace_back(t, "meme about " + t.target);
+                    }
+                }
+            }
+        }
+        for (const auto& [task, how] : done) PayLfmReward(task, how, true);
+    }
+
+    void CheckLfmKill(RE::Actor* a_victim, RE::Actor* a_killer)   // game thread
+    {
+        if (!a_victim || !a_killer || a_victim == a_killer) return;
+        if (!a_killer->IsPlayerRef() && !a_killer->IsPlayerTeammate()) return;
+        std::string hay = " ";
+        if (const char* n = a_victim->GetName(); n && *n) hay += Util::Lower(Util::GameText(n)) + " ";
+        if (auto* r = a_victim->GetRace()) {
+            if (r->GetFullName() && *r->GetFullName()) hay += Util::Lower(Util::GameText(r->GetFullName())) + " ";
+            if (r->GetFormEditorID() && *r->GetFormEditorID()) hay += Util::Lower(r->GetFormEditorID()) + " ";
+        }
+        if (auto* b = a_victim->GetActorBase(); b && b->GetFormEditorID() && *b->GetFormEditorID()) hay += Util::Lower(b->GetFormEditorID()) + " ";
+        if (a_victim->IsDragon()) hay += "dragon ";
+
+        std::vector<LfmTask> completed;
+        std::vector<std::string> notes;
+        const auto nowMs = WallMs();
+        constexpr std::int64_t kLfmExpireMs = 2LL * 60 * 60 * 1000;
+        {
+            std::scoped_lock lock(g_lock);
+            std::erase_if(g_lfmTasks, [&](const LfmTask& t) { return t.done || (nowMs - t.createdMs > kLfmExpireMs); });
+            for (auto& t : g_lfmTasks) {
+                if (t.done || t.kind != "hunt_bounty" || t.matchKey.empty()) continue;
+                if (hay.find(t.matchKey) == std::string::npos) continue;
+                ++t.progress;
+                if (t.progress >= t.count) {
+                    t.done = true;
+                    completed.push_back(t);
+                } else {
+                    notes.push_back(std::format("LFM progress ({}): {}/{} {} slain.", t.who, t.progress, t.count, t.target));
+                }
+            }
+        }
+        for (const auto& s : notes) Chat::System(s);
+        for (const auto& t : completed) PayLfmReward(t, std::format("{} {} slain", t.count, t.target), true);
+    }
+
+    // 2.8.4: Pick a real, non-quest, acquirable Skyrim item (live vendor stock or real IngredientItem from TESDataHandler).
+    struct RealItem { RE::FormID form = 0; std::int32_t value = 0; std::string name; };
+    std::optional<RealItem> PickRealNonQuestItem()   // game thread
+    {
+        std::vector<RealItem> pool;
+        std::set<RE::FormID> seen;
+        auto okName = [](const std::string& n) {
+            const auto l = Util::Lower(n);
+            return n.size() >= 3 && n.size() <= 48 && l.find("key") == std::string::npos && l.find("test") == std::string::npos &&
+                   l.find("dummy") == std::string::npos && l.find("quest") == std::string::npos && Requests::Sellable(n);
+        };
+        for (auto [v, actor] : Candidates([](const Vendor& a_v) { return a_v.faction && !a_v.fence; })) {
+            auto* chest = v->faction ? v->faction->vendorData.merchantContainer : nullptr;
+            if (!chest) continue;
+            auto inv = chest->GetInventory([](RE::TESBoundObject& a_obj) {
+                const char* n = a_obj.GetName();
+                return n && *n && a_obj.GetFormID() != 0xF && !a_obj.Is(RE::FormType::LeveledItem) && !a_obj.Is(RE::FormType::KeyMaster) && a_obj.GetPlayable();
+            });
+            for (auto& [obj, data] : inv) {
+                const auto& [count, entry] = data;
+                if (count <= 0 || (entry && entry->IsQuestObject()) || !seen.insert(obj->GetFormID()).second) continue;
+                const auto val = entry ? entry->GetValue() : obj->GetGoldValue();
+                const auto nm = ItemName(entry && entry->GetDisplayName() ? entry->GetDisplayName() : obj->GetName());
+                if (val >= 12 && val <= 350 && okName(nm)) pool.push_back({ obj->GetFormID(), val, nm });
+            }
+            if (pool.size() >= 30) break;
+        }
+        if (pool.size() < 8) {
+            if (auto* dh = RE::TESDataHandler::GetSingleton()) {
+                for (auto* ing : dh->GetFormArray<RE::IngredientItem>()) {
+                    if (!ing || ing->IsDeleted() || !ing->GetPlayable() || !seen.insert(ing->GetFormID()).second) continue;
+                    const char* raw = ing->GetName();
+                    if (!raw || !*raw) continue;
+                    const auto nm = ItemName(raw);
+                    const auto val = ing->GetGoldValue();
+                    if (val >= 15 && val <= 280 && okName(nm)) pool.push_back({ ing->GetFormID(), val, nm });
+                    if (pool.size() >= 48) break;
+                }
+            }
+        }
+        if (pool.empty()) return std::nullopt;
+        return pool[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(pool.size()) - 0.001f))];
+    }
+
+    // 2.8.4: Pick a grounded, genuinely doable [LFM] job (real non-quest item, Oculory photo/short/meme, real hunt, or SkyBook favor).
+    std::optional<json> PickLfmTask()   // game thread
+    {
+        if (!Flag("wcAdsQuests")) return std::nullopt;
+        const auto removed = NameSet("wcRemoved");
+        std::string who, whoPlace;
+        std::vector<std::string> peopleTargets;
+        {
+            std::scoped_lock lock(g_lock);
+            const auto nowMs = WallMs();
+            std::erase_if(g_lfmTasks, [&](const LfmTask& t) { return t.done || (nowMs - t.createdMs > 2LL * 60 * 60 * 1000); });
+            if (g_lfmTasks.size() >= 6) return std::nullopt;   // don't flood LFM with open tasks
+            std::set<std::string> busy;
+            for (const auto& t : g_lfmTasks) busy.insert(Util::Lower(t.who));
+            std::vector<const Member*> cands;
+            for (const auto& m : g_roster) {
+                const auto k = Util::Lower(m.name);
+                if (m.group == "divine" || m.group == "local" || g_dead.contains(k) || removed.contains(k) || AwayWhy(m)) continue;
+                peopleTargets.push_back(m.name);
+                if (busy.contains(k) || std::find(g_recentAds.begin(), g_recentAds.end(), k) != g_recentAds.end()) continue;
+                cands.push_back(&m);
+            }
+            if (cands.empty()) return std::nullopt;
+            const auto* pick = cands[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(cands.size()) - 0.001f))];
+            who = pick->name;
+            g_recentAds.push_back(Util::Lower(who));
+            while (g_recentAds.size() > 8) g_recentAds.pop_front();
+        }
+        std::erase_if(peopleTargets, [&](const std::string& n) { return Util::Lower(n) == Util::Lower(who) || Util::Lower(n) == Util::Lower(Util::PlayerName()); });
+
+        // Build candidate doable task categories
+        std::vector<std::string> kinds{ "item_fetch", "item_fetch", "hunt_bounty", "hunt_bounty", "photo_place" };
+        if (!peopleTargets.empty()) kinds.push_back("photo_person"), kinds.push_back("meme_roast");
+        if (Flag("wcShorts")) kinds.push_back("short_film");
+        if (Walls::On() && Friends::On() && Friends::Are({}, who)) kinds.push_back("skybook_wall");
+        thread_local std::mt19937 rng{ std::random_device{}() };
+        std::shuffle(kinds.begin(), kinds.end(), rng);
+
+        LfmTask task;
+        task.who = who;
+        task.createdMs = WallMs();
+        std::string summary, how, fallback;
+
+        for (const auto& k : kinds) {
+            if (k == "item_fetch") {
+                const auto it = PickRealNonQuestItem();
+                if (!it) continue;
+                const int qty = it->value < 35 ? static_cast<int>(Rand(2.0f, 4.99f)) : it->value < 120 ? static_cast<int>(Rand(1.0f, 3.99f)) : 1;
+                const int each = std::max(15, static_cast<int>(std::lround(it->value * Rand(1.6f, 2.0f))));
+                task.kind = k, task.form = it->form, task.target = it->name, task.matchKey = Util::Lower(it->name);
+                task.count = qty, task.reward = qty * each, task.renown = std::clamp(3 + task.reward / 80, 3, 8);
+                const std::string qtyStr = qty > 1 ? std::format("{} {}", qty, it->name) : it->name;
+                summary = std::format("acquire {} (paying {} gold total — {} gold each)", qtyStr, task.reward, each);
+                how = "click the delivery card under this post to hand over the item(s) from your inventory";
+                fallback = std::format("LFM: need {} — paying {} gold total. Deliver on the card below!", qtyStr, task.reward);
+                break;
+            }
+            if (k == "photo_person" && !peopleTargets.empty()) {
+                const auto& subj = peopleTargets[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(peopleTargets.size()) - 0.001f))];
+                static const char* kAngles[] = { "proof of what they're up to", "a candid shot for my records", "evidence I can actually show people", "a recent photo so I know they're still around" };
+                const char* why = kAngles[static_cast<std::size_t>(Rand(0.0f, 3.99f))];
+                task.kind = k, task.target = subj, task.matchKey = Util::Lower(subj);
+                task.count = 1, task.reward = 10 * static_cast<int>(Rand(11.0f, 22.99f)), task.renown = 5;
+                summary = std::format("snap a photo of {} ({}) and reply here with the picture, paying {} gold", subj, why, task.reward);
+                how = "reply to this [LFM] post with a photo/snip showing " + subj;
+                fallback = std::format("LFM: paying {} gold for a photo of {} ({}). Reply here with the shot!", task.reward, subj, why);
+                break;
+            }
+            if (k == "photo_place") {
+                std::vector<std::string> places;
+                if (const auto here = Util::Trim(PlaceName()); !here.empty() && here != "Skyrim" && here != "Tamriel") places.push_back(here);
+                for (const char* p : { "Whiterun", "Riverwood", "Dragonsreach", "The Bannered Mare", "Solitude", "Windhelm", "Riften", "Markarth", "Falkreath", "Morthal", "Dawnstar", "Winterhold", "Bleak Falls Barrow" }) {
+                    places.emplace_back(p);
+                }
+                const auto& pl = places[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(places.size()) - 0.001f))];
+                task.kind = k, task.target = pl, task.matchKey = Util::Lower(pl);
+                task.count = 1, task.reward = 10 * static_cast<int>(Rand(9.0f, 18.99f)), task.renown = 4;
+                summary = std::format("take a scouting photo at {} and reply here with the picture, paying {} gold", pl, task.reward);
+                how = "reply to this [LFM] post with a photo taken at " + pl;
+                fallback = std::format("LFM: need a current scouting photo of {} — paying {} gold. Reply here with the pic!", pl, task.reward);
+                break;
+            }
+            if (k == "short_film") {
+                task.kind = k, task.target = "a SkyTube short", task.matchKey = "skytube";
+                task.count = 1, task.reward = 10 * static_cast<int>(Rand(14.0f, 24.99f)), task.renown = 6;
+                summary = std::format("film a SkyTube short and reply here with its SkyTube link, paying {} gold", task.reward);
+                how = "film a short and share or paste its http://skyrim.net/skytube/... link in a reply here";
+                fallback = std::format("LFM: paying {} gold for someone to film a SkyTube short and drop the link right here!", task.reward);
+                break;
+            }
+            if (k == "meme_roast" && !peopleTargets.empty()) {
+                const auto& subj = peopleTargets[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(peopleTargets.size()) - 0.001f))];
+                task.kind = k, task.target = subj, task.matchKey = Util::Lower(subj);
+                task.count = 1, task.reward = 10 * static_cast<int>(Rand(10.0f, 19.99f)), task.renown = 5;
+                summary = std::format("make a meme about {} and reply here with it, paying {} gold", subj, task.reward);
+                how = "reply to this [LFM] post with a meme image about " + subj;
+                fallback = std::format("LFM: paying {} gold for a good meme about {} — reply here with it!", task.reward, subj);
+                break;
+            }
+            if (k == "hunt_bounty") {
+                struct Hunt { const char* label; const char* key; int lo, hi, goldEach, ren; };
+                static constexpr Hunt kHunts[] = {
+                    { "bandits", "bandit", 2, 4, 70, 5 },
+                    { "draugr", "draugr", 3, 5, 60, 5 },
+                    { "wolves", "wolf", 3, 5, 40, 4 },
+                    { "sabre cats", "sabre", 1, 2, 120, 5 },
+                    { "bears", "bear", 1, 2, 120, 5 },
+                    { "frostbite spiders", "spider", 2, 4, 55, 4 },
+                    { "trolls", "troll", 1, 2, 160, 6 },
+                    { "giants", "giant", 1, 1, 350, 8 },
+                    { "vampires", "vampire", 2, 3, 120, 6 },
+                    { "Forsworn", "forsworn", 2, 4, 80, 5 },
+                    { "skeletons", "skeleton", 3, 5, 45, 4 },
+                    { "dragons", "dragon", 1, 1, 500, 10 },
+                };
+                const auto& h = kHunts[static_cast<std::size_t>(Rand(0.0f, static_cast<float>(std::size(kHunts)) - 0.001f))];
+                const int cnt = h.lo == h.hi ? h.lo : static_cast<int>(Rand(static_cast<float>(h.lo), static_cast<float>(h.hi) + 0.99f));
+                task.kind = k, task.target = h.label, task.matchKey = h.key;
+                task.count = cnt, task.reward = cnt * h.goldEach, task.renown = h.ren;
+                summary = std::format("thin out {} {} anywhere in Skyrim, paying {} gold once done", cnt, h.label, task.reward);
+                how = std::format("slay {} {} (tracked automatically)", cnt, h.label);
+                fallback = std::format("LFM bounty: clear out {} {} — paying {} gold once the job is done!", cnt, h.label, task.reward);
+                break;
+            }
+            if (k == "skybook_wall") {
+                task.kind = k, task.target = who + "'s SkyBook page", task.matchKey = Util::Lower(who);
+                task.count = 1, task.reward = 10 * static_cast<int>(Rand(6.0f, 11.99f)), task.renown = 3;
+                summary = std::format("leave a note or shoutout on {}'s SkyBook page, paying {} gold", who, task.reward);
+                how = "open " + who + "'s SkyBook page and write on their wall";
+                fallback = std::format("LFM: paying {} gold to anyone who drops a note on my SkyBook page!", task.reward);
+                break;
+            }
+        }
+        if (task.kind.empty()) return std::nullopt;
+        {
+            std::scoped_lock lock(g_lock);
+            task.id = g_nextLfmId++;
+            g_lfmTasks.push_back(task);
+            while (g_lfmTasks.size() > 12) g_lfmTasks.pop_front();
+        }
+        json ad = BaseAd("lfm_task", who, whoPlace, "");
+        ad["lfm_id"] = task.id;
+        ad["task_kind"] = task.kind;
+        ad["target"] = task.target;
+        ad["count"] = task.count;
+        ad["reward"] = task.reward;
+        ad["summary"] = summary;
+        ad["how"] = how;
+        ad["fallback"] = fallback;
+        logger::info("World chat: picked grounded [LFM] task #{} ({}) by {}: {} ({}g)", task.id, task.kind, who, task.target, task.reward);
+        return ad;
+    }
+
     std::optional<json> PickAd()
     {
         if (auto answer = PickAnswer()) return answer;
-        std::vector<int> order = { 0, 1, 2, 3 };   // 0 trade, 1 service, 2 quest, 3 someone wants something (2.2.1)
+        std::vector<int> order = { 0, 1, 2, 3, 4 };   // 0 trade, 1 service, 2 real quest, 3 WTB, 4 grounded doable LFM task (2.8.4)
         thread_local std::mt19937 rng{ std::random_device{}() };
         std::shuffle(order.begin(), order.end(), rng);
         for (const int c : order) {
-            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : c == 2 ? PickQuest() : PickWanted();
+            auto ad = c == 0 ? PickTrade() : c == 1 ? PickService() : c == 2 ? PickQuest() : c == 3 ? PickWanted() : PickLfmTask();
             if (ad) return ad;
         }
         return std::nullopt;
@@ -7290,6 +7682,14 @@ namespace
             return a_ad.value("fallback", std::string{});
         }
         if (type == "quest") return a_text;   // nothing to check it against; an empty answer posts nothing
+        if (type == "lfm_task") {
+            const auto target = a_ad.value("target", std::string{});
+            const auto reward = std::to_string(a_ad.value("reward", 0));
+            const bool hasTarget = target.empty() || lower.find(Loose(target)) != std::string::npos ||
+                                   (target.find(' ') != std::string::npos && lower.find(Loose(target.substr(0, target.find(' ')))) != std::string::npos);
+            if (!a_text.empty() && hasTarget && lower.find(reward) != std::string::npos) return a_text;
+            return a_ad.value("fallback", std::string{});
+        }
         if (a_ad.value("type", std::string{}) == "sell") {
             const auto item = a_ad.value("item", std::string{});
             const auto price = std::to_string(a_ad.value("price", 0));
@@ -7616,6 +8016,28 @@ namespace
             // 2.6.0: whoever sells or asks for something in their own words gets the card for it as well. Not a reply (that is
             // talk about somebody else's ware), not the gods.
             if (auto& l = p.line; l.type == "trade" && !l.deal && !l.player && !l.who.empty() && l.with.empty() && !l.re && l.group != "divine" && l.pic.empty() && Offers::On()) l.deal = Offers::FromText(l.who, l.text);
+            // 2.8.4: attach real Want/Deliver card for grounded [LFM] item_fetch tasks
+            if (auto& l = p.line; l.tag.starts_with("lfm:") && !l.deal && !l.who.empty() && Offers::On()) {
+                const auto lid = static_cast<std::uint32_t>(std::strtoul(l.tag.c_str() + 4, nullptr, 10));
+                RE::FormID form = 0;
+                int qty = 0, each = 0;
+                {
+                    std::scoped_lock lock(g_lock);
+                    for (const auto& t : g_lfmTasks) {
+                        if (t.id == lid && t.kind == "item_fetch" && t.form && !t.done) {
+                            form = t.form, qty = t.count, each = std::max(1, t.reward / std::max(1, t.count));
+                            break;
+                        }
+                    }
+                }
+                if (form && qty > 0) {
+                    if (const auto card = Offers::WantItem(l.who, form, qty, each)) {
+                        l.deal = card;
+                        std::scoped_lock lock(g_lock);
+                        for (auto& t : g_lfmTasks) if (t.id == lid) { t.dealCard = card; break; }
+                    }
+                }
+            }
             Post(p.line);
             if (!p.line.who.empty() && p.line.type != "system") Slate::Posted(p.line.who, p.line.text);
             MaybeTalkAbout(p.line);
@@ -9856,6 +10278,8 @@ namespace WorldChat
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
+                g_lfmTasks.clear();
+                g_nextLfmId = 1;
                 for (const auto& q : j.value("questAds", json::array())) {
                     RE::FormID id = q.value("quest", 0u), resolved = 0;
                     if (id && a_intfc->ResolveFormID(id, resolved) && resolved) g_questAds[resolved].count = q.value("count", 0);
@@ -9914,6 +10338,8 @@ namespace WorldChat
         OcEvents::Forget(), SkyNet::ForgetHeard();   // 2.6.5
         g_lastWhisperFrom.clear();
         g_questAds.clear();
+        g_lfmTasks.clear();
+        g_nextLfmId = 1;
         g_nextPostId = 1;
         g_reactedUpTo = 0;
         g_reactQueue.clear();
@@ -9921,5 +10347,43 @@ namespace WorldChat
         g_clearedSeen.clear();
         g_questsDone.clear();
         Flare::Clear();
+    }
+
+    void NotifyLfmDeal(std::uint32_t a_card)
+    {
+        if (!a_card) return;
+        std::optional<LfmTask> hit;
+        {
+            std::scoped_lock lock(g_lock);
+            for (auto& t : g_lfmTasks) {
+                if (!t.done && t.dealCard == a_card) {
+                    t.done = true;
+                    hit = t;
+                    break;
+                }
+            }
+        }
+        if (hit) {
+            const auto qtyStr = hit->count > 1 ? std::format("{} {}", hit->count, hit->target) : hit->target;
+            PayLfmReward(*hit, "delivered " + qtyStr, false);
+        }
+    }
+
+    void NotifyLfmWall(const std::string& a_owner)
+    {
+        if (a_owner.empty()) return;
+        const auto low = Util::Lower(a_owner);
+        std::optional<LfmTask> hit;
+        {
+            std::scoped_lock lock(g_lock);
+            for (auto& t : g_lfmTasks) {
+                if (!t.done && t.kind == "skybook_wall" && Util::Lower(t.who) == low) {
+                    t.done = true;
+                    hit = t;
+                    break;
+                }
+            }
+        }
+        if (hit) PayLfmReward(*hit, "wrote on " + hit->who + "'s SkyBook page", true);
     }
 }

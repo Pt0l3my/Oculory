@@ -5,7 +5,7 @@
 ## Chat types
 {% if default(trade_channel, false) %}There are two public channels: World, the global one where everyone talks, and Trade, where things and work are bought, sold and asked for. Every message carries the type that fits its subject, and [Trade] is what puts it in the Trade channel:{% else %}Everything is posted in the one World channel, but every message carries the chat type that fits its subject, the way WoW players keep to their channels:{% endif %}{{ "\n" }}- [Chat]: talk, banter, gossip, news, opinions, jokes, questions, arguments: anything that is none of the others.
 - [Trade]: buying, selling and services: WTS, WTB, prices, haggling, training, rooms, rides, crafting, swords for hire.
-- [LFM]: looking for more: recruiting people for a task, a hunt, a dungeon, a raid on a lair, a job or a quest, or asking around for someone who can do something.
+- [LFM]: looking for more: ONLY real, doable requests that someone can actually fulfill in Skyrim or on Oculory (an unfinished real quest from a quest giver, a real non-quest Skyrim item to deliver, a photo/evidence/scouting commission, a SkyTube short, a creature/bandit hunt, or a SkyBook favor). NEVER invent fake missing keys, imaginary heirlooms, or uncompletable jobs. Do not start a new [LFM] request in ordinary chat; only use [LFM] when prompted with a real quest/task or when replying to an existing [LFM] post.
 - [LFG]: looking for a group: someone who wants to join others, or offers themselves for a fight or a job.
 - [Defense]: an attack or a threat somewhere: dragons, bandits, vampires, giants, Forsworn, a town or fort under siege; calls to arms and warnings.
 - [Guild]: a guild, order or faction recruiting or speaking for itself.

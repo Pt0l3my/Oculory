@@ -605,6 +605,7 @@ namespace Offers
     bool On();
     void Init();                                      // kDataLoaded: the game's things by name (2.6.0)
     std::uint32_t FromText(const std::string& who, const std::string& text);   // 2.6.0: a post in plain words; game thread
+    std::uint32_t WantItem(const std::string& who, std::uint32_t form, int qty, int price);   // 2.8.4: grounded [LFM] real non-quest item delivery card; game thread
     std::uint32_t FromAd(const std::string& who, const json& ad, const std::string& to, bool whisper);   // a card for it; 0: nothing to sell
     bool Post(const std::string& who, const json& ad, const std::string& to, bool whisper, std::uint32_t re = 0);   // with a few words, posted
     void Act(const json& act);                        // from a page; game thread
@@ -1021,6 +1022,8 @@ namespace WorldChat
     void SelfieAsked(const std::string& who, const std::vector<std::pair<std::string, std::string>>& pictures, const std::string& words, const std::string& takenIn);   // 2.6.3: at once
     void NoteSnEvent(const std::string& summary);                                                                                     // 2.8.4: record SN event context for NPC posts
     void TriggerSnEvent(const std::string& who, const std::string& action, const std::string& eventType, const std::string& summary); // 2.8.4: trigger NPC "meme" or "chat" post on SN event
+    void NotifyLfmDeal(std::uint32_t card);                                                                                           // 2.8.4: player completed a grounded [LFM] item delivery card
+    void NotifyLfmWall(const std::string& owner);                                                                                     // 2.8.4: player wrote on an NPC's SkyBook wall for an [LFM] favor
     std::unordered_set<std::string> Wanted();        // lower-case names of the channel who may take pictures (as of the last refresh)
     std::vector<std::string> FollowerNames();        // the followers seen with the player (as of the last refresh)
     json Profile(const std::string& name);           // the browser's profile page: who they are, standing, their posts

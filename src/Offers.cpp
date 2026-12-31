@@ -601,12 +601,19 @@ namespace
         if (!a_seller.empty()) Activity::Note(a_seller, std::format("sold {} to {} for {} gold", Named(a_c, a_n), a_c.seller, a_n * a_each));
         else Chat::System(std::format("You sold {} to {} for {} gold.", Named(a_c, a_n), a_c.seller, a_n * a_each));
         logger::info("Offers: {} sells {} to {} at {} each", who, Named(a_c, a_n), a_c.seller, a_each);
-        std::scoped_lock lock(g_mx);
-        auto& card = g_cards[a_c.id];
-        card.left -= a_n;
-        if (a_seller.empty()) card.bought += a_n;
-        Log(card, a_seller, a_c.qty > 1 ? std::format("Sold {} at {}.", a_n, a_each) : std::format("Sold it for {}.", a_each));
-        if (card.left <= 0) card.state = "sold", card.left = 0;
+        bool doneByYou = false;
+        {
+            std::scoped_lock lock(g_mx);
+            auto& card = g_cards[a_c.id];
+            card.left -= a_n;
+            if (a_seller.empty()) card.bought += a_n;
+            Log(card, a_seller, a_c.qty > 1 ? std::format("Sold {} at {}.", a_n, a_each) : std::format("Sold it for {}.", a_each));
+            if (card.left <= 0) {
+                card.state = "sold", card.left = 0;
+                doneByYou = a_seller.empty();
+            }
+        }
+        if (doneByYou) WorldChat::NotifyLfmDeal(a_c.id);
         return {};
     }
     // Things change hands. a_buyer "" you. Real for you, on the books for everyone else. Game thread, no lock held.
@@ -806,6 +813,21 @@ namespace Offers
         Together(ids);
         logger::info("Offers: {}'s post {} {} thing(s) with a card", a_who, ad.mode == 1 ? "sells" : "asks for", ids.size());
         return ids.front();
+    }
+
+    std::uint32_t WantItem(const std::string& a_who, std::uint32_t a_form, int a_qty, int a_price)
+    {
+        if (!On() || a_who.empty() || !a_form || a_qty <= 0 || a_price <= 0) return 0;
+        auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(a_form);
+        if (!obj || obj->Is(RE::FormType::KeyMaster) || obj->Is(RE::FormType::LeveledItem) || a_form == 0xF) return 0;
+        const auto name = Util::GameText(obj->GetName());
+        if (name.empty()) return 0;
+        auto c = Blank(a_who);
+        c.want = true, c.form = a_form, c.item = name, c.kind = KindOf(obj);
+        c.worth = std::max(1, obj->GetGoldValue());
+        c.qty = c.left = std::clamp(a_qty, 1, 20);
+        c.price = c.floor = std::max(1, a_price);
+        return Keep(std::move(c));
     }
 
     std::uint32_t FromAd(const std::string& a_who, const json& a_ad, const std::string& a_to, bool a_whisper) { return On() ? Make(a_who, a_ad, a_to, a_whisper) : 0; }

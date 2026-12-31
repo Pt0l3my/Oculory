@@ -230,9 +230,12 @@ namespace Walls
         if (owner.empty()) return "That is your own page: a post to World chat shows there.";
         if (!Friends::Are({}, owner)) return "Only friends write on each other's pages. Send " + a_owner + " a friend request first.";
         const int id = Add(owner, {}, text);
-        std::scoped_lock lock(g_mx);
-        g_due.push_back({ owner, id });
-        g_next = Clock::now() + std::chrono::seconds(6 + g_rng() % 14);
+        {
+            std::scoped_lock lock(g_mx);
+            g_due.push_back({ owner, id });
+            g_next = Clock::now() + std::chrono::seconds(6 + g_rng() % 14);
+        }
+        WorldChat::NotifyLfmWall(owner);
         return {};
     }
     std::string Answer(const std::string& a_owner, int a_id, const std::string& a_text)   // you, under a post. Game thread
