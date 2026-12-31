@@ -34,15 +34,70 @@ namespace
         "player_thoughts",
     };
 
-    // 2.8.4: Canonical SkyrimNet & common mod event types seeded into the SKSE Menu catalog (also augmented live from
-    // PublicGetRecentEvents and by scanning Data/SKSE/Plugins/SkyrimNet/).
-    constexpr const char* kKnownSnEvents[] = {
-        "dialogue", "dialogue_player", "dialogue_player_text", "dialogue_player_stt", "direct_narration", "narration",
-        "npc_thoughts", "combat", "death", "hit", "kill", "spell_cast", "shout", "equip", "unequip", "crime", "bounty",
-        "arrest", "theft", "quest", "quest_stage", "location_change", "cell_change", "book_read", "sleep", "wait",
-        "eat", "drink", "trade", "barter", "gift", "craft", "smithing", "alchemy", "enchant", "level_up", "skill_up",
-        "dragon_soul", "marriage", "favor", "ostim_start", "ostim_end", "ostim_orgasm", "sexlab_start", "sexlab_end",
+    // 2.8.4: Official SkyrimNet standard event types (fallback when Data/SKSE/Plugins/SkyrimNet/config/Events.yaml is not present yet).
+    constexpr std::tuple<const char*, const char*, const char*> kKnownSnEvents[] = {
+        { "active_effect", "Active Effect", "Other" },
+        { "activation", "Activation", "Core Actions" },
+        { "book_read", "Book Read", "Player Actions" },
+        { "cell_attach_detach", "Cell Attach/Detach", "World State" },
+        { "combat", "Combat", "Core Actions" },
+        { "container_changed", "Container Changed", "World State" },
+        { "container_visit", "Container Visit", "Player Actions" },
+        { "crime", "Crime", "Core Actions" },
+        { "death", "Death", "Core Actions" },
+        { "dialogue", "Dialogue", "Dialogue" },
+        { "dialogue_player", "Player Dialogue", "Dialogue" },
+        { "dialogue_player_text", "Player Dialogue (Text)", "Dialogue" },
+        { "dialogue_player_stt", "Player Dialogue (STT)", "Dialogue" },
+        { "diary_entry_created", "Diary Entry Created", "Special" },
+        { "direct_narration", "Direct Narration", "Special" },
+        { "dragon_soul", "Dragon Soul Absorbed", "World State" },
+        { "enter_bleedout", "Enter Bleedout", "Core Actions" },
+        { "equip", "Equipment Change", "Core Actions" },
+        { "hit", "Combat Hit", "Core Actions" },
+        { "location_change", "Location Change", "World State" },
+        { "lock_changed", "Lock Changed", "Player Actions" },
+        { "loot", "Loot Body", "Player Actions" },
+        { "mod_event", "Mod Event", "Other" },
+        { "notification", "Notification", "Special" },
+        { "npc_thoughts", "NPC Thoughts", "Special" },
+        { "package_apply", "Package Applied", "AI Packages" },
+        { "package_remove", "Package Removed", "AI Packages" },
+        { "persistent_generic", "Persistent Generic", "Special" },
+        { "pickpocket", "Pickpocket", "Player Actions" },
+        { "player_thoughts", "Player Thoughts", "Special" },
+        { "quest_objective_state", "Quest Objective State", "World State" },
+        { "quest_stage", "Quest Stage", "World State" },
+        { "quest_start_stop", "Quest Start/Stop", "World State" },
+        { "scene", "Scene", "Scene System" },
+        { "scene_action", "Scene Action", "Scene System" },
+        { "scene_phase", "Scene Phase", "Scene System" },
+        { "sleep_start", "Sleep Start", "Player Actions" },
+        { "sleep_stop", "Sleep Stop", "Player Actions" },
+        { "spell_cast", "Spell Cast", "Core Actions" },
+        { "trade_complete", "Trade Complete", "Player Actions" },
+        { "trade_start", "Trade Start", "Player Actions" },
     };
+
+    std::string UnquoteYaml(std::string s)
+    {
+        s = Util::Trim(s);
+        if (s.size() >= 2 && ((s.front() == '"' && s.back() == '"') || (s.front() == '\'' && s.back() == '\''))) {
+            s = s.substr(1, s.size() - 2);
+        }
+        return Util::Trim(s);
+    }
+
+    std::string PrettyEventName(const std::string& a_type)
+    {
+        std::string out;
+        bool cap = true;
+        for (const char c : a_type) {
+            if (c == '_' || c == '-') { out += ' '; cap = true; }
+            else { out += cap ? static_cast<char>(std::toupper(static_cast<unsigned char>(c))) : c; cap = false; }
+        }
+        return out;
+    }
 
     std::mutex g_evMx;
     std::map<std::string, SkyNet::EventTypeInfo> g_evCatalog;   // lower-case type -> info (g_evMx)
@@ -65,7 +120,8 @@ namespace
         return std::isalpha(static_cast<unsigned char>(a_type.front())) != 0;
     }
 
-    void RememberEventType(const std::string& a_raw, const char* a_source, bool a_fired = false)
+    void RememberEventType(const std::string& a_raw, const char* a_source, bool a_fired = false,
+        const std::string& a_display = {}, const std::string& a_category = {}, std::optional<bool> a_snEnabled = std::nullopt)
     {
         const auto t = Util::Lower(Util::Trim(a_raw));
         if (!ValidEventType(t)) return;
@@ -74,10 +130,60 @@ namespace
         if (info.type.empty()) {
             info.type = t;
             info.source = a_source;
-        } else if (std::string_view(a_source) == "live" && info.source != "live") {
-            info.source = "live";
+            info.displayName = a_display.empty() ? PrettyEventName(t) : a_display;
+            info.category = a_category.empty() ? "Other" : a_category;
+            if (a_snEnabled.has_value()) info.snEnabled = *a_snEnabled;
+        } else {
+            if (!a_display.empty() && (info.source != "sn" || std::string_view(a_source) == "sn")) info.displayName = a_display;
+            if (!a_category.empty() && (info.category == "Other" || info.category.empty() || std::string_view(a_source) == "sn")) info.category = a_category;
+            if (a_snEnabled.has_value()) info.snEnabled = *a_snEnabled;
+            if (std::string_view(a_source) == "sn") info.source = "sn";
+            else if (std::string_view(a_source) == "live" && info.source != "sn") info.source = "live";
         }
         if (a_fired) ++info.seen;
+    }
+
+    // Parse SkyrimNet's own Per-Event Settings table (Data/SKSE/Plugins/SkyrimNet/config/Events.yaml), which holds
+    // every standard SkyrimNet event and every plugin-registered event schema (with display_name, category, enabled).
+    int ParseSkyrimNetEventsYaml(const std::filesystem::path& a_path)
+    {
+        std::ifstream in(a_path, std::ios::binary);
+        if (!in) return 0;
+        int added = 0;
+        bool inEvents = false;
+        std::string curType, curDisp, curCat;
+        bool curEn = true;
+        const auto flush = [&]() {
+            if (curType.empty()) return;
+            RememberEventType(curType, "sn", false, curDisp, curCat, curEn);
+            ++added;
+            curType.clear(); curDisp.clear(); curCat.clear(); curEn = true;
+        };
+        for (std::string line; std::getline(in, line);) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const auto trimmed = Util::Trim(line);
+            if (trimmed.empty() || trimmed.front() == '#') continue;
+            if (!line.empty() && !std::isspace(static_cast<unsigned char>(line.front()))) {
+                flush();
+                inEvents = trimmed == "events:";
+                continue;
+            }
+            if (!inEvents) continue;
+            if (trimmed.starts_with("- event_type:")) {
+                flush();
+                curType = UnquoteYaml(trimmed.substr(13));
+            } else if (trimmed.starts_with("event_type:")) {
+                curType = UnquoteYaml(trimmed.substr(11));
+            } else if (trimmed.starts_with("display_name:")) {
+                curDisp = UnquoteYaml(trimmed.substr(13));
+            } else if (trimmed.starts_with("category:")) {
+                curCat = UnquoteYaml(trimmed.substr(9));
+            } else if (trimmed.starts_with("enabled:")) {
+                curEn = Util::Lower(UnquoteYaml(trimmed.substr(8))) != "false";
+            }
+        }
+        flush();
+        return added;
     }
 
     void MaybeTriggerSnEvent(const json& ev);
@@ -486,12 +592,17 @@ namespace SkyNet
 
     void ScanEventTypes()
     {
-        for (const char* t : kKnownSnEvents) RememberEventType(t, "builtin");
         if (const auto cfg = Config::Get("snEventActions"); cfg.is_object()) {
             for (const auto& [k, v] : cfg.items()) RememberEventType(k, "custom");
         }
-        // Scan SkyrimNet's folder for mod-defined / registered event types in YAML/JSON definitions.
         Util::Spawn("SkyNet: scan event types", []() {
+            const int fromYaml = ParseSkyrimNetEventsYaml("Data/SKSE/Plugins/SkyrimNet/config/Events.yaml");
+            if (fromYaml > 0) {
+                logger::info("SN Events: loaded {} registered event type(s) from SkyrimNet config/Events.yaml", fromYaml);
+            } else {
+                // Fallback when SkyrimNet hasn't written Events.yaml yet
+                for (const auto& [t, disp, cat] : kKnownSnEvents) RememberEventType(t, "builtin", false, disp, cat);
+            }
             if (g_available.load() && PublicGetRecentEvents) {
                 try {
                     const auto raw = PublicGetRecentEvents(0, 300, "");
@@ -503,36 +614,6 @@ namespace SkyNet
                     }
                 } catch (...) {}
             }
-            try {
-                const std::filesystem::path root = "Data/SKSE/Plugins/SkyrimNet";
-                std::error_code ec;
-                if (std::filesystem::exists(root, ec)) {
-                    static const std::regex kRxInline(R"((?:triggeringEventTypes|event_type|eventType)\s*[:=]\s*["'\[]?([A-Za-z0-9_,\s\-:\.]+))");
-                    int filesScanned = 0;
-                    for (const auto& entry : std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec)) {
-                        if (ec) { ec.clear(); continue; }
-                        if (!entry.is_regular_file(ec)) continue;
-                        const auto ext = Util::Lower(entry.path().extension().string());
-                        if (ext != ".yaml" && ext != ".yml" && ext != ".json") continue;
-                        const auto sz = entry.file_size(ec);
-                        if (ec || sz == 0 || sz > 262144) continue;
-                        if (++filesScanned > 450) break;
-                        std::ifstream in(entry.path(), std::ios::binary);
-                        if (!in) continue;
-                        std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-                        for (std::sregex_iterator it(text.begin(), text.end(), kRxInline), end; it != end; ++it) {
-                            const std::string list = (*it)[1].str();
-                            std::stringstream ss(list);
-                            for (std::string tok; std::getline(ss, tok, ',');) {
-                                tok = Util::Trim(tok);
-                                while (!tok.empty() && (tok.front() == '"' || tok.front() == '\'' || tok.front() == '[')) tok.erase(tok.begin());
-                                while (!tok.empty() && (tok.back() == '"' || tok.back() == '\'' || tok.back() == ']')) tok.pop_back();
-                                RememberEventType(tok, "disk");
-                            }
-                        }
-                    }
-                }
-            } catch (...) {}
             SyncEventTriggers();
         });
     }
@@ -543,7 +624,9 @@ namespace SkyNet
         {
             std::scoped_lock lock(g_evMx);
             if (g_evCatalog.empty()) {
-                for (const char* t : kKnownSnEvents) g_evCatalog[t] = { t, "builtin", 0 };
+                for (const auto& [t, disp, cat] : kKnownSnEvents) {
+                    g_evCatalog[t] = { t, disp, cat, "builtin", true, 0 };
+                }
             }
             out.reserve(g_evCatalog.size());
             for (const auto& [k, info] : g_evCatalog) out.push_back(info);

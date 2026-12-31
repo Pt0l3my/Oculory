@@ -3349,26 +3349,41 @@ namespace
 
         static char filterBuf[96] = {};
         static char addBuf[64] = {};
+        static std::string catFilter;
         static bool onlyEnabled = false;
-        SetNextItemWidth(220.0f);
-        InputTextWithHint("##snEvFilter", "Filter event types...", filterBuf, sizeof(filterBuf));
+
+        json actions = v.contains("snEventActions") && v["snEventActions"].is_object() ? v["snEventActions"] : json::object();
+        const auto events = SkyNet::EventTypes();
+
+        std::set<std::string> cats;
+        for (const auto& ev : events) if (!ev.category.empty()) cats.insert(ev.category);
+
+        SetNextItemWidth(190.0f);
+        InputTextWithHint("##snEvFilter", "Search event or name...", filterBuf, sizeof(filterBuf));
+        SameLine();
+        SetNextItemWidth(145.0f);
+        if (BeginCombo("##snEvCat", catFilter.empty() ? "All categories" : catFilter.c_str())) {
+            if (Selectable("All categories", catFilter.empty())) catFilter.clear();
+            for (const auto& c : cats) {
+                if (Selectable(c.c_str(), catFilter == c)) catFilter = c;
+            }
+            EndCombo();
+        }
         SameLine();
         Checkbox("Enabled only##snEvOnly", &onlyEnabled);
         SameLine();
-        if (Button("Scan SkyrimNet##snEvScan")) SkyNet::ScanEventTypes();
-        Tip("Re-scans SkyrimNet's live recent events and Data/SKSE/Plugins/SkyrimNet files for any mod-added event types.");
+        if (Button("Reload SN Events##snEvScan")) SkyNet::ScanEventTypes();
+        Tip("Reloads all registered SkyrimNet and plugin event types from SkyrimNet's config/Events.yaml and live event history.");
         SameLine();
-        SetNextItemWidth(170.0f);
-        InputTextWithHint("##snEvAdd", "Custom event type...", addBuf, sizeof(addBuf));
+        SetNextItemWidth(150.0f);
+        InputTextWithHint("##snEvAdd", "Custom event...", addBuf, sizeof(addBuf));
         SameLine();
         if (Button("Add##snEvAddBtn") && addBuf[0]) {
             SkyNet::AddCustomEventType(addBuf);
             addBuf[0] = 0;
         }
-        Tip("Add any custom SkyrimNet event type string manually (even before a mod fires it).");
+        Tip("Add any custom SkyrimNet event type string manually.");
 
-        json actions = v.contains("snEventActions") && v["snEventActions"].is_object() ? v["snEventActions"] : json::object();
-        const auto events = SkyNet::EventTypes();
         const auto needle = Util::Lower(Util::Trim(filterBuf));
         int enabledRows = 0;
         for (const auto& ev : events) {
@@ -3377,17 +3392,19 @@ namespace
                 if (r.value("photo", false) || r.value("selfie", false) || r.value("short", false) || r.value("meme", false) || r.value("chat", false)) ++enabledRows;
             }
         }
-        TextDisabled("%zu event type(s) found (%d enabled). Photo/Selfie/Short/Meme also post a comment in World chat; Chat posts what they are doing.", events.size(), enabledRows);
+        TextDisabled("%zu registered SN & plugin event type(s) (%d enabled). Photo/Selfie/Short/Meme also post a comment in World chat; Chat posts what they are doing.", events.size(), enabledRows);
 
         const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_ScrollY;
-        if (BeginTable("##snEventsTable", 6, flags, ImVec2(0.0f, 420.0f))) {
+        if (BeginTable("##snEventsTable", 8, flags, ImVec2(0.0f, 430.0f))) {
             TableSetupScrollFreeze(0, 1);
-            TableSetupColumn("Event Type", ImGuiTableColumnFlags_WidthStretch, 3.2f);
-            TableSetupColumn("Photo", ImGuiTableColumnFlags_WidthFixed, 62.0f);
-            TableSetupColumn("Selfie", ImGuiTableColumnFlags_WidthFixed, 62.0f);
-            TableSetupColumn("Short", ImGuiTableColumnFlags_WidthFixed, 62.0f);
-            TableSetupColumn("Meme", ImGuiTableColumnFlags_WidthFixed, 62.0f);
-            TableSetupColumn("Chat", ImGuiTableColumnFlags_WidthFixed, 62.0f);
+            TableSetupColumn("Event Type", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+            TableSetupColumn("Display Name", ImGuiTableColumnFlags_WidthStretch, 2.2f);
+            TableSetupColumn("Category", ImGuiTableColumnFlags_WidthFixed, 108.0f);
+            TableSetupColumn("Photo", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+            TableSetupColumn("Selfie", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+            TableSetupColumn("Short", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+            TableSetupColumn("Meme", ImGuiTableColumnFlags_WidthFixed, 56.0f);
+            TableSetupColumn("Chat", ImGuiTableColumnFlags_WidthFixed, 56.0f);
             TableHeadersRow();
 
             bool dirty = false;
@@ -3399,21 +3416,28 @@ namespace
                 { "chat", "NPC posts in World chat about what they are doing." }
             };
             for (const auto& ev : events) {
-                if (!needle.empty() && ev.type.find(needle) == std::string::npos) continue;
+                if (!catFilter.empty() && ev.category != catFilter) continue;
+                if (!needle.empty() && ev.type.find(needle) == std::string::npos && Util::Lower(ev.displayName).find(needle) == std::string::npos &&
+                    Util::Lower(ev.category).find(needle) == std::string::npos) continue;
                 json row = actions.contains(ev.type) && actions[ev.type].is_object() ? actions[ev.type] : json::object();
                 const bool anyOn = row.value("photo", false) || row.value("selfie", false) || row.value("short", false) || row.value("meme", false) || row.value("chat", false);
                 if (onlyEnabled && !anyOn) continue;
 
                 TableNextRow();
                 TableSetColumnIndex(0);
-                if (ev.seen > 0) Text("%s  (%u)", ev.type.c_str(), ev.seen);
+                if (ev.seen > 0) Text("%s (%u)", ev.type.c_str(), ev.seen);
+                else if (!ev.snEnabled) TextDisabled("%s", ev.type.c_str());
                 else Text("%s", ev.type.c_str());
-                if (ev.source == "live" || ev.source == "disk" || ev.source == "custom") {
-                    SameLine();
-                    TextDisabled("[%s]", ev.source == "disk" ? "mod" : ev.source.c_str());
-                }
+
+                TableSetColumnIndex(1);
+                if (!ev.snEnabled) TextDisabled("%s (off in SN)", ev.displayName.c_str());
+                else Text("%s", ev.displayName.c_str());
+
+                TableSetColumnIndex(2);
+                TextDisabled("%s", ev.category.c_str());
+
                 for (int c = 0; c < 5; ++c) {
-                    TableSetColumnIndex(c + 1);
+                    TableSetColumnIndex(c + 3);
                     bool on = row.value(kCols[c].first, false);
                     const std::string cid = std::format("##snEv_{}_{}", ev.type, kCols[c].first);
                     if (Checkbox(cid.c_str(), &on)) {

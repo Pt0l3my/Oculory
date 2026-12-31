@@ -889,7 +889,10 @@ namespace SkyNet
     struct EventTypeInfo
     {
         std::string type;
-        std::string source;      // "live", "disk", "builtin", "custom"
+        std::string displayName; // from SkyrimNet Events.yaml ("SeverActions: Book borrowed")
+        std::string category;    // from SkyrimNet Events.yaml ("Core Actions", "Player Actions", "Other", ...)
+        std::string source;      // "sn", "live", "builtin", "custom"
+        bool snEnabled = true;   // whether enabled in SkyrimNet Events.yaml
         std::uint32_t seen = 0;  // times fired this session
     };
     void ScanEventTypes();                           // 2.8.4: discover SkyrimNet event types (live + SkyrimNet files + config)
