@@ -24,6 +24,7 @@ namespace
         std::string who, text;
         int day = 0;
         std::vector<Note> under;
+        std::string pic;   // 2.8.4: optional picture uploaded straight to SkyBook
     };
     std::mutex g_mx;
     std::map<std::string, std::vector<Post>> g_walls;   // the page's owner in small letters ("" yours) -> posts, oldest first
@@ -246,6 +247,26 @@ namespace Walls
         return {};
     }
 
+    void PostPicture(const std::string& a_pic, const std::string& a_text)
+    {
+        if (a_pic.empty()) return;
+        const auto text = Util::Trim(a_text);
+        {
+            std::scoped_lock lock(g_mx);
+            auto& w = g_walls[""];
+            g_names[""] = "";
+            Post p;
+            p.id = g_nextId++;
+            p.who = "";
+            p.text = Util::Utf8Prefix(text, 600);
+            p.day = Today();
+            p.pic = a_pic;
+            w.push_back(std::move(p));
+            if (w.size() > 30) w.erase(w.begin());
+        }
+        Browser::ProfileAgain(Util::PlayerName());
+    }
+
     json Page(const std::string& a_owner)   // newest first; World chat's lock may be held
     {
         json out = json::array();
@@ -257,7 +278,9 @@ namespace Walls
         for (auto p = it->second.rbegin(); p != it->second.rend(); ++p) {
             json under = json::array();
             for (const auto& n : p->under) under.push_back({ { "who", Shown(n.who) }, { "text", n.text } });
-            out.push_back({ { "id", p->id }, { "who", Shown(p->who) }, { "text", p->text }, { "ago", std::max(0, today - p->day) }, { "under", under } });
+            json row = { { "id", p->id }, { "who", Shown(p->who) }, { "text", p->text }, { "ago", std::max(0, today - p->day) }, { "under", under } };
+            if (!p->pic.empty()) row["pic"] = p->pic;
+            out.push_back(std::move(row));
         }
         return out;
     }
@@ -271,7 +294,9 @@ namespace Walls
             for (const auto& p : posts) {
                 json under = json::array();
                 for (const auto& n : p.under) under.push_back({ n.who, n.text });
-                list.push_back({ { "id", p.id }, { "who", p.who }, { "text", p.text }, { "day", p.day }, { "under", under } });
+                json row = { { "id", p.id }, { "who", p.who }, { "text", p.text }, { "day", p.day }, { "under", under } };
+                if (!p.pic.empty()) row["pic"] = p.pic;
+                list.push_back(std::move(row));
             }
             if (!list.empty()) walls.push_back({ { "of", g_names[key] }, { "posts", list } });
         }
@@ -288,7 +313,7 @@ namespace Walls
             auto& list = g_walls[Util::Lower(of)];
             g_names[Util::Lower(of)] = of;
             for (const auto& j : w.value("posts", json::array())) {
-                Post p{ j.value("id", 0), Util::JStr(j, "who"), Util::JStr(j, "text"), j.value("day", 0), {} };
+                Post p{ j.value("id", 0), Util::JStr(j, "who"), Util::JStr(j, "text"), j.value("day", 0), {}, Util::JStr(j, "pic") };
                 for (const auto& n : j.value("under", json::array())) if (n.is_array() && n.size() == 2 && n[0].is_string() && n[1].is_string()) p.under.push_back({ n[0].get<std::string>(), n[1].get<std::string>() });
                 list.push_back(std::move(p));
             }

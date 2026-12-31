@@ -1143,6 +1143,118 @@ body.snapping #box { visibility: hidden; }
 body.snapaim #snapHint { display: block; }
 body.filming #snapHint::before { content: ''; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.55em; border-radius: 50%; background: #e0402c; vertical-align: -0.02em; }
 
+/* 2.8.4: Post-capture Review & Edit Studio modal */
+#mediaStudio {
+  display: none; position: fixed; inset: 0; z-index: 65; align-items: center; justify-content: center;
+  background: rgba(6, 5, 8, 0.74); pointer-events: auto; user-select: none; font-family: var(--font-ui); color: var(--text);
+}
+body.ms-open #mediaStudio { display: flex; }
+.ms-panel {
+  width: min(980px, 92vw); max-height: 88vh; display: flex; flex-direction: column; overflow: hidden;
+  background: rgba(18, 15, 11, 0.98); border: 1px solid rgba(201, 168, 76, 0.55); border-radius: 10px;
+  box-shadow: 0 22px 64px rgba(0, 0, 0, 0.8); font-size: calc(13px * var(--s));
+}
+.ms-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: none;
+  background: rgba(28, 23, 16, 0.95); border-bottom: 1px solid rgba(201, 168, 76, 0.25);
+}
+.ms-title { font-weight: 700; font-size: 1.08em; color: #f6e7c4; letter-spacing: 0.02em; }
+.ms-badge {
+  margin-left: auto; font-size: 0.82em; padding: 2px 8px; border-radius: 999px;
+  background: rgba(201, 168, 76, 0.16); border: 1px solid rgba(201, 168, 76, 0.35); color: #e8cf8a;
+}
+.ms-close {
+  width: 26px; height: 26px; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05); color: #d5cab2; cursor: pointer; font-size: 16px; line-height: 1;
+}
+.ms-close:hover { background: rgba(201, 59, 59, 0.85); color: #fff; border-color: #ff9c9c; }
+.ms-body { display: flex; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.ms-stage {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: radial-gradient(circle at center, #181410 0%, #0b0907 100%); padding: 14px; gap: 10px; overflow: hidden;
+}
+.ms-wrap {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  max-width: 100%; max-height: 64vh; overflow: hidden; border-radius: 6px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7); border: 1px solid rgba(201, 168, 76, 0.25);
+}
+#msCanvas { display: block; max-width: 100%; max-height: 64vh; cursor: default; }
+#msCanvas.cropping { cursor: crosshair; }
+#msCanvas.dragging-sticker { cursor: grabbing; }
+.ms-playbar {
+  display: none; align-items: center; gap: 10px; width: min(520px, 100%); padding: 6px 10px;
+  background: rgba(24, 20, 15, 0.92); border: 1px solid rgba(201, 168, 76, 0.28); border-radius: 6px;
+}
+.ms-playbar.on { display: flex; }
+.ms-playbar button {
+  padding: 4px 10px; border-radius: 5px; border: 1px solid rgba(201, 168, 76, 0.45);
+  background: rgba(201, 168, 76, 0.16); color: #f6e7c4; cursor: pointer; font-weight: 600;
+}
+.ms-playbar button:hover { background: rgba(201, 168, 76, 0.3); }
+.ms-playbar input[type=range] { flex: 1 1 auto; accent-color: #d9ae55; }
+.ms-playbar .ms-time { font-variant-numeric: tabular-nums; font-size: 0.85em; color: #c7bba0; min-width: 78px; text-align: right; }
+.ms-side {
+  width: 315px; flex: none; display: flex; flex-direction: column; overflow-y: auto;
+  border-left: 1px solid rgba(201, 168, 76, 0.22); background: rgba(22, 18, 13, 0.96); padding: 10px 12px; gap: 10px;
+}
+.ms-tabs { display: flex; gap: 4px; border-bottom: 1px solid rgba(201, 168, 76, 0.2); padding-bottom: 6px; }
+.ms-tab {
+  flex: 1 1 auto; padding: 5px 6px; border-radius: 5px; border: 1px solid transparent;
+  background: transparent; color: #b5a98f; cursor: pointer; font-weight: 600; font-size: 0.88em; text-align: center;
+}
+.ms-tab:hover { color: #fff0cb; background: rgba(201, 168, 76, 0.1); }
+.ms-tab.on { color: #1b1409; background: linear-gradient(180deg, #e2bb67, #b58632); border-color: #f3d691; }
+.ms-pane { display: none; flex-direction: column; gap: 9px; }
+.ms-pane.on { display: flex; }
+.ms-lbl { font-size: 0.82em; text-transform: uppercase; letter-spacing: 0.06em; color: #c9a84c; font-weight: 700; margin-top: 2px; }
+.ms-grid { display: flex; flex-wrap: wrap; gap: 5px; }
+.ms-pill {
+  padding: 4px 8px; border-radius: 5px; border: 1px solid rgba(201, 168, 76, 0.3);
+  background: rgba(255, 255, 255, 0.04); color: #dfd4bc; cursor: pointer; font-size: 0.85em;
+}
+.ms-pill:hover { border-color: rgba(255, 224, 140, 0.75); color: #fff; }
+.ms-pill.on { background: rgba(201, 168, 76, 0.28); border-color: #f0cf86; color: #fff5d6; font-weight: 600; }
+.ms-sl { display: flex; align-items: center; gap: 8px; font-size: 0.88em; }
+.ms-sl span:first-child { width: 78px; color: #c9bea6; flex: none; }
+.ms-sl input[type=range] { flex: 1 1 auto; accent-color: #d9ae55; }
+.ms-sl .ms-v { width: 38px; text-align: right; color: #f0d797; font-variant-numeric: tabular-nums; flex: none; font-size: 0.85em; }
+.ms-in {
+  width: 100%; box-sizing: border-box; padding: 6px 8px; border-radius: 5px;
+  border: 1px solid rgba(201, 168, 76, 0.35); background: rgba(8, 7, 5, 0.85); color: #f5ecdc;
+  font: inherit; outline: none;
+}
+.ms-in:focus { border-color: #f0cf86; box-shadow: 0 0 0 2px rgba(201, 168, 76, 0.18); }
+.ms-stickers { display: flex; flex-wrap: wrap; gap: 4px; }
+.ms-stk {
+  width: 32px; height: 32px; border-radius: 5px; border: 1px solid rgba(201, 168, 76, 0.24);
+  background: rgba(255, 255, 255, 0.04); cursor: pointer; font-size: 17px; display: inline-flex; align-items: center; justify-content: center;
+}
+.ms-stk:hover { background: rgba(201, 168, 76, 0.22); border-color: #f0cf86; transform: scale(1.08); }
+.ms-capbox { margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(201, 168, 76, 0.18); display: flex; flex-direction: column; gap: 5px; }
+.ms-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; flex: none;
+  background: rgba(26, 21, 15, 0.96); border-top: 1px solid rgba(201, 168, 76, 0.25);
+}
+.ms-fgrp { display: flex; align-items: center; gap: 8px; }
+.ms-btn {
+  padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(201, 168, 76, 0.4);
+  background: rgba(255, 255, 255, 0.06); color: #efe4cd; cursor: pointer; font-weight: 600; font-size: 0.92em;
+  transition: filter 120ms ease, box-shadow 120ms ease, transform 100ms ease;
+}
+.ms-btn:hover { filter: brightness(1.16); box-shadow: 0 0 10px rgba(255, 224, 140, 0.3); }
+.ms-btn.ms-danger { border-color: rgba(235, 92, 92, 0.55); color: #ffb3b3; background: rgba(165, 35, 35, 0.22); }
+.ms-btn.ms-danger:hover { background: rgba(195, 45, 45, 0.5); color: #fff; box-shadow: 0 0 10px rgba(248, 113, 113, 0.45); }
+.ms-btn.ms-pri {
+  border-color: #f3d691; background: linear-gradient(180deg, #e0b75e, #ab7c29); color: #191207;
+}
+.ms-btn.ms-chat {
+  border-color: #79d8a5; background: linear-gradient(180deg, #329463, #216b46); color: #f1fff7;
+}
+.ms-btn.ms-up {
+  border-color: #8ab8ff; background: linear-gradient(180deg, #366cc7, #224b94); color: #f2f7ff;
+}
+.ms-hint { font-size: 0.78em; color: #9f937c; line-height: 1.3; }
+
 /* The emoji button by the input, and the panel it opens upwards. */
 #emoPick {
   display: none; flex-direction: column; position: absolute; right: calc(8px * var(--s)); bottom: calc(36px * var(--s)); z-index: 7;
@@ -1416,6 +1528,110 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
 <div id="snapPick"><img id="snapFrame" alt=""><div id="snapDim"></div><div id="snapSel"></div>
   <div id="snapTip">Drag to cut out a part &middot; Click to take it all &middot; Esc gives up</div></div>
 <div id="snapHint"></div>
+<div id="mediaStudio">
+  <div class="ms-panel">
+    <div class="ms-head">
+      <span class="ms-title" id="msTitle">Review &amp; Edit</span>
+      <span class="ms-badge" id="msBadge">Ask</span>
+      <button type="button" class="ms-close" id="msClose" title="Discard">&times;</button>
+    </div>
+    <div class="ms-body">
+      <div class="ms-stage">
+        <div class="ms-wrap"><canvas id="msCanvas"></canvas></div>
+        <div class="ms-playbar" id="msPlaybar">
+          <button type="button" id="msPlayBtn">Pause</button>
+          <input type="range" id="msSeek" min="0" max="1" step="1" value="0">
+          <span class="ms-time" id="msTime">0.0s / 0.0s</span>
+        </div>
+        <div class="ms-hint" id="msStageHint">Drag on the preview to crop (when Crop is active) or drag placed stickers to reposition them.</div>
+      </div>
+      <div class="ms-side">
+        <div class="ms-tabs" id="msTabs"></div>
+        <!-- Image Transform -->
+        <div class="ms-pane" id="msPaneTransform">
+          <div class="ms-lbl">Crop &amp; Aspect</div>
+          <div class="ms-grid" id="msCropSeg">
+            <button type="button" class="ms-pill on" data-crop="off">Off</button>
+            <button type="button" class="ms-pill" data-crop="free">Free</button>
+            <button type="button" class="ms-pill" data-crop="1:1">1:1</button>
+            <button type="button" class="ms-pill" data-crop="4:5">4:5</button>
+            <button type="button" class="ms-pill" data-crop="16:9">16:9</button>
+            <button type="button" class="ms-pill" data-crop="9:16">9:16</button>
+          </div>
+          <div class="ms-lbl">Rotate &amp; Flip</div>
+          <div class="ms-grid">
+            <button type="button" class="ms-pill" id="msRotL">&#8634; Left 90&deg;</button>
+            <button type="button" class="ms-pill" id="msRotR">&#8635; Right 90&deg;</button>
+            <button type="button" class="ms-pill" id="msFlipH">&#8644; Flip H</button>
+            <button type="button" class="ms-pill" id="msFlipV">&#8645; Flip V</button>
+          </div>
+        </div>
+        <!-- Image Filters & Light -->
+        <div class="ms-pane" id="msPaneFilters">
+          <div class="ms-lbl">Skyrim Filters</div>
+          <div class="ms-grid" id="msImgFilters"></div>
+          <div class="ms-lbl">Lighting &amp; Tone</div>
+          <div class="ms-sl"><span>Brightness</span><input type="range" id="msBright" min="50" max="160" value="100"><span class="ms-v" id="msBrightV">100%</span></div>
+          <div class="ms-sl"><span>Contrast</span><input type="range" id="msContrast" min="50" max="160" value="100"><span class="ms-v" id="msContrastV">100%</span></div>
+          <div class="ms-sl"><span>Saturation</span><input type="range" id="msSat" min="0" max="200" value="100"><span class="ms-v" id="msSatV">100%</span></div>
+          <div class="ms-sl"><span>Warmth</span><input type="range" id="msWarmth" min="-50" max="50" value="0"><span class="ms-v" id="msWarmthV">0</span></div>
+          <div class="ms-sl"><span>Vignette</span><input type="range" id="msVig" min="0" max="100" value="0"><span class="ms-v" id="msVigV">0%</span></div>
+        </div>
+        <!-- Image Text, Meme & Stickers -->
+        <div class="ms-pane" id="msPaneText">
+          <div class="ms-lbl">Meme / Text Overlay</div>
+          <input type="text" class="ms-in" id="msTopText" maxlength="80" placeholder="Top meme text...">
+          <input type="text" class="ms-in" id="msBotText" maxlength="80" placeholder="Bottom meme text...">
+          <div class="ms-sl"><span>Text size</span><input type="range" id="msTextSize" min="20" max="84" value="44"><span class="ms-v" id="msTextSizeV">44</span></div>
+          <div class="ms-grid" id="msTextStyleSeg">
+            <button type="button" class="ms-pill on" data-ts="meme">Classic Meme</button>
+            <button type="button" class="ms-pill" data-ts="gold">Skyrim Gold</button>
+            <button type="button" class="ms-pill" data-ts="bar">Caption Bar</button>
+          </div>
+          <div class="ms-lbl">Stickers (click to add, drag to move)</div>
+          <div class="ms-stickers" id="msStickers"></div>
+          <button type="button" class="ms-pill" id="msClearStk" style="align-self:flex-start">Clear stickers</button>
+        </div>
+        <!-- Short Trim & Title -->
+        <div class="ms-pane" id="msPaneShortTrim">
+          <div class="ms-lbl">Short Title</div>
+          <input type="text" class="ms-in" id="msShortTitle" maxlength="100" placeholder="Title for SkyTube / chat...">
+          <div class="ms-lbl">On-Screen Text Overlay</div>
+          <input type="text" class="ms-in" id="msShortOnScreen" maxlength="120" placeholder="Optional bold overlay text...">
+          <div class="ms-lbl">Trim Clip</div>
+          <div class="ms-sl"><span>Start</span><input type="range" id="msTrimStart" min="0" max="10" step="0.1" value="0"><span class="ms-v" id="msTrimStartV">0.0s</span></div>
+          <div class="ms-sl"><span>End</span><input type="range" id="msTrimEnd" min="0.5" max="10" step="0.1" value="10"><span class="ms-v" id="msTrimEndV">10.0s</span></div>
+          <div class="ms-grid" style="margin-top:4px">
+            <button type="button" class="ms-pill" id="msMuteBtn">Audio: On</button>
+          </div>
+        </div>
+        <!-- Short Filters & Effects -->
+        <div class="ms-pane" id="msPaneShortFx">
+          <div class="ms-lbl">Skyrim Filters</div>
+          <div class="ms-grid" id="msShortFilters"></div>
+          <div class="ms-lbl">SkyTube Effects</div>
+          <div class="ms-grid" id="msShortEffects"></div>
+        </div>
+        <div class="ms-capbox" id="msCapBox">
+          <div class="ms-lbl">Caption / Message (optional)</div>
+          <input type="text" class="ms-in" id="msCaption" maxlength="300" placeholder="Add a caption or message...">
+        </div>
+      </div>
+    </div>
+    <div class="ms-foot">
+      <div class="ms-fgrp">
+        <button type="button" class="ms-btn ms-danger" id="msDiscardBtn">Discard</button>
+        <button type="button" class="ms-btn" id="msResetBtn">Reset</button>
+        <button type="button" class="ms-btn" id="msRetakeBtn">Retake</button>
+      </div>
+      <div class="ms-fgrp">
+        <button type="button" class="ms-btn ms-chat" id="msChatBtn">Post to Chat</button>
+        <button type="button" class="ms-btn ms-up" id="msUpBtn">Upload to SkyBook</button>
+        <button type="button" class="ms-btn ms-pri" id="msAcceptBtn">Accept</button>
+      </div>
+    </div>
+  </div>
+</div>
 <div id="screen">
   <div id="picView"></div>
   <div id="box">
@@ -6353,9 +6569,18 @@ var OcLinks = (function () {
       img.onerror = function () { c.style.display = 'none'; };
       c.title = own ? (m.ms ? new Date(m.ms).toLocaleString() + (m.d ? '\n' : '') : '') + (m.w ? m.w + ': ' : '') + m.d : m.d;
       c.appendChild(img);
-      c.addEventListener('click', function () {   // posted at once, with whatever is typed beside it
+      c.addEventListener('click', function () {   // 2.8.4: honor SKSE capture destination & review studio for memes
         var typed = OcTags.raw(input).trim(), ch = channelOf(typed);
-        sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '', pic: m.f });
+        var captionText = typed && ch.ch !== 'partycmd' && ch.ch !== 'whisper' ? ch.text.trim() : '';
+        if (!own) {
+          var mp = mediaPrefs();
+          if (mp.editor || mp.meme !== 'chat') {
+            closeEmoji();
+            openMediaStudio({ file: m.f, kind: 'meme', isMeme: true, caption: captionText });
+            return;
+          }
+        }
+        sayWorld({ type: (ch.ch === 'world' && ch.type) || state.worldType, text: captionText, pic: m.f });
         if (own) { removeSnapFile(m.f, true); }   // if it waited in the input stack: posted now, do not drop it
         input.value = '';
         updateMode();
@@ -6674,13 +6899,625 @@ var OcLinks = (function () {
       if (!e.repeat && Date.now() - snap.pickAt > 500 && Date.now() - state.openedAt > 300) cutSnap({ x: 0, y: 0, w: 1, h: 1 });
     }
   }, true);
+  // ---- 2.8.4: SKSE capture destination prefs & Post-Capture Review & Edit Studio -------------------------------
+  state.mediaPrefs = { editor: true, selfie: 'ask', photo: 'ask', snip: 'ask', short: 'ask', meme: 'chat', upload: 'chat' };
+  function mediaPrefs() { return state.mediaPrefs || { editor: true, selfie: 'ask', photo: 'ask', snip: 'ask', short: 'ask', meme: 'chat', upload: 'chat' }; }
+  function destFor(kind) {
+    var mp = mediaPrefs();
+    var k = kind === 'image' ? 'upload' : (kind || 'photo');
+    return mp[k] || 'ask';
+  }
+  window.cbMediaPrefs = guarded('cbMediaPrefs', function (arg) {
+    var d = parse(arg);
+    if (d && typeof d === 'object') {
+      state.mediaPrefs = {
+        editor: d.editor !== false,
+        selfie: d.selfie || 'ask',
+        photo: d.photo || 'ask',
+        snip: d.snip || 'ask',
+        short: d.short || 'ask',
+        meme: d.meme || 'chat',
+        upload: d.upload || 'chat'
+      };
+      if (ms.open) msUpdateButtons();
+    }
+  });
+
+  var MS_FILTERS = [
+    ['plain', 'Plain', 1, 1, 1, 1, 1, 1, 0, 0],
+    ['oldscroll', 'Old Scroll', 0.35, 0.92, 1.03, 1.08, 0.98, 0.80, 0.45, 0],
+    ['frostfall', 'Frostfall', 0.80, 1.05, 1.06, 0.90, 1.00, 1.15, 0.25, 0],
+    ['dwemer', 'Dwemer', 1.15, 1.18, 1.00, 1.10, 0.98, 0.85, 0.35, 0],
+    ['moonlit', 'Moonlit', 0.55, 1.08, 0.85, 0.85, 0.95, 1.18, 0.45, 0],
+    ['sanguine', 'Sanguine', 1.10, 1.12, 0.95, 1.18, 0.88, 0.90, 0.40, 0],
+    ['skooma', 'Skooma', 1.60, 1.10, 1.05, 1.05, 0.95, 1.12, 0.30, 40],
+    ['ethereal', 'Ethereal', 0.75, 0.88, 1.12, 1.02, 1.02, 1.08, 0.20, 0],
+    ['noir', 'Noir', 0.0, 1.35, 1.00, 1, 1, 1, 0.50, 0],
+    ['sovngarde', 'Sovngarde', 1.15, 1.08, 1.08, 1.12, 1.04, 0.82, 0.30, 0],
+    ['daedric', 'Daedric', 0.90, 1.30, 0.90, 1.15, 0.85, 0.85, 0.55, 0],
+    ['apocrypha', 'Apocrypha', 0.80, 1.20, 0.92, 0.85, 1.12, 0.90, 0.50, 0]
+  ];
+  var MS_EFFECTS = [
+    ['handheld', 'Handheld'], ['pushin', 'Push-in'], ['punch', 'Punch'], ['flash', 'Flash'],
+    ['letterbox', 'Letterbox'], ['glitch', 'Glitch'], ['sparkles', 'Sparkles'], ['snow', 'Snow']
+  ];
+  var MS_STICKERS = ['\uD83D\uDD25', '\uD83D\uDE02', '\u2764\uFE0F', '\uD83D\uDC80', '\u2694\uFE0F', '\uD83D\uDC09', '\uD83D\uDC51', '\u2728', '\u26A1', '\uD83E\uDDC0', '\uD83C\uDF7A', '\uD83D\uDE08'];
+  var msPending = null;
+  var ms = {
+    open: false, file: '', kind: 'photo', isMeme: false, shortId: '', frames: 0, secs: 0, audio: false,
+    img: null, tab: 'transform',
+    rot: 0, flipH: false, flipV: false,
+    cropMode: 'off', crop: null, cropDrag: null,
+    filter: 'plain', bright: 100, contrast: 100, sat: 100, warmth: 0, vig: 0,
+    topText: '', botText: '', textSize: 44, textStyle: 'meme',
+    stickers: [], dragStk: -1,
+    shortTitle: '', shortOnScreen: '', shortFilter: 'plain', shortEffects: [],
+    trimStart: 0, trimEnd: 0, mute: false, playing: true, frameIdx: 0, playTimer: 0, frameImg: null
+  };
+  var msCanvas = $('msCanvas'), msCtx = msCanvas.getContext('2d');
+
+  (function initMediaStudioControls() {
+    var imgF = $('msImgFilters'), shF = $('msShortFilters'), shE = $('msShortEffects'), stks = $('msStickers');
+    MS_FILTERS.forEach(function (f) {
+      var b1 = document.createElement('button'); b1.type = 'button'; b1.className = 'ms-pill' + (f[0] === 'plain' ? ' on' : ''); b1.textContent = f[1]; b1.setAttribute('data-f', f[0]);
+      b1.addEventListener('click', function () { ms.filter = f[0]; markGroup(imgF, 'data-f', f[0]); msRender(); });
+      imgF.appendChild(b1);
+      var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'ms-pill' + (f[0] === 'plain' ? ' on' : ''); b2.textContent = f[1]; b2.setAttribute('data-f', f[0]);
+      b2.addEventListener('click', function () { ms.shortFilter = f[0]; markGroup(shF, 'data-f', f[0]); msRenderShortFrame(); });
+      shF.appendChild(b2);
+    });
+    MS_EFFECTS.forEach(function (ef) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ms-pill'; b.textContent = ef[1]; b.setAttribute('data-ef', ef[0]);
+      b.addEventListener('click', function () {
+        var idx = ms.shortEffects.indexOf(ef[0]);
+        if (idx >= 0) ms.shortEffects.splice(idx, 1); else ms.shortEffects.push(ef[0]);
+        b.classList.toggle('on', ms.shortEffects.indexOf(ef[0]) >= 0);
+        msRenderShortFrame();
+      });
+      shE.appendChild(b);
+    });
+    MS_STICKERS.forEach(function (em) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ms-stk'; b.textContent = em;
+      b.addEventListener('click', function () {
+        ms.stickers.push({ ch: em, x: 0.5 + (Math.random() - 0.5) * 0.25, y: 0.5 + (Math.random() - 0.5) * 0.25, size: 64 });
+        msRender();
+      });
+      stks.appendChild(b);
+    });
+    $('msClearStk').addEventListener('click', function () { ms.stickers = []; msRender(); });
+    $('msCropSeg').addEventListener('click', function (e) {
+      var m = e.target.getAttribute && e.target.getAttribute('data-crop');
+      if (!m) return;
+      ms.cropMode = m;
+      markGroup($('msCropSeg'), 'data-crop', m);
+      msCanvas.classList.toggle('cropping', m !== 'off');
+      if (m === 'off') { ms.crop = null; }
+      else if (m !== 'free') {
+        var parts = m.split(':'), ar = (+parts[0]) / (+parts[1]);
+        var cw = msCanvas.width || 1, ch = msCanvas.height || 1, curAr = cw / ch;
+        var w = 0.85, h = 0.85;
+        if (curAr > ar) { w = h * ar / curAr; } else { h = w * curAr / ar; }
+        ms.crop = { x: (1 - w) * 0.5, y: (1 - h) * 0.5, w: w, h: h };
+      } else if (!ms.crop) {
+        ms.crop = { x: 0.1, y: 0.1, w: 0.8, h: 0.8 };
+      }
+      msRender();
+    });
+    $('msRotL').addEventListener('click', function () { ms.rot = (ms.rot + 270) % 360; ms.crop = null; msRender(); });
+    $('msRotR').addEventListener('click', function () { ms.rot = (ms.rot + 90) % 360; ms.crop = null; msRender(); });
+    $('msFlipH').addEventListener('click', function () { ms.flipH = !ms.flipH; this.classList.toggle('on', ms.flipH); msRender(); });
+    $('msFlipV').addEventListener('click', function () { ms.flipV = !ms.flipV; this.classList.toggle('on', ms.flipV); msRender(); });
+    [['msBright', 'bright', 'msBrightV', '%'], ['msContrast', 'contrast', 'msContrastV', '%'], ['msSat', 'sat', 'msSatV', '%'], ['msWarmth', 'warmth', 'msWarmthV', ''], ['msVig', 'vig', 'msVigV', '%'], ['msTextSize', 'textSize', 'msTextSizeV', '']].forEach(function (s) {
+      $(s[0]).addEventListener('input', function () { ms[s[1]] = Number(this.value); $(s[2]).textContent = this.value + s[3]; msRender(); });
+    });
+    $('msTopText').addEventListener('input', function () { ms.topText = this.value; msRender(); });
+    $('msBotText').addEventListener('input', function () { ms.botText = this.value; msRender(); });
+    $('msTextStyleSeg').addEventListener('click', function (e) {
+      var v = e.target.getAttribute && e.target.getAttribute('data-ts');
+      if (!v) return;
+      ms.textStyle = v; markGroup($('msTextStyleSeg'), 'data-ts', v); msRender();
+    });
+    $('msShortTitle').addEventListener('input', function () { ms.shortTitle = this.value; });
+    $('msShortOnScreen').addEventListener('input', function () { ms.shortOnScreen = this.value; msRenderShortFrame(); });
+    $('msTrimStart').addEventListener('input', function () {
+      ms.trimStart = Math.min(Number(this.value), Math.max(0, ms.trimEnd - 0.5));
+      this.value = ms.trimStart.toFixed(1);
+      $('msTrimStartV').textContent = ms.trimStart.toFixed(1) + 's';
+      var f0 = Math.floor(ms.trimStart * 15);
+      if (ms.frameIdx < f0) { ms.frameIdx = f0; msRenderShortFrame(); }
+    });
+    $('msTrimEnd').addEventListener('input', function () {
+      ms.trimEnd = Math.max(Number(this.value), ms.trimStart + 0.5);
+      this.value = ms.trimEnd.toFixed(1);
+      $('msTrimEndV').textContent = ms.trimEnd.toFixed(1) + 's';
+      var f1 = Math.max(0, Math.floor(ms.trimEnd * 15) - 1);
+      if (ms.frameIdx > f1) { ms.frameIdx = f1; msRenderShortFrame(); }
+    });
+    $('msMuteBtn').addEventListener('click', function () {
+      ms.mute = !ms.mute;
+      this.classList.toggle('on', ms.mute);
+      this.textContent = ms.mute ? 'Audio: Muted' : 'Audio: On';
+    });
+    $('msPlayBtn').addEventListener('click', function () {
+      ms.playing = !ms.playing;
+      this.textContent = ms.playing ? 'Pause' : 'Play';
+    });
+    $('msSeek').addEventListener('input', function () {
+      ms.frameIdx = Number(this.value) || 0;
+      msRenderShortFrame();
+    });
+    // Interactive crop drag & sticker drag on canvas
+    function canvasNorm(ev) {
+      var r = msCanvas.getBoundingClientRect();
+      return { x: clamp((ev.clientX - r.left) / (r.width || 1), 0, 1), y: clamp((ev.clientY - r.top) / (r.height || 1), 0, 1) };
+    }
+    msCanvas.addEventListener('mousedown', function (e) {
+      if (!ms.open || ms.kind === 'short' || e.button !== 0) return;
+      e.preventDefault();
+      var pt = canvasNorm(e);
+      if (ms.cropMode !== 'off') {
+        ms.cropDrag = { x0: pt.x, y0: pt.y };
+        ms.crop = { x: pt.x, y: pt.y, w: 0.01, h: 0.01 };
+        msRender();
+        return;
+      }
+      for (var i = ms.stickers.length - 1; i >= 0; i--) {
+        var st = ms.stickers[i];
+        if (Math.hypot(pt.x - st.x, pt.y - st.y) < 0.09) {
+          ms.dragStk = i;
+          msCanvas.classList.add('dragging-sticker');
+          return;
+        }
+      }
+    });
+    window.addEventListener('mousemove', function (e) {
+      if (!ms.open || ms.kind === 'short') return;
+      if (ms.cropDrag) {
+        var pt = canvasNorm(e);
+        var x = Math.min(ms.cropDrag.x0, pt.x), y = Math.min(ms.cropDrag.y0, pt.y);
+        var w = Math.max(0.05, Math.abs(pt.x - ms.cropDrag.x0)), h = Math.max(0.05, Math.abs(pt.y - ms.cropDrag.y0));
+        if (ms.cropMode !== 'free' && ms.cropMode !== 'off') {
+          var parts = ms.cropMode.split(':'), ar = (+parts[0]) / (+parts[1]);
+          var curAr = (msCanvas.width || 1) / (msCanvas.height || 1);
+          h = Math.min(1 - y, w * curAr / ar);
+          w = Math.min(1 - x, h * ar / curAr);
+        }
+        ms.crop = { x: x, y: y, w: w, h: h };
+        msRender();
+      } else if (ms.dragStk >= 0 && ms.stickers[ms.dragStk]) {
+        var p2 = canvasNorm(e);
+        ms.stickers[ms.dragStk].x = p2.x;
+        ms.stickers[ms.dragStk].y = p2.y;
+        msRender();
+      }
+    });
+    window.addEventListener('mouseup', function () {
+      ms.cropDrag = null;
+      if (ms.dragStk >= 0) { ms.dragStk = -1; msCanvas.classList.remove('dragging-sticker'); }
+    });
+    $('msClose').addEventListener('click', function () { msDiscard(); });
+    $('msDiscardBtn').addEventListener('click', function () { msDiscard(); });
+    $('msResetBtn').addEventListener('click', function () { msResetEdits(); });
+    $('msRetakeBtn').addEventListener('click', function () {
+      var k = ms.kind;
+      msDiscard(true);
+      if (k === 'selfie') quickPicture('selfie', $('selfieBtn'));
+      else if (k === 'photo') quickPicture('snapquick', $('quickBtn'));
+      else if (k === 'snip') startSnap();
+      else if (k === 'short') quickPicture('filmshort', $('shortBtn'));
+    });
+    $('msChatBtn').addEventListener('click', function () { msCommit('chat'); });
+    $('msUpBtn').addEventListener('click', function () { msCommit('upload'); });
+    $('msAcceptBtn').addEventListener('click', function () {
+      var d = destFor(ms.kind);
+      msCommit(d === 'upload' ? 'upload' : 'chat');
+    });
+    document.addEventListener('keydown', function (e) {
+      if (ms.open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); msDiscard(); }
+    }, true);
+  })();
+
+  function markGroup(parent, attr, val) {
+    if (!parent) return;
+    var btns = parent.querySelectorAll('[' + attr + ']');
+    for (var i = 0; i < btns.length; i++) btns[i].classList.toggle('on', btns[i].getAttribute(attr) === val);
+  }
+  function msSetTab(id) {
+    ms.tab = id;
+    var tabs = $('msTabs').querySelectorAll('.ms-tab');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-t') === id);
+    ['msPaneTransform', 'msPaneFilters', 'msPaneText', 'msPaneShortTrim', 'msPaneShortFx'].forEach(function (pid) {
+      $(pid).classList.toggle('on', pid === id);
+    });
+  }
+  function msUpdateButtons() {
+    var d = destFor(ms.kind);
+    var isShort = ms.kind === 'short';
+    var upLabel = isShort ? 'Upload to SkyTube' : 'Upload to SkyBook';
+    $('msUpBtn').textContent = upLabel;
+    $('msChatBtn').style.display = d === 'ask' ? '' : 'none';
+    $('msUpBtn').style.display = d === 'ask' ? '' : 'none';
+    $('msAcceptBtn').style.display = d === 'ask' ? 'none' : '';
+    $('msAcceptBtn').title = d === 'upload' ? upLabel : 'Insert into Chat';
+    $('msBadge').textContent = d === 'ask' ? 'Ask' : (d === 'upload' ? (isShort ? 'SkyTube' : 'SkyBook') : 'Chat');
+    $('msRetakeBtn').style.display = (ms.kind === 'selfie' || ms.kind === 'photo' || ms.kind === 'snip' || ms.kind === 'short') ? '' : 'none';
+  }
+  function msResetEdits() {
+    ms.rot = 0; ms.flipH = false; ms.flipV = false;
+    ms.cropMode = 'off'; ms.crop = null; ms.cropDrag = null;
+    ms.filter = 'plain'; ms.bright = 100; ms.contrast = 100; ms.sat = 100; ms.warmth = 0; ms.vig = 0;
+    ms.topText = ''; ms.botText = ''; ms.textSize = 44; ms.textStyle = 'meme'; ms.stickers = [];
+    ms.shortFilter = 'plain'; ms.shortEffects = []; ms.trimStart = 0; ms.trimEnd = Math.max(0.5, ms.secs || 5); ms.mute = false;
+    msCanvas.classList.remove('cropping');
+    markGroup($('msCropSeg'), 'data-crop', 'off');
+    markGroup($('msImgFilters'), 'data-f', 'plain');
+    markGroup($('msShortFilters'), 'data-f', 'plain');
+    markGroup($('msTextStyleSeg'), 'data-ts', 'meme');
+    var efs = $('msShortEffects').querySelectorAll('.ms-pill');
+    for (var i = 0; i < efs.length; i++) efs[i].classList.remove('on');
+    $('msFlipH').classList.remove('on'); $('msFlipV').classList.remove('on');
+    $('msBright').value = 100; $('msBrightV').textContent = '100%';
+    $('msContrast').value = 100; $('msContrastV').textContent = '100%';
+    $('msSat').value = 100; $('msSatV').textContent = '100%';
+    $('msWarmth').value = 0; $('msWarmthV').textContent = '0';
+    $('msVig').value = 0; $('msVigV').textContent = '0%';
+    $('msTextSize').value = 44; $('msTextSizeV').textContent = '44';
+    $('msTopText').value = ''; $('msBotText').value = '';
+    $('msShortOnScreen').value = '';
+    $('msMuteBtn').classList.remove('on'); $('msMuteBtn').textContent = 'Audio: On';
+    if (ms.kind === 'short') {
+      var mx = Math.max(0.5, +(ms.secs || 5).toFixed(1));
+      $('msTrimStart').max = mx; $('msTrimStart').value = 0; $('msTrimStartV').textContent = '0.0s';
+      $('msTrimEnd').max = mx; $('msTrimEnd').value = mx; $('msTrimEndV').textContent = mx.toFixed(1) + 's';
+      msRenderShortFrame();
+    } else {
+      msRender();
+    }
+  }
+  function msIsEdited() {
+    if (ms.kind === 'short') {
+      return ms.shortFilter !== 'plain' || ms.shortEffects.length > 0 || !!ms.shortOnScreen.trim() || ms.mute ||
+        ms.trimStart > 0.05 || (ms.secs > 0 && ms.trimEnd < ms.secs - 0.1);
+    }
+    return ms.rot !== 0 || ms.flipH || ms.flipV || (ms.crop && (ms.crop.w < 0.99 || ms.crop.h < 0.99)) ||
+      ms.filter !== 'plain' || ms.bright !== 100 || ms.contrast !== 100 || ms.sat !== 100 || ms.warmth !== 0 || ms.vig !== 0 ||
+      !!ms.topText.trim() || !!ms.botText.trim() || ms.stickers.length > 0;
+  }
+  function msFilterObj(id) {
+    for (var i = 0; i < MS_FILTERS.length; i++) if (MS_FILTERS[i][0] === id) return MS_FILTERS[i];
+    return MS_FILTERS[0];
+  }
+  function msDrawImageTo(ctx, img, w, h, applyCrop) {
+    var rot90 = (ms.rot === 90 || ms.rot === 270);
+    var rw = rot90 ? img.naturalHeight : img.naturalWidth;
+    var rh = rot90 ? img.naturalWidth : img.naturalHeight;
+    var sx = 0, sy = 0, sw = rw, sh = rh;
+    if (applyCrop && ms.crop) {
+      sx = ms.crop.x * rw; sy = ms.crop.y * rh;
+      sw = Math.max(16, ms.crop.w * rw); sh = Math.max(16, ms.crop.h * rh);
+    }
+    var tmp = document.createElement('canvas');
+    tmp.width = rw; tmp.height = rh;
+    var tctx = tmp.getContext('2d');
+    tctx.save();
+    tctx.translate(rw * 0.5, rh * 0.5);
+    tctx.rotate(ms.rot * Math.PI / 180);
+    tctx.scale(ms.flipH ? -1 : 1, ms.flipV ? -1 : 1);
+    tctx.drawImage(img, -img.naturalWidth * 0.5, -img.naturalHeight * 0.5);
+    tctx.restore();
+
+    var f = msFilterObj(ms.filter);
+    var br = (ms.bright / 100) * f[4], co = (ms.contrast / 100) * f[3], sa = (ms.sat / 100) * f[2];
+    ctx.save();
+    if ('filter' in ctx) {
+      var flt = 'brightness(' + br.toFixed(2) + ') contrast(' + co.toFixed(2) + ') saturate(' + sa.toFixed(2) + ')';
+      if (f[9]) flt += ' hue-rotate(' + f[9] + 'deg)';
+      if (ms.filter === 'oldscroll') flt += ' sepia(0.55)';
+      ctx.filter = flt;
+    }
+    ctx.drawImage(tmp, sx, sy, sw, sh, 0, 0, w, h);
+    ctx.restore();
+
+    // Warmth & filter color tint overlay
+    var wr = ms.warmth / 100;
+    var tr = f[5] - 1 + (wr > 0 ? wr * 0.25 : 0);
+    var tb = f[7] - 1 + (wr < 0 ? (-wr) * 0.28 : 0);
+    var tg = f[6] - 1;
+    if (Math.abs(tr) > 0.02 || Math.abs(tg) > 0.02 || Math.abs(tb) > 0.02) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'overlay';
+      var rC = Math.round(clamp(128 + tr * 220, 0, 255));
+      var gC = Math.round(clamp(128 + tg * 220, 0, 255));
+      var bC = Math.round(clamp(128 + tb * 220, 0, 255));
+      ctx.fillStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',0.28)';
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    // Vignette
+    var vigAmt = Math.max(ms.vig / 100, f[8]);
+    if (vigAmt > 0.01) {
+      var grd = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.25, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
+      grd.addColorStop(0, 'rgba(0,0,0,0)');
+      grd.addColorStop(1, 'rgba(0,0,0,' + clamp(vigAmt * 0.85, 0, 0.88).toFixed(2) + ')');
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Stickers
+    for (var i = 0; i < ms.stickers.length; i++) {
+      var st = ms.stickers[i];
+      var sxP = applyCrop && ms.crop ? ((st.x - ms.crop.x) / ms.crop.w) * w : st.x * w;
+      var syP = applyCrop && ms.crop ? ((st.y - ms.crop.y) / ms.crop.h) * h : st.y * h;
+      ctx.save();
+      ctx.font = Math.round(st.size * (w / 640)) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(st.ch, sxP, syP);
+      ctx.restore();
+    }
+
+    // Meme / Text Overlays
+    var scaleF = w / 640;
+    var fpx = Math.max(14, Math.round(ms.textSize * scaleF));
+    function drawCaption(txt, isTop) {
+      txt = (txt || '').trim();
+      if (!txt) return;
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = isTop ? 'top' : 'bottom';
+      var pad = Math.round(14 * scaleF);
+      var yPos = isTop ? pad : h - pad;
+      if (ms.textStyle === 'bar') {
+        ctx.font = '700 ' + Math.round(fpx * 0.82) + 'px sans-serif';
+        var bh = Math.round(fpx * 1.25);
+        ctx.fillStyle = 'rgba(10, 8, 6, 0.72)';
+        ctx.fillRect(0, isTop ? 0 : h - bh, w, bh);
+        ctx.fillStyle = '#fff8ea';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(txt, w * 0.5, isTop ? bh * 0.5 : h - bh * 0.5, w - pad * 2);
+      } else if (ms.textStyle === 'gold') {
+        ctx.font = '700 ' + fpx + 'px Georgia, serif';
+        ctx.lineWidth = Math.max(3, Math.round(fpx * 0.14));
+        ctx.strokeStyle = 'rgba(12, 8, 4, 0.92)';
+        ctx.fillStyle = '#f5d47a';
+        ctx.strokeText(txt, w * 0.5, yPos, w - pad * 2);
+        ctx.fillText(txt, w * 0.5, yPos, w - pad * 2);
+      } else {
+        var upper = txt.toUpperCase();
+        ctx.font = '900 ' + fpx + 'px Impact, "Arial Black", sans-serif';
+        ctx.lineWidth = Math.max(3, Math.round(fpx * 0.16));
+        ctx.lineJoin = 'round';
+        ctx.strokeStyle = '#000';
+        ctx.fillStyle = '#fff';
+        ctx.strokeText(upper, w * 0.5, yPos, w - pad * 2);
+        ctx.fillText(upper, w * 0.5, yPos, w - pad * 2);
+      }
+      ctx.restore();
+    }
+    drawCaption(ms.topText, true);
+    drawCaption(ms.botText, false);
+  }
+  function msRender() {
+    if (!ms.open || ms.kind === 'short' || !ms.img || !ms.img.naturalWidth) return;
+    var rot90 = (ms.rot === 90 || ms.rot === 270);
+    var rw = rot90 ? ms.img.naturalHeight : ms.img.naturalWidth;
+    var rh = rot90 ? ms.img.naturalWidth : ms.img.naturalHeight;
+    var maxW = 580, maxH = 480;
+    var sc = Math.min(1, maxW / rw, maxH / rh);
+    var cw = Math.max(64, Math.round(rw * sc)), ch = Math.max(64, Math.round(rh * sc));
+    if (msCanvas.width !== cw || msCanvas.height !== ch) { msCanvas.width = cw; msCanvas.height = ch; }
+    msCtx.clearRect(0, 0, cw, ch);
+    msDrawImageTo(msCtx, ms.img, cw, ch, false);
+    if (ms.crop && ms.cropMode !== 'off') {
+      var cx = ms.crop.x * cw, cy = ms.crop.y * ch, cww = ms.crop.w * cw, chh = ms.crop.h * ch;
+      msCtx.save();
+      msCtx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+      msCtx.fillRect(0, 0, cw, cy);
+      msCtx.fillRect(0, cy + chh, cw, ch - (cy + chh));
+      msCtx.fillRect(0, cy, cx, chh);
+      msCtx.fillRect(cx + cww, cy, cw - (cx + cww), chh);
+      msCtx.strokeStyle = '#f5d47a';
+      msCtx.lineWidth = 2;
+      msCtx.setLineDash([6, 4]);
+      msCtx.strokeRect(cx, cy, cww, chh);
+      msCtx.restore();
+    }
+  }
+  function msRenderShortFrame() {
+    if (!ms.open || ms.kind !== 'short' || !ms.shortId) return;
+    var total = Math.max(1, ms.frames);
+    var idx = clamp(ms.frameIdx, 0, total - 1);
+    var pad = String(idx);
+    while (pad.length < 4) pad = '0' + pad;
+    var url = 'pictures/shorts/' + encodeURIComponent(ms.shortId) + '/f' + pad + '.jpg';
+    var im = new Image();
+    im.onload = function () {
+      if (!ms.open || ms.kind !== 'short') return;
+      var cw = 270, ch = 480;
+      if (msCanvas.width !== cw || msCanvas.height !== ch) { msCanvas.width = cw; msCanvas.height = ch; }
+      var f = msFilterObj(ms.shortFilter);
+      msCtx.save();
+      if ('filter' in msCtx) {
+        var flt = 'brightness(' + f[4].toFixed(2) + ') contrast(' + f[3].toFixed(2) + ') saturate(' + f[2].toFixed(2) + ')';
+        if (f[9]) flt += ' hue-rotate(' + f[9] + 'deg)';
+        if (ms.shortFilter === 'oldscroll') flt += ' sepia(0.55)';
+        msCtx.filter = flt;
+      }
+      msCtx.drawImage(im, 0, 0, cw, ch);
+      msCtx.restore();
+      if (ms.shortEffects.indexOf('letterbox') >= 0) {
+        msCtx.fillStyle = '#000';
+        msCtx.fillRect(0, 0, cw, 44);
+        msCtx.fillRect(0, ch - 44, cw, 44);
+      }
+      if (ms.shortOnScreen.trim()) {
+        msCtx.save();
+        msCtx.font = '900 22px Impact, sans-serif';
+        msCtx.textAlign = 'center'; msCtx.textBaseline = 'middle';
+        msCtx.lineWidth = 4; msCtx.strokeStyle = '#000'; msCtx.fillStyle = '#fff';
+        msCtx.strokeText(ms.shortOnScreen.trim(), cw * 0.5, ch * 0.22, cw - 24);
+        msCtx.fillText(ms.shortOnScreen.trim(), cw * 0.5, ch * 0.22, cw - 24);
+        msCtx.restore();
+      }
+    };
+    im.src = url;
+    $('msSeek').max = Math.max(0, total - 1);
+    $('msSeek').value = idx;
+    $('msTime').textContent = (idx / 15).toFixed(1) + 's / ' + (ms.secs || total / 15).toFixed(1) + 's';
+  }
+  function msStopShortLoop() { if (ms.playTimer) { clearInterval(ms.playTimer); ms.playTimer = 0; } }
+  function openMediaStudio(info) {
+    if (!info || !info.file) return;
+    if (!state.open && state.role !== 'feed') { msPending = info; return; }
+    if (state.role === 'feed' && !state.open) return;
+    msStopShortLoop();
+    ms.open = true;
+    ms.file = info.file;
+    ms.kind = info.kind || 'photo';
+    ms.isMeme = !!info.isMeme;
+    ms.shortId = info.shortId || '';
+    ms.frames = info.frames || 0;
+    ms.secs = info.secs || (ms.frames / 15) || 0;
+    ms.audio = !!info.audio;
+    ms.shortTitle = info.title || '';
+    ms.frameIdx = 0;
+    ms.playing = true;
+    $('msCaption').value = info.caption || '';
+    $('msShortTitle').value = ms.shortTitle;
+    var titles = { selfie: 'Selfie Review & Edit', photo: 'Photo Review & Edit', snip: 'Snip Review & Edit', short: 'SkyTube Short Review & Edit', meme: 'Meme Review & Edit', upload: 'Image Review & Edit' };
+    $('msTitle').textContent = titles[ms.kind] || 'Review & Edit';
+    var tabsEl = $('msTabs');
+    tabsEl.innerHTML = '';
+    var tabDefs = ms.kind === 'short'
+      ? [['msPaneShortTrim', 'Trim & Title'], ['msPaneShortFx', 'Filters & FX']]
+      : [['msPaneTransform', 'Transform'], ['msPaneFilters', 'Filters & Light'], ['msPaneText', 'Text & Meme']];
+    tabDefs.forEach(function (t) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'ms-tab'; b.setAttribute('data-t', t[0]); b.textContent = t[1];
+      b.addEventListener('click', function () { msSetTab(t[0]); });
+      tabsEl.appendChild(b);
+    });
+    msSetTab(ms.kind === 'meme' ? 'msPaneText' : tabDefs[0][0]);
+    $('msPlaybar').classList.toggle('on', ms.kind === 'short');
+    $('msCapBox').style.display = ms.kind === 'short' ? 'none' : '';
+    $('msStageHint').textContent = ms.kind === 'short'
+      ? 'Previewing your SkyTube short. Adjust trim, title, on-screen text, filters, and effects before accepting.'
+      : 'Pick a Crop aspect and drag on the preview to crop, or add meme text & stickers (drag stickers to move).';
+    msResetEdits();
+    msUpdateButtons();
+    document.body.classList.add('ms-open');
+    if (ms.kind === 'short') {
+      $('msPlayBtn').textContent = 'Pause';
+      msRenderShortFrame();
+      ms.playTimer = setInterval(function () {
+        if (!ms.open || !ms.playing || ms.frames <= 1) return;
+        var f0 = Math.floor(ms.trimStart * 15);
+        var f1 = Math.max(f0 + 1, Math.min(ms.frames, Math.ceil(ms.trimEnd * 15)));
+        ms.frameIdx = ms.frameIdx + 1 >= f1 ? f0 : ms.frameIdx + 1;
+        msRenderShortFrame();
+      }, 95);
+    } else {
+      var img = new Image();
+      img.onload = function () {
+        if (!ms.open || ms.file !== info.file) return;
+        ms.img = img;
+        msRender();
+      };
+      img.src = picUrl(info.file);
+    }
+  }
+  function closeMediaStudio() {
+    msStopShortLoop();
+    ms.open = false;
+    ms.img = null;
+    ms.cropDrag = null;
+    ms.dragStk = -1;
+    document.body.classList.remove('ms-open');
+    if (input && state.open) input.focus();
+  }
+  function msDiscard(forRetake) {
+    var f = ms.file, k = ms.kind, sid = ms.shortId, isM = ms.isMeme;
+    closeMediaStudio();
+    if (k === 'short' && sid) {
+      send('shortdiscard', sid);
+      if (f) removeSnapFile(f, false);
+    } else if (!isM && f) {
+      removeSnapFile(f, false);
+    }
+    if (!forRetake) renderSnap();
+  }
+  function msCommit(dest) {
+    var f = ms.file, k = ms.kind, sid = ms.shortId;
+    var caption = ($('msCaption').value || '').trim();
+    var edited = msIsEdited();
+    var payload = { file: f, kind: k, dest: dest, edited: edited, caption: caption };
+    if (k === 'short') {
+      payload.shortId = sid;
+      payload.title = ($('msShortTitle').value || '').trim() || ms.shortTitle;
+      payload.onScreen = ($('msShortOnScreen').value || '').trim();
+      payload.filter = ms.shortFilter;
+      payload.effects = ms.shortEffects.slice();
+      payload.trimStart = ms.trimStart;
+      payload.trimEnd = ms.trimEnd;
+      payload.mute = ms.mute;
+      closeMediaStudio();
+      send('snapedit', JSON.stringify(payload));
+      return;
+    }
+    if (edited && ms.img && ms.img.naturalWidth) {
+      var rot90 = (ms.rot === 90 || ms.rot === 270);
+      var rw = rot90 ? ms.img.naturalHeight : ms.img.naturalWidth;
+      var rh = rot90 ? ms.img.naturalWidth : ms.img.naturalHeight;
+      var sw = ms.crop ? Math.max(16, ms.crop.w * rw) : rw;
+      var sh = ms.crop ? Math.max(16, ms.crop.h * rh) : rh;
+      var maxSide = 1600;
+      var sc = Math.min(1, maxSide / Math.max(sw, sh));
+      var outC = document.createElement('canvas');
+      outC.width = Math.max(16, Math.round(sw * sc));
+      outC.height = Math.max(16, Math.round(sh * sc));
+      msDrawImageTo(outC.getContext('2d'), ms.img, outC.width, outC.height, true);
+      payload.dataUrl = outC.toDataURL('image/jpeg', 0.92);
+      var mt = [ms.topText.trim(), ms.botText.trim()].filter(Boolean).join(' / ');
+      if (mt) payload.memeText = mt;
+    }
+    closeMediaStudio();
+    if (ms.isMeme && !edited && dest === 'chat') {
+      sayWorld({ type: state.worldType, text: caption, pic: f });
+      input.value = '';
+      updateMode();
+      return;
+    }
+    send('snapedit', JSON.stringify(payload));
+  }
+
   function findSnapItem(file) {
     for (var i = 0; i < snap.items.length; i++) if (snap.items[i].file === file) return snap.items[i];
     return null;
   }
   window.cbSnap = guarded('cbSnap', function (arg) {
     var d = parse(arg);
-    if (d.state === 'gone') { removeSnapFile(d.file, true); return; }   // 2.6.6: posted, or let go, on Oculory's page
+    if (d.state === 'gone') {
+      if (msPending && msPending.file === d.file) msPending = null;
+      removeSnapFile(d.file, true);
+      return;
+    }
+    if (d.state === 'accepted') {
+      if (d.oldFile && d.oldFile !== d.file) removeSnapFile(d.oldFile, true);
+      if (d.file && !findSnapItem(d.file)) {
+        if (snap.items.length >= SNAP_MAX && state.role !== 'feed') {
+          var droppedA = snap.items.shift();
+          if (droppedA && droppedA.file) send('snapdrop', droppedA.file);
+        }
+        snap.items.push({ file: d.file, state: d.describing ? 'describing' : 'ready', desc: '', why: '' });
+      }
+      if (d.caption && state.role !== 'feed' && !OcTags.raw(input).trim()) {
+        input.value = d.caption;
+        updateMode();
+      }
+      setChannel('world');
+      renderSnap();
+      if (input && state.open) input.focus();
+      return;
+    }
     if (d.state === 'film' || d.state === 'filmed') {
       film.on = d.state === 'film'; film.left = d.left || 0; film.key = d.key || 'Enter';
       renderSnap();
@@ -6699,6 +7536,9 @@ var OcLinks = (function () {
     else if (d.state === 'describing' || d.state === 'attach') {
       if (d.state === 'attach' && (snap.active === 'aim' || snap.active === 'grab' || snap.active === 'pick')) return;
       clearActiveSnap();
+      var capKind = d.kind || (d.from === 'image' ? 'upload' : d.from) || 'photo';
+      var capDest = destFor(capKind);
+      var showStudio = mediaPrefs().editor || capDest === 'ask';
       if (d.file && !findSnapItem(d.file)) {
         if (snap.items.length >= SNAP_MAX && state.role !== 'feed') {
           var dropped = snap.items.shift();
@@ -6707,6 +7547,13 @@ var OcLinks = (function () {
         snap.items.push({ file: d.file, state: 'describing', desc: '', why: '' });
       }
       setChannel('world');
+      if (d.file && state.role !== 'feed') {
+        if (showStudio) {
+          openMediaStudio({ file: d.file, kind: capKind, shortId: d.shortId || '', frames: d.frames || 0, secs: d.secs || 0, title: d.title || '', audio: !!d.audio });
+        } else if (capDest === 'upload') {
+          send('snapedit', JSON.stringify({ file: d.file, kind: capKind, dest: 'upload', edited: false, caption: '', shortId: d.shortId || '', title: d.title || '' }));
+        }
+      }
     }
     else if (d.state === 'ready') {
       var itR = findSnapItem(d.file);
@@ -6743,6 +7590,7 @@ var OcLinks = (function () {
   // A click outside the box closes it (the host keeps input on this page while it is open). 2.0.0: with a picture open,
   // the click closes only the picture and the box keeps the input; the avatar scanner's window keeps it too.
   document.addEventListener('mousedown', function (e) {
+    if (document.body.classList.contains('ms-open')) return;
     if (!state.open || box.contains(e.target) || snapPick.contains(e.target) || (e.target.closest && e.target.closest('#nameMenu'))) return;
     if (scan.el && scan.el.className === 'on') { e.preventDefault(); return; }
     if (pictureOpen()) {
@@ -7114,6 +7962,7 @@ var OcLinks = (function () {
     if (typeof d.mods === 'boolean') state.mods = d.mods;   // 2.4.0
     if (d.deals) setDealWindow(d.deals);
     if (d.history) setHistory(d.history);
+    if (d.mediaPrefs) window.cbMediaPrefs(d.mediaPrefs);
     if (d.player) state.player = d.player;
     window.cbClear();
     OcEmo.set(d.emojis || []);   // 2.7.1: before the posts that have them
@@ -8521,6 +9370,7 @@ var OcLinks = (function () {
     if (!state.beside) setTimeout(function () { if (!(d.deal && sayUp() && sayFocus())) input.focus(); }, 0);   // (beside the browser: once it has the keyboard; 2.8.0: Shift and the open key: the trade window's line)
     scrollToEnd(true);
     renderSnap();
+    if (msPending) { var mp = msPending; msPending = null; setTimeout(function () { openMediaStudio(mp); }, 0); }
     // 2.0.8: the open box has been drawn: the plugin covers the feed only now (until then it shows the box)
     afterPaint(function () { if (state.open) send('painted', 'open'); });
   });

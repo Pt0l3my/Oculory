@@ -61,8 +61,9 @@ namespace
     std::string g_place, g_when;
 
     // file -> description ("" while it is described or when that failed); kept in snaps.json.
-    std::map<std::string, std::string> g_desc, g_kind;   // g_kind (2.6.4): "selfie" and "short"; the others are photos
+    std::map<std::string, std::string> g_desc, g_kind;   // g_kind (2.6.4): "selfie", "photo", "snip", "short", "meme", "upload"
     std::set<std::string> g_busy;
+    std::vector<json> g_skybook;   // 2.8.4: player pictures uploaded directly to SkyBook (player_skybook.json)
 
     // The Present hook.
     W::IDXGISwapChain* g_swap = nullptr;
@@ -92,6 +93,46 @@ namespace
     std::filesystem::path SmallOf(const std::string& a_file) { return Pictures::FolderFs() / L"snapthumbs" / std::filesystem::path(SmallName(a_file)); }
 
     std::filesystem::path StoreFile() { return Pictures::FolderFs() / L"snaps.json"; }
+    std::filesystem::path SkyBookFile() { return Pictures::FolderFs() / L"player_skybook.json"; }
+
+    void SaveSkyBook()   // g_mx held
+    {
+        try {
+            std::filesystem::create_directories(Pictures::FolderFs());
+            std::ofstream out(SkyBookFile(), std::ios::binary | std::ios::trunc);
+            out << Util::Dump(json(g_skybook), 1);
+        } catch (...) {}
+    }
+
+    std::vector<std::uint8_t> Base64Decode(std::string_view a_in)
+    {
+        if (const auto comma = a_in.find(','); comma != std::string_view::npos) a_in.remove_prefix(comma + 1);
+        static constexpr std::array<int, 256> kDec = [] {
+            std::array<int, 256> t{};
+            t.fill(-1);
+            for (int i = 0; i < 26; ++i) t[static_cast<std::size_t>('A' + i)] = i;
+            for (int i = 0; i < 26; ++i) t[static_cast<std::size_t>('a' + i)] = 26 + i;
+            for (int i = 0; i < 10; ++i) t[static_cast<std::size_t>('0' + i)] = 52 + i;
+            t['+'] = 62;
+            t['/'] = 63;
+            return t;
+        }();
+        std::vector<std::uint8_t> out;
+        out.reserve(a_in.size() * 3 / 4);
+        int val = 0, valb = -8;
+        for (const unsigned char c : a_in) {
+            if (c == '=') break;
+            const int d = kDec[c];
+            if (d < 0) continue;
+            val = (val << 6) + d;
+            valb += 6;
+            if (valb >= 0) {
+                out.push_back(static_cast<std::uint8_t>((val >> valb) & 0xFF));
+                valb -= 8;
+            }
+        }
+        return out;
+    }
 
     void Push(const json& a_state)
     {
@@ -113,6 +154,15 @@ namespace
             }
             for (const auto all = j.value("kinds", json::object()); const auto& [file, k] : all.items()) {
                 if (k.is_string()) g_kind[file] = k.get<std::string>();
+            }
+        } catch (...) {}
+        try {
+            std::ifstream sb(SkyBookFile(), std::ios::binary);
+            if (sb) {
+                const auto arr = json::parse(sb, nullptr, false);
+                if (arr.is_array()) {
+                    for (const auto& item : arr) if (item.is_object()) g_skybook.push_back(item);
+                }
             }
         } catch (...) {}
     }
@@ -2252,14 +2302,16 @@ namespace Snap
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
                 g_desc[file] = "";
+                g_kind[file] = "snip";
+                Save();
             }
             logger::info("Picture button: cut {}x{} at {},{} -> {} ({}x{})", pw, ph, px, py, file, ow, oh);
-            Push({ { "state", "describing" }, { "file", file } });
+            Push({ { "state", "describing" }, { "file", file }, { "kind", "snip" } });
             AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when);
         });
     }
 
-    bool Attach(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, const std::string& a_from, std::vector<std::string> a_people)
+    bool Attach(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, const std::string& a_from, std::vector<std::string> a_people, const json& a_meta)
     {
         {
             std::scoped_lock lock(g_mx);
@@ -2269,11 +2321,12 @@ namespace Snap
         if (a_rgba.size() < static_cast<std::size_t>(a_w) * a_h * 4 || a_w < 16 || a_h < 16) return false;
         auto* player = RE::PlayerCharacter::GetSingleton();
         const bool shared = a_from == "image";   // 2.6.6: from your PC (Share.cpp): not a picture of this place, nor for NR
+        const std::string kind = shared ? "upload" : a_from;
         const auto place = player && !shared ? Eyes::Place(player) : std::string{};
         const auto when = shared ? std::string{} : Eyes::When();
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
-        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, shared, people = std::move(a_people)]() {
+        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, kind, shared, people = std::move(a_people), meta = a_meta]() {
             int ow = 0, oh = 0;
             auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, shared ? 2560 : Pictures::LongSide(), ow, oh);
             if (!shared) Neural::Process(pic, ow, oh, a_from.c_str());
@@ -2287,13 +2340,132 @@ namespace Snap
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
                 g_desc[file] = "";
-                if (a_from == "selfie" || a_from == "short" || shared) g_kind[file] = a_from, Save();
+                g_kind[file] = kind;
+                Save();
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
-            Push({ { "state", "attach" }, { "file", file }, { "from", a_from } });
+            json ev = { { "state", "attach" }, { "file", file }, { "from", a_from }, { "kind", kind } };
+            if (meta.is_object()) {
+                for (const auto& [k, v] : meta.items()) ev[k] = v;
+            }
+            Push(ev);
             AskDescription(file, Screen::VisionJpeg(pic, ow, oh, kVisionMax), people, place, when, shared);
         });
         return true;
+    }
+
+    json SkyBookUploads()
+    {
+        std::scoped_lock lock(g_mx);
+        Load();
+        json out = json::array();
+        for (auto it = g_skybook.rbegin(); it != g_skybook.rend(); ++it) {
+            auto row = *it;
+            const auto f = row.value("f", std::string{});
+            if (const auto d = g_desc.find(f); d != g_desc.end() && !d->second.empty() && row.value("d", std::string{}).empty()) {
+                row["d"] = d->second;
+            }
+            out.push_back(std::move(row));
+        }
+        return out;
+    }
+
+    void ApplyEdit(const std::string& a_arg)
+    {
+        json j;
+        try { j = json::parse(a_arg); } catch (...) { return; }
+        const auto file = Util::JStr(j, "file");
+        const auto kind = Util::JStr(j, "kind");
+        const auto dest = Util::JStr(j, "dest");   // "chat" or "upload"
+        const auto caption = Util::Trim(Util::JStr(j, "caption"));
+        if (kind == "short") {
+            const auto shortId = Util::JStr(j, "shortId");
+            const auto title = Util::Trim(Util::JStr(j, "title"));
+            const auto onScreen = Util::Trim(Util::JStr(j, "onScreen"));
+            const auto filter = Util::JStr(j, "filter");
+            std::vector<std::string> effects;
+            if (j.contains("effects") && j["effects"].is_array()) {
+                for (const auto& e : j["effects"]) if (e.is_string()) effects.push_back(e.get<std::string>());
+            }
+            const float trimStart = j.contains("trimStart") && j["trimStart"].is_number() ? static_cast<float>(j["trimStart"].get<double>()) : 0.0f;
+            const float trimEnd = j.contains("trimEnd") && j["trimEnd"].is_number() ? static_cast<float>(j["trimEnd"].get<double>()) : -1.0f;
+            const bool mute = j.value("mute", false);
+            Shorts::FinalizeYours(shortId, file, dest == "upload" ? "upload" : "chat", title.empty() ? caption : title, onScreen, filter, effects, trimStart, trimEnd, mute);
+            return;
+        }
+        const bool edited = j.value("edited", false);
+        const auto dataUrl = Util::JStr(j, "dataUrl");
+        const auto memeText = Util::Trim(Util::JStr(j, "memeText"));
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        const auto place = player ? Eyes::Place(player) : std::string{};
+        const auto when = Eyes::When();
+        const auto publishSkyBook = [kind, caption, place](const std::string& a_outFile, const std::string& a_desc) {
+            const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            const std::string label = kind == "selfie" ? "selfie" : kind == "meme" ? "meme" : kind == "snip" ? "snip" : kind == "upload" ? "image" : "photo";
+            {
+                std::scoped_lock lock(g_mx);
+                Load();
+                g_skybook.push_back({ { "f", a_outFile }, { "k", label }, { "d", a_desc }, { "cap", caption }, { "at", place }, { "id", std::format("sb_{}", stamp) } });
+                if (g_skybook.size() > 200) g_skybook.erase(g_skybook.begin());
+                SaveSkyBook();
+            }
+            Walls::PostPicture(a_outFile, caption);
+            Browser::RefreshPlayerPictures();
+            Util::RunOnGameThread([label] { Chat::System("Uploaded your " + label + " to SkyBook."); });
+        };
+
+        if (edited && !dataUrl.empty()) {
+            const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+            const std::string outFile = std::format("player_snap_{}.jpg", stamp);
+            const bool toSkyBook = dest == "upload";
+            Util::Spawn("Snap.cpp: apply studio edit", [file, outFile, kind, toSkyBook, dataUrl, caption, memeText, place, when, publishSkyBook]() {
+                auto bytes = Base64Decode(dataUrl);
+                int w = 0, h = 0, n = 0;
+                auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4);
+                if (!px || w < 16 || h < 16) {
+                    if (px) stbi_image_free(px);
+                    Push({ { "state", "failed" }, { "file", "" }, { "why", "could not decode edited image" } });
+                    return;
+                }
+                std::vector<std::uint8_t> rgba(px, px + static_cast<std::size_t>(w) * h * 4);
+                stbi_image_free(px);
+                int ow = 0, oh = 0;
+                auto pic = Scaled(rgba, w, 0, 0, w, h, Pictures::LongSide(), ow, oh);
+                const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
+                if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(outFile), jpg)) {
+                    Push({ { "state", "failed" }, { "file", "" }, { "why", "could not save edited image" } });
+                    return;
+                }
+                Pictures::KeepSmall(outFile, pic, ow, oh);
+                {
+                    std::scoped_lock lock(g_mx);
+                    Load();
+                    g_busy.insert(outFile);
+                    g_desc[outFile] = "";
+                    g_kind[outFile] = kind.empty() ? "photo" : kind;
+                    Save();
+                }
+                if (!file.empty() && file != outFile && MineName(file)) Drop(file);
+                if (toSkyBook) {
+                    publishSkyBook(outFile, memeText.empty() ? caption : memeText);
+                    if (!file.empty()) Push({ { "state", "gone" }, { "file", file } });
+                    AskDescription(outFile, Screen::VisionJpeg(pic, ow, oh, kVisionMax), {}, place, when, kind == "upload" || kind == "meme");
+                } else {
+                    Push({ { "state", "accepted" }, { "file", outFile }, { "oldFile", file }, { "kind", kind }, { "caption", caption }, { "describing", true } });
+                    AskDescription(outFile, Screen::VisionJpeg(pic, ow, oh, kVisionMax), {}, place, when, kind == "upload" || kind == "meme");
+                }
+            });
+            return;
+        }
+
+        if (file.empty()) return;
+        if (dest == "upload") {
+            const auto desc = Describe(file);
+            publishSkyBook(file, desc.empty() ? caption : desc);
+            Push({ { "state", "gone" }, { "file", file } });
+        } else {
+            Push({ { "state", "accepted" }, { "file", file }, { "kind", kind }, { "caption", caption }, { "describing", false } });
+        }
     }
 
     void Posted(const std::string& a_file) { if (MineName(a_file)) Push({ { "state", "gone" }, { "file", a_file } }); }

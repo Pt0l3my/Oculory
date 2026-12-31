@@ -48,6 +48,7 @@ namespace
         }
         if (key == "nrEnabled") Neural::OnSetting();   // 2.0.8
         if (key == "typeOnly") Util::RunOnGameThread([] { Typing::OnSetting(); });   // 2.6.3
+        if (key.starts_with("media")) UIState::PushMediaPrefs();   // 2.8.4
     }
     void Save(const char* a_key, const json& a_value)
     {
@@ -3341,13 +3342,44 @@ namespace
             v);
     }
 
+    void TabCapture(const json& v)
+    {
+        Section("Post-capture review & edit studio");
+        Toggle(v, "mediaEditor", "Open review & edit studio after capture",
+            "After you take a selfie, photo, snip, short, or pick a meme from the chat input bar, pop up a preview and editor window (crop, rotate/flip, Skyrim filters, lighting, meme captions, stickers, or short trim & effects) before accepting.");
+        Section("Where each capture goes");
+        Note("Choose whether media created from the chat input bar goes straight into chat, uploads directly to SkyBook (or SkyTube for shorts), or asks each time. When set to Ask, the review window shows Chat and Upload buttons; otherwise it shows only Accept.");
+        const std::initializer_list<std::pair<const char*, const char*>> skybookOpts = {
+            { "chat", "Always in chat" },
+            { "upload", "Always upload to SkyBook" },
+            { "ask", "Ask" }
+        };
+        const std::initializer_list<std::pair<const char*, const char*>> skytubeOpts = {
+            { "chat", "Always in chat" },
+            { "upload", "Always upload to SkyTube" },
+            { "ask", "Ask" }
+        };
+        Choice(v, "mediaDestSelfie", "Selfie", skybookOpts,
+            "Always in chat: inserts the selfie into your chat input bar. Always upload to SkyBook: publishes directly to your SkyBook gallery and wall. Ask: shows Chat and Upload buttons.");
+        Choice(v, "mediaDestPhoto", "Photo", skybookOpts,
+            "Always in chat: inserts the quick photo into your chat input bar. Always upload to SkyBook: publishes directly to your SkyBook gallery and wall. Ask: shows Chat and Upload buttons.");
+        Choice(v, "mediaDestSnip", "Snip", skybookOpts,
+            "Always in chat: inserts the snipped screenshot into your chat input bar. Always upload to SkyBook: publishes directly to your SkyBook gallery and wall. Ask: shows Chat and Upload buttons.");
+        Choice(v, "mediaDestShort", "Short (SkyTube)", skytubeOpts,
+            "Always in chat: attaches your filmed short to chat. Always upload to SkyTube: publishes directly to SkyTube without adding it to the chat bar. Ask: shows Chat and Upload buttons.");
+        Choice(v, "mediaDestMeme", "Meme", skybookOpts,
+            "Always in chat: posts or attaches memes in chat. Always upload to SkyBook: publishes directly to your SkyBook gallery and wall. Ask: shows Chat and Upload buttons.");
+        Choice(v, "mediaDestUpload", "Uploaded / pasted image", skybookOpts,
+            "Always in chat: inserts images shared or pasted from your PC into chat. Always upload to SkyBook: publishes directly to your SkyBook gallery and wall. Ask: shows Chat and Upload buttons.");
+    }
+
     void __stdcall PagePictures()
     {
         Page page("##picPage");
         const auto v = Config::Values();
         NeedsWorld(v);
         TabRow("##picTabs",
-            { { "Meme pictures", TabMemes }, { "Eye pictures", TabEyes }, { "Portraits", TabPortraits }, { "Camera", TabCamera }, { "Neural rendering", TabNeural },
+            { { "Your captures", TabCapture }, { "Meme pictures", TabMemes }, { "Eye pictures", TabEyes }, { "Portraits", TabPortraits }, { "Camera", TabCamera }, { "Neural rendering", TabNeural },
                 { "Each NPC's pictures", TabPictureList, false } },
             v);
     }

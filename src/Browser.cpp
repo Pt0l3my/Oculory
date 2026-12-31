@@ -60,6 +60,10 @@ namespace Browser
                         { "at", e.place }, { "of", e.subject }, { "id", e.id } });
                 }
             }
+            if (const auto mine = Snap::SkyBookUploads(); mine.is_array() && !mine.empty()) {
+                auto& p = out[Util::PlayerName()];
+                for (const auto& item : mine) p.push_back(item);
+            }
             return out;
         }
 
@@ -128,6 +132,14 @@ namespace Browser
         const auto pics = Pictures();
         p["pictures"] = pics.contains(a_name) ? pics[a_name] : json::array();
         host->CallBrowser("obProfile", Util::Dump(p));
+    }
+    void RefreshPlayerPictures()
+    {
+        auto* host = Hosts::Get();
+        if (!host) return;
+        const auto pics = Pictures();
+        host->CallBrowser("obPeople", Util::Dump(json{ { "people", WorldChat::People() }, { "pictures", pics } }));
+        ProfileAgain(Util::PlayerName());
     }
     void ModsAgain()
     {

@@ -225,6 +225,9 @@ namespace Shorts
     void FilmYours();                                // 2.6.3, game thread: your own: what you see, filmed; again: stop
     bool FilmingYours();                             // any thread
     void Titled(const std::string& pic, const std::string& words);   // your post with a picture: the words are its short's title
+    void FinalizeYours(const std::string& id, const std::string& stillFile, const std::string& dest, const std::string& title,
+        const std::string& onScreen, const std::string& filter, const std::vector<std::string>& effects, float trimStart, float trimEnd, bool mute);   // 2.8.4: post-capture studio edits & routing
+    void DiscardYours(const std::string& id);                                                                                                          // 2.8.4: discard unposted player short
     void Heard(RE::FormID speaker, const std::string& text);   // any thread: SkyrimNet dialogue
     void Frame();                                    // game thread, every frame
     json PageList();                                 // the shorts for SkyTube, newest first
@@ -352,7 +355,8 @@ namespace Studio
     json Status();                                    // for the menu
     bool IsCopy(RE::FormID id);                       // a studio copy (until it is deleted); any thread
     bool Busy();
-    void OnPreLoad();                                 // a save is about to load: the session's copies are forgotten
+    void OnPreLoad();
+    void PushMediaPrefs();                           // 2.8.4: push SKSE Menu capture destination settings live to the chatbox                                 // a save is about to load: the session's copies are forgotten
     std::string WriteReport();                        // Oculory_avatars.txt beside the SKSE logs; its path or ""
 }
 
@@ -661,6 +665,7 @@ namespace Browser
     void PushFirms();                                 // 2.3.0: SkyBook's businesses, again; any thread
     void ModsAgain();                                 // 2.6.0: the moderators' data, again; any thread
     void ProfileAgain(const std::string& name);       // 2.5.0: somebody's page changed; any thread
+    void RefreshPlayerPictures();                     // 2.8.4: player uploaded a picture to SkyBook; any thread
     void OnFocused();                                 // the host: the browser has input
     void OnUnfocused();                               // the host: it lost it (Escape, close, load, the chatbox took it)
     void OnPage(const std::string& command, const std::string& arg);   // game thread
@@ -672,6 +677,7 @@ namespace Config
     void Load();
     void SavePage(const json& page);   // merges the page's own section (layout, tabs, styles, filters, fmr) and writes the file
     json PageSettings();               // what the page gets at init
+    json MediaPrefs();                 // 2.8.4: capture destination & review studio preferences for the chatbox
     json Values();                     // every setting but the page's own section (for the in-game menu)
     json Get(const std::string& key);  // one of those (its default when missing); any thread
     bool OthersOnTop();                // other mods' UI draws over the box, and it steps aside for their menus
@@ -862,6 +868,7 @@ namespace UIState
     void HoldIdle(bool hold, const char* who);       // game thread: the idle camera held off while "box" or "browser" has input
     bool TypingInGame();                             // 2.1.4: the box is open and typed into without a menu (Typing)
     void OnPreLoad();
+    void PushMediaPrefs();                           // 2.8.4: push SKSE Menu capture destination settings live to the chatbox
     // The page's one listener channel. Both hosts install window.sncb for it; the page calls
     // window.sncb("<command>\x1f<payload>") with command = ready | send | close | settings | clear.
     inline constexpr auto kChannel = "sncb";
@@ -1309,7 +1316,9 @@ namespace Snap
     void SendMine();                                 // 2.6.4: the player's own pictures to the emoji panel (cbPhotos), 2.6.6: then everyone's; any thread
     // Game thread: a picture from elsewhere (Photo Mode) put in the box's picture slot and described; false when the
     // picture button is in use.
-    bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {});
+    bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {}, const json& meta = json::object());
+    void ApplyEdit(const std::string& argJson);      // 2.8.4: save studio edits & route to chat or SkyBook/SkyTube
+    json SkyBookUploads();                           // 2.8.4: player pictures uploaded directly to SkyBook
     void Quick();                                    // 2.2.0, game thread: what you look at, taken at once, whole
 }
 
@@ -1890,6 +1899,7 @@ namespace Walls   // 2.5.0: friends write on each other's pages on SkyBook (Wall
     bool On();
     void Tick();                                     // game thread
     std::string Write(const std::string& owner, const std::string& text);              // you; "" done, else why not
+    void PostPicture(const std::string& pic, const std::string& text);                 // 2.8.4: upload a picture onto your SkyBook page wall
     std::string Answer(const std::string& owner, int id, const std::string& text);     // you, under a post
     struct Open { std::string who, text; };          // 2.7.0, for Minds
     std::vector<Open> Unanswered(const std::string& owner);   // what friends wrote on their page without a word back

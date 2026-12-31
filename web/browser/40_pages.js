@@ -211,7 +211,7 @@ function groupsHtml() {
 function profileHtml(name, sec) {
   const you = isYou(name), P = personOf(name), key = lower(you ? S.player : name), prof = S.profiles[key] || {};
   name = you ? S.player : (P.name || name);
-  const pics = (you ? [] : (prof.pictures || S.pictures[name] || []));
+  const pics = (prof.pictures || S.pictures[name] || []);
   const posted = postsOf(name);
   const archive = (prof.posts || []).filter(x => !posted.some(p => p.text && x.text && x.text.indexOf(p.text.slice(0, 40)) >= 0));
   const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
@@ -317,7 +317,7 @@ function wallHtml(name, prof, you) {
   const row = (w, t) => `<div class="cmt">${av(w, 30)}<div><b ${goP(w)}>${esc(w)}</b><span>${textHtml(t)}</span></div></div>`;
   return `<section class="card wall"><h5>${you ? 'On your page' : 'On ' + esc(name) + '\u2019s page'} <small style="font-weight:400;color:#8a8d91">from friends</small></h5>
     ${you || !may ? '' : `<form class="cmtform" data-form="wall" data-n="${esc(name)}">${av(S.player, 32)}<input name="t" maxlength="500" placeholder="Write something on ${esc(name)}\u2019s page..." autocomplete="off" aria-label="Write on the page"></form>`}
-    ${list.map(p => `<div class="wpost">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who, { badge: false })}</b><small>${p.ago ? p.ago === 1 ? 'yesterday' : p.ago + ' days ago' : 'today'}</small><p>${textHtml(p.text)}</p>${p.under.map(u => row(u.who, u.text)).join('')}
+    ${list.map(p => `<div class="wpost">${av(p.who, 40)}<div><b ${goP(p.who)}>${nt(p.who, { badge: false })}</b><small>${p.ago ? p.ago === 1 ? 'yesterday' : p.ago + ' days ago' : 'today'}</small>${p.text ? `<p>${textHtml(p.text)}</p>` : ''}${p.pic ? `<div class="memepic" data-pic="${esc(p.pic)}" style="margin-top:6px"><img src="pictures/${encodeURIComponent(p.pic)}" alt=""></div>` : ''}${p.under.map(u => row(u.who, u.text)).join('')}
       ${may && (you || isYou(p.who)) ? `<form class="cmtform" data-form="wall" data-n="${esc(name)}" data-id="${p.id}"><input name="t" maxlength="400" placeholder="Answer..." autocomplete="off" aria-label="Answer"></form>` : ''}</div></div>`).join('')}</section>`;
 }
 

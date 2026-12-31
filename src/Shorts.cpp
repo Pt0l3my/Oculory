@@ -1225,7 +1225,7 @@ namespace
     };
 
     void Publish(ShortRec a_rec);
-    void YoursDone(const std::string& a_id, Image a_still);   // game thread; "" id: nothing came of it
+    void YoursDone(const std::string& a_id, Image a_still, int a_frames = 0, float a_secs = 0.0f, const std::string& a_title = {}, bool a_audio = false);   // game thread; "" id: nothing came of it
 
     void Process(Work a_w)
     {
@@ -1454,8 +1454,12 @@ namespace
             hasSound ? "yes" : "no", mp4 ? "yes" : "no");
         Util::RunOnGameThread([rec = std::move(rec), yours = a_w.yours, still = std::move(still)]() mutable {
             const auto id = rec.id;
+            const int frames = rec.frames;
+            const float secs = rec.secs;
+            const auto title = rec.title;
+            const bool audio = rec.audio;
             Publish(std::move(rec));
-            if (yours) YoursDone(id, std::move(still));
+            if (yours) YoursDone(id, std::move(still), frames, secs, title, audio);
         });
     }
 
@@ -1601,19 +1605,29 @@ namespace
         if (left <= 0) return MineEnd(true, "the time is up");
         MineHint(left);
     }
-    void YoursDone(const std::string& a_id, Image a_still)
+    void YoursDone(const std::string& a_id, Image a_still, int a_frames, float a_secs, const std::string& a_title, bool a_audio)
     {
         g_mine.step = 0;
         if (a_id.empty()) {
             Chat::System("Your short had no frames to keep.");
             return;
         }
-        Chat::System("Your short is on SkyTube. Write a few words and send it to World chat, if you like: they become its title.");
+        const auto prefs = Config::MediaPrefs();
+        const bool showEditor = prefs.value("editor", true);
+        const auto dest = prefs.value("short", std::string("ask"));
+        if (!showEditor && dest == "upload") {
+            Chat::System("Your short \"" + a_title + "\" was uploaded to SkyTube.");
+            return;
+        }
+        if (!showEditor && dest == "chat") {
+            Chat::System("Your short is ready. Write a few words and send it to World chat: they become its title.");
+        }
         {
             std::scoped_lock lock(g_idxMx);
             g_mineId = a_id;
         }
-        if (a_still.empty() || !WorldChat::Enabled() || !Snap::Attach(std::move(a_still), kW, kH, "short", {})) return;
+        const json meta = { { "shortId", a_id }, { "frames", a_frames }, { "secs", a_secs }, { "title", a_title }, { "audio", a_audio } };
+        if (a_still.empty() || !WorldChat::Enabled() || !Snap::Attach(std::move(a_still), kW, kH, "short", {}, meta)) return;
         Util::Spawn("Your short: the box again", [] {
             std::this_thread::sleep_for(450ms);
             Util::RunOnGameThread([] { UIState::TryOpen(); });
@@ -2068,6 +2082,147 @@ namespace Shorts
             SaveIndex();
         }
         if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+    }
+
+    void DiscardYours(const std::string& a_id)
+    {
+        if (a_id.empty()) return;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            if (g_mineId == a_id) g_mineId.clear();
+            const auto it = std::find_if(g_shorts.begin(), g_shorts.end(), [&](const ShortRec& r) { return r.id == a_id; });
+            if (it != g_shorts.end()) {
+                RemoveFiles(it->id);
+                g_shorts.erase(it);
+                SaveIndex();
+            }
+        }
+        if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+    }
+
+    void FinalizeYours(const std::string& a_id, const std::string& a_stillFile, const std::string& a_dest, const std::string& a_title,
+        const std::string& a_onScreen, const std::string& a_filter, const std::vector<std::string>& a_effects, float a_trimStart, float a_trimEnd, bool a_mute)
+    {
+        if (a_id.empty()) return;
+        ShortRec snapRec;
+        bool found = false;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (auto& r : g_shorts) {
+                if (r.id != a_id) continue;
+                if (!a_title.empty()) r.title = Util::Utf8Prefix(a_title, 100);
+                if (!a_filter.empty()) r.filter = a_filter;
+                r.effects = a_effects;
+                if (!a_onScreen.empty()) {
+                    r.text = json::array({ json{ { "text", Util::Utf8Prefix(a_onScreen, 120) }, { "from", 0.0f }, { "to", std::max(1.0f, r.secs) }, { "style", "bold" } } });
+                } else {
+                    r.text = json::array();
+                }
+                if (a_mute) r.audio = false;
+                snapRec = r;
+                found = true;
+                SaveIndex();
+                break;
+            }
+        }
+        if (!found) return;
+        const bool needRender = (!a_filter.empty() && a_filter != "plain") || !a_effects.empty() || !a_onScreen.empty() || a_mute ||
+                                a_trimStart > 0.05f || (a_trimEnd > 0.0f && a_trimEnd < snapRec.secs - 0.1f);
+        if (needRender) {
+            Util::Spawn("Shorts: apply studio edits", [rec = snapRec, a_trimStart, a_trimEnd, a_mute, a_dest, a_stillFile]() mutable {
+                const auto dir = Shorts::Folder() / std::filesystem::path(rec.id);
+                const auto pictures = Pictures::FolderFs() / L"shorts" / std::filesystem::path(rec.id);
+                const int total = std::max(1, rec.frames);
+                const int i0 = std::clamp(static_cast<int>(std::lround(a_trimStart * kFps)), 0, std::max(0, total - 1));
+                const int i1 = a_trimEnd > 0.0f ? std::clamp(static_cast<int>(std::lround(a_trimEnd * kFps)), i0 + 1, total) : total;
+                const int newCount = std::max(1, i1 - i0);
+                std::vector<Image> loaded;
+                loaded.reserve(static_cast<std::size_t>(newCount));
+                for (int k = i0; k < i1; ++k) {
+                    const auto path = pictures / std::filesystem::path(std::format("f{:04}.jpg", k));
+                    std::ifstream in(path, std::ios::binary);
+                    const std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                    int w = 0, h = 0, n = 0;
+                    if (auto* px = bytes.empty() ? nullptr : stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4)) {
+                        Image im(px, px + static_cast<std::size_t>(w) * h * 4);
+                        stbi_image_free(px);
+                        if (w != kW || h != kH) im = Cover(im.data(), w, h, kW, kH);
+                        loaded.push_back(std::move(im));
+                    }
+                }
+                if (!loaded.empty()) {
+                    const int count = static_cast<int>(loaded.size());
+                    Fx fx;
+                    fx.effects = rec.effects;
+                    fx.filter = &FilterOf(rec.filter);
+                    fx.beat = 1.0f;
+                    fx.length = static_cast<float>(count) / kFps;
+                    Image out;
+                    const int thumbAt = std::clamp(static_cast<int>(count * 0.4f), 0, count - 1);
+                    for (int k = 0; k < count; ++k) {
+                        Finish(loaded[static_cast<std::size_t>(k)], static_cast<float>(k) / kFps, fx, out);
+                        Screen::Write(pictures / std::filesystem::path(std::format("f{:04}.jpg", k)), Pictures::Jpeg(out.data(), kW, kH, 84));
+                        if (k == thumbAt) {
+                            const auto reduced = Resize(out.data(), kW, kH, 0, 0, kW, kH, kPW, kPH);
+                            const auto jpg = Pictures::Jpeg(reduced.data(), kPW, kPH, 88);
+                            Screen::Write(pictures / L"thumb.jpg", jpg);
+                            Screen::Write(Pictures::FolderFs() / std::filesystem::path("short_" + rec.id + ".jpg"), jpg);
+                        }
+                    }
+                    std::error_code ec;
+                    for (int k = count; k < total; ++k) {
+                        std::filesystem::remove(pictures / std::filesystem::path(std::format("f{:04}.jpg", k)), ec);
+                    }
+                    if (a_mute) std::filesystem::remove(SoundOf(rec.id), ec);
+                    rec.frames = count;
+                    rec.secs = static_cast<float>(count) / kFps;
+                    if (rec.text.is_array() && !rec.text.empty() && rec.text[0].is_object()) rec.text[0]["to"] = rec.secs;
+                    {
+                        std::scoped_lock lock(g_idxMx);
+                        for (auto& r : g_shorts) {
+                            if (r.id == rec.id) {
+                                r.frames = rec.frames;
+                                r.secs = rec.secs;
+                                r.text = rec.text;
+                                r.audio = rec.audio;
+                                break;
+                            }
+                        }
+                        SaveIndex();
+                    }
+                    std::ofstream meta(pictures / L"short.json", std::ios::binary | std::ios::trunc);
+                    json j = ToJson(rec);
+                    j["sound"] = rec.audio ? SoundGamePath(rec.id) : std::string{};
+                    if (meta) meta << Util::Dump(j, 1);
+                }
+                Util::RunOnGameThread([rec, a_dest, a_stillFile]() {
+                    if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+                    if (a_dest == "upload") {
+                        if (!a_stillFile.empty()) Snap::Posted(a_stillFile);
+                        Chat::System("Uploaded your short \"" + rec.title + "\" to SkyTube.");
+                    } else if (auto* host = Hosts::Get()) {
+                        host->Call("cbSnap", Util::Dump(json{ { "state", "accepted" }, { "file", a_stillFile }, { "kind", "short" }, { "caption", rec.title }, { "shortId", rec.id } }));
+                    }
+                });
+            });
+            return;
+        }
+        {
+            const auto pictures = Pictures::FolderFs() / L"shorts" / std::filesystem::path(snapRec.id);
+            std::ofstream meta(pictures / L"short.json", std::ios::binary | std::ios::trunc);
+            json j = ToJson(snapRec);
+            j["sound"] = snapRec.audio ? SoundGamePath(snapRec.id) : std::string{};
+            if (meta) meta << Util::Dump(j, 1);
+        }
+        if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", Shorts::PageList() } }));
+        if (a_dest == "upload") {
+            if (!a_stillFile.empty()) Snap::Posted(a_stillFile);
+            Chat::System("Uploaded your short \"" + snapRec.title + "\" to SkyTube.");
+        } else if (auto* host = Hosts::Get()) {
+            host->Call("cbSnap", Util::Dump(json{ { "state", "accepted" }, { "file", a_stillFile }, { "kind", "short" }, { "caption", snapRec.title }, { "shortId", snapRec.id } }));
+        }
     }
 
     bool Filming() { return g_mineOn.load() || std::any_of(g_films.begin(), g_films.end(), [](const Reel& a_f) { return a_f.filming; }); }

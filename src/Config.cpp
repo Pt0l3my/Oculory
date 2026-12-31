@@ -30,6 +30,14 @@ namespace
             { "floatingMaxDistance", 2500.0 },
             { "hideInMenus", true },
             { "othersOnTop", true },
+            // 2.8.4: player capture destinations ("chat", "upload", "ask") & post-capture Review & Edit Studio popup
+            { "mediaEditor", true },
+            { "mediaDestSelfie", "ask" },
+            { "mediaDestPhoto", "ask" },
+            { "mediaDestSnip", "ask" },
+            { "mediaDestShort", "ask" },
+            { "mediaDestMeme", "chat" },
+            { "mediaDestUpload", "chat" },
             // World chat (WorldChat.cpp)
             { "worldChat", true },
             { "wcAmbientMinutes", 5.0 },      // they start a conversation on their own about this often (0 = never)
@@ -624,6 +632,25 @@ namespace Config
         json out = g_cfg;
         out.erase("page");
         return out;
+    }
+
+    json MediaPrefs()
+    {
+        const auto mode = [](const char* k, const char* def) -> std::string {
+            const auto v = Get(k);
+            if (!v.is_string()) return def;
+            const auto s = v.get<std::string>();
+            return (s == "chat" || s == "upload" || s == "ask") ? s : def;
+        };
+        return {
+            { "editor", Get("mediaEditor") != json(false) },
+            { "selfie", mode("mediaDestSelfie", "ask") },
+            { "photo", mode("mediaDestPhoto", "ask") },
+            { "snip", mode("mediaDestSnip", "ask") },
+            { "short", mode("mediaDestShort", "ask") },
+            { "meme", mode("mediaDestMeme", "chat") },
+            { "upload", mode("mediaDestUpload", "chat") }
+        };
     }
 
     json Get(const std::string& key)

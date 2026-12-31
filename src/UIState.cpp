@@ -111,7 +111,7 @@ namespace
         return { { "settings", Config::PageSettings() }, { "messages", Chat::Backlog() }, { "player", Util::PlayerName() },
             { "host", host->Name() }, { "sn", SkyNet::Available() }, { "role", role }, { "fmr", FMR::Detected() }, { "uit", Immersion::Detected() },
             { "emojis", Emojis::Catalog() }, { "world", WorldChat::Enabled() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() },
-            { "open", role != "feed" && g_open.load() } };
+            { "mediaPrefs", Config::MediaPrefs() }, { "open", role != "feed" && g_open.load() } };
     }
 }
 
@@ -747,6 +747,10 @@ namespace UIState
             Share::Paste(arg == "asked");
         } else if (command == "snapcut") {
             Snap::Cut(arg);
+        } else if (command == "snapedit") {   // 2.8.4: post-capture studio edits & routing (chat vs SkyBook/SkyTube)
+            Snap::ApplyEdit(arg);
+        } else if (command == "shortdiscard") {   // 2.8.4: discard unposted player short
+            Shorts::DiscardYours(arg);
         } else if (command == "snapcancel") {
             Snap::Cancel("the page");
         } else if (command == "snapdrop") {
@@ -814,6 +818,11 @@ namespace UIState
         } else {
             logger::warn("page sent an unknown command '{}'", command);
         }
+    }
+
+    void PushMediaPrefs()
+    {
+        if (auto* host = Hosts::Get()) host->Call("cbMediaPrefs", Util::Dump(Config::MediaPrefs()));
     }
 
     void OnPageRaw(const std::string& raw, const std::string& role)
