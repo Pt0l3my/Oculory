@@ -275,8 +275,8 @@ body.open .msg .mention[data-name]:hover, body.open .msg .mention[data-name].hv 
 /* WoW style ("Chat style" on the gear page): the brackets around the chat type and the names. */
 body:not(.cs-oculory) .msg .chan::before, body:not(.cs-oculory) .msg:not(.pline) .wname::before { content: '['; }
 body:not(.cs-oculory) .msg .chan::after, body:not(.cs-oculory) .msg:not(.pline) .wname::after { content: ']'; }
-.enterchip { display: inline-block; margin: 0.3em 0 0.1em; padding: 0.22em 0.8em; border: 1px solid #c9a84c; border-radius: 1em; background: rgba(122, 90, 30, 0.85); color: #fff2d0; font: 600 0.82em var(--font-ui); cursor: pointer; pointer-events: auto; }
-.enterchip:hover { filter: brightness(1.2); }
+.msg.hasgame > .ogc { order: 6; flex: 0 0 100%; }
+body:not(.open) .ogc button { display: none; }   /* (closed, nothing can be clicked, and "Enter" reads as the key) */
 .msg .wav, .msg .wtime, .msg .warrow, .msg .chan.wh { display: none; }
 /* Oculory style (the default): World chat and whispers as Oculory's World chat page shows them. Each post has its
    writer's face on the left, then a tag for its chat type, the name in its colour (no brackets) and the time, the words
@@ -774,6 +774,7 @@ body.open .msg[data-wid]:hover > .rxreply { display: inline-flex; }
 .txt.jumbo { display: inline-block; font-size: 2.5em; line-height: 1.2; vertical-align: middle; }
 /* 2.6.6: what you answer or forward, a strip on top of the line you type in, as on Discord */
 #replyChip { position: absolute; left: 0; right: 0; bottom: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 0.4em; height: calc(30px * var(--s)); padding: 0 calc(12px * var(--s)) 0 calc(14px * var(--s));
+#replyChip.entry { background: linear-gradient(90deg, rgba(201, 160, 74, 0.34), rgba(201, 160, 74, 0.06)); } #replyChip.entry i, #replyChip.entry span { color: #ffd98a; }
   border-radius: calc(8px * var(--s)) calc(8px * var(--s)) 0 0; background: rgba(28, 22, 15, 0.98); border: 1px solid rgba(201, 168, 76, 0.28); border-bottom: none; color: #dbdee1; font: max(calc(12.5px * var(--s)), 10px)/1 var(--font-ui); white-space: nowrap; overflow: hidden; }
 #inputRow.strip { border-top-left-radius: 0 !important; border-top-right-radius: 0 !important; }
 #replyChip i { flex: none; font-style: normal; color: #b5bac1; }
@@ -899,7 +900,7 @@ body.settings #settingsPage { margin-top: calc(26px * var(--s)); }
   font-size: calc(12px * var(--s)); color: var(--text);
 }
 body.settings #settingsPage { display: block; }
-body.settings #panes, body.settings #inputRow, body.settings #suggest, body.settings #emoPick, body.settings #picView { display: none !important; }
+body.settings #panes, body.settings #inputRow, body.settings #suggest, body.settings #emoPick { display: none !important; }
 .hide { display: none !important; }
 .section {
   font-size: calc(10px * var(--s)); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
@@ -978,38 +979,29 @@ body.settings #panes, body.settings #inputRow, body.settings #suggest, body.sett
 .msg .picset .memepic .count { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: 4px;
   background: rgba(0, 0, 0, 0.55); color: #fff; font-weight: 600; font-size: calc(16px * var(--s)); }
 .msg.haspic.multi .picwords { display: block; max-width: none; margin: calc(3px * var(--s)) 0 0 calc(2px * var(--s)); }
-#picView .picnav { align-self: center; flex: none; width: calc(34px * var(--s)); height: calc(54px * var(--s)); border-radius: 6px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; color: #ffe9a0; font-size: calc(30px * var(--s)); line-height: 1;
-  background: rgba(0, 0, 0, 0.45); border: 1px solid rgba(201, 168, 76, 0.45); user-select: none; }
-#picView .picnav:hover { background: rgba(201, 168, 76, 0.25); }
 #picView .piccount { color: var(--muted); font-size: 0.9em; }
 .msg .memepic.missing img { display: none; }
 .msg .memepic.missing::before { content: '[picture missing] '; color: var(--muted); font-style: italic; }
 .msg .memepic.missing { cursor: default; }
 .msg .memepic.missing .cap { position: static; display: inline; padding: 0; text-transform: none; text-shadow: none; color: inherit;
   font: inherit; }
-#picView {
-  display: none; position: absolute; inset: 0; z-index: 9; align-items: center; justify-content: center;
-  background: rgba(0, 0, 0, 0.78); cursor: zoom-out;
-}
-#picView.on { display: flex; }
-#picView .memepic.big { position: relative; display: inline-block; }
-#picView .memepic.big img { display: block; max-width: calc(100% - 40px); max-height: calc(100% - 40px); width: auto; height: auto; border-radius: 6px; }
-#picView .memepic.big .cap { font-size: calc(30px * var(--s)); bottom: calc(14px * var(--s)); }
-/* The picture large (1.13.0): the picture, and beside it who posted it, what it shows, reactions and a comment box. */
-#picView .piccard { display: flex; align-items: flex-start; gap: calc(14px * var(--s)); max-width: calc(100% - 30px); max-height: calc(100% - 30px);
-  cursor: default; }
-#picView .piccard .memepic.big img { max-width: calc(100vw * 0.55); max-height: calc(100vh * 0.7); }
-#picView .picside { display: flex; flex-direction: column; gap: calc(8px * var(--s)); width: calc(260px * var(--s)); min-width: 0; flex: none; overflow-y: auto;
-  font: calc(13px * var(--s))/1.4 var(--font-ui); color: var(--text); position: relative; }
-/* 2.0.0: too narrow for the picture with the column beside it: the column goes under the picture (fitPicCard). */
-#picView .piccard.stack { flex-direction: column; align-items: center; overflow-y: auto; }
-#picView .piccard.stack .picnav { position: absolute; top: 40%; z-index: 2; }
-#picView .piccard.stack .picnav:first-child { left: 0; }
-#picView .piccard.stack .picnav:not(:first-child) { right: 0; }
-#picView .piccard.stack .picside { align-self: center; }
+/* 2.8.0: a picture opened from the chat has the whole screen, not the box alone: as large as fits, closer with the wheel or a
+   click, moved by dragging it; who posted it, what it shows, reactions and the comment box at the right (below on a tall one). */
+#picView { display: none; position: fixed; inset: 0; z-index: 56; background: rgba(4, 3, 2, 0.93); pointer-events: auto; user-select: none; }
+body.open #picView.on { display: flex; } body.hidden #picView, body.settings #picView { display: none !important; }
+#picView .pvpan { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden; }
+#picView .memepic.big { position: absolute; display: block; max-width: none; max-height: none; margin: 0; cursor: zoom-in; } #picView.near .memepic.big { cursor: grab; } #picView.drag .memepic.big { cursor: grabbing; }
+#picView .memepic.big img { display: block; width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 4px; }
+#picView .memepic.big .cap { font-size: calc(34px * var(--s)); bottom: calc(18px * var(--s)); }
+#picView .picnav { position: absolute; top: 50%; z-index: 2; margin-top: calc(-36px * var(--s)); width: calc(44px * var(--s)); height: calc(72px * var(--s)); border-radius: 8px; cursor: pointer; display: grid; place-items: center;
+  background: rgba(20, 15, 9, 0.72); color: #f3e3b8; font: 400 calc(40px * var(--s))/1 var(--font-ui); } #picView .picnav.back { left: calc(12px * var(--s)); } #picView .picnav.on_ { right: calc(12px * var(--s)); } #picView .picnav:hover { background: rgba(201, 168, 76, 0.4); }
+#picView .pvx { position: absolute; z-index: 3; left: calc(12px * var(--s)); top: calc(12px * var(--s)); width: calc(36px * var(--s)); height: calc(36px * var(--s)); border-radius: 50%; display: grid; place-items: center; background: rgba(20, 15, 9, 0.75); color: #f3e3b8; font: 600 calc(17px * var(--s))/1 var(--font-ui); cursor: pointer; } #picView .pvx:hover { background: rgba(201, 168, 76, 0.45); }
+#picView .pvhint { position: absolute; z-index: 2; left: 0; right: 0; bottom: calc(10px * var(--s)); text-align: center; color: #cfc4aa; font: 500 calc(12px * var(--s))/1.3 var(--font-ui); text-shadow: 0 1px 3px #000, 0 0 6px #000; pointer-events: none; transition: opacity 0.5s; } #picView.used .pvhint { opacity: 0; }
+#picView .picside { flex: none; align-self: flex-start; box-sizing: border-box; width: calc(330px * var(--s)); max-height: 100%; padding: calc(18px * var(--s)); display: flex; flex-direction: column; gap: calc(10px * var(--s)); overflow-y: auto; font: calc(14px * var(--s))/1.45 var(--font-ui); color: var(--text); user-select: text; }
+#picView.tall { flex-direction: column; } #picView.tall .picside { align-self: center; width: min(100%, calc(720px * var(--s))); max-height: 34%; }
+#picView .piccount { color: var(--muted); font-size: 0.9em; }
 #picView .picwho { font-weight: 600; color: #ffe9a0; overflow-wrap: anywhere; }
-#picView .picdesc { color: #cfc6b0; font-style: italic; overflow-wrap: anywhere; max-height: calc(160px * var(--s)); overflow-y: auto; }
+#picView .picdesc { color: #cfc6b0; font-style: italic; overflow-wrap: anywhere; }
 #picView .rxrow { display: flex; flex-wrap: wrap; gap: 0.3em; }
 #picView .rx { display: inline-flex; align-items: center; gap: 0.32em; height: 1.6em; padding: 0 0.5em 0 0.38em; border-radius: 0.55em;
   font: 600 0.85em/1 var(--font-ui); color: #d8cfb8; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); cursor: pointer; }
@@ -1267,7 +1259,7 @@ body.tbapart:not(.tblocked) #tbRz { display: block; position: absolute; right: 0
 #dealWin.on { display: block; }
 body.hidden #dealWin { display: none !important; }
 body.open:not(.feed) #dealWin { pointer-events: auto; }
-body.feed #dealWin .ocd, body:not(.open) #dealWin .ocd { pointer-events: none; }
+body.feed #dealWin .ocd, body:not(.open) #dealWin .ocd, body.feed #dealWin .say, body:not(.open) #dealWin .say { pointer-events: none; }
 #dealWin .dh { display: flex; align-items: center; gap: 0.5em; padding: 0 0.2em 0.35em; cursor: grab; user-select: none; }
 #dealWin.dragging .dh { cursor: grabbing; }
 #dealWin .dh > span:nth-child(2) { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1275,8 +1267,15 @@ body.feed #dealWin .ocd, body:not(.open) #dealWin .ocd { pointer-events: none; }
 #dealWin .dh button { flex: none; background: none; border: 0; color: #b3a78c; font: 600 1em var(--font-ui); cursor: pointer; padding: 0.1em 0.35em; }
 #dealWin .dh button:hover { color: #fff3d2; }
 #dealWin .ocd { width: 100%; margin: 0; }
-#dealWin .dk { display: none; padding-top: 0.35em; text-align: center; color: #8f8672; font-size: 0.92em; }
-body:not(.open) #dealWin .dk { display: block; }
+/* 2.8.0: its own line to answer in: always there, dimmed while the box is closed */
+#dealWin .say { display: flex; gap: 0.4em; margin-top: 0.4em; }
+#dealWin .say input { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 0.45em 0.7em; border-radius: 0.4em; border: 1px solid rgba(227, 189, 99, 0.4); background: rgba(0, 0, 0, 0.45); color: #f3ead2; font: 500 1.05em/1.3 var(--font-ui); outline: none; }
+#dealWin .say input:focus, #dealWin .say input.ownfield { border-color: #ffd98a; background: rgba(0, 0, 0, 0.65); }
+#dealWin .say input::placeholder { color: #a3987f; opacity: 1; }
+#dealWin .say button { flex: none; padding: 0.3em 0.9em; border-radius: 0.4em; border: 1px solid rgba(227, 189, 99, 0.5); background: rgba(227, 189, 99, 0.16); color: #f3e3b8; font: 600 1em var(--font-ui); cursor: pointer; }
+#dealWin .say button:hover { background: rgba(227, 189, 99, 0.32); }
+body:not(.open) #dealWin .say button { display: none; }
+body:not(.open) #dealWin .say input { border-style: dashed; }
 body:not(.open) #dealWin .ocd .bt { opacity: 0.55; }
 .msg.hasdeal > .ocd, .msg.hasdeal > .ocg { order: 5; flex: 0 0 100%; }
 body.nocards .msg.hasdeal:not([data-cat="whisper"]) > .ocd, body.nocards .msg.hasdeal:not([data-cat="whisper"]) > .ocg, body.nocards .msg.hasdeal.npcw > .ocd { display: none; }
@@ -1285,11 +1284,23 @@ body.nocards .msg.hasdeal:not([data-cat="whisper"]) > .ocd, body.nocards .msg.ha
 #sellBox .sh { display: flex; align-items: center; padding: 0.55em 0.8em; font-weight: 700; color: #fff3d2; border-bottom: 1px solid rgba(227, 189, 99, 0.2); }
 #sellBox .sh button { margin-left: auto; background: none; border: 0; color: #b3a78c; font: 600 1.2em var(--font-ui); cursor: pointer; }
 #sellBox .sl { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 0.3em; }
-#sellBox .sr { display: flex; width: 100%; align-items: center; gap: 0.7em; padding: 0.25em 0.6em; background: none; border: 0; border-radius: 0.35em; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-#sellBox .sr:hover { background: rgba(227, 189, 99, 0.13); }
-#sellBox .si { flex: none; width: 2.5em; height: 2.5em; display: grid; place-items: center; } #sellBox .si img, #sellBox .si svg { width: 100%; height: 100%; object-fit: contain; } #sellBox .si svg { width: 66%; height: 66%; }
+#sellBox .sr { display: flex; box-sizing: border-box; width: 100%; align-items: center; gap: 0.6em; padding: 0.25em 0.6em; border: 1px solid transparent; border-radius: 0.35em; cursor: pointer; user-select: none; }
+#sellBox .sr:hover { background: rgba(227, 189, 99, 0.1); }
+#sellBox .sr.on { background: rgba(227, 189, 99, 0.24); border-color: rgba(227, 189, 99, 0.5); } #sellBox .sr.at { border-color: rgba(255, 217, 138, 0.85); }
+#sellBox .sc { flex: none; box-sizing: border-box; width: 1.35em; height: 1.35em; border: 1px solid rgba(227, 189, 99, 0.5); border-radius: 0.25em; background: rgba(0, 0, 0, 0.35); display: grid; place-items: center; }
+#sellBox .sr.on .sc { background: #c9a04a; } #sellBox .sr.on .sc::after { content: ''; width: 0.32em; height: 0.62em; margin-top: -0.12em; border: solid #1a1409; border-width: 0 0.17em 0.17em 0; transform: rotate(45deg); }
+#sellBox .si { flex: none; width: 2.5em; height: 2.5em; display: grid; place-items: center; pointer-events: none; } #sellBox .si img, #sellBox .si svg { width: 100%; height: 100%; object-fit: contain; } #sellBox .si svg { width: 66%; height: 66%; }
 #sellBox .sn { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #sellBox .sw { color: #e3bd63; font-weight: 600; } #sellBox .se { padding: 1em; color: #b3a78c; }
-#sellBox .sd { width: auto; margin: 0.7em; align-items: flex-start; } #sellBox .sd .bt { flex: 1 1 100%; } #sellBox .sd .bt button { flex: 0 1 11em; } #sellBox .sd .sum { margin-top: 0.3em; } #sellBox .sd .si { width: 4.2em; height: 4.2em; }
+#sellBox .stools { display: flex; gap: 0.4em; padding: 0.5em 0.6em 0; } #sellBox .stools input { flex: 1 1 0; min-width: 0; padding: 0.4em 0.7em; }
+#sellBox input[type=text] { box-sizing: border-box; border-radius: 0.35em; border: 1px solid rgba(227, 189, 99, 0.4); background: rgba(0, 0, 0, 0.45); color: #f3ead2; font: 500 1em/1.3 var(--font-ui); outline: none; } #sellBox input[type=text]:focus { border-color: #ffd98a; } #sellBox input::placeholder { color: #a3987f; opacity: 1; }
+#sellBox .skinds { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em; padding: 0.45em 0.6em 0.1em; }
+#sellBox .sk { padding: 0.25em 0.7em; border-radius: 1em; border: 1px solid rgba(227, 189, 99, 0.35); background: none; color: #d8cba8; font: 500 0.92em var(--font-ui); cursor: pointer; } #sellBox .sk:hover { background: rgba(227, 189, 99, 0.14); } #sellBox .sk.on { background: rgba(227, 189, 99, 0.32); color: #fff3d2; }
+#sellBox .sf { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6em; padding: 0.5em 0.8em; border-top: 1px solid rgba(227, 189, 99, 0.2); } #sellBox .scount { font-weight: 600; color: #f3e3b8; } #sellBox .scount b { color: #e3bd63; } #sellBox .stip { color: #a3987f; font-size: 0.92em; }
+#sellBox .sf button { padding: 0.4em 1em; border-radius: 0.4em; border: 1px solid rgba(227, 189, 99, 0.45); background: rgba(227, 189, 99, 0.12); color: #f3e3b8; font: 600 1em var(--font-ui); cursor: pointer; } #sellBox .sf .stip, #sellBox .lines + .sf .scount { flex: 1 1 auto; } #sellBox .sf .go { background: linear-gradient(180deg, #d5aa52, #a87a2b); color: #1b1409; } #sellBox .sf button:disabled { opacity: 0.4; cursor: default; }
+#sellBox .sheld { padding: 0.35em 0.9em; color: #a3987f; font-size: 0.92em; } #sellBox .slink { padding: 0; border: 0; border-bottom: 1px dotted #e3bd63; background: none; color: #e3bd63; font: inherit; cursor: pointer; }
+#sellBox .sli { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.6em; padding: 0.35em 0.6em; border-bottom: 1px solid rgba(227, 189, 99, 0.12); } #sellBox .sli .sn { flex: 1 1 8em; font-weight: 600; color: #fff3d2; } #sellBox .sls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35em; } #sellBox .sls2 { min-width: 3.2em; text-align: right; color: #e3bd63; }
+#sellBox .stp { display: inline-flex; } #sellBox .stp input { width: 4.4em; padding: 0.25em 0.3em; text-align: center; border-radius: 0; } #sellBox .stp button { width: 1.8em; padding: 0; border: 1px solid rgba(227, 189, 99, 0.4); background: rgba(227, 189, 99, 0.12); color: #f3e3b8; font: 600 1.05em var(--font-ui); cursor: pointer; } #sellBox .stp button:first-child { border-radius: 0.35em 0 0 0.35em; border-right: 0; } #sellBox .stp button:last-child { border-radius: 0 0.35em 0.35em 0; border-left: 0; }
+#sellBox .sx { border: 0; background: none; color: #b3a78c; font: 600 1.15em var(--font-ui); cursor: pointer; } #sellBox .sx:hover { color: #ff9c8a; }
 /* 2.6.6: somebody calls you or answers you while the box is closed */
 #pings { position: fixed; right: calc(22px * var(--s, 1)); top: 13%; z-index: 58; width: calc(330px * var(--s, 1)); pointer-events: none; }
 body.open #pings { display: none; }
@@ -1364,6 +1375,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   <div id="snapTip">Drag to cut out a part &middot; Click to take it all &middot; Esc gives up</div></div>
 <div id="snapHint"></div>
 <div id="screen">
+  <div id="picView"></div>
   <div id="box">
     <div id="head">
       <span id="title">Chat</span>
@@ -1451,7 +1463,6 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
     <div id="postBar"></div>
     <div id="postMenu"></div>
     <div id="fmtBar"></div>
-    <div id="picView"></div>
     <div id="grip"></div>
     <div class="rz n" data-rz="n"></div><div class="rz s" data-rz="s"></div><div class="rz e" data-rz="e"></div><div class="rz w" data-rz="w"></div>
     <div class="rz nw" data-rz="nw"></div><div class="rz ne" data-rz="ne"></div><div class="rz sw" data-rz="sw"></div>
@@ -2284,6 +2295,116 @@ var OcHall = (function () {
     });
   }
   return { init: function (g, u) { go = g; if (u) url = u; }, set: function (c) { codes = c || {}; }, has: function (n) { return !!codes[n]; }, link: link, hide: hide };
+})();
+// Under every post of a host about what they have set (2.8.0): a card with what the page "Quests and challenges" says: what
+// it is, what to do, until when, what it pays, how far you are or how many are in it, "Enter" on a contest, and a link to its
+// place on that page. For the chatbox and Oculory's browser page alike (tools/browser/build.py puts it into both).
+// The plugin sends what is on (cbGames' cards) and which posts are about it (under: [post, key, name, slot, first]).
+// OcGames.init(open(key), enter(card, post)), .set(d), .has(post), .make(post), .link(element), .writing(key).
+var OcGames = (function () {
+  var cards = {}, under = {}, names = [], open = function () {}, enter = function () {}, busy = '';
+  var CSS = '.ogc{--g:#e3bd63;position:relative;box-sizing:border-box;width:100%;margin:.25em 0 .15em;padding:.5em .75em;border:1px solid rgba(227,189,99,.38);border-left:.22em solid var(--g);border-radius:.45em;background:linear-gradient(180deg,rgba(38,31,20,.93),rgba(20,16,11,.93));color:#e9dfc8;font:500 .95em/1.38 var(--font-ui,var(--ui,sans-serif));text-shadow:none;-webkit-text-fill-color:currentColor;display:flex;flex-wrap:wrap;align-items:center;gap:.4em .9em;pointer-events:auto;cursor:pointer}'
+    + '.ogc:hover{border-color:rgba(255,217,138,.75)}.ogc .m{flex:1 1 15em;min-width:0}.ogc .t{display:block;color:#fff3d2;font-weight:700;font-size:1.06em}.ogc .t em{font-style:normal;color:#e3bd63;font-weight:600}'
+    + '.ogc .s{display:inline-block;margin:0 .55em .12em 0;color:#b9ab8a;font-weight:600;font-size:.86em}.ogc.new .s{padding:.12em .6em;border-radius:.3em;background:linear-gradient(90deg,#b98a2f,#e9c873,#b98a2f);background-size:200% 100%;color:#1a1306;font-weight:800;letter-spacing:.04em;text-transform:uppercase;font-size:.8em;animation:ogcshine 3.2s linear infinite}'
+    + '.ogc.new.contest .s{background-image:linear-gradient(90deg,#8d5bd1,#c9a4ff,#8d5bd1)}@keyframes ogcshine{to{background-position:-200% 0}}@media (prefers-reduced-motion:reduce){.ogc.new .s{animation:none}}'
+    + '.ogc .w{display:block;overflow-wrap:anywhere}.ogc .w small,.ogc .f{color:#b9ab8a;font-size:.9em}.ogc .f{display:flex;flex-wrap:wrap;gap:.1em .9em;margin-top:.12em}.ogc .f b{color:var(--g);font-weight:700}.ogc a.gl,a.gname{color:#8cc4ff!important;-webkit-text-fill-color:#8cc4ff;text-decoration:none;border-bottom:1px solid rgba(140,196,255,.45);cursor:pointer;pointer-events:auto}.ogc a.gl:hover,a.gname:hover{border-bottom-color:#8cc4ff}'
+    + '.ogc .r{flex:0 1 auto;display:flex;flex-direction:column;gap:.25em;min-width:9.5em}.ogc .b{position:relative;height:1.35em;border-radius:.7em;background:rgba(0,0,0,.5);overflow:hidden;text-align:center;font-weight:700;font-size:.86em;color:#fff3d2}.ogc .b i{position:absolute;left:0;top:0;bottom:0;background:#8f6a26}.ogc .b.done i{background:#4d8a45}.ogc .b.two i{background:#5b6fb0}.ogc .b span{position:relative;padding:0 .7em;white-space:nowrap}'
+    + '.ogc button{padding:.42em 1.3em;border-radius:.4em;border:1px solid #f0cf86;background:linear-gradient(180deg,#d9ae55,#a87a2b);color:#1b1409;-webkit-text-fill-color:#1b1409;font:700 1em/1.2 var(--font-ui,var(--ui,sans-serif));cursor:pointer;pointer-events:auto}.ogc button:hover{filter:brightness(1.13)}.ogc button.on{background:#2f2616;color:#ffe2a6;-webkit-text-fill-color:#ffe2a6;border-color:#e3bd63}.ogc.over{border-color:rgba(150,150,150,.35);cursor:pointer;opacity:.75}'
+    + 'body.closedbox .ogc button{display:none}';
+  function style() { if (!document.getElementById('ogccss')) { var s = document.createElement('style'); s.id = 'ogccss'; s.textContent = CSS; document.head.appendChild(s); } }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+  function cap(s) { s = String(s || ''); return s.charAt(0).toUpperCase() + s.slice(1); }
+  function num(n) { return Number(n || 0).toLocaleString('en-GB'); }
+  // The press alone counts: a card may be drawn anew between press and release. Not every engine tells of both.
+  function pressed(b, fn) {
+    var last = 0;
+    b.addEventListener('mousedown', function (e) { if (e.button) return; e.preventDefault(); e.stopPropagation(); last = Date.now(); fn(); });
+    b.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); if (Date.now() - last > 1500) fn(); });
+    b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); fn(); } });
+  }
+  function bar(have, need, words, cls) {
+    var b = el('div', 'b' + (need && have >= need ? ' done' : '') + (cls ? ' ' + cls : '')), i = el('i');
+    i.style.width = (need ? Math.max(0, Math.min(100, 100 * have / need)) : 0) + '%';
+    b.appendChild(i); b.appendChild(el('span', '', words));
+    return b;
+  }
+  function draw(host, post) {
+    var u = under[post], c = u && cards[u.key], over = !c || c.over;
+    host.className = 'ogc' + (u && u.first && !over ? ' new' : '') + (c && c.contest ? ' contest' : '') + (over ? ' over' : '');
+    host.innerHTML = ''; host.dataset.game = post;
+    if (!u) return;
+    var m = el('div', 'm'), t = el('span', 't');
+    m.appendChild(el('span', 's', (u.first && !over ? 'New ' : '') + (u.first && !over ? u.slot : cap(u.slot))));
+    t.style.display = 'inline'; t.textContent = u.name;
+    if (c && c.theme) { t.appendChild(document.createTextNode(': ')); t.appendChild(el('em', '', c.theme)); }
+    m.appendChild(t);
+    if (!over) {
+      var w = el('span', 'w', cap(c.what) + '. ');
+      if (c.contest && c.judge) w.appendChild(el('small', '', 'What counts: ' + c.judge + '. ' + (c.medium === 'short' ? 'Every short on SkyTube takes part.' : 'One entry each.')));
+      m.appendChild(w);
+    }
+    var f = el('div', 'f');
+    if (over) f.appendChild(el('span', '', 'Over'));
+    else {
+      f.appendChild(el('span', '', cap(c.until)));
+      if (c.points) { var p = el('span'); p.appendChild(el('b', '', num(c.points) + ' Flare')); p.appendChild(document.createTextNode(' and ' + c.renown + ' renown' + (c.contest ? ' for the winner' : ''))); f.appendChild(p); }
+      f.appendChild(el('span', '', c.contest ? (c.n ? c.n + ' in it' : 'Nobody in it yet') : c.type === 'all' || c.type === 'rivals' ? 'Everyone\u2019s counts' : c.n ? c.n + (c.n === 1 ? ' has done it' : ' have done it') : 'Nobody has done it yet'));
+    }
+    var a = el('a', 'gl', 'skyrim.net/quests'); a.title = 'Open it in Oculory'; pressed(a, function () { open(u.key); }); f.appendChild(a);
+    m.appendChild(f); host.appendChild(m);
+    if (over) return;
+    var r = el('div', 'r');
+    if (c.contest) {
+      var b = el('button', busy === c.key ? 'on' : '', c.judging ? 'Being judged' : busy === c.key ? 'Writing your entry\u2026' : c.medium === 'short' ? (c.in ? 'Film another' : 'Film one') : c.in ? 'You are in. Another?' : 'Enter this');
+      b.type = 'button';
+      b.title = c.medium === 'words' || c.medium === 'caption' ? 'Your answer to this post is your entry' : c.medium === 'short' ? 'Your short takes part once it is on SkyTube' : 'Answer this post with your picture: the camera, or a meme';
+      if (c.judging) b.disabled = true; else pressed(b, function () { enter(c, post); });
+      r.appendChild(b);
+    } else if (c.type === 'all' && c.sum) r.appendChild(bar(c.sum[0], c.need, num(c.sum[0]) + ' of ' + num(c.need) + (c.yours && c.yours[0] ? ', ' + num(c.yours[0]) + ' yours' : '')));
+    else if (c.type === 'rivals' && c.sum) { r.appendChild(bar(c.sum[0], c.need, c.host + ': ' + num(c.sum[0]))); r.appendChild(bar(c.sum[1], c.need2, c.host2 + ': ' + num(c.sum[1]), 'two')); }
+    else if (c.mine) r.appendChild(bar(1, 1, 'Done'));
+    else if (c.need) { r.appendChild(bar(c.have, c.need, num(c.have) + ' of ' + num(c.need))); if (c.need2) r.appendChild(bar(c.have2, c.need2, num(c.have2) + ' of ' + num(c.need2), 'two')); }
+    if (r.childNodes.length) host.appendChild(r);
+  }
+  function make(post) {
+    if (!under[post]) return null;
+    style();
+    var host = el('div');
+    draw(host, post);
+    host.addEventListener('mousedown', function (e) { e.stopPropagation(); if (!e.button) e.preventDefault(); });
+    host.addEventListener('click', function (e) { e.stopPropagation(); if (under[post]) open(under[post].key); });
+    return host;
+  }
+  function again() { [].forEach.call(document.querySelectorAll('.ogc[data-game]'), function (h) { if (under[h.dataset.game]) draw(h, h.dataset.game); }); }
+  // A quest's name in anybody's post is a link to it: names of two words and more, written as they are ("Market Leader").
+  function link(host) {
+    if (!host || !names.length) return;
+    var text = host.textContent, some = names.filter(function (n) { return text.indexOf(n.name) >= 0; });
+    if (!some.length) return;
+    style();
+    var w = document.createTreeWalker(host, NodeFilter.SHOW_TEXT), nodes = [], n;
+    while ((n = w.nextNode())) if (!(n.parentNode.closest && n.parentNode.closest('a, .ogc'))) nodes.push(n);
+    nodes.forEach(function (t) {
+      for (var i = 0; i < some.length; i++) {
+        var s = t.nodeValue, at = s.indexOf(some[i].name), end = at + some[i].name.length;
+        if (at < 0 || /[A-Za-z0-9]/.test(s.charAt(at - 1)) || /[A-Za-z0-9]/.test(s.charAt(end))) continue;
+        var a = el('a', 'gname', some[i].name), rest = t.splitText(at); rest.nodeValue = rest.nodeValue.slice(some[i].name.length);
+        a.title = 'Open it in Oculory'; pressed(a, open.bind(null, some[i].key)); rest.parentNode.insertBefore(a, rest); t = rest;
+      }
+    });
+  }
+  return {
+    init: function (o, e) { open = o || open; enter = e || enter; }, has: function (post) { return !!under[post]; }, make: make, link: link, card: function (key) { return cards[key]; },
+    of: function (post) { var u = under[post]; return u ? cards[u.key] : null; },
+    writing: function (key) { key = key || ''; if (key !== busy) { busy = key; again(); } },
+    set: function (d) {
+      cards = {}; under = {}; names = [];
+      ((d && d.cards) || []).forEach(function (c) { cards[c.key] = c; if (!c.over && /\S\s\S/.test(c.name)) names.push({ name: c.name, key: c.key }); });
+      ((d && d.under) || []).forEach(function (u) { under[u[0]] = { key: u[1], name: u[2], slot: u[3], first: u[4] }; });
+      again();
+      return Object.keys(under);
+    }
+  };
 })();
 // 2.6.6: people called in a line you type (the chatbox's and the browser's), as on Discord: @ brings the list, and the one
 // taken stands in the line by the name alone, in blue; the @ goes with the line when it is sent. A name is one
@@ -3515,15 +3636,17 @@ window.OcEmo = (function () {
     drawReply();
     setTimeout(function () { input.focus(); }, 0);
   }
-  function endReply() { if (!replyTo) return; replyTo = null; drawReply(); }
-  function endBoth() { if (!replyTo && !fwd) return false; replyTo = null; fwd = null; drawReply(); return true; }
+  function endReply() { if (!replyTo) return; var e = replyTo.entry; replyTo = null; drawReply(); if (e) placeHold(); }
+  function endBoth() { if (!replyTo && !fwd) return false; var e = replyTo && replyTo.entry; replyTo = null; fwd = null; drawReply(); if (e) placeHold(); return true; }
   function drawReply() {
     var c = $('replyChip');
     c.style.display = replyTo || fwd ? '' : 'none';
     $('inputRow').classList.toggle('strip', !!(replyTo || fwd));
     if (!tbSettings().apart) scrollToEnd(false);   // 2.7.1: the posts make room for it
     c.classList.toggle('fwd', !!fwd);
-    c.querySelector('i').textContent = fwd ? 'Forwarding' : 'Replying to';
+    c.classList.toggle('entry', !!(replyTo && replyTo.entry && !fwd));   // 2.8.0
+    OcGames.writing(replyTo && replyTo.entry && !fwd ? replyTo.key : '');
+    c.querySelector('i').textContent = fwd ? 'Forwarding' : replyTo && replyTo.entry ? 'Your entry for' : 'Replying to';
     if (fwd) {   // 2.6.6
       c.querySelector('span').textContent = fwd.who;
       c.querySelector('em').textContent = OcTags.plain(fwd.text);
@@ -3531,9 +3654,9 @@ window.OcEmo = (function () {
       return;
     }
     if (!replyTo) return;
-    c.querySelector('span').textContent = replyTo.who || 'the Network';
+    c.querySelector('span').textContent = replyTo.entry || replyTo.who || 'the Network';
     c.querySelector('em').textContent = OcTags.plain(replyTo.text);   // 2.6.3: what it answers
-    c.title = 'Replying to ' + (replyTo.who || 'the Network') + (replyTo.text ? ': ' + replyTo.text : '') + '\nEsc: not a reply after all';
+    c.title = replyTo.entry ? 'What you send now is your entry for ' + replyTo.entry + ', by ' + replyTo.who + '.\nEsc: not after all' : 'Replying to ' + (replyTo.who || 'the Network') + (replyTo.text ? ': ' + replyTo.text : '') + '\nEsc: not a reply after all';
   }
   $('replyChip').querySelector('b').addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); endBoth(); input.focus(); });
   // a post to World: as a reply when one is being written
@@ -3662,8 +3785,12 @@ window.OcEmo = (function () {
   function openRxPick(id, anchor) {
     rxFor = id;
     fillRxPick();
+    // (2.8.0: over a picture that has the whole screen it belongs to the screen, not to the box under it)
+    var over = !!(anchor.closest && anchor.closest('#picView')), home = over ? $('screen') : box;
+    if (rxPick.parentNode !== home) home.appendChild(rxPick);
+    rxPick.style.position = over ? 'fixed' : ''; rxPick.style.zIndex = over ? 60 : ''; rxPick.style.pointerEvents = over ? 'auto' : '';
     rxPick.classList.add('on');
-    var b = box.getBoundingClientRect(), a = anchor.getBoundingClientRect(), w = rxPick.offsetWidth, hgt = rxPick.offsetHeight;
+    var b = home.getBoundingClientRect(), a = anchor.getBoundingClientRect(), w = rxPick.offsetWidth, hgt = rxPick.offsetHeight;
     var left = Math.max(4, Math.min(b.width - w - 4, a.right - b.left - w));
     var top = a.top - b.top - hgt - 4;
     if (top < 4) top = Math.min(b.height - hgt - 4, a.bottom - b.top + 4);
@@ -3859,14 +3986,21 @@ window.OcEmo = (function () {
   // 2.2.1: a picture whose file was written over since (NR): shown under the new name the plugin gives it
   var picNew = {};
   function picUrl(file) { return 'pictures/' + (picNew[file] ? 'fresh/' + encodeURIComponent(picNew[file]) : String(file).split('/').map(encodeURIComponent).join('/')); }   // (2.6.1: NSFW ones lie in nsfw/)
+  // 2.8.0: pictures are as large as the screen, too much for a chat full of them: there a small copy stands for each
+  // (pictures/small, made with the picture). One without a copy, from before, is shown itself.
+  function picSmall(file) { file = String(file); return !/^(nsfw\/)?(selfie|photo|eye|player_snap)_/.test(file) ? picUrl(file) : 'pictures/small/' + (picNew[file] ? encodeURIComponent(picNew[file]) : file.split('/').map(encodeURIComponent).join('/')); }
+  function picInto(img, file, gone) {
+    img.onerror = function () { if (img.getAttribute('src') !== picUrl(file)) img.src = picUrl(file); else if (gone) gone(); };
+    img.src = picSmall(file);
+  }
   window.cbPicNew = guarded('cbPicNew', function (arg) {
     var d = parse(arg) || {};
     Object.keys(d).forEach(function (f) {
       if (picNew[f] === d[f]) return;
-      var old = picUrl(f);
+      var old = picUrl(f), small = picSmall(f);
       picNew[f] = d[f];
       var all = document.querySelectorAll('img');
-      for (var i = 0; i < all.length; i++) if (all[i].getAttribute('src') === old) all[i].src = picUrl(f);
+      for (var i = 0; i < all.length; i++) { var at = all[i].getAttribute('src'); if (at === old) all[i].src = picUrl(f); else if (at === small) all[i].src = picSmall(f); }
     });
   });
   function commentQuote(target) {
@@ -3879,8 +4013,7 @@ window.OcEmo = (function () {
       var img = document.createElement('img');
       img.className = 'qthumb';
       img.alt = '';
-      img.src = picUrl(pic);
-      img.onerror = function () { img.style.display = 'none'; };
+      picInto(img, pic, function () { img.style.display = 'none'; });
       img.addEventListener('mousedown', function (e) {
         if (e.button !== 0) return;
         e.preventDefault(); e.stopPropagation();
@@ -3937,8 +4070,7 @@ window.OcEmo = (function () {
     if (info && info.desc) fig.title = info.desc;   // what it shows, when the pointer rests on it (1.13.0)
     var img = document.createElement('img');
     img.alt = '';
-    img.onerror = function () { fig.classList.add('missing'); };
-    img.src = picUrl(file);
+    picInto(img, file, function () { fig.classList.add('missing'); });
     fig.appendChild(img);
     var text = caption && caption !== NO_CAPTION ? caption : '';
     if (text) {
@@ -3950,7 +4082,7 @@ window.OcEmo = (function () {
       if (e.button !== 0 || fig.classList.contains('missing')) return;
       e.preventDefault();
       e.stopPropagation();
-      openPicture(img.src, info && info.index ? '' : text, info);
+      openPicture(picUrl(file), info && info.index ? '' : text, info);
     });
     return fig;
   }
@@ -3972,18 +4104,22 @@ window.OcEmo = (function () {
     var view = $('picView');
     view.innerHTML = '';
     picFor = info.id ? String(info.id) : '';
-    var card = document.createElement('div');
-    card.className = 'piccard';
-    var many = info.gallery && info.gallery.length > 1;
-    if (many) {
-      var prev = span('picnav', '\u2039');
-      prev.title = 'The picture before (\u2190)';
-      prev.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); stepPicture(-1); });
-      card.appendChild(prev);
+    view.className = '';
+    var pan = document.createElement('div'), many = info.gallery && info.gallery.length > 1;
+    pan.className = 'pvpan';
+    function part(cls, text, title, fn) {
+      var e_ = span(cls, text);
+      e_.title = title; e_.setAttribute('role', 'button');
+      e_.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); fn(); });
+      pan.appendChild(e_);
     }
+    part('pvx', '\u2715', 'Close (Escape)', shutPicture);
+    if (many) { part('picnav back', '\u2039', 'The picture before (\u2190)', function () { stepPicture(-1); }); part('picnav on_', '\u203A', 'The next picture (\u2192)', function () { stepPicture(1); }); }
     var frame = document.createElement('span');
     frame.className = 'memepic big';
     var img = document.createElement('img');
+    img.alt = ''; img.draggable = false;
+    img.addEventListener('load', function () { layPicture(); });
     img.src = src;
     frame.appendChild(img);
     if (text) {
@@ -3991,13 +4127,9 @@ window.OcEmo = (function () {
       appendWorldText(cap, text);
       frame.appendChild(cap);
     }
-    card.appendChild(frame);
-    if (many) {
-      var next = span('picnav', '\u203A');
-      next.title = 'The next picture (\u2192)';
-      next.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); stepPicture(1); });
-      card.appendChild(next);
-    }
+    pan.appendChild(frame);
+    pan.appendChild(span('pvhint', 'The wheel or a click: closer. Drag to move it. Escape closes it.'));
+    PV = { z: 1, x: 0, y: 0, drag: null };
     var side = document.createElement('div');
     side.className = 'picside';
     if (info.who) {
@@ -4047,39 +4179,69 @@ window.OcEmo = (function () {
         setTimeout(function () { c.focus(); }, 0);
       }
     }
-    card.appendChild(side);
-    view.appendChild(card);
+    view.appendChild(pan);
+    view.appendChild(side);
     view.classList.add('on');
-    fitPicCard();
-    img.addEventListener('load', fitPicCard);
+    layPicture();
   }
-  // 2.0.0: the picture and its column sized to the box, not the screen: beside each other while the picture keeps at
-  // least about half the width, else the column under the picture (the box narrow or tall).
-  function fitPicCard() {
-    var view = $('picView'), card = view && view.querySelector('.piccard');
-    if (!card || !view.classList.contains('on')) return;
-    var img = card.querySelector('.memepic.big img'), side = card.querySelector('.picside');
-    if (!img || !side) return;
-    var s = parseFloat(getComputedStyle(box).getPropertyValue('--s')) || 1;
-    var W = view.clientWidth - 30, H = view.clientHeight - 30, gap = 14 * s, sideW = 260 * s;
-    var navs = card.querySelectorAll('.picnav').length * (34 * s + gap);
-    var room = W - sideW - gap - navs;
-    var wide = room >= Math.max(W * 0.45, 220 * s);
-    card.classList.toggle('stack', !wide);
-    if (wide) {
-      img.style.maxWidth = Math.floor(room) + 'px';
-      img.style.maxHeight = Math.floor(H) + 'px';
-      side.style.width = Math.floor(sideW) + 'px';
-      side.style.maxHeight = Math.floor(H) + 'px';
-    } else {
-      img.style.maxWidth = Math.floor(W - 2 * (34 * s + 4)) + 'px';
-      img.style.maxHeight = Math.floor(Math.max(H * 0.6, 120)) + 'px';
-      side.style.width = Math.floor(Math.min(W, Math.max(sideW, img.clientWidth || sideW))) + 'px';
-      side.style.maxHeight = Math.floor(Math.max(H - (img.clientHeight || H * 0.6) - gap, 90)) + 'px';
+  // 2.8.0: whole at first, then closer (z) around the spot under the pointer; x and y: how far it is moved from the middle.
+  var PV = { z: 1, x: 0, y: 0, drag: null };
+  function layPicture(px, py, from) {   // px, py: the spot of the screen that stays where it is while from changes to z
+    var view = $('picView'), pan = view && view.querySelector('.pvpan'), frame = pan && pan.querySelector('.memepic.big'), img = frame && frame.querySelector('img');
+    if (!img || !view.classList.contains('on')) return;
+    view.classList.toggle('tall', window.innerWidth < window.innerHeight * 1.15);
+    var W = pan.clientWidth, H = pan.clientHeight, nw = img.naturalWidth || 1280, nh = img.naturalHeight || 1280, pad = 10 * uiScale();
+    var fit = Math.min((W - 2 * pad) / nw, (H - 2 * pad) / nh, 2);
+    PV.most = Math.max(4, 2 / fit); PV.one = Math.max(1.8, 1 / fit);   // one: a pixel of it a pixel of the screen
+    PV.z = clamp(PV.z, 1, PV.most);
+    var w = nw * fit * PV.z, h = nh * fit * PV.z;
+    if (from && px !== undefined) {
+      var r = pan.getBoundingClientRect(), cx = px - r.left - W / 2, cy = py - r.top - H / 2, k = PV.z / from;
+      PV.x = cx - (cx - PV.x) * k; PV.y = cy - (cy - PV.y) * k;
     }
+    var mx = Math.max(0, (w - W) / 2 + pad), my = Math.max(0, (h - H) / 2 + pad);
+    if (w <= W) mx = 0; if (h <= H) my = 0;
+    PV.x = clamp(PV.x, -mx, mx); PV.y = clamp(PV.y, -my, my);
+    frame.style.width = Math.round(w) + 'px'; frame.style.height = Math.round(h) + 'px';
+    frame.style.left = Math.round((W - w) / 2 + PV.x) + 'px'; frame.style.top = Math.round((H - h) / 2 + PV.y) + 'px';
+    view.classList.toggle('near', PV.z > 1.001);
   }
-  window.addEventListener('resize', fitPicCard);
-  function closePicture() { var v = $('picView'); if (v) v.classList.remove('on'); picFor = ''; picNow = null; }
+  function nearer(z, px, py) { var was = PV.z; PV.z = z; layPicture(px, py, was); $('picView').classList.add('used'); }
+  window.addEventListener('resize', function () { layPicture(); });
+  function closePicture() { var v = $('picView'); if (v) { v.classList.remove('on'); v.innerHTML = ''; } picFor = ''; picNow = null; PV.drag = null; }
+  function shutPicture() { closePicture(); OcLex.close(); if (state.open && input) toLine(); }
+  (function () {
+    var v = $('picView');
+    v.addEventListener('mousedown', function (e) {
+      e.stopPropagation();
+      if (e.target.closest && e.target.closest('.picside')) return;
+      e.preventDefault();
+      if (e.button) return;
+      if (!(e.target.closest && e.target.closest('.memepic.big'))) { shutPicture(); return; }   // beside it
+      PV.drag = { x: e.clientX, y: e.clientY, l: PV.x, t: PV.y, far_: 0 };
+    });
+    document.addEventListener('mousemove', function (e) {
+      var d = PV.drag;
+      if (!d) return;
+      d.far_ = Math.max(d.far_, Math.abs(e.clientX - d.x) + Math.abs(e.clientY - d.y));
+      if (d.far_ < 5) return;
+      v.classList.add('drag', 'used');
+      PV.x = d.l + e.clientX - d.x; PV.y = d.t + e.clientY - d.y;
+      layPicture();
+    }, true);
+    document.addEventListener('mouseup', function (e) {
+      var d = PV.drag;
+      if (!d) return;
+      PV.drag = null; v.classList.remove('drag');
+      if (d.far_ < 5) nearer(PV.z > 1.001 ? 1 : PV.one, e.clientX, e.clientY);   // a click: closer, or whole again
+    }, true);
+    v.addEventListener('wheel', function (e) {
+      if (e.target.closest && e.target.closest('.picside')) return;
+      e.preventDefault(); e.stopPropagation();
+      nearer(PV.z * (e.deltaY < 0 ? 1.25 : 0.8), e.clientX, e.clientY);
+    });
+    ['click', 'contextmenu'].forEach(function (k) { v.addEventListener(k, function (e) { e.stopPropagation(); }); });
+  })();
   document.addEventListener('keydown', function (e) {   // the arrows step through a post's pictures (no comment box focused)
     if (!pictureOpen() || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
     if (document.activeElement && document.activeElement.id === 'picComment') return;
@@ -4093,6 +4255,8 @@ window.OcEmo = (function () {
     var lex = fieldOf(String(target || ''), 'lex');   // and the Lexicon's entries it quotes (web/lexpop.js)
     if (lex) OcLex.link(el.querySelector('.txt') || el, lex);
     OcHall.link(el.querySelector('.txt') || el);   // 2.5.0: H27
+    OcGames.link(el.querySelector('.txt') || el);   // 2.8.0: a quest's name
+    gameCard(el, fieldOf(String(target || ''), 'id'));
     var id = fieldOf(String(target || ''), 'deal');
     if (!id) return;
     el.classList.add('hasdeal');
@@ -4450,7 +4614,7 @@ window.OcEmo = (function () {
     var e = rosterEntry(name), ign = isIgnored(name), own = name === state.player;
     // 2.7.2: a portrait taken again, and yours with what else can be done about it
     var face = function (act) { return function () { send('face', JSON.stringify({ act: act, name: own ? '' : name })); }; };
-    var items = own ? [['New Portrait', face('again')], ['Choose a Picture...', face('pick')], ['Paste a Picture', face('paste')], ['Old Portrait Back', face('back')]] : [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { whoIs(name); }],
+    var items = own ? [['New Portrait', face('again')], ['Choose a Picture...', face('pick')], ['Paste a Picture', face('paste')], ['Old Portrait Back', face('back')]] : [['Whisper', function () { startWhisper(name); }], ['Who Is', function () { send('whois', name); }],
                  ['Mention', function () { insertName(name); }]];
     if ((e || ign) && !own) items.push([ign ? 'Unignore' : 'Ignore', function () { send(ign ? 'wcunignore' : 'wcignore', name); }]);
     if (state.friends && state.friends.on !== false && e && !own && e.group !== 'divine') {   // 2.1.4: SkyBook friends
@@ -4947,7 +5111,7 @@ window.OcEmo = (function () {
   }
   function selectable(t) {   // not on what has a click of its own: names, faces, pictures, quotes, cards, links
     if (!t || !t.closest || !t.closest('.msg') || personAt(t)) return false;
-    if (t.closest('.memepic, .picset, .quote, .rxrow, .pedit, .dcard, .enterchip, a, button, input')) return false;
+    if (t.closest('.memepic, .picset, .quote, .rxrow, .pedit, .dcard, .ogc, a, button, input')) return false;
     var x = t.closest('.txt');
     for (var n = t; x && n && n !== x; n = n.parentNode) if (getComputedStyle(n).cursor === 'pointer') return false;
     return true;
@@ -5367,14 +5531,17 @@ window.OcEmo = (function () {
     state.whisperTo = state.channel === 'whisper' ? to : '';
     if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
-    input.placeholder = state.beside && !state.keys ? 'Click here to write...' : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
-      state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
-      state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
-      state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
+    placeHold();
     modeEl.title = worldAvailable() ? 'Click: Say / World. /1 Chat, /2 Trade, /3 LFM, /4 LFG, /5 Defense, /6 Guild' : '';
     updateMode();
   }
 
+  function placeHold() {   // what the empty line says
+    input.placeholder = state.beside && !state.keys ? 'Click here to write...' : replyTo && replyTo.entry && state.channel === 'world' ? (/^(words|caption)$/.test(replyTo.medium) ? 'Write your entry for ' + replyTo.entry + '...' : replyTo.medium === 'meme' ? 'Your entry: pick a meme (the MEME button), with a caption if you like...' : 'Your entry: take a ' + (replyTo.medium === 'selfie' ? 'selfie' : 'photo') + ' with the buttons here, or pick one of yours...') : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
+      state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
+      state.channel === 'world' ? 'Message World [' + WORLD_TYPES[state.worldType] + ']...' :
+      state.channel === 'whisper' ? 'Whisper to ' + state.whisperTo + '...' : 'Say something...';
+  }
   function updateMode() {
     var whole = OcTags.raw(input), c = channelOf(whole);   // 2.6.6: with the @ of those called in it
     var v = c.ch === 'say' ? c.text : whole, lower = v.toLowerCase();
@@ -5552,7 +5719,7 @@ window.OcEmo = (function () {
       }
       if (!text) { close(); return; }
       var who = worldAvailable() && /^\/who\s+(.+)$/i.exec(text);
-      if (who) { input.value = ''; whoIs(splitWhisper(who[1].trim()).to || who[1].trim()); return; }
+      if (who) { input.value = ''; var whom = splitWhisper(who[1].trim()).to || who[1].trim(); whoIs(whom); if (rosterEntry(whom)) send('whois', rosterEntry(whom).name); return; }
       var c = channelOf(text);
       if (c.ch === 'whisper' && !c.to) {
         if (fw) { fwd = fw; drawReply(); }
@@ -5821,14 +5988,6 @@ window.OcEmo = (function () {
     postMenu.style.top = (r.top - h - 6 > 0 ? r.top - h - 6 : r.bottom + 6) + 'px';
   });
   emoPick.addEventListener('mousedown', function (ev) { ev.preventDefault(); ev.stopPropagation(); });   // the panel redraws under the click
-  $('picView').addEventListener('mousedown', function (ev) {
-    ev.stopPropagation();
-    if (ev.target.closest && ev.target.closest('.piccard')) return;   // inside the card: its buttons and its comment box
-    ev.preventDefault();
-    closePicture();
-    OcLex.close();
-    if (state.open && input) input.focus();   // back to typing in the box
-  });
   document.addEventListener('mousedown', function (ev) {
     if (emoOpen() && !emoPick.contains(ev.target) && !(ev.target.closest && ev.target.closest('.tbx'))) closeEmoji();
   }, true);
@@ -6907,26 +7066,31 @@ window.OcEmo = (function () {
   OcLex.init(function (id) { send('lexEntry', id); }, function (id) { send('lexOpen', id); });
   // 2.5.0: quests and challenges: the Hall's codes, and which posts a contest is answered under ("Enter" on them)
   OcHall.init(function (n) { send('hall', String(n)); });
-  function contestChips() {
-    var old = log.querySelectorAll('.enterchip'), i;
-    for (i = 0; i < old.length; i++) old[i].parentNode.removeChild(old[i]);
-    ((state.games && state.games.open) || []).forEach(function (c) {
-      var el = log.querySelector('.msg[data-wid="' + c.post + '"]');
-      if (!el) return;
-      var b = document.createElement('button'); b.className = 'enterchip'; b.type = 'button';
-      b.textContent = (c.in ? 'Send another' : 'Enter') + (c.n ? ' \u00b7 ' + c.n + ' in' : '');
-      b.title = c.name + ', by ' + c.host + ', ' + c.until + (c.medium === 'words' || c.medium === 'caption' ? '. Your answer to this post is your entry.' : '. Answer this post with your picture: the camera, or a meme from the Memes tab.');
-      b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
-      b.addEventListener('click', function (e) { e.stopPropagation(); startReply(el); });
-      el.appendChild(b);
-    });
+  // 2.8.0: the card under a host's post about what they have set (web/gamecards.js). "Enter this" begins your entry: the line
+  // says what it is for, and what you send answers that post.
+  OcGames.init(function (key) { send('games', key); }, startEntry);
+  function gameCard(el, post) {
+    if (!el || !OcGames.has(post) || el.querySelector('.ogc')) return;
+    el.classList.add('hasgame');
+    el.appendChild(OcGames.make(post));
+  }
+  function startEntry(c, post) {
+    send('entering', c.key);
+    if (c.medium === 'short') { send('filmshort', ''); return; }
+    fwd = null;
+    replyTo = { id: Number(post), who: c.host, text: c.what + (c.theme ? ', on ' + c.theme : ''), entry: c.name, key: c.key, medium: c.medium };
+    setChannel('world', '', 'chat');
+    drawReply(); updateMode(); placeHold();
+    pressed($('inputRow'));
+    setTimeout(function () { toLine(); }, 0);
   }
   window.cbGames = guarded('cbGames', function (arg) {
     state.games = parse(arg) || {};
     OcHall.set(state.games.codes);
-    contestChips();
+    OcGames.set(state.games).forEach(function (p) { gameCard(log.querySelector('.msg[data-wid="' + p + '"]'), p); });
+    if (replyTo && replyTo.entry && !OcGames.card(replyTo.key)) endReply();   // it is over
     var t = log.querySelectorAll('.msg .txt');
-    for (var i = Math.max(0, t.length - 80); i < t.length; i++) OcHall.link(t[i]);
+    for (var i = Math.max(0, t.length - 80); i < t.length; i++) { OcHall.link(t[i]); OcGames.link(t[i]); }
   });
   window.cbDraft = guarded('cbDraft', function (arg) {   // from Oculory: a post to answer, or a code to write about
     var d = parse(arg) || {};
@@ -6947,17 +7111,65 @@ window.OcEmo = (function () {
     OcDeals.set(parse(arg).cards);
     if (stick) scrollToEnd(true);
   });
-  var dealWin = { el: null, gone: {}, at: 0, shown: '' };
+  var dealWin = { el: null, gone: {}, at: 0, shown: '', id: 0, draft: {}, say: null, up: null };
+  function dealUp(on) { if (dealWin.up !== on) { dealWin.up = on; send('dealUp', on ? '1' : '0'); } }
+  // 2.8.0: the line in the trade window. Shift and the open key put the cursor in it (and back), Enter sends: a price is your
+  // haggle, "deal" and "no" are the buttons, anything else goes to whoever you trade with (Offers::Answer).
+  function sayHas() { var i = dealWin.say; return !!i && i.isConnected && (document.activeElement === i || (own.on && own.field === i)); }
+  function sayUp() { return !!dealWin.el && dealWin.el.classList.contains('on') && !!dealWin.say && dealWin.say.isConnected; }
+  function sayFocus() {
+    var i = dealWin.say;
+    if (!i) return false;
+    try { i.focus(); } catch (x) {}
+    if (own.on) { own.field = i; setSel(i, i.value.length, i.value.length); drawCaret(); }
+    return true;
+  }
+  function toLine() { try { input.focus(); } catch (x) {} if (own.on) { own.field = input; setSel(input, input.value.length, input.value.length); drawCaret(); } }
+  function sayLine(id, who) {
+    var row = span('say', ''), i = document.createElement('input'), b = document.createElement('button');
+    i.type = 'text'; i.id = 'dealSay'; i.maxLength = 300; i.autocomplete = 'off'; i.spellcheck = false;
+    i.placeholder = 'Shift+' + ((state.deals || {}).key || 'Enter') + ' to answer ' + who;
+    i.title = 'A price is your haggle ("make it 40"), "deal" takes it, "no" refuses. Anything else goes to ' + who + '.';
+    i.value = dealWin.draft[id] || '';
+    function go() {
+      var t = i.value.trim();
+      if (!t) return;
+      send('dealSay', JSON.stringify({ id: id, text: t }));
+      i.value = ''; delete dealWin.draft[id];
+      if (own.on) drawCaret();
+    }
+    i.addEventListener('input', function () { dealWin.draft[id] = i.value; });
+    i.addEventListener('keydown', function (e) {
+      e.stopPropagation();
+      if (e.key === 'Enter' && (e.repeat || e.shiftKey || Date.now() - state.openedAt < 200)) { e.preventDefault(); if (e.shiftKey && !e.repeat && Date.now() - state.openedAt >= 200) toLine(); return; }
+      if (e.key === 'Enter') { e.preventDefault(); go(); }
+      else if (e.key === 'Escape') { e.preventDefault(); i.blur(); send('close', ''); }
+    });
+    i.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    b.textContent = 'Send';
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    b.addEventListener('click', function (e) { e.stopPropagation(); go(); });
+    row.appendChild(i); row.appendChild(b);
+    dealWin.say = i;
+    return row;
+  }
+  // Shift+Enter in the box goes over to the trade window's line, whatever the open key is.
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || !e.shiftKey || e.repeat || !state.open || !sayUp() || e.target === dealWin.say || Date.now() - state.openedAt < 200) return;
+    e.preventDefault(); e.stopPropagation();
+    sayFocus();
+  }, true);
   function setDealWindow(d) {
     var was = JSON.stringify(state.deals || {});
-    state.deals = { on: !!d.on, sell: !!d.sell, side: d.side || 'drag', pos: d.pos && typeof d.pos === 'object' ? d.pos : {} };
+    state.deals = { on: !!d.on, sell: !!d.sell, key: d.key || 'Enter', side: d.side || 'drag', pos: d.pos && typeof d.pos === 'object' ? d.pos : {} };
     if (JSON.stringify(state.deals) === was) return;
     renderDealWin();
     renderPartyBar();
   }
   function renderDealWin() {
     var list = state.deals && state.deals.on ? OcDeals.all().filter(function (c) { return c.forYou && !dealWin.gone[c.id + ':' + (c.bidder || '')]; }) : [];
-    if (!list.length) { if (dealWin.el) dealWin.el.classList.remove('on'); dealWin.shown = ''; return; }
+    dealUp(list.length > 0);
+    if (!list.length) { if (dealWin.el) dealWin.el.classList.remove('on'); dealWin.shown = ''; if (dealWin.say && dealWin.say === document.activeElement) toLine(); return; }
     var w = dealWin.el;
     if (!w) {
       w = dealWin.el = document.createElement('div');
@@ -6967,10 +7179,14 @@ window.OcEmo = (function () {
       w.addEventListener('mousedown', function (e) { e.stopPropagation(); if (e.target.closest('.dh') && !e.target.closest('button')) startDealDrag(e); });
       $('screen').appendChild(w);
     }
+    if (dealWin.id && (dealWin.draft[dealWin.id] || sayHas())) {   // 2.8.0: the one you are writing to stays, whoever comes next
+      for (var q = 0; q < list.length; q++) if (list[q].id === dealWin.id) dealWin.at = list.length - 1 - q;
+    }
     dealWin.at = clamp(dealWin.at, 0, list.length - 1);
     var c = list[list.length - 1 - dealWin.at], key = c.id + '|' + list.length + '|' + dealWin.at + '|' + (c.bidder || '');
     if (key !== dealWin.shown) {   // the card inside draws itself again when it changes
-      dealWin.shown = key;
+      var had = sayHas() && dealWin.id === c.id;
+      dealWin.shown = key; dealWin.id = c.id;
       w.innerHTML = '';
       var h = span('dh', ''), who = c.byYou ? c.bidder : c.seller, m = rosterOf(who);
       h.appendChild(avatarEl(who, m.avatar, m.flare || 0));
@@ -6978,11 +7194,12 @@ window.OcEmo = (function () {
       h.lastChild.appendChild(document.createElement('b')).textContent = who;
       h.lastChild.appendChild(document.createTextNode(c.byYou ? ' bids for this' : ' offers you this'));
       function hb(text, title, fn) { var b = document.createElement('button'); b.textContent = text; b.title = title; b.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); h.appendChild(b); }
-      if (list.length > 1) hb((dealWin.at + 1) + ' / ' + list.length, 'The next offer', function () { dealWin.at = (dealWin.at + 1) % list.length; renderDealWin(); });
+      if (list.length > 1) hb((dealWin.at + 1) + ' / ' + list.length, 'The next offer', function () { dealWin.at = (dealWin.at + 1) % list.length; dealWin.id = 0; renderDealWin(); });
       hb('\u00d7', 'Close: the offer stays in the chat', function () { dealWin.gone[c.id + ':' + (c.bidder || '')] = true; renderDealWin(); });
       w.appendChild(h);
       w.appendChild(OcDeals.make(c.id));
-      w.appendChild(span('dk', 'Enter to answer'));
+      w.appendChild(sayLine(c.id, who));
+      if (had) sayFocus();
     }
     w.classList.add('on');
     placeDealWin();
@@ -7026,18 +7243,28 @@ window.OcEmo = (function () {
     document.addEventListener('mousemove', move, true);
     document.addEventListener('mouseup', up, true);
   }
-  // Something of yours to offer: pick it, how many, the price; to everyone in Trade, or to one person.
-  var sellBox = null, sell = { items: null, pick: null, n: 1, price: 1, to: '', whisper: false };
-  window.cbDealItems = guarded('cbDealItems', function (arg) { sell.items = parse(arg).items || []; if (sellBox) renderSell(); });
-  function closeSell() { if (sellBox) { sellBox.remove(); sellBox = null; } }
+  // Something of yours to offer, to everyone in Trade or to one person. 2.8.0: all you can spare, found by name and kind; picked
+  // as in a Windows folder (a click, Ctrl, Shift, Ctrl+A, the arrow keys, or the box in front), then how many and for how much
+  // on one page, and all of it goes in one post.
+  var sellBox = null, sell = {}, SELL_KINDS = [['', 'All'], ['weapon arrow', 'Weapons'], ['armour cloth', 'Clothing'], ['food', 'Food'], ['potion', 'Potions'], ['herb', 'Ingredients'], ['book', 'Books'], ['gem', 'Soul gems'], ['thing', 'Other']];
+  var SELL_SORTS = [['worth', 'Worth'], ['item', 'Name'], ['weight', 'Weight'], ['have', 'Number']];
+  window.cbDealItems = guarded('cbDealItems', function (arg) {
+    var d = parse(arg);
+    sell.items = d.items || []; sell.held = d.held || {}; sell.fav = !!d.favourites; sell.stolen = !!d.stolen; sell.most = d.most || 12;
+    var there = {}; sell.items.forEach(function (i) { there[i.form] = true; });
+    Object.keys(sell.on || {}).forEach(function (f) { if (!there[f]) delete sell.on[f]; });
+    if (sellBox && !sell.lines) renderSell();
+  });
+  function closeSell() { if (sellBox) { sellBox.remove(); sellBox = null; if (state.open) toLine(); } }
   function openSell(to) {
-    sell = { items: null, pick: null, n: 1, price: 1, to: to || '', whisper: false };
+    sell = { items: null, held: {}, on: {}, at: -1, from: -1, q: '', kind: '', sort: sell.sort || 'worth', drawn: 80, lines: null, rest: [], to: to || '', whisper: false, most: 12 };
     if (!sellBox) {
       sellBox = document.createElement('div');
       sellBox.id = 'sellBox';
       sellBox.setAttribute('role', 'dialog');
       sellBox.addEventListener('mousedown', function (e) { e.stopPropagation(); if (e.target.tagName !== 'INPUT') e.preventDefault(); });
       sellBox.addEventListener('click', function (e) { e.stopPropagation(); });
+      sellBox.addEventListener('keydown', sellKey);
       box.appendChild(sellBox);
     }
     OcDeals.style();
@@ -7050,45 +7277,195 @@ window.OcEmo = (function () {
     else im.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#e3bd63" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + OcDeals.icon(i.kind) + '</svg>';
     return im;
   }
-  function renderSell() {
-    var b = sellBox;
-    b.innerHTML = '';
-    function btn(text, cls, fn) { var x = OcDeals.el('button', cls, text); x.addEventListener('click', function (e) { e.stopPropagation(); fn(); }); return x; }
-    var h = OcDeals.el('div', 'sh', sell.to ? 'Offer ' + sell.to + ' something' : 'Sell something in Trade');
-    h.appendChild(btn('\u00d7', '', closeSell));
-    b.appendChild(h);
-    if (!sell.pick) {
-      var l = OcDeals.el('div', 'sl');
-      if (!sell.items) l.appendChild(OcDeals.el('div', 'se', 'Looking through your pack...'));
-      else if (!sell.items.length) l.appendChild(OcDeals.el('div', 'se', 'Nothing to offer. What you wear, quest items and things you improved or enchanted stay yours.'));
-      (sell.items || []).forEach(function (i) {
-        var r = btn('', 'sr', function () { sell.pick = i; sell.n = 1; sell.price = i.worth; renderSell(); });
-        r.appendChild(sellPic(i));
-        r.appendChild(OcDeals.el('span', 'sn', i.item + (i.have > 1 ? ' (' + i.have + ')' : '')));
-        r.appendChild(OcDeals.el('span', 'sw', OcDeals.gold(i.worth)));
-        l.appendChild(r);
-      });
-      b.appendChild(l);
+  function sellOrder(l) { var by = sell.sort; return l.sort(function (a, b) { return by === 'item' ? a.item.localeCompare(b.item) : (b[by] || 0) - (a[by] || 0) || a.item.localeCompare(b.item); }); }
+  function sellShown() {   // what the name and the kind leave, in order
+    var q = sell.q.trim().toLowerCase(), k = sell.kind ? ' ' + sell.kind + ' ' : '';
+    return sellOrder((sell.items || []).filter(function (i) { return (!k || k.indexOf(' ' + i.kind + ' ') >= 0) && (!q || i.item.toLowerCase().indexOf(q) >= 0); }));
+  }
+  function sellCount() { return Object.keys(sell.on).length; }
+  function sellFocus(el) { try { el.focus(); } catch (x) {} if (own.on && isText(el)) { own.field = el; setSel(el, 0, el.value.length); drawCaret(); } }
+  // As in Windows: a click picks this one, Ctrl adds it or takes it away, Shift takes everything from the last one on.
+  function sellPick(shown, n, ctrl, shift) {
+    var i = shown[n];
+    if (!i) return;
+    if (shift) {
+      var a = clamp(sell.from < 0 ? n : sell.from, 0, shown.length - 1), lo = Math.min(a, n), hi = Math.max(a, n);
+      if (!ctrl) sell.on = {};
+      for (var k = lo; k <= hi; k++) sell.on[shown[k].form] = true;
+      if (sell.from < 0) sell.from = n;
+    } else {
+      if (ctrl) { if (sell.on[i.form]) delete sell.on[i.form]; else sell.on[i.form] = true; }
+      else { sell.on = {}; sell.on[i.form] = true; }
+      sell.from = n;
+    }
+    sell.at = n;
+    sellMarks();
+  }
+  function sellMarks() {   // which rows are picked, without drawing them all again
+    if (!sellBox) return;
+    var rows = sellBox.querySelectorAll('.sr'), shown = sell.shown || [], n = sellCount();
+    for (var k = 0; k < rows.length; k++) {
+      var on = !!(shown[k] && sell.on[shown[k].form]);
+      rows[k].classList.toggle('on', on); rows[k].classList.toggle('at', k === sell.at);
+      rows[k].setAttribute('aria-selected', on ? 'true' : 'false');
+    }
+    var go = sellBox.querySelector('.sgo'), c = sellBox.querySelector('.scount');
+    if (go) { go.disabled = !n; go.textContent = n > 1 ? 'Sell ' + n + ' selected' : 'Sell selected'; }
+    if (c) c.textContent = n ? n + ' selected' : (shown.length + (shown.length === (sell.items || []).length ? ' things' : ' of ' + (sell.items || []).length));
+  }
+  function sellNext(from) {   // the page with numbers and prices: as many as a post takes, the others after them
+    var all = from || sellOrder((sell.items || []).filter(function (i) { return sell.on[i.form]; })).map(function (i) { return { i: i, n: 1, price: Math.max(1, i.worth) }; });
+    if (!all.length) return;
+    sell.lines = all.slice(0, sell.most); sell.rest = all.slice(sell.most);
+    renderSell();
+  }
+  function sellKey(e) {
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); if (sell.lines) { sell.lines = null; renderSell(); } else closeSell(); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (e.repeat) return; if (sell.lines) offerLines(); else if (sellCount()) sellNext(); else if (sell.shown && sell.shown.length === 1) { sellPick(sell.shown, 0); sellNext(); } return; }
+    if (e.key === 'Tab') {
+      var f = [].slice.call(sellBox.querySelectorAll('input[type=text]')), k = f.indexOf(document.activeElement);
+      if (f.length > 1) { e.preventDefault(); sellFocus(f[(k + (e.shiftKey ? f.length - 1 : 1)) % f.length]); }
       return;
     }
-    var i = sell.pick, d = OcDeals.el('div', 'ocd sd'), top = OcDeals.el('div', 'top'), tx = OcDeals.el('div', 'tx'), sum = OcDeals.el('div', 'sum'), ask = OcDeals.el('div', 'ct');
-    top.appendChild(sellPic(i)); tx.appendChild(OcDeals.el('div', 'nm', i.item)); tx.appendChild(OcDeals.el('div', 'lf', 'Worth ' + OcDeals.gold(i.worth) + ' gold. You have ' + i.have + '.')); top.appendChild(tx); d.appendChild(top);
-    function done() { sum.innerHTML = ''; sum.appendChild(document.createTextNode(OcDeals.gold(sell.n) + ' \u00d7 ' + OcDeals.gold(sell.price) + ' = ')); sum.appendChild(OcDeals.el('b', '', OcDeals.gold(sell.n * sell.price) + ' gold')); }
-    var r1 = OcDeals.row(i.have > 1 ? 'Price each' : 'Price', function () { return sell.price; }, function (v) { sell.price = v; }, 1, Math.max(4, i.worth * 3), done);
-    ask.appendChild(r1);
-    var r2 = i.have > 1 ? OcDeals.row('How many', function () { return sell.n; }, function (v) { sell.n = v; }, 1, i.have, done) : null;
-    if (r2) ask.appendChild(r2);
-    ask.appendChild(sum); d.appendChild(ask); r1.show(); if (r2) r2.show();
-    if (sell.to) {
-      var how = OcDeals.el('div', 'bt');
-      [['In Trade, by name', false], ['In a whisper', true]].forEach(function (o) { how.appendChild(btn(o[0], sell.whisper === o[1] ? 'go' : '', function () { sell.whisper = o[1]; renderSell(); })); });
-      d.appendChild(how);
+    if (sell.lines) return;
+    if ((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'a') { e.preventDefault(); (sell.shown || []).forEach(function (i) { sell.on[i.form] = true; }); sellMarks(); return; }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      var n = clamp(sell.at + (e.key === 'ArrowDown' ? 1 : -1), 0, (sell.shown || []).length - 1);
+      if (n >= sell.drawn) { sell.drawn += 80; drawSellList(); }
+      sellPick(sell.shown || [], n, false, e.shiftKey);
+      var r = sellBox.querySelectorAll('.sr')[n]; if (r && r.scrollIntoView) r.scrollIntoView({ block: 'nearest' });
     }
-    var bt = OcDeals.el('div', 'bt');
-    bt.appendChild(btn('Offer it', 'go', function () { send('dealNew', JSON.stringify({ form: i.form, n: sell.n, price: sell.price, to: sell.to, whisper: sell.whisper })); closeSell(); }));
-    bt.appendChild(btn('Something else', '', function () { sell.pick = null; renderSell(); }));
-    d.appendChild(bt);
-    b.appendChild(d);
+  }
+  function sellBtn(text, cls, fn, title) { var x = OcDeals.el('button', cls, text); if (title) x.title = title; x.addEventListener('click', function (e) { e.stopPropagation(); fn(e); }); return x; }
+  function drawSellList() {
+    var l = sellBox && sellBox.querySelector('.sl');
+    if (!l) return;
+    var top = l.scrollTop;
+    l.innerHTML = '';
+    var shown = sell.shown = sellShown();
+    if (!sell.items) l.appendChild(OcDeals.el('div', 'se', 'Looking through your pack...'));
+    else if (!sell.items.length) l.appendChild(OcDeals.el('div', 'se', 'Nothing to offer.'));
+    else if (!shown.length) l.appendChild(OcDeals.el('div', 'se', 'Nothing like that in your pack.'));
+    shown.slice(0, sell.drawn).forEach(function (i, n) {
+      var r = OcDeals.el('div', 'sr'), c = OcDeals.el('span', 'sc');
+      r.setAttribute('role', 'option'); r.title = i.item + ', worth ' + OcDeals.gold(i.worth) + ' gold, weighs ' + (i.weight || 0);
+      r.appendChild(c); r.appendChild(sellPic(i));
+      r.appendChild(OcDeals.el('span', 'sn', i.item + (i.have > 1 ? ' (' + i.have + ')' : '')));
+      r.appendChild(OcDeals.el('span', 'sw', OcDeals.gold(i.worth)));
+      r.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var box_ = e.target === c, now = Date.now(), was = sell.click || {}, twice = was.form === i.form && now - was.t < 400 && !e.ctrlKey && !e.shiftKey && !box_;
+        sell.click = { form: i.form, t: now };
+        if (twice) { sellPick(shown, n); sellNext(); return; }
+        sellPick(shown, n, e.ctrlKey || e.metaKey || box_, e.shiftKey);
+      });
+      l.appendChild(r);
+    });
+    l.scrollTop = top;
+    sellMarks();
+  }
+  function heldBack(f) {   // how much is not in the list, and why
+    var h = sell.held || {}, n = 0, first = true;
+    function some(k, word) { if (h[k]) { n += h[k]; f.appendChild(document.createTextNode((first ? '' : ', ') + h[k] + ' ' + word)); first = false; } }
+    function sw(k, on, word) {
+      if (!h[k] && !on) return;
+      n += 1; if (!first) f.appendChild(document.createTextNode(', ')); first = false;
+      f.appendChild(sellBtn(on ? word + ' are in it' : h[k] + ' ' + word, 'slink', function () { var m = {}; m[k === 'favourite' ? 'favourites' : k] = !on; sell.lines = null; send('dealItems', JSON.stringify(m)); }, on ? 'Leave them out again' : 'Put them in the list'));
+    }
+    f.appendChild(document.createTextNode('Held back: '));
+    some('worn', 'worn'); some('improved', 'improved or enchanted by you'); some('quest', 'for a quest');
+    sw('favourite', sell.fav, 'favourites'); sw('stolen', sell.stolen, 'stolen');
+    if (!n) f.textContent = '';
+  }
+  function renderSell() {
+    var b = sellBox;
+    if (!b) return;
+    b.innerHTML = '';
+    var h = OcDeals.el('div', 'sh', sell.to ? 'Offer ' + sell.to + ' something' : 'Sell something in Trade');
+    h.appendChild(sellBtn('\u00d7', '', closeSell));
+    b.appendChild(h);
+    if (sell.lines) { renderLines(b); return; }
+    var t = OcDeals.el('div', 'stools'), q = OcDeals.el('input'), ks = OcDeals.el('div', 'skinds'), l = OcDeals.el('div', 'sl'), f = OcDeals.el('div', 'sf'), held = OcDeals.el('div', 'sheld');
+    q.type = 'text'; q.id = 'sellFind'; q.placeholder = 'Find by name'; q.value = sell.q; q.autocomplete = 'off'; q.spellcheck = false;
+    q.addEventListener('input', function () { sell.q = q.value; sell.at = sell.from = -1; sell.drawn = 80; drawSellList(); });
+    t.appendChild(q);
+    var so = SELL_SORTS.filter(function (x) { return x[0] === sell.sort; })[0] || SELL_SORTS[0];
+    t.appendChild(sellBtn('By ' + so[1].toLowerCase(), 'sk', function () { sell.sort = SELL_SORTS[(SELL_SORTS.indexOf(so) + 1) % SELL_SORTS.length][0]; sell.at = sell.from = -1; renderSell(); }, 'Sorted by: a click changes it'));
+    SELL_KINDS.forEach(function (k) {
+      if (k[0] && !(sell.items || []).some(function (i) { return (' ' + k[0] + ' ').indexOf(' ' + i.kind + ' ') >= 0; })) return;
+      ks.appendChild(sellBtn(k[1], 'sk' + (sell.kind === k[0] ? ' on' : ''), function () { sell.kind = k[0]; sell.at = sell.from = -1; sell.drawn = 80; renderSell(); }));
+    });
+    b.appendChild(t); b.appendChild(ks);
+    l.setAttribute('role', 'listbox'); l.setAttribute('aria-multiselectable', 'true');
+    l.addEventListener('scroll', function () { if (l.scrollTop + l.clientHeight > l.scrollHeight - 200 && sell.shown && sell.drawn < sell.shown.length) { sell.drawn += 80; drawSellList(); } });
+    b.appendChild(l);
+    heldBack(held); if (held.textContent) b.appendChild(held);
+    f.appendChild(OcDeals.el('span', 'scount'));
+    f.appendChild(OcDeals.el('span', 'stip', 'Ctrl and Shift pick several'));
+    f.appendChild(sellBtn('Sell selected', 'sgo go', function () { sellNext(); }));
+    b.appendChild(f);
+    drawSellList();
+    sellFocus(q);
+    if (own.on) setSel(q, q.value.length, q.value.length);
+  }
+  // How many of each, and for how much. A field takes a number, the wheel and the buttons beside it change it.
+  function stepper(get, set, lo, hi, step, done) {
+    var r = OcDeals.el('span', 'stp'), i = OcDeals.el('input');
+    i.type = 'text'; i.inputMode = 'numeric'; i.autocomplete = 'off'; i.value = get();
+    function to(v, keep) { v = Math.round(Number(String(v).replace(/[^\d]/g, '')) || 0); set(clamp(v, lo, hi)); if (!keep) { i.value = get(); if (own.on && own.field === i) { setSel(i, i.value.length, i.value.length); drawCaret(); } } done(); }
+    r.appendChild(sellBtn('\u2212', '', function (e) { to(get() - step * (e.shiftKey ? 10 : 1)); }, 'Less (with Shift: ten times as much)'));
+    i.addEventListener('input', function () { to(i.value, true); });
+    i.addEventListener('blur', function () { i.value = get(); });
+    i.addEventListener('wheel', function (e) { e.preventDefault(); e.stopPropagation(); to(get() + (e.deltaY < 0 ? step : -step)); });
+    r.appendChild(i);
+    r.appendChild(sellBtn('+', '', function (e) { to(get() + step * (e.shiftKey ? 10 : 1)); }, 'More (with Shift: ten times as much)'));
+    r.put = function () { i.value = get(); };
+    return r;
+  }
+  function renderLines(b) {
+    var l = OcDeals.el('div', 'sl lines'), f = OcDeals.el('div', 'sf'), sum = OcDeals.el('span', 'scount'), puts = [];
+    function done() {
+      var all = 0;
+      sell.lines.forEach(function (x) { all += x.n * x.price; if (x.sum) x.sum.textContent = OcDeals.gold(x.n * x.price); });
+      sum.innerHTML = ''; sum.appendChild(document.createTextNode('All of it: ')); sum.appendChild(OcDeals.el('b', '', OcDeals.gold(all) + ' gold'));
+    }
+    if (sell.lines.length > 1 || sell.lines.some(function (x) { return x.i.worth > 4; })) {
+      var pc = OcDeals.el('div', 'skinds'); pc.appendChild(OcDeals.el('span', 'stip', 'Price'));
+      [[0.8, '80%'], [1, 'What it is worth'], [1.2, '120%'], [1.5, '150%']].forEach(function (p) { pc.appendChild(sellBtn(p[1], 'sk', function () { sell.lines.forEach(function (x) { x.price = Math.max(1, Math.round(x.i.worth * p[0])); }); puts.forEach(function (g) { g(); }); done(); })); });
+      if (sell.lines.some(function (x) { return x.i.have > 1; })) pc.appendChild(sellBtn('All I have', 'sk', function () { sell.lines.forEach(function (x) { x.n = x.i.have; }); puts.forEach(function (g) { g(); }); done(); }));
+      b.appendChild(pc);
+    }
+    sell.lines.forEach(function (x) {
+      var r = OcDeals.el('div', 'sli'), t = OcDeals.el('span', 'sn', x.i.item), c = OcDeals.el('span', 'sls');
+      t.title = x.i.item + ', worth ' + OcDeals.gold(x.i.worth) + ' gold';
+      r.appendChild(sellPic(x.i)); r.appendChild(t); r.appendChild(c);
+      if (x.i.have > 1) { var n = stepper(function () { return x.n; }, function (v) { x.n = v; }, 1, x.i.have, 1, done); c.appendChild(n); c.appendChild(OcDeals.el('span', 'stip', 'of ' + x.i.have)); puts.push(n.put); }
+      var p = stepper(function () { return x.price; }, function (v) { x.price = v; }, 1, 1000000, Math.max(1, Math.round(x.i.worth / 20)), done);
+      c.appendChild(p); puts.push(p.put); c.appendChild(OcDeals.el('span', 'stip', x.i.have > 1 ? 'gold each' : 'gold'));
+      x.sum = OcDeals.el('b', 'sls2', ''); c.appendChild(x.sum);
+      c.appendChild(sellBtn('\u00d7', 'sx', function () { sell.lines = sell.lines.filter(function (y) { return y !== x; }); delete sell.on[x.i.form]; if (!sell.lines.length) sell.lines = null; renderSell(); }, 'Not this one'));
+      l.appendChild(r);
+    });
+    b.appendChild(l);
+    if (sell.rest.length) b.appendChild(OcDeals.el('div', 'sheld', sell.most + ' things to a post: the other ' + sell.rest.length + ' come next.'));
+    if (sell.to) {
+      var how = OcDeals.el('div', 'skinds');
+      [['In Trade, by name', false], ['In a whisper', true]].forEach(function (o) { how.appendChild(sellBtn(o[0], 'sk' + (sell.whisper === o[1] ? ' on' : ''), function () { sell.whisper = o[1]; renderSell(); })); });
+      b.appendChild(how);
+    }
+    f.appendChild(sum);
+    f.appendChild(sellBtn('Back', '', function () { sell.lines = null; renderSell(); }));
+    f.appendChild(sellBtn('Offer it', 'sgo go', offerLines));
+    b.appendChild(f);
+    done();
+    var first = l.querySelector('input'); if (first) sellFocus(first);
+  }
+  function offerLines() {
+    if (!sell.lines || !sell.lines.length) return;
+    send('dealNew', JSON.stringify({ items: sell.lines.map(function (x) { return { form: x.i.form, n: x.n, price: x.price }; }), to: sell.to, whisper: sell.whisper }));
+    if (sell.rest.length) sellNext(sell.rest); else closeSell();
   }
 
   function openNotes() {
@@ -7530,7 +7907,7 @@ window.OcEmo = (function () {
     setChannel(currentTab() === 'world' ? 'world' : 'say');
     if (snap.keep) { OcTags.load(input, snap.draft, nameAt); snap.keep = false; setChannel('world'); updateMode(); }   // back from the picture button
     else if (snapAttached()) setChannel('world');
-    if (!state.beside) setTimeout(function () { input.focus(); }, 0);   // (beside the browser: once it has the keyboard)
+    if (!state.beside) setTimeout(function () { if (!(d.deal && sayUp() && sayFocus())) input.focus(); }, 0);   // (beside the browser: once it has the keyboard; 2.8.0: Shift and the open key: the trade window's line)
     scrollToEnd(true);
     renderSnap();
     // 2.0.8: the open box has been drawn: the plugin covers the feed only now (until then it shows the box)
@@ -8041,7 +8418,7 @@ window.OcEmo = (function () {
     own.field = input;
     if (own.x < 0) { own.x = window.innerWidth / 2; own.y = window.innerHeight / 2; }
     window.cbFocus(arg);
-    setSel(input, input.value.length, input.value.length);
+    if (!(d.deal && sayUp() && sayFocus())) setSel(input, input.value.length, input.value.length);
     drawCaret();
   });
 

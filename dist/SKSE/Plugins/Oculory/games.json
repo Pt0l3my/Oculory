@@ -644,6 +644,657 @@
    "only": "you"
   },
   {
+   "id": "bench",
+   "name": "Sharper Than Yesterday",
+   "what": "improve {n} weapons or pieces of armour",
+   "every": "day",
+   "stat": "improved",
+   "n": 3,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Mehrunes Dagon"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "stone",
+   "name": "Under Your Star",
+   "what": "find a standing stone",
+   "every": "day",
+   "stat": "stones",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Azura",
+    "Akatosh",
+    "Hermaeus Mora"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "chests",
+   "name": "What the Dead Do Not Need",
+   "what": "open {n} chests",
+   "every": "day",
+   "stat": "chests",
+   "n": 5,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Nocturnal",
+    "Clavicus Vile",
+    "Zenithar"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "eat",
+   "name": "Seconds, Please",
+   "what": "eat {n} meals",
+   "every": "day",
+   "stat": "eaten",
+   "n": 4,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Sanguine",
+    "Mara",
+    "Namira"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "teacher",
+   "name": "Never Too Old",
+   "what": "have a trainer teach you something",
+   "every": "day",
+   "stat": "trained",
+   "n": 1,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Julianos",
+    "Talos",
+    "Boethiah"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "silver",
+   "name": "A Silver Tongue",
+   "what": "talk somebody round",
+   "every": "day",
+   "stat": "persuaded",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Mephala",
+    "Dibella",
+    "Clavicus Vile"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "beasts",
+   "name": "Teeth and Claws",
+   "what": "bring down {n} monsters",
+   "every": "day",
+   "stat": "creatures",
+   "n": 4,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Hircine",
+    "Malacath",
+    "Stendarr"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "daedra",
+   "name": "Send Them Back",
+   "what": "send a Daedra back to Oblivion",
+   "every": "day",
+   "stat": "daedra",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Stendarr",
+    "Meridia",
+    "Arkay"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "brawl",
+   "name": "Bare Knuckles",
+   "what": "win a brawl",
+   "every": "day",
+   "stat": "brawls",
+   "n": 1,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Malacath",
+    "Sanguine",
+    "Talos"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "shout",
+   "name": "Let Them Hear You",
+   "what": "shout {n} times",
+   "every": "day",
+   "stat": "shouted",
+   "n": 5,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Talos",
+    "Akatosh",
+    "Kynareth"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "souls",
+   "name": "Bottled",
+   "what": "trap {n} souls",
+   "every": "day",
+   "stat": "souls",
+   "n": 2,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Molag Bal",
+    "Vaermina",
+    "Clavicus Vile"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "herbs",
+   "name": "Green Fingers",
+   "what": "pick {n} plants",
+   "every": "day",
+   "stat": "picked",
+   "n": 10,
+   "points": 110,
+   "renown": 2,
+   "gods": [
+    "Kynareth",
+    "Peryite",
+    "Namira"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "nirnroot",
+   "name": "It Hums",
+   "what": "find a nirnroot",
+   "every": "day",
+   "stat": "nirnroots",
+   "n": 1,
+   "points": 170,
+   "renown": 2,
+   "gods": [
+    "Peryite",
+    "Nocturnal",
+    "Kynareth"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "wings",
+   "name": "Catch and Pluck",
+   "what": "catch {n} butterflies, moths or dragonflies",
+   "every": "day",
+   "stat": "wings",
+   "n": 4,
+   "points": 110,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Kynareth",
+    "Azura"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "favour",
+   "name": "Somebody Asked Nicely",
+   "what": "do somebody a favour",
+   "every": "day",
+   "stat": "favours",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Stendarr",
+    "Arkay"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "spell",
+   "name": "A New Trick",
+   "what": "learn a spell",
+   "every": "day",
+   "stat": "spells",
+   "n": 1,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Azura"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "better",
+   "name": "A Little Better",
+   "what": "get better at {n} things",
+   "every": "day",
+   "stat": "skills",
+   "n": 2,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Boethiah",
+    "Talos",
+    "Julianos"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "sleep",
+   "name": "Sleep on It",
+   "what": "sleep {n} hours",
+   "every": "day",
+   "stat": "slept",
+   "n": 7,
+   "points": 100,
+   "renown": 2,
+   "gods": [
+    "Vaermina",
+    "Azura",
+    "Mara"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "market",
+   "name": "Across the Counter",
+   "what": "trade with {n} merchants",
+   "every": "day",
+   "stat": "barters",
+   "n": 3,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Dibella"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "ghost",
+   "name": "Never There",
+   "what": "strike {n} times from the shadows",
+   "every": "day",
+   "stat": "sneaks",
+   "n": 3,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Nocturnal",
+    "Mephala",
+    "Boethiah"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "enter",
+   "name": "Be in It",
+   "what": "enter one of the challenges",
+   "every": "day",
+   "stat": "entries",
+   "n": 1,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Boethiah",
+    "Sheogorath",
+    "Dibella"
+   ],
+   "needs": [
+    "chOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "d_kind_two",
+   "name": "Good Company",
+   "what": "like {n} posts and answer {m}",
+   "every": "day",
+   "stat": "likes_given",
+   "n": 3,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Azura",
+    "Stendarr"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "two",
+   "stat2": "replies",
+   "m": 2
+  },
+  {
+   "id": "d_shot_two",
+   "name": "Proof",
+   "what": "post a selfie, and get {m} likes on your pictures",
+   "every": "day",
+   "stat": "selfies",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Meridia",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "two",
+   "stat2": "pic_likes",
+   "m": 2
+  },
+  {
+   "id": "d_deal_two",
+   "name": "Buy Low, Sell High",
+   "what": "ask the market for something and sell {m} things",
+   "every": "day",
+   "stat": "wanted",
+   "n": 1,
+   "points": 170,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Nocturnal"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": "",
+   "type": "two",
+   "stat2": "sold",
+   "m": 5
+  },
+  {
+   "id": "d_word_two",
+   "name": "In Public and in Private",
+   "what": "write {n} posts and whisper {m} times",
+   "every": "day",
+   "stat": "posts",
+   "n": 2,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Mephala",
+    "Boethiah",
+    "Nocturnal"
+   ],
+   "needs": [],
+   "only": "",
+   "type": "two",
+   "stat2": "whispers",
+   "m": 2
+  },
+  {
+   "id": "d_hunt_two",
+   "name": "From the Field to the Pot",
+   "what": "bring down an animal and cook {m} meals",
+   "every": "day",
+   "stat": "hunted",
+   "n": 1,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Hircine",
+    "Namira",
+    "Mara"
+   ],
+   "needs": [],
+   "only": "you",
+   "type": "two",
+   "stat2": "cooked",
+   "m": 2
+  },
+  {
+   "id": "d_deep_two",
+   "name": "In and Out Again",
+   "what": "clear a dungeon and write a post",
+   "every": "day",
+   "stat": "dungeons",
+   "n": 1,
+   "points": 220,
+   "renown": 2,
+   "gods": [
+    "Meridia",
+    "Hermaeus Mora",
+    "Malacath"
+   ],
+   "needs": [],
+   "only": "you",
+   "type": "two",
+   "stat2": "posts",
+   "m": 1
+  },
+  {
+   "id": "d_all_likes",
+   "name": "A Warm Day",
+   "what": "give {n} likes, all of Skyrim together",
+   "every": "day",
+   "stat": "likes_given",
+   "n": 60,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Azura",
+    "Kynareth"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "d_all_posts",
+   "name": "Make Some Noise",
+   "what": "write {n} posts, all of Skyrim together",
+   "every": "day",
+   "stat": "posts",
+   "n": 70,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Sheogorath",
+    "Talos",
+    "Sanguine"
+   ],
+   "needs": [],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "d_all_crabs",
+   "name": "The Great Crab Count",
+   "what": "post {n} mudcrabs, all of Skyrim together",
+   "every": "day",
+   "stat": "crabs",
+   "n": 12,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Sheogorath",
+    "Peryite",
+    "Hircine"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "d_all_sold",
+   "name": "Empty Shelves",
+   "what": "sell {n} things, all of Skyrim together",
+   "every": "day",
+   "stat": "sold",
+   "n": 250,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Malacath"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "d_side_loud",
+   "name": "Loud or Kind",
+   "what": "take a side: write posts for {a}, or like other people's for {b}",
+   "every": "day",
+   "stat": "posts",
+   "n": 40,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Boethiah",
+    "Mehrunes Dagon",
+    "Malacath"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "likes_given",
+   "m": 50
+  },
+  {
+   "id": "d_side_face",
+   "name": "Faces or Places",
+   "what": "take a side: post selfies for {a}, or photos of anything else for {b}",
+   "every": "day",
+   "stat": "selfies",
+   "n": 6,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Clavicus Vile",
+    "Vaermina"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "photos",
+   "m": 5
+  },
+  {
+   "id": "d_side_say",
+   "name": "Out Loud or Under the Breath",
+   "what": "take a side: answer posts for {a}, or whisper for {b}",
+   "every": "day",
+   "stat": "replies",
+   "n": 40,
+   "points": 170,
+   "renown": 2,
+   "gods": [
+    "Mephala",
+    "Nocturnal",
+    "Molag Bal"
+   ],
+   "needs": [],
+   "only": "",
+   "type": "rivals",
+   "stat2": "whispers",
+   "m": 20
+  },
+  {
+   "id": "d_side_trade",
+   "name": "Give or Take",
+   "what": "take a side: sell things for {a}, or ask the market for things for {b}",
+   "every": "day",
+   "stat": "sold",
+   "n": 200,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Peryite"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "wanted",
+   "m": 12
+  },
+  {
    "id": "w_likes",
    "name": "Darling of the Hum",
    "what": "collect {n} likes",
@@ -920,6 +1571,292 @@
    ],
    "needs": [],
    "only": "you"
+  },
+  {
+   "id": "w_craft",
+   "name": "Master of the Bench",
+   "what": "improve {n} weapons or pieces of armour",
+   "every": "week",
+   "stat": "improved",
+   "n": 12,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Mehrunes Dagon"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_stones",
+   "name": "Reader of Stones",
+   "what": "find {n} standing stones",
+   "every": "week",
+   "stat": "stones",
+   "n": 2,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Azura",
+    "Akatosh",
+    "Hermaeus Mora"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_monsters",
+   "name": "The Woods Are Quieter Now",
+   "what": "bring down {n} monsters",
+   "every": "week",
+   "stat": "creatures",
+   "n": 20,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Hircine",
+    "Stendarr",
+    "Malacath"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_undead",
+   "name": "Let Them Sleep",
+   "what": "put {n} undead back to rest",
+   "every": "week",
+   "stat": "undead",
+   "n": 35,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Arkay",
+    "Meridia",
+    "Stendarr"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_favours",
+   "name": "Known to Be Helpful",
+   "what": "do {n} favours",
+   "every": "week",
+   "stat": "favours",
+   "n": 4,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Stendarr",
+    "Arkay"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_travel",
+   "name": "Dust on the Boots",
+   "what": "discover {n} places",
+   "every": "week",
+   "stat": "places",
+   "n": 10,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Hircine"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_books",
+   "name": "By Candlelight",
+   "what": "read {n} books",
+   "every": "week",
+   "stat": "books",
+   "n": 10,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Vaermina"
+   ],
+   "needs": [],
+   "only": "you"
+  },
+  {
+   "id": "w_entries",
+   "name": "Always in It",
+   "what": "enter {n} challenges",
+   "every": "week",
+   "stat": "entries",
+   "n": 4,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Boethiah",
+    "Sheogorath",
+    "Dibella"
+   ],
+   "needs": [
+    "chOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_daily",
+   "name": "Every Day Counts",
+   "what": "finish {n} quests of the day",
+   "every": "week",
+   "stat": "d_quests",
+   "n": 6,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Peryite",
+    "Jyggalag",
+    "Zenithar"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_name_two",
+   "name": "Seen and Heard",
+   "what": "write {n} posts and collect {m} likes",
+   "every": "week",
+   "stat": "posts",
+   "n": 12,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Meridia",
+    "Azura"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "two",
+   "stat2": "likes_got",
+   "m": 12
+  },
+  {
+   "id": "w_studio_two",
+   "name": "Before and Behind the Lens",
+   "what": "post {n} selfies and {m} photos of anything else",
+   "every": "week",
+   "stat": "selfies",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Kynareth",
+    "Hermaeus Mora"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": "",
+   "type": "two",
+   "stat2": "photos",
+   "m": 3
+  },
+  {
+   "id": "w_all_likes",
+   "name": "The Kindest Week",
+   "what": "give {n} likes, all of Skyrim together",
+   "every": "week",
+   "stat": "likes_given",
+   "n": 450,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Azura",
+    "Stendarr"
+   ],
+   "needs": [
+    "wcReactions"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "w_all_deals",
+   "name": "A Handshake a Minute",
+   "what": "close {n} deals, all of Skyrim together",
+   "every": "week",
+   "stat": "deals",
+   "n": 60,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Mephala"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "w_side_war",
+   "name": "Words or Pictures",
+   "what": "take a side: write posts for {a}, or put up memes, for {b}",
+   "every": "week",
+   "stat": "posts",
+   "n": 300,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Julianos",
+    "Boethiah",
+    "Hermaeus Mora"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "memes",
+   "m": 25
+  },
+  {
+   "id": "w_side_hype",
+   "name": "Fire or Gold",
+   "what": "take a side: hype posts for {a}, or earn gold for {b}",
+   "every": "week",
+   "stat": "hype_given",
+   "n": 40,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Mehrunes Dagon",
+    "Talos",
+    "Meridia"
+   ],
+   "needs": [
+    "wcReactions",
+    "wcFlare",
+    "ecOn"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "gold",
+   "m": 9000
   }
  ],
  "events": [
@@ -1749,6 +2686,627 @@
    "needs": []
   },
   {
+   "id": "cap_dark",
+   "name": "It Is Not What It Looks Like",
+   "what": "explain the picture above as if you had been caught",
+   "every": "day",
+   "medium": "caption",
+   "judge": "the excuse that makes the picture worse",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Vaermina",
+    "Nocturnal",
+    "Boethiah"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "cap_sell",
+   "name": "As Seen Above",
+   "what": "sell what is in the picture above",
+   "every": "day",
+   "medium": "caption",
+   "judge": "whether one would pay for it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Peryite"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "cap_news",
+   "name": "Read All About It",
+   "what": "the headline that belongs to the picture above",
+   "every": "day",
+   "medium": "caption",
+   "judge": "the headline one would stop walking for",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mephala",
+    "Hermaeus Mora",
+    "Azura"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "cap_last",
+   "name": "Famous Last Words",
+   "what": "what was said right before the picture above",
+   "every": "day",
+   "medium": "caption",
+   "judge": "how sure of themselves they sound",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Arkay",
+    "Sheogorath",
+    "Namira"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "morning_meme",
+   "name": "Before Breakfast",
+   "what": "a meme about mornings",
+   "every": "day",
+   "medium": "meme",
+   "judge": "whether everybody who has ever got up nods",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Vaermina",
+    "Sheogorath"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "hold_meme",
+   "name": "Ours Is Worse",
+   "what": "a meme about the hold you live in",
+   "every": "day",
+   "medium": "meme",
+   "judge": "the one its own people would post",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Malacath",
+    "Talos",
+    "Boethiah"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "god_meme",
+   "name": "Careful Now",
+   "what": "a meme about a god. Any god",
+   "every": "day",
+   "medium": "meme",
+   "judge": "nerve, and whether it is funny enough to be forgiven",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Clavicus Vile",
+    "Mehrunes Dagon"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "tired",
+   "name": "Long Day",
+   "what": "a selfie that shows what your day was like",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "how much of the day is in the face",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Arkay",
+    "Mara",
+    "Zenithar"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "serious",
+   "name": "No Smiling",
+   "what": "the most serious selfie you can manage",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "dignity, or how close they came to losing it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Jyggalag",
+    "Akatosh",
+    "Molag Bal"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "where",
+   "name": "Guess Where I Am",
+   "what": "a selfie from somewhere worth being",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "the place, and whether one wants to be there",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Kynareth",
+    "Nocturnal",
+    "Hircine"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "weather",
+   "name": "Skyrim, Again",
+   "what": "a photo of the weather",
+   "every": "day",
+   "medium": "photo",
+   "judge": "whether one feels it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Peryite"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "small_photo",
+   "name": "The Small Things",
+   "what": "a photo of something small that nobody looks at",
+   "every": "day",
+   "medium": "photo",
+   "judge": "the eye it took to see it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Namira",
+    "Dibella",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "home_photo",
+   "name": "Where I Live",
+   "what": "a photo of a place you know well",
+   "every": "day",
+   "medium": "photo",
+   "judge": "whether it looks lived in",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mara",
+    "Zenithar",
+    "Arkay"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "six",
+   "name": "In Six Words",
+   "what": "your life in six words",
+   "every": "day",
+   "medium": "words",
+   "judge": "how much is left out, and still there",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Azura",
+    "Arkay",
+    "Vaermina"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "job",
+   "name": "Help Wanted",
+   "what": "the strangest job on offer in Skyrim",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether one would apply",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Clavicus Vile",
+    "Zenithar",
+    "Sheogorath"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "rule",
+   "name": "House Rules",
+   "what": "the one rule your house has, and why",
+   "every": "day",
+   "medium": "words",
+   "judge": "the story behind the rule",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Jyggalag",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "rumour",
+   "name": "You Did Not Hear It from Me",
+   "what": "a rumour about a place, not a person",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether it is all over Skyrim by evening",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mephala",
+    "Nocturnal",
+    "Vaermina"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "weird_law",
+   "name": "By Order of the Jarl",
+   "what": "a law that must have a story behind it",
+   "every": "day",
+   "medium": "words",
+   "judge": "the story one can guess",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Jyggalag",
+    "Julianos",
+    "Peryite"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "comeback",
+   "name": "What I Should Have Said",
+   "what": "the answer you only thought of on the way home",
+   "every": "day",
+   "medium": "words",
+   "judge": "how much it would have hurt",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Boethiah",
+    "Malacath",
+    "Mehrunes Dagon"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "fear",
+   "name": "Silly, Really",
+   "what": "the silliest thing you are afraid of",
+   "every": "day",
+   "medium": "words",
+   "judge": "that they mean it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Vaermina",
+    "Namira",
+    "Molag Bal"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "luck",
+   "name": "Lucky Me",
+   "what": "the luckiest thing that ever happened to you",
+   "every": "day",
+   "medium": "words",
+   "judge": "how nearly it went wrong",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Nocturnal",
+    "Clavicus Vile",
+    "Akatosh"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "smell",
+   "name": "You Can Smell It",
+   "what": "describe a smell so that everyone smells it",
+   "every": "day",
+   "medium": "words",
+   "judge": "who has to open a window",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Namira",
+    "Peryite",
+    "Dibella"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "gift",
+   "name": "You Should Not Have",
+   "what": "the worst present you ever got",
+   "every": "day",
+   "medium": "words",
+   "judge": "how they thanked for it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Mara",
+    "Sheogorath",
+    "Clavicus Vile"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "trade_secret",
+   "name": "Trade Secret",
+   "what": "something about your trade that customers should not know",
+   "every": "day",
+   "medium": "words",
+   "judge": "how many will never buy it again",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Zenithar",
+    "Peryite",
+    "Nocturnal"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "animal",
+   "name": "That Goat Again",
+   "what": "the worst animal you ever met",
+   "every": "day",
+   "medium": "words",
+   "judge": "whose side one is on in the end",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Hircine",
+    "Kynareth",
+    "Malacath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "tourist",
+   "name": "Welcome to Skyrim",
+   "what": "one thing every stranger gets wrong about Skyrim",
+   "every": "day",
+   "medium": "words",
+   "judge": "how tired they are of explaining it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Talos",
+    "Kynareth",
+    "Akatosh"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "honest_ad",
+   "name": "Honest Work",
+   "what": "an honest advertisement for your own services",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether the honesty sells it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Stendarr",
+    "Zenithar",
+    "Arkay"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "last_meal",
+   "name": "Last Meal",
+   "what": "what you would eat before you are executed",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether one gets hungry or worried",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sanguine",
+    "Arkay",
+    "Molag Bal"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "school",
+   "name": "What They Taught Me",
+   "what": "the best thing you learned the hard way",
+   "every": "day",
+   "medium": "words",
+   "judge": "how hard the way was",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Julianos",
+    "Boethiah",
+    "Hermaeus Mora"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "ghosts",
+   "name": "There Is Someone in the Cellar",
+   "what": "what lives in your cellar",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether one still goes down there",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Vaermina",
+    "Arkay",
+    "Meridia"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "dream",
+   "name": "Last Night",
+   "what": "the strangest dream you had of late",
+   "every": "day",
+   "medium": "words",
+   "judge": "that it could only be a dream, or that one is not sure",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Vaermina",
+    "Azura",
+    "Sheogorath"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "bet",
+   "name": "I Bet You",
+   "what": "a bet nobody could refuse",
+   "every": "day",
+   "medium": "words",
+   "judge": "how fast one would take it, and how fast one would regret it",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Clavicus Vile",
+    "Sanguine",
+    "Mehrunes Dagon"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "one_word",
+   "name": "One Word",
+   "what": "Skyrim in one word, and no explanation",
+   "every": "day",
+   "medium": "words",
+   "judge": "the word nobody else had, and everybody agrees with",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Jyggalag",
+    "Akatosh",
+    "Kynareth"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "neighbour",
+   "name": "The People Next Door",
+   "what": "the worst neighbour you ever had",
+   "every": "day",
+   "medium": "words",
+   "judge": "whether the neighbour might be themselves",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Malacath",
+    "Stendarr",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "future",
+   "name": "A Hundred Years On",
+   "what": "what they will say about you in a hundred years",
+   "every": "day",
+   "medium": "words",
+   "judge": "hope against honesty",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Azura",
+    "Talos",
+    "Hermaeus Mora"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
    "id": "w_meme",
    "name": "Meme of the Week",
    "what": "one meme each, your very best",
@@ -2012,6 +3570,271 @@
    ],
    "dragons": true,
    "needs": []
+  },
+  {
+   "id": "w_dark_meme",
+   "name": "Buried for a Reason",
+   "what": "the meme you never dared to post",
+   "every": "week",
+   "medium": "meme",
+   "judge": "whether it should have stayed there",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Namira",
+    "Boethiah",
+    "Vaermina"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "w_character",
+   "name": "Not Who You Think",
+   "what": "one selfie that shows a side of you nobody knows",
+   "every": "week",
+   "medium": "selfie",
+   "judge": "whether one looks at them differently afterwards",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Mephala",
+    "Azura",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_light",
+   "name": "Good Light",
+   "what": "one photo in which the light does the work",
+   "every": "week",
+   "medium": "photo",
+   "judge": "the light, and that they waited for it",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Meridia",
+    "Azura",
+    "Dibella"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_lonely",
+   "name": "Nobody for Miles",
+   "what": "one photo of the loneliest place you know",
+   "every": "week",
+   "medium": "photo",
+   "judge": "whether one wants to go there or run",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Namira",
+    "Kynareth",
+    "Nocturnal"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "w_caption",
+   "name": "The Story of the Picture",
+   "what": "three sentences on how it came to the picture above",
+   "every": "week",
+   "medium": "caption",
+   "judge": "whether one believes it, and wishes it were true",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Hermaeus Mora",
+    "Sheogorath",
+    "Mephala"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "w_quest",
+   "name": "Kindly Bring Me",
+   "what": "a quest you would give a wandering hero",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether a hero would take it, and what it says about who gives it",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Clavicus Vile",
+    "Hircine",
+    "Hermaeus Mora"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_history",
+   "name": "As It Truly Was",
+   "what": "what really happened at some famous moment of history",
+   "every": "week",
+   "medium": "words",
+   "judge": "how much more likely it is than the books",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Akatosh",
+    "Julianos",
+    "Talos"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_trial",
+   "name": "In My Defence",
+   "what": "your defence before the jarl, for something you certainly did",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether one would let them go",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Stendarr",
+    "Nocturnal",
+    "Boethiah"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_menu",
+   "name": "The Feast",
+   "what": "a menu for a feast in honour of your worst enemy",
+   "every": "week",
+   "medium": "words",
+   "judge": "the malice in every course",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Sanguine",
+    "Namira",
+    "Molag Bal"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_guide",
+   "name": "How to Survive",
+   "what": "three rules for surviving your trade",
+   "every": "week",
+   "medium": "words",
+   "judge": "that all three were learned from somebody who did not",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Malacath",
+    "Zenithar",
+    "Arkay"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_myth",
+   "name": "Why the Mudcrab Walks Sideways",
+   "what": "a myth that explains something small",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether one would tell it to children, and whether one should",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Azura",
+    "Kynareth",
+    "Peryite"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_reference",
+   "name": "To Whoever Hires Them Next",
+   "what": "a reference for the worst helper you ever had",
+   "every": "week",
+   "medium": "words",
+   "judge": "politeness as a weapon",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Peryite",
+    "Zenithar",
+    "Jyggalag"
+   ],
+   "dragons": false,
+   "needs": []
+  },
+  {
+   "id": "w_vow",
+   "name": "I Hereby Swear",
+   "what": "a vow you will break by the end of the week",
+   "every": "week",
+   "medium": "words",
+   "judge": "how solemn it is and how short it will last",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Stendarr",
+    "Sanguine",
+    "Talos"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_sermon",
+   "name": "Sit Down, All of You",
+   "what": "a sermon in praise of a god nobody prays to",
+   "every": "week",
+   "medium": "words",
+   "judge": "whether one would leave a coin",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Jyggalag",
+    "Namira",
+    "Malacath"
+   ],
+   "dragons": true,
+   "needs": []
+  },
+  {
+   "id": "w_diary",
+   "name": "Dear Diary",
+   "what": "the page of your diary nobody was meant to read",
+   "every": "week",
+   "medium": "words",
+   "judge": "what it does not say outright",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Mephala",
+    "Mara",
+    "Vaermina"
+   ],
+   "dragons": false,
+   "needs": []
   }
  ],
  "riddles": [
@@ -2169,6 +3992,60 @@
     "eyes",
     "eye",
     "ears"
+   ]
+  },
+  {
+   "q": "I have a hundred legs and cannot stand.",
+   "a": [
+    "broom",
+    "brush"
+   ]
+  },
+  {
+   "q": "The one who made me did not want me, the one who bought me did not need me, the one who needs me does not know it.",
+   "a": [
+    "coffin",
+    "casket",
+    "grave"
+   ]
+  },
+  {
+   "q": "I go through the door and never come in.",
+   "a": [
+    "keyhole",
+    "lock",
+    "key"
+   ]
+  },
+  {
+   "q": "Full by day and empty by night, and feet are all I eat.",
+   "a": [
+    "shoes",
+    "boots",
+    "shoe",
+    "boot"
+   ]
+  },
+  {
+   "q": "Feed me and I live. Give me a drink and I die.",
+   "a": [
+    "fire",
+    "flame"
+   ]
+  },
+  {
+   "q": "I am lighter than a feather, and the strongest cannot hold me for long.",
+   "a": [
+    "breath",
+    "your breath"
+   ]
+  },
+  {
+   "q": "I am yours the day you are given me, and once you have given me, you should keep me.",
+   "a": [
+    "word",
+    "promise",
+    "your word"
    ]
   },
   {

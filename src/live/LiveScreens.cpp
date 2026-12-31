@@ -675,7 +675,7 @@ namespace
         }
         if (!a_f.pic.empty()) {
             const auto pictures = Pictures::FolderFs();
-            p.picture = a_images.Get(pictures / std::filesystem::path(a_f.pic), 480);
+            p.picture = a_images.Get(Pictures::SmallOrFull(a_f.pic), 480);
             if (!p.picture && a_f.id) p.picture = a_images.Get(pictures / L"posted" / std::filesystem::path(std::format("{}_{}", a_f.id, a_f.pic)), 480);
         }
         return p;
@@ -830,7 +830,7 @@ namespace
         }
         for (const auto& pic : Eyes::Of(per.name)) {
             if (per.pictures.size() >= 12) break;
-            if (auto img = a_images.Get(Pictures::FolderFs() / std::filesystem::path(pic.file), 320)) per.pictures.push_back(img);
+            if (auto img = a_images.Get(Pictures::SmallOrFull(pic.file), 320)) per.pictures.push_back(img);
         }
     }
     void Worker()
@@ -933,7 +933,7 @@ namespace
                         }
                         switch (act.kind) {
                         case Live::Activity::Kind::Write:
-                            if (!pend->picture.empty()) act.picture = images.Get(Pictures::FolderFs() / std::filesystem::path(pend->picture), 480);
+                            if (!pend->picture.empty()) act.picture = images.Get(Pictures::SmallOrFull(pend->picture), 480);
                             break;
                         case Live::Activity::Kind::React:
                             if (const auto fp = WorldChat::PostById(act.post)) act.target = PostOf(*fp, RolesNow(), images, player);

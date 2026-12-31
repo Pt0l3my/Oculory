@@ -15,6 +15,35 @@ int main()
     check(TakesIt(3, 0, 2, 3, true) && !TakesIt(3, 0, 2, 3, false), "a few coins, when they asked");
     check(TakesIt(50, 0, 100, 110, false) && !TakesIt(90, 0, 100, 110, false), "a bargain in passing");
     check(!TakesIt(50, 0, 100, 20, true), "not without the gold");
+    // 2.8.0: what of a stack can be sold
+    {
+        const Piece worn{ 1, true }, fine{ 1, false, true }, liked{ 1, false, false, true }, taken{ 3, false, false, false, true }, counted{ 4 };
+        auto s = SpareOf(10, {}, false, false);
+        check(s.plain == 10 && s.all == 10, "a plain stack");
+        s = SpareOf(10, { counted }, false, false);
+        check(s.plain == 6 && s.all == 10, "a mere count holds nothing back");
+        s = SpareOf(6, { worn, fine, liked }, false, false);
+        check(s.all == 3 && s.worn == 1 && s.improved == 1 && s.favourite == 1, "three of six are held back");
+        s = SpareOf(6, { worn, liked, taken }, true, true);
+        check(s.all == 5 && s.plain == 1 && s.worn == 1, "favourites and stolen ones when you say so");
+        s = SpareOf(5, { taken }, false, false);
+        check(s.all == 2 && s.stolen == 3, "stolen ones");
+        s = SpareOf(1, { Piece{ 5, true } }, false, false);
+        check(s.all == 0 && s.worn == 1, "never more than there are");
+    }
+    // ... and what you write in the trade window
+    {
+        struct { const char* text; int near_; Word kind; int price; } const kSaid[] = {
+            { "240 and it's yours", 186, Word::Price, 240 }, { "240", 186, Word::Price, 240 }, { "make it 40", 31, Word::Price, 40 }, { "1,200 gold", 900, Word::Price, 1200 }, { "how about 35?", 31, Word::Price, 35 },
+            { "I'd do 200, not less", 186, Word::Price, 200 }, { "for 50 gold each I might", 10, Word::Price, 50 }, { "no less than 220.", 186, Word::Price, 220 }, { "25g", 31, Word::Price, 25 },
+            { "I have 3 left", 186, Word::Talk, 0 }, { "give me 2 days", 186, Word::Talk, 0 }, { "that's 20% off already", 30, Word::Talk, 0 }, { "where did you get it?", 30, Word::Talk, 0 }, { "I sold 2 of them yesterday", 3, Word::Talk, 0 },
+            { "Deal!", 5, Word::Yes, 0 }, { "ok, deal", 5, Word::Yes, 0 }, { "It's yours.", 5, Word::Yes, 0 }, { "yes, where are you?", 5, Word::Talk, 0 }, { "No.", 5, Word::No, 0 }, { "no thanks", 5, Word::No, 0 }, { "no idea what it's worth", 5, Word::Talk, 0 },
+            { "", 5, Word::Talk, 0 }, { "see you at 8:30", 9, Word::Talk, 0 } };
+        for (const auto& k : kSaid) {
+            const auto a = Read(k.text, k.near_);
+            check(a.kind == k.kind && a.price == k.price, std::string("\"") + k.text + "\" is read as " + std::to_string(static_cast<int>(a.kind)) + ", " + std::to_string(a.price));
+        }
+    }
     long agreed = 0, saved = 0, asked = 0, longest = 0;
     for (int i = 0; i < 20000; ++i) {
         const int price = 1 + static_cast<int>(rng() % 900), floor = Floor(price, "n" + std::to_string(rng() % 50), 1.0, i % 7 == 0);

@@ -1899,8 +1899,13 @@ namespace
                 Toggle(v, "dcInWorld", "Show them in World too", "Off: a trade post seen in World is only its words; the card is in the Trade channel. What is offered to you, in a whisper or in its own window, always shows. Also on the chatbox's gear page.");
             }
             Toggle(v, "dcSell", "You sell too", "Sell something on the Trade tab, or Offer something in the menu on a name. People buy at what a thing is worth to them, with their own purse.");
+            {
+                Dep t(!On(v, "dcSell"));
+                Toggle(v, "dcFavourites", "Favourites are for sale too", "The list to sell from has your favourites as well. What you wear, improved, enchanted, renamed or poisoned, and what a quest needs, is never in it; it says how much is held back and why.");
+                Toggle(v, "dcStolen", "What you stole, too", "Things that belong to somebody else are in the list as well. Nobody in the channel asks where they come from.");
+            }
             Toggle(v, "dcWords", "The model writes the ads", "Off: the few words over a card come from a list. On: each ad is a request to the model, as before.");
-            Toggle(v, "dcPop", "A window for offers to you", "An offer to you opens beside your avatar as well. Enter opens the box to answer it.");
+            Toggle(v, "dcPop", "A window for offers to you", "An offer to you, or a bid for something of yours, opens beside your avatar as well. Shift and the open key put the cursor in its own line: a price there is your haggle, \"deal\" and \"no\" are the buttons, and anything else goes to whoever you trade with.");
             Dep w(!On(v, "dcPop"));
             Choice(v, "dcSide", "Where it opens", { { "drag", "Where I drag it" }, { "left", "Left of the avatar" }, { "right", "Right of it" }, { "top", "Above it" }, { "below", "Below it" } },
                 "Where I drag it: at first left of your avatar, or right of it when there is no room. The others go to the other side when there is no room.");
@@ -1962,7 +1967,17 @@ namespace
             "Each morning of the game a god, a Prince or a living dragon asks everybody for something, and once a week for something bigger: sell ten things, post three "
             "photos, make two friends, clear a dungeon. Whoever does it gets Flare points and renown, you and the people of the channel alike; where only you can do a thing, "
             "for them a good day at their own trade counts. The list is SKSE/Plugins/Oculory/games.json: change it or add your own.");
-        Toggle(v, "qsNotices", "The plain facts under the host's words", "Whoever sets something announces it, in World and in their own words. Under them, in brackets: its name, what is to be done, until when and what it is worth. Off: their words alone.");
+        {
+            Dep dn(!On(v, "qsOn"));
+            Slider(v, "qsDayMin", "A day, at least", 0.0f, 5.0f, "%.0f", true, "Quests of the day. The first comes in the morning, the others in the course of the day.");
+            Slider(v, "qsDayMax", "A day, at most", 0.0f, 5.0f, "%.0f", true, "Beyond the least, each is one god's turn, and whether they take it depends on their mood. Several at once pay less each, so a day is worth about as much as before.");
+            Slider(v, "qsWeekMin", "A week, at least", 0.0f, 5.0f, "%.0f", true, "Quests of the week.");
+            Slider(v, "qsWeekMax", "A week, at most", 0.0f, 5.0f, "%.0f", true, "Quests of the week.");
+        }
+        Toggle(v, "qsMoods", "As the gods are in the mood", "Each god has a temper (Peryite never misses a day, Sanguine can hardly be bothered) and a mood: many who did what they asked please them, nobody makes them sulk. "
+            "A keen one pays more; a lazy one comes late, writes little and pays less, or leaves it altogether, which the page tells. For quests and challenges. Off: always as many as the most.");
+        Toggle(v, "qsNotices", "A card under the hosts' posts", "Under every post of a host about what they have set: its name, whether it is new, what is to be done, until when, what it is worth, how far you are or how many are in it, "
+            "Enter on a challenge, and a link to its place on the page Quests and challenges. Off: their words alone.");
         {
             Dep dq(!On(v, "cmQuests", true) || !On(v, "cmOn", true));
             Slider(v, "qsShare", "People who go for one", 0.0f, 100.0f, "%.0f%%", true,
@@ -1972,11 +1987,15 @@ namespace
         Section("Challenges");
         Toggle(v, "chOn", "Challenges of the day and the week",
             "Contests with a deadline and one winner: the meme of the day, the ugliest selfie, the worst pickup line, a complaint to a god. People answer the host's post with "
-            "their entry, once each, and so can you (Enter on the post, or /enter for words). The channel votes with likes, dislikes and hype; the three best go to the host, "
+            "their entry, once each, and so can you (Enter this, on the card under the post, or /enter for words). The channel votes with likes, dislikes and hype; the three best go to the host, "
             "who picks one, may overrule the crowd, and says why. With fewer than three entries it goes on once, then is called off, not without a complaint. Needs SkyrimNet.");
         {
             Dep d(!On(v, "chOn"));
-            Slider(v, "chEntries", "NPCs who take part, about", 3.0f, 15.0f, "%.0f", true, "Each writes one turn of World chat's LLM row; a picture is taken or drawn as for any other post.");
+            Slider(v, "chDayMin", "A day, at least", 0.0f, 5.0f, "%.0f", true, "Challenges of the day.");
+            Slider(v, "chDayMax", "A day, at most", 0.0f, 5.0f, "%.0f", true, "Challenges of the day. Each is a contest of its own, with its entries and a verdict: more of them use more requests to the model.");
+            Slider(v, "chWeekMin", "A week, at least", 0.0f, 5.0f, "%.0f", true, "Challenges of the week.");
+            Slider(v, "chWeekMax", "A week, at most", 0.0f, 5.0f, "%.0f", true, "Challenges of the week.");
+            Slider(v, "chEntries", "NPCs who take part, about", 3.0f, 15.0f, "%.0f", true, "Each writes one turn of World chat's LLM row; a picture is taken or drawn as for any other post. Fewer in each when several are on.");
             Toggle(v, "chVision", "The host sees the pictures", "The three best pictures go to the model with the verdict (SkyrimNet's vision row). Off, or without one: the host goes by their descriptions.");
         }
         Section("Special events");
@@ -1992,7 +2011,7 @@ namespace
         Toggle(v, "qsModel", "They choose and announce in their own words",
             "One request to the model each time something new is set: the host picks from what can really be done today and writes the announcement. Off: drawn at random, with ready words.");
         Slider(v, "qsHostPosts", "Posts of their own a game day", 0.0f, 6.0f, "%.0f", true,
-            "Whoever has set something looks after it: each host says something about it unasked, at most so often a game day (2 by default): how it is done, how it stands, a nudge before the end, praise, a tease. Never two hosts in a row, not in a busy channel, and in place of another god's word. 0: none. Whoever asks what there is to do is answered by a host whatever is set here.");
+            "Whoever has set something looks after it: each host says something about it unasked, at most so often a game day (2 by default; all of them together four times that): how it is done, how it stands, a nudge before the end, praise, a tease. Never two hosts in a row, not in a busy channel, and in place of another god's word. 0: none. Whoever asks what there is to do is answered by a host whatever is set here.");
         Choice(v, "qsDragons", "Dragons", { { "all", "Every one that lives" }, { "met", "Those you have met" }, { "off", "None" } },
             "Alduin, Paarthurnax, Odahviing and Durnehviir, as long as they live. They only set quests and challenges: no moderating, no curses.");
         Note("Win or finish often for the same host and you are their champion, until somebody pleases them more.");
@@ -2547,6 +2566,11 @@ namespace
             Slider(v, "wcSelfieSubjectDays", "Same subject again after", 0.0f, 60.0f, "%.0f game days", true,
                 "Each NPC remembers what they have had a selfie with (kept in your save) and takes one with the same thing again only after "
                 "this many game days (0: any time). Common things count by kind: one forge covers every forge.");
+            Choice(v, "wcPictureSize", "Size of pictures", { { "screen", "As the screen" }, { "2560", "2560 pixels at most" }, { "1920", "1920 pixels at most" } },
+                "Selfies and photos of everyone's, yours and what you snip, are kept with every pixel the screen has. The chat and the pages load small copies; the picture itself is read when you open it. Smaller ones take less of your disk.");
+            Choice(v, "wcPictureShape", "Shape of pictures", { { "screen", "The whole screen" }, { "upright", "Selfies upright, photos the whole screen" }, { "classic", "Selfies upright, photos 16:9" } },
+                "The whole screen: nothing is cut off. Upright: a selfie is the middle of it, 4 by 5, as phones take them.");
+            if (const auto all = Pictures::DiskUse(); !all.empty()) Note(("All pictures together: " + all + ". \"Kept per NPC\" sets how many there can be.").c_str());
             Slider(v, "wcSelfiesCount", "Kept per NPC", 1.0f, 60.0f, "%.0f", true, "Each NPC's newest selfies and photos; the oldest go as new ones come. NSFW ones count by themselves (below).");
             if (Action("Selfies and photos", "Delete them", std::format("{} kept", Eyes::Count(Eyes::Kind::Selfie)), "Deletes every NPC's selfies and photos, but the NSFW ones.")) Eyes::Forget(Eyes::Kind::Selfie);
         }

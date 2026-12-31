@@ -41,6 +41,9 @@ namespace
             { "wcNews", true },               // the Network's own gossip about people in the channel
             { "wcNewsMinutes", 8.0 },         // about every so many minutes (0 = never)
             { "qsOn", true },                 // 2.5.0: quests of the day and the week, set by gods, Princes and dragons
+            { "qsDayMin", 1 }, { "qsDayMax", 3 }, { "qsWeekMin", 1 }, { "qsWeekMax", 3 },   // 2.8.0: how many quests a day and a week...
+            { "chDayMin", 1 }, { "chDayMax", 3 }, { "chWeekMin", 1 }, { "chWeekMax", 3 },   // ...and challenges
+            { "qsMoods", true },              // ...as the gods are in the mood; off: as many as the most
             { "chOn", true },                 // challenges: contests with a deadline and one winner
             { "evOn", true },                 // special events...
             { "evMin", 3 },                   // ...every so many game days at least
@@ -168,6 +171,8 @@ namespace
             // 2.0.9: selfies in OStim scenes (Scenes.cpp; NSFW only)
             { "wcSceneShots", true },         // 2.6.1 (with wcNsfw; wcSceneSelfies, off, before): selfies in OStim scenes, the player's own too
             { "wcSceneArm", "always" },       // 2.6.1: the device in a scene: always (the arm held out over the animation), free (only a free hand) or off (put away)
+            { "wcPictureSize", "screen" },    // 2.8.0: pictures taken are kept at the screen's own pixels; or at most "2560" or "1920"
+            { "wcPictureShape", "screen" },   // ...and its shape; upright: selfies 4:5; classic: selfies 4:5, photos 16:9
             { "wcNsfwCount", 24 },            // 2.6.1: NSFW selfies and photos kept per NPC, in pictures/nsfw
             { "wcNsfwPost", true },           // ...with wcNsfw: they may go in World chat...
             { "wcNsfwBook", true },           // ...and show on SkyBook
@@ -367,6 +372,8 @@ namespace
             { "dcPlain", true },              // 2.6.0: posts in people's own words get their card too, requests and work as well
             { "dcInWorld", true },            // 2.6.0: the cards on trade posts show in World as well; off: in Trade alone
             { "dcSell", true },               // you may offer your things too
+            { "dcFavourites", false },        // 2.8.0: your favourites are in the list to sell, too
+            { "dcStolen", false },            // ...and what you stole
             { "dcPop", true },                // an offer to you opens a window beside your avatar
             { "dcSide", "drag" },             // where: drag (where you put it; at first left of the avatar), left, right, top, below
             { "dcPos", json{ { "x", -1.0 }, { "y", -1.0 } } },

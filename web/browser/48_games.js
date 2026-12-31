@@ -4,7 +4,8 @@
 // ===================================================================================================================
 S.games = null; let hallQ = { m: '', w: '', host: '', who: '' };
 window.obGames = guard('obGames', a => { S.games = parse(a); changed('games'); });
-window.cbGames = guard('cbGames', a => { const d = parse(a) || {}; OcHall.set(d.codes); changed('people'); });
+window.cbGames = guard('cbGames', a => { const d = parse(a) || {}; OcHall.set(d.codes); OcGames.set(d); changed('people'); });
+OcGames.init(k => goTo('games:' + k), c => goTo('games:' + c.key));   // 2.8.0: the cards under the hosts' posts; an entry is written on the page
 OcHall.init(n => goTo('hall:' + n), f => pic(f));
 const MEDIUM = { words: '\u270D\uFE0F', caption: '\uD83D\uDDEF\uFE0F', meme: '\uD83C\uDFAD', selfie: '\uD83E\uDD33', photo: '\uD83D\uDCF7', short: '\uD83C\uDFAC' };
 const M_NAME = { words: 'Words', caption: 'Captions', meme: 'Memes', selfie: 'Selfies', photo: 'Photos', short: 'Shorts' };
@@ -19,11 +20,13 @@ function questCard(q) {
   let mid = '';
   if (q.type === 'riddle') mid = `<p class="gmr">\u201C${esc(q.riddle || '')}\u201D</p>${q.over ? '' : enterForm(q.post, 'Your answer')}`;
   else if (q.type === 'guilds') mid = `<p class="gmv">${esc(q.sides[0])} <i>against</i> ${esc(q.sides[1])}${q.sum && q.sum.length ? `: ${q.sum[0]} to ${q.sum[1]}` : ''}</p>`;
+  else if (q.type === 'all') mid = `<div class="gmbar${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * q.sum[0] / q.n)}%"></i><span>${q.sum[0].toLocaleString('en-GB')} of ${q.n.toLocaleString('en-GB')}, all together</span></div><small>${q.yours[0] ? 'You: ' + q.yours[0] + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;   // 2.8.0
+  else if (q.type === 'rivals') mid = [[q.host, q.sum[0], q.n, q.yours[0], 0], [q.host2, q.sum[1], q.m, q.yours[1], 1]].map(([w, s, n, y, k]) => `<div class="gmbar${k ? ' two' : ''}"><i style="width:${Math.min(100, 100 * s / n)}%"></i><span>${esc(w)}: ${s.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('') + '<small>Whichever side is further along at the end wins.</small>';
   else if (q.type === 'hidden') mid = `<p class="gmv">Look for ${esc(q.whom)}${q.over ? '. Over.' : '. The hints come in World chat.'}</p>`;
   else if (q.type === 'most') mid = `<p>You: ${q.have}</p>${q.top.length ? `<ol class="gmt">${q.top.map(([w, n]) => `<li><a class="lk" ${goP(w)}>${esc(w)}</a><b>${n}</b></li>`).join('')}</ol>` : ''}`;
   else if (q.n && q.only !== 'npc') mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : pct}%"></i><span>${q.mine ? 'Done' : `${q.have} of ${q.n}`}</span></div>${q.only === 'you' ? '<small>For everyone else: a good day\u2019s work at their trade.</small>' : ''}`;
   else if (q.only === 'npc') mid = '<small>Not one for you: only the people of the channel can do it.</small>';
-  return `<section class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
+  return `<section data-key="${esc(q.key || '')}" class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
     <footer>${prize(q)}<span class="gmu">${q.over ? 'Over' : esc(upTo(q.until))}</span></footer>${q.count ? `<div class="gmd">${q.type === 'race' || !q.type ? 'Done by' : 'Won by'} ${people(q.done, 6)}${q.count > 6 ? ` and ${q.count - 6} more` : ''}</div>` : ''}</section>`;
 }
 const enterForm = (post, hint) => post ? `<form class="gme" data-form="comment" data-id="${post}"><input name="t" maxlength="400" placeholder="${hint}" aria-label="${hint}"><button>Send</button></form>` : '';
@@ -31,9 +34,9 @@ function contestCard(c) {
   const what = c.event ? 'A special event: the crowd decides' : c.week ? 'Challenge of the week' : 'Challenge of the day', me = c.entries.some(e => e.you), pics = c.medium === 'meme' || c.medium === 'selfie' || c.medium === 'photo';
   const how = c.judging ? `<p class="gmv">${esc(c.host)} is choosing\u2026</p>` : c.medium === 'short' ? '<small>Every short put on SkyTube until then takes part.</small>'
     : pics ? `<button class="gmb" data-act="answerpost" data-id="${c.post}">${me ? 'Send another picture' : 'Enter with a picture'}</button><small>It opens the chatbox on their post: the camera, or a meme from the Memes tab.</small>` : enterForm(c.post, me ? 'A better one? It replaces yours' : 'Your entry');
-  const entry = e => `<div class="gmen${e.you ? ' me' : ''}">${av(e.who, 34)}<div><b ${goP(e.who)}>${esc(e.who)}</b>${e.pic ? `<img src="${pic(e.pic)}" alt="" loading="lazy" data-act="bigpic" data-f="${esc(e.pic)}" data-n="${esc(e.who)}">` : ''}${e.cap ? `<p>\u201C${esc(e.cap)}\u201D</p>` : ''}${e.text ? `<p${e.id ? ` class="lk" data-go="short:${esc(e.id)}"` : ''}>${textHtml(e.text)}</p>` : ''}<small>\uD83D\uDC4D ${e.likes} \u00b7 \uD83D\uDC4E ${e.dislikes}${e.hype ? ' \u00b7 \uD83D\uDD25 ' + e.hype : ''}</small></div></div>`;
-  return `<section class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
-    ${c.pic ? `<img class="gmpic" src="${pic(c.pic)}" alt="">` : ''}${how}<footer>${prize(c)}<span class="gmu">${esc(upTo(c.until))}</span></footer>
+  const entry = e => `<div class="gmen${e.you ? ' me' : ''}">${av(e.who, 34)}<div><b ${goP(e.who)}>${esc(e.who)}</b>${e.pic ? `<img src="${picS(e.pic)}" alt="" loading="lazy" data-act="bigpic" data-f="${esc(e.pic)}" data-n="${esc(e.who)}">` : ''}${e.cap ? `<p>\u201C${esc(e.cap)}\u201D</p>` : ''}${e.text ? `<p${e.id ? ` class="lk" data-go="short:${esc(e.id)}"` : ''}>${textHtml(e.text)}</p>` : ''}<small>\uD83D\uDC4D ${e.likes} \u00b7 \uD83D\uDC4E ${e.dislikes}${e.hype ? ' \u00b7 \uD83D\uDD25 ' + e.hype : ''}</small></div></div>`;
+  return `<section data-key="${esc(c.key || '')}" class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
+    ${c.pic ? `<img class="gmpic" src="${picS(c.pic)}" alt="">` : ''}${how}<footer>${prize(c)}<span class="gmu">${esc(upTo(c.until))}</span></footer>
     ${c.entries.length ? `<h4>${plural(c.entries.length, 'entry', 'entries')} <small>the best liked first</small></h4><div class="gmes">${c.entries.map(entry).join('')}</div>` : '<p class="mdnone">Nobody has sent anything in yet.</p>'}</section>`;
 }
 function pageGames() {
@@ -49,6 +52,7 @@ function pageGames() {
     ${ev.concat(cs.filter(c => c.event)).length ? `<h2>Out of the ordinary</h2><div class="gmg">${ev.map(questCard).join('')}${cs.filter(c => c.event).map(contestCard).join('')}</div>` : ''}
     ${day.length || cs.some(c => !c.week && !c.event) ? `<h2>Today</h2><div class="gmg">${day.map(questCard).join('')}${cs.filter(c => !c.week && !c.event).map(contestCard).join('')}</div>` : ''}
     ${wk.length || cs.some(c => c.week) ? `<h2>This week</h2><div class="gmg">${wk.map(questCard).join('')}${cs.filter(c => c.week).map(contestCard).join('')}</div>` : ''}
+    ${(G.idle || []).length ? `<p class="gmidle">${G.idle.map(x => `<a class="lk" ${goP(x.host)}>${esc(x.host)}</a> was to set a ${x.quest ? 'quest' : 'challenge'} ${x.week ? 'this week' : 'today'} and ${x.sulks ? 'is sulking' : 'could not be bothered'}.`).join(' ')}</p>` : ''}
     ${last.length ? `<h2>Last winners</h2><div class="hlg">${last.map(hallCard).join('')}</div>` : ''}
     ${over.length ? `<h2>Just over</h2><div class="gmg">${over.map(questCard).join('')}</div>` : ''}
     ${fav.length ? `<h2>In their favour <small>winning and finishing for the same host counts; the most favoured is their champion</small></h2><div class="gmf">${fav.map(f => `<div ${goP(f.host)}>${av(f.host, 34)}<div><b>${esc(f.host)}</b><small>${f.champion ? 'Champion: ' + esc(f.champion) : 'No champion yet'}${f.you ? ' \u00b7 you: ' + f.you : ''}</small></div></div>`).join('')}</div>` : ''}
@@ -60,7 +64,7 @@ const hallText = w => w.cap ? '\u201C' + w.cap + '\u201D' : w.text ? '\u201C' + 
 const hallDay = e => { const d = Math.floor((S.games.now || 0)) - Math.floor(e.at); return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago'; };
 function hallCard(e) {
   const w = e.winner;
-  return `<div class="hl${w.pic ? ' pic' : ''}" data-go="hall:${e.n}">${w.pic ? `<img src="${pic(w.pic)}" alt="" loading="lazy">` : `<div class="hlq">${esc(hallText(w).slice(0, 160))}</div>`}<div class="hlt"><b>H${e.n} \u00b7 ${esc(w.who)}</b><span>${esc(e.name)}${e.theme ? ': ' + esc(e.theme) : ''}</span><small>${esc(e.host)} \u00b7 ${hallDay(e)}${(e.comments || []).length ? ' \u00b7 ' + plural(e.comments.length, 'comment') : ''}</small></div></div>`;
+  return `<div class="hl${w.pic ? ' pic' : ''}" data-go="hall:${e.n}">${w.pic ? `<img src="${picS(w.pic)}" alt="" loading="lazy">` : `<div class="hlq">${esc(hallText(w).slice(0, 160))}</div>`}<div class="hlt"><b>H${e.n} \u00b7 ${esc(w.who)}</b><span>${esc(e.name)}${e.theme ? ': ' + esc(e.theme) : ''}</span><small>${esc(e.host)} \u00b7 ${hallDay(e)}${(e.comments || []).length ? ' \u00b7 ' + plural(e.comments.length, 'comment') : ''}</small></div></div>`;
 }
 function hallStandings(all) {
   const wins = {}, robbed = {};
@@ -73,7 +77,7 @@ function pageHall(r) {
   if (!G) return `<div class="hall"><div class="gmin">${empty('Lighting the torches...')}</div></div>`;
   const all = G.hall, one = r.v ? all.find(e => String(e.n) === String(r.v)) : null;
   if (one) {
-    const w = one.winner, L = one.later || {}, i = all.indexOf(one), img = x => x.pic ? `<img class="hlbig" src="${pic(x.pic)}" alt="${esc(x.shows || '')}" data-act="bigpic" data-f="${esc(x.pic)}" data-n="${esc(x.who)}">` : '';
+    const w = one.winner, L = one.later || {}, i = all.indexOf(one), img = x => x.pic ? `<img class="hlbig" src="${picS(x.pic)}" alt="${esc(x.shows || '')}" data-act="bigpic" data-f="${esc(x.pic)}" data-n="${esc(x.who)}">` : '';
     return `<div class="hall"><div class="gmin"><header><button class="gmb" data-go="tab:hall">All winners</button><span class="hln">${all[i + 1] ? `<button class="gmb" data-go="hall:${all[i + 1].n}">\u2039 H${all[i + 1].n}</button>` : ''}${all[i - 1] ? `<button class="gmb" data-go="hall:${all[i - 1].n}">H${all[i - 1].n} \u203A</button>` : ''}</span></header>
       <div class="hlone"><main><h1>H${one.n} \u00b7 ${esc(one.name)}${one.theme ? ` <em>${esc(one.theme)}</em>` : ''}</h1><p class="hlm">${one.week ? 'Challenge of the week' : one.event ? 'Special event' : 'Challenge of the day'}, ${hallDay(one)}, ${plural(one.count, 'entry', 'entries')}</p>
         ${img(w)}<div class="hlw">${av(w.who, 52)}<div><b ${goP(w.who)}>${esc(w.who)}</b>${hallText(w) ? `<p class="hlx">${esc(w.cap ? '\u201C' + w.cap + '\u201D' : w.text)}</p>` : ''}${w.cap && w.text ? `<p>${textHtml(w.text)}</p>` : ''}${w.id ? `<a class="lk" data-go="short:${esc(w.id)}">Watch it</a>` : ''}<small>\uD83D\uDC4D ${w.likes} \u00b7 \uD83D\uDC4E ${w.dislikes} \u00b7 \uD83D\uDD25 ${w.hype} at the end</small></div></div>
@@ -105,7 +109,7 @@ function askCard({ x, k }) {
 }
 function todayBox() {
   const G = S.games, M = S.mods, q = G && G.on ? G.quests.filter(x => !x.over) : [], c = G && G.on ? G.contests : [];
-  const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 6);
+  const list = q.map(x => ({ x, k: 'quest' })).concat(c.map(x => ({ x, k: 'challenge' }))).sort((a, b) => (!!b.x.event - !!a.x.event) || (!!a.x.week - !!b.x.week)).slice(0, 9);
   const duty = (n, k, words) => `<article class="god" ${goP(n)}>${av(n, 92)}<div><span class="k">${k} moderating today</span><h3>${nt(n)}</h3>${words ? `<blockquote>\u201C${esc(words)}\u201D</blockquote>` : ''}</div></article>`;
   const D = M && M.motd || {};
   return `<div class="today">

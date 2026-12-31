@@ -16,7 +16,7 @@ int main(int argc, char** argv)
     const auto c = Read(json::parse(in), wrong);
     Check(wrong.empty(), "the catalogue: " + wrong);
     const auto week = [](const std::vector<Task>& l) { return std::count_if(l.begin(), l.end(), [](const Task& t) { return t.week; }); };
-    Check(c.quests.size() == 50 && week(c.quests) == 15 && c.events.size() == 10 && c.challenges.size() == 50 && week(c.challenges) == 15 && c.riddles.size() >= 20, "how many there are");
+    Check(c.quests.size() == 100 && week(c.quests) == 30 && c.events.size() == 10 && c.challenges.size() == 100 && week(c.challenges) == 30 && c.riddles.size() >= 20, "how many there are");
     const std::vector<std::string> princes{ "Azura", "Boethiah", "Clavicus Vile", "Hermaeus Mora", "Hircine", "Jyggalag", "Malacath", "Mehrunes Dagon", "Mephala", "Meridia", "Molag Bal", "Namira", "Nocturnal", "Peryite", "Sanguine", "Sheogorath", "Vaermina" },
         divines{ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Talos", "Zenithar" };
     std::vector<Patron> hosts;
@@ -26,7 +26,7 @@ int main(int argc, char** argv)
         for (const auto& t : *l) {
             Check(t.gods.size() >= 2 && t.what.back() != '.', t.id + ": its gods and words");
             for (const auto& g : t.gods) Check(std::any_of(hosts.begin(), hosts.end(), [&](const Patron& h) { return h.name == g; }), t.id + ": who is " + g + "?");
-            Check(t.kind != Kind::Quest || t.what.find("{n}") != std::string::npos || t.n == 1, t.id + " does not say how many");
+            Check(t.kind != Kind::Quest || t.type == "rivals" || t.what.find("{n}") != std::string::npos || t.n == 1, t.id + " does not say how many");
             Check(t.kind != Kind::Challenge || (!t.judge.empty() && t.points >= 300), t.id + ": what is judged");
         }
     }
@@ -36,6 +36,53 @@ int main(int argc, char** argv)
         Check(mine >= 2, h.name + " has only " + std::to_string(mine));
     }
     Rng rng(5);
+    // 2.8.0: two things, all together, two sides
+    for (const auto& t : c.quests) {
+        const auto what = What(t);
+        Check(what.find("{n}") == std::string::npos && what.find("{m}") == std::string::npos, t.id + ": " + what);
+        Check((t.type == "rivals") == (what.find("{a}") != std::string::npos && what.find("{b}") != std::string::npos), t.id + ": its sides");
+        Check(t.type != "two" || (t.stat != t.stat2 && t.n2 > 0 && (t.what.find("{m}") != std::string::npos || t.n2 == 1)), t.id + ": both halves");
+        Check(t.type.empty() || t.type == "two" || t.only.empty(), t.id + ": everybody's");
+    }
+    Check(std::count_if(c.quests.begin(), c.quests.end(), [](const Task& t) { return t.type == "all"; }) >= 5 && std::count_if(c.quests.begin(), c.quests.end(), [](const Task& t) { return t.type == "rivals"; }) >= 5, "some of each kind");
+    // how many a day, and by whom
+    {
+        std::map<std::string, double> mood;
+        std::map<int, int> count;
+        std::map<std::string, int> shirks, sets;
+        double total = 0, points = 0;
+        std::vector<std::string> drawn;
+        const int days = 4000;
+        for (int d = 0; d < days; ++d) {
+            const double now = d + kMorning + 0.01;
+            std::vector<Shirk> shirk;
+            const auto p = Plan(Kind::Quest, false, now, DayEnd(now), 1, 3, true, hosts, drawn, mood, shirk, rng);
+            while (drawn.size() > 24) drawn.erase(drawn.begin());
+            Check(!p.empty() && p.size() <= 3 && std::abs(p.front().at - now) < 1e-9, "one at least, three at most, the first in the morning");
+            std::set<std::string> who;
+            for (const auto& x : p) {
+                Check(x.at >= now && x.at <= DayEnd(now) - 0.4 && who.insert(x.host.name).second, "in time, and each somebody else's");
+                ++sets[x.host.name], points += 150 * x.pay;
+            }
+            for (const auto& x : shirk) ++shirks[x.host];
+            ++count[static_cast<int>(p.size())], total += static_cast<double>(p.size());
+        }
+        Check(total / days > 1.6 && total / days < 2.4 && count[1] > days / 10 && count[3] > days / 10, "about two a day: " + std::to_string(total / days));
+        Check(points / days < 150 * 1.5 && points / days > 150 * 0.9, "a day's points stay near what they were: " + std::to_string(points / days));
+        Check(shirks["Sanguine"] > shirks["Peryite"] * 3, "Sanguine shirks more than Peryite: " + std::to_string(shirks["Sanguine"]) + ", " + std::to_string(shirks["Peryite"]));
+        std::vector<Shirk> none;
+        Check(Plan(Kind::Quest, false, 5.3, DayEnd(5.3), 3, 3, false, hosts, drawn, mood, none, rng).size() == 3 && none.empty(), "without moods: as many as the most");
+        Check(Plan(Kind::Quest, false, 5.3, DayEnd(5.3), 0, 0, true, hosts, drawn, mood, none, rng).empty(), "none when none are wanted");
+        const auto late = Plan(Kind::Quest, false, 5.95, DayEnd(5.95), 1, 3, true, hosts, drawn, mood, none, rng);
+        Check(late.size() == 1 && late[0].at == 5.95, "late in the evening only the one there must be");
+        for (int i = 0; i < 300; ++i) {
+            const auto w = Plan(Kind::Challenge, true, 7.3, WeekEnd(7.3), 1, 3, true, hosts, drawn, mood, none, rng);
+            for (const auto& x : w) Check(x.at <= WeekEnd(7.3) - 2.2 + 1e-9, "a week's things leave days to do them");
+            while (drawn.size() > 24) drawn.erase(drawn.begin());
+        }
+        Check(After(0, 0, false) < 0 && After(0, 6, false) > 0 && After(-0.45, 0, true) >= -0.45 && Fade(0.01) == 0 && Will("Sanguine", -0.4) >= 0.05, "moods");
+        Check(Paid(c.quests[0], Pay(3, Zeal::Lazy)).points >= 10 && Paid(c.quests[0], 1).points == c.quests[0].points, "what it pays");
+    }
     // hosts: everyone comes, nobody twice in a row, dragons now and then
     auto all = hosts;
     all.push_back({ "Paarthurnax", "dragon" }), all.push_back({ "Odahviing", "dragon" });

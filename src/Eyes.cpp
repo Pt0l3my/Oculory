@@ -22,7 +22,7 @@
 //    are hidden for those frames. The swap chain's Present (Screen, in Snap.cpp) counts the frames drawn that way and
 //    reads the third (temporal anti-aliasing has settled); with wcEyesHold none of them is shown, nor the two after, so
 //    the screen keeps its last frame for about 80 ms instead of jumping. Then the camera follows the game again.
-//  - The picture (16:9 from the middle, kept at up to 2560 px wide since 2.0.8; the vision row is sent a 1280 px copy) goes to SkyrimNet's vision row with the prompt
+//  - The picture (as large as the screen since 2.8.0, 16:9 and at most 2560 px wide before; the vision row is sent a 1280 px copy) goes to SkyrimNet's vision row with the prompt
 //    oculory_describe_eye: who took it, where, when, and who was in front of them (people in their view with a line
 //    of sight, left to right). The description is what everyone reads when it is posted.
 //  - Kept as pictures/eye_<name>_<time>.jpg, listed in pictures/eyes.json.
@@ -1277,19 +1277,13 @@ namespace
     // Worker thread: the read frame to a picture in the NPC's bank, described by SkyrimNet.
     void Keep(std::vector<std::uint8_t> a_rgba, int a_w, int a_h, Shot a_shot)
     {
-        int cw = a_w, ch = a_h;   // 16:9 from the middle (an ultrawide screen loses its sides); a selfie stands up (4:5)
-        if (a_shot.selfie) {
-            if (cw * 5 > ch * 4) cw = ch * 4 / 5;
-            else ch = cw * 5 / 4;
-        } else if (cw * 9 > ch * 16) {
-            cw = ch * 16 / 9;
-        } else {
-            ch = cw * 9 / 16;
-        }
+        // 2.8.0: the whole screen, pixel for pixel (wcPictureSize, wcPictureShape); as before it is 16:9 from the middle, a
+        // selfie standing up (4:5), at most 2560 px. What an NPC's eyes saw stays as it was: nobody opens many of those.
+        const bool own = a_shot.selfie || a_shot.photo;
+        const auto [cw, ch] = Pictures::CutOf(a_w, a_h, a_shot.selfie, own);
         int ow = 0, oh = 0;
-        // 2.0.8: twice the size it was (selfies 2048 px on the long side, eye pictures and photos 2560), never more than
-        // the screen gave; the vision row is sent a copy at the old size (VisionJpeg below)
-        auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, a_shot.selfie ? 2048 : 2560, ow, oh);
+        // the vision row is sent a small copy (VisionJpeg below)
+        auto pic = Screen::Fit(a_rgba, a_w, (a_w - cw) / 2, (a_h - ch) / 2, cw, ch, own ? Pictures::LongSide() : 2560, ow, oh);
         // 2.0.0: selfies and photos are kept as the camera took them, its light metered by the device (Slate::Meter),
         // mistakes and all; only eye pictures (what an NPC saw, eyes used to the dark) are brightened.
         if (!a_shot.selfie && !a_shot.photo && Flag("wcPictureExposure", true)) Expose(pic, ow, oh);
@@ -1310,7 +1304,8 @@ namespace
         const char* nrWhat = a_shot.photo ? "a photo" : a_shot.selfie ? "a selfie" : "an eye picture";
         const bool nrLater = Neural::Deferred();
         if (!nrLater) Neural::Process(pic, ow, oh, nrWhat);
-        const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, 92);   // 2.0.8: 92 (86 before): full colour, finer detail
+        const int quality = std::max(ow, oh) > 2560 ? 91 : 92;   // 2.0.8: 92 (86 before): full colour, finer detail
+        const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, quality);
         const auto stamp = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         // 2.6.1: with skin or a scene in it: a folder of its own, with its own limit
         const bool nsfw = (a_shot.selfie || a_shot.photo) && (a_shot.bare || !a_shot.off.empty() || !a_shot.scene.empty());
@@ -1321,18 +1316,19 @@ namespace
             if (a_shot.session) Selfies::Kept(a_shot.session, {}, {}, {});
             return;
         }
-        if (nrLater) Neural::Later(Pictures::FolderFs() / std::filesystem::path(file), 92, nrWhat);
+        Pictures::KeepSmall(file, pic, ow, oh);   // 2.8.0: what a chat full of pictures shows
+        if (nrLater) Neural::Later(Pictures::FolderFs() / std::filesystem::path(file), quality, nrWhat);
         const bool canAsk = SkyNet::Available() && PublicSendCustomPromptToLLM && PublicGetVersion && PublicGetVersion() >= 8;
         if (!canAsk) {
             std::error_code ec;
-            std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+            Pictures::Remove(file);
             if (a_shot.session) Selfies::Kept(a_shot.session, {}, {}, {});
             return;
         }
         const auto rowValue = Config::Get("wcVisionRow");
         auto row = rowValue.is_string() ? Util::Trim(rowValue.get<std::string>()) : std::string{};
         if (row.empty()) row = "vision";
-        const auto seen = Screen::VisionJpeg(pic, ow, oh, a_shot.selfie ? 1024 : 1280);   // 2.0.8: the old size for the vision row
+        const auto seen = Screen::VisionJpeg(pic, ow, oh, a_shot.selfie && ow < oh ? 1024 : 1280);   // 2.0.8: the old size for the vision row
         json ctx = { { "imageDataUrl", "data:image/jpeg;base64," + Screen::Base64Of(seen) }, { "npc_name", a_shot.name },
             { "place", a_shot.place }, { "time", a_shot.when }, { "people", a_shot.people }, { "player_name", Util::PlayerName() },
             { "nsfw", Flag("wcNsfw", false) } };
@@ -1411,7 +1407,7 @@ namespace
                     logger::info("{}: {}'s picture is not kept: {}", what, a_shot.name, why.substr(0, 200));
                     Activity::Note(a_shot.name, std::format("the {} is not kept: {} [{}; pose {}; device: {}]", KindOf(a_shot), why.substr(0, 200), file,
                         a_shot.pose.empty() ? std::string("none") : a_shot.pose, a_shot.deviceSeen.empty() ? std::string("-") : a_shot.deviceSeen));
-                    std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+                    Pictures::Remove(file);
                     // 2.0.0: too dark to make out: the retake has the device's light on (or turned up), as anyone would
                     if (a_shot.session) Selfies::Rejected(a_shot.session, a_shot.subjectKey, why, false, (a_shot.selfie || a_shot.photo) ? LightFixFor(why, a_shot) : 0);
                     return;
@@ -1423,14 +1419,14 @@ namespace
                     Activity::Note(a_shot.name, std::format("looks at the {} and takes it again: {} [pose {}]", KindOf(a_shot), verdictWhy.substr(0, 160), a_shot.pose.empty() ? std::string("none") : a_shot.pose));
                     logger::info("{}: {} looks at it and takes it again ({}{}): {}", what, a_shot.name, verdictWhy.substr(0, 120),
                         fix > 0 ? ", the light turned up" : fix < 0 ? ", the light turned down" : "", text.substr(0, 120));
-                    std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+                    Pictures::Remove(file);
                     Selfies::Rejected(a_shot.session, a_shot.subjectKey, verdictWhy, true, fix);
                     return;
                 }
                 if (verdict == "keep" && !verdictWhy.empty()) logger::debug("{}: {} keeps it as it is ({})", what, a_shot.name, verdictWhy.substr(0, 120));
                 if (!a_success || text.empty()) {
                     logger::warn("{}: no description for {}'s picture: {}", what, a_shot.name, text.substr(0, 200));
-                    std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+                    Pictures::Remove(file);
                     if (a_shot.session) Selfies::Kept(a_shot.session, {}, {}, {});
                     return;
                 }
@@ -1446,7 +1442,7 @@ namespace
                 while (kind > keep) {   // the oldest of the same kind goes
                     const auto it = std::find_if(bank.begin(), bank.end(), [&](const EyePic& p) { return KindIn(p) == ofIts; });
                     if (it == bank.end()) break;
-                    std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(it->file), ec);
+                    Pictures::Remove(it->file);
                     bank.erase(it);
                     --kind;
                 }
@@ -1468,7 +1464,7 @@ namespace
         if (!queued) {
             --g_describing;
             std::error_code ec;
-            std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(file), ec);
+            Pictures::Remove(file);
             if (a_shot.session) Selfies::Kept(a_shot.session, {}, {}, {});
         }
     }
@@ -2833,7 +2829,7 @@ namespace Eyes
         for (auto& [key, bank] : g_bank) {
             std::erase_if(bank, [&](const EyePic& p) {
                 if (KindIn(p) != a_kind) return false;
-                std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(p.file), ec);
+                Pictures::Remove(p.file);
                 return true;
             });
         }
@@ -2876,7 +2872,7 @@ namespace Eyes
         std::error_code ec;
         std::erase_if(it->second, [&](const EyePic& p) {
             if (p.file != a_file) return false;
-            std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(p.file), ec);
+            Pictures::Remove(p.file);
             return true;
         });
         Save();

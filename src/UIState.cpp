@@ -89,13 +89,16 @@ namespace
         return a_host->CanTypeInGame() && Typing::Available() && g_feedReady.load() && !Browser::IsOpen() && !CursorMenuUp();
     }
 
+    std::atomic<bool> g_dealUp{ false };     // 2.8.0: the trade window is on the screen
+    std::atomic<bool> g_toDeal{ false };     // ...and the box opens for its line
+
     json FocusPayload()
     {
         json names = json::array();
         for (auto& n : SkyNet::NearbyNames()) names.push_back(std::move(n));
         const auto ob = Config::Get("obKey");
         const auto speed = Config::Get("typeMouse");
-        return { { "names", names }, { "typed", Config::Get("typed") }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
+        return { { "names", names }, { "deal", g_toDeal.exchange(false) }, { "typed", Config::Get("typed") }, { "obKey", ob.is_number_integer() ? ob.get<int>() : 0 },
             { "mouse", speed.is_number() ? std::clamp(speed.get<double>(), 20.0, 400.0) / 100.0 : 1.0 },
             { "only", Typing::Available() && Config::Get("typeInGame") != json(false) ? Config::Get("typeOnly") : json() } };   // 2.6.3: null: no switch for it on the settings page
     }
@@ -274,6 +277,16 @@ namespace UIState
         }
     }
 
+    // 2.8.0: Shift and the open key while the trade window shows: the box opens with the cursor in that window's line. false:
+    // no such window, and the keys mean what they always did (Oculory's browser).
+    bool TradeLine()
+    {
+        if (!g_dealUp.load()) return false;
+        if (g_open.load()) return !g_beside.load();   // the page sees the keys itself then
+        g_toDeal = true;
+        if (!TryOpen()) g_toDeal = false;
+        return true;
+    }
     bool TryOpen()
     {
         Probe::Start("the open key: the box asks for the keyboard");   // 2.0.7: the probe (Oculory_probe.log)
@@ -464,15 +477,23 @@ namespace UIState
             Party::SetFaction(arg);
             return;
         }
-        if (command == "deal" || command == "dealNew") {   // 2.3.0: a button on an offer card; an offer of yours
+        if (command == "deal" || command == "dealNew" || command == "dealSay") {   // 2.3.0: a button on an offer card; an offer of yours; 2.8.0: written in the trade window
             try {
-                Util::RunOnGameThread([j = json::parse(arg), made = command == "dealNew"]() { made ? Offers::Offer(j) : Offers::Act(j); });
+                Util::RunOnGameThread([j = json::parse(arg), command]() { command == "dealNew" ? Offers::Offer(j) : command == "dealSay" ? Offers::Answer(j) : Offers::Act(j); });
             } catch (...) {}
+            if (command == "dealSay" && Config::CloseAfterSend() && !g_beside.load()) Close();   // as after a post
             return;
         }
         if (command == "dealItems") {   // what you could offer
+            if (!arg.empty() && arg.front() == '{') {   // 2.8.0: favourites, or what you stole, too
+                try {
+                    const auto j = json::parse(arg);
+                    if (j.contains("favourites")) Config::Set("dcFavourites", Util::JBool(j, "favourites"));
+                    if (j.contains("stolen")) Config::Set("dcStolen", Util::JBool(j, "stolen"));
+                } catch (...) {}
+            }
             Util::RunOnGameThread([]() {
-                if (auto* h = Hosts::Get()) h->Call("cbDealItems", Util::Dump(json{ { "items", Offers::Yours() } }));
+                if (auto* h = Hosts::Get()) h->Call("cbDealItems", Util::Dump(Offers::Yours()));
             });
             return;
         }
@@ -512,15 +533,33 @@ namespace UIState
             } catch (...) {}
             return;
         }
+        if (command == "games") {   // 2.8.0: the link under a host's post: the page of quests and challenges, at that one
+            if (!Browser::Open(arg.empty() ? "tab:games" : "games:" + arg)) Chat::System("Oculory can't open right now.");
+            return;
+        }
+        if (command == "entering") {   // "Enter this" was pressed: the page does the rest; here so that a log shows it arrived
+            logger::info("Contests: you begin an entry for {}", arg);
+            return;
+        }
         if (command == "enter") {   // 2.5.0: "/enter words": your entry for the contest that ends first
-            const auto at = Contests::EnterWhere();
+            std::string text = arg, which;
+            const auto at = Contests::EnterWhere(text, which);
+            if (!which.empty()) return Chat::System("Which one? " + which + ". Press Enter on the host's post, or begin with its name: /enter One Star: ...");
             if (!at) return Chat::System("No contest of words is open right now. For one of pictures, answer the host's post with yours (/quests shows what is on).");
-            WorldChat::PlayerSays(arg, "chat", {}, at);
+            WorldChat::PlayerSays(text, "chat", {}, at);
             return;
         }
         if (command == "quests") {   // "/quests"
             const auto s = Contests::Status();
             return Chat::System(s.empty() ? "Nothing is asked of anyone right now." : s);
+        }
+        if (command == "whois") {   // 2.8.0: "Who Is" on a name: their page on SkyBook (it only wrote a line to General before)
+            if (!arg.empty() && !Browser::Open("who:" + arg)) Chat::System("Oculory can't open right now.");
+            return;
+        }
+        if (command == "dealUp") {   // 2.8.0: the trade window shows, or not any more: Shift and the open key are for it then
+            g_dealUp = arg == "1";
+            return;
         }
         if (command == "hall") {   // a code in chat: its page
             if (!Browser::Open("hall:" + arg)) Chat::System("Oculory can't open right now.");

@@ -1,9 +1,13 @@
 #pragma once
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
+#include <cstdint>
+#include <cstdlib>
 #include <random>
 #include <string>
+#include <vector>
 
 // Haggling over an offer card (2.3.0) by rules alone, no model: a price asked, the lowest its owner would take, and
 // somebody who bids. It always ends: every bid costs patience, and nobody goes back on a price they have named.
@@ -91,6 +95,85 @@ namespace OffersCore
         if (a_price > a_most && a_price > a_named) return false;
         if (a_named > 0 && a_price <= a_named) return true;
         return a_price <= a_worth * (a_asked ? 0.9 : 0.6) || (a_asked && a_price <= 4);
+    }
+
+    // 2.8.0: what of a stack can be sold. A piece of it may carry something of its own: worn, improved, enchanted, renamed or
+    // poisoned by you, a favourite, taken from somebody. Up to 2.7.2 one such piece hid the whole stack, and a mere count or
+    // an owner's mark did, too, so half a pack was missing from the list.
+    struct Piece
+    {
+        int count = 1;
+        bool worn = false, improved = false, favourite = false, stolen = false;
+    };
+    struct Spare
+    {
+        int plain = 0, all = 0;                               // without anything of their own; those and the others that may go
+        int worn = 0, improved = 0, favourite = 0, stolen = 0;   // held back, and why
+    };
+    inline bool Free(const Piece& a_p, bool a_favourites, bool a_stolen) { return !a_p.worn && !a_p.improved && (a_favourites || !a_p.favourite) && (a_stolen || !a_p.stolen); }
+    inline Spare SpareOf(int a_total, const std::vector<Piece>& a_pieces, bool a_favourites, bool a_stolen)
+    {
+        Spare s;
+        int marked = 0;
+        for (const auto& p : a_pieces) {
+            const int n = std::min(std::max(1, p.count), std::max(0, a_total - marked));
+            marked += n;
+            if (Free(p, a_favourites, a_stolen)) s.all += n;
+            else (p.worn ? s.worn : p.improved ? s.improved : p.favourite ? s.favourite : s.stolen) += n;
+        }
+        s.plain = std::max(0, a_total - marked);
+        s.all += s.plain;
+        return s;
+    }
+
+    // 2.8.0: what you write in the trade window: a price ("240 and it's yours", "make it 40"), yes, no, or words for them.
+    // a_near: the price on the table; a number far from it with no word of money by it is no price ("I have 3 left").
+    enum class Word { Talk, Price, Yes, No };
+    struct Answer
+    {
+        Word kind = Word::Talk;
+        int price = 0;
+    };
+    inline Answer Read(const std::string& a_text, int a_near)
+    {
+        std::vector<std::string> w;   // small words and numbers; a stop is a word of its own
+        for (std::size_t i = 0; i < a_text.size();) {
+            const auto c = static_cast<unsigned char>(a_text[i]);
+            if (std::isdigit(c)) {
+                std::string n;
+                while (i < a_text.size() && (std::isdigit(static_cast<unsigned char>(a_text[i])) || (a_text[i] == ',' && i + 1 < a_text.size() && std::isdigit(static_cast<unsigned char>(a_text[i + 1]))))) {
+                    if (a_text[i] != ',') n += a_text[i];
+                    ++i;
+                }
+                if (i < a_text.size() && (a_text[i] == '%' || a_text[i] == ':')) n = "n" + n;   // a share, a time of day
+                w.push_back(n);
+            } else if (std::isalpha(c) || c == '\'' || c >= 0x80) {
+                std::string s;
+                while (i < a_text.size() && (std::isalpha(static_cast<unsigned char>(a_text[i])) || a_text[i] == '\'' || static_cast<unsigned char>(a_text[i]) >= 0x80)) s += static_cast<char>(std::tolower(static_cast<unsigned char>(a_text[i++])));
+                w.push_back(s);
+            } else {
+                if (c == '.' || c == ',' || c == '!' || c == '?' || c == ';') w.push_back(std::string(1, static_cast<char>(c)));
+                ++i;
+            }
+        }
+        const auto in = [](const std::string& a_w, const auto&... a_of) { return ((a_w == a_of) || ...); };
+        const auto number = [](const std::string& a_w) { return !a_w.empty() && a_w.size() < 8 && std::isdigit(static_cast<unsigned char>(a_w[0])); };
+        for (std::size_t i = 0; i < w.size(); ++i) {
+            if (!number(w[i])) continue;
+            const int n = std::atoi(w[i].c_str());
+            const std::string before = i ? w[i - 1] : "", after = i + 1 < w.size() ? w[i + 1] : "", then = i + 2 < w.size() ? w[i + 2] : "";
+            if (n < 1 || in(after, "x", "of", "left", "more", "pieces", "piece", "days", "hours", "times", "people", "others")) continue;
+            const bool money = in(after, "g", "gp", "gold", "septim", "septims", "coin", "coins", "each", "apiece");
+            const bool said = in(before, "for", "at", "it", "about", "say", "do", "give", "you", "take", "pay", "than", "is", "want", "price", "offer", "bid", "to");
+            const bool ends = after.empty() || in(after, ".", ",", "!", "?", ";", "and", "or", "then", "it's", "its", "is", "it", "if", "not", "no", "take", "final", "last", "tops", "max", "please", "but", "because", "since", "deal", "firm");
+            const bool near_ = a_near <= 0 || (n * 5 >= a_near && n <= a_near * 6 + 10);
+            if (money || (ends && near_ && (said || i == 0 || w.size() <= 4))) return { Word::Price, n };
+        }
+        std::string all;
+        for (const auto& x : w) if (!in(x, ".", ",", "!", "?", ";")) all += (all.empty() ? "" : " ") + x;
+        if (in(all, "deal", "done", "sold", "yes", "yep", "yeah", "ok", "okay", "agreed", "fine", "ok deal", "okay deal", "yes deal", "it's a deal", "its a deal", "you have a deal", "we have a deal", "it's yours", "its yours", "i'll take it", "i take it", "take it", "i accept", "accepted")) return { Word::Yes, 0 };
+        if (in(all, "no", "nope", "no thanks", "no thank you", "no deal", "not interested", "forget it", "pass", "no way", "never", "refused", "i refuse")) return { Word::No, 0 };
+        return {};
     }
 
     // The chance that somebody passing by wants something at this price: half at its worth, hardly any at double.

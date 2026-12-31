@@ -140,13 +140,18 @@ function av(name, size = 40, cls = '') {
 const picNew = {};   // 2.2.1: pictures written over since (NR), under the new names the plugin gives them
 OcDeals.init(m => send('deal', m), f => pic(f), () => send('chatbox', ''));   // 2.3.0: the offer cards (web/deals.js)
 window.cbDeals = guard('cbDeals', a => OcDeals.set((parse(a) || {}).cards));
-const dealSlot = l => l.deal ? `<div class="ocdslot" data-dealid="${l.deal}"></div>` : '';
-const fillDeals = root => { root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid))); root.querySelectorAll('[data-lex]').forEach(x => { OcLex.link(x, x.dataset.lex); x.removeAttribute('data-lex'); }); };
+const gameSlot = l => OcGames.has(l.id) ? `<div data-gameid="${l.id}"></div>` : '';   // 2.8.0
+const dealSlot = l => gameSlot(l) + dealSlot_(l);
+const dealSlot_ = l => l.deal ? `<div class="ocdslot" data-dealid="${l.deal}"></div>` : '';
+const fillDeals = root => { root.querySelectorAll('[data-gameid]').forEach(x => { const c = OcGames.make(x.dataset.gameid); if (c) x.replaceWith(c); else x.remove(); }); root.querySelectorAll('[data-dealid]').forEach(x => x.replaceWith(OcDeals.make(x.dataset.dealid))); root.querySelectorAll('[data-lex]').forEach(x => { OcLex.link(x, x.dataset.lex); x.removeAttribute('data-lex'); }); };
 const lexAt = l => l.lex ? ` data-lex="${esc(l.lex)}"` : '';   // 2.3.0: the Lexicon's entries a line quotes (web/lexpop.js)
 OcLex.init(id => send('lexEntry', id), id => goTo('lex:' + id));
 window.cbLexEntry = guard('cbLexEntry', a => OcLex.set(parse(a)));
 const pic = f => 'pictures/' + (picNew[f] ? 'fresh/' + encodeURIComponent(picNew[f]) : f.split('/').map(encodeURIComponent).join('/'));   // 2.5.0: the Hall's lie in hall/
-window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { if (i.getAttribute('src') === old) i.src = pic(f); }); } });
+// 2.8.0: lists show the small copies (pictures/small); a picture without one, from before, is shown itself
+const picS = f => !/^(nsfw\/)?(selfie|photo|eye|player_snap)_/.test(f) ? pic(f) : 'pictures/small/' + (picNew[f] ? encodeURIComponent(picNew[f]) : f.split('/').map(encodeURIComponent).join('/'));
+addEventListener('error', e => { const i = e.target, at = i && i.nodeName === 'IMG' && i.getAttribute('src'); if (!at || !at.startsWith('pictures/small/')) return; const name = at.slice(15), fresh = Object.keys(picNew).some(f => encodeURIComponent(picNew[f]) === name); i.src = 'pictures/' + (fresh ? 'fresh/' : '') + name; }, true);
+window.cbPicNew = guard('cbPicNew', a => { const d = parse(a) || {}; for (const f of Object.keys(d)) { if (picNew[f] === d[f]) continue; const old = pic(f), small = picS(f); picNew[f] = d[f]; document.querySelectorAll('img').forEach(i => { const at = i.getAttribute('src'); if (at === old) i.src = pic(f); else if (at === small) i.src = picS(f); }); } });
 const GROUPS = { court: 'Court', faction: 'Faction', legend: 'Legend', notable: 'Notable', divine: 'The gods', follower: 'Follower', met: 'Met you', added: 'Added', local: 'Local', questgiver: 'Has work', worker: 'Works for you', trader: 'Trader' };
 
 // ---- what changed reaches the page ---------------------------------------------------------------------------------

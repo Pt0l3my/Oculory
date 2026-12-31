@@ -44,12 +44,19 @@ namespace ContestCore
     {
         Kind kind = Kind::Quest;
         std::string id, name, what, judge, stat, type, medium, only;
+        std::string stat2;           // 2.8.0: two: the second thing to do; rivals: what the other side does
         bool week = false, dragons = false;
-        long n = 0;
+        long n = 0, n2 = 0;
         int points = 0, renown = 0;
         double hours = 24;
         std::vector<std::string> gods, needs;
     };
+    inline std::string What(const Task& a_t)   // with its numbers: {n} and, for two things, {m}
+    {
+        auto out = Fill(a_t.what, a_t.n);
+        for (std::size_t at; (at = out.find("{m}")) != std::string::npos;) out.replace(at, 3, std::to_string(a_t.n2));
+        return out;
+    }
     struct Riddle { std::string q; std::vector<std::string> a; };
     struct Catalogue
     {
@@ -80,14 +87,15 @@ namespace ContestCore
                 try {
                     t.kind = a_kind, t.id = j.value("id", ""), t.name = j.value("name", ""), t.what = j.value("what", ""), t.judge = j.value("judge", ""), t.stat = j.value("stat", ""), t.type = j.value("type", "");
                     t.medium = j.value("medium", ""), t.only = j.value("only", ""), t.week = j.value("every", std::string("day")) == "week", t.dragons = j.value("dragons", a_kind != Kind::Challenge);
+                    t.stat2 = j.value("stat2", ""), t.n2 = j.value("m", 0L);
                     t.n = j.value("n", 0L), t.points = std::clamp(j.value("points", 0), 0, 5000), t.renown = std::clamp(j.value("renown", 0), 0, 50), t.hours = std::clamp(j.value("hours", 24.0), 2.0, 240.0);
                     t.gods = strings(j, "gods"), t.needs = strings(j, "needs");
                 } catch (...) {
                     a_wrong += std::string(a_key) + ": " + t.id + "; ";
                     continue;
                 }
-                static const std::set<std::string> kMedium{ "words", "meme", "selfie", "photo", "short", "caption" }, kType{ "race", "most", "contest", "double", "sale", "guilds", "hidden", "riddle" };
-                const bool ok = !t.id.empty() && !t.name.empty() && !t.what.empty() && ids.insert(t.id).second && (a_kind != Kind::Quest || (!t.stat.empty() && t.n > 0)) && (a_kind != Kind::Challenge || kMedium.contains(t.medium)) &&
+                static const std::set<std::string> kMedium{ "words", "meme", "selfie", "photo", "short", "caption" }, kType{ "race", "most", "contest", "double", "sale", "guilds", "hidden", "riddle" }, kQuest{ "", "two", "all", "rivals" };
+                const bool ok = !t.id.empty() && !t.name.empty() && !t.what.empty() && ids.insert(t.id).second && (a_kind != Kind::Quest || (!t.stat.empty() && t.n > 0 && kQuest.contains(t.type) && ((t.type != "two" && t.type != "rivals") || (!t.stat2.empty() && t.n2 > 0)))) && (a_kind != Kind::Challenge || kMedium.contains(t.medium)) &&
                                 (a_kind != Kind::Event || (kType.contains(t.type) && (t.type != "race" || (!t.stat.empty() && t.n > 0)) && (t.type != "most" || !t.stat.empty()) && (t.type != "contest" || kMedium.contains(t.medium))));
                 if (ok) a_out.push_back(std::move(t));
                 else a_wrong += std::string(a_key) + ": " + t.id + "; ";
@@ -178,6 +186,89 @@ namespace ContestCore
         const double from = a_last < 0 ? a_now : a_last;
         return std::floor(from) + std::uniform_int_distribution<int>(lo, hi)(a_rng) + kMorning + std::uniform_real_distribution<double>(0.0, 0.35)(a_rng);
     }
+    // ---- how many, and in what mood (2.8.0) --------------------------------------------------------------------------------
+    // How much each of them can be bothered, 0 to 1, as the old books have them; whoever is not named is in between.
+    inline double Temper(const std::string& a_host)
+    {
+        static const std::map<std::string, double> k{ { "azura", 0.8 }, { "boethiah", 0.75 }, { "clavicus vile", 0.6 }, { "hermaeus mora", 0.8 }, { "hircine", 0.8 }, { "malacath", 0.6 }, { "mehrunes dagon", 0.55 }, { "mephala", 0.75 },
+            { "meridia", 0.85 }, { "molag bal", 0.65 }, { "namira", 0.35 }, { "nocturnal", 0.35 }, { "peryite", 0.95 }, { "sanguine", 0.3 }, { "sheogorath", 0.5 }, { "vaermina", 0.4 }, { "jyggalag", 1.0 }, { "akatosh", 0.75 },
+            { "arkay", 0.85 }, { "dibella", 0.5 }, { "julianos", 0.9 }, { "kynareth", 0.6 }, { "mara", 0.7 }, { "stendarr", 0.85 }, { "talos", 0.75 }, { "zenithar", 0.95 }, { "paarthurnax", 0.55 }, { "alduin", 0.4 }, { "odahviing", 0.6 },
+            { "durnehviir", 0.4 } };
+        const auto it = k.find(Low(a_host));
+        return it == k.end() ? 0.6 : it->second;
+    }
+    inline double Will(const std::string& a_host, double a_mood) { return std::clamp(Temper(a_host) + a_mood, 0.05, 0.97); }
+    enum class Zeal { Lazy, Usual, Keen };
+    inline Zeal ZealOf(double a_will) { return a_will < 0.38 ? Zeal::Lazy : a_will > 0.82 ? Zeal::Keen : Zeal::Usual; }
+    // Somebody's mood after what they set is over: many takers please, none hurt. It wears off by itself, a fifth a day.
+    inline double After(double a_mood, std::size_t a_takers, bool a_contest)
+    {
+        const double by = a_takers == 0 ? -0.25 : a_takers < (a_contest ? 3u : 2u) ? -0.1 : a_takers >= (a_contest ? 5u : 4u) ? 0.15 : 0.0;
+        return std::clamp(a_mood + by, -0.45, 0.35);
+    }
+    inline double Fade(double a_mood) { return std::abs(a_mood) < 0.02 ? 0.0 : a_mood * 0.8; }
+    // What each pays: several at once are not several times as much, and a mood shows in the purse.
+    inline double Pay(std::size_t a_n, Zeal a_z)
+    {
+        const double share = a_n <= 1 ? 1.0 : a_n == 2 ? 0.65 : 0.5;
+        return share * (a_z == Zeal::Lazy ? 0.7 : a_z == Zeal::Keen ? 1.1 : 1.0);
+    }
+    inline Task Paid(Task a_t, double a_pay)
+    {
+        if (a_t.points > 0) a_t.points = std::max(10, static_cast<int>(std::lround(a_t.points * a_pay / 10.0)) * 10);
+        if (a_t.renown > 0) a_t.renown = std::max(1, static_cast<int>(std::lround(a_t.renown * a_pay)));
+        return a_t;
+    }
+    struct Due   // somebody means to set something at that time
+    {
+        double at = 0;
+        Kind kind = Kind::Quest;
+        bool week = false;
+        Patron host;
+        Zeal zeal = Zeal::Usual;
+        double pay = 1;
+    };
+    struct Shirk { std::string host; Kind kind = Kind::Quest; bool week = false; };   // whose turn it was, and who could not be bothered
+    // A day's (or a week's) things of one kind: a_lo of them at least, up to a_hi: each beyond the least is somebody's turn, and
+    // whether they take it is up to them. The first comes at once, the others in their own time, the lazy ones late.
+    inline std::vector<Due> Plan(Kind a_kind, bool a_week, double a_now, double a_until, int a_lo, int a_hi, bool a_moods, const std::vector<Patron>& a_hosts, std::vector<std::string>& a_drawn, const std::map<std::string, double>& a_mood, std::vector<Shirk>& a_shirk, Rng& a_rng)
+    {
+        std::vector<Due> out;
+        const auto roll = [&](double a, double b) { return std::uniform_real_distribution<double>(a, b)(a_rng); };
+        a_hi = std::clamp(a_hi, 0, 5), a_lo = std::clamp(a_lo, 0, a_hi);
+        // nothing that would be over before anybody could do it
+        const double last = a_until - (a_week ? 2.2 : 0.4);
+        std::set<std::string> took;
+        for (int i = 0; i < a_hi && !a_hosts.empty(); ++i) {
+            const auto h = PickHost(a_hosts, a_drawn, a_rng);
+            if (h.name.empty()) break;
+            a_drawn.push_back(h.name);
+            const auto m = a_mood.find(h.name);
+            const double will = Will(h.name, m == a_mood.end() ? 0.0 : m->second);
+            const bool must = static_cast<int>(out.size()) < a_lo;
+            if (a_moods && !must && roll(0, 1) > will * 0.9) {
+                a_shirk.push_back({ h.name, a_kind, a_week });
+                continue;
+            }
+            if (!took.insert(h.name).second && a_hosts.size() > 5) {
+                --a_hi;
+                continue;
+            }
+            const auto zeal = a_moods ? ZealOf(will) : Zeal::Usual;
+            double at = a_now;
+            if (!out.empty()) at = a_week ? a_now + roll(0.3, 1.2) * static_cast<double>(out.size()) : a_now + roll(0.07, 0.2) * static_cast<double>(out.size());
+            if (zeal == Zeal::Lazy && !out.empty()) at += a_week ? 0.4 : 0.06;
+            if (at > last) {
+                if (!must) continue;
+                at = a_now;
+            }
+            out.push_back({ at, a_kind, a_week, h, zeal, 1.0 });
+        }
+        for (auto& d : out) d.pay = Pay(out.size(), d.zeal);
+        std::stable_sort(out.begin(), out.end(), [](const Due& a, const Due& b) { return a.at < b.at; });
+        return out;
+    }
+
     // When a_n entries come in: spread over the first four fifths, in order.
     inline std::vector<double> EntryTimes(double a_from, double a_until, int a_n, Rng& a_rng)
     {

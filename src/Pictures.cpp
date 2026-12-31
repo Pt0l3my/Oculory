@@ -113,6 +113,7 @@ namespace
     }
     std::filesystem::path Folder() { return Hosts::Root() / L"pictures"; }   // 2.0.5: beside the page, Magelight's or PrismaUI's
     // The menu's previews: a small PNG of each picture (the menu's texture loader is sure of PNG).
+    std::filesystem::path SmallPath(const std::string& a_file) { return Folder() / L"small" / std::filesystem::path(a_file); }
     std::filesystem::path ThumbOf(const std::string& a_file)
     {
         auto name = std::filesystem::path(a_file).stem().string() + ".png";
@@ -1419,6 +1420,11 @@ namespace Pictures
         {
             std::error_code ec;   // 2.2.1: the last session's
             std::filesystem::remove_all(Folder() / L"fresh", ec);
+            for (const auto& e : std::filesystem::directory_iterator(Folder() / L"small", ec)) {   // 2.8.0: their small ones ("3_selfie_...")
+                const auto name = e.path().filename().wstring();
+                std::error_code e2;
+                if (!name.empty() && name[0] >= L'0' && name[0] <= L'9') std::filesystem::remove(e.path(), e2);
+            }
         }
         LoadCatalog();
         LoadIndex();
@@ -1695,7 +1701,8 @@ namespace Pictures
     {
         std::error_code ec;
         const auto thumb = ThumbOf(a_file), full = Folder() / std::filesystem::path(a_file);
-        auto use = std::filesystem::exists(thumb, ec) ? thumb : full;
+        const auto small_ = SmallPath(a_file);   // 2.8.0: not a whole screen for a few hundred pixels of the menu
+        auto use = std::filesystem::exists(thumb, ec) ? thumb : std::filesystem::exists(small_, ec) ? small_ : full;
         if (!std::filesystem::exists(use, ec)) return {};
         auto rel = std::filesystem::relative(use, GameFolder(), ec);
         return (ec ? use : rel).make_preferred().string();
@@ -1805,6 +1812,68 @@ namespace Pictures
     // only fetches a name it has not seen: the new picture goes beside the others under a name of its own for this
     // session (pictures/fresh, emptied at the start), and the pages are told to show that one. The library's copies of
     // posted memes are made again too.
+    // ---- 2.8.0: how large a picture is kept, and its small copy ---------------------------------------------------------
+    int LongSide()   // of a picture taken: the screen's own pixels unless you want them smaller
+    {
+        const auto v = Config::Get("wcPictureSize");
+        const auto s = v.is_string() ? v.get<std::string>() : std::string("screen");
+        return s == "2560" ? 2560 : s == "1920" ? 1920 : 16384;
+    }
+    std::pair<int, int> CutOf(int a_w, int a_h, bool a_selfie, bool a_own)   // the part from the middle that is kept
+    {
+        const auto v = Config::Get("wcPictureShape");
+        const auto s = v.is_string() ? v.get<std::string>() : std::string("screen");
+        if (a_own && (s == "screen" || (s == "upright" && !a_selfie))) return { a_w, a_h };
+        if (a_selfie) return a_w * 5 > a_h * 4 ? std::pair{ a_h * 4 / 5, a_h } : std::pair{ a_w, a_w * 5 / 4 };
+        return a_w * 9 > a_h * 16 ? std::pair{ a_h * 16 / 9, a_h } : std::pair{ a_w, a_w * 9 / 16 };
+    }
+    void KeepSmall(const std::string& a_file, const std::vector<std::uint8_t>& a_rgba, int a_w, int a_h)   // any worker
+    {
+        int w = 0, h = 0;
+        const auto small_ = Screen::Fit(a_rgba, a_w, 0, 0, a_w, a_h, 900, w, h);
+        if (w < 8 || h < 8) return;
+        std::error_code ec;
+        std::filesystem::create_directories(SmallPath(a_file).parent_path(), ec);
+        if (!Screen::Write(SmallPath(a_file), Jpeg(small_.data(), w, h, 86))) logger::debug("Pictures: no small copy of a picture could be written");
+    }
+    std::filesystem::path SmallOrFull(const std::string& a_file)   // for a picture shown small
+    {
+        std::error_code ec;
+        auto small_ = SmallPath(a_file);
+        return std::filesystem::exists(small_, ec) ? small_ : Folder() / std::filesystem::path(a_file);
+    }
+    void Remove(const std::string& a_file)   // a picture and its small copy
+    {
+        if (a_file.empty()) return;
+        std::error_code ec;
+        std::filesystem::remove(Folder() / std::filesystem::path(a_file), ec);
+        std::filesystem::remove(SmallPath(a_file), ec);
+    }
+    std::string DiskUse()   // what all of them take, looked up now and then on a worker: "1.4 GB in 812 pictures", "" not yet
+    {
+        static std::mutex s_mx;
+        static std::string s_said;
+        static std::chrono::steady_clock::time_point s_next{};
+        static std::atomic<bool> s_busy{ false };
+        std::scoped_lock lock(s_mx);
+        if (std::chrono::steady_clock::now() >= s_next && !s_busy.exchange(true)) {
+            s_next = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+            Util::Spawn("Pictures: how much there is", [] {
+                std::uintmax_t bytes = 0;
+                std::size_t n = 0;
+                std::error_code ec;
+                for (auto it = std::filesystem::recursive_directory_iterator(Folder(), std::filesystem::directory_options::skip_permission_denied, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec)) {
+                    std::error_code e2;
+                    if (it->is_regular_file(e2)) bytes += it->file_size(e2), ++n;
+                }
+                std::scoped_lock lock2(s_mx);
+                s_said = bytes >= (1ull << 30) ? std::format("{:.1f} GB in {} files", static_cast<double>(bytes) / (1ull << 30), n) : std::format("{} MB in {} files", bytes >> 20, n);
+                s_busy = false;
+            });
+        }
+        return s_said;
+    }
+
     std::map<std::string, std::string> g_fresh;   // g_postedMx: the picture's file -> its new name in pictures/fresh
     void Rewritten(const std::string& a_file)
     {
@@ -1817,7 +1886,8 @@ namespace Pictures
             std::filesystem::create_directories(Folder() / L"fresh", ec);
             std::filesystem::copy_file(Folder() / std::filesystem::path(a_file), Folder() / L"fresh" / std::filesystem::path(name), std::filesystem::copy_options::overwrite_existing, ec);
             if (ec) return;
-            if (const auto it = g_fresh.find(a_file); it != g_fresh.end()) std::filesystem::remove(Folder() / L"fresh" / std::filesystem::path(it->second), ec);
+            if (std::filesystem::exists(SmallPath(a_file), ec)) std::filesystem::copy_file(SmallPath(a_file), SmallPath(name), std::filesystem::copy_options::overwrite_existing, ec);   // 2.8.0
+            if (const auto it = g_fresh.find(a_file); it != g_fresh.end()) std::filesystem::remove(Folder() / L"fresh" / std::filesystem::path(it->second), ec), std::filesystem::remove(SmallPath(it->second), ec);
             g_fresh[a_file] = name;
             LoadPosted();
             for (const auto& p : g_posted) {

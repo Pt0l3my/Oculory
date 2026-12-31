@@ -298,6 +298,8 @@ namespace
         }
         logger::info("Neural rendering: {} ({}x{}) in {} ms, {} pass(es) (changed by {} %), {} ({})", a_job.what, w, h, ms, settings.passes, told,
             g_quiet.load() ? "in a quiet moment" : "in play", a_job.file.filename().string());
+        const auto rel = (a_job.file.parent_path().filename() == L"nsfw" ? "nsfw/" : "") + a_job.file.filename().string();
+        Pictures::KeepSmall(rel, out, w, h);   // 2.8.0
         Pictures::Rewritten((a_job.file.parent_path().filename() == L"nsfw" ? "nsfw/" : "") + a_job.file.filename().string());   // 2.2.1
     }
 

@@ -158,9 +158,10 @@ function paint(t, keep) {
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
   fillDeals(into);   // 2.3.0
-  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span').forEach(OcHall.link); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
+  if (r.p !== 'hall' && r.p !== 'games') into.querySelectorAll('.body,.cmt span,.nitem .t,.log .txw,.tpost span').forEach(x => { OcHall.link(x); OcGames.link(x); }); else into.querySelectorAll('.cmt span').forEach(OcHall.link);   // 2.5.0
   if (live) { for (const x of [...into.attributes]) into.removeAttribute(x.name); for (const x of [...t.el.attributes]) into.setAttribute(x.name, x.value); patch(t.el, into); }
   const sc = t.el.firstChild;
+  if (r.p === 'games' && gameAt) setTimeout(showGame, 0);
   if (keep) sc.scrollTop = top;
   $('#status').textContent = 'res://' + urlOf(r);
   if (r.p === 'world') { const log = t.el.querySelector('.log'); if (log) log.scrollTop = !keep || stick ? log.scrollHeight : logTop; }
@@ -230,6 +231,13 @@ $('#addr').addEventListener('submit', e => {
   if (t) { focusTab(t); go(t, route); } else openSite(site, route);
 });
 window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
+let gameAt = '';   // 2.8.0: the quest or challenge to show on its page, once it is drawn
+function showGame() {
+  if (!gameAt || !cur || cur.site !== 'games') return;
+  const x = [...cur.el.querySelectorAll('.gm[data-key]')].find(e => e.dataset.key === gameAt);
+  if (!x) return;
+  gameAt = ''; x.scrollIntoView({ block: 'center' }); x.classList.add('here'); setTimeout(() => x.classList.remove('here'), 2600);
+}
 function goTo(v) {
   const [k, a, b, c] = v.split(':');
   if (k === 'tab') return openSite(a);
@@ -239,6 +247,8 @@ function goTo(v) {
     return openSite('skybook', { p: 'book', v: 'profile', who: a, sec: b || 'posts' });   // "book:@you[:sec]"
   }
   if (k === 'p') return openSite('skybook', { p: 'book', v: 'profile', who: decodeURIComponent(a), sec: b || 'posts' });
+  if (k === 'games') { gameAt = v.slice(6); return openSite('games', { p: 'games' }); }   // 2.8.0: "games:<key>", from under a host's post
+  if (k === 'who') return openSite('skybook', { p: 'book', v: 'profile', who: v.slice(4), sec: 'posts' });   // 2.8.0: "Who Is" on a name in the chatbox
   if (k === 'hall') return openSite('hall', { p: 'hall', v: a || '' });   // 2.5.0
   if (k === 'lex') { LEX.q = ''; return openSite('lexicon', { p: 'lexicon', v: a || '' }); }   // 2.3.0
   if (k === 'firm') return openSite('skybook', { p: 'book', v: 'firm', id: decodeURIComponent(v.slice(5)) });

@@ -132,15 +132,64 @@ namespace
         default: return "thing";
         }
     }
-    int YouHave(std::uint32_t a_form)   // plain ones only: not worn, nothing you have improved. Game thread.
+    // 2.8.0: the pieces of a stack of yours that carry something of their own. Game thread.
+    struct Marked
+    {
+        RE::ExtraDataList* list = nullptr;
+        Core::Piece piece;
+    };
+    std::vector<Marked> PiecesOf(const RE::InventoryEntryData* a_entry)
+    {
+        std::vector<Marked> out;
+        if (!a_entry || !a_entry->extraLists) return out;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        for (auto* x : *a_entry->extraLists) {
+            if (!x) continue;
+            Core::Piece p;
+            p.count = std::max(1, x->GetCount());
+            p.worn = x->HasType(RE::ExtraDataType::kWorn) || x->HasType(RE::ExtraDataType::kWornLeft);
+            const auto* health = x->GetByType<RE::ExtraHealth>();
+            p.improved = (health && health->health > 1.001f) || x->HasType(RE::ExtraDataType::kEnchantment) || x->HasType(RE::ExtraDataType::kTextDisplayData) || x->HasType(RE::ExtraDataType::kPoison);
+            p.favourite = x->HasType(RE::ExtraDataType::kHotkey);
+            const auto* owner = x->GetOwner();
+            p.stolen = owner && player && owner != player && owner != player->GetActorBase();
+            out.push_back({ x, p });
+        }
+        return out;
+    }
+    Core::Spare SpareOf(const RE::InventoryEntryData* a_entry, int a_total)
+    {
+        std::vector<Core::Piece> pieces;
+        for (const auto& m : PiecesOf(a_entry)) pieces.push_back(m.piece);
+        return Core::SpareOf(a_total, pieces, Flag("dcFavourites"), Flag("dcStolen"));
+    }
+    int YouHave(std::uint32_t a_form)   // to spare: nothing worn, nothing you have improved. Game thread.
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || !a_form) return 0;
         for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return a_o.GetFormID() == a_form; })) {
-            if (data.second && (data.second->IsQuestObject() || data.second->IsWorn() || (data.second->extraLists && !data.second->extraLists->empty()))) return 0;
-            return std::max(0, data.first);
+            if (data.second && data.second->IsQuestObject()) return 0;
+            return SpareOf(data.second.get(), std::max(0, data.first)).all;
         }
         return 0;
+    }
+    // Yours goes to whoever bought it: the plain ones first, then those that may go, never one held back. Game thread.
+    void HandOver(RE::TESBoundObject* a_thing, int a_n, RE::TESObjectREFR* a_chest)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player || !a_thing || a_n <= 0) return;
+        const auto why = a_chest ? RE::ITEM_REMOVE_REASON::kStoreInContainer : RE::ITEM_REMOVE_REASON::kRemove;
+        for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return a_o.GetFormID() == a_thing->GetFormID(); })) {
+            const auto spare = SpareOf(data.second.get(), std::max(0, data.first));
+            if (const int k = std::min(a_n, spare.plain); k > 0) player->RemoveItem(a_thing, k, why, nullptr, a_chest), a_n -= k;
+            for (const auto& m : PiecesOf(data.second.get())) {
+                if (a_n <= 0) break;
+                if (!Core::Free(m.piece, Flag("dcFavourites"), Flag("dcStolen"))) continue;
+                const int k = std::min(a_n, m.piece.count);
+                player->RemoveItem(a_thing, k, why, m.list, a_chest), a_n -= k;
+            }
+            break;
+        }
     }
     json CardJson(const Card& a_c)   // g_mx held
     {
@@ -252,7 +301,7 @@ namespace
             id = a_c.id = g_nextId++;
             g_dirty.insert(id);
             g_cards[id] = std::move(a_c);
-            while (g_cards.size() > 260) g_cards.erase(g_cards.begin());
+            while (g_cards.size() > 400) g_cards.erase(g_cards.begin());
         }
         Shutter(id, thing);
         return id;
@@ -435,6 +484,21 @@ namespace
         return Keep(std::move(c));
     }
 
+    constexpr std::size_t kMostInPost = 12;   // 2.8.0: things of yours in one post
+    Card YourCard(RE::TESBoundObject* a_form, int a_n, int a_price, const std::string& a_to, bool a_whisper)
+    {
+        Card c;
+        c.byYou = true, c.to = a_to, c.whisper = a_whisper;
+        c.form = a_form->GetFormID(), c.item = Util::GameText(a_form->GetName()), c.kind = KindOf(a_form);
+        c.qty = c.left = a_n;
+        c.price = c.floor = a_price;
+        c.worth = std::max(1, a_form->GetGoldValue());
+        c.ms = WallMs();
+        const auto now = Clock::now();
+        c.until = now + 60min, c.next = now + (a_to.empty() ? Secs(Rand(15, 45)) : Secs(Rand(4, 10)));
+        return c;
+    }
+
     // 2.6.0: something for whoever asked for it (a card with want). a_seller "" you.
     std::string Sold(const Card& a_c, const std::string& a_seller, int a_n, int a_each)
     {
@@ -447,7 +511,7 @@ namespace
             a_n = std::min(a_n, YouHave(a_c.form));
             if (a_n <= 0) return "You have no " + a_c.item + " to spare.";
             auto* chest = WorldChat::ChestOf(a_c.seller);
-            player->RemoveItem(thing, a_n, chest ? RE::ITEM_REMOVE_REASON::kStoreInContainer : RE::ITEM_REMOVE_REASON::kRemove, nullptr, chest);
+            HandOver(thing, a_n, chest);
             player->AddObjectToContainer(coin, nullptr, a_n * a_each, nullptr);
             Economy::Traded(a_c.form, a_n);
         }
@@ -506,8 +570,7 @@ namespace
             else player->AddObjectToContainer(thing, nullptr, a_n, nullptr);
             Economy::Traded(c.form, -a_n);
         } else if (c.byYou) {
-            const auto inv = player->GetInventory([&](RE::TESBoundObject& a_o) { return a_o.GetFormID() == c.form; });
-            const int have = inv.empty() ? 0 : inv.begin()->second.first;
+            const int have = YouHave(c.form);
             if (!thing || have < a_n) {
                 std::scoped_lock lock(g_mx);
                 auto& card = g_cards[a_id];
@@ -516,7 +579,7 @@ namespace
                 return "You no longer have " + Named(c, a_n) + ".";
             }
             auto* chest = WorldChat::ChestOf(a_buyer);   // a merchant puts it on the shelf
-            player->RemoveItem(thing, a_n, chest ? RE::ITEM_REMOVE_REASON::kStoreInContainer : RE::ITEM_REMOVE_REASON::kRemove, nullptr, chest);
+            HandOver(thing, a_n, chest);
             player->AddObjectToContainer(coin, nullptr, a_n * a_each, nullptr);
             Economy::Traded(c.form, a_n);
         }
@@ -707,6 +770,7 @@ namespace Offers
         const auto id = a_j.value("id", 0u);
         const auto act = Util::JStr(a_j, "act");
         const int n = std::max(1, a_j.value("n", 1)), price = std::max(1, a_j.value("price", 1));
+        const auto said = Util::Utf8Prefix(Util::JStr(a_j, "said"), 160);   // 2.8.0: in your own words (the trade window's line)
         std::string buyer, why;
         int each = 0, count = n;
         bool trade = false;
@@ -725,10 +789,10 @@ namespace Offers
                 } else if (act == "take" && bid) {
                     buyer = c.bidder, each = t->second.bid, count = c.bidQty, trade = true;
                 } else if (act == "refuse" && bid) {
-                    Log(c, {}, "No.");
+                    Log(c, {}, said.empty() ? "No." : said);
                     c.bidder.clear(), c.next = Clock::now() + Secs(Rand(20, 60));
                 } else if (act == "haggle" && bid) {
-                    Log(c, {}, std::format("{} each.", price));
+                    Log(c, {}, said.empty() ? std::format("{} each.", price) : said);
                     const int most = std::max(t->second.bid, static_cast<int>(c.worth * (0.85 + 0.35 * static_cast<double>(std::hash<std::string>{}(c.bidder + std::to_string(c.id)) % 100) / 100.0)));
                     const auto r = Core::Ask(t->second, most, price, Rng());
                     if (r.say == Say::Agree) buyer = c.bidder, each = r.price, count = c.bidQty, trade = true;
@@ -738,14 +802,14 @@ namespace Offers
             } else {
                 auto& t = c.talks[""];
                 if (act == "refuse") {
-                    Log(c, {}, c.want ? "Not from me." : "No, thank you.");
+                    Log(c, {}, !said.empty() ? said : c.want ? "Not from me." : "No, thank you.");
                     if (c.toYou) c.state = "refused";
                     else c.passed = true;
                 } else if (act == "take") {
                     each = t.stands > 0 ? t.stands : c.price, trade = true, c.passed = false;
                 } else if (act == "haggle" && c.service.empty() && !c.want) {
                     c.passed = false;
-                    Log(c, {}, Words(One(kSayBid), price));
+                    Log(c, {}, said.empty() ? Words(One(kSayBid), price) : said);
                     const auto r = Core::Bid(t, c.price, c.floor, price, Rng());
                     Log(c, c.seller, Said(r.say, r.price));
                     if (r.say == Say::Agree) each = r.price, t.stands = r.price, trade = true;
@@ -758,6 +822,47 @@ namespace Offers
             std::scoped_lock lock(g_mx);
             g_dirty.insert(id);
         }
+        Flush();
+    }
+    // 2.8.0: what you write in the trade window: {id, text}. A price is your haggle, yes and no are the buttons, and
+    // anything else goes to whoever you trade with: in a whisper if the offer came in one, else to them in Trade.
+    void Answer(const json& a_j)
+    {
+        const auto id = a_j.value("id", 0u);
+        const auto text = Util::Trim(Util::JStr(a_j, "text"));
+        if (!id || text.empty()) return;
+        std::string who;
+        std::uint32_t post = id;
+        int n = 1, table = 0;
+        bool haggle = false, mine = false, whisper = false, open = false;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = g_cards.find(id);
+            if (it == g_cards.end()) return;
+            const auto& c = it->second;
+            mine = c.byYou, whisper = c.whisper, open = c.state == "open";
+            who = !mine ? c.seller : !c.bidder.empty() ? c.bidder : c.to;
+            n = mine ? std::max(1, c.bidQty) : c.left;
+            const auto t = c.talks.find(mine ? Util::Lower(c.bidder) : std::string{});
+            table = t == c.talks.end() ? c.price : mine ? t->second.bid : t->second.stands > 0 ? t->second.stands : c.price;
+            haggle = open && c.service.empty() && !c.want && (!mine || !c.bidder.empty());
+            for (const auto& [k, o] : g_cards) if (std::find(o.with.begin(), o.with.end(), id) != o.with.end()) post = k;   // the card the post carries
+        }
+        if (who.empty()) return Chat::System("Nobody is bidding for it just now.");
+        const auto r = Core::Read(text, table);
+        if (open && r.kind == Core::Word::Yes) return Act({ { "id", id }, { "act", "take" }, { "n", n } });
+        if (open && r.kind == Core::Word::No) return Act({ { "id", id }, { "act", "refuse" }, { "said", text } });
+        if (haggle && r.kind == Core::Word::Price) return Act({ { "id", id }, { "act", "haggle" }, { "n", n }, { "price", r.price }, { "said", text } });
+        {
+            std::scoped_lock lock(g_mx);
+            if (const auto it = g_cards.find(id); it != g_cards.end() && it->second.state == "open") {
+                Log(it->second, {}, Util::Utf8Prefix(text, 160));
+                it->second.until = std::max(it->second.until, Clock::now() + 10min);   // they are talking: it does not run out meanwhile
+            }
+        }
+        if (whisper) WorldChat::PlayerWhispers(who, text);
+        else WorldChat::PlayerSays((Util::Lower(text).find(Util::Lower(who)) == std::string::npos ? "@" + who + " " : std::string{}) + text, "trade", {}, WorldChat::PostOfCard(post));
+        logger::info("Offers: you answer in the trade window, {}", whisper ? "in a whisper" : "in Trade");
         Flush();
     }
     // /deal: the last one offered to you, as it stands.
@@ -786,11 +891,13 @@ namespace Offers
             g_dirty.insert(id);
         }
     }
-    json Yours()
+    json Yours()   // {items, held}: 2.8.0: all of it, and what is held back and why
     {
-        json out = json::array();
+        json out = { { "items", json::array() }, { "held", json::object() }, { "favourites", Flag("dcFavourites") }, { "stolen", Flag("dcStolen") }, { "most", kMostInPost } };
         auto* player = RE::PlayerCharacter::GetSingleton();
         if (!player || !On() || !Flag("dcSell")) return out;
+        Core::Spare held;
+        int quest = 0;
         struct Thing
         {
             int value;
@@ -799,54 +906,60 @@ namespace Offers
         std::vector<Thing> all;
         for (auto& [obj, data] : player->GetInventory()) {
             const auto& [count, entry] = data;
-            if (!obj || count <= 0 || obj->GetFormID() == 0xF || !obj->GetName() || !*obj->GetName() || obj->Is(RE::FormType::KeyMaster)) continue;
-            if (entry && (entry->IsQuestObject() || entry->IsWorn() || (entry->extraLists && !entry->extraLists->empty()))) continue;
-            const int value = obj->GetGoldValue();
-            if (value <= 0) continue;
-            all.push_back({ value, { { "form", obj->GetFormID() }, { "item", Util::GameText(obj->GetName()) }, { "have", count }, { "worth", value }, { "kind", KindOf(obj) }, { "pic", Pictures::ItemPicture(obj->GetFormID()) } } });
+            if (!obj || count <= 0 || obj->GetFormID() == 0xF || !obj->GetName() || !*obj->GetName() || obj->Is(RE::FormType::KeyMaster) || !obj->GetPlayable()) continue;
+            if (entry && entry->IsQuestObject()) {
+                quest += count;
+                continue;
+            }
+            const auto s = SpareOf(entry.get(), count);
+            held.worn += s.worn, held.improved += s.improved, held.favourite += s.favourite, held.stolen += s.stolen;
+            if (s.all <= 0) continue;
+            const int value = std::max(0, obj->GetGoldValue());
+            all.push_back({ value, { { "form", obj->GetFormID() }, { "item", Util::GameText(obj->GetName()) }, { "have", s.all }, { "worth", std::max(1, value) }, { "weight", std::round(obj->GetWeight() * 10) / 10 }, { "kind", KindOf(obj) }, { "pic", Pictures::ItemPicture(obj->GetFormID()) } } });
         }
         std::sort(all.begin(), all.end(), [](const Thing& a, const Thing& b) { return a.value > b.value; });
-        for (auto& t : all) {
-            if (out.size() >= 200) break;
-            out.push_back(std::move(t.j));
-        }
+        for (auto& t : all) out["items"].push_back(std::move(t.j));
+        out["held"] = { { "worn", held.worn }, { "improved", held.improved }, { "favourite", held.favourite }, { "stolen", held.stolen }, { "quest", quest } };
+        logger::debug("Offers: {} kinds of things of yours to sell; held back: {} worn, {} improved, {} favourites, {} stolen, {} of a quest", all.size(), held.worn, held.improved, held.favourite, held.stolen, quest);
         return out;
     }
-    // {form, n, price, to, whisper}. Game thread.
+    // {items: [{form, n, price}], to, whisper} (2.8.0: several in one post), or {form, n, price, to, whisper}. Game thread.
     void Offer(const json& a_j)
     {
-        if (!On() || !Flag("dcSell")) return;
-        auto* player = RE::PlayerCharacter::GetSingleton();
-        auto* form = RE::TESForm::LookupByID<RE::TESBoundObject>(a_j.value("form", 0u));
-        if (!player || !form || form->GetFormID() == 0xF) return;
-        int have = 0;
-        for (auto& [obj, data] : player->GetInventory([&](RE::TESBoundObject& a_o) { return a_o.GetFormID() == form->GetFormID(); })) {
-            if (!data.second || !data.second->IsQuestObject()) have = data.first;
+        if (!On() || !Flag("dcSell") || !RE::PlayerCharacter::GetSingleton()) return;
+        const auto to = Util::Trim(Util::JStr(a_j, "to"));
+        const bool whisper = !to.empty() && Util::JBool(a_j, "whisper");
+        const auto some = a_j.contains("items") && a_j["items"].is_array() ? a_j["items"] : json::array({ a_j });
+        std::vector<Card> cards;
+        std::set<std::uint32_t> had;
+        int gone = 0;
+        for (const auto& j : some) {
+            if (!j.is_object() || cards.size() >= kMostInPost) continue;
+            auto* form = RE::TESForm::LookupByID<RE::TESBoundObject>(j.value("form", 0u));
+            if (!form || form->GetFormID() == 0xF || !had.insert(form->GetFormID()).second) continue;
+            const int have = YouHave(form->GetFormID());
+            if (have <= 0) {
+                ++gone;
+                continue;
+            }
+            cards.push_back(YourCard(form, std::clamp(j.value("n", 1), 1, have), std::clamp(j.value("price", 1), 1, 1000000), to, whisper));
         }
-        if (have <= 0) return Chat::System("You no longer have that.");
-        Card c;
-        c.byYou = true;
-        c.to = Util::Trim(Util::JStr(a_j, "to"));
-        c.whisper = !c.to.empty() && Util::JBool(a_j, "whisper");
-        c.form = form->GetFormID(), c.item = Util::GameText(form->GetName()), c.kind = KindOf(form);
-        c.qty = c.left = std::clamp(a_j.value("n", 1), 1, have);
-        c.price = c.floor = std::clamp(a_j.value("price", 1), 1, 1000000);
-        c.worth = std::max(1, form->GetGoldValue());
-        c.ms = WallMs();
-        const auto now = Clock::now();
-        c.until = now + 60min, c.next = now + (c.to.empty() ? Secs(Rand(15, 45)) : Secs(Rand(4, 10)));
-        const auto what = std::format("{}, {} gold{}", Named(c, c.qty), c.price, c.qty > 1 ? " each" : "");
-        const auto to = c.to;
-        const bool whisper = c.whisper;
-        std::uint32_t id = 0;
-        {
-            std::scoped_lock lock(g_mx);
-            id = c.id = g_nextId++;
-            g_dirty.insert(id);
-            g_cards[id] = std::move(c);
+        if (cards.empty()) return Chat::System(gone ? "You no longer have that." : "Nothing was picked to sell.");
+        const auto line = [](const Card& a_c) { return std::format("{}, {} gold{}", Named(a_c, a_c.qty), a_c.price, a_c.qty > 1 ? " each" : ""); };
+        std::string what = line(cards.front());
+        if (cards.size() > 1) {   // the names; each has its price on its button
+            what.clear();
+            const std::size_t most = cards.size() > 5 ? 4 : cards.size();
+            for (std::size_t i = 0; i < most; ++i) what += (i == 0 ? "" : i + 1 == cards.size() ? " and " : ", ") + Named(cards[i], cards[i].qty);
+            if (cards.size() > most) what += std::format(" and {} more things", cards.size() - most);
         }
-        Shutter(id, form->GetFormID());
-        WorldChat::PostOffer({}, to.empty() ? "WTS " + what + "." : (whisper ? std::string{} : "@" + to + " ") + what + "?", id, whisper ? to : std::string{}, 0);
+        const auto n = cards.size();
+        std::vector<std::uint32_t> ids;
+        for (auto& c : cards) ids.push_back(Keep(std::move(c)));
+        Together(ids);
+        WorldChat::PostOffer({}, to.empty() ? "WTS " + what + "." : (whisper ? std::string{} : "@" + to + " ") + what + "?", ids.front(), whisper ? to : std::string{}, 0);
+        if (gone) Chat::System(std::format("{} of them you no longer have.", gone));
+        logger::info("Offers: you offer {} thing(s){}", n, to.empty() ? "" : whisper ? " in a whisper" : " to somebody in Trade");
     }
 
     // What a prompt reads after a post with a card: "[offer: Iron Ore, 4 gold each, 2 of 6 left]". Any thread.

@@ -590,7 +590,7 @@ namespace
     {
         const auto context = a_marks ? CommentContext(a_line, a_quote) : MarkCore::Strip(CommentContext(a_line, a_quote));
         const auto clean = a_marks ? CleanTextImpl(a_line.text) : MarkCore::Strip(CleanTextImpl(a_line.text));   // 2.1.1: posts already in the log go into prompts cleaned as new ones are
-        if (a_line.pic.empty()) return context + clean + (a_line.deal ? Offers::Told(a_line.deal) : std::string{});
+        if (a_line.pic.empty()) return context + clean + (a_line.deal ? Offers::Told(a_line.deal) : !a_line.player && a_line.with.empty() ? Contests::Told(a_line.id) : std::string{});
         const auto what = PictureText(a_line.pic);
         std::string out = context + (a_line.more.empty() ? "[picture: " : "[" + std::to_string(a_line.more.size() + 1) + " pictures: 1) ") +
                           (what.empty() ? std::string("a picture") : what);
@@ -4153,6 +4153,7 @@ namespace
                     speakers.insert(speakers.begin() + (other.empty() || speakers.empty() ? 0 : 1), host);
                     if (a_kind != "player") g_hostAsk.reset();
                 }
+                if (a_kind != "whisper") Contests::Answering(host, Util::JStr(asked, "key"));   // 2.8.0
                 ctx["asked_host"] = std::move(asked);
             }
         }
@@ -4808,7 +4809,7 @@ namespace
             }
             Contests::EntryMade(Util::JStr(adInfo, "contest"), !lines.empty());
         }
-        if (divine && Util::JBool(adInfo, "host") && !lines.empty()) Contests::HostSaid(to, lines.front().text);   // 2.7.1
+        if (divine && Util::JBool(adInfo, "host") && !lines.empty()) lines.front().tag = "about:" + Util::JStr(adInfo, "key"), Contests::HostSaid(to, lines.front().text);   // 2.7.1; 2.8.0: its card under it
         if (ad && repeats) NoteRowTrouble(false);
         logger::info("World chat: {} {} answered, {} message(s){}", kind, q.rides ? "that rode along" : q.thread ? "talk" : "turn", lines.size(),
             repeats ? std::format(" ({} repeat(s) dropped)", repeats) : std::string{});
@@ -8457,6 +8458,12 @@ namespace WorldChat
         }
         ::Post(l);
     }
+    std::uint32_t PostOfCard(std::uint32_t a_card)
+    {
+        std::scoped_lock lock(g_lock);
+        for (auto it = g_log.rbegin(); a_card && it != g_log.rend(); ++it) if (it->deal == a_card && it->with.empty()) return it->id;
+        return 0;
+    }
     // 2.7.0 (Minds): the last posts of these people within the last hour or so, and what they got for them.
     std::map<std::string, std::vector<std::string>> Lately(const std::vector<std::string>& a_names, std::size_t a_each)
     {
@@ -8571,7 +8578,7 @@ namespace WorldChat
     json DealWindow()
     {
         const auto side = Config::Get("dcSide");
-        return { { "on", Flag("dcOn") && Flag("dcPop") }, { "sell", Flag("dcOn") && Flag("dcSell") }, { "side", side.is_string() ? side.get<std::string>() : std::string("drag") }, { "pos", Config::Get("dcPos") } };
+        return { { "on", Flag("dcOn") && Flag("dcPop") }, { "sell", Flag("dcOn") && Flag("dcSell") }, { "key", Menu::KeyName(static_cast<std::uint32_t>(Config::OpenKey())) }, { "side", side.is_string() ? side.get<std::string>() : std::string("drag") }, { "pos", Config::Get("dcPos") } };
     }
     std::vector<std::string> MetNames()
     {

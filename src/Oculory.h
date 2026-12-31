@@ -498,7 +498,9 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     json Open();                                      // 2.7.0: what people can go for: [{key, name, host, what, until, reward, stat, contest}]
     std::string Progress(const std::string& who, const std::string& key);   // "", "2 of 3", "done" or "entered"
     void Posted(const std::string& tag, std::uint32_t id, const std::string& who, const std::string& text, const std::string& cap, const std::string& pic, std::uint32_t re);
-    std::uint32_t EnterWhere();                       // the post "/enter words" answers, 0 none
+    std::uint32_t EnterWhere(std::string& text, std::string& which);   // /enter: the post it answers; which: several are open and it names none
+    std::string Told(std::uint32_t post);             // 2.8.0: what a host's post is about, for prompts; World chat's lock may be held
+    void Answering(const std::string& host, const std::string& key);   // their next post is about it
     bool Holds(std::uint32_t post);                   // 2.6.6: whether it is your entry in a contest that still runs
     void Reworded(std::uint32_t post, const std::string& text);   // 2.6.6: your entry's new words
     json ForPrompt(const std::vector<std::string>& writers);
@@ -598,9 +600,10 @@ namespace Offers
     bool Post(const std::string& who, const json& ad, const std::string& to, bool whisper, std::uint32_t re = 0);   // with a few words, posted
     void Act(const json& act);                        // from a page; game thread
     void TakeLast();                                  // /deal; game thread
-    json Yours();                                     // what you could offer; game thread
+    json Yours();                                     // what you could offer, and what is held back: {items, held}; game thread
+    void Answer(const json& said);                    // 2.8.0: {id, text}: written in the trade window; game thread
     void Cheaper(const std::string& who);             // 2.4.0: their open offers a septim less
-    void Offer(const json& offer);                    // yours: {form, n, price, to, whisper}; game thread
+    void Offer(const json& offer);                    // yours: {items: [{form, n, price}], to, whisper}; game thread
     std::string Told(std::uint32_t card);             // for prompts: " [offer: ...]"
     void Flush();
     void PushAll();
@@ -825,6 +828,7 @@ namespace UIState
     // 2.1.6: a pop-up of the HUD page (a friend request, an invitation) with the mouse and its few keys, without a menu
     bool AskOk();                                    // game thread: nothing else has the player's attention or the input
     void AskPump();                                  // game thread: gives the pop-up its input, or takes it away
+    bool TradeLine();                                 // 2.8.0: Shift and the open key: the trade window's line; false: no such window
     bool TryOpen();                                  // game thread (input sink); false when refused at once
     void BesideStart();                              // 2.7.2: the box beside the browser, both to click and type in; game thread
     void BesideEnd();
@@ -937,6 +941,7 @@ namespace WorldChat
     };
     Trader TraderOf(const std::string& name);         // game thread
     void PostOffer(const std::string& who, const std::string& text, std::uint32_t card, const std::string& whisperTo, std::uint32_t re);
+    std::uint32_t PostOfCard(std::uint32_t card);    // 2.8.0: the post it stands under, 0 none
     struct Walker { std::string name, role, group; RE::FormID base = 0, ref = 0; };
     std::vector<Walker> Walkers();                               // 2.3.0: everybody of the channel who is somewhere
     // 2.5.0: a host's post (a god, a Prince, a dragon), marked for Contests::Posted; game thread
@@ -1147,6 +1152,13 @@ namespace Pictures
     void OwnFace(const std::string& name, const std::vector<std::uint8_t>& px, int w, int h);   // a picture of your own instead
     std::string FaceStatus();                        // yours, in words
     bool Painted(const std::string& name, const std::vector<std::uint8_t>& rgb, int side);   // a portrait made elsewhere (Dragons.cpp)
+    // 2.8.0: pictures as large as the screen, and a small copy of each for the pages (pictures/small)
+    int LongSide();                                  // wcPictureSize: at most so many pixels
+    std::pair<int, int> CutOf(int w, int h, bool selfie, bool own);   // wcPictureShape: the part of the screen that is kept
+    void KeepSmall(const std::string& file, const std::vector<std::uint8_t>& rgba, int w, int h);
+    void Remove(const std::string& file);            // the picture and its small copy
+    std::filesystem::path SmallOrFull(const std::string& file);   // for a picture shown small
+    std::string DiskUse();                           // "1.4 GB in 812 files", for the menu
     bool AvatarsWanted();                            // the setting
     void ForgetAvatars();                            // every avatar is deleted (the people near you come back in person)
     void ForgetStudioAvatars();                      // 2.0.5: only those taken in the studio

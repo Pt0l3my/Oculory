@@ -84,7 +84,7 @@ namespace
     constexpr auto kPrompt = "oculory_describe_picture";
     // 2.0.8: the picture kept is up to 2560 px on its long side (1280 before) at JPEG quality 92 (above 90 stb keeps the
     // colour at full resolution); the vision row is sent a copy of at most 1280 px, as before.
-    constexpr int kKeptMax = 2560, kKeptQuality = 92, kVisionMax = 1280;
+    constexpr int kKeptQuality = 92, kVisionMax = 1280;   // (2.8.0: the size is wcPictureSize: the screen's own)
 
     // 2.6.4: a picture of yours by its name (not the frozen screen of the cut), and its small copy
     bool MineName(std::string_view a_file) { return a_file.starts_with("player_snap_") && !a_file.starts_with("player_snap_frame") && a_file.ends_with(".jpg"); }
@@ -2240,13 +2240,14 @@ namespace Snap
             int ow = 0, oh = 0;
             // 2.0.8: up to 2560 px (1280 before), JPEG at 92 (full colour: stb keeps chroma whole above 90); the vision
             // row gets a 1280 px copy
-            auto pic = Scaled(frame, fw, px, py, pw, ph, kKeptMax, ow, oh);
+            auto pic = Scaled(frame, fw, px, py, pw, ph, Pictures::LongSide(), ow, oh);
             Neural::Process(pic, ow, oh, "your picture");   // 2.0.8: through DLSS NR first, when it is on
             const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
             if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
                 Push({ { "state", "failed" }, { "file", "" }, { "why", "the picture could not be saved" } });
                 return;
             }
+            Pictures::KeepSmall(file, pic, ow, oh);   // 2.8.0
             {
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
@@ -2274,13 +2275,14 @@ namespace Snap
         const std::string file = std::format("player_snap_{}.jpg", stamp);
         Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, shared, people = std::move(a_people)]() {
             int ow = 0, oh = 0;
-            auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, kKeptMax, ow, oh);   // 2.0.8: 2560 px, 92
+            auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, shared ? 2560 : Pictures::LongSide(), ow, oh);
             if (!shared) Neural::Process(pic, ow, oh, a_from.c_str());
             const auto jpg = Pictures::Jpeg(pic.data(), ow, oh, kKeptQuality);
             if (!WriteFile(Pictures::FolderFs() / std::filesystem::path(file), jpg)) {
                 logger::warn("Picture button: the {} picture could not be saved", a_from);
                 return;
             }
+            Pictures::KeepSmall(file, pic, ow, oh);   // 2.8.0
             {
                 std::scoped_lock lock(g_mx);
                 g_busy.insert(file);
@@ -2308,7 +2310,7 @@ namespace Snap
             Save();
         }
         std::error_code ec;
-        std::filesystem::remove(Pictures::FolderFs() / std::filesystem::path(a_file), ec);
+        Pictures::Remove(a_file);
         std::filesystem::remove(SmallOf(a_file), ec);
         logger::debug("Picture button: {} dropped", a_file);
     }

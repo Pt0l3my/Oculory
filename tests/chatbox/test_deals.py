@@ -120,15 +120,63 @@ with sync_playwright() as p:
     want('Hulda' in pg.inner_text('#log .msg:last-child') and 'deal=' not in pg.inner_text('#log'), 'the whisper line: ' + pg.inner_text('#log .msg:last-child'))
     # yours: the panel, then a bid for it
     pg.evaluate("() => document.querySelector('.tab[data-tab=trade]').click()"); pg.wait_for_timeout(80)
-    pg.click('#ptBar button'); call('cbDealItems', {'items': [{'form': 9, 'item': 'Steel Sword', 'have': 3, 'worth': 45, 'kind': 'weapon', 'pic': ''}, {'form': 0x71CF3, 'item': 'Iron Ore', 'have': 20, 'worth': 2, 'kind': 'thing', 'pic': 'shop_00071CF3.png'}]})
-    shot('6_sell'); pg.locator('#sellBox .sr').first.click(); pg.wait_for_timeout(60)
-    pg.locator('#sellBox .ct input').nth(1).evaluate("e => { e.value = 2; e.dispatchEvent(new Event('input')); }")
-    want('2 \u00d7 45 = 90 gold' in pg.inner_text('#sellBox'), 'the sum of yours: ' + pg.inner_text('#sellBox')); shot('7_sell2')
-    pg.locator('#sellBox button', has_text='Offer it').click(); want(sent('dealNew')[-1:] == [{'form': 9, 'n': 2, 'price': 45, 'to': '', 'whisper': False}], 'yours sent %s' % sent('dealNew'))
+    pg.click('#ptBar button')
+    ITEMS = [{'form': 9, 'item': 'Steel Sword', 'have': 3, 'worth': 45, 'weight': 10, 'kind': 'weapon', 'pic': ''}, {'form': 0x71CF3, 'item': 'Iron Ore', 'have': 20, 'worth': 2, 'weight': 1, 'kind': 'thing', 'pic': 'shop_00071CF3.png'},
+             {'form': 11, 'item': 'Sweetroll', 'have': 5, 'worth': 4, 'weight': 0.1, 'kind': 'food', 'pic': ''}, {'form': 12, 'item': 'Iron Dagger', 'have': 1, 'worth': 10, 'weight': 2, 'kind': 'weapon', 'pic': ''}]
+    ITEMS += [{'form': 100 + i, 'item': 'Old Tome %03d' % i, 'have': 1, 'worth': 1, 'weight': 1, 'kind': 'book', 'pic': ''} for i in range(300)]
+    pack = lambda **k: call('cbDealItems', dict({'items': ITEMS, 'held': {'worn': 3, 'favourite': 4, 'improved': 5}, 'favourites': False, 'stolen': False, 'most': 12}, **k))
+    pack(); shot('6_sell')
+    S = '#sellBox '; row = lambda t: pg.locator(S + '.sr', has_text=t).first; on = lambda: pg.locator(S + '.sr.on .sn').all_inner_texts()
+    want('304 things' in pg.inner_text('#sellBox') and '3 worn' in pg.inner_text('#sellBox') and '4 favourites' in pg.inner_text('#sellBox') and '5 improved' in pg.inner_text('#sellBox'), 'the list: ' + pg.inner_text('#sellBox')[-200:])
+    n = pg.locator(S + '.sr').count(); want(n < 200, 'all %d rows are drawn at once' % n)
+    pg.evaluate("() => { const l = document.querySelector('#sellBox .sl'); l.scrollTop = l.scrollHeight; }"); pg.wait_for_timeout(120); want(pg.locator(S + '.sr').count() > n, 'no more rows on scrolling')
+    pg.evaluate("() => { document.querySelector('#sellBox .sl').scrollTop = 0; }")
+    row('Steel Sword').click(); want(on() == ['Steel Sword (3)'], 'a click picks %s' % on())
+    row('Sweetroll').click(modifiers=['Control']); want(sorted(on()) == ['Steel Sword (3)', 'Sweetroll (5)'], 'Ctrl and a click pick %s' % on())
+    row('Sweetroll').click(modifiers=['Control']); want(on() == ['Steel Sword (3)'], 'Ctrl and a second click keep %s' % on())
+    row('Steel Sword').click(); row('Iron Ore').click(modifiers=['Shift']); want(len(on()) == 4 and 'Sell 4 selected' in pg.inner_text('#sellBox'), 'Shift and a click pick %s' % on())
+    row('Iron Dagger').click(); want(on() == ['Iron Dagger'], 'a plain click afterwards leaves %s' % on()); row('Sweetroll').locator('.sc').click(); want(len(on()) == 2, 'the box in front picks %s' % on())
+    pg.fill('#sellFind', 'tome 01'); pg.wait_for_timeout(60); want(pg.locator(S + '.sr').count() == 10, 'finding by name: %d' % pg.locator(S + '.sr').count())
+    pg.press('#sellFind', 'Control+a'); want('Sell 12 selected' in pg.inner_text('#sellBox'), 'Ctrl+A: ' + pg.inner_text('#sellBox .sf')); shot('6_sell_find')
+    pg.fill('#sellFind', ''); pg.locator(S + '.sk', has_text='Food').click(); want(pg.locator(S + '.sr').count() == 1, 'the kind'); pg.locator(S + '.sk', has_text='All').click()
+    pg.locator(S + '.sk', has_text='By worth').click(); want(pg.locator(S + '.sr .sn').first.inner_text() == 'Iron Dagger', 'by name comes first ' + pg.locator(S + '.sr .sn').first.inner_text())
+    for _ in range(3): pg.locator(S + '.stools .sk').click()
+    pg.locator(S + '.slink', has_text='favourites').click(); want(sent('dealItems')[-1:] == [{'favourites': True}], 'favourites sent %s' % sent('dealItems')); pack(favourites=True); want('favourites are in it' in pg.inner_text('#sellBox'), 'favourites in the list')
+    # the arrow keys, then Enter: numbers and prices for all of them, and one post
+    row('Steel Sword').click(); pg.focus('#sellFind'); pg.keyboard.press('Shift+ArrowDown'); pg.keyboard.press('Shift+ArrowDown'); want(len(on()) == 3, 'Shift and the arrows pick %s' % on())
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(60); L = S + '.sli'
+    want(pg.locator(L).count() == 3 and 'Steel Sword' in pg.inner_text(L + ' >> nth=0'), 'the page of prices: ' + pg.inner_text('#sellBox'))
+    pg.locator(L).nth(0).locator('input').nth(0).fill('2'); pg.locator(L).nth(0).locator('input').nth(1).fill('50'); pg.locator(L).nth(1).locator('button', has_text='+').first.click()
+    want('100' in pg.inner_text(L + ' >> nth=0') and 'All of it: 115 gold' in pg.inner_text('#sellBox'), 'the sum: ' + pg.inner_text('#sellBox')); shot('7_sell2')
+    pg.locator(L).nth(0).locator('input').nth(0).fill('99'); want('150' in pg.inner_text(L + ' >> nth=0'), 'more than there are: ' + pg.inner_text(L + ' >> nth=0')); pg.locator(L).nth(0).locator('input').nth(0).fill('2')
+    pg.locator(L).nth(2).locator('.sx').click(); want(pg.locator(L).count() == 2, 'one taken out')
+    pg.locator(S + 'button', has_text='Offer it').click(); got = sent('dealNew')[-1:]
+    want(got == [{'items': [{'form': 9, 'n': 2, 'price': 50}, {'form': 12, 'n': 1, 'price': 11}], 'to': '', 'whisper': False}] and pg.locator('#sellBox').count() == 0, 'yours sent %s' % got)
+    # more than a post takes: the rest come after; a double click goes straight to the price; to one person in a whisper
+    pg.click('#ptBar button'); pack(); pg.fill('#sellFind', 'tome 0'); pg.press('#sellFind', 'Control+a'); pg.press('#sellFind', 'Enter'); want('the other 88 come next' in pg.inner_text('#sellBox') and pg.locator(L).count() == 12, 'a hundred at once: ' + pg.inner_text('#sellBox')[-160:])
+    pg.locator(S + 'button', has_text='Offer it').click(); want(len(sent('dealNew')[-1]['items']) == 12 and pg.locator(L).count() == 12 and '76' in pg.inner_text('#sellBox .sheld'), 'the next twelve')
+    pg.keyboard.press('Escape'); want(pg.locator(S + '.sr').count() > 0, 'Escape goes back to the list'); pg.keyboard.press('Escape'); want(pg.locator('#sellBox').count() == 0, 'Escape closes it')
+    pg.click('#ptBar button'); pack(); row('Iron Dagger').dblclick(); pg.wait_for_timeout(60); want(pg.locator(L).count() == 1, 'a double click'); pg.keyboard.press('Escape'); pg.keyboard.press('Escape')
     call('cbDeals', {'cards': [card(5, seller='Dragonborn', byYou=True, item='Steel Sword', kind='weapon', pic='', qty=2, left=2, price=45, bidder='Ysolda', bid=31, bidQty=1, forYou=True, log=[['Ysolda', '31?']])]})
     want('Ysolda bids for this' in pg.inner_text('#dealWin') and '31 gold' in text(5, '#dealWin'), 'a bid for yours: ' + pg.inner_text('#dealWin'))
     click(5, 'Haggle', '#dealWin'); click(5, 'Ask', '#dealWin'); got = sent('deal')[-1]
     want(got['act'] == 'haggle' and 31 <= got['price'] <= 45, 'your price: %s' % got); shot('8_bid')
+    # 2.8.0: its own line: there with the box closed and open, Shift+Enter goes to it and back, and it stays when another comes
+    want(pg.is_visible('#dealSay') and pg.get_attribute('#dealSay', 'placeholder') == 'Shift+Enter to answer Ysolda', 'the line: %s' % pg.get_attribute('#dealSay', 'placeholder'))
+    pg.focus('#input'); pg.wait_for_timeout(250); pg.keyboard.press('Shift+Enter'); want(pg.evaluate("() => document.activeElement.id") == 'dealSay', 'Shift+Enter goes to %s' % pg.evaluate("() => document.activeElement.id"))
+    pg.keyboard.type('make it 4'); call('cbDeals', {'cards': [card(6, seller='Hulda', toYou=True, whisper=True, to='Dragonborn', forYou=True)]})
+    want('Ysolda bids' in pg.inner_text('#dealWin') and pg.input_value('#dealSay') == 'make it 4' and pg.evaluate("() => document.activeElement.id") == 'dealSay', 'another offer took the line: ' + pg.inner_text('#dealWin'))
+    pg.keyboard.type('0'); shot('8_line'); pg.keyboard.press('Enter'); want(sent('dealSay')[-1:] == [{'id': 5, 'text': 'make it 40'}] and pg.input_value('#dealSay') == '', 'the line sent %s' % sent('dealSay'))
+    pg.keyboard.press('Shift+Enter'); want(pg.evaluate("() => document.activeElement.id") == 'input', 'Shift+Enter does not go back')
+    pg.evaluate("() => window.cbBlur('')"); pg.wait_for_timeout(100); want(pg.is_visible('#dealSay'), 'the line hides with the box closed'); shot('8_closed')
+    pg.evaluate("() => window.cbFocus(JSON.stringify({ deal: true }))"); pg.wait_for_timeout(100); want(pg.evaluate("() => document.activeElement.id") == 'dealSay', 'opened for the line, the cursor is in %s' % pg.evaluate("() => document.activeElement.id"))
+    want('dealUp\x1f1' in pg.evaluate("() => window.__sent"), 'the plugin is not told that the window is up')
+    # typed in the game (the page draws the cursor itself)
+    pg.evaluate("() => { window.cbBlur(''); window.cbType(JSON.stringify({ deal: true })); }"); pg.wait_for_timeout(260)
+    pg.evaluate("() => window.cbKeys(JSON.stringify('45 gold'.split('').map(c => ({ t: 'ch', c: c }))))"); want(pg.input_value('#dealSay') == '45 gold', 'typed in the game: %r, the chat line %r' % (pg.input_value('#dealSay'), pg.input_value('#input')))
+    pg.evaluate("() => window.cbKeys(JSON.stringify([{ t: 'key', k: 'Enter' }]))"); want(sent('dealSay')[-1]['text'] == '45 gold', 'sent in the game: %s' % sent('dealSay')[-1:])
+    pg.evaluate("() => { window.cbType('0'); window.cbFocus('{}'); }"); pg.evaluate("() => document.body.classList.remove('feed')"); pg.wait_for_timeout(80)
+    call('cbDeals', {'cards': [card(6, seller='Hulda', toYou=True, state='over', forYou=False)]})
     # 2.6.0: several things in one post: a small button each, its card under them, SOLD OUT on the button; a request; work
     call('cbDeals', {'cards': [card(21, item='Iron Dagger', kind='weapon', pic='', qty=2, left=2, price=12, **{'with': [21, 22, 23]}), card(22, item='Sweetroll', kind='food', pic='', qty=5, left=5, price=6), card(23, item='Steel Helmet', kind='armour', qty=1, left=1, price=140),
                                card(24, want=True, seller='Hulda', item='Sweetroll', kind='food', pic='', qty=6, left=6, price=7, have=4), card(25, want=True, seller='Hulda', item='Wheat', kind='herb', pic='', qty=3, left=3, price=5, have=0),

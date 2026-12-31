@@ -4,6 +4,8 @@
 quest: id, name, what ("{n}" is n), every (day or week), stat (what the ledger counts: src/Ledger.cpp), n, points, renown,
   gods (who likes to set it; anyone may), needs (settings that must be on), only ("you": only you can do it, everyone else
   gets a good day's, or week's, work at their trade in its place; "npc": not for you).
+  2.8.0: type: two (the second thing as well: stat2, m, "{m}" in what), all (everybody together: n is the sum of all), rivals
+  (two sides: the host's does stat, n of it, another god's stat2, m of it; "{a}" and "{b}" in what are the two).
 event: type: race (the first to reach n), most (the most by the end), contest (a picture contest the crowd decides), double,
   sale, guilds, hidden, riddle; hours it lasts.
 challenge: what (the task as the host gives it), medium (words, meme, selfie, photo, short, caption), judge (what counts),
@@ -14,9 +16,11 @@ import json, pathlib, sys
 OUT = pathlib.Path(__file__).resolve().parents[2] / 'dist' / 'SKSE' / 'Plugins' / 'Oculory' / 'games.json'
 Q, X, C = [], [], []
 
-def quest(id, name, what, every, stat, n, points, gods='', needs='', only=''):
-    Q.append(dict(id=id, name=name, what=what, every=every, stat=stat, n=n, points=points, renown=2 if every == 'day' else 10, gods=[g.strip() for g in gods.split(',') if g.strip()],
-                  needs=needs.split(), only=only))
+def quest(id, name, what, every, stat, n, points, gods='', needs='', only='', type='', stat2='', m=0):
+    q = dict(id=id, name=name, what=what, every=every, stat=stat, n=n, points=points, renown=2 if every == 'day' else 10, gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), only=only)
+    if type: q.update(type=type)
+    if stat2: q.update(stat2=stat2, m=m)
+    Q.append(q)
 def event(id, name, what, type, hours, points, gods='', needs='', stat='', n=0, medium='', only=''):
     X.append(dict(id=id, name=name, what=what, type=type, hours=hours, points=points, renown=10, gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), stat=stat, n=n, medium=medium, only=only))
 def challenge(id, name, what, every, medium, judge, gods='', dragons=False, needs=''):
@@ -60,6 +64,43 @@ quest('places', 'Off the Road', 'discover {n} places', 'day', 'places', 2, 140, 
 quest('undead', 'Rest, Please', 'put {n} undead back to rest', 'day', 'undead', 6, 160, 'Arkay, Meridia, Stendarr', '', 'you')
 quest('locks', 'Nobody Saw', 'pick {n} locks', 'day', 'locks', 3, 120, 'Nocturnal, Mephala, Clavicus Vile', '', 'you')
 
+# 2.8.0: 35 more
+quest('bench', 'Sharper Than Yesterday', 'improve {n} weapons or pieces of armour', 'day', 'improved', 3, 130, 'Zenithar, Malacath, Mehrunes Dagon', '', 'you')
+quest('stone', 'Under Your Star', 'find a standing stone', 'day', 'stones', 1, 200, 'Azura, Akatosh, Hermaeus Mora', '', 'you')
+quest('chests', 'What the Dead Do Not Need', 'open {n} chests', 'day', 'chests', 5, 130, 'Nocturnal, Clavicus Vile, Zenithar', '', 'you')
+quest('eat', 'Seconds, Please', 'eat {n} meals', 'day', 'eaten', 4, 100, 'Sanguine, Mara, Namira', '', 'you')
+quest('teacher', 'Never Too Old', 'have a trainer teach you something', 'day', 'trained', 1, 140, 'Julianos, Talos, Boethiah', '', 'you')
+quest('silver', 'A Silver Tongue', 'talk somebody round', 'day', 'persuaded', 1, 160, 'Mephala, Dibella, Clavicus Vile', '', 'you')
+quest('beasts', 'Teeth and Claws', 'bring down {n} monsters', 'day', 'creatures', 4, 150, 'Hircine, Malacath, Stendarr', '', 'you')
+quest('daedra', 'Send Them Back', 'send a Daedra back to Oblivion', 'day', 'daedra', 1, 200, 'Stendarr, Meridia, Arkay', '', 'you')
+quest('brawl', 'Bare Knuckles', 'win a brawl', 'day', 'brawls', 1, 180, 'Malacath, Sanguine, Talos', '', 'you')
+quest('shout', 'Let Them Hear You', 'shout {n} times', 'day', 'shouted', 5, 120, 'Talos, Akatosh, Kynareth', '', 'you')
+quest('souls', 'Bottled', 'trap {n} souls', 'day', 'souls', 2, 150, 'Molag Bal, Vaermina, Clavicus Vile', '', 'you')
+quest('herbs', 'Green Fingers', 'pick {n} plants', 'day', 'picked', 10, 110, 'Kynareth, Peryite, Namira', '', 'you')
+quest('nirnroot', 'It Hums', 'find a nirnroot', 'day', 'nirnroots', 1, 170, 'Peryite, Nocturnal, Kynareth', '', 'you')
+quest('wings', 'Catch and Pluck', 'catch {n} butterflies, moths or dragonflies', 'day', 'wings', 4, 110, 'Dibella, Kynareth, Azura', '', 'you')
+quest('favour', 'Somebody Asked Nicely', 'do somebody a favour', 'day', 'favours', 1, 160, 'Mara, Stendarr, Arkay', '', 'you')
+quest('spell', 'A New Trick', 'learn a spell', 'day', 'spells', 1, 150, 'Julianos, Hermaeus Mora, Azura', '', 'you')
+quest('better', 'A Little Better', 'get better at {n} things', 'day', 'skills', 2, 140, 'Boethiah, Talos, Julianos', '', 'you')
+quest('sleep', 'Sleep on It', 'sleep {n} hours', 'day', 'slept', 7, 100, 'Vaermina, Azura, Mara', '', 'you')
+quest('market', 'Across the Counter', 'trade with {n} merchants', 'day', 'barters', 3, 120, 'Zenithar, Clavicus Vile, Dibella', '', 'you')
+quest('ghost', 'Never There', 'strike {n} times from the shadows', 'day', 'sneaks', 3, 150, 'Nocturnal, Mephala, Boethiah', '', 'you')
+quest('enter', 'Be in It', 'enter one of the challenges', 'day', 'entries', 1, 130, 'Boethiah, Sheogorath, Dibella', 'chOn')
+quest('d_kind_two', 'Good Company', 'like {n} posts and answer {m}', 'day', 'likes_given', 3, 150, 'Mara, Azura, Stendarr', 'wcReactions', type='two', stat2='replies', m=2)
+quest('d_shot_two', 'Proof', 'post a selfie, and get {m} likes on your pictures', 'day', 'selfies', 1, 200, 'Dibella, Meridia, Clavicus Vile', 'wcSelfies wcReactions', type='two', stat2='pic_likes', m=2)
+quest('d_deal_two', 'Buy Low, Sell High', 'ask the market for something and sell {m} things', 'day', 'wanted', 1, 170, 'Zenithar, Clavicus Vile, Nocturnal', 'ecOn', type='two', stat2='sold', m=5)
+quest('d_word_two', 'In Public and in Private', 'write {n} posts and whisper {m} times', 'day', 'posts', 2, 120, 'Mephala, Boethiah, Nocturnal', type='two', stat2='whispers', m=2)
+quest('d_hunt_two', 'From the Field to the Pot', 'bring down an animal and cook {m} meals', 'day', 'hunted', 1, 150, 'Hircine, Namira, Mara', '', 'you', type='two', stat2='cooked', m=2)
+quest('d_deep_two', 'In and Out Again', 'clear a dungeon and write a post', 'day', 'dungeons', 1, 220, 'Meridia, Hermaeus Mora, Malacath', '', 'you', type='two', stat2='posts', m=1)
+quest('d_all_likes', 'A Warm Day', 'give {n} likes, all of Skyrim together', 'day', 'likes_given', 60, 130, 'Mara, Azura, Kynareth', 'wcReactions', type='all')
+quest('d_all_posts', 'Make Some Noise', 'write {n} posts, all of Skyrim together', 'day', 'posts', 70, 120, 'Sheogorath, Talos, Sanguine', type='all')
+quest('d_all_crabs', 'The Great Crab Count', 'post {n} mudcrabs, all of Skyrim together', 'day', 'crabs', 12, 130, 'Sheogorath, Peryite, Hircine', 'wcEmoji', type='all')
+quest('d_all_sold', 'Empty Shelves', 'sell {n} things, all of Skyrim together', 'day', 'sold', 250, 140, 'Zenithar, Clavicus Vile, Malacath', 'ecOn', type='all')
+quest('d_side_loud', 'Loud or Kind', 'take a side: write posts for {a}, or like other people\'s for {b}', 'day', 'posts', 40, 180, 'Boethiah, Mehrunes Dagon, Malacath', 'wcReactions', type='rivals', stat2='likes_given', m=50)
+quest('d_side_face', 'Faces or Places', 'take a side: post selfies for {a}, or photos of anything else for {b}', 'day', 'selfies', 6, 180, 'Dibella, Clavicus Vile, Vaermina', 'wcSelfies wcPhotos', type='rivals', stat2='photos', m=5)
+quest('d_side_say', 'Out Loud or Under the Breath', 'take a side: answer posts for {a}, or whisper for {b}', 'day', 'replies', 40, 170, 'Mephala, Nocturnal, Molag Bal', type='rivals', stat2='whispers', m=20)
+quest('d_side_trade', 'Give or Take', 'take a side: sell things for {a}, or ask the market for things for {b}', 'day', 'sold', 200, 180, 'Zenithar, Clavicus Vile, Peryite', 'ecOn', type='rivals', stat2='wanted', m=12)
+
 # ---- quests of the week: 15 -----------------------------------------------------------------------------------------
 quest('w_likes', 'Darling of the Hum', 'collect {n} likes', 'week', 'likes_got', 20, 800, 'Dibella, Clavicus Vile, Azura', 'wcReactions')
 quest('w_hype', 'Bonfire', 'be hyped {n} times', 'week', 'boosts_got', 4, 900, 'Mehrunes Dagon, Talos, Meridia', 'wcReactions wcFlare')
@@ -76,6 +117,23 @@ quest('w_party', 'Follow Me', 'lead a full party', 'week', 'led_days', 1, 900, '
 quest('w_dungeons', 'Deeper Still', 'clear {n} dungeons', 'week', 'dungeons', 4, 1000, 'Meridia, Boethiah, Arkay', '', 'you')
 quest('w_dragon', 'Wings Over Skyrim', 'take the soul of a dragon', 'week', 'dragons', 1, 1000, 'Akatosh, Hircine, Talos', '', 'you')
 quest('w_quests', 'Somebody Has To', 'finish {n} of the matters in your journal', 'week', 'quests', 3, 900, 'Stendarr, Julianos, Azura', '', 'you')
+
+# 2.8.0: 15 more
+quest('w_craft', 'Master of the Bench', 'improve {n} weapons or pieces of armour', 'week', 'improved', 12, 700, 'Zenithar, Malacath, Mehrunes Dagon', '', 'you')
+quest('w_stones', 'Reader of Stones', 'find {n} standing stones', 'week', 'stones', 2, 900, 'Azura, Akatosh, Hermaeus Mora', '', 'you')
+quest('w_monsters', 'The Woods Are Quieter Now', 'bring down {n} monsters', 'week', 'creatures', 20, 850, 'Hircine, Stendarr, Malacath', '', 'you')
+quest('w_undead', 'Let Them Sleep', 'put {n} undead back to rest', 'week', 'undead', 35, 900, 'Arkay, Meridia, Stendarr', '', 'you')
+quest('w_favours', 'Known to Be Helpful', 'do {n} favours', 'week', 'favours', 4, 900, 'Mara, Stendarr, Arkay', '', 'you')
+quest('w_travel', 'Dust on the Boots', 'discover {n} places', 'week', 'places', 10, 850, 'Kynareth, Azura, Hircine', '', 'you')
+quest('w_books', 'By Candlelight', 'read {n} books', 'week', 'books', 10, 700, 'Julianos, Hermaeus Mora, Vaermina', '', 'you')
+quest('w_entries', 'Always in It', 'enter {n} challenges', 'week', 'entries', 4, 850, 'Boethiah, Sheogorath, Dibella', 'chOn')
+quest('w_daily', 'Every Day Counts', 'finish {n} quests of the day', 'week', 'd_quests', 6, 900, 'Peryite, Jyggalag, Zenithar')
+quest('w_name_two', 'Seen and Heard', 'write {n} posts and collect {m} likes', 'week', 'posts', 12, 850, 'Talos, Meridia, Azura', 'wcReactions', type='two', stat2='likes_got', m=12)
+quest('w_studio_two', 'Before and Behind the Lens', 'post {n} selfies and {m} photos of anything else', 'week', 'selfies', 3, 850, 'Dibella, Kynareth, Hermaeus Mora', 'wcSelfies wcPhotos', type='two', stat2='photos', m=3)
+quest('w_all_likes', 'The Kindest Week', 'give {n} likes, all of Skyrim together', 'week', 'likes_given', 450, 700, 'Mara, Azura, Stendarr', 'wcReactions', type='all')
+quest('w_all_deals', 'A Handshake a Minute', 'close {n} deals, all of Skyrim together', 'week', 'deals', 60, 750, 'Zenithar, Clavicus Vile, Mephala', 'dlOn', type='all')
+quest('w_side_war', 'Words or Pictures', 'take a side: write posts for {a}, or put up memes, for {b}', 'week', 'posts', 300, 900, 'Julianos, Boethiah, Hermaeus Mora', 'wcPictures', type='rivals', stat2='memes', m=25)
+quest('w_side_hype', 'Fire or Gold', 'take a side: hype posts for {a}, or earn gold for {b}', 'week', 'hype_given', 40, 900, 'Mehrunes Dagon, Talos, Meridia', 'wcReactions wcFlare ecOn', type='rivals', stat2='gold', m=9000)
 
 # ---- special events: 10 ---------------------------------------------------------------------------------------------
 event('e_selfie', 'The Mirror of Skyrim', 'the best selfie, and the crowd alone decides', 'contest', 36, 1200, 'Dibella, Clavicus Vile, Azura', 'wcReactions', medium='selfie')
@@ -127,6 +185,43 @@ challenge('lost', 'Lost and Found', 'a notice about something lost or found', 'd
 challenge('question', 'The Unanswerable', 'a question nobody in Tamriel can answer', 'day', 'words', 'the question that keeps one awake', 'Hermaeus Mora, Julianos, Vaermina', True)
 challenge('overheard', 'Overheard', 'something you overheard and should not have', 'day', 'words', 'the line that makes one want the rest', 'Mephala, Nocturnal, Sanguine')
 
+# 2.8.0: 35 more
+challenge('cap_dark', 'It Is Not What It Looks Like', 'explain the picture above as if you had been caught', 'day', 'caption', 'the excuse that makes the picture worse', 'Vaermina, Nocturnal, Boethiah', True, P)
+challenge('cap_sell', 'As Seen Above', 'sell what is in the picture above', 'day', 'caption', 'whether one would pay for it', 'Zenithar, Clavicus Vile, Peryite', False, P)
+challenge('cap_news', 'Read All About It', 'the headline that belongs to the picture above', 'day', 'caption', 'the headline one would stop walking for', 'Mephala, Hermaeus Mora, Azura', True, P)
+challenge('cap_last', 'Famous Last Words', 'what was said right before the picture above', 'day', 'caption', 'how sure of themselves they sound', 'Arkay, Sheogorath, Namira', True, P)
+challenge('morning_meme', 'Before Breakfast', 'a meme about mornings', 'day', 'meme', 'whether everybody who has ever got up nods', 'Sanguine, Vaermina, Sheogorath', True, P)
+challenge('hold_meme', 'Ours Is Worse', 'a meme about the hold you live in', 'day', 'meme', 'the one its own people would post', 'Malacath, Talos, Boethiah', False, P)
+challenge('god_meme', 'Careful Now', 'a meme about a god. Any god', 'day', 'meme', 'nerve, and whether it is funny enough to be forgiven', 'Sheogorath, Clavicus Vile, Mehrunes Dagon', True, P)
+challenge('tired', 'Long Day', 'a selfie that shows what your day was like', 'day', 'selfie', 'how much of the day is in the face', 'Arkay, Mara, Zenithar', True)
+challenge('serious', 'No Smiling', 'the most serious selfie you can manage', 'day', 'selfie', 'dignity, or how close they came to losing it', 'Jyggalag, Akatosh, Molag Bal', True)
+challenge('where', 'Guess Where I Am', 'a selfie from somewhere worth being', 'day', 'selfie', 'the place, and whether one wants to be there', 'Kynareth, Nocturnal, Hircine')
+challenge('weather', 'Skyrim, Again', 'a photo of the weather', 'day', 'photo', 'whether one feels it', 'Kynareth, Azura, Peryite', True)
+challenge('small_photo', 'The Small Things', 'a photo of something small that nobody looks at', 'day', 'photo', 'the eye it took to see it', 'Namira, Dibella, Mara')
+challenge('home_photo', 'Where I Live', 'a photo of a place you know well', 'day', 'photo', 'whether it looks lived in', 'Mara, Zenithar, Arkay')
+challenge('six', 'In Six Words', 'your life in six words', 'day', 'words', 'how much is left out, and still there', 'Azura, Arkay, Vaermina', True)
+challenge('job', 'Help Wanted', 'the strangest job on offer in Skyrim', 'day', 'words', 'whether one would apply', 'Clavicus Vile, Zenithar, Sheogorath')
+challenge('rule', 'House Rules', 'the one rule your house has, and why', 'day', 'words', 'the story behind the rule', 'Sanguine, Jyggalag, Mara')
+challenge('rumour', 'You Did Not Hear It from Me', 'a rumour about a place, not a person', 'day', 'words', 'whether it is all over Skyrim by evening', 'Mephala, Nocturnal, Vaermina', True)
+challenge('weird_law', 'By Order of the Jarl', 'a law that must have a story behind it', 'day', 'words', 'the story one can guess', 'Jyggalag, Julianos, Peryite', True)
+challenge('comeback', 'What I Should Have Said', 'the answer you only thought of on the way home', 'day', 'words', 'how much it would have hurt', 'Boethiah, Malacath, Mehrunes Dagon')
+challenge('fear', 'Silly, Really', 'the silliest thing you are afraid of', 'day', 'words', 'that they mean it', 'Vaermina, Namira, Molag Bal')
+challenge('luck', 'Lucky Me', 'the luckiest thing that ever happened to you', 'day', 'words', 'how nearly it went wrong', 'Nocturnal, Clavicus Vile, Akatosh', True)
+challenge('smell', 'You Can Smell It', 'describe a smell so that everyone smells it', 'day', 'words', 'who has to open a window', 'Namira, Peryite, Dibella')
+challenge('gift', 'You Should Not Have', 'the worst present you ever got', 'day', 'words', 'how they thanked for it', 'Mara, Sheogorath, Clavicus Vile')
+challenge('trade_secret', 'Trade Secret', 'something about your trade that customers should not know', 'day', 'words', 'how many will never buy it again', 'Zenithar, Peryite, Nocturnal')
+challenge('animal', 'That Goat Again', 'the worst animal you ever met', 'day', 'words', 'whose side one is on in the end', 'Hircine, Kynareth, Malacath', True)
+challenge('tourist', 'Welcome to Skyrim', 'one thing every stranger gets wrong about Skyrim', 'day', 'words', 'how tired they are of explaining it', 'Talos, Kynareth, Akatosh', True)
+challenge('honest_ad', 'Honest Work', 'an honest advertisement for your own services', 'day', 'words', 'whether the honesty sells it', 'Stendarr, Zenithar, Arkay')
+challenge('last_meal', 'Last Meal', 'what you would eat before you are executed', 'day', 'words', 'whether one gets hungry or worried', 'Sanguine, Arkay, Molag Bal', True)
+challenge('school', 'What They Taught Me', 'the best thing you learned the hard way', 'day', 'words', 'how hard the way was', 'Julianos, Boethiah, Hermaeus Mora', True)
+challenge('ghosts', 'There Is Someone in the Cellar', 'what lives in your cellar', 'day', 'words', 'whether one still goes down there', 'Vaermina, Arkay, Meridia')
+challenge('dream', 'Last Night', 'the strangest dream you had of late', 'day', 'words', 'that it could only be a dream, or that one is not sure', 'Vaermina, Azura, Sheogorath')
+challenge('bet', 'I Bet You', 'a bet nobody could refuse', 'day', 'words', 'how fast one would take it, and how fast one would regret it', 'Clavicus Vile, Sanguine, Mehrunes Dagon', True)
+challenge('one_word', 'One Word', 'Skyrim in one word, and no explanation', 'day', 'words', 'the word nobody else had, and everybody agrees with', 'Jyggalag, Akatosh, Kynareth', True)
+challenge('neighbour', 'The People Next Door', 'the worst neighbour you ever had', 'day', 'words', 'whether the neighbour might be themselves', 'Malacath, Stendarr, Mara')
+challenge('future', 'A Hundred Years On', 'what they will say about you in a hundred years', 'day', 'words', 'hope against honesty', 'Azura, Talos, Hermaeus Mora', True)
+
 # ---- challenges of the week: 15 -------------------------------------------------------------------------------------
 challenge('w_meme', 'Meme of the Week', 'one meme each, your very best', 'week', 'meme', 'the meme people will still quote next week', 'Sheogorath, Mephala, Clavicus Vile', True, P)
 challenge('w_portrait', 'Portrait of the Week', 'one selfie each that says who you are', 'week', 'selfie', 'the face, the light, and that one knows them afterwards', 'Dibella, Azura, Vaermina')
@@ -143,6 +238,23 @@ challenge('w_inn', 'Come and Stay', 'an advertisement for the least inviting pla
 challenge('w_plan', 'A Modest Proposal', 'one change that would make Skyrim better, or at least different', 'week', 'words', 'sense, or splendid nonsense', 'Julianos, Jyggalag, Sheogorath', True)
 challenge('w_villain', 'You Have Come Far', 'your speech as the villain, just before you are beaten', 'week', 'words', 'grandeur, menace, and the moment it goes on too long', 'Molag Bal, Mehrunes Dagon, Boethiah', True)
 challenge('w_letter_host', 'To Whom It May Concern', 'a letter of complaint to the one who set this', 'week', 'words', 'whether the complaint is deserved, which the host will judge', 'Sheogorath, Peryite, Jyggalag', True)
+
+# 2.8.0: 15 more
+challenge('w_dark_meme', 'Buried for a Reason', 'the meme you never dared to post', 'week', 'meme', 'whether it should have stayed there', 'Namira, Boethiah, Vaermina', True, P)
+challenge('w_character', 'Not Who You Think', 'one selfie that shows a side of you nobody knows', 'week', 'selfie', 'whether one looks at them differently afterwards', 'Mephala, Azura, Mara')
+challenge('w_light', 'Good Light', 'one photo in which the light does the work', 'week', 'photo', 'the light, and that they waited for it', 'Meridia, Azura, Dibella', True)
+challenge('w_lonely', 'Nobody for Miles', 'one photo of the loneliest place you know', 'week', 'photo', 'whether one wants to go there or run', 'Namira, Kynareth, Nocturnal', True)
+challenge('w_caption', 'The Story of the Picture', 'three sentences on how it came to the picture above', 'week', 'caption', 'whether one believes it, and wishes it were true', 'Hermaeus Mora, Sheogorath, Mephala', True, P)
+challenge('w_quest', 'Kindly Bring Me', 'a quest you would give a wandering hero', 'week', 'words', 'whether a hero would take it, and what it says about who gives it', 'Clavicus Vile, Hircine, Hermaeus Mora', True)
+challenge('w_history', 'As It Truly Was', 'what really happened at some famous moment of history', 'week', 'words', 'how much more likely it is than the books', 'Akatosh, Julianos, Talos', True)
+challenge('w_trial', 'In My Defence', 'your defence before the jarl, for something you certainly did', 'week', 'words', 'whether one would let them go', 'Stendarr, Nocturnal, Boethiah')
+challenge('w_menu', 'The Feast', 'a menu for a feast in honour of your worst enemy', 'week', 'words', 'the malice in every course', 'Sanguine, Namira, Molag Bal')
+challenge('w_guide', 'How to Survive', 'three rules for surviving your trade', 'week', 'words', 'that all three were learned from somebody who did not', 'Malacath, Zenithar, Arkay')
+challenge('w_myth', 'Why the Mudcrab Walks Sideways', 'a myth that explains something small', 'week', 'words', 'whether one would tell it to children, and whether one should', 'Azura, Kynareth, Peryite', True)
+challenge('w_reference', 'To Whoever Hires Them Next', 'a reference for the worst helper you ever had', 'week', 'words', 'politeness as a weapon', 'Peryite, Zenithar, Jyggalag')
+challenge('w_vow', 'I Hereby Swear', 'a vow you will break by the end of the week', 'week', 'words', 'how solemn it is and how short it will last', 'Stendarr, Sanguine, Talos', True)
+challenge('w_sermon', 'Sit Down, All of You', 'a sermon in praise of a god nobody prays to', 'week', 'words', 'whether one would leave a coin', 'Jyggalag, Namira, Malacath', True)
+challenge('w_diary', 'Dear Diary', 'the page of your diary nobody was meant to read', 'week', 'words', 'what it does not say outright', 'Mephala, Mara, Vaermina')
 
 RIDDLES = [
     ('I have a neck and no head, and I am passed around the table.', ['bottle', 'flask']),
@@ -166,6 +278,13 @@ RIDDLES = [
     ('I shave every day, and my beard stays the same.', ['barber']),
     ('Say my name and I am gone.', ['silence', 'quiet']),
     ('Two brothers sit on either side of the road and never see each other.', ['eyes', 'eye', 'ears']),
+    ('I have a hundred legs and cannot stand.', ['broom', 'brush']),
+    ('The one who made me did not want me, the one who bought me did not need me, the one who needs me does not know it.', ['coffin', 'casket', 'grave']),
+    ('I go through the door and never come in.', ['keyhole', 'lock', 'key']),
+    ('Full by day and empty by night, and feet are all I eat.', ['shoes', 'boots', 'shoe', 'boot']),
+    ('Feed me and I live. Give me a drink and I die.', ['fire', 'flame']),
+    ('I am lighter than a feather, and the strongest cannot hold me for long.', ['breath', 'your breath']),
+    ('I am yours the day you are given me, and once you have given me, you should keep me.', ['word', 'promise', 'your word']),
     ('White when I am born, I come from the sky, and I die in your hand.', ['snow', 'snowflake', 'snowflakes']),
 ]
 
@@ -173,7 +292,7 @@ for l in (Q, X, C):
     for x in l: x['gods'] = [g for g in x['gods'] if g != 'Mammon']
 ids = [x['id'] for x in Q + X + C if x not in C] + ['c:' + c['id'] for c in C]
 assert len(set(ids)) == len(ids), 'an id twice'
-assert [len([q for q in Q if q['every'] == e]) for e in ('day', 'week')] == [35, 15] and len(X) == 10 and [len([c for c in C if c['every'] == e]) for e in ('day', 'week')] == [35, 15], (len(Q), len(X), len(C))
+assert [len([q for q in Q if q['every'] == e]) for e in ('day', 'week')] == [70, 30] and len(X) == 10 and [len([c for c in C if c['every'] == e]) for e in ('day', 'week')] == [70, 30], (len(Q), len(X), len(C))
 for c in C + X:
     need = {'selfie': 'wcSelfies', 'photo': 'wcSelfies'}.get(c.get('medium'))
     if need and need not in c['needs']: c['needs'].append(need)

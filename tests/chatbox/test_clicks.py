@@ -73,6 +73,7 @@ with sync_playwright() as p:
     call('cbType', {'names': [], 'obKey': 0, 'mouse': 1.0})
     click(at('.wname.name'), 1); want(pg.locator('.nmItem').count() >= 4, 'a right click on a name opens no menu')   # (the game's right button is 1)
     m = pg.evaluate("() => [...document.querySelectorAll('.nmItem')].map(e => e.textContent)"); want('Whisper' in m and 'Mention' in m, 'the menu says %r' % m)
+    pg.locator('.nmItem', has_text='Who Is').dispatch_event('click'); want(len(sent('whois')) == 1 and pg.locator('.nmItem').count() == 0, 'Who Is asked for %r' % sent('whois')); click(at('.wname.name'), 1)
     click({'x': .01, 'y': .01}); want(pg.locator('.nmItem').count() == 0, 'a click elsewhere leaves the menu open')
     click(at('.wav[data-name]'), 1); want(pg.locator('.nmItem').count() >= 4, 'a right click on a face opens no menu'); click({'x': .01, 'y': .01})
     # names as you type them: from two letters on, the best next to the line, the arrow keys, a click

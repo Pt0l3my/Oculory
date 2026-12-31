@@ -111,7 +111,12 @@ namespace
         { "Words Of Power Learned", "words", false }, { "Undead Killed", "undead", false }, { "Automatons Killed", "machines", false }, { "Locks Picked", "locks", false },
         { "Books Read", "books", false }, { "Animals Killed", "hunted", false }, { "Weapons Made", "forged", true }, { "Armor Made", "forged", true }, { "Potions Mixed", "brewed", true },
         { "Poisons Mixed", "brewed", true }, { "Magic Items Made", "enchanted", false }, { "Items Stolen", "thefts", true }, { "Pockets Picked", "thefts", true },
-        { "Gold Found", "gold", false }, { "Dragon Souls Collected", "dragons", false } };
+        { "Gold Found", "gold", false }, { "Dragon Souls Collected", "dragons", false },
+        // 2.8.0: for more kinds of quests
+        { "Standing Stones Found", "stones", false }, { "Chests Looted", "chests", false }, { "Food Eaten", "eaten", false }, { "Training Sessions", "trained", false }, { "Barters", "barters", false }, { "Persuasions", "persuaded", false },
+        { "Creatures Killed", "creatures", false }, { "Daedra Killed", "daedra", false }, { "Brawls Won", "brawls", false }, { "Times Shouted", "shouted", false }, { "Souls Trapped", "souls", false }, { "Weapons Improved", "improved", true },
+        { "Armor Improved", "improved", true }, { "Ingredients Harvested", "picked", false }, { "Nirnroots Found", "nirnroots", false }, { "Wings Plucked", "wings", false }, { "Misc Objectives Completed", "favours", false },
+        { "Spells Learned", "spells", false }, { "Skill Increases", "skills", false }, { "Skill Books Read", "lore", false }, { "Sneak Attacks", "sneaks", false }, { "Hours Slept", "slept", false } };
 
     // 2.6.4: gold that comes to you, whatever for: found, paid to you, for what you sold (the game's "Gold Found" need not have
     // what you sold in it). What you put into a chest and take out again is not earned.
