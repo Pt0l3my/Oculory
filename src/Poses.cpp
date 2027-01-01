@@ -1333,28 +1333,28 @@ namespace Poses
             want.normal = Unit(face - want.at);
             want.up = up;
         } else {
-            // reading or writing: clear in front of and above the bust whatever its size, tilted half way to the face as
-            // a phone is held; slightly centered when tapping so the tapping forearm clears the chest instead of crossing it
+            // reading or writing: held naturally IRL-style below the bust (solar-plexus / upper-stomach height)
+            // with relaxed elbows hanging down by the ribs so forearms come smoothly forward underneath any bust size.
             const float t = h.t + h.phase * 3.0f;
             const float bustU = h.bust / s;
-            const float bustExtra = std::max(0.0f, bustU - 11.0f);
-            const float ahead = std::clamp(bustU + 16.5f, 26.0f, 38.0f);
-            const float upOff = std::clamp(9.5f + bustExtra * 0.35f, 9.5f, 13.5f);
-            const float sideOff = 2.0f - 1.5f * h.tapW;
-            want.at = h.chest + (up * (upOff + 0.4f * std::sin(t * 0.9f)) + fwd * (ahead + 0.3f * std::sin(t * 0.53f)) + side * (sideOff + 0.3f * std::sin(t * 0.37f))) * s;
-            // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at (which flips the screen normal
-            // and drags both hands upward into the face/hair).
+            const float bustExtra = std::clamp(bustU - 11.5f, 0.0f, 10.0f);
+            const float ahead = std::clamp(25.5f + bustExtra * 0.55f, 25.5f, 31.0f);
+            const float upOff = std::clamp(-2.5f - bustExtra * 0.25f, -5.0f, -2.5f);
+            const float sideOff = 1.0f - 0.6f * h.tapW;
+            want.at = h.chest + (up * (upOff + 0.35f * std::sin(t * 0.9f)) + fwd * (ahead + 0.25f * std::sin(t * 0.53f)) + side * (sideOff + 0.25f * std::sin(t * 0.37f))) * s;
+            // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at.
             const auto headPos = headBone->world.translate;
-            const float headClearZ = headPos.z - 5.5f * s;
-            if (want.at.z > headClearZ) want.at.z = std::max(h.chest.z - 4.0f * s, headClearZ);
+            const float headClearZ = headPos.z - 8.0f * s;
+            if (want.at.z > headClearZ) want.at.z = std::max(h.chest.z - 7.0f * s, headClearZ);
             const auto toFace = face - want.at;
             if (Dot(toFace, fwd) > -2.0f * s || want.at.GetDistance(headPos) < 14.0f * s) {
-                want.normal = Unit(up * 0.45f - fwd * 0.89f);
+                want.normal = Unit(up * 0.64f - fwd * 0.77f);
             } else {
-                want.normal = Unit(Unit(toFace) - fwd * 0.5f);
+                want.normal = Unit(Unit(toFace) - fwd * 0.35f);
             }
             want.up = up;
-            readPole = side * (0.85f + 0.30f * bustPush) - up * (0.68f - 0.18f * bustPush) + fwd * (0.18f + 0.45f * bustPush);
+            // Relaxed IRL elbow pole: down beside the ribs/waist (never flared outward like wings)
+            readPole = side * 0.45f - up * 0.92f - fwd * 0.18f;
         }
         h.inHand = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
         // Eased: between the animation's arm and the held one.
