@@ -6965,6 +6965,7 @@ var OcLinks = (function () {
   ];
   var MS_STICKERS = ['\uD83D\uDD25', '\uD83D\uDE02', '\u2764\uFE0F', '\uD83D\uDC80', '\u2694\uFE0F', '\uD83D\uDC09', '\uD83D\uDC51', '\u2728', '\u26A1', '\uD83E\uDDC0', '\uD83C\uDF7A', '\uD83D\uDE08'];
   var msPending = null;
+  var msWait = {};   // 2.8.5: file -> pending Studio info waiting for vision model (ready/failed) before opening
   var ms = {
     open: false, file: '', kind: 'photo', isMeme: false, shortId: '', frames: 0, secs: 0, audio: false,
     img: null, tab: 'transform',
@@ -7218,43 +7219,20 @@ var OcLinks = (function () {
       sx = ms.crop.x * rw; sy = ms.crop.y * rh;
       sw = Math.max(16, ms.crop.w * rw); sh = Math.max(16, ms.crop.h * rh);
     }
-    var tmp = document.createElement('canvas');
-    tmp.width = rw; tmp.height = rh;
-    var tctx = tmp.getContext('2d');
-    tctx.save();
-    tctx.translate(rw * 0.5, rh * 0.5);
-    tctx.rotate(ms.rot * Math.PI / 180);
-    tctx.scale(ms.flipH ? -1 : 1, ms.flipV ? -1 : 1);
-    tctx.drawImage(img, -img.naturalWidth * 0.5, -img.naturalHeight * 0.5);
-    tctx.restore();
-
     var f = msFilterObj(ms.filter);
     var br = (ms.bright / 100) * f[4], co = (ms.contrast / 100) * f[3], sa = (ms.sat / 100) * f[2];
-    ctx.save();
-    if ('filter' in ctx) {
-      var flt = 'brightness(' + br.toFixed(2) + ') contrast(' + co.toFixed(2) + ') saturate(' + sa.toFixed(2) + ')';
-      if (f[9]) flt += ' hue-rotate(' + f[9] + 'deg)';
-      if (ms.filter === 'oldscroll') flt += ' sepia(0.55)';
-      ctx.filter = flt;
-    }
-    ctx.drawImage(tmp, sx, sy, sw, sh, 0, 0, w, h);
-    ctx.restore();
-
-    // Warmth & filter color tint overlay
     var wr = ms.warmth / 100;
-    var tr = f[5] - 1 + (wr > 0 ? wr * 0.25 : 0);
-    var tb = f[7] - 1 + (wr < 0 ? (-wr) * 0.28 : 0);
-    var tg = f[6] - 1;
-    if (Math.abs(tr) > 0.02 || Math.abs(tg) > 0.02 || Math.abs(tb) > 0.02) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'overlay';
-      var rC = Math.round(clamp(128 + tr * 220, 0, 255));
-      var gC = Math.round(clamp(128 + tg * 220, 0, 255));
-      var bC = Math.round(clamp(128 + tb * 220, 0, 255));
-      ctx.fillStyle = 'rgba(' + rC + ',' + gC + ',' + bC + ',0.28)';
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
-    }
+    var rMul = f[5] + (wr > 0 ? wr * 0.16 : 0), gMul = f[6], bMul = f[7] + (wr < 0 ? (-wr) * 0.18 : 0);
+    // 2.8.5: Draw img directly with 2D transforms (no offscreen canvas copy and no ctx.filter, both of which fail
+    // silently in Ultralight), then apply pixel-level filter adjustments when non-default.
+    ctx.save();
+    ctx.scale(w / sw, h / sh);
+    ctx.translate(-sx + rw * 0.5, -sy + rh * 0.5);
+    ctx.rotate(ms.rot * Math.PI / 180);
+    ctx.scale(ms.flipH ? -1 : 1, ms.flipV ? -1 : 1);
+    ctx.drawImage(img, -img.naturalWidth * 0.5, -img.naturalHeight * 0.5);
+    ctx.restore();
+    msApplyPixelFilter(ctx, w, h, br, co, sa, rMul, gMul, bMul, ms.filter === 'oldscroll' ? 0.55 : 0, f[9] || 0);
 
     // Vignette
     var vigAmt = Math.max(ms.vig / 100, f[8]);
@@ -7319,6 +7297,43 @@ var OcLinks = (function () {
     drawCaption(ms.topText, true);
     drawCaption(ms.botText, false);
   }
+  // 2.8.5: Ultralight-safe pixel filter (no ctx.filter dependency; works identically in live preview and JPEG export).
+  function msApplyPixelFilter(ctx, w, h, br, co, sa, rMul, gMul, bMul, sepia, hueDeg) {
+    if (Math.abs(br - 1) < 0.01 && Math.abs(co - 1) < 0.01 && Math.abs(sa - 1) < 0.01 &&
+        Math.abs(rMul - 1) < 0.01 && Math.abs(gMul - 1) < 0.01 && Math.abs(bMul - 1) < 0.01 &&
+        sepia < 0.01 && !hueDeg) return;
+    try {
+      var id = ctx.getImageData(0, 0, w, h), d = id.data;
+      var rad = hueDeg ? hueDeg * Math.PI / 180 : 0, cosH = Math.cos(rad), sinH = Math.sin(rad);
+      for (var i = 0; i < d.length; i += 4) {
+        var r = d[i], g = d[i + 1], b = d[i + 2];
+        if (sepia > 0.01) {
+          var sr = r * 0.393 + g * 0.769 + b * 0.189;
+          var sg = r * 0.349 + g * 0.686 + b * 0.168;
+          var sb = r * 0.272 + g * 0.534 + b * 0.131;
+          r = r + (sr - r) * sepia; g = g + (sg - g) * sepia; b = b + (sb - b) * sepia;
+        }
+        if (Math.abs(sa - 1) >= 0.01) {
+          var lum = 0.299 * r + 0.587 * g + 0.114 * b;
+          r = lum + (r - lum) * sa; g = lum + (g - lum) * sa; b = lum + (b - lum) * sa;
+        }
+        if (hueDeg) {
+          var nr = r * (0.213 + cosH * 0.787 - sinH * 0.213) + g * (0.715 - cosH * 0.715 - sinH * 0.715) + b * (0.072 - cosH * 0.072 + sinH * 0.928);
+          var ng = r * (0.213 - cosH * 0.213 + sinH * 0.143) + g * (0.715 + cosH * 0.285 + sinH * 0.140) + b * (0.072 - cosH * 0.072 - sinH * 0.283);
+          var nb = r * (0.213 - cosH * 0.213 - sinH * 0.787) + g * (0.715 - cosH * 0.715 + sinH * 0.715) + b * (0.072 + cosH * 0.928 + sinH * 0.072);
+          r = nr; g = ng; b = nb;
+        }
+        r = ((r * br * rMul - 128) * co) + 128;
+        g = ((g * br * gMul - 128) * co) + 128;
+        b = ((b * br * bMul - 128) * co) + 128;
+        d[i] = r < 0 ? 0 : r > 255 ? 255 : r;
+        d[i + 1] = g < 0 ? 0 : g > 255 ? 255 : g;
+        d[i + 2] = b < 0 ? 0 : b > 255 ? 255 : b;
+      }
+      ctx.putImageData(id, 0, 0);
+    } catch (e) {}
+  }
+
   function msRender() {
     if (!ms.open || ms.kind === 'short' || !ms.img || !ms.img.naturalWidth) return;
     var rot90 = (ms.rot === 90 || ms.rot === 270);
@@ -7358,15 +7373,9 @@ var OcLinks = (function () {
       var cw = 270, ch = 480;
       if (msCanvas.width !== cw || msCanvas.height !== ch) { msCanvas.width = cw; msCanvas.height = ch; }
       var f = msFilterObj(ms.shortFilter);
-      msCtx.save();
-      if ('filter' in msCtx) {
-        var flt = 'brightness(' + f[4].toFixed(2) + ') contrast(' + f[3].toFixed(2) + ') saturate(' + f[2].toFixed(2) + ')';
-        if (f[9]) flt += ' hue-rotate(' + f[9] + 'deg)';
-        if (ms.shortFilter === 'oldscroll') flt += ' sepia(0.55)';
-        msCtx.filter = flt;
-      }
+      msCtx.clearRect(0, 0, cw, ch);
       msCtx.drawImage(im, 0, 0, cw, ch);
-      msCtx.restore();
+      msApplyPixelFilter(msCtx, cw, ch, f[4], f[3], f[2], f[5], f[6], f[7], ms.shortFilter === 'oldscroll' ? 0.55 : 0, f[9] || 0);
       if (ms.shortEffects.indexOf('letterbox') >= 0) {
         msCtx.fillStyle = '#000';
         msCtx.fillRect(0, 0, cw, 44);
@@ -7438,13 +7447,21 @@ var OcLinks = (function () {
         msRenderShortFrame();
       }, 95);
     } else {
-      var img = new Image();
-      img.onload = function () {
-        if (!ms.open || ms.file !== info.file) return;
-        ms.img = img;
-        msRender();
-      };
-      img.src = picUrl(info.file);
+      var tries = 0;
+      function loadPreviewImg() {
+        var img = new Image();
+        img.onload = function () {
+          if (!ms.open || ms.file !== info.file) return;
+          ms.img = img;
+          msRender();
+        };
+        img.onerror = function () {
+          if (!ms.open || ms.file !== info.file || ++tries > 6) return;
+          setTimeout(loadPreviewImg, 250);
+        };
+        img.src = picUrl(info.file) + (tries ? (picUrl(info.file).indexOf('?') >= 0 ? '&' : '?') + 'r=' + tries : '');
+      }
+      loadPreviewImg();
     }
   }
   function closeMediaStudio() {
@@ -7519,6 +7536,7 @@ var OcLinks = (function () {
     var d = parse(arg);
     if (d.state === 'gone') {
       if (msPending && msPending.file === d.file) msPending = null;
+      if (d.file && msWait[d.file]) { clearTimeout(msWait[d.file].t); delete msWait[d.file]; }
       removeSnapFile(d.file, true);
       return;
     }
@@ -7569,19 +7587,31 @@ var OcLinks = (function () {
         snap.items.push({ file: d.file, state: 'describing', desc: '', why: '' });
       }
       setChannel('world');
-      if (d.file && state.role !== 'feed') {
-        if (showStudio) {
-          openMediaStudio({ file: d.file, kind: capKind, shortId: d.shortId || '', frames: d.frames || 0, secs: d.secs || 0, title: d.title || '', audio: !!d.audio });
-        } else if (capDest === 'upload') {
-          send('snapedit', JSON.stringify({ file: d.file, kind: capKind, dest: 'upload', edited: false, caption: '', shortId: d.shortId || '', title: d.title || '' }));
-        }
+      if (d.file && state.role !== 'feed' && (showStudio || capDest === 'upload')) {
+        // 2.8.5: Wait for the vision model to finish (ready/failed) before opening the Review & Edit Studio
+        // (while the chat input bar shows the waiting spinner). Safety fallback after 25s.
+        var pendingInfo = { file: d.file, kind: capKind, shortId: d.shortId || '', frames: d.frames || 0, secs: d.secs || 0, title: d.title || '', audio: !!d.audio, showStudio: showStudio, capDest: capDest };
+        if (msWait[d.file] && msWait[d.file].t) clearTimeout(msWait[d.file].t);
+        pendingInfo.t = setTimeout(function () {
+          var w = msWait[d.file];
+          if (!w) return;
+          delete msWait[d.file];
+          if (w.showStudio) openMediaStudio(w);
+          else if (w.capDest === 'upload') send('snapedit', JSON.stringify({ file: w.file, kind: w.kind, dest: 'upload', edited: false, caption: '', shortId: w.shortId || '', title: w.title || '' }));
+        }, 25000);
+        msWait[d.file] = pendingInfo;
       }
     }
     else if (d.state === 'ready') {
       var itR = findSnapItem(d.file);
-      if (!itR) return;
-      itR.state = 'ready'; itR.desc = d.desc || '';
-      if (snap.want && !snapBusy()) { postSnap(); return; }
+      if (itR) { itR.state = 'ready'; itR.desc = d.desc || ''; }
+      if (d.file && msWait[d.file] && state.role !== 'feed') {
+        var wR = msWait[d.file];
+        clearTimeout(wR.t);
+        delete msWait[d.file];
+        if (wR.showStudio) openMediaStudio(wR);
+        else if (wR.capDest === 'upload') send('snapedit', JSON.stringify({ file: wR.file, kind: wR.kind, dest: 'upload', edited: false, caption: '', shortId: wR.shortId || '', title: wR.title || '' }));
+      } else if (itR && snap.want && !snapBusy()) { postSnap(); return; }
     }
     else if (d.state === 'failed') {
       if (!d.file) {
@@ -7593,10 +7623,14 @@ var OcLinks = (function () {
         }
       } else {
         var itF = findSnapItem(d.file);
-        if (itF) {
-          itF.state = 'failed'; itF.why = d.why || 'no description';
-          if (snap.want && !snapBusy()) { postSnap(); return; }
-        }
+        if (itF) { itF.state = 'failed'; itF.why = d.why || 'no description'; }
+        if (msWait[d.file] && state.role !== 'feed') {
+          var wF = msWait[d.file];
+          clearTimeout(wF.t);
+          delete msWait[d.file];
+          if (wF.showStudio) openMediaStudio(wF);
+          else if (wF.capDest === 'upload') send('snapedit', JSON.stringify({ file: wF.file, kind: wF.kind, dest: 'upload', edited: false, caption: '', shortId: wF.shortId || '', title: wF.title || '' }));
+        } else if (itF && snap.want && !snapBusy()) { postSnap(); return; }
       }
     }
     else if (d.state === 'cancel') {
