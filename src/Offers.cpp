@@ -51,6 +51,7 @@ namespace
         int named = 0;               // 2.7.2: what the one it is for had said they would pay, each
         std::string bidder;          // on yours: who bids now
         int bidQty = 0;
+        std::set<std::string> reported;   // 2.8.5: bidders reported for scam on this listing (blocked from re-bidding)
         std::int64_t ms = 0;
         Clock::time_point until{}, next{};
     };
@@ -191,6 +192,11 @@ namespace
             break;
         }
     }
+    bool IsScamBid(int a_bid, int a_asked)
+    {
+        return (a_bid <= 1 && a_asked >= 10) || (a_asked >= 20 && a_bid * 10 <= a_asked);
+    }
+
     json CardJson(const Card& a_c)   // g_mx held
     {
         const auto shown = [](const std::string& a_name) { return a_name.empty() ? Util::PlayerName() : a_name; };
@@ -204,7 +210,9 @@ namespace
         if (!a_c.byYou && mine != a_c.talks.end() && mine->second.stands > 0) out["yours"] = mine->second.stands, out["last"] = mine->second.closed, out["bid"] = mine->second.bid;
         if (a_c.byYou && !a_c.bidder.empty()) {
             const auto t = a_c.talks.find(Util::Lower(a_c.bidder));
-            out["bidder"] = a_c.bidder, out["bid"] = t == a_c.talks.end() ? 0 : t->second.bid, out["bidQty"] = a_c.bidQty, out["last"] = t != a_c.talks.end() && t->second.closed;
+            const int bidAmt = t == a_c.talks.end() ? 0 : t->second.bid;
+            out["bidder"] = a_c.bidder, out["bid"] = bidAmt, out["bidQty"] = a_c.bidQty, out["last"] = t != a_c.talks.end() && t->second.closed;
+            if (IsScamBid(bidAmt, a_c.price)) out["scamBid"] = true;
         }
         return out;
     }
@@ -690,9 +698,12 @@ namespace
     // An NPC looks at somebody's card: buys, haggles (over a few moments, in the card) or goes on. g_mx held.
     void Look(Card& a_c, const std::string& a_buyer, bool a_must)
     {
+        if (a_c.reported.contains(Util::Lower(a_buyer))) return;
         const int purse = Economy::GoldOf(a_buyer);
         const double worth = a_c.worth * Rand(0.8f, 1.2f);
         if (!a_must && Rand(0, 1) > Core::Wants(a_c.price, worth)) return;
+        // 2.8.5: Broke NPCs usually skip listings they cannot afford, leaving a rare 12% chance of a cheeky 1g/lowball scammer
+        if (a_c.byYou && purse >= 0 && purse * 3 < a_c.price && !a_must && Rand(0, 1) > 0.12f) return;
         const double top = std::max<double>(worth * 1.1, a_c.named);
         const int most = std::max(1, static_cast<int>(purse >= 0 ? std::min<double>(top, purse) : top));
         const int n = std::clamp(static_cast<int>(Rand(1.0f, a_c.price < 15 ? static_cast<float>(a_c.left) + 0.99f : 1.99f)), 1, a_c.left);
@@ -871,8 +882,8 @@ namespace Offers
         const auto act = Util::JStr(a_j, "act");
         const int n = std::max(1, a_j.value("n", 1)), price = std::max(1, a_j.value("price", 1));
         const auto said = Util::Utf8Prefix(Util::JStr(a_j, "said"), 160);   // 2.8.0: in your own words (the trade window's line)
-        std::string buyer, why;
-        int each = 0, count = n;
+        std::string buyer, why, scamBidder, scamItem;
+        int each = 0, count = n, scamBidAmt = 0, scamAsked = 0;
         bool trade = false;
         {
             std::scoped_lock lock(g_mx);
@@ -891,6 +902,16 @@ namespace Offers
                 } else if (act == "refuse" && bid) {
                     Log(c, {}, said.empty() ? "No." : said);
                     c.bidder.clear(), c.next = Clock::now() + Secs(Rand(20, 60));
+                } else if (act == "report_scam" && bid) {
+                    const int bAmt = t->second.bid;
+                    if (IsScamBid(bAmt, c.price)) {
+                        scamBidder = c.bidder, scamItem = c.item, scamBidAmt = bAmt, scamAsked = c.price;
+                        c.reported.insert(Util::Lower(c.bidder));
+                        Log(c, {}, std::format("Reported {} to the moderators for a {}g scam bid.", c.bidder, bAmt));
+                        c.bidder.clear(), c.next = Clock::now() + Secs(Rand(15, 45));
+                    } else {
+                        why = "Only extreme lowball or 1-gold bids can be reported as a scam.";
+                    }
                 } else if (act == "haggle" && bid) {
                     Log(c, {}, said.empty() ? std::format("{} each.", price) : said);
                     const int most = std::max(t->second.bid, static_cast<int>(c.worth * (0.85 + 0.35 * static_cast<double>(std::hash<std::string>{}(c.bidder + std::to_string(c.id)) % 100) / 100.0)));
@@ -916,6 +937,7 @@ namespace Offers
                 }
             }
         }
+        if (!scamBidder.empty()) why = Moderators::ReportScam(scamBidder, scamItem, scamBidAmt, scamAsked);
         if (trade) why = Trade(id, buyer, count, each);
         if (!why.empty()) {
             Chat::System(why);
@@ -950,6 +972,10 @@ namespace Offers
         }
         if (who.empty()) return Chat::System("Nobody is bidding for it just now.");
         const auto r = Core::Read(text, table);
+        const auto lowTxt = Util::Lower(text);
+        if (open && mine && (lowTxt.find("scam") != std::string::npos || lowTxt == "report" || lowTxt.starts_with("report "))) {
+            return Act({ { "id", id }, { "act", "report_scam" } });
+        }
         if (open && r.kind == Core::Word::Yes) return Act({ { "id", id }, { "act", "take" }, { "n", n } });
         if (open && r.kind == Core::Word::No) return Act({ { "id", id }, { "act", "refuse" }, { "said", text } });
         if (haggle && r.kind == Core::Word::Price) return Act({ { "id", id }, { "act", "haggle" }, { "n", n }, { "price", r.price }, { "said", text } });

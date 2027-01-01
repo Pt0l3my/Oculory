@@ -555,6 +555,7 @@ namespace Moderators
     void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line, bool plain);
     bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
+    std::string ReportScam(const std::string& name, const std::string& item, int bid, int asked);   // 2.8.5: insulting 1g / lowball trade bid
     bool Waiting();                                   // a case no god has yet
     std::optional<json> Next(const std::vector<std::string>& activeGods = {});   // the next case, for a god's turn
     void Decide(const json& ad, std::string& text);   // the god's answer: the verdict taken off it and done
@@ -989,7 +990,8 @@ namespace WorldChat
     void Memory(const std::string& name, const std::string& text);   // 2.5.0: a SkyrimNet memory for one person (wcRemember)
     std::string PlaythroughId();                                 // 2.5.0: this playthrough's name for files
     void Righted(const std::string& who, const std::string& about, bool plain);   // 2.7.2: a verdict taken back: what it cost comes back; game thread
-    void SaysNow(const std::string& god, const std::string& text);   // 2.4.0: a god's ready words; game thread
+    void SaysNow(const std::string& god, const std::string& text);
+    void WhisperFromNpc(const std::string& who, const std::string& text);   // 2.8.5: NPC-originated status whisper (e.g. Meetings)   // 2.4.0: a god's ready words; game thread
     std::vector<std::string> Shoppers();                         // 2.3.0: who of the channel could buy something now
     json Shows();                                                // 2.6.0: which of the Network's notices show: {friends, answers, invites, left, flares, feats, begins, whispers}
     void SetShow(const std::string& id, bool on);                // ...one of them changed on the box's gear page
@@ -1942,6 +1944,23 @@ namespace Factions   // 2.8.4: WoW-style faction guild management, recruitment &
     json Page(const std::string& guildId);                              // full Guild Hall data (roster, apps, bank, vault, log)
     std::string Act(const json& req);                                   // game thread: join/apply/leave/promote/demote/kick/invite/bank/motd
     void Tick();                                                        // game thread: autonomous NPC dues & applications
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Clear();
+}
+
+// 2.8.5: NPC Meetings & Scheduling (Meetings.cpp): whisper/chat & /meet scheduling with live door-step exit,
+// venue staging, game-clock travel ETA, co-save persistence, and optional IntelEngine.esp bridge.
+namespace Meetings
+{
+    std::string Schedule(const std::string& who, const std::string& place, const std::string& when = "now", bool announce = true);   // game thread
+    std::string Cancel(const std::string& whoOrId);   // game thread
+    void FromWhisper(const std::string& who, const std::string& asked, std::string& reply);   // any thread; strips MEET: line & schedules
+    void Command(const std::string& rest);            // /meet <Name> [place] [when]
+    void ListCommand();                               // /meetings
+    void Tick();                                      // game thread
+    std::string ForPrompt(const std::vector<std::string>& writers);
+    json Page();
     json Save();
     void Load(const json& j, SKSE::SerializationInterface* intfc);
     void Clear();

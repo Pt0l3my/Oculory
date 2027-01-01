@@ -210,12 +210,12 @@
    "needs": [
     "wcTradeChannel"
    ],
-   "text": "The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought \"something nice\".\n\nUnder such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so. Who sells may set out a dozen things in one post, each with its price.\n\nTrade is for commerce only: gossip, stories of one's youth and idle chatter belong in [[world|World]]. Off-topic posts in Trade draw the [[moderators]].\n\nAn answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].",
-   "brief": "Trade is strictly for wares, services and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. Idle chatter in Trade is off-topic and moderated.",
+   "text": "The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Name the thing and the price; nobody has ever bought \"something nice\".\n\nUnder such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so. Who sells may set out a dozen things in one post, each with its price.\n\nTrade is for commerce only: gossip, stories of one's youth and idle chatter belong in [[world|World]]. Off-topic posts in Trade—and insulting 1-gold or predatory lowball scam bids on a seller's card—draw the [[moderators]] and can be reported right from the card.\n\nAn answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].",
+   "brief": "Trade is strictly for wares, services and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. Idle chatter and insulting 1-gold scam bids in Trade are moderated and reportable.",
    "notes": [
     {
      "by": "Zenithar",
-     "text": "Fair weight, fair price, and answer when you are written to. It is not difficult."
+     "text": "Fair weight, fair price, and answer when you are written to. Offer one septim for steel and I will remember your name."
     },
     {
      "by": "Clavicus Vile",
@@ -288,8 +288,8 @@
    "needs": [
     "wcNpcWhispersBetween"
    ],
-   "text": "A tone tuned to a single other plate. Nobody else hears it.\n\nA whisper wants a reason: something the two of you share, an answer to what was asked in public, a matter that is no one else's. A whisper to a stranger with wares nobody asked for is [[spam]].",
-   "brief": "A whisper reaches one person only. It needs a reason: something shared, or an answer to what they asked in public. Unasked offers to strangers are spam.",
+   "text": "A tone tuned to a single other plate. Nobody else hears it.\n\nA whisper wants a reason: something the two of you share, an answer to what was asked in public, a matter that is no one else's, or arranging to meet in person. Ask someone in a whisper to step outside or meet you at an inn, hall or landmark at a given hour (or use /meet, or Meet up on their [[skybook|SkyBook]] page), and if they agree they will travel there and wait for you. A whisper to a stranger with wares nobody asked for is [[spam]].",
+   "brief": "A whisper reaches one person only. It needs a reason: something shared, an answer to what they asked in public, or arranging a meeting in person (/meet or in a whisper). Unasked offers to strangers are spam.",
    "notes": [
     {
      "by": "Nocturnal",
@@ -434,7 +434,7 @@
     "forbidden"
    ],
    "needs": [],
-   "text": "The Architects had one rule: do not disturb the tone.\n\nThose who keep the lattice now have found that insufficient. In short:\n\n- Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.\n- Do not post the same thing again and again: see [[spam]].\n- Do not come back and back to one person only to wound them: see [[cruelty]].\n- Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].\n- Someone's dead, someone's child and someone's grief are not material.\n- Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, or inventing fake uncompletable jobs in LFM, draws the [[moderators]]. A [[whisper]] wants a reason.\n\nWhat becomes of those who disagree is set down under [[moderators]].",
+   "text": "The Architects had one rule: do not disturb the tone.\n\nThose who keep the lattice now have found that insufficient. In short:\n\n- Say what you like of kings, gods and each other's cooking. Quarrels, boasts and bad jokes are what the channel is for.\n- Do not post the same thing again and again: see [[spam]].\n- Do not come back and back to one person only to wound them: see [[cruelty]].\n- Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].\n- Someone's dead, someone's child and someone's grief are not material.\n- Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, insulting 1-gold trade scam bids, or inventing fake uncompletable jobs in LFM draw the [[moderators]]. A [[whisper]] wants a reason.\n\nWhat becomes of those who disagree is set down under [[moderators]].",
    "brief": "The network's rules: quarrels, boasts and jokes are fine in World [Chat], about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody's dead, children or grief as material; keep Trade to commerce, LFM to real quests and doable tasks, and Recruitment to factions seeking members; a whisper needs a reason.",
    "notes": [
     {

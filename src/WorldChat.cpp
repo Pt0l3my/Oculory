@@ -4269,7 +4269,17 @@ namespace
                 }
             }
             ctx["work"] = work, ctx["goals"] = goals, ctx["ask_jobs"] = Economy::AskAbout(writers);
-            if (talk || a_kind == "npcwhisper" || a_kind == "whisper") ctx["plans"] = Minds::ForPrompt(writers);   // 2.7.0: what they have made up their minds about
+            if (talk || a_kind == "npcwhisper" || a_kind == "whisper") {
+                auto plans = Minds::ForPrompt(writers);   // 2.7.0: what they have made up their minds about
+                if (const auto mt = Meetings::ForPrompt(writers); !mt.empty()) {
+                    if (!plans.is_string()) plans = mt;
+                    else {
+                        auto s = plans.get<std::string>();
+                        plans = s.empty() ? mt : s + "\n" + mt;
+                    }
+                }
+                ctx["plans"] = plans;
+            }
         }
         for (const auto& name : speakers) wanted.insert(Util::Lower(name));
         ctx["speakers"] = speakers;
@@ -4693,6 +4703,7 @@ namespace
             text = Deals::Settled(who, text);
         }
         if (divine && Util::JBool(adInfo, "reprimand")) Moderators::Decide(adInfo, text);   // 2.4.0: the verdict, off the text
+        if (whisper) Meetings::FromWhisper(to, asked, text);   // 2.8.5: strip MEET: line & schedule agreed meeting
         auto lines = news ? ParseNews(text) : Parse(text, maxLines, whisper || ad || divine || selfies || entry || (npcWhisper && (!between || answer)) ? to : std::string{}, writers);
         for (auto& l : lines) {   // "re #3": the prompt's third line of the log, as its post's number
             const auto ref = q.thread ? ThreadCore::Means(static_cast<int>(std::min<std::uint32_t>(l.re, 9999)), static_cast<int>(chatIds.size()), l.order) : ThreadCore::Ref{ l.re <= chatIds.size() ? static_cast<int>(l.re) : 0, 0 };
@@ -5845,6 +5856,7 @@ namespace
                 }
             }
         }
+        if (const auto mt = Meetings::ForPrompt({ a_name }); !mt.empty()) out += mt + "\n";
         if (PageCore::FrontPage(said)) {
             json front = { { "today", Moderators::Today() } };
             if (Contests::On()) front["games"] = Contests::ForPrompt({ a_name }), front["hall"] = Hall::Recent(3);
@@ -7906,7 +7918,7 @@ namespace
             { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
-            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); }
             { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
             { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }
@@ -8459,7 +8471,7 @@ namespace
             }
             json whole{ { "enabled", On() }, { "trade", WorldChat::TradeState() }, { "deals", WorldChat::DealWindow() }, { "history", Config::HistoryLines() }, { "roster", roster }, { "ignored", ignored }, { "dead", dead },
                                                     { "mods", Moderators::On() }, { "npcWhispers", Flag("wcNpcWhispersBetween") }, { "shows", WorldChat::Shows() }, { "badges", Flare::BadgeCatalog() },
-                                                    { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() },
+                                                    { "showBadges", Flag("wcBadges") }, { "you", you }, { "boosts", BoostCatalog() }, { "meetings", Meetings::Page() },
                                                     { "reactions", Flag("wcFlare") && Flag("wcReactions") },
                                                     { "panel", { { "show", Flag("wcPanel") }, { "side", Config::Get("wcPanelSide").is_string() ? Config::Get("wcPanelSide").get<std::string>() : std::string("right") },
                                                                  { "float", Flag("wcPanelFloat") }, { "pos", Config::Get("wcPanelPos") } } } };
@@ -9214,6 +9226,13 @@ namespace WorldChat
     void SaysNow(const std::string& a_god, const std::string& a_text)   // 2.4.0
     {
         Line l{ a_god, a_text, false, "divine", "", "chat" };
+        l.ready = true;
+        Post(l);
+    }
+    void WhisperFromNpc(const std::string& a_who, const std::string& a_text)   // 2.8.5: e.g. Meetings status whisper
+    {
+        if (a_who.empty() || a_text.empty()) return;
+        Line l{ a_who, a_text, false, GroupOf(a_who), a_who, {} };
         l.ready = true;
         Post(l);
     }
@@ -9997,6 +10016,7 @@ namespace WorldChat
         j["notices"] = Notices::Save();           // 2.7.1
         j["walls"] = Walls::Save();               // 2.5.0
         j["factions"] = Factions::Save();         // 2.8.4
+        j["meetings"] = Meetings::Save();         // 2.8.5
         j["box"] = Chat::Save();                  // 2.6.4
         return j;
     }
@@ -10366,6 +10386,7 @@ namespace WorldChat
                 Notices::Load(j.value("notices", json::array()));           // 2.7.1
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
                 Factions::Load(j.value("factions", json::object()), a_intfc);   // 2.8.4
+                Meetings::Load(j.value("meetings", json::object()), a_intfc);   // 2.8.5
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
                 g_lfmTasks.clear();
@@ -10408,6 +10429,7 @@ namespace WorldChat
         clear("Clearing: the Hall", [] { Hall::Clear(); });
         clear("Clearing: walls", [] { Walls::Clear(); });
         clear("Clearing: factions", [] { Factions::Clear(); });
+        clear("Clearing: meetings", [] { Meetings::Clear(); });
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();

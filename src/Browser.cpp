@@ -303,6 +303,20 @@ namespace Browser
                 const auto j = json::parse(a_arg);
                 host->CallBrowser("obTold", Util::Dump(json{ { "text", Moderators::Report(Util::JStr(j, "name"), Util::JStr(j, "why")) } }));
             } catch (...) {}
+        } else if (a_command == "meet") {   // 2.8.5: {who, place, when}
+            try {
+                const auto j = json::parse(a_arg);
+                const auto who = Util::JStr(j, "who"), place = Util::JStr(j, "place", "outside"), when = Util::JStr(j, "when", "now");
+                Util::RunOnGameThread([who, place, when]() {
+                    const auto msg = Meetings::Schedule(who, place, when, true);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obNote", Util::Dump(json(msg)));
+                });
+            } catch (...) {}
+        } else if (a_command == "cancelMeet") {   // 2.8.5: id or name
+            Util::RunOnGameThread([arg = a_arg]() {
+                const auto msg = Meetings::Cancel(arg);
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obNote", Util::Dump(json(msg)));
+            });
         } else if (a_command == "place") {   // 2.3.0: who may see where you are
             Whereabouts::SetYours(a_arg);
             WorldChat::PushPage();

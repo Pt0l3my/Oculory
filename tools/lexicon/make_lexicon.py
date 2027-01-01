@@ -74,10 +74,10 @@ The channel for wares, work and prices. WTS offers a thing, WTB asks for one. Na
 
 Under such a post the network sets a card: the thing, how many, the price. One buys, haggles or refuses on it, or sells, when it is a request. Several things have a small button each, and what is gone says so. Who sells may set out a dozen things in one post, each with its price.
 
-Trade is for commerce only: gossip, stories of one's youth and idle chatter belong in [[world|World]]. Off-topic posts in Trade draw the [[moderators]].
+Trade is for commerce only: gossip, stories of one's youth and idle chatter belong in [[world|World]]. Off-topic posts in Trade—and insulting 1-gold or predatory lowball scam bids on a seller's card—draw the [[moderators]] and can be reported right from the card.
 
 An answer to a request may be settled in a [[whisper]]. What two people agree on there is a [[deal]].''',
-  'Trade is strictly for wares, services and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. Idle chatter in Trade is off-topic and moderated.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. It is not difficult.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
+  'Trade is strictly for wares, services and prices: WTS offers, WTB asks. Name the thing and the price: each gets a card under the post to buy or sell by. Idle chatter and insulting 1-gold scam bids in Trade are moderated and reportable.', [('Zenithar', 'Fair weight, fair price, and answer when you are written to. Offer one septim for steel and I will remember your name.'), ('Clavicus Vile', 'Or come to me. I always answer.')], ['wcTradeChannel'])
 entry('lfm', 'LFM', F, ['lfm', 'lfg', 'looking for more', 'bounty', 'commission', 'doable', 'fake quest'], '''
 The channel for real work that someone can actually carry out: unfinished quests from those who need hands in the hold, real non-quest Skyrim items to acquire and deliver on a card, [[pictures|photos]] and evidence taken on a [[resonator]], scouting shots of a place, [[skytube|SkyTube]] shorts, [[memes|meme commissions]], bounties on beasts and bandits, and [[skybook|SkyBook]] favours.
 
@@ -95,8 +95,8 @@ Recruitment is strictly for faction and guild recruiting and inquiries about joi
 entry('whisper', 'Whispers', F, ['whisper', 'private message', 'dm'], '''
 A tone tuned to a single other plate. Nobody else hears it.
 
-A whisper wants a reason: something the two of you share, an answer to what was asked in public, a matter that is no one else's. A whisper to a stranger with wares nobody asked for is [[spam]].''',
-  'A whisper reaches one person only. It needs a reason: something shared, or an answer to what they asked in public. Unasked offers to strangers are spam.', [('Nocturnal', 'Nobody else. Of course.')], ['wcNpcWhispersBetween'])
+A whisper wants a reason: something the two of you share, an answer to what was asked in public, a matter that is no one else's, or arranging to meet in person. Ask someone in a whisper to step outside or meet you at an inn, hall or landmark at a given hour (or use /meet, or Meet up on their [[skybook|SkyBook]] page), and if they agree they will travel there and wait for you. A whisper to a stranger with wares nobody asked for is [[spam]].''',
+  'A whisper reaches one person only. It needs a reason: something shared, an answer to what they asked in public, or arranging a meeting in person (/meet or in a whisper). Unasked offers to strangers are spam.', [('Nocturnal', 'Nobody else. Of course.')], ['wcNpcWhispersBetween'])
 entry('replies', 'Replies', F, ['reply', 'replies', 'comment', 'quote'], '''
 An answer hangs from the post it answers, with that post's first lines above it, so that nobody need shout a name across the province. A single emoji alone, or a picture, is an answer too, and is shown larger than words, as it usually says more.''',
   'A reply hangs from the post it answers; an emoji alone or a meme can be a reply.', (), ['wcReplies'])
@@ -137,7 +137,7 @@ Those who keep the lattice now have found that insufficient. In short:
 - Do not come back and back to one person only to wound them: see [[cruelty]].
 - Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].
 - Someone's dead, someone's child and someone's grief are not material.
-- Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, or inventing fake uncompletable jobs in LFM, draws the [[moderators]]. A [[whisper]] wants a reason.
+- Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, insulting 1-gold trade scam bids, or inventing fake uncompletable jobs in LFM draw the [[moderators]]. A [[whisper]] wants a reason.
 
 What becomes of those who disagree is set down under [[moderators]].''',
   'The network\'s rules: quarrels, boasts and jokes are fine in World [Chat], about anyone; no posting the same thing over and over, no hounding one person only to hurt them, no telling where someone is who keeps it back, nobody\'s dead, children or grief as material; keep Trade to commerce, LFM to real quests and doable tasks, and Recruitment to factions seeking members; a whisper needs a reason.',

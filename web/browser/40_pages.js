@@ -83,6 +83,14 @@ function trending(n) {
 // 2.1.1: the Network's news shows its painted emblem (avatars/emblem_news.png, the chatbox's News avatar); other lines
 // of the Network keep the plain mark
 const netMark = t => t === 'news' ? '<img class="netmark netimg" src="avatars/emblem_news.png" alt="">' : '<span class="netmark">\u25C9</span>';
+function meetingsBox() {
+  const list = S.meetings || [];
+  if (!list.length) return '';
+  return `<section class="meetbox" data-key="home:meetings">
+    <div class="mh"><h2 style="margin:0">Upcoming meetings <small>arranged in whispers or with /meet</small></h2></div>
+    <div class="meetlist">${list.map(m => `<div class="meetrow" data-key="meet:${m.id}"><span ${goP(m.who)}>${av(m.who, 36)}</span><div class="meeti"><b ${goP(m.who)}>${nt(m.who, { badge: false })}</b><span>at <b>${esc(m.place)}</b> \u00b7 ${esc(m.eta)}</span><small>${m.state === 'waiting' ? 'Waiting for you there' : m.state === 'traveling' ? 'On the way' : 'Scheduled for ' + esc(m.clock)}${m.intel ? ' \u00b7 IntelEngine' : ''}</small></div><span class="mpill ${esc(m.state)}">${esc(m.state)}</span><button class="sec" data-act="meetCancel" data-id="${m.id}" title="Cancel this meeting">Cancel</button></div>`).join('')}</div>
+  </section>`;
+}
 function pageHome() {
   const news = S.lines.filter(l => l.type === 'news' || l.type === 'hardcore').slice(-8).reverse();
   const top = trending(8), lead = top.find(p => p.pics.length);
@@ -95,7 +103,7 @@ function pageHome() {
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
   <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:mods', 'The moderators'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
-  ${todayBox()}
+  ${todayBox()}${meetingsBox()}
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
     ${lead ? `<article class="lead" data-key="lead:${lead.id}:${esc(lead.pics[0].f)}" data-go="lb:${lead.id}:0"><img src="${picS(lead.pics[0].f)}" alt=""><div class="tx"><div class="kick">${esc(KINDS[lead.type] || 'Chat')} \u00b7 ${esc(lead.who)}</div><h3>${esc(lead.cap || plainWords(lead.text).slice(0, 90) || 'A picture everyone is looking at')}</h3><p>${esc(lead.pics[0].d || '')}</p></div></article>` : ''}
@@ -416,7 +424,7 @@ function profileHtml(name, sec) {
   return `<div class="prof"><div class="cover"${cbg ? ` style="background:${cbg}"` : ''}>${cbg ? '' : portrait ? `<img src="${picS(portrait.f)}" alt="" class="blur">` : `<img src="${photo({ scene: ['vista', 'night', 'forest', 'tavern'][hash(name) % 4], seed: hash(name) % 50, w: 1200, h: 420 })}" alt="">`}</div>
     <div class="headw"><div class="head"><div class="pic${av(name, 40).includes('cosw') ? ' ringed' : ''}">${av(name, av(name, 40).includes('cosw') ? 138 : 168)}</div>
       <div class="who"><h1>${nt(name)}</h1><div class="role">${esc(role)}</div>${mind.status ? `<div class="stat7">\u201C${esc(mind.status)}\u201D</div>` : ''}${curseLine(curse)}${placeHtml(prof.at || P.at || (you && S.you.at), you)}<div class="fr">${flare ? esc(FLARE_NAMES[flare]) + ' \u00b7 ' : ''}${score} renown and standing</div>${prof.champion ? `<div class="champ" title="Won or finished the most for them">\uD83D\uDC51 Champion of ${esc(prof.champion)}</div>` : ''}</div>
-      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button><button class="sec" data-act="facemenu" data-n="">Your portrait</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button><button class="sec" data-act="facemenu" data-n="${esc(name)}">Portrait</button>` : ''}`}</div>${faceFor === key ? `<div class="facem">${[['again', 'Take it again', 'By Phantasm; the old one stays until the new one is there'], ['pick', 'Choose a picture...', 'One of your own, cut to a square'], ['paste', 'Paste a picture', 'The one you copied'], ['back', 'The old one back', 'The one before this']].map(([a, t, w]) => `<button class="sec" data-act="face" data-a="${a}" data-n="${you ? '' : esc(name)}" title="${w}">${t}</button>`).join('')}</div>` : ''}</div>
+      <div class="btns">${you ? '<button class="pri" data-go="book:feed">\uFF0B Create post</button><button class="sec" data-act="facemenu" data-n="">Your portrait</button>' : (frOn ? friendBtns(name) : '') + `<button class="pri" data-act="whisper" data-n="${esc(name)}" title="Open the chatbox to whisper">\u2709 Whisper</button>${P.group !== 'divine' ? `<button class="sec" data-act="meetmenu" data-n="${esc(name)}" title="Ask ${esc(name)} to step outside or meet at a place and time">Meet up</button><button class="sec" data-act="report" data-n="${esc(name)}" title="The gods on duty look at what they wrote lately">Report</button><button class="sec" data-act="facemenu" data-n="${esc(name)}">Portrait</button>` : ''}`}</div>${faceFor === key ? `<div class="facem">${[['again', 'Take it again', 'By Phantasm; the old one stays until the new one is there'], ['pick', 'Choose a picture...', 'One of your own, cut to a square'], ['paste', 'Paste a picture', 'The one you copied'], ['back', 'The old one back', 'The one before this']].map(([a, t, w]) => `<button class="sec" data-act="face" data-a="${a}" data-n="${you ? '' : esc(name)}" title="${w}">${t}</button>`).join('')}</div>` : ''}${!you && meetFor === key ? `<form class="meetm" data-form="meet" data-n="${esc(name)}"><button type="button" class="pri" data-act="meetnow" data-n="${esc(name)}" data-place="outside">Step outside / Come here</button><input name="place" placeholder="Place (e.g. Bannered Mare, here, outside)" autocomplete="off"><input name="when" placeholder="When (now, in 2 hours, tonight, sunset)" value="now" autocomplete="off"><button class="pri" type="submit">Arrange</button></form>` : ''}</div>
       <div class="ptabs">${tabs.map(([k, n]) => `<button class="${k === sec ? 'on' : ''}" data-go="p:${encodeURIComponent(you ? '@you' : name)}:${k}">${n}</button>`).join('')}</div></div>
     <div class="pbody ${full ? 'full' : ''}">${body}</div></div>`;
 }
@@ -559,6 +567,7 @@ function pageAbout() {
 }
 
 let faceFor = '';   // 2.7.2: whose portrait's buttons are shown on their page
+let meetFor = '';   // 2.8.5: whose Meet up form is shown on their page
 // ---- the picture viewer ------------------------------------------------------------------------------------------------------
 function lightboxHtml() { return `<div class="lb ${THEME.book}" role="dialog" aria-label="Picture"><div class="im"><div class="pan"><div class="hold"><img alt="" draggable="false"></div></div><button class="x" data-act="lbclose" aria-label="Close">\u2715</button><div class="zoomb"><button data-act="lbzoom" data-a="-1" title="Further away">\u2212</button><button class="t" data-act="lbzoom" data-a="0" title="All of it">Whole</button><button data-act="lbzoom" data-a="1" title="Closer (or click the picture)">+</button></div></div><aside></aside></div>`; }
 function openLightbox(src, who, kind, desc, postId, opts) {

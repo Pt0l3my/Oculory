@@ -2312,6 +2312,7 @@ var OcDeals = (function () {
       var r1 = row(c.qty > 1 ? 'Price each' : 'Price', function () { return u.price; }, function (v) { u.price = v; }, lo, hi, function () { sum.textContent = mine ? 'bid ' + gold(c.bid) + ', asked ' + gold(c.price) : Math.round(100 - 100 * u.price / c.price) + '% off'; });
       ct.appendChild(r1); bt.appendChild(sum);
       bt.appendChild(most > 1 && !mine ? btn('How many?', 'go', function () { u.step = 'count'; u.haggle = true; again(); }) : btn(mine ? 'Ask this' : 'Bid', 'go', function () { act('haggle', { n: mine ? most : 1, price: u.price }); }));
+      if (bidOn && c.scamBid) bt.appendChild(btn('Report scam', 'no', function () { act('report_scam'); }, 'Report ' + c.bidder + ' to the moderators for a scam bid'));
       bt.appendChild(btn('Back', '', function () { u.step = ''; again(); }));
       ct.appendChild(bt); r1.show();
       return;
@@ -2331,6 +2332,7 @@ var OcDeals = (function () {
     if (c.last || (!mine && stands <= 1)) hg.disabled = true;
     bt.appendChild(hg);
     if (!c.passed) bt.appendChild(btn('Refuse', 'no', function () { act('refuse'); }));
+    if (bidOn && c.scamBid) bt.appendChild(btn('Report scam', 'no', function () { act('report_scam'); }, 'Report ' + c.bidder + ' to the moderators for a scam bid'));
     ct.appendChild(bt);
   }
   function make(id) {

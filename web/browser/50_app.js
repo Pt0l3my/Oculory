@@ -523,8 +523,11 @@ page.addEventListener('click', e => {
     case 'wcplus': case 'wcpanel': case 'wcpic': case 'spoil': case 'edcancel': case 'edsave': case 'slotoff': wcAct(d, a); break;
     case 'lbclose': closeLightbox(); break;
     case 'lbzoom': lbZoom(+d.a); break;   // 2.7.2
-    case 'facemenu': { const k = lower(d.n || S.player); faceFor = faceFor === k ? '' : k; paint(cur, true); break; }
+    case 'facemenu': { const k = lower(d.n || S.player); faceFor = faceFor === k ? '' : k; meetFor = ''; paint(cur, true); break; }
     case 'face': send('face', { act: d.a, name: d.n || '' }); faceFor = ''; paint(cur, true); break;
+    case 'meetmenu': { const k = lower(d.n || ''); meetFor = meetFor === k ? '' : k; faceFor = ''; paint(cur, true); break; }
+    case 'meetnow': send('meet', { who: d.n || '', place: d.place || 'outside', when: 'now' }); meetFor = ''; paint(cur, true); break;
+    case 'meetCancel': send('cancelMeet', String(d.id || '')); break;
     case 'whisper': send('chatbox', ''); break;
     case 'friend': send('friend', { act: d.a, name: d.n }); break;   // 2.1.4: add, remove, accept, decline
     case 'answerpost': { const c = S.games.contests.find(x => x.post === +d.id); send('draft', { re: +d.id, who: c ? c.host : '', text: c ? c.said : '' }); break; }   // 2.5.0
@@ -630,6 +633,14 @@ page.addEventListener('submit', e => {
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
+    case 'meet': {   // 2.8.5: arrange meeting from SkyBook profile
+      const place = (f.elements.place && f.elements.place.value || '').trim() || 'outside';
+      const when = (f.elements.when && f.elements.when.value || '').trim() || 'now';
+      send('meet', { who: f.dataset.n || '', place, when });
+      meetFor = '';
+      paint(cur, true);
+      break;
+    }
     case 'gact': {   // 2.8.4: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem)
       const payload = { id: f.dataset.id, act: f.dataset.a };
       if (f.elements.t) { payload.text = f.elements.t.value.trim(); if (f.dataset.a === 'notice' || f.dataset.a === 'apply') f.elements.t.value = ''; }

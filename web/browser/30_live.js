@@ -21,6 +21,7 @@ const S = {
   page: {},                    // the page's own saved state
   shorts: [],                  // SkyTube's shorts (none until NPCs film them)
   shops: {},                   // lower-case name -> a merchant's wares [{ id, n, price, count, f }]
+  meetings: [],                // 2.8.5: active/scheduled NPC meetings [{ id, who, place, when, eta, clock, state, intel }]
 };
 const NO_CAPTION = '\uD83D\uDCF7';
 const lower = s => String(s || '').toLowerCase();
@@ -273,6 +274,7 @@ window.cbWorld = guard('cbWorld', a => {
   if (d.you) S.you = d.you;
   if (d.boosts) S.boosts = d.boosts;
   if (d.shows) S.shows = d.shows; if (d.trade) S.trade = d.trade;   // 2.6.0: cards on trade posts in World, or in Trade alone
+  if (Array.isArray(d.meetings)) S.meetings = d.meetings;           // 2.8.5: scheduled NPC meetings
   if (typeof d.after !== 'number' || 'reactions' in d) S.reactions = d.reactions !== false;
   if (typeof d.after !== 'number' || 'showBadges' in d) S.showBadges = d.showBadges !== false;
   changed('people');

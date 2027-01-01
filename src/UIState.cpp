@@ -687,6 +687,19 @@ namespace UIState
                 Util::RunOnGameThread([]() { Offers::On() ? Offers::TakeLast() : Deals::Take(); });
                 return;
             }
+            if (Util::Trim(lower) == "/meetings") {   // 2.8.5: list scheduled meetings
+                Meetings::ListCommand();
+                return;
+            }
+            if (lower.starts_with("/meet ") || Util::Trim(lower) == "/meet") {
+                Meetings::Command(text.size() > 5 ? text.substr(5) : std::string{});
+                return;
+            }
+            if (lower.starts_with("/cancelmeet ")) {
+                const auto target = Util::Trim(text.substr(12));
+                Util::RunOnGameThread([target]() { Chat::System(Meetings::Cancel(target)); });
+                return;
+            }
             static constexpr std::pair<const char*, const char*> kPrefixes[] = { { "/worldchat ", "chat" }, { "/world ", "chat" }, { "/1 ", "chat" },
                 { "/chat ", "chat" }, { "/2 ", "trade" }, { "/trade ", "trade" }, { "/3 ", "lfm" }, { "/lfm ", "lfm" },
                 { "/4 ", "lfg" }, { "/lfg ", "lfg" }, { "/5 ", "defense" }, { "/defense ", "defense" }, { "/6 ", "guild" },

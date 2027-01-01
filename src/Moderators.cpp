@@ -245,7 +245,7 @@ namespace
         const auto key = Key(a_c.who);
         std::scoped_lock lock(g_mx);
         const auto now = Clock::now();
-        if (const auto it = g_last.find(key); it != g_last.end() && now - it->second < std::chrono::minutes(a_c.kind == "report" ? 1 : 6)) return;
+        if (const auto it = g_last.find(key); it != g_last.end() && now - it->second < std::chrono::minutes(a_c.kind == "report" || a_c.kind == "scam" ? 1 : 6)) return;
         if (g_cases.size() >= 5 || std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
         g_last[key] = now;
         a_c.text = Because(a_c);
@@ -338,6 +338,23 @@ namespace Moderators
         c.text = Util::PlayerName() + " has reported " + a_name + (a_why.empty() ? std::string{} : ": " + Util::Utf8Prefix(a_why, 160));
         Open(std::move(c));
         return "Reported. The gods will look at what " + a_name + " wrote.";
+    }
+    std::string ReportScam(const std::string& a_name, const std::string& a_item, int a_bid, int a_asked)
+    {
+        if (!On()) return "Nobody moderates World chat (the menu: World chat > The moderators).";
+        if (Key(a_name).empty()) return "You can't report yourself. The gods appreciate the thought.";
+        if (God(a_name)) return a_name + " laughs off your scam report.";
+        {
+            std::scoped_lock lock(g_mx);
+            if (const auto it = g_last.find(Key(a_name)); it != g_last.end() && Clock::now() - it->second < std::chrono::minutes(1)) {
+                return a_name + " has only just been looked at.";
+            }
+        }
+        const auto evidence = std::format("Bid {} gold on {} (seller asked {} gold)", a_bid, a_item, a_asked);
+        Case c{ "scam", Spelt(a_name), "trade", Util::PlayerName(), { evidence } };
+        c.text = std::format("{} reported {} for a trade scam: bidding {} gold on {} when {} gold was asked", Util::PlayerName(), c.who, a_bid, a_item, a_asked);
+        Open(std::move(c));
+        return std::format("Reported {} to the moderators for a {}g scam bid.", c.who, a_bid);
     }
 
     bool Waiting()
