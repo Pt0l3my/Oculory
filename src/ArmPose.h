@@ -494,17 +494,19 @@ namespace ArmPose
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
     }
     // The other hand at its screen: the index finger's tip at a_touch (a_lift off the glass already in it), the palm to it.
-    inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side, float a_scale)
+    inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side,
+        float a_scale, const P3& a_fwd = { 0.0f, 0.0f, 0.0f }, float a_bustPush = 0.0f)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const float bp = std::clamp(a_bustPush, 0.0f, 1.0f);
         const auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
         auto A = a_side * -1.0f;   // from the device's hand to this one's side
         A = A - N * Dot(A, N);
         A = Unit(A - U * Dot(A, U), Cross(N, U));
-        const auto H = Unit(A * -0.62f + U * 0.62f + N * 0.1f);
-        const auto pole = a_side * -0.8f - worldUp * 0.7f;
+        const auto H = Unit(A * -(0.62f + 0.16f * bp) + U * (0.62f - 0.18f * bp) + N * (0.1f - 0.04f * bp));
+        const auto pole = a_side * -(0.85f + 0.35f * bp) - worldUp * (0.65f - 0.22f * bp) + a_fwd * (0.20f + 0.55f * bp);
         const std::array<Bend, 4> bends{ Bend{ 0.45f, 0.75f, 0.35f, 0.0f }, Bend{ 1.15f, 1.35f, 0.9f, 0.0f }, Bend{ 1.2f, 1.35f, 0.9f, 0.0f }, Bend{ 1.25f, 1.35f, 0.9f, 0.0f } };
-        auto wrist = a_touch - H * (10.0f * a_scale) + N * (4.0f * a_scale);
+        auto wrist = a_touch - H * (10.0f * a_scale) + N * ((3.5f - 1.5f * bp) * a_scale);
         P3 tip{};
         Straighten(a_arm);
         for (int i = 0; i < 2; ++i) {   // the second time with the finger's own length
@@ -579,13 +581,24 @@ namespace ArmPose
                 b.hasHead = true;
             }
         }
-        for (const char* n : { "NPC L Breast", "NPC R Breast", "L Breast01", "R Breast01", "L Breast02", "R Breast02", "L Breast03", "R Breast03" }) {
+        bool has3ba = false;
+        for (const char* n : { "NPC L Breast", "NPC R Breast", "NPC L Breast01", "NPC R Breast01" }) {
             auto* bone = Bone(a_root, n);
             if (!bone) continue;
             FreshUpTo(a_root, bone);
-            const float ahead = Dot(bone->world.translate - b.chest, b.fwd) + 4.5f * b.scale;
-            if (std::isfinite(ahead)) b.bust = std::max(b.bust, std::min(ahead, 20.0f * b.scale));
+            const float ahead = Dot(bone->world.translate - b.chest, b.fwd) + 5.5f * b.scale;
+            if (std::isfinite(ahead)) b.bust = std::max(b.bust, std::min(ahead, 25.0f * b.scale));
         }
+        for (const char* n : { "L Breast01", "R Breast01", "L Breast02", "R Breast02", "L Breast03", "R Breast03" }) {
+            auto* bone = Bone(a_root, n);
+            if (!bone) continue;
+            has3ba = true;
+            FreshUpTo(a_root, bone);
+            const float ahead = Dot(bone->world.translate - b.chest, b.fwd) + 7.5f * b.scale;
+            if (std::isfinite(ahead)) b.bust = std::max(b.bust, std::min(ahead, 25.0f * b.scale));
+        }
+        // 3BA/OBody morphs push the bust mesh forward even when physics bones stay near their default origin.
+        if (has3ba) b.bust = std::max(b.bust, 15.0f * b.scale);
         return b;
     }
 

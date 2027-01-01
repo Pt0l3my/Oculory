@@ -846,8 +846,8 @@ namespace
         if (body.scale <= 0.0f) return nullptr;
         const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
         const float s = body.scale;
-        const auto phoneFrom = body.chest + (body.fwd * 6.0f + up * 7.5f) * s;
-        const auto phoneTo = body.chest + (body.fwd * 27.0f + up * 7.5f) * s;
+        const auto phoneFrom = body.chest + (body.fwd * 6.0f + up * 10.5f) * s;
+        const auto phoneTo = body.chest + (body.fwd * 33.0f + up * 10.5f) * s;
         if (WorldBetween(a_actor, phoneFrom, phoneTo)) return "something is right in front of them";
         if (a_leanOnlyFurniture) {
             const auto waistFrom = body.chest + (body.fwd * 4.0f - up * 13.0f) * s;
