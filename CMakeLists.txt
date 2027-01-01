@@ -173,7 +173,13 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
 )
 
 if(MSVC)
-    target_compile_options(${PROJECT_NAME} PRIVATE /W4 /permissive- /utf-8 /Zc:preprocessor /EHsc /wd4100)
+    get_filename_component(_OC_PARENT "${CMAKE_CURRENT_SOURCE_DIR}" DIRECTORY)
+    file(TO_NATIVE_PATH "${_OC_PARENT}/" _OC_PAR_NATIVE)
+    target_compile_options(${PROJECT_NAME} PRIVATE
+        /W4 /permissive- /utf-8 /Zc:preprocessor /EHsc /wd4100
+        "/d1trimfile:${_OC_PAR_NATIVE}"
+    )
+    target_link_options(${PROJECT_NAME} PRIVATE "/PDBALTPATH:%_PDB%")
 endif()
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
