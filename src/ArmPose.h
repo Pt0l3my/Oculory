@@ -562,9 +562,9 @@ namespace ArmPose
         auto A = a_side * -1.0f;   // from the device's hand to this one's side
         A = A - N * Dot(A, N);
         A = Unit(A - U * Dot(A, U), Cross(N, U));
-        const auto H = Unit(A * -0.64f + U * 0.60f + N * 0.08f);
-        // Relaxed IRL elbow pole: down by the ribs/waist so the forearm approaches naturally below the bust
-        const auto pole = a_side * -0.45f - worldUp * 0.92f - a_fwd * 0.16f;
+        const auto H = Unit(A * -0.78f + U * 0.46f + N * 0.08f);
+        // Relaxed IRL elbow pole: down beside the front ribs (gentle forward flexion, never pulled behind the torso)
+        const auto pole = a_side * -0.38f - worldUp * 0.92f + a_fwd * 0.10f;
         const std::array<Bend, 4> bends{ Bend{ 0.45f, 0.75f, 0.35f, 0.0f }, Bend{ 1.15f, 1.35f, 0.9f, 0.0f }, Bend{ 1.2f, 1.35f, 0.9f, 0.0f }, Bend{ 1.25f, 1.35f, 0.9f, 0.0f } };
         auto wrist = a_touch - H * (10.0f * a_scale) + N * (2.8f * a_scale);
         P3 tip{};

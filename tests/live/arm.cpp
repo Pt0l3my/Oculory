@@ -97,6 +97,10 @@ namespace RE   // just what ArmPose.h uses of the game's classes
     struct NiNode : NiAVObject
     {
     };
+    struct Actor
+    {
+        NiAVObject* Get3D(bool) { return nullptr; }
+    };
     inline void NiAVObject::Update(NiUpdateData& u)
     {
         world = parent ? parent->world * local : local;
@@ -244,17 +248,21 @@ static Frame Run(Skeleton& a_s, ArmMemory (&a_mem)[2], bool a_right, float a_bus
     const P3 up{ 0, 0, 1 };
     f.fwd = body->fwd, f.side = a_right ? body->right : body->right * -1.0f, f.chest = body->chest;
     const auto face = head->world.translate + (up * 3.0f + f.fwd * 4.0f) * s;
-    f.want.at = body->chest + (up * 8.0f + f.fwd * std::clamp(a_bust + 14.0f, 23.0f, 31.0f) + f.side * 2.0f) * s;
-    f.want.normal = Unit(Unit(face - f.want.at) - f.fwd * 0.5f);
+    const float bustExtra = std::clamp(a_bust - 11.5f, 0.0f, 10.0f);
+    const float ahead = std::clamp(26.2f + bustExtra * 0.42f, 26.2f, 30.2f);
+    const float upOff = std::clamp(3.2f - bustExtra * 0.12f, 1.8f, 3.2f);
+    f.want.at = body->chest + (up * upOff + f.fwd * ahead + f.side * 0.8f) * s;
+    f.want.normal = Unit(Unit(face - f.want.at) + up * 0.08f);
     f.want.up = up;
-    f.in = Hold(held, mem.anim[kHand], f.want, f.side, f.fwd, s);
+    const auto readPole = f.side * 0.38f - up * 0.92f + f.fwd * 0.10f;
+    f.in = Hold(held, mem.anim[kHand], f.want, f.side, f.fwd, s, 0.0f, readPole);
     mem.End(held);
     const auto& hand = held.b[kHand]->world;
     f.held = { hand.translate + hand.rotate * (f.in.at * hand.scale), Unit(hand.rotate * f.in.normal), Unit(hand.rotate * f.in.up) };
     const auto across = Unit(Cross(f.held.normal, f.held.up));
     f.touch = f.held.at + f.held.normal * 0.5f + across * 1.0f - f.held.up * 1.5f;
     Refresh(other.Top());
-    f.ok = Tap(other, otherMem.anim[kHand], f.held, f.touch, f.side, s);
+    f.ok = Tap(other, otherMem.anim[kHand], f.held, f.touch, f.side, s, f.fwd);
     otherMem.End(other);
     if (auto *b1 = other.Finger(1, 1), *b2 = other.Finger(1, 2); b1 && b2) {
         // the last joint's own way: its bend past the one before it (Fingers turns it by that much)
@@ -317,6 +325,16 @@ int main(int argc, char** argv)
                 Check(Len(f.tip - f.touch) < 0.8f, label + std::format("the finger's tip is {:.2f} from its touch", Len(f.tip - f.touch)));
                 const auto hold = Find(s.root, right), tap = Find(s.root, !right);
                 for (const auto* a : { &hold, &tap }) {
+                    const auto S = a->b[1]->world.translate, E = a->b[4]->world.translate, W = a->b[kHand]->world.translate;
+                    const auto upperDir = Unit(E - S), foreDir = Unit(W - E);
+                    const float elbowFlex = Degrees(upperDir, foreDir);   // 0 straight, 90 right angle, 105 slightly acute
+                    const float shFwd = std::atan2(Dot(upperDir, f.fwd), -upperDir.z) * kRadToDeg;
+                    const auto hf = ArmPose::FrameOf(*a);
+                    const float wristCone = hf ? Degrees(foreDir, hf->fingers) : 0.0f;
+                    const float wristFlex = hf ? std::asin(std::clamp(Dot(foreDir, hf->palm), -1.0f, 1.0f)) * kRadToDeg : 0.0f;
+                    const char* which = a == &hold ? "device" : "tapping";
+                    Check(elbowFlex >= 75.0f && elbowFlex <= 120.0f, label + std::format("{} elbow flexion {:.1f} deg (shoulder fwd {:.1f} deg)", which, elbowFlex, shFwd));
+                    Check(std::abs(wristFlex) <= 35.0f && wristCone <= 45.0f, label + std::format("{} wrist flex {:.1f} deg, cone {:.1f} deg", which, wristFlex, wristCone));
                     // how far the wrist is wrung: the hand's roll about the forearm against the last twist bone's
                     const auto axis = Unit(a->b[kHand]->world.translate - a->b[4]->world.translate);
                     const auto rel = a->b[kHand]->world.rotate * (a->b[6]->world.rotate * (s.rest[a->b[6]->name].rotate.Transpose() * (between ? s.rest["CME " + a->b[kHand]->name].rotate : s.rest[a->b[kHand]->name].rotate))).Transpose();

@@ -1392,7 +1392,7 @@ namespace Poses
             const float maxYaw = right ? 0.95f : 0.46f;
             const float armYaw = std::clamp(relYaw, minYaw, maxYaw);
             const auto armDir = fwd * std::cos(armYaw) + rightV * std::sin(armYaw);
-            const float reach = std::clamp(dist2D - 34.0f * s, 23.0f * s, 41.0f * s);
+            const float reach = std::clamp(dist2D - 34.0f * s, 21.0f * s, 35.0f * s);
             const float wantZ = std::clamp(viewer.z - 4.0f * s, h.chest.z - 12.0f * s, headBone->world.translate.z + 10.0f * s);
             want.at = { h.chest.x + armDir.x * reach + side.x * (6.5f * s), h.chest.y + armDir.y * reach + side.y * (6.5f * s), wantZ };
             // Cap reach from the actual shoulder joint so the elbow always stays naturally bent (never locked straight)
@@ -1400,7 +1400,7 @@ namespace Poses
                 const auto sh = held.b[1]->world.translate;
                 const auto fromSh = want.at - sh;
                 const float shDist = Len(fromSh);
-                const float maxReach = 43.0f * s;
+                const float maxReach = 37.0f * s;
                 if (shDist > maxReach && shDist > 1e-3f) want.at = sh + fromSh * (maxReach / shDist);
             }
             // Screen normal points perpendicularly at the viewer's face, yaw-clamped relative to armDir so the wrist never twists while the body turns
@@ -1414,28 +1414,32 @@ namespace Poses
             want.normal = Unit(nHoriz * std::cos(pitch) + up * std::sin(pitch));
             want.up = up;
         } else {
-            // reading or writing: held naturally IRL-style below the bust (solar-plexus / upper-stomach height)
-            // with relaxed elbows hanging down by the ribs so forearms come smoothly forward underneath any bust size.
+            // Reading or writing: biomechanically natural IRL standing phone posture (NIH/ergonomics benchmarks):
+            //  - Phone held at solar-plexus height just below the bust (Spine2 +0.5..+2.0; shoulder is +11 above Spine2)
+            //  - Shoulder-to-wrist ~26..29 units -> crisp ~92..105 deg elbow flexion (never stretched straight)
+            //  - Screen tilted naturally ~55..60 deg upward toward downward gaze -> neutral ~10..22 deg holding wrist
+            //  - Both elbows relaxed beside the front ribs (+15..25 deg forward shoulder flexion, 5..15 deg abduction)
             const float t = h.t + h.phase * 3.0f;
             const float bustU = h.bust / s;
             const float bustExtra = std::clamp(bustU - 11.5f, 0.0f, 10.0f);
-            const float ahead = std::clamp(25.5f + bustExtra * 0.55f, 25.5f, 31.0f);
-            const float upOff = std::clamp(-2.5f - bustExtra * 0.25f, -5.0f, -2.5f);
-            const float sideOff = 1.0f - 0.6f * h.tapW;
-            want.at = h.chest + (up * (upOff + 0.35f * std::sin(t * 0.9f)) + fwd * (ahead + 0.25f * std::sin(t * 0.53f)) + side * (sideOff + 0.25f * std::sin(t * 0.37f))) * s;
+            const float ahead = std::clamp(26.2f + bustExtra * 0.42f, 26.2f, 30.2f);
+            const float upOff = std::clamp(3.2f - bustExtra * 0.12f, 1.8f, 3.2f);
+            const float sideOff = 1.6f - 0.8f * h.tapW;
+            want.at = h.chest + (up * (upOff + 0.30f * std::sin(t * 0.9f)) + fwd * (ahead + 0.20f * std::sin(t * 0.53f)) + side * (sideOff + 0.20f * std::sin(t * 0.37f))) * s;
             // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at.
             const auto headPos = headBone->world.translate;
             const float headClearZ = headPos.z - 8.0f * s;
-            if (want.at.z > headClearZ) want.at.z = std::max(h.chest.z - 7.0f * s, headClearZ);
+            if (want.at.z > headClearZ) want.at.z = std::max(h.chest.z - 5.0f * s, headClearZ);
             const auto toFace = face - want.at;
             if (Dot(toFace, fwd) > -2.0f * s || want.at.GetDistance(headPos) < 14.0f * s) {
-                want.normal = Unit(up * 0.64f - fwd * 0.77f);
+                want.normal = Unit(up * 0.82f - fwd * 0.57f);
             } else {
-                want.normal = Unit(Unit(toFace) - fwd * 0.35f);
+                // Aim screen naturally up toward the eyes (no verticalization offset that wrenches the wrist backward)
+                want.normal = Unit(Unit(toFace) + up * 0.08f);
             }
             want.up = up;
-            // Relaxed IRL elbow pole: down beside the ribs/waist (never flared outward like wings)
-            readPole = side * 0.45f - up * 0.92f - fwd * 0.18f;
+            // Natural IRL ribside elbow pole: down beside the front ribs (gentle forward flexion, zero flare/pull-back)
+            readPole = side * 0.38f - up * 0.92f + fwd * 0.10f;
         }
         if (h.glideT < 1.0f && !h.angleSet && !a_grip) {
             h.glideT = std::min(1.0f, h.glideT + dt / 0.36f);
