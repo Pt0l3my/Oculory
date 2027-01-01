@@ -611,9 +611,8 @@ namespace Config
         }
         if (page.contains("tab") && page["tab"].is_string()) {
             const auto tab = page["tab"].get<std::string>();
-            // 2.0.5: "faction" and "party" too (since 2.0.0 the page has those tabs; the plugin kept the tab before and
-            // sent it back, and the box jumped back to it a moment after the click)
-            if (tab == "general" || tab == "world" || tab == "trade" || tab == "faction" || tab == "party" || tab == "fmr" || tab == "split") allowed["tab"] = tab;
+            // 2.0.5 / 2.8.5: include faction, party, lfm, and recruit so SavePage doesn't drop them and bounce the box back
+            if (tab == "general" || tab == "world" || tab == "trade" || tab == "lfm" || tab == "recruit" || tab == "faction" || tab == "party" || tab == "fmr" || tab == "split") allowed["tab"] = tab;
         }
         if (page.contains("palette") && page["palette"].is_string()) {
             const auto pal = page["palette"].get<std::string>();
