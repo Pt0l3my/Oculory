@@ -1538,7 +1538,7 @@ var OcDeals = (function () {
     + '.ocd .bt .sum{flex:1 0 auto;max-width:100%;align-self:center;white-space:nowrap;font-size:.92em}.ocd .sum b{color:var(--g)}.ocd .rw+.bt,.ocd .rw+.rw{margin-top:.3em}'
     + '.ocd.off>.top{filter:grayscale(1) brightness(.6);opacity:.7}.ocd.off{border-color:rgba(150,150,150,.3)}.ocd .stamp{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none;font:800 1.55em/1 var(--font-ui,var(--ui,sans-serif));letter-spacing:.09em}.ocd .stamp i{font-style:normal;transform:rotate(-4deg);color:#ffd98a;text-shadow:0 0 .25em #ffb52e,0 0 .8em rgba(255,150,20,.85);animation:ocdglow 2.2s ease-in-out infinite}.ocd .stamp.dull i{color:#c9c2b4;text-shadow:0 0 .3em #000;animation:none}'
     + '@keyframes ocdglow{50%{text-shadow:0 0 .4em #ffcf66,0 0 1.3em rgba(255,170,40,1)}}.ocg{box-sizing:border-box;width:100%;margin:.25em 0 .1em;pointer-events:auto;text-shadow:none}.ocg .gs{display:flex;flex-wrap:wrap;gap:.35em}.ocg .gb{position:relative;box-sizing:border-box;display:flex;align-items:center;gap:.4em;max-width:100%;padding:.18em .6em .18em .25em;border:1px solid rgba(227,189,99,.42);border-radius:.4em;background:linear-gradient(180deg,rgba(38,31,20,.94),rgba(20,16,11,.94));color:#f3e3b8;font:600 .94em/1.2 var(--font-ui,var(--ui,sans-serif));cursor:pointer}'
-    + '.ocg .gb:hover,.ocg .gb:focus-visible{background:#4a3b20;border-color:#e3bd63}.ocg .gb.on{border-color:#ffd98a;background:#5a4622;color:#fff3d2}.ocg .gi{flex:none;width:1.7em;height:1.7em;display:grid;place-items:center}.ocg .gi img{width:100%;height:100%;object-fit:contain}.ocg .gi svg{width:78%;height:78%}.ocg .gn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ocg .gp{flex:none;color:#e3bd63}.ocg .gb.out .gi,.ocg .gb.out .gn{filter:grayscale(1);opacity:.5}.ocg .gb.out .gp{color:#ffd98a;font-size:.84em;font-weight:800;letter-spacing:.05em}.ocg .gb.over .gp{color:#c9c2b4}.ocg>.ocd{margin-top:.35em}@media(prefers-reduced-motion:reduce){.ocd .stamp i{animation:none}}';
+    + '.ocg .gb:hover,.ocg .gb:focus-visible{background:#4a3b20;border-color:#e3bd63}.ocg .gb.on{border-color:#ffd98a;background:#5a4622;color:#fff3d2}.ocg .gb.bid{border-color:#6ee7a0;background:linear-gradient(180deg,rgba(32,58,42,.95),rgba(18,32,24,.95));box-shadow:0 0 8px rgba(110,231,160,.32)}.ocg .gb.bid .gp{color:#7ff2ad;font-weight:800}.ocg .gi{flex:none;width:1.7em;height:1.7em;display:grid;place-items:center}.ocg .gi img{width:100%;height:100%;object-fit:contain}.ocg .gi svg{width:78%;height:78%}.ocg .gn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ocg .gp{flex:none;color:#e3bd63}.ocg .gb.out .gi,.ocg .gb.out .gn{filter:grayscale(1);opacity:.5}.ocg .gb.out .gp{color:#ffd98a;font-size:.84em;font-weight:800;letter-spacing:.05em}.ocg .gb.over .gp{color:#c9c2b4}.ocg>.ocd{margin-top:.35em}@media(prefers-reduced-motion:reduce){.ocd .stamp i{animation:none}}';
   // drawn when there is no picture of the thing: one simple shape for each kind
   var ICON = {
     weapon: '<path d="M19 3l-9 9 2 2 9-9V3zM9 13l-3 3-2-1-1 1 4 4 1-1-1-2 3-3z"/>', arrow: '<path d="M4 20L18 6M13 5h6v6M4 20l1-4M4 20l4-1"/>', armour: '<path d="M6 4l3 2h6l3-2 2 4-2 2v10H6V10L4 8z"/>', cloth: '<path d="M8 3l4 2 4-2 5 5-3 3-2-1v11H8V10l-2 1-3-3z"/>',
@@ -1571,19 +1571,24 @@ var OcDeals = (function () {
     else into.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="#e3bd63" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">' + (ICON[c.kind] || ICON.thing) + '</svg>';
   }
   // The things of one post, a button each; the one pressed has its card below (a second press closes it).
+  // Any item with an active NPC bid is highlighted with its bidder & bid amount and auto-opens if none was manually toggled.
   function drawGroup(host, id) {
     var ids = cards[id].with.filter(function (k) { return cards[k]; }), open = host.dataset.open || '';
+    if (!open && host.dataset.manual !== '1') {
+      var bidding = ids.find(function (k) { var x = cards[k]; return x && x.byYou && x.state === 'open' && !!x.bidder; });
+      if (bidding != null) open = String(bidding), host.dataset.open = open;
+    }
     host.className = 'ocg'; host.innerHTML = ''; host.dataset.group = id; host.dataset.ids = ' ' + ids.join(' ') + ' ';
     var row = el('div', 'gs');
     ids.forEach(function (k) {
-      var c = cards[k], out = c.state === 'sold', over = !out && c.state !== 'open';
-      var b = el('div', 'gb' + (out ? ' out' : over ? ' out over' : '') + (String(k) === open ? ' on' : '')), i = el('span', 'gi');   // a div: the game's web view lays a <button>'s inside out at its own width
+      var c = cards[k], out = c.state === 'sold', over = !out && c.state !== 'open', hasBid = c.byYou && !out && !over && !!c.bidder;
+      var b = el('div', 'gb' + (out ? ' out' : over ? ' out over' : hasBid ? ' bid' : '') + (String(k) === open ? ' on' : '')), i = el('span', 'gi');   // a div: the game's web view lays a <button>'s inside out at its own width
       icon(c, i); b.appendChild(i);
       b.appendChild(el('span', 'gn', c.item + (c.qty > 1 && !out && !over ? ' \u00d7' + c.left : '')));
-      b.appendChild(el('span', 'gp', out ? (c.want ? 'GOT IT' : 'SOLD OUT') : over ? 'OVER' : gold(c.yours || c.price)));
-      b.title = c.item + ', ' + gold(c.yours || c.price) + ' gold' + (c.qty > 1 ? ' each' : '');
+      b.appendChild(el('span', 'gp', out ? (c.want ? 'GOT IT' : 'SOLD OUT') : over ? 'OVER' : hasBid ? ('BID ' + gold(c.bid) + 'g \u00b7 ' + c.bidder) : gold(c.yours || c.price)));
+      b.title = hasBid ? (c.item + ' \u2014 ' + c.bidder + ' bids ' + gold(c.bid) + ' gold (asked ' + gold(c.price) + ')') : (c.item + ', ' + gold(c.yours || c.price) + ' gold' + (c.qty > 1 ? ' each' : ''));
       b.setAttribute('role', 'button'); b.tabIndex = 0; b.setAttribute('aria-expanded', String(k) === open ? 'true' : 'false');
-      function press(e) { e.stopPropagation(); e.preventDefault(); host.dataset.open = String(k) === open ? '' : String(k); drawGroup(host, id); }
+      function press(e) { e.stopPropagation(); e.preventDefault(); host.dataset.manual = '1'; host.dataset.open = String(k) === open ? '' : String(k); drawGroup(host, id); }
       b.addEventListener('click', press);
       b.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') press(e); });
       row.appendChild(b);
@@ -1672,12 +1677,12 @@ var OcDeals = (function () {
     if (bidOn && c.scamBid) bt.appendChild(btn('Report scam', 'no', function () { act('report_scam'); }, 'Report ' + c.bidder + ' to the moderators for a scam bid'));
     ct.appendChild(bt);
   }
-  function make(id) {
+  function make(id, single) {
     style();
     var host = el('div');
     ['mousedown', 'click', 'contextmenu'].forEach(function (k) { host.addEventListener(k, function (e) { e.stopPropagation(); if (k === 'mousedown' && e.target.tagName !== 'INPUT') e.preventDefault(); }); });
-    if (cards[id] && cards[id].with && cards[id].with.length > 1) drawGroup(host, id);
-    else draw(host, id);
+    if (!single && cards[id] && cards[id].with && cards[id].with.length > 1) drawGroup(host, id);
+    else { if (single) host.dataset.single = '1'; draw(host, id); }
     host.dataset.root = id;
     return host;
   }
@@ -1692,7 +1697,7 @@ var OcDeals = (function () {
       (list || []).forEach(function (c) {
         cards[c.id] = c;
         [].forEach.call(document.querySelectorAll('.ocd[data-deal="' + c.id + '"]'), function (h) {
-          if (h.dataset.root === String(c.id) && c.with && c.with.length > 1) drawGroup(h, c.id);   // it came before the others were known
+          if (h.dataset.single !== '1' && h.dataset.root === String(c.id) && c.with && c.with.length > 1) drawGroup(h, c.id);   // it came before the others were known
           else if (!h.closest('.ocg')) draw(h, c.id);
         });
       });
