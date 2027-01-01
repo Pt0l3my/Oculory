@@ -6057,6 +6057,7 @@ namespace
         RegisterAction();
         RegisterRecall();
         Sandbox::RegisterTalk();   // 2.1.7: the device put away for a talk
+        ShowPhone::RegisterActions();   // 2.8.5: NPCs showing their phone screen to others
         Selfies::RegisterActions();   // 2.6.1: a photo or a selfie when asked
         RegisterCueEvent();
         Shorts::RegisterCue();   // 2.1.0: a short's words, said out loud while it films
@@ -7904,6 +7905,7 @@ namespace
         if (On()) Scenes::Tick();   // 2.0.9: selfies in OStim scenes (wcSceneShots, NSFW)
         if (On()) { Util::Took t("Sandbox"); Sandbox::Tick(s_pictureWanted); }   // 2.0.9: Oculory Sandbox
         else Sandbox::Revert();
+        if (On()) { Util::Took t("ShowPhone"); ShowPhone::Tick(s_pictureWanted); }   // 2.8.5: autonomous phone showing
         Undress::Tick();   // whatever is off goes back on in time, World chat on or off
         PhotoMode::Tick();
         SnLink::Tick();   // 2.1.4

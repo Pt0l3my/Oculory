@@ -948,7 +948,13 @@ namespace Sandbox
                     const bool away = ask && ask->state == Asked::Away;
                     if (Askable(fid).empty()) out["can_tell"] = false;
                     for (const auto& c : OnDeviceNear(fid)) out["others"].push_back({ { "name", c.name }, { "doing", c.doing }, { "refused", turned.contains(c.fid) }, { "why", turned.contains(c.fid) ? turned[c.fid] : std::string{} } });
-                    if (out["doing"].get<std::string>().empty() && !away && out["others"].empty()) return {};
+                    const auto shownTo = ShowPhone::ShowingTo(fid);
+                    const auto showable = ShowPhone::CatalogFor(fid);
+                    const bool canShow = Flag("wcShowPhone", true);
+                    out["showing_to_you"] = shownTo;
+                    out["showable"] = showable;
+                    out["can_show"] = canShow;
+                    if (out["doing"].get<std::string>().empty() && !away && out["others"].empty() && shownTo.is_null() && (!canShow || showable.empty())) return {};
                     return Util::Dump(out);
                 } catch (...) {
                     return {};

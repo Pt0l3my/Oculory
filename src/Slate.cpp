@@ -66,6 +66,7 @@ namespace
         bool sent = false;
         bool external = false;   // held for a picture's pose (Eyes.cpp): it keeps the pose and ends it
         bool studio = false;     // held for Selfie Studio (SelfieStudio.cpp): no expiration timer
+        bool showing = false;    // held for ShowPhone (ShowPhone.cpp): showing the screen to another person
         bool phone = false;      // EnaPoser's smartphone kept instead of the slate (wcDevicePhone)
         bool solid = false;      // its see-through screen made opaque (wcPhoneScreen, 1.15.0), or given up on
         RE::NiPoint3 hoverAt, hoverLook;   // a hovering device: where, and the face its screen turns to
@@ -709,6 +710,7 @@ namespace
     // and whatever the game or SkyrimNet had them look at came before the device.)
     void Gaze(User& a_u, RE::Actor* a_actor, Clock::time_point a_now)
     {
+        if (a_u.showing) return;   // ShowPhone directs gaze toward the viewer instead of the phone's back
         const bool typing = (a_u.tap ? a_u.tap : a_u.why == Why::Typing && !a_u.sent ? 2 : 1) == 2;
         bool up = false;
         if (typing || a_u.external) {
@@ -1653,7 +1655,7 @@ namespace Slate
                 }
             }
             const bool broken = breaker != nullptr;
-            if (gone || broken || (!u.studio && now >= u.until) || (!On() && !u.external)) {
+            if (gone || broken || (!u.studio && !u.showing && now >= u.until) || (!On() && !u.external)) {
                 const std::string why = gone ? std::string("they were gone") : broken ? std::string("interrupted: ") + breaker : now >= u.until ? std::string("done") : std::string("the slate was switched off");
                 Finish(u, !gone && !u.external, why.c_str());
                 u.fid = 0;
@@ -1919,6 +1921,77 @@ namespace Slate
         u.until = u.started + 20s;
         g_users.push_back(std::move(u));
         return true;
+    }
+
+    bool ShowPhoneStart(RE::Actor* a_actor, char a_hand)
+    {
+        if (!a_actor || !a_actor->Is3DLoaded() || a_actor->IsDead() || !On() || ArmMode() == 0) return false;
+        const char grip = a_hand == 'l' ? 'l' : 'r';
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID()) continue;
+            if (u.showing) return true;
+            if (u.sandbox) {
+                // Seamlessly claim the already-out sandbox device without dropping/re-raising it
+                u.sandbox = false;
+                u.external = true;
+                u.showing = true;
+                u.arm = true;
+                u.why = Why::Reading;
+                u.tap = 1;
+                u.until = Clock::now() + std::chrono::hours(1);
+                if (!u.grip) u.grip = grip;
+                Poses::HoldArm(a_actor, Poses::ArmUse::Read, u.grip);
+                Poses::SetArmTap(a_actor, 1);
+                return true;
+            }
+            return false;   // busy with a picture / studio / typing post
+        }
+        User u;
+        u.fid = a_actor->GetFormID();
+        u.name = Util::GameText(a_actor->GetDisplayFullName());
+        u.key = Util::Lower(u.name);
+        u.why = Why::Reading;
+        u.how = How::Hover;
+        u.external = true;
+        u.showing = true;
+        u.arm = true;
+        u.tap = 1;
+        u.started = Clock::now();
+        u.until = u.started + std::chrono::hours(1);
+        u.grip = Poses::HoldArm(a_actor, Poses::ArmUse::Read, grip);
+        Poses::SetArmTap(a_actor, 1);
+        u.poseAt = u.started;
+        g_users.push_back(std::move(u));
+        return true;
+    }
+
+    void ShowPhonePresent(RE::Actor* a_actor, bool a_presenting)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || !u.showing) continue;
+            u.tap = a_presenting ? 0 : 1;
+            if (a_presenting) Hush(u, 150);
+            Poses::HoldArm(a_actor, a_presenting ? Poses::ArmUse::Show : Poses::ArmUse::Read, u.grip == 'l' ? 'l' : 'r');
+            Poses::SetArmTap(a_actor, u.tap);
+            return;
+        }
+    }
+
+    void ShowPhoneEnd(RE::Actor* a_actor, const char* a_why)
+    {
+        if (!a_actor) return;
+        for (auto& u : g_users) {
+            if (u.fid != a_actor->GetFormID() || !u.showing) continue;
+            Finish(u, false, a_why ? a_why : "done showing");
+            u.fid = 0;
+        }
+        std::erase_if(g_users, [](const User& u) { return u.fid == 0; });
+    }
+
+    bool Showing(RE::Actor* a_actor)
+    {
+        return a_actor && std::any_of(g_users.begin(), g_users.end(), [&](const User& u) { return u.showing && u.fid == a_actor->GetFormID(); });
     }
 
     bool StudioHold(RE::Actor* a_actor, char a_hand)

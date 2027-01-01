@@ -113,6 +113,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Neural.cpp
     src/Scenes.cpp
     src/Sandbox.cpp
+    src/ShowPhone.cpp
     src/Media.cpp
     src/Shorts.cpp
     # 2.1.4: live device screens (src/live): the screen core (no game in it) and the game's side

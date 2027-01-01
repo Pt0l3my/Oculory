@@ -269,6 +269,25 @@ namespace Sandbox
     std::string Status();
 }
 
+// 2.8.5: Showing the phone screen to others (ShowPhone.cpp): NPCs bring up specific content (selfie, photo, meme,
+// World chat post, SkyTube short, SkyBook profile, Flare item), close distance if needed, verbally notify the target
+// when initiating autonomously, hold the screen perpendicularly toward the target's face for wcShowMinSeconds..Max,
+// track their face height, follow closely, and turn naturally with their legs when outside comfortable arm range.
+namespace ShowPhone
+{
+    void RegisterActions();                                     // SkyrimNet native actions (ShowPhone, AskToShowPhone) & decorators
+    void Tick(const std::unordered_set<std::string>& wanted);   // game thread, once a second (autonomous NPC shows)
+    void Frame();                                               // game thread, every drawn frame
+    void Spoke(RE::FormID speaker, RE::FormID listener, const std::string& text);   // any thread: dialogue tracking for AskToShowPhone
+    void Clear();                                               // load / revert cleanup
+    bool Active(RE::Actor* actor);                              // any thread: currently in a ShowPhone session
+    json ShowingTo(RE::FormID viewerFid);                       // any thread: {by, summary, kind} if shown to viewer now, else null
+    json CatalogFor(RE::FormID actorFid);                       // any thread: brief showable items for prompt context
+    std::string Start(RE::Actor* actor, RE::Actor* target, const std::string& content, const std::string& kind = "auto", bool spontaneous = false);   // game thread
+    std::string TestNearest();                                  // game thread: SKSE menu test button
+    std::string Status();                                       // any thread: for SKSE menu
+}
+
 namespace Neural
 {
     void Init();          // kDataLoaded, after Config::Load: starts NR (while the game loads to its menu) when nrEnabled
@@ -1554,11 +1573,13 @@ namespace Poses
     // to finger tips, set after the game's animation each frame, round a device before their chest (2.2.0: by the bones
     // of the chest themselves, so it turns, runs, sits down and gets up with them).
     // Read: before the chest, the screen to the face; Selfie: at arm's length before the face (a stream of themselves,
-    // or toward a lens set with SetArmLens); Film: held up and ahead.
-    enum class ArmUse { Read, Selfie, Film };
+    // or toward a lens set with SetArmLens); Film: held up and ahead; Show: held outward facing another person's face.
+    enum class ArmUse { Read, Selfie, Film, Show };
     char HoldArm(RE::Actor* actor, ArmUse use, char hand);      // game thread: eased in; the hand used ('r' / 'l')
     void ReleaseArm(RE::Actor* actor);                          // game thread: eased out, then let go
     bool ArmHeld(RE::Actor* actor);                             // game thread
+    void SetArmShowTarget(RE::Actor* actor, const RE::NiPoint3& targetFace);   // game thread: viewer's face position for ArmUse::Show
+    std::optional<float> ArmShowRelYaw(RE::Actor* actor);                      // game thread: signed bearing (rad) from chest fwd to viewer
     // 2.0.9: the other hand on the screen of a device held at the chest: 0 not, 1 scrolling (slides, a tap now and then),
     // 2 typing (quick taps). Eased in and out.
     void SetArmTap(RE::Actor* actor, int mode);
@@ -1678,6 +1699,10 @@ namespace Slate
     // 2.0.9: the device in this hand for a picture without a pose (a scene's selfie): it follows the hand, which the arm
     // alone holds (Poses::HoldArm; let go with Release); they are not held where they are.
     bool InHand(RE::Actor* actor, char hand);
+    bool ShowPhoneStart(RE::Actor* actor, char hand);           // game thread: start/claim device for ShowPhone (Read posture while pulling up content)
+    void ShowPhonePresent(RE::Actor* actor, bool presenting);   // game thread: toggle outward ArmUse::Show vs Read while keeping device out
+    void ShowPhoneEnd(RE::Actor* actor, const char* why = nullptr);   // game thread: release ShowPhone hold
+    bool Showing(RE::Actor* actor);                             // game thread: device currently claimed by ShowPhone
     bool StudioHold(RE::Actor* actor, char hand);
     void StudioFrame(RE::Actor* actor);
     void ShowPhoto(RE::Actor* actor, const std::string& texture);   // the picture just taken on their device's screen (kept there, 1.17.0)
@@ -1710,6 +1735,17 @@ namespace LiveScreens
     void Camera(const std::string& name, bool selfie, float seconds);                // the camera, the shutter in 'seconds'
     void Shot(const std::string& name, const std::vector<std::uint8_t>& rgba, int w, int h, bool selfie, float seconds);   // the photo just taken: the look at it
     void Edits(const std::string& name, const std::string& title, const std::string& filter, const std::vector<std::string>& tags, float seconds);   // a short posted
+    struct ShowSpec
+    {
+        std::string kind;          // "photo" | "meme" | "post" | "short" | "profile" | "shop"
+        std::string title;         // screen bar header
+        std::string subtitle;      // author / secondary label
+        std::string text;          // caption / post text / description
+        std::string imagePath;     // absolute or Pictures-relative image file path (empty if none)
+        std::string whose;         // for "profile": whose SkyBook page; for "shop": item name
+        std::uint32_t postId = 0;  // for "post": WorldChat post id
+    };
+    void ShowContent(const std::string& name, const ShowSpec& spec, float seconds);   // dedicated full-clarity display while showing phone to someone
     void Notify(const std::string& name, const std::string& from, const std::string& text, const std::string& kind);   // a whisper or party line comes in
     void Frame();                                          // game thread, every frame, after Slate::Frame (frames go up here)
     struct Tip

@@ -1,0 +1,30 @@
+{# SNC:SN-WORLD-PROMPT Oculory (2.8.5): whether an NPC agrees when another NPC asks to see specific content on their
+   resonator (Oculory.AskToShowPhone). Variables: npc_name, npc_uuid, asker, asker_uuid, tie, content, said, reply,
+   place, time. Output: {"agrees": true or false, "why": "..."}. #}
+[ system ]
+You decide what one person in Skyrim does, from who they are. Someone near them just asked to see something on their resonator (the device Skyrim's people use for World chat, SkyBook, SkyTube, photos and selfies). They may agree and hold the screen out to show them, or refuse.
+
+Weigh these, for this person:
+- Their character. Friendly, proud of their photos, chatty, or fond people usually agree. Secretive, suspicious, hostile, or annoyed ones may refuse — especially if asked to show something private or embarrassing.
+- Who asks. Friends, allies, companions, lovers, or respected leaders are usually shown willingly. Rivals or disliked strangers may be refused.
+{% if default(reply, "") != "" %}
+They have already answered. Match their own words: if they agreed, set agrees to true; if they refused or brushed it off, set agrees to false.
+{% endif %}
+
+Give the reason in a few words, in the third person.
+
+Answer with one JSON object and nothing else:
+{{ "{" }}"agrees": true, "why": ""{{ "}" }}
+[ end system ]
+[ user ]
+## {{ npc_name }}
+{{ render_character_profile("bio_summary", npc_uuid) }}
+{{ render_character_profile("bio_personality", npc_uuid) }}
+{{ render_character_profile("bio_relationships", npc_uuid) }}
+
+## Right now
+{{ npc_name }} is{% if default(place, "") != "" %}{{ " at " }}{{ place }}{% else %}{{ " in Skyrim" }}{% endif %}{% if default(time, "") != "" %}{{ " " }}{{ time }}{% endif %}.
+{{ asker }}{% if default(tie, "") != "" %}{{ " (" }}{{ tie }}{{ ")" }}{% endif %} asked {{ npc_name }} to show them {% if default(content, "") != "" %}{{ content }}{% else %}their resonator screen{% endif %}{% if default(said, "") != "" %}, saying: "{{ said }}"{% endif %}.
+{% if default(reply, "") != "" %}{{ npc_name }} answered: "{{ reply }}"
+{% endif %}Does {{ npc_name }} agree to show them?
+[ end user ]

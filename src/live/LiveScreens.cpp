@@ -143,9 +143,9 @@ namespace
         std::string key;              // whose (lower case)
         double at = 0.0;              // when (ClockNow)
         Live::Activity act;
-        std::string picture;          // Write: the attached picture's file (under the pictures folder)
-        std::string whose;            // Profile: whose page
-        std::string bought;           // Shop: the item's name ("" nothing)
+        std::string picture;          // Write / Show: image file (absolute path or under pictures/)
+        std::string whose;            // Profile / Show: whose page
+        std::string bought;           // Shop / Show: item name
     };
     struct NoticeIn
     {
@@ -202,6 +202,7 @@ namespace
         std::string key, name;      // 2.1.5
         float outFor = 99.0f;       // 2.1.5: seconds since the device came out
         bool phone = false;         // 2.1.5: EnaPoser's phone
+        bool showing = false;       // actively showing screen to someone: top slot priority & 30 fps
     };
     std::vector<Candidate> g_wants;   // game thread, this frame's
     std::atomic<int> g_live{ 0 };
@@ -942,6 +943,27 @@ namespace
                             break;
                         case Live::Activity::Kind::Shop: FillShop(act, name, pend->bought); break;
                         case Live::Activity::Kind::Profile: FillPerson(act, pend->whose.empty() ? name : pend->whose, images); break;
+                        case Live::Activity::Kind::Show:
+                            if (!pend->picture.empty()) {
+                                std::filesystem::path fp(pend->picture);
+                                if (!fp.is_absolute()) fp = Pictures::SmallOrFull(pend->picture);
+                                act.picture = images.Get(fp, 480);
+                            }
+                            if (act.showKind == "post" && act.post) {
+                                if (const auto fp = WorldChat::PostById(act.post)) {
+                                    act.target = PostOf(*fp, RolesNow(), images, player);
+                                    if (!act.picture && act.target.picture) act.picture = act.target.picture;
+                                }
+                            } else if (act.showKind == "profile") {
+                                FillPerson(act, pend->whose.empty() ? name : pend->whose, images);
+                            } else if (act.showKind == "shop") {
+                                FillShop(act, name, pend->bought);
+                                if (act.bought >= 0 && act.bought < static_cast<int>(act.items.size())) {
+                                    auto picked = act.items[static_cast<std::size_t>(act.bought)];
+                                    act.items = { std::move(picked) };
+                                }
+                            }
+                            break;
                         default: break;
                         }
                         act.intro = intro && !cur;
@@ -1204,6 +1226,7 @@ namespace LiveScreens
         w.key = Util::Lower(w.name);
         w.outFor = a_outFor;
         w.phone = a_phone;
+        w.showing = Slate::Showing(a_actor);
         g_wants.push_back(std::move(w));
     }
 
@@ -1347,6 +1370,19 @@ namespace LiveScreens
         Queue(a_name, std::move(a));
     }
 
+    void ShowContent(const std::string& a_name, const ShowSpec& a_spec, float a_seconds)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Show;
+        a.showKind = a_spec.kind.empty() ? std::string("photo") : a_spec.kind;
+        a.showTitle = a_spec.title;
+        a.showSub = a_spec.subtitle;
+        a.text = Shown(a_spec.text);
+        a.post = a_spec.postId;
+        a.seconds = std::max(8.0f, a_seconds);
+        Queue(a_name, std::move(a), a_spec.imagePath, a_spec.whose, a_spec.whose);
+    }
+
     void Notify(const std::string& a_name, const std::string& a_from, const std::string& a_text, const std::string& a_kind)
     {
         if (a_name.empty() || a_text.empty() || !Flag("wcLiveScreens", true) || !Flag("wcLiveApps", true) || g_live.load() == 0) return;
@@ -1379,8 +1415,8 @@ namespace LiveScreens
         };
         static std::unordered_set<RE::NiAVObject*> failed;   // slates whose glass took no live screen (not tried again)
         if (failed.size() > 64) failed.clear();
-        std::erase_if(wants, [&](const Candidate& w) { return failed.contains(w.slate.get()) || w.dist > range * (bound(w) ? 1.1f : 1.0f); });
-        for (auto& w : wants) w.score = w.dist * (bound(w) ? 0.8f : 1.0f);
+        std::erase_if(wants, [&](const Candidate& w) { return failed.contains(w.slate.get()) || (!w.showing && w.dist > range * (bound(w) ? 1.1f : 1.0f)); });
+        for (auto& w : wants) w.score = w.showing ? w.dist * 0.05f : w.dist * (bound(w) ? 0.8f : 1.0f);
         std::sort(wants.begin(), wants.end(), [](const Candidate& a, const Candidate& b) { return a.score < b.score; });
         if (static_cast<int>(wants.size()) > most) wants.resize(most);
         // slots whose NPC is no longer wanted (or holds another slate now) let go
@@ -1428,7 +1464,7 @@ namespace LiveScreens
             // 2.1.6: the texture the glass really has shows our frames, checked every frame (Show)
             b.waiting = false;
             shows.emplace_back(slot, w.name);
-            const int fps = w.dist <= 140.0f ? 30 : w.dist <= 420.0f ? 15 : 4;
+            const int fps = (w.showing || w.dist <= 140.0f) ? 30 : w.dist <= 420.0f ? 15 : 4;
             std::scoped_lock lock(g_mx);
             g_shared[slot].fps = fps;
         }

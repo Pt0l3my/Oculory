@@ -396,6 +396,13 @@ namespace
         bool scene = false;                            // 2.6.1: in a scene, held out clear of whoever is there (Scenes::Hold)
         RE::NiPoint3 lens;                             // a selfie's lens (SetArmLens): the device goes just short of it
         bool lensSet = false;
+        RE::NiPoint3 showTarget{};                     // ArmUse::Show: viewer's face position to face perpendicularly
+        RE::NiPoint3 showSmoothed{};
+        bool showTargetSet = false;
+        bool showSmoothedSet = false;
+        float showRelYaw = 0.0f;                       // signed angle (rad) from chest fwd to viewer (+ right, - left)
+        RE::NiPoint3 glideAt{}, glideNormal{};         // smooth glide when switching Read <-> Show
+        float glideT = 1.0f;
         AngleCore::Angle angle;                        // Selfie Studio angle profile (SetArmAngle)
         bool angleSet = false;
         bool studio = false;
@@ -1067,6 +1074,11 @@ namespace Poses
         ArmHold* h = nullptr;
         if (it != g_arms.end()) {
             h = &*it;
+            if ((h->use == ArmUse::Show) != (a_use == ArmUse::Show) && h->holds && h->snap.valid) {
+                h->glideAt = h->snap.devAt;
+                h->glideNormal = h->snap.devNormal;
+                h->glideT = 0.0f;
+            }
             h->leaving = false;
         } else {
             g_arms.push_back({});
@@ -1081,6 +1093,10 @@ namespace Poses
             h->angleSet = false;
             h->studio = false;
             h->snap = {};
+        }
+        if (a_use != ArmUse::Show) {
+            h->showTargetSet = false;
+            h->showSmoothedSet = false;
         }
         if (a_use != ArmUse::Read) h->tap = 0;   // the other hand taps only on a device at the chest
         if (h->phase == 0.0f) h->phase = std::uniform_real_distribution<float>(0.5f, 6.0f)(rng);
@@ -1150,6 +1166,28 @@ namespace Poses
                 h.lensSet = true;
             }
         }
+    }
+
+    void SetArmShowTarget(RE::Actor* a_actor, const RE::NiPoint3& a_targetFace)
+    {
+        if (!a_actor || !std::isfinite(a_targetFace.x + a_targetFace.y + a_targetFace.z)) return;
+        std::scoped_lock armLock(g_armMx);
+        for (auto& h : g_arms) {
+            if (h.fid == a_actor->GetFormID()) {
+                h.showTarget = a_targetFace;
+                h.showTargetSet = true;
+            }
+        }
+    }
+
+    std::optional<float> ArmShowRelYaw(RE::Actor* a_actor)
+    {
+        if (!a_actor || g_armCount.load() == 0) return std::nullopt;
+        std::scoped_lock armLock(g_armMx);
+        for (const auto& h : g_arms) {
+            if (h.fid == a_actor->GetFormID() && h.use == ArmUse::Show && h.showTargetSet) return h.showRelYaw;
+        }
+        return std::nullopt;
     }
 
     void SetArmAngle(RE::Actor* a_actor, const AngleCore::Angle& a_angle, bool a_studio)
@@ -1332,6 +1370,49 @@ namespace Poses
             want.at = headBone->world.translate + (up * 4.5f + fwd * 34.0f + side * 12.0f) * s;
             want.normal = Unit(face - want.at);
             want.up = up;
+        } else if (h.use == ArmUse::Show) {
+            // Showing the phone screen to another person: extend arm smoothly toward their face at matching height,
+            // clamp shoulder sweep to natural comfort zone, and keep the screen perpendicular to their face.
+            RE::NiPoint3 viewer = h.showTargetSet ? h.showTarget : (face + fwd * (95.0f * s));
+            if (!h.showSmoothedSet || h.showSmoothed.GetDistance(viewer) > 120.0f * s) {
+                h.showSmoothed = viewer;
+                h.showSmoothedSet = true;
+            } else {
+                const float alpha = 1.0f - std::exp(-dt / 0.08f);
+                h.showSmoothed = h.showSmoothed + (viewer - h.showSmoothed) * alpha;
+            }
+            viewer = h.showSmoothed;
+            const auto toViewer = viewer - h.chest;
+            const float dist2D = std::hypot(toViewer.x, toViewer.y);
+            const RE::NiPoint3 flatTo = dist2D > 1e-3f ? RE::NiPoint3{ toViewer.x / dist2D, toViewer.y / dist2D, 0.0f } : fwd;
+            const float relYaw = std::atan2(Dot(flatTo, rightV), Dot(flatTo, fwd));
+            h.showRelYaw = relYaw;
+            // Comfortable natural shoulder azimuth (wider on the holding hand's own side, narrower across the chest)
+            const float minYaw = right ? -0.46f : -0.95f;
+            const float maxYaw = right ? 0.95f : 0.46f;
+            const float armYaw = std::clamp(relYaw, minYaw, maxYaw);
+            const auto armDir = fwd * std::cos(armYaw) + rightV * std::sin(armYaw);
+            const float reach = std::clamp(dist2D - 34.0f * s, 23.0f * s, 41.0f * s);
+            const float wantZ = std::clamp(viewer.z - 4.0f * s, h.chest.z - 12.0f * s, headBone->world.translate.z + 10.0f * s);
+            want.at = { h.chest.x + armDir.x * reach + side.x * (6.5f * s), h.chest.y + armDir.y * reach + side.y * (6.5f * s), wantZ };
+            // Cap reach from the actual shoulder joint so the elbow always stays naturally bent (never locked straight)
+            if (held.b[1]) {
+                const auto sh = held.b[1]->world.translate;
+                const auto fromSh = want.at - sh;
+                const float shDist = Len(fromSh);
+                const float maxReach = 43.0f * s;
+                if (shDist > maxReach && shDist > 1e-3f) want.at = sh + fromSh * (maxReach / shDist);
+            }
+            // Screen normal points perpendicularly at the viewer's face, yaw-clamped relative to armDir so the wrist never twists while the body turns
+            const auto toFaceNow = viewer - want.at;
+            const float fFlatLen = std::hypot(toFaceNow.x, toFaceNow.y);
+            const RE::NiPoint3 fFlat = fFlatLen > 1e-3f ? RE::NiPoint3{ toFaceNow.x / fFlatLen, toFaceNow.y / fFlatLen, 0.0f } : armDir;
+            const auto armRight = Unit(Cross(armDir, up));
+            const float nYawDiff = std::clamp(std::atan2(Dot(fFlat, armRight), Dot(fFlat, armDir)), -0.58f, 0.58f);
+            const auto nHoriz = armDir * std::cos(nYawDiff) + armRight * std::sin(nYawDiff);
+            const float pitch = std::clamp(std::atan2(toFaceNow.z, std::max(fFlatLen, 8.0f * s)), -0.72f, 0.72f);
+            want.normal = Unit(nHoriz * std::cos(pitch) + up * std::sin(pitch));
+            want.up = up;
         } else {
             // reading or writing: held naturally IRL-style below the bust (solar-plexus / upper-stomach height)
             // with relaxed elbows hanging down by the ribs so forearms come smoothly forward underneath any bust size.
@@ -1356,7 +1437,16 @@ namespace Poses
             // Relaxed IRL elbow pole: down beside the ribs/waist (never flared outward like wings)
             readPole = side * 0.45f - up * 0.92f - fwd * 0.18f;
         }
-        h.inHand = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
+        if (h.glideT < 1.0f && !h.angleSet && !a_grip) {
+            h.glideT = std::min(1.0f, h.glideT + dt / 0.36f);
+            const float u = h.glideT * h.glideT * (3.0f - 2.0f * h.glideT);
+            want.at = h.glideAt + (want.at - h.glideAt) * u;
+            const float arc = std::sin(u * 3.14159265f) * 0.42f;
+            want.normal = Unit(h.glideNormal * (1.0f - u) + want.normal * u + side * arc, want.normal);
+        }
+        h.inHand = (h.use == ArmUse::Show && !h.angleSet && !a_grip)
+                       ? HoldShow(held, mem.anim[kHand], want, side, fwd, s)
+                       : Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
         // Eased: between the animation's arm and the held one.
         for (std::size_t i = 0; i < kChain; ++i) {
             if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);

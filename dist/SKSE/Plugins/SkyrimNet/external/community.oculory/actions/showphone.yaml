@@ -1,0 +1,58 @@
+# SNC:SN-WORLD-ACTION Oculory (2.8.5): the speaker pulls up specific content on their resonator and holds the screen out
+# toward someone near them so they can see it. Run by Oculory.ShowPhone (SkyrimNet plugin API 22).
+version: 2
+name: ShowPhone
+label: show resonator screen
+summary: "Pull up specific content on your resonator (a selfie, photo, meme, post, SkyTube short, SkyBook page, or Flare item) and hold the screen out to show someone nearby."
+description: >
+  Bring up specific content on your resonator, step closer if needed, and hold the screen out toward someone nearby so
+  they can see it clearly. Use it when someone asks to see a photo, selfie, meme, post, short, SkyBook page, or something
+  on your resonator and you agree ("here, take a look", "sure, look at this"), OR when you decide on your own to show
+  someone nearby something interesting on your resonator right now ("hey, look at this photo I took", "come see what they
+  posted"). Do not use it if you refuse or put it off.
+category: world
+risk: normal
+minConfidence: 0
+nativeHandler: Oculory.ShowPhone
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: target
+    slot: person
+    kind: choice
+    choicesFrom: oculory_show_targets(npc.UUID)
+    optional: true
+    infer: true
+    description: "Who {{ decnpc(npc.UUID).name }} shows their resonator screen to ({{ player.name }} or a nearby NPC)."
+  - type: dynamic
+    name: content
+    slot: show_content
+    kind: string
+    optional: true
+    infer: true
+    description: "What specific content {{ decnpc(npc.UUID).name }} pulls up to show, in a few words (for example: 'my latest selfie', 'Serana's photo', 'the meme about Nazeem', 'my SkyBook page', 'that trade post', 'my SkyTube short')."
+  - type: dynamic
+    name: kind
+    slot: show_kind
+    kind: choice
+    choices:
+      - value: auto
+        label: Auto
+      - value: selfie
+        label: Selfie
+      - value: photo
+        label: Photo
+      - value: meme
+        label: Meme
+      - value: post
+        label: World chat post
+      - value: profile
+        label: SkyBook profile
+      - value: short
+        label: SkyTube short
+      - value: shop
+        label: Flare shop item
+    optional: true
+    infer: true
+    description: "What kind of content is being shown (auto if unsure)."

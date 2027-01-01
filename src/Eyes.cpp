@@ -486,6 +486,7 @@ namespace
         LiveScreens::Frame();   // 2.1.4: after the slate's frame has said who scrolls
         Selfies::Frame();
         Sandbox::Frame();   // 2.0.9
+        ShowPhone::Frame();   // 2.8.5
         Shorts::Frame();    // 2.1.0
         CurseShow::Frame();   // 2.4.0
         PaceFrame();

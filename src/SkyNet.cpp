@@ -315,7 +315,9 @@ namespace
         logger::debug("SN {}{}: [{}] {} -> {}: {} chars", old ? "history " : "", type, cat, speaker.empty() ? "-" : speaker,
             target.empty() ? "-" : target, text.size());
         if (!old && origin && (type == "dialogue" || type.starts_with("dialogue_player"))) {   // 2.1.7: who is in a talk now
-            Sandbox::Spoke(origin, targetUuid && PublicUUIDToFormID ? PublicUUIDToFormID(targetUuid) : 0, text);
+            const auto listenerFid = targetUuid && PublicUUIDToFormID ? PublicUUIDToFormID(targetUuid) : 0;
+            Sandbox::Spoke(origin, listenerFid, text);
+            ShowPhone::Spoke(origin, listenerFid, text);
         }
         if (!old && type.starts_with("dialogue")) Hear(fromPlayer ? Util::PlayerName() : speaker, text);
         if (!old && origin && !fromPlayer && type == "dialogue") Shorts::Heard(origin, text);   // 2.1.0: a short's words

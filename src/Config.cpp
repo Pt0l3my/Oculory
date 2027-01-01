@@ -207,6 +207,11 @@ namespace
             { "wcSandboxAlways", false },     // 2.1.6: the old limits lifted once on the upgrade (Load)
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
             { "wcTalkAway", true },           // 2.1.7: someone may ask them to put it away for a talk (else a talk goes on with it in hand)
+            { "wcShowPhone", true },          // 2.8.5: NPCs hold out their phone screen to show specific content to others
+            { "wcShowMinSeconds", 10 },       // 2.8.5: minimum seconds holding the phone out toward the target (5..60)
+            { "wcShowMaxSeconds", 30 },       // 2.8.5: maximum seconds holding the phone out toward the target (5..120)
+            { "wcShowAuto", true },           // 2.8.5: NPCs autonomously decide to walk over and show content
+            { "wcShowAutoMinutes", 4.0 },     // 2.8.5: average minutes between autonomous NPC phone shows (1..30)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
             { "wcCourtScoldChance", 60 },     // % of sessions at court that get a telling-off
             { "wcCourtSmackChance", 20 },     // % of guards told off who get a smack and land on the floor

@@ -2813,6 +2813,48 @@ namespace
             Note(Sandbox::Status());
         }
 
+        Section("Showing the phone to others");
+        {
+            Toggle(v, "wcShowPhone", "NPCs can show their phone screen",
+                "NPCs can pull up specific content (a selfie, photo, meme, World chat post, SkyTube short, SkyBook page, or Flare item), "
+                "walk over if needed, and hold their phone screen perpendicularly toward the viewer's face — either when asked (including "
+                "NPC-to-NPC requests) or on their own initiative. While holding it out they track the viewer's face height, follow closely "
+                "to keep viewing distance, and naturally turn their whole body with their legs when needed. Needs SkyrimNet Actions v2 (plugin API 22) for asked/dialogue triggers.");
+            {
+                Dep d(!On(v, "wcShowPhone", true));
+                Slider(v, "wcShowMinSeconds", "Hold out at least", 5.0f, 60.0f, "%.0f s", true,
+                    "Minimum time (in seconds) an NPC keeps holding their phone screen toward the viewer before putting it down (default 10 s).");
+                Slider(v, "wcShowMaxSeconds", "Hold out at most", 5.0f, 120.0f, "%.0f s", true,
+                    "Maximum time (in seconds) an NPC keeps holding their phone screen toward the viewer (default 30 s).");
+                const int curMin = v.value("wcShowMinSeconds", 10);
+                const int curMax = v.value("wcShowMaxSeconds", 30);
+                if (curMin > curMax) Save("wcShowMaxSeconds", curMin);
+                Toggle(v, "wcShowAuto", "NPCs decide to show on their own",
+                    "Free NPCs near you with fresh selfies, photos, memes, posts, or shorts will occasionally pull one up, walk over to you or another nearby NPC, verbally get their attention, and hold out the screen.");
+                {
+                    Dep a(!On(v, "wcShowAuto", true));
+                    Slider(v, "wcShowAutoMinutes", "Autonomous show every", 1.0f, 30.0f, "%.0f min", true,
+                        "Roughly how many real minutes between autonomous NPC phone shows near you (varies slightly).");
+                }
+                static std::mutex s_showTestMx;
+                static std::string s_showTestNote;
+                std::string noteCopy;
+                {
+                    std::scoped_lock lock(s_showTestMx);
+                    noteCopy = s_showTestNote;
+                }
+                if (Action("Test right now", "Nearest NPC shows phone", noteCopy,
+                        "Has the nearest free NPC pull up content, walk over, speak up, and hold their phone screen out toward your face.")) {
+                    Util::RunOnGameThread([]() {
+                        auto r = ShowPhone::TestNearest();
+                        std::scoped_lock lock(s_showTestMx);
+                        s_showTestNote = std::move(r);
+                    });
+                }
+                Note(ShowPhone::Status());
+            }
+        }
+
         Section("In a jarl's hall");
         {
             Dep d(!On(v, "wcSandbox", true));

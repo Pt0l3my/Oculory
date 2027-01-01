@@ -91,6 +91,7 @@ namespace
             Shorts::SetWorldReady(false);
             Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
+            ShowPhone::Clear();
             SelfieStudio::SetWorldReady(false);
             CurseShow::SetWorldReady(false);   // 2.4.0
             Chat::Clear();
@@ -100,6 +101,7 @@ namespace
             Probe::OnLoad();
             Scenes::Revert();   // 2.0.9: no scene goes on across a load
             Sandbox::Clear();   // 2.0.9: nor a sandbox session (the slate's own users go with the load)
+            ShowPhone::Clear();   // 2.8.5
             GameCapture::SetWorldReady(true);
             FMR::SetWorldReady(true);
             Immersion::SetWorldReady(true);

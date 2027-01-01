@@ -25,5 +25,11 @@
 {% if length(oc_dev.others) > 0 and oc_dev.can_tell %}
 - Most people do not mind talking to someone who is on their resonator, and say nothing of it. If {{ oc_me }} is proud, strict or impatient, or has something grave to say to them, {{ oc_me }} may tell them to put it away and listen. They may refuse.
 {% endif %}
+{% if existsIn(oc_dev, "showing_to_you") and oc_dev.showing_to_you != null %}
+- **Right in front of {{ oc_me }}:** {{ oc_dev.showing_to_you.by }} is holding their resonator out toward {{ oc_me }}'s face, showing {{ oc_me }} {{ oc_dev.showing_to_you.summary }}. {{ oc_me }} can see it right on the screen and react to it naturally.
+{% endif %}
+{% if existsIn(oc_dev, "can_show") and oc_dev.can_show %}
+- {{ oc_me }} can pull up a photo, selfie, meme, World chat post, SkyTube short, or SkyBook page on their resonator and hold the screen out to show someone nearby (or ask another nearby NPC to show theirs).{% if existsIn(oc_dev, "showable") and length(oc_dev.showable) > 0 %} Recent pictures {{ oc_me }} has ready to show: {% for item in oc_dev.showable %}{{ item }}{% if not loop.is_last %}; {% endif %}{% endfor %}.{% endif %}
+{% endif %}
 {% endif %}
 {% endif %}

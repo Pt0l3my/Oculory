@@ -232,6 +232,7 @@ namespace Live
         void DrawCamera(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
         void DrawReview(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
         void DrawEditor(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
+        void DrawShow(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
         void DrawHome(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
         void DrawLock(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy);
         void DrawOverlays(Fonts& a_fonts, const Program& a_p, float a_t);
@@ -248,7 +249,7 @@ namespace Live
     // Flare shop, the camera, the SkyTube editor, home and lock), the fingertip's taps, swipes and key presses, and what
     // each touch changes (a key lit and its letter in the field, a reaction bar, a count going up, a toast). The finger
     // and the picture read the same Program, as they read the Script in phase 1.
-    enum class Page : std::uint8_t { Lock, Home, Feed, Compose, Shop, Item, Profile, Picture, Camera, Review, Editor };
+    enum class Page : std::uint8_t { Lock, Home, Feed, Compose, Shop, Item, Profile, Picture, Camera, Review, Editor, Show };
 
     struct Person   // a SkyBook page
     {
@@ -269,12 +270,13 @@ namespace Live
 
     struct Activity
     {
-        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit, Rest };   // Rest (2.8.0): the chat as it is, the finger off it (they are being talked to)
+        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit, Rest, Show };   // Rest (2.8.0): finger off; Show: holding screen up to show someone
         Kind kind = Kind::Scroll;
         float seconds = 30.0f;    // how long: Write until the post is out, React until it lands, Camera until the shutter
         float pace = 1.0f;        // 2.6.6: Write, Edit: how fast the finger may go from key to key (0.5 to 2)
         bool intro = false;       // the device just came out: the lock screen, home, then the app
-        std::string where = "World", text;   // Write: the channel and the post; Edit: the short's title
+        std::string where = "World", text;   // Write: the channel and the post; Edit: the short's title; Show: caption/body
+        std::string showKind, showTitle, showSub;   // Show: "photo"|"meme"|"post"|"short"|"profile"|"shop", header & subline
         std::shared_ptr<const Image> picture;   // Write: attached; Review: the photo just taken
         std::uint32_t post = 0;   // React: the post
         std::string emoji;        // React: the reaction ("" for a boost)

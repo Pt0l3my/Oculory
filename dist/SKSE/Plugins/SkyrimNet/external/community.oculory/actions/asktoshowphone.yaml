@@ -1,0 +1,56 @@
+# SNC:SN-WORLD-ACTION Oculory (2.8.5): the speaker asks another NPC near them to show specific content on their
+# resonator. Run by Oculory.AskToShowPhone (SkyrimNet plugin API 22).
+version: 2
+name: AskToShowPhone
+label: ask to see their resonator
+summary: "Ask another nearby NPC to show you specific content on their resonator (a selfie, photo, meme, post, short, or SkyBook page)."
+description: >
+  Ask someone standing near you to pull up and show you something specific on their resonator ("let me see that selfie",
+  "show me what they posted", "can I see that meme?"). Use it only when you actually ask another nearby NPC to show you
+  something on their screen in this line. Whether they agree or refuse is up to them.
+category: world
+risk: normal
+minConfidence: 0
+nativeHandler: Oculory.AskToShowPhone
+enabled: true
+
+parameterMapping:
+  - type: dynamic
+    name: who
+    slot: person
+    kind: choice
+    choicesFrom: oculory_show_targets(npc.UUID)
+    optional: true
+    infer: true
+    description: "Which nearby NPC {{ decnpc(npc.UUID).name }} is asking to show their resonator screen."
+  - type: dynamic
+    name: content
+    slot: show_content
+    kind: string
+    optional: true
+    infer: true
+    description: "What specific content {{ decnpc(npc.UUID).name }} asks to see (for example: 'your latest selfie', 'that photo', 'the post in World chat', 'your SkyBook page')."
+  - type: dynamic
+    name: kind
+    slot: show_kind
+    kind: choice
+    choices:
+      - value: auto
+        label: Auto
+      - value: selfie
+        label: Selfie
+      - value: photo
+        label: Photo
+      - value: meme
+        label: Meme
+      - value: post
+        label: World chat post
+      - value: profile
+        label: SkyBook profile
+      - value: short
+        label: SkyTube short
+      - value: shop
+        label: Flare shop item
+    optional: true
+    infer: true
+    description: "What kind of content is being asked for (auto if unsure)."

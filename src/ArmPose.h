@@ -493,6 +493,66 @@ namespace ArmPose
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
     }
+    // Holding the phone outward to show its screen to someone else: the back of the phone rests against the open palm
+    // and gently cradled fingers, thumb along the near bezel, screen facing perpendicularly toward the viewer's face.
+    inline InHand HoldShow(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
+    {
+        const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        auto N = Unit(a_d.normal);
+        auto U = Unit(a_d.up - N * Dot(a_d.up, N));
+        // Thumb-to-pinky axis across the phone for an outward-facing palm (right-handed on right hand, mirrored on left)
+        auto A = a_arm.right ? Unit(Cross(N, U)) : Unit(Cross(U, N));
+        // Fingers run upright behind the back of the phone (slightly inward toward the forearm for a natural wrist angle)
+        auto F = Unit(U * 0.96f - A * 0.12f + N * 0.25f);
+        auto palm = Unit(N * 0.97f - U * 0.24f);
+        auto wrist = a_d.at - (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale;
+        const auto pole = a_side * 0.52f - worldUp * 0.85f - a_fwd * 0.10f;
+        Straighten(a_arm);
+        Reach(a_arm, wrist, pole);
+        if (auto *fore = a_arm.b[4], *handNode = a_arm.b[kHand]; fore && handNode) {
+            const auto foreAxis = Unit(handNode->world.translate - fore->world.translate, F);
+            bool clamped = false;
+            const float flex = std::asin(std::clamp(Dot(foreAxis, palm), -1.0f, 1.0f));
+            if (std::abs(flex) > kMaxWristFlex) {
+                const auto flexAxis = Cross(palm, foreAxis);
+                if (Len(flexAxis) > 1e-5f) {
+                    const auto fix = AxisAngle(flexAxis, (flex > 0.0f ? 1.0f : -1.0f) * (std::abs(flex) - kMaxWristFlex));
+                    F = Unit(fix * F), palm = Unit(fix * palm);
+                    N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
+                    clamped = true;
+                }
+            }
+            const float cone = std::acos(std::clamp(Dot(foreAxis, F), -1.0f, 1.0f));
+            if (cone > kMaxWristCone) {
+                const auto coneAxis = Cross(F, foreAxis);
+                const auto fix = AxisAngle(Len(coneAxis) > 1e-5f ? coneAxis : palm, cone - kMaxWristCone);
+                F = Unit(fix * F), palm = Unit(fix * palm);
+                N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
+                clamped = true;
+            }
+            if (clamped) {
+                wrist = a_d.at - (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale;
+                Reach(a_arm, wrist, pole);
+            }
+        }
+        Orient(a_arm, F, palm);
+        M3 twistFix{};
+        Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist, &twistFix);
+        const bool twistClamped = std::abs(twistFix.entry[0][0] - 1.0f) > 1e-4f || std::abs(twistFix.entry[1][1] - 1.0f) > 1e-4f || std::abs(twistFix.entry[2][2] - 1.0f) > 1e-4f;
+        if (twistClamped) {
+            N = Unit(twistFix * N);
+            U = Unit(twistFix * U - N * Dot(twistFix * U, N));
+            A = Unit(twistFix * A);
+        }
+        const auto& hand = a_arm.b[kHand]->world;
+        const auto at = twistClamped ? (hand.translate + (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale) : (a_d.at + (hand.translate - wrist));
+        // Gentle supporting cradle behind the phone so fingertips never clip through the screen
+        Fingers(a_arm, { Bend{ 0.10f, 0.14f, 0.18f, 0.03f }, Bend{ 0.08f, 0.12f, 0.16f, 0.01f }, Bend{ 0.10f, 0.14f, 0.18f, -0.02f }, Bend{ 0.12f, 0.18f, 0.22f, -0.05f } }, a_scale);
+        Thumb(a_arm, { U * 0.85f - A * 0.42f + N * 0.30f, U * 0.88f - A * 0.22f + N * 0.42f, U * 0.90f - A * 0.08f + N * 0.42f });
+        const auto inv = hand.rotate.Transpose();
+        const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
+        return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
+    }
     // The other hand at its screen: the index finger's tip at a_touch (a_lift off the glass already in it), the palm to it.
     inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side,
         float a_scale, const P3& a_fwd = { 0.0f, 0.0f, 0.0f }, float /*a_bustPush*/ = 0.0f)

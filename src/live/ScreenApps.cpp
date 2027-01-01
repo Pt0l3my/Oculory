@@ -636,8 +636,8 @@ namespace Live
                         (a_act.kind == Activity::Kind::Camera || a_act.kind == Activity::Kind::Review) ? 4 : 0;
         // the lock and home screens take two or three seconds: not when the post or the reaction is due sooner than that
         const bool timed = a_act.kind == Activity::Kind::Write || a_act.kind == Activity::Kind::React || a_act.kind == Activity::Kind::Camera ||
-                           a_act.kind == Activity::Kind::Review;
-        if (a_act.intro && !(timed && end < 6.0f)) Intro(p, l, app);
+                           a_act.kind == Activity::Kind::Review || a_act.kind == Activity::Kind::Show;
+        if (a_act.intro && a_act.kind != Activity::Kind::Show && !(timed && end < 6.0f)) Intro(p, l, app);
         else p.m_act.intro = false;
 
         switch (a_act.kind) {
@@ -906,6 +906,25 @@ namespace Live
                 p.Add(Mark::Press, kt, keep, "keep");
                 p.Add(Mark::Toast, kt + 0.15f, {}, a_act.selfie ? "Selfie kept" : "Photo kept");
                 p.Hover(std::max(0.6f, end - p.t), l.Full());
+                break;
+            }
+        case Activity::Kind::Show:
+            {
+                // Dedicated static/crisp showcase screen when holding the phone out for someone else to see.
+                // No finger touching the glass while held out.
+                if (a_act.showKind == "profile") {
+                    const auto& per = a_act.person;
+                    auto pf = std::make_shared<Feed>();
+                    pf->Set(per.posts);
+                    a_dev.Lay(a_fonts, *pf);
+                    p.feedSent = pf;
+                    const float content = l.ProfileHead() + std::ceil(per.pictures.size() / 3.0f) * (l.Cell() + 6 * s) + 20 * s + pf->Height();
+                    p.Show(Page::Profile, 0, l.Full(), content, 0.22f, 1, 0.0f);
+                } else {
+                    p.Show(Page::Show, 0, l.Full(), 0, 0.22f, 2);
+                }
+                const Rect rest{ l.W * 0.88f, l.H * 0.88f, 10 * s, 10 * s };
+                p.Hover(std::max(4.0f, end), rest);
                 break;
             }
         case Activity::Kind::Edit:
@@ -1552,6 +1571,132 @@ namespace Live
         }
     }
 
+    void Device::DrawShow(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy)
+    {
+        const float s = m_s;
+        const float w = static_cast<float>(W()), h = static_cast<float>(H());
+        const auto& act = a_p.Act();
+        const float topY = a_oy + kBar * s;
+        const float bodyH = h - kBar * s;
+        m_canvas.Fill({ a_ox, topY, w, bodyH }, Hex(0x0B0F14));
+
+        // Top app bar
+        const bool isShort = act.showKind == "short";
+        const bool isPost = act.showKind == "post";
+        const bool isShop = act.showKind == "shop";
+        const Rgba barCol = isShort ? Hex(0x281012) : isPost ? Hex(0x16110C) : isShop ? Hex(0x1F180A) : Hex(0x101820);
+        const Rgba accentCol = isShort ? Hex(0xFF554A) : isPost ? Hex(0xC9A84C) : isShop ? Hex(0xF0C060) : m_theme.accent;
+        const std::string hdr = !act.showTitle.empty() ? act.showTitle
+                                                       : isShort ? std::string("SkyTube Short")
+                                                       : isPost  ? std::string("World Chat")
+                                                       : isShop  ? std::string("Flare Shop")
+                                                                 : std::string("Photo");
+        m_canvas.Fill({ a_ox, topY, w, 66 * s }, barCol);
+        m_canvas.Fill({ a_ox, topY + 64 * s, w, 2 * s }, Alpha(accentCol, 0.45f));
+        a_fonts.Draw(m_canvas, a_ox + 22 * s, topY + 44 * s, hdr, 25 * s, accentCol, Fonts::kBold);
+
+        if (isPost) {
+            // High-contrast, large-print single World Chat post card so it is easy to read from arm's length
+            const auto& tp = act.target;
+            const Rect card{ a_ox + 18 * s, topY + 86 * s, w - 36 * s, bodyH - 120 * s };
+            m_canvas.Fill(card, Hex(0x1A150F), 20 * s);
+            m_canvas.Frame(card, Hex(0x4A3A24), 20 * s, 2.5f * s);
+            float y = card.y + 24 * s;
+            const float av = 74 * s;
+            if (tp.avatar && !tp.avatar->Empty()) {
+                m_canvas.Draw(*tp.avatar, { card.x + 20 * s, y, av, av }, 1.0f, av * 0.5f);
+            } else {
+                m_canvas.Disc(card.x + 20 * s + av * 0.5f, y + av * 0.5f, av * 0.5f, Hex(0x2E2418));
+            }
+            m_canvas.Ring(card.x + 20 * s + av * 0.5f, y + av * 0.5f, av * 0.5f + 2 * s, 2.5f * s, Hex(tp.nameColor ? tp.nameColor : 0xECE3CF));
+            const std::string who = !tp.who.empty() ? tp.who : (!act.showSub.empty() ? act.showSub : std::string("Skyrim.net"));
+            a_fonts.Draw(m_canvas, card.x + 110 * s, y + 36 * s, who, 28 * s, Hex(tp.nameColor ? tp.nameColor : 0xECE3CF), Fonts::kBold);
+            if (!tp.type.empty() || !tp.time.empty()) {
+                std::string meta = tp.type.empty() ? tp.time : (tp.time.empty() ? tp.type : tp.type + " · " + tp.time);
+                a_fonts.Draw(m_canvas, card.x + 110 * s, y + 66 * s, meta, 19 * s, Hex(0x9A8F78), Fonts::kText);
+            }
+            y += av + 28 * s;
+            const std::string body = !tp.text.empty() ? tp.text : act.text;
+            const auto img = act.picture ? act.picture : tp.picture;
+            const int maxLines = img && !img->Empty() ? 6 : 12;
+            const float txtPx = img && !img->Empty() ? 25 * s : 28 * s;
+            for (const auto& ln : a_fonts.Wrap(body, txtPx, Fonts::kRead, card.w - 44 * s, maxLines)) {
+                a_fonts.Draw(m_canvas, card.x + 22 * s, y, ln, txtPx, Hex(0xF5EFE0), Fonts::kRead);
+                y += a_fonts.LineHeight(txtPx);
+            }
+            if (img && !img->Empty()) {
+                y += 12 * s;
+                const float availH = std::max(140 * s, (card.y + card.h - 24 * s) - y);
+                const auto r = Fit(*img, { card.x + 18 * s, y, card.w - 36 * s, availH });
+                m_canvas.Draw(*img, r, 1.0f, 12 * s);
+            }
+            return;
+        }
+
+        if (isShop && !act.items.empty()) {
+            const auto& it = act.items.front();
+            const float cx = a_ox + w * 0.5f, cy = topY + 260 * s;
+            m_canvas.Disc(cx, cy, 125 * s, Hex(it.color, 45));
+            m_canvas.Disc(cx, cy, 95 * s, Hex(it.color, 80));
+            m_canvas.Ring(cx, cy, 95 * s, 4 * s, Hex(it.color, 235));
+            const char* g = KindGlyph(it.kind);
+            const float gw = a_fonts.Width(g, 76 * s, Fonts::kBold);
+            a_fonts.Draw(m_canvas, cx - gw * 0.5f, cy + 27 * s, g, 76 * s, Hex(it.color), Fonts::kBold);
+            const float nw = a_fonts.Width(it.name, 34 * s, Fonts::kBold);
+            a_fonts.Draw(m_canvas, cx - nw * 0.5f, topY + 450 * s, it.name, 34 * s, m_theme.text, Fonts::kBold);
+            const std::string sub = std::string(KindName(it.kind)) + " · " + std::to_string(it.price) + " pts";
+            const float kw = a_fonts.Width(sub, 22 * s, Fonts::kText);
+            a_fonts.Draw(m_canvas, cx - kw * 0.5f, topY + 492 * s, sub, 22 * s, Hex(0xF0C060), Fonts::kText);
+            float y = topY + 550 * s;
+            for (const auto& ln : a_fonts.Wrap(it.desc, 23 * s, Fonts::kText, w - 76 * s, 6)) {
+                const float lw = a_fonts.Width(ln, 23 * s, Fonts::kText);
+                a_fonts.Draw(m_canvas, cx - lw * 0.5f, y, ln, 23 * s, m_theme.text, Fonts::kText);
+                y += a_fonts.LineHeight(23 * s);
+            }
+            return;
+        }
+
+        // Photo, Selfie, Meme, or SkyTube Short: full-frame crisp image + clean caption footer
+        const float imgTop = topY + 76 * s;
+        const float footerH = act.text.empty() && act.showSub.empty() ? 24 * s : 168 * s;
+        const Rect imgBox{ a_ox + 8 * s, imgTop, w - 16 * s, std::max(240 * s, h - imgTop - footerH) };
+        if (act.picture && !act.picture->Empty()) {
+            const auto r = Fit(*act.picture, imgBox);
+            m_canvas.Draw(*act.picture, r, 1.0f, 10 * s);
+            if (isShort) {
+                // Subtle SkyTube progress bar & play badge
+                const float pct = std::fmod(a_t, 12.0f) / 12.0f;
+                m_canvas.Fill({ r.x, r.y + r.h - 8 * s, r.w, 6 * s }, Hex(0x000000, 150));
+                m_canvas.Fill({ r.x, r.y + r.h - 8 * s, r.w * pct, 6 * s }, Hex(0xFF443A));
+            }
+        } else {
+            m_canvas.Fill(imgBox, Hex(0x14202A), 14 * s);
+            const std::string fallback = !act.text.empty() ? act.text : hdr;
+            float y = imgBox.y + imgBox.h * 0.38f;
+            for (const auto& ln : a_fonts.Wrap(fallback, 26 * s, Fonts::kBold, imgBox.w - 48 * s, 6)) {
+                const float lw = a_fonts.Width(ln, 26 * s, Fonts::kBold);
+                a_fonts.Draw(m_canvas, imgBox.x + (imgBox.w - lw) * 0.5f, y, ln, 26 * s, m_theme.text, Fonts::kBold);
+                y += a_fonts.LineHeight(26 * s);
+            }
+        }
+
+        if (!act.showSub.empty() || !act.text.empty()) {
+            const float fy = h - footerH + 8 * s;
+            m_canvas.Fill({ a_ox, fy - 10 * s, w, footerH }, Hex(0x0D1218, 235));
+            float y = fy + 26 * s;
+            if (!act.showSub.empty()) {
+                a_fonts.Draw(m_canvas, a_ox + 22 * s, y, act.showSub, 21 * s, accentCol, Fonts::kBold);
+                y += a_fonts.LineHeight(21 * s) + 2 * s;
+            }
+            if (!act.text.empty()) {
+                for (const auto& ln : a_fonts.Wrap(act.text, 21 * s, Fonts::kText, w - 44 * s, 3)) {
+                    a_fonts.Draw(m_canvas, a_ox + 22 * s, y, ln, 21 * s, Hex(0xECE6D8), Fonts::kText);
+                    y += a_fonts.LineHeight(21 * s);
+                }
+            }
+        }
+    }
+
     void Device::DrawHome(Fonts& a_fonts, const Program& a_p, float a_t, float a_ox, float a_oy)
     {
         const float s = m_s;
@@ -1636,6 +1781,7 @@ namespace Live
         case Page::Camera: DrawCamera(a_fonts, a_p, a_t, a_ox, a_oy); break;
         case Page::Review: DrawReview(a_fonts, a_p, a_t, a_ox, a_oy); break;
         case Page::Editor: DrawEditor(a_fonts, a_p, a_t, a_ox, a_oy); break;
+        case Page::Show: DrawShow(a_fonts, a_p, a_t, a_ox, a_oy); break;
         }
     }
 
