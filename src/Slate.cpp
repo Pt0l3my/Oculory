@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "ArmPose.h"
 #include "TapSense.h"
 
 #ifdef GetObject
@@ -832,6 +833,30 @@ namespace
     // What keeps the arm from holding the device now (2.1.1: named, so the activity log says which); nullptr when free.
     // a_soft (when given) says whether it passes by itself: sitting down or getting up, a sprint, an animation that has
     // them for a moment. The rest (a fight, a weapon, water, a horse, a scene, being asked to) ends a hold.
+    bool WorldBetween(RE::Actor* a_actor, const RE::NiPoint3& a_from, const RE::NiPoint3& a_to);
+
+    // Checks live skeleton posture (forward/backward/sideways lean, bent over, lying flat/on-side) and forward
+    // obstacle clearance at phone height (plus waist/tabletop height when using lean-only furniture such as
+    // tables, bars, counters, or railings, while still permitting upright back-to-wall leaning).
+    const char* PostureBlock(RE::Actor* a_actor, bool a_seated, bool a_leanOnlyFurniture)
+    {
+        ArmPose::Body body{};
+        body.scale = 0.0f;
+        if (const char* why = ArmPose::CheckPosture(a_actor, a_seated || a_leanOnlyFurniture, &body)) return why;
+        if (body.scale <= 0.0f) return nullptr;
+        const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
+        const float s = body.scale;
+        const auto phoneFrom = body.chest + (body.fwd * 6.0f + up * 7.5f) * s;
+        const auto phoneTo = body.chest + (body.fwd * 27.0f + up * 7.5f) * s;
+        if (WorldBetween(a_actor, phoneFrom, phoneTo)) return "something is right in front of them";
+        if (a_leanOnlyFurniture) {
+            const auto waistFrom = body.chest + (body.fwd * 4.0f - up * 13.0f) * s;
+            const auto waistTo = body.chest + (body.fwd * 28.0f - up * 13.0f) * s;
+            if (WorldBetween(a_actor, waistFrom, waistTo)) return "they are leaning on something";
+        }
+        return nullptr;
+    }
+
     const char* ArmBlock(RE::Actor* a_actor, float a_range, bool* a_soft = nullptr)
     {
         if (a_soft) *a_soft = false;
@@ -863,6 +888,16 @@ namespace
         bool driven = false;   // furniture or an idle marker taking them over (2.1.1: not while seated: a chair keeps it set)
         if (sit != Sit::kIsSitting && a_actor->GetGraphVariableBool("bAnimationDriven", driven) && driven) return soft("an animation had them");
         if (TorchInHand(a_actor)) return soft("their hands are full");   // 2.6.0 (2.6.1: a flagon and the like go out of sight instead: Tuck)
+        bool leanOnly = false;
+        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {
+            auto* base = furniture->GetBaseObject();
+            auto* f = base ? base->As<RE::TESFurniture>() : nullptr;
+            if (f) {
+                using F = RE::TESFurniture::ActiveMarker;
+                leanOnly = f->furnFlags.any(F::kCanLean) && !f->furnFlags.any(F::kCanSit);
+            }
+        }
+        if (const char* why = PostureBlock(a_actor, sit == Sit::kIsSitting, leanOnly)) return soft(why);
         return nullptr;
     }
     bool FreeForArm(RE::Actor* a_actor, float a_range) { return ArmBlock(a_actor, a_range) == nullptr; }
@@ -1977,13 +2012,21 @@ namespace Slate
         if (Eyes::Busy(a_actor) || Selfies::Has(a_actor)) return "they are taking a picture";
         if (Taken(a_actor)) return "their device is out for something else";
         if (Scenes::MayHold(a_actor)) return nullptr;   // 2.6.1
-        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair, a bench or a wall to lean on, not work
+        if (auto furniture = a_actor->GetOccupiedFurniture().get()) {   // a chair, a bench or an upright wall lean, not work or forward table/rail leaning
             auto* base = furniture->GetBaseObject();
             auto* f = base ? base->As<RE::TESFurniture>() : nullptr;
             if (f) {
                 using F = RE::TESFurniture::ActiveMarker;
                 if (f->workBenchData.benchType.get() != RE::TESFurniture::WorkBenchData::BenchType::kNone) return "they are working";
                 if (!f->furnFlags.any(F::kCanSit, F::kCanLean)) return "they are working";
+                if (f->furnFlags.any(F::kCanLean) && !f->furnFlags.any(F::kCanSit)) {
+                    const auto edid = Util::Lower(f->GetFormEditorID() ? f->GetFormEditorID() : "");
+                    const auto fname = Util::Lower(f->GetName() ? f->GetName() : "");
+                    const auto has = [&](const char* k) { return edid.find(k) != std::string::npos || fname.find(k) != std::string::npos; };
+                    if (has("table") || has("counter") || has("rail") || has("bar") || has("desk") || has("balcony")) {
+                        return "they are leaning on a table or railing";
+                    }
+                }
             }
         }
         if (const auto* pkg = a_actor->GetCurrentPackage()) {

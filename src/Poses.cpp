@@ -382,6 +382,8 @@ namespace
         Poses::ArmUse use = Poses::ArmUse::Read;
         char hand = 'r';
         float weight = 0.0f;
+        float postureW = 1.0f;                   // smooth fade-out if an idle/furniture bends the torso awkwardly
+        float tapSafeW = 1.0f;                   // smooth fade-out for the tapping hand alone if it would clip the head/flare awkwardly
         bool leaving = false;
         // 2.2.0: from the bones that are drawn (ArmPose::BodyOf): the way the chest faces and where it is, smoothed by a
         // hair (never more than 3 degrees and a centimetre behind), and how far ahead the body reaches there
@@ -1259,6 +1261,15 @@ namespace Poses
             otherMem.End(other);
             return;
         }
+        const bool casualRead = !h.angleSet && !a_grip && !h.lensSet && h.use == ArmUse::Read;
+        const bool badPosture = casualRead && ArmPose::PostureReason(*body, false, true) != nullptr;
+        h.postureW = std::clamp(h.postureW + (badPosture ? -dt / 0.22f : dt / 0.35f), 0.0f, 1.0f);
+        const float effW = h.weight * h.postureW;
+        if (effW <= 0.001f) {
+            mem.End(held);
+            otherMem.End(other);
+            return;
+        }
         FreshUpTo(root, headBone);
         Refresh(held.Top());   // the arm as the animation has it now, in the world
         const float s = body->scale;
@@ -1325,13 +1336,23 @@ namespace Poses
             const float t = h.t + h.phase * 3.0f;
             const float ahead = std::clamp(h.bust / s + 14.0f, 23.0f, 31.0f);
             want.at = h.chest + (up * (8.0f + 0.4f * std::sin(t * 0.9f)) + fwd * (ahead + 0.3f * std::sin(t * 0.53f)) + side * (2.0f + 0.3f * std::sin(t * 0.37f))) * s;
-            want.normal = Unit(Unit(face - want.at) - fwd * 0.5f);
+            // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at (which flips the screen normal
+            // and drags both hands upward into the face/hair).
+            const auto headPos = headBone->world.translate;
+            const float headClearZ = headPos.z - 8.0f * s;
+            if (want.at.z > headClearZ) want.at.z = std::max(h.chest.z - 4.0f * s, headClearZ);
+            const auto toFace = face - want.at;
+            if (Dot(toFace, fwd) > -2.0f * s || want.at.GetDistance(headPos) < 14.0f * s) {
+                want.normal = Unit(up * 0.45f - fwd * 0.89f);
+            } else {
+                want.normal = Unit(Unit(toFace) - fwd * 0.5f);
+            }
             want.up = up;
         }
         h.inHand = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad);
         // Eased: between the animation's arm and the held one.
         for (std::size_t i = 0; i < kChain; ++i) {
-            if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], h.weight);
+            if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);
         }
         mem.End(held);
         Refresh(held.Top());   // (the device hangs on the hand: it is where it belongs from here on)
@@ -1431,7 +1452,20 @@ namespace Poses
             }
             Refresh(other.Top());
             if (Tap(other, otherMem.anim[kHand], dev, touch + nrm * ((lift + 0.15f) * s), side, s)) {
-                const float w = h.tapW * h.weight;
+                bool tapUnsafe = false;
+                if (casualRead && other.b[1] && other.b[4] && other.b[kHand]) {
+                    const auto sh = other.b[1]->world.translate;
+                    const auto el = other.b[4]->world.translate;
+                    const auto wr = other.b[kHand]->world.translate;
+                    const auto hd = headBone->world.translate;
+                    if (wr.GetDistance(hd) < 11.0f * s || el.GetDistance(hd) < 11.0f * s ||
+                        wr.z > sh.z + 10.0f * s || el.z > sh.z + 6.0f * s ||
+                        Dot(el - h.chest, fwd) < -10.0f * s) {
+                        tapUnsafe = true;
+                    }
+                }
+                h.tapSafeW = std::clamp(h.tapSafeW + (tapUnsafe ? -dt / 0.18f : dt / 0.3f), 0.0f, 1.0f);
+                const float w = h.tapW * effW * h.tapSafeW;
                 for (std::size_t i = 0; i < kChain; ++i) {
                     if (other.b[i]) BlendLocal(other.b[i], otherMem.anim[i], w);
                 }

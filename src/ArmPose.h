@@ -528,8 +528,15 @@ namespace ArmPose
     struct Body
     {
         P3 chest, fwd, right;
-        float bust = 10.0f;    // how far ahead of the chest bone the body reaches there
+        float bust = 10.0f;      // how far ahead of the chest bone the body reaches there
         float scale = 1.0f;
+        float pitchDeg = 0.0f;   // spine Pelvis->Spine2 pitch (+ forward lean, - backward recline)
+        float tiltDeg = 0.0f;    // total spine angle from vertical (degrees; ~90 when lying flat)
+        float rollDeg = 0.0f;    // shoulder-line tilt from horizontal (degrees)
+        float headFwd = 0.0f;    // head overhang ahead of Spine2 (unscaled units)
+        float headUp = 20.0f;    // head height above Spine2 (unscaled units)
+        bool hasSpine = false;
+        bool hasHead = false;
     };
     inline std::optional<Body> BodyOf(RE::NiAVObject* a_root, const Arm& a_r, const Arm& a_l)
     {
@@ -542,11 +549,36 @@ namespace ArmPose
         Body b;
         b.scale = std::clamp(spine->world.scale, 0.3f, 3.0f);
         b.chest = spine->world.translate;
-        auto across = a_r.b[1]->world.translate - a_l.b[1]->world.translate;
+        const auto across3d = a_r.b[1]->world.translate - a_l.b[1]->world.translate;
+        auto across = across3d;
         across.z = 0.0f;
         if (!(Len(across) > 2.0f)) return std::nullopt;   // lying on a side: no telling
         b.right = Unit(across);
         b.fwd = Cross(up, b.right);
+        if (const float fullAcross = Len(across3d); fullAcross > 2.0f && std::isfinite(fullAcross)) {
+            b.rollDeg = std::asin(std::clamp(std::abs(across3d.z) / fullAcross, 0.0f, 1.0f)) * kRadToDeg;
+        }
+        if (auto* pelv = Bone(a_root, "NPC Pelvis [Pelv]")) {
+            FreshUpTo(a_root, pelv);
+            const auto spineVec = b.chest - pelv->world.translate;
+            if (const float sl = Len(spineVec); sl > 2.0f * b.scale && std::isfinite(sl)) {
+                const auto sd = spineVec * (1.0f / sl);
+                const float upDot = std::clamp(Dot(sd, up), -1.0f, 1.0f);
+                const float fwdDot = Dot(sd, b.fwd);
+                b.tiltDeg = std::acos(upDot) * kRadToDeg;
+                b.pitchDeg = std::atan2(fwdDot, upDot) * kRadToDeg;
+                b.hasSpine = true;
+            }
+        }
+        if (auto* head = Bone(a_root, "NPC Head [Head]")) {
+            FreshUpTo(a_root, head);
+            const auto hOff = head->world.translate - b.chest;
+            if (std::isfinite(hOff.x + hOff.y + hOff.z)) {
+                b.headFwd = Dot(hOff, b.fwd) / b.scale;
+                b.headUp = hOff.z / b.scale;
+                b.hasHead = true;
+            }
+        }
         for (const char* n : { "NPC L Breast", "NPC R Breast", "L Breast01", "R Breast01", "L Breast02", "R Breast02", "L Breast03", "R Breast03" }) {
             auto* bone = Bone(a_root, n);
             if (!bone) continue;
@@ -555,6 +587,40 @@ namespace ArmPose
             if (std::isfinite(ahead)) b.bust = std::max(b.bust, std::min(ahead, 20.0f * b.scale));
         }
         return b;
+    }
+
+    // Whether the actor's torso posture is unsuitable for casually holding/reading a device in front of the chest
+    // (table/rail leaning, chair napping, praying, hunched over, laying down supine/sideways).
+    // Upright standing, walking, jogging, upright chair sitting, and upright back-to-wall leaning all pass.
+    inline const char* PostureReason(const Body& a_b, bool a_furniture = false, bool a_grace = false)
+    {
+        const float maxSupine = a_furniture ? 52.0f : 55.0f;
+        const float maxFwd = a_grace ? 27.0f : (a_furniture ? 20.0f : 25.0f);
+        const float maxBack = a_grace ? -30.0f : (a_furniture ? -24.0f : -28.0f);
+        const float maxRoll = a_grace ? 26.0f : (a_furniture ? 22.0f : 24.0f);
+        const float maxTilt = a_grace ? 32.0f : (a_furniture ? 27.0f : 30.0f);
+        const float maxHeadFwd = a_grace ? 15.5f : (a_furniture ? 12.5f : 14.5f);
+        const float minHeadUp = a_grace ? 10.0f : (a_furniture ? 11.5f : 10.5f);
+        if (a_b.hasSpine && a_b.tiltDeg > maxSupine) return "they are lying down";
+        if (a_b.hasSpine && a_b.pitchDeg > maxFwd) return "they are leaning forward";
+        if (a_b.hasSpine && a_b.pitchDeg < maxBack) return "they are leaning back";
+        if (a_b.rollDeg > maxRoll || (a_b.hasSpine && a_b.tiltDeg > maxTilt)) return "they are leaning sideways";
+        if (a_b.hasHead && (a_b.headFwd > maxHeadFwd || a_b.headUp < minHeadUp)) return "they are bent over";
+        return nullptr;
+    }
+
+    // Game-thread posture check from the live skeleton; writes Body to a_outBody when valid.
+    inline const char* CheckPosture(RE::Actor* a_actor, bool a_furniture = false, Body* a_outBody = nullptr)
+    {
+        auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
+        if (!root) return nullptr;
+        const auto r = Find(root, true), l = Find(root, false);
+        auto* spine = Bone(root, "NPC Spine2 [Spn2]");
+        if (!spine || !r.b[1] || !l.b[1]) return nullptr;
+        const auto body = BodyOf(root, r, l);
+        if (!body) return "they are lying down";   // shoulders vertical (lying on a side)
+        if (a_outBody) *a_outBody = *body;
+        return PostureReason(*body, a_furniture, false);
     }
 
     // ---- the head (2.8.0) ---------------------------------------------------------------------------------------------------

@@ -145,7 +145,7 @@ namespace
     constexpr auto kTalkOver = 45s;       // over: both quiet this long
     constexpr float kTalkApart = 900.0f;  // ...or this far apart (13 m)
     constexpr float kTalkNear = 600.0f;   // near enough to speak to about it
-    constexpr auto kSoftFor = 2500ms, kAnimationFor = 6000ms;
+    constexpr auto kSoftFor = 2500ms, kAnimationFor = 6000ms, kPostureFor = 600ms;
     constexpr float kShopEvery = 420.0f, kUploadEvery = 600.0f, kShortEvery = 1200.0f;   // seconds of play, a little varied
 
     bool Flag(const char* a_key, bool a_default)
@@ -1052,7 +1052,12 @@ namespace Sandbox
                 else if (soft) {
                     if (s.softSince == Clock::time_point{}) s.softSince = now;
                     // (2.6.0: a flagon or a torch in their hands: away at once, not both in one hand meanwhile)
-                    if (std::strcmp(why, "their hands are full") != 0 && now - s.softSince < (std::strcmp(why, "an animation had them") == 0 ? kAnimationFor : kSoftFor)) why = nullptr;
+                    const bool postureWhy = std::strncmp(why, "they are leaning", 16) == 0 ||
+                                            std::strcmp(why, "they are lying down") == 0 ||
+                                            std::strcmp(why, "they are bent over") == 0 ||
+                                            std::strcmp(why, "something is right in front of them") == 0;
+                    const auto waitFor = std::strcmp(why, "an animation had them") == 0 ? kAnimationFor : postureWhy ? kPostureFor : kSoftFor;
+                    if (std::strcmp(why, "their hands are full") != 0 && now - s.softSince < waitFor) why = nullptr;
                 }
                 if (why) {
                     Finish(s, actor, why);
