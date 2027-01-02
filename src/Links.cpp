@@ -275,6 +275,12 @@ namespace Links
                         out["color"] = col;
                         out["kind"] = "group";
                         out["id"] = gid;
+                        out["badge"] = gid;
+                        out["tag"] = Util::JStr(info, "tag", gid);
+                        out["hq"] = hq;
+                        out["leader"] = leader;
+                        out["members"] = members;
+                        out["openRecruit"] = openR;
                         out["title"] = nm + " · Guild Hall";
                         out["meta"] = std::format("{} members{}{}{}", members, leader.empty() ? "" : " · Leader: " + leader, hq.empty() ? "" : " · " + hq, openR ? " · Recruiting" : "");
                         out["desc"] = TrimCut(desc.empty() ? ("Guild Hall, roster, recruitment, and shared bank for " + nm + " on SkyBook.") : desc, 160);
@@ -301,6 +307,11 @@ namespace Links
                         const int staffN = f.contains("staff") && f["staff"].is_array() ? static_cast<int>(f["staff"].size()) : 0;
                         out["kind"] = "business";
                         out["id"] = bslug;
+                        out["cat"] = cat;
+                        out["town"] = town;
+                        out["owner"] = owner;
+                        out["staff"] = staffN;
+                        out["tagline"] = tag;
                         out["color"] = cat == "forge" ? "#e09142" : cat == "inn" ? "#d49a4e" : cat == "alchemy" ? "#65c985" : cat == "arcane" ? "#79a8f2" : cat == "court" ? "#c9a35a" : "#4a8ee8";
                         out["title"] = nm + " · " + tag;
                         out["meta"] = std::format("{}{}{}", town.empty() ? "Skyrim" : town, owner.empty() ? "" : " · " + owner, staffN ? std::format(" · {} staff", staffN) : "");
@@ -647,6 +658,10 @@ namespace Links
                             const bool sealed = c.value("sealed", false);
                             out["kind"] = "case";
                             out["id"] = std::to_string(cid);
+                            out["god"] = god;
+                            out["status"] = status;
+                            out["verdict"] = verdict;
+                            out["sealed"] = sealed;
                             out["title"] = std::format("Case #{} · {}", cid, title);
                             out["meta"] = std::format("Presiding: {} · {}", god, status == "closed" ? ("Closed — " + verdict) : (sealed ? "Private Session" : "Open Session"));
                             out["desc"] = !summary.empty() ? TrimCut(summary, 170) : (sealed ? "Private Resolution Center session in progress (sealed until verdict)." : TrimCut(Util::JStr(c, "deed"), 170));

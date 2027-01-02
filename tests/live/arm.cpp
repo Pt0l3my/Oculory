@@ -267,11 +267,10 @@ static Frame Run(Skeleton& a_s, ArmMemory (&a_mem)[2], bool a_right, float a_bus
     f.ok = Tap(other, otherMem.anim[kHand], f.held, f.touch, f.side, s, f.fwd);
     otherMem.End(other);
     if (auto *b1 = other.Finger(1, 1), *b2 = other.Finger(1, 2); b1 && b2) {
-        // the last joint's own way: its bend past the one before it (Fingers turns it by that much)
+        // 2.9.5: Measure real distal tip along Finger12's actual solved direction (Finger11->Finger12 rotated by Finger12 local)
         const auto along = Unit(b2->world.translate - b1->world.translate);
-        const auto frame = ArmPose::FrameOf(other);
-        const auto axis = Unit(Cross(frame->fingers, frame->palm));
-        f.tip = b2->world.translate + (AxisAngle(axis, 0.35f) * along) * (kTip * s);
+        const auto d2 = Unit(b2->world.rotate * (b1->world.rotate.Transpose() * along));
+        f.tip = b2->world.translate + d2 * IndexTipLen(other, s);
     }
     return f;
 }
@@ -324,7 +323,10 @@ int main(int argc, char** argv)
                 Check(f.ok, label + "held and tapped");
                 Check(Len(f.held.at - f.want.at) < 1.0f, label + std::format("the device is {:.2f} from where it should be", Len(f.held.at - f.want.at)));
                 Check(Degrees(f.held.normal, f.want.normal) < 2.0f, label + std::format("its screen is {:.1f} degrees off", Degrees(f.held.normal, f.want.normal)));
-                Check(Len(f.tip - f.touch) < 0.8f, label + std::format("the finger's tip is {:.2f} from its touch", Len(f.tip - f.touch)));
+                // 2.9.5: Verify upright portrait phone hold (no sideways roll/tilt!) and pinpoint fingertip accuracy (< 0.25 u)
+                const auto wantU = Unit(P3{ 0, 0, 1 } - f.want.normal * Dot(P3{ 0, 0, 1 }, f.want.normal));
+                Check(Degrees(f.held.up, wantU) < 3.0f, label + std::format("its screen stays upright portrait ({:.1f} deg roll)", Degrees(f.held.up, wantU)));
+                Check(Len(f.tip - f.touch) < 0.25f, label + std::format("the finger's tip is {:.2f} from its touch", Len(f.tip - f.touch)));
                 const auto hold = Find(s.root, right), tap = Find(s.root, !right);
                 for (const auto* a : { &hold, &tap }) {
                     const auto S = a->b[1]->world.translate, E = a->b[4]->world.translate, W = a->b[kHand]->world.translate;
@@ -563,10 +565,12 @@ int main(int argc, char** argv)
                     for (int f = 1; f <= 4; ++f) {
                         if (auto* tipB = held.Finger(f, 2)) maxFingerFwd = std::max(maxFingerFwd, Dot(tipB->world.translate - dSh.at, dSh.normal));
                     }
+                    const float showYawErr = Degrees(dSh.normal, wantShow.normal);
+                    const float showRollErr = Degrees(dSh.up, Unit(up - dSh.normal * Dot(up, dSh.normal)));
                     const float elbowDeg = Degrees(held.b[1]->world.translate - held.b[4]->world.translate, held.b[kHand]->world.translate - held.b[4]->world.translate);
-                    Check(palmBehind >= 2.4f && maxFingerFwd <= 0.35f && elbowDeg >= 65.0f && elbowDeg <= 145.0f,
-                        std::format("HoldShow ({}): palmBehind {:.2f} u, maxFingerFwd {:.2f} u, elbow {:.1f} deg",
-                            right ? "right" : "left", palmBehind, maxFingerFwd, elbowDeg));
+                    Check(palmBehind >= 2.4f && maxFingerFwd <= 0.35f && elbowDeg >= 65.0f && elbowDeg <= 145.0f && showYawErr < 2.0f && showRollErr < 2.0f,
+                        std::format("HoldShow ({}): palmBehind {:.2f} u, maxFingerFwd {:.2f} u, elbow {:.1f} deg, aim {:.1f} deg, roll {:.1f} deg",
+                            right ? "right" : "left", palmBehind, maxFingerFwd, elbowDeg, showYawErr, showRollErr));
                 }
 
                 // 2.9.3: HoldDual two-thumb hold — exact key-hit IK accuracy (< 0.7 u) AND mathematical bone-to-bone

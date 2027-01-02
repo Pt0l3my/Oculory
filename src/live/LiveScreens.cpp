@@ -1702,6 +1702,9 @@ namespace LiveScreens
             } else {
                 const auto& wt = s.slate->world;
                 t.at = toWorld(f.x, f.y);
+                t.hasGlass = true;
+                t.gx = std::clamp(f.x / kW - 0.5f, -0.5f, 0.5f);
+                t.gy = std::clamp(0.5f - f.y / kH, -0.5f, 0.5f);
                 n = wt.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
                 u = wt.rotate * RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
             }
@@ -1714,6 +1717,12 @@ namespace LiveScreens
             if (f.dual) {
                 t.leftAt = toWorld(f.lx, f.ly);
                 t.rightAt = toWorld(f.rx, f.ry);
+                if (t.hasGlass) {
+                    t.lgx = std::clamp(f.lx / kW - 0.5f, -0.5f, 0.5f);
+                    t.lgy = std::clamp(0.5f - f.ly / kH, -0.5f, 0.5f);
+                    t.rgx = std::clamp(f.rx / kW - 0.5f, -0.5f, 0.5f);
+                    t.rgy = std::clamp(0.5f - f.ry / kH, -0.5f, 0.5f);
+                }
                 t.leftLift = std::clamp(f.lLift, 0.0f, 1.0f);
                 t.rightLift = std::clamp(f.rLift, 0.0f, 1.0f);
                 t.leftTouch = f.lTouch;

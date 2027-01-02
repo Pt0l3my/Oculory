@@ -1806,6 +1806,10 @@ namespace LiveScreens
         RE::NiPoint3 at, normal, up;   // primary fingertip (or active thumb) spot on the glass, face normal & up
         float lift = 1.0f;             // 0 on the glass .. 1 hovering clear of it
         bool touching = false;
+        // 2.9.5: Normalized glass coordinates [-0.5..+0.5] so Poses.cpp maps directly onto current-frame dev0 (zero 1-frame lag)
+        bool hasGlass = false;
+        float gx = 0.0f, gy = 0.0f;
+        float lgx = 0.0f, lgy = 0.0f, rgx = 0.0f, rgy = 0.0f;
         // 2.8.8: Dual-grip two-thumb targets (left half x < 236 -> left thumb, right half x >= 236 -> right thumb)
         bool dual = false;
         RE::NiPoint3 leftAt{}, rightAt{};

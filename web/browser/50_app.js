@@ -407,7 +407,10 @@ $('#copyUrlBtn').addEventListener('click', () => {
   const b = $('#copyUrlBtn'); b.classList.add('ok'); setTimeout(() => b.classList.remove('ok'), 1200);
   note('Copied link: ' + u);
 });
-if (typeof OcLinks !== 'undefined') OcLinks.init(u => goTo('url:' + u), u => send('linkPreview', u));
+if (typeof OcLinks !== 'undefined') {
+  OcLinks.init(u => goTo('url:' + u), u => send('linkPreview', u));
+  OcLinks.setBadgeIcons(id => (typeof BADGE_ICON !== 'undefined' && BADGE_ICON[id]) || '');
+}
 window.obGo = guard('obGo', a => { const at = (parse(a) || {}).at; if (at) { goTo(at); drawTabs(); } });   // 2.3.0: from the chatbox
 let gameAt = '';   // 2.8.0: the quest or challenge to show on its page, once it is drawn
 function showGame() {

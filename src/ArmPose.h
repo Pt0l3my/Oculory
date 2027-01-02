@@ -110,11 +110,13 @@ namespace ArmPose
     inline void Carry(RE::NiAVObject* a_node, const P3& a_pivot, const M3& a_rot)
     {
         if (!a_node || !a_node->parent) return;
+        const float keepScale = a_node->local.scale;
         auto world = a_node->world;
         world.translate = a_pivot + a_rot * (world.translate - a_pivot);
         world.rotate = a_rot * world.rotate;
         a_node->local = a_node->parent->world.Invert() * world;
         a_node->local.rotate = Square(a_node->local.rotate);
+        a_node->local.scale = keepScale;
         Refresh(a_node);
     }
 
@@ -174,14 +176,21 @@ namespace ArmPose
             return std::memcmp(&a.rotate, &b.rotate, sizeof a.rotate) == 0 && std::memcmp(&a.translate, &b.translate, sizeof a.translate) == 0;
         }
         // True: this frame's animation is in hand (nothing broken in it).
+        // 2.9.5: Strictly preserve each bone's live local.scale (e.g. XPMSSE 0.8517 hand scale) — never overwrite scale!
         bool Begin(const Arm& a_arm)
         {
             bool fine = true;
             for (std::size_t i = 0; i < kChain; ++i) {
                 auto* n = a_arm.b[i];
                 if (!n) continue;
-                if (set[i] && Same(n->local, ours[i])) n->local = anim[i];
-                else anim[i] = n->local;
+                const float liveScale = n->local.scale;
+                if (set[i] && Same(n->local, ours[i])) {
+                    n->local.rotate = anim[i].rotate;
+                    n->local.translate = anim[i].translate;
+                    n->local.scale = liveScale;
+                } else {
+                    anim[i] = n->local;
+                }
                 fine = fine && Finite(n->local);
             }
             return fine;
@@ -193,16 +202,22 @@ namespace ArmPose
             for (std::size_t i = 0; i < kChain; ++i) {
                 auto* n = a_arm.b[i];
                 if (!n) continue;
-                if (!fine) n->local = anim[i];   // never a broken arm: the animation's
+                if (!fine) {   // never a broken arm: the animation's (preserving live scale)
+                    n->local.rotate = anim[i].rotate;
+                    n->local.translate = anim[i].translate;
+                }
                 ours[i] = n->local;
                 set[i] = true;
             }
         }
-        // Let go: the bones back to the animation's, where nothing has moved them since.
+        // Let go: the bones back to the animation's, where nothing has moved them since (preserving live scale).
         void Release(const Arm& a_arm)
         {
             for (std::size_t i = 0; i < kChain; ++i) {
-                if (auto* n = a_arm.b[i]; n && set[i] && Same(n->local, ours[i])) n->local = anim[i];
+                if (auto* n = a_arm.b[i]; n && set[i] && Same(n->local, ours[i])) {
+                    n->local.rotate = anim[i].rotate;
+                    n->local.translate = anim[i].translate;
+                }
                 set[i] = false;
             }
         }
@@ -299,14 +314,27 @@ namespace ArmPose
     {
         float a = 0.0f, b = 0.0f, c = 0.0f, spread = 0.0f;
     };
-    constexpr float kTip = 1.9f;   // the last joint to the finger's tip (units, at a scale of 1)
-    // Fingers 1 to 4 (index to pinky); gives where the index finger's tip is.
+    constexpr float kTip = 1.9f;   // fallback distal length at scale 1 when Finger11/12 is absent
+    // 2.9.5: Measure real index-finger distal phalanx length directly from this skeleton's Finger11->Finger12 segment
+    // so XPMSSE's 0.8517 female hand scale (real distal ~1.17 u vs hardcoded 1.90 u) lands dead-on the glass!
+    inline float IndexTipLen(const Arm& a_arm, float a_scale)
+    {
+        auto *b1 = a_arm.Finger(1, 1), *b2 = a_arm.Finger(1, 2);
+        if (b1 && b2) {
+            const float seg = Len(b2->world.translate - b1->world.translate);
+            if (seg > 0.4f && seg < 6.0f && std::isfinite(seg)) return seg * 0.85f;
+        }
+        const float hs = a_arm.b[kHand] && a_arm.b[kHand]->world.scale > 0.1f ? a_arm.b[kHand]->world.scale : a_scale;
+        return 1.55f * hs;
+    }
+    // Fingers 1 to 4 (index to pinky); gives where the index finger's real tip is.
     inline P3 Fingers(const Arm& a_arm, const std::array<Bend, 4>& a_bends, float a_scale)
     {
         P3 tip = a_arm.b[kHand] ? a_arm.b[kHand]->world.translate : P3{};
         const auto frame = FrameOf(a_arm);
         if (!frame) return tip;
         const float hand = a_arm.right ? 1.0f : -1.0f;
+        const float tipLen = IndexTipLen(a_arm, a_scale);
         for (int f = 1; f <= 4; ++f) {
             const auto& bend = a_bends[static_cast<std::size_t>(f - 1)];
             const auto base = AxisAngle(frame->palm, bend.spread * hand) * frame->fingers;
@@ -320,11 +348,66 @@ namespace ArmPose
                 const auto want = Unit(AxisAngle(axis, to[j]) * base);
                 if (next) TurnWorld(bone, Between(Unit(next->world.translate - bone->world.translate), want));
                 else if (j == 2) TurnWorld(bone, Between(before, want));   // (it carries on from the joint before)
-                if (f == 1) tip = bone->world.translate + want * (kTip * a_scale);
+                if (f == 1) tip = bone->world.translate + want * tipLen;
                 before = want;
             }
         }
         return tip;
+    }
+    // 2.9.5: 3-joint analytical index-finger IK (post-Unwring micro-convergence) — locks the real index fingertip
+    // dead-on a_target on SlateScreen (< 0.15 u error) while arching naturally along +a_normal above the glass.
+    inline P3 IndexTo(const Arm& a_arm, const P3& a_target, const P3& a_normal, float a_scale)
+    {
+        auto *b0 = a_arm.Finger(1, 0), *b1 = a_arm.Finger(1, 1), *b2 = a_arm.Finger(1, 2);
+        if (!b0 || !b1 || !b2) return a_target;
+        const auto N = Unit(a_normal);
+        const P3 p0 = b0->world.translate;
+        const float l0 = std::max(0.5f * a_scale, Len(b1->world.translate - p0));
+        const float l1 = std::max(0.4f * a_scale, Len(b2->world.translate - b1->world.translate));
+        const float l2 = IndexTipLen(a_arm, a_scale);
+        const float lDist = l1 + l2;
+        const auto toT = a_target - p0;
+        const float rawD = Len(toT);
+        if (!(rawD > 1e-4f)) return b2->world.translate;
+        const float maxReach = (l0 + lDist) * 0.995f;
+        const float minReach = std::abs(l0 - lDist) + 0.18f * a_scale;
+        const float d = std::clamp(rawD, minReach, maxReach);
+        const auto dir = toT * (1.0f / rawD);
+        // Arch knuckle gently outward along +N (away from glass) so the finger curves downward onto the key pad
+        auto pole = N - dir * Dot(N, dir);
+        if (Len(pole) < 1e-4f) {
+            const auto frame = FrameOf(a_arm);
+            pole = frame ? (frame->palm * -1.0f) : P3{ 0.0f, 0.0f, 1.0f };
+            pole = pole - dir * Dot(pole, dir);
+        }
+        pole = Unit(pole, N);
+        const float a = (l0 * l0 - lDist * lDist + d * d) / (2.0f * d);
+        const float h = std::sqrt(std::max(l0 * l0 - a * a, 0.0f));
+        const P3 j1Want = p0 + dir * a + pole * h;
+        const auto d0 = Unit(j1Want - p0);
+        TurnWorld(b0, Between(Unit(b1->world.translate - b0->world.translate), d0));
+        // Second two segments (l1, l2) solve cleanly from actual j1 to a_target with slight arch along +N
+        const P3 j1 = b1->world.translate;
+        const auto toT1 = a_target - j1;
+        const float d1Raw = Len(toT1);
+        if (!(d1Raw > 1e-4f)) return b2->world.translate;
+        const float d1Clamped = std::clamp(d1Raw, std::abs(l1 - l2) + 0.1f * a_scale, (l1 + l2) * 0.998f);
+        const auto dir1 = toT1 * (1.0f / d1Raw);
+        auto pole1 = N - dir1 * Dot(N, dir1);
+        pole1 = Len(pole1) > 1e-4f ? Unit(pole1) : pole;
+        const float a1 = (l1 * l1 - l2 * l2 + d1Clamped * d1Clamped) / (2.0f * d1Clamped);
+        const float h1 = std::sqrt(std::max(l1 * l1 - a1 * a1, 0.0f));
+        const P3 j2Want = j1 + dir1 * a1 + pole1 * h1;
+        const auto d1 = Unit(j2Want - j1);
+        TurnWorld(b1, Between(Unit(b2->world.translate - j1), d1));
+        const P3 j2 = b2->world.translate;
+        const auto d2 = Unit(a_target - j2, d1);
+        if (Below(b2, b1)) {
+            b2->local.rotate = M3{};
+            Refresh(b2);
+        }
+        TurnWorld(b2, Between(d1, d2));
+        return j2 + d2 * l2;
     }
     // The last joint of a finger lies along the one before it when the animation leaves the finger straight; its own axis
     // is measured once from the animation's hand, so a finger the animation had curled starts from the truth.
@@ -439,6 +522,10 @@ namespace ArmPose
                 topGrip = true;
             }
         }
+        // 2.9.5: Keep held phones strictly upright portrait during normal reading (never let wrist/twist clamps roll U
+        // sideways!). Only allow extreme Selfie Studio backwards angles (when requested screen is turned sharply away)
+        // to deflect N/U with the wrist clamp.
+        const P3 wantedN = N, wantedU = U;
         auto F = Unit(Ag * 0.699f + Ug * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - Ag * 0.111f);
         // 2.9.2: Seat phone slightly further from the thumb base (+Ag +0.83u, +N +0.44u) so the side bezel clears the thumb pad cleanly
         const auto holdOff = [&](const P3& a_ag, const P3& a_ug, const P3& a_n) {
@@ -482,15 +569,21 @@ namespace ArmPose
         M3 twistFix{};
         Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist, &twistFix);
         const bool twistClamped = std::abs(twistFix.entry[0][0] - 1.0f) > 1e-4f || std::abs(twistFix.entry[1][1] - 1.0f) > 1e-4f || std::abs(twistFix.entry[2][2] - 1.0f) > 1e-4f;
-        if (twistClamped) {
+        if (twistClamped && a_pole == std::nullopt) {
+            // Only let extreme Selfie Studio angles (no readPole) deflect the device with forearm twist clamp
             N = Unit(twistFix * N);
             U = Unit(twistFix * U - N * Dot(twistFix * U, N));
             A = Unit(twistFix * A);
             Ug = Unit(twistFix * Ug - N * Dot(twistFix * Ug, N));
             Ag = Unit(twistFix * Ag);
         }
+        // For casual reading (a_pole supplied), keep screen strictly upright portrait (no sideways tilt/roll!)
+        if (a_pole.has_value()) {
+            N = wantedN;
+            U = Unit(wantedU - N * Dot(wantedU, N), wantedU);
+        }
         const auto& hand = a_arm.b[kHand]->world;
-        const auto at = twistClamped ? (hand.translate + holdOff(Ag, Ug, N)) : (a_d.at + (hand.translate - wrist));
+        const auto at = (twistClamped && !a_pole.has_value()) ? (hand.translate + holdOff(Ag, Ug, N)) : (a_d.at + (hand.translate - wrist));
         Fingers(a_arm, { Bend{ 0.125f, 0.0f, 0.05f, 0.045f }, Bend{ 0.227f, 0.023f, 0.789f, 0.019f }, Bend{ 0.255f, 0.056f, 0.804f, -0.159f }, Bend{ 0.129f, 0.102f, 0.756f, -0.251f } }, a_scale);
         // 2.9.2: Thumb rests cleanly along the near bezel edge without clipping inward into the phone side
         Thumb(a_arm, { Ug * 0.90f - Ag * 0.34f + N * 0.28f, Ug * 0.76f + Ag * 0.04f + N * 0.65f, Ug * 0.36f + Ag * 0.38f + N * 0.85f });
@@ -552,32 +645,30 @@ namespace ArmPose
     inline InHand HoldShow(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
-        auto N = Unit(a_d.normal);
-        auto U = Unit(a_d.up - N * Dot(a_d.up, N));
-        // Axis across the phone toward the far edge (opposite the holding arm's side when facing the viewer)
-        auto A = a_arm.right ? Unit(Cross(N, U)) : Unit(Cross(U, N));
-        // 2.9.1: Real side-pinch presentation grip: seat palm firmly behind casing so curled fingers wrap visibly
-        // around the far bezel edge while the thumb hooks snugly around the near bezel edge (no flat "glued" palm).
-        auto F = Unit(U * 0.78f + A * 0.54f - N * 0.14f);
-        auto palm = Unit(N * 0.94f + U * 0.14f - A * 0.28f);
+        const auto N = Unit(a_d.normal);
+        const auto U = Unit(a_d.up - N * Dot(a_d.up, N));
+        // 2.9.5: Axis across the phone from the holding hand's side toward the FAR bezel edge (Cross(U, N) = -right for right hand!)
+        const auto A = a_arm.right ? Unit(Cross(U, N)) : Unit(Cross(N, U));
+        // Natural IRL upright presentation pinch grip: right hand enters from the right/bottom, fingers cross behind
+        // casing toward the far edge (-right) and curl snugly onto the far bezel while thumb hooks the near bezel,
+        // keeping screen normal N & vertical U locked dead-on toward the viewer (0.0 deg yaw/roll!).
+        auto F = Unit(U * 0.78f + A * 0.62f - N * 0.14f);
+        auto palm = Unit(N * 0.94f - U * 0.14f - A * 0.30f);
         const auto wristOff = [&](const P3& a_n, const P3& a_u, const P3& a_a) {
-            return (a_u * 4.55f + a_n * 2.50f + a_a * 1.55f) * a_scale;
+            return (a_u * 4.55f + a_n * 3.35f + a_a * 2.65f) * a_scale;
         };
         auto wrist = a_d.at - wristOff(N, U, A);
-        const auto pole = a_side * 0.50f - worldUp * 0.86f - a_fwd * 0.18f;
+        const auto pole = a_side * 0.46f - worldUp * 0.88f - a_fwd * 0.08f;
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
         if (auto *fore = a_arm.b[4], *handNode = a_arm.b[kHand]; fore && handNode) {
             const auto foreAxis = Unit(handNode->world.translate - fore->world.translate, F);
-            bool clamped = false;
             const float flex = std::asin(std::clamp(Dot(foreAxis, palm), -1.0f, 1.0f));
             if (std::abs(flex) > kMaxWristFlex) {
                 const auto flexAxis = Cross(palm, foreAxis);
                 if (Len(flexAxis) > 1e-5f) {
                     const auto fix = AxisAngle(flexAxis, (flex > 0.0f ? 1.0f : -1.0f) * (std::abs(flex) - kMaxWristFlex));
                     F = Unit(fix * F), palm = Unit(fix * palm);
-                    N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
-                    clamped = true;
                 }
             }
             const float cone = std::acos(std::clamp(Dot(foreAxis, F), -1.0f, 1.0f));
@@ -585,28 +676,15 @@ namespace ArmPose
                 const auto coneAxis = Cross(F, foreAxis);
                 const auto fix = AxisAngle(Len(coneAxis) > 1e-5f ? coneAxis : palm, cone - kMaxWristCone);
                 F = Unit(fix * F), palm = Unit(fix * palm);
-                N = Unit(fix * N), U = Unit(fix * U - N * Dot(fix * U, N)), A = Unit(fix * A);
-                clamped = true;
-            }
-            if (clamped) {
-                wrist = a_d.at - wristOff(N, U, A);
-                Reach(a_arm, wrist, pole);
             }
         }
         Orient(a_arm, F, palm);
-        M3 twistFix{};
-        Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist, &twistFix);
-        const bool twistClamped = std::abs(twistFix.entry[0][0] - 1.0f) > 1e-4f || std::abs(twistFix.entry[1][1] - 1.0f) > 1e-4f || std::abs(twistFix.entry[2][2] - 1.0f) > 1e-4f;
-        if (twistClamped) {
-            N = Unit(twistFix * N);
-            U = Unit(twistFix * U - N * Dot(twistFix * U, N));
-            A = Unit(twistFix * A);
-        }
+        Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist);
         const auto& hand = a_arm.b[kHand]->world;
-        const auto at = twistClamped ? (hand.translate + wristOff(N, U, A)) : (a_d.at + (hand.translate - wrist));
-        // 2.9.3: Fingers curl decisively around the far bezel edge without poking past the front glass
-        Fingers(a_arm, { Bend{ 0.44f, 0.74f, 0.62f, 0.04f }, Bend{ 0.42f, 0.78f, 0.66f, 0.0f }, Bend{ 0.46f, 0.80f, 0.68f, -0.04f }, Bend{ 0.54f, 0.84f, 0.70f, -0.09f } }, a_scale);
-        Thumb(a_arm, { U * 0.66f - A * 0.52f + N * 0.22f, U * 0.70f - A * 0.26f + N * 0.44f, U * 0.60f + A * 0.16f + N * 0.46f });
+        const auto at = a_d.at + (hand.translate - wrist);
+        // Proximal & middle joints rest flat behind back casing; distal tips hook cleanly onto the far bezel edge
+        Fingers(a_arm, { Bend{ 0.05f, 0.04f, 0.52f, 0.04f }, Bend{ 0.06f, 0.04f, 0.58f, 0.0f }, Bend{ 0.08f, 0.06f, 0.62f, -0.04f }, Bend{ 0.10f, 0.08f, 0.60f, -0.09f } }, a_scale);
+        Thumb(a_arm, { U * 0.68f - A * 0.50f + N * 0.20f, U * 0.72f - A * 0.24f + N * 0.42f, U * 0.62f + A * 0.16f + N * 0.42f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
@@ -635,20 +713,20 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.4: Mathematically separated stacked Dual-Grip verified >= 2.5 u bone-to-bone clearance on BOTH synthetic
-        // AND real XPMSSE skeleton_female.nif (16.05 u forearm, 0.8517 hand scale):
-        // Left hand cradles upper-mid back shell while right hand stacks cleanly lower & deeper (-3.9 u N, -5.6 u U)
-        // with fingers running below left's palm — zero palm/finger interpenetration while both thumbs reach the keyboard.
+        // 2.9.5: Real IRL two-thumb cradle grip verified on BOTH synthetic AND real XPMSSE skeleton_female.nif:
+        // Both hands stay firmly on the phone's side edges & lower back (never dropping off the bottom of the phone!),
+        // with a clean subtle vertical + depth stack (left upper-mid back, right lower back) so fingers nest cleanly
+        // without clipping while both thumbs sit comfortably over the QWERTY keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Genuine 3D hand-thickness separation verified on BOTH synthetic & real XPMSSE female skeleton
-            const float posU = isRight ? -6.15f : -1.60f;
-            const float posN = isRight ? -4.45f : -2.10f;
-            const float posR = isRight ? 5.75f : 5.95f;
-            // Left cradles upper back angled upward; right cradles lower edge angled slightly down & away (-N)
-            auto F = Unit(inward * 0.72f + U * (isRight ? -0.06f : 0.56f) - N * (isRight ? 0.42f : 0.14f));
-            auto palm = Unit(N * (isRight ? 0.64f : 0.78f) + inward * (isRight ? 0.66f : 0.56f) + U * (isRight ? 0.38f : 0.14f));
+            // Both wrists stay right alongside the lower corners of the phone (height -5.14..+5.14 u), cleanly separated in U & N
+            const float posU = isRight ? -3.85f : -1.75f;
+            const float posN = isRight ? -3.45f : -1.85f;
+            const float posR = isRight ? 5.30f : 5.45f;
+            // Left fingers angle up-across the upper-mid back; right fingers cradle the lower back neatly behind/underneath
+            auto F = Unit(inward * (isRight ? 0.64f : 0.56f) + U * (isRight ? 0.16f : 0.78f) - N * (isRight ? 0.46f : 0.24f));
+            auto palm = Unit(N * (isRight ? 0.70f : 0.80f) + inward * (isRight ? 0.64f : 0.56f) + U * (isRight ? 0.30f : 0.16f));
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
@@ -674,9 +752,9 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Natural stacked finger curl behind casing: right fingers rest gently beneath left's hand
+            // Natural curled cradle behind casing: right fingers hug lower back, left fingers support mid back
             if (isRight) {
-                Fingers(arm, { Bend{ 0.30f, 0.42f, 0.34f, 0.04f }, Bend{ 0.34f, 0.46f, 0.38f, 0.0f }, Bend{ 0.38f, 0.50f, 0.42f, -0.04f }, Bend{ 0.44f, 0.56f, 0.46f, -0.08f } }, a_scale);
+                Fingers(arm, { Bend{ 0.36f, 0.50f, 0.40f, 0.04f }, Bend{ 0.40f, 0.54f, 0.44f, 0.0f }, Bend{ 0.44f, 0.58f, 0.48f, -0.04f }, Bend{ 0.50f, 0.62f, 0.50f, -0.08f } }, a_scale);
             } else {
                 Fingers(arm, { Bend{ 0.38f, 0.54f, 0.44f, 0.05f }, Bend{ 0.42f, 0.58f, 0.48f, 0.0f }, Bend{ 0.46f, 0.62f, 0.52f, -0.05f }, Bend{ 0.52f, 0.68f, 0.56f, -0.09f } }, a_scale);
             }
@@ -739,6 +817,9 @@ namespace ArmPose
             }
         }
         Unwring(a_arm, a_animHand);
+        // 2.9.5: Post-Unwring 3-joint analytical index-finger IK micro-convergence so the real index fingertip lands
+        // dead-on the exact key/character on SlateScreen (< 0.15 u) on every skeleton & hand scale!
+        IndexTo(a_arm, a_touch, N, a_scale);
         Thumb(a_arm, { H * 0.75f - U * 0.45f + N * 0.15f, H * 0.95f - U * 0.15f - N * 0.05f, H * 0.97f - U * 0.05f - N * 0.15f });
         return true;
     }

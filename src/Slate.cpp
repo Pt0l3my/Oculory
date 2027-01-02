@@ -739,7 +739,10 @@ namespace
         }
         if (up) return;   // the game turns their head
         auto at = a_u.slate->world.translate;
-        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, at);   // (the eyes go by this)
+        // 2.9.5: Don't fight ArmPose::Look + OGaze with vanilla SetHeadtrackTarget while Oculory's arm & gaze drive the head
+        if (!a_u.arm) {
+            if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, at);
+        }
         Poses::GazeAt(a_actor, at);
     }
 
