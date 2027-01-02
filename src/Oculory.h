@@ -1700,6 +1700,7 @@ namespace Poses
     void ArmFrames(bool allowPaused = false);        // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
     bool LockArmsBeforeDraw();                       // 2.9.4: game thread, right before Main::Draw: re-locks any arm overwritten after PlayerCamera::Update
     void LockGazeBeforeDraw();                       // 2.9.6: game thread, right before Main::Draw: applies temporally-smoothed body-anchored head gaze
+    void LockBeforePhysics();                        // 2.10.1: pre-physics arm & gaze lock in Main::Update+0xc26 BEFORE Faster HDT-SMP
     void LockActorPostAnim(RE::Actor* a_actor);      // 2.9.9: per-actor post-animation hook (runs BEFORE Faster HDT-SMP steps cloth physics)
     int DumpNearbyPoses(bool all = true);            // 2.10.0: snapshot active phone-holding NPCs into Oculory_pose_probe.log
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)

@@ -552,6 +552,33 @@ namespace
     {
         if (std::exchange(g_ownFrame, false)) PutRootBack();   // (nothing else would before the camera's own next move)
     }
+    // 2.10.1: Pre-physics hook at Main::Update+0xc26 (installed lazily on the first camera frame, strictly AFTER
+    // Faster HDT-SMP and OGaze have installed their hooks!). Re-locks any animation-overwritten phone arms & head gaze
+    // BEFORE Faster HDT-SMP steps cloth/hair physics so sleeves & SMP hair never see a 1-frame snap back to idle.
+    struct MainUpdatePrePhysics
+    {
+        static std::uintptr_t thunk(std::uintptr_t a1, std::uintptr_t a2, std::uintptr_t a3, std::uintptr_t a4)
+        {
+            Util::Safely("Pre-physics arm & gaze lock", [] { Poses::LockBeforePhysics(); });
+            return func(a1, a2, a3, a4);
+        }
+        static inline REL::Relocation<decltype(thunk)> func;
+    };
+    void InstallPrePhysicsHook()
+    {
+        if (!REL::Module::IsAE()) return;
+        const auto ver = REL::Module::get().version();
+        if (ver < REL::Version(1, 6, 1130, 0)) return;
+        const REL::Relocation<std::uintptr_t> site{ REL::ID(36564), 0xC26 };
+        const auto addr = site.address();
+        if (!addr || *reinterpret_cast<const std::uint8_t*>(addr) != 0xE8) {
+            logger::info("Poses: Main::Update+0xc26 opcode mismatch (not 0xE8), skipping pre-physics hook");
+            return;
+        }
+        MainUpdatePrePhysics::func = SKSE::GetTrampoline().write_call<5>(addr, MainUpdatePrePhysics::thunk);
+        logger::info("Poses: pre-physics lock installed at Main::Update+0xc26 (runs BEFORE Faster HDT-SMP & OGaze)");
+    }
+
     struct CameraUpdate
     {
         static void thunk(RE::TESCamera* a_this)
@@ -560,7 +587,10 @@ namespace
             func(a_this);
             Util::Safely("The probe's frame", [] { Probe::Frame(); });
             Util::Safely("The camera's frame", [&] {
-                if (!g_cameraSeen.exchange(true)) logger::info("Eye pictures: the camera's frames are arriving");
+                if (!g_cameraSeen.exchange(true)) {
+                    logger::info("Eye pictures: the camera's frames are arriving");
+                    InstallPrePhysicsHook();
+                }
                 g_cameraRan = true;
                 EachFrame();
             });

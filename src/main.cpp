@@ -406,7 +406,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     g_mainThread = std::this_thread::get_id();
     logger::info("Oculory {} loading", PLUGIN_VERSION);
     Migrate::Run();   // before anything reads its files: SNChatbox's settings and data, copied once
-    SKSE::AllocTrampoline(160);   // the camera's per-frame hook (a call site in PlayerCamera::Update, 1.15.0), the input hook (2.1.4), the finished scene (2.1.8), your view (2.1.9)
+    SKSE::AllocTrampoline(224);   // camera hook (PlayerCamera::Update), pre-physics hook (Main::Update+0xc26), input hook, finished scene, player view
     Typing::Install();           // 2.1.4: typing in the game (the input dispatch's call site, checked before it is patched)
     Reshade::Init();   // 2.0.0: before the game makes its window, so ReShade announces its effect runtime to Oculory
 

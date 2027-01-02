@@ -605,10 +605,11 @@ namespace ArmPose
         // to deflect N/U with the wrist clamp.
         const P3 wantedN = N, wantedU = U;
         auto F = Unit(Ag * 0.699f + Ug * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - Ag * 0.111f);
-        // 2.10.0: Self-calibrated by each NPC's measured palmLen & handScale + glove thickness so small hands, large
-        // male hands, and armored gloves all seat the phone cleanly above the palm with zero bottom-corner clipping!
+        // 2.10.0 / 2.10.1: Self-calibrated by each NPC's measured palmLen & handScale + glove thickness, shifted away
+        // from the thumb thenar mound (Ag 3.75, N 3.60) so the phone never clips into the thumb webbing while all 4
+        // fingertips hug the far bezel snugly!
         const auto holdOff = [&](const P3& a_ag, const P3& a_ug, const P3& a_n) {
-            return a_ag * (4.65f * hS) + a_ug * (5.20f * hS) + a_n * ((3.25f * hp.palmRatio + hp.palmThick) * a_scale);
+            return a_ag * (4.15f * hS) + a_ug * (5.25f * hS) + a_n * ((3.15f * hp.palmRatio + hp.palmThick) * a_scale);
         };
         auto wrist = a_d.at - holdOff(Ag, Ug, N);
         const auto basePole = a_pole ? *a_pole : (topGrip ? (a_side * 0.65f - a_fwd * 0.55f + worldUp * 0.15f) : (a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f));
@@ -664,8 +665,8 @@ namespace ArmPose
         const auto& hand = a_arm.b[kHand]->world;
         const auto at = (twistClamped && !a_pole.has_value()) ? (hand.translate + holdOff(Ag, Ug, N)) : (a_d.at + (hand.translate - wrist));
         Fingers(a_arm, { Bend{ 0.125f, 0.0f, 0.05f, 0.045f }, Bend{ 0.227f, 0.023f, 0.789f, 0.019f }, Bend{ 0.255f, 0.056f, 0.804f, -0.159f }, Bend{ 0.129f, 0.102f, 0.756f, -0.251f } }, a_scale);
-        // 2.9.2: Thumb rests cleanly along the near bezel edge without clipping inward into the phone side
-        Thumb(a_arm, { Ug * 0.90f - Ag * 0.34f + N * 0.28f, Ug * 0.76f + Ag * 0.04f + N * 0.65f, Ug * 0.36f + Ag * 0.38f + N * 0.85f });
+        // 2.10.1: Thumb rests cleanly up and slightly outward along the outside of the near bezel (zero bezel/glass clip)
+        Thumb(a_arm, { Ug * 0.86f - Ag * 0.44f + N * 0.26f, Ug * 0.88f - Ag * 0.22f + N * 0.42f, Ug * 0.82f - Ag * 0.05f + N * 0.56f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
@@ -691,24 +692,27 @@ namespace ArmPose
         const float minReach = std::abs(l0 - lDist) + 0.25f * a_scale;
         const float d = std::clamp(rawD, minReach, maxReach);
         const auto dir = toT * (1.0f / rawD);
-        // Arch pole: mostly +N (out in front of glass) with slight +U so the thumb bows gracefully over the bezel
-        auto pole = N * 0.92f + U * 0.35f;
+        // Arch pole: strongly +N (well in front of the front glass) with gentle +U so the thumb knuckle bows OVER the
+        // side bezel and approaches the glass from above — never slicing through the screen!
+        auto pole = N * 0.96f + U * 0.28f;
         pole = pole - dir * Dot(pole, dir);
         pole = Len(pole) > 1e-4f ? Unit(pole) : Unit(Cross(dir, U), N);
         const float a = (l0 * l0 - lDist * lDist + d * d) / (2.0f * d);
         const float h = std::sqrt(std::max(l0 * l0 - a * a, 0.0f));
-        const P3 mid = p0 + dir * a + pole * h;
+        P3 mid = p0 + dir * a + pole * h;
+        // Enforce minimum +N arch clearance on the middle thumb joint above the glass target plane
+        const float midAbove = Dot(mid - a_target, N);
+        const float minMidAbove = 1.15f * a_scale;
+        if (midAbove < minMidAbove) mid = mid + N * (minMidAbove - midAbove);
         const auto d0 = Unit(mid - p0);
         const auto toEnd = Unit((p0 + dir * d) - mid);
-        // Slight distal pad press toward -N when very close to glass so pad meets the key naturally
-        const auto d1 = Unit(toEnd * 0.92f + pole * 0.14f);
-        const auto d2 = Unit(toEnd * 0.96f - N * 0.22f);
+        const auto d1 = Unit(toEnd * 0.84f + N * 0.45f);
+        const auto d2 = Unit(toEnd * 0.90f - N * 0.34f);
         TurnWorld(b0, Between(Unit(b1->world.translate - b0->world.translate), d0));
         const P3 j1 = b1->world.translate;
         const auto cur1 = Unit(b2->world.translate - j1);
         const auto want1 = Unit(a_target - j1);
-        // Blend analytical bend and exact target direction for tight distal accuracy
-        const auto final1 = Unit(d1 * 0.35f + want1 * 0.65f);
+        const auto final1 = Unit(d1 * 0.45f + want1 * 0.55f);
         TurnWorld(b1, Between(cur1, final1));
         const P3 j2 = b2->world.translate;
         const auto final2 = Unit(a_target - j2, d2);
@@ -796,20 +800,19 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.10.0: True IRL two-handed side-bezel portrait grip (self-calibrated to each hand's measured HandProfile!):
-        // Wrists enter along the lower-left and lower-right side edges; palms face INWARD toward the side bezels
-        // (NOT flat up toward the sky like an offering bowl!); all 8 fingers angle inward across the back casing with
-        // natural support curl (staggered vertically so L/R fingers nest cleanly behind the back without protruding
-        // below or in front of the phone) while both thumbs arch cleanly over the lower front keyboard.
+        // 2.10.1: True IRL two-handed palm-seated portrait grip (self-calibrated to each hand's HandProfile):
+        // Both wrists sit symmetrically at the lower-left / lower-right corners so the lower casing rests directly INTO
+        // the cushioned heels of both palms (posN ~ -3.0u, posR ~ 4.9u, posU ~ -4.3/-5.05u), lifting thumb roots cleanly
+        // behind/around the side bezels so thumbs arch OVER the glass instead of slicing through the screen!
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const auto hp = MeasureHand(arm, a_scale, a_gloveThick);
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            const float posR = 3.40f + 2.95f * hp.palmRatio;
-            const float posU = (isRight ? -1.80f : -5.15f) * hp.palmRatio;
-            const float posN = -(1.55f + hp.palmThick);
-            auto F = Unit(inward * 0.46f + U * 0.85f - N * 0.25f);
-            auto palm = Unit(inward * 0.76f + N * 0.58f + U * 0.26f);
+            const float posR = 3.45f + 2.35f * hp.palmRatio;
+            const float posU = -4.55f * hp.palmRatio;
+            const float posN = -(2.45f + 0.55f * hp.palmRatio + hp.palmThick);
+            auto F = Unit(inward * 0.08f + U * 0.96f - N * 0.25f);
+            auto palm = Unit(N * 0.72f + inward * 0.64f + U * 0.26f);
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows rest comfortably beside & slightly behind the outer ribcage, clear of any bust size
@@ -837,10 +840,10 @@ namespace ArmPose
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
             // Natural back-casing support curl: fingers hug behind the back casing pointing inward (never sticking out below!)
             Fingers(arm, {
-                Bend{ 0.44f, 0.36f, 0.22f, 0.06f },
-                Bend{ 0.48f, 0.40f, 0.24f, 0.02f },
-                Bend{ 0.52f, 0.44f, 0.26f, -0.02f },
-                Bend{ 0.56f, 0.48f, 0.28f, -0.06f }
+                Bend{ 0.54f, 0.48f, 0.32f, 0.06f },
+                Bend{ 0.58f, 0.52f, 0.34f, 0.02f },
+                Bend{ 0.62f, 0.56f, 0.36f, -0.02f },
+                Bend{ 0.66f, 0.60f, 0.38f, -0.06f }
             }, a_scale);
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
@@ -1178,16 +1181,8 @@ namespace ArmPose
                                 applyTurn(neck, 0.35f);
                                 FreshUpTo(neck, head);
                                 applyTurn(head, 0.65f);
-                                // Remove residual head roll relative to worldUp so sideways TDM roll never leaks through
-                                const auto fNow = Unit(head->world.rotate * a_ahead);
-                                const auto uNow = Unit(head->world.rotate * P3{ 0.0f, 0.0f, 1.0f });
-                                const auto uWant = Unit(worldUp - fNow * Dot(worldUp, fNow), uNow);
-                                const float rollAng = std::atan2(Dot(Cross(uNow, uWant), fNow), std::clamp(Dot(uNow, uWant), -1.0f, 1.0f));
-                                if (std::abs(rollAng) > 0.02f && std::abs(rollAng) < 1.2f) {
-                                    const auto rFix = AxisAngle(fNow, rollAng * a_w);
-                                    head->local.rotate = Square(head->parent->world.rotate.Transpose() * (rFix * head->world.rotate));
-                                    head->world = head->parent->world * head->local;
-                                }
+                                // 2.10.1: Removed broken head->world.rotate*(0,0,1) roll-fix (on Skyrim's skeleton,
+                                // local +Z on NPC Head is the LEFT ear, NOT up — that snapped heads violently left!).
                                 a_m.turned = std::hypot(trimDead(targetYaw - curYaw, deadYaw), trimDead(targetPitch - curPitch, deadPitch)) * a_w;
                             }
                         }

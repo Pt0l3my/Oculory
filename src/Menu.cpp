@@ -1,4 +1,5 @@
 #include "Oculory.h"
+#include "PublicAPI.h"
 
 // SNC:SMF-API: SKSE Menu Framework (Nexus 120352) draws Dear ImGui menus for SKSE plugins through its own DLL; the
 // vendored header (include/smf/SKSEMenuFramework.h) finds SKSEMenuFramework.dll's exports at run time, so without that
@@ -3838,6 +3839,593 @@ namespace
         TabRow("##stTabs", { { "Flare", TabFlare }, { "Your panel", TabPanel }, { "Tiers and renown", TabTiers, false } }, v);
     }
 
+    // ---- 2.10.1: Supported Plugins & Integrations main tab ---------------------------------------------------------
+    enum class PlugLight
+    {
+        Off = 0,     // not installed / not detected
+        Standby = 1, // detected, but feature disabled in settings or waiting for save/runtime
+        Active = 2,  // detected and actively in use
+    };
+
+    struct PlugFeature
+    {
+        std::string name;
+        PlugLight light = PlugLight::Off;
+        std::string status;
+        std::string detail;
+    };
+
+    struct PlugEntry
+    {
+        std::string id;
+        std::string name;
+        std::string role;
+        PlugLight light = PlugLight::Off;
+        std::string summary;
+        std::vector<PlugFeature> features;
+    };
+
+    void DrawGlowLight(PlugLight a_light, float a_radius = 5.2f)
+    {
+        const float h = GetTextLineHeight();
+        const float boxW = a_radius * 3.4f;
+        const auto p = GetCursorScreenPos();
+        Dummy(ImVec2(boxW, h));
+        if (auto* dl = GetWindowDrawList()) {
+            const ImVec2 c(p.x + boxW * 0.5f, p.y + h * 0.52f);
+            if (a_light == PlugLight::Active) {
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius * 2.05f, IM_COL32(36, 235, 118, 28), 24);
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius * 1.48f, IM_COL32(42, 245, 128, 72), 24);
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius, IM_COL32(58, 250, 136, 255), 24);
+                ImDrawListManager::AddCircleFilled(dl, ImVec2(c.x - a_radius * 0.28f, c.y - a_radius * 0.28f), a_radius * 0.34f, IM_COL32(225, 255, 238, 235), 12);
+                ImDrawListManager::AddCircle(dl, c, a_radius + 0.5f, IM_COL32(160, 255, 198, 175), 24, 1.0f);
+            } else if (a_light == PlugLight::Standby) {
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius * 1.90f, IM_COL32(255, 188, 52, 26), 24);
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius * 1.38f, IM_COL32(255, 192, 62, 68), 24);
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius, IM_COL32(255, 198, 70, 255), 24);
+                ImDrawListManager::AddCircleFilled(dl, ImVec2(c.x - a_radius * 0.25f, c.y - a_radius * 0.25f), a_radius * 0.32f, IM_COL32(255, 245, 210, 220), 12);
+                ImDrawListManager::AddCircle(dl, c, a_radius + 0.5f, IM_COL32(255, 222, 140, 165), 24, 1.0f);
+            } else {
+                ImDrawListManager::AddCircleFilled(dl, c, a_radius * 0.92f, IM_COL32(72, 78, 88, 190), 20);
+                ImDrawListManager::AddCircle(dl, c, a_radius * 0.96f, IM_COL32(118, 126, 138, 150), 20, 1.1f);
+            }
+        }
+    }
+
+    ImVec4 LightColor(PlugLight a_light)
+    {
+        if (a_light == PlugLight::Active) return ImVec4(0.32f, 0.96f, 0.56f, 1.0f);
+        if (a_light == PlugLight::Standby) return ImVec4(1.00f, 0.78f, 0.32f, 1.0f);
+        return ImVec4(0.56f, 0.60f, 0.66f, 1.0f);
+    }
+
+    std::filesystem::path MenuDataDir()
+    {
+        wchar_t buf[MAX_PATH]{};
+        const DWORD n = ::GetModuleFileNameW(nullptr, buf, MAX_PATH);
+        return std::filesystem::path(std::wstring(buf, n)).parent_path() / L"Data";
+    }
+
+    bool HasModEsp(const char* a_name)
+    {
+        auto* dh = RE::TESDataHandler::GetSingleton();
+        return dh && dh->LookupModByName(a_name) != nullptr;
+    }
+
+    bool HasDll(const wchar_t* a_dll)
+    {
+        return ::GetModuleHandleW(a_dll) != nullptr;
+    }
+
+    std::vector<PlugEntry> CollectSupportedPlugins(const json& v)
+    {
+        std::vector<PlugEntry> out;
+        const auto dataDir = MenuDataDir();
+        std::error_code ec;
+
+        // 1. SkyrimNet (top of page!)
+        {
+            const bool snAvail = SkyNet::Available();
+            const bool snDll = HasDll(L"SkyrimNet.dll");
+            const int apiVer = (snAvail && PublicGetVersion) ? PublicGetVersion() : 0;
+            const bool memReady = snAvail && PublicIsMemorySystemReady && PublicIsMemorySystemReady();
+            const bool hasPrompt = snAvail && PublicSendCustomPromptToLLM && apiVer >= 8;
+            const bool hasDecision = snAvail && PublicSendCustomDecisionToLLM && apiVer >= 12;
+            const bool hasEvents = snAvail && PublicRegisterEventCallback && PublicGetRecentEvents;
+            const bool hasMemory = snAvail && PublicAddMemory && PublicGetMemoriesForActor && PublicAddWorldKnowledge;
+            const bool hasDecor = snAvail && PublicRegisterDecorator;
+            const bool hasActionsV2 = snAvail && (PublicRegisterNativeActionHandler || PublicRegisterCPPAction);
+            const auto promptDir = dataDir / L"SKSE" / L"Plugins" / L"SkyrimNet" / L"external" / L"community.oculory" / L"prompts";
+            int promptCount = 0;
+            if (std::filesystem::exists(promptDir, ec)) {
+                for (const auto& e : std::filesystem::directory_iterator(promptDir, ec)) {
+                    if (e.is_regular_file() && e.path().extension() == L".prompt") ++promptCount;
+                }
+            }
+            const bool snEventsOn = v.value("snEvents", true);
+            const bool wcMusicOn = v.value("wcMusic", true);
+
+            PlugEntry e;
+            e.id = "skyrimnet";
+            e.name = "SkyrimNet";
+            e.role = "Required · Core AI & LLM Engine";
+            e.light = snAvail ? PlugLight::Active : (snDll ? PlugLight::Standby : PlugLight::Off);
+            e.summary = snAvail
+                ? std::format("Connected (Public API v{} · {} prompt templates)", apiVer, promptCount)
+                : (snDll ? "SkyrimNet.dll loaded, waiting for API handshake" : "Not detected (SkyrimNet.dll)");
+            e.features = {
+                { "Public API & Memory Database", memReady ? PlugLight::Active : (snAvail ? PlugLight::Standby : PlugLight::Off),
+                  memReady ? "Active" : (snAvail ? "Waiting for save" : "Not found"),
+                  snAvail ? std::format("SkyrimNet API v{} ({})", apiVer, memReady ? "memory DB ready" : "load a save to activate memory DB") : "Requires SkyrimNet.dll" },
+                { "Custom LLM Prompts (v8+)", hasPrompt ? PlugLight::Active : PlugLight::Off,
+                  hasPrompt ? "Active" : "Unavailable",
+                  "Powers World chat, SkyBook posts, Resolution Center rulings, quests, cover letters, interviews & SkyTube Music" },
+                { "Decision Model (v12+)", hasDecision ? PlugLight::Active : (snAvail ? PlugLight::Standby : PlugLight::Off),
+                  hasDecision ? "Active" : (snAvail ? "Fallback mode" : "Unavailable"),
+                  "Powers NPC join/reply/refusal choices, ShowPhone consent, and job/case decisions" },
+                { "Event Feed & Dialogue Listeners", hasEvents ? PlugLight::Active : PlugLight::Off,
+                  hasEvents ? "Active" : "Unavailable",
+                  "Subscribes to live dialogue, combat, crime, death, quest & SN Event triggers" },
+                { "Oculory History -> SkyrimNet Events", (snAvail && snEventsOn) ? PlugLight::Active : (snAvail ? PlugLight::Standby : PlugLight::Off),
+                  (snAvail && snEventsOn) ? "Active" : (snAvail ? "Disabled in settings" : "Unavailable"),
+                  "Writes World chat posts, whispers, pictures, shorts, friends, meetings & verdicts into SkyrimNet history (snEvents)" },
+                { "Memories, World Knowledge & Decorators", (hasMemory && hasDecor) ? PlugLight::Active : (snAvail ? PlugLight::Standby : PlugLight::Off),
+                  (hasMemory && hasDecor) ? "Active" : "Unavailable",
+                  "Injects Oculory channel recall, SkyBook profile awareness & relationships into NPC conversations" },
+                { "Actions v2 & Native Handlers", hasActionsV2 ? PlugLight::Active : PlugLight::Off,
+                  hasActionsV2 ? "Active" : "Unavailable",
+                  std::format("Oculory.ShowPhone, Oculory.AskToShowPhone, spell teaching & {} deployed prompt files{}", promptCount, wcMusicOn ? " (incl. Bard Music)" : "") },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 2. UI Host (Magelight UI / PrismaUI)
+        {
+            const bool hasMagelight = HasDll(L"MagelightUI.dll") || std::filesystem::exists(dataDir / L"Magelight" / L"Oculory" / L"index.html", ec);
+            const bool hasPrisma = HasDll(L"PrismaUI.dll") || std::filesystem::exists(dataDir / L"PrismaUI" / L"views" / L"Oculory" / L"index.html", ec);
+            const bool usePrisma = Hosts::UsePrisma();
+            const bool hostUp = Hosts::Get() != nullptr;
+            const bool feedOk = Hosts::Ready("feed");
+            const bool inputOk = Hosts::Ready("input");
+            const bool browserOk = Hosts::Ready("browser");
+
+            PlugEntry e;
+            e.id = "uihost";
+            e.name = "UI Host (Magelight UI / PrismaUI)";
+            e.role = "Required · Chatbox & Oculory Browser";
+            e.light = (hostUp && (feedOk || browserOk)) ? PlugLight::Active : ((hasMagelight || hasPrisma) ? PlugLight::Standby : PlugLight::Off);
+            e.summary = hostUp
+                ? std::format("Using {} (Feed: {}, Browser: {})", usePrisma ? "PrismaUI" : "Magelight UI", feedOk ? "ready" : "loading", browserOk ? "ready" : "loading")
+                : "No active UI host detected";
+            e.features = {
+                { "Magelight UI", (!usePrisma && hostUp) ? PlugLight::Active : (hasMagelight ? PlugLight::Standby : PlugLight::Off),
+                  (!usePrisma && hostUp) ? "Active host" : (hasMagelight ? "Installed (unused)" : "Not installed"),
+                  "Recommended webview host for Oculory Chatbox & Browser (Data/Magelight/Oculory)" },
+                { "PrismaUI", (usePrisma && hostUp) ? PlugLight::Active : (hasPrisma ? PlugLight::Standby : PlugLight::Off),
+                  (usePrisma && hostUp) ? "Active host" : (hasPrisma ? "Installed (unused)" : "Not installed"),
+                  "Alternative webview host (Data/PrismaUI/views/Oculory)" },
+                { "Chatbox Feed & Input Views", (feedOk && inputOk) ? PlugLight::Active : (hostUp ? PlugLight::Standby : PlugLight::Off),
+                  (feedOk && inputOk) ? "Active" : (feedOk ? "Feed ready" : "Waiting"),
+                  "Renders World/Trade/LFM/Recruit/Party/Faction/Whisper/FMR chatbox & smooth scroll" },
+                { "Oculory Browser View", browserOk ? PlugLight::Active : (hostUp ? PlugLight::Standby : PlugLight::Off),
+                  browserOk ? "Active" : "Waiting",
+                  "Renders Skyrim.net, SkyBook, SkyTube Shorts & Music, Flare Market, Storefronts, Jobs & Resolution Center" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 3. Phantasm
+        {
+            const bool dll = HasDll(L"Phantasm.dll");
+            const bool avail = Pictures::Available();
+            const auto pVer = Pictures::PhantasmVersion();
+            const bool avatarsOn = v.value("wcAvatars", true);
+            const bool picsOn = v.value("wcPictures", true);
+            const bool posesOn = v.value("wcPhantasmPoses", true);
+            const bool shortsAvail = Shorts::Available();
+            const bool shortsOn = v.value("wcShorts", true);
+
+            PlugEntry e;
+            e.id = "phantasm";
+            e.name = "Phantasm";
+            e.role = "Recommended · Portraits, Memes & SkyTube Shorts";
+            e.light = avail ? PlugLight::Active : (dll ? PlugLight::Standby : PlugLight::Off);
+            e.summary = avail
+                ? std::format("Active (API v{} · {})", pVer, Pictures::Status())
+                : (dll ? "Phantasm.dll loaded (check version / status)" : "Not detected (Phantasm.dll)");
+            e.features = {
+                { "Phantasm Studio API", avail ? PlugLight::Active : (dll ? PlugLight::Standby : PlugLight::Off),
+                  avail ? std::format("Active (v{})", pVer) : (dll ? "Loaded" : "Not found"),
+                  "Off-screen character, pose & item studio renderer" },
+                { "NPC & Player Portraits", (avail && avatarsOn) ? PlugLight::Active : (avail ? PlugLight::Standby : PlugLight::Off),
+                  (avail && avatarsOn) ? "Active" : (avail ? "Disabled in settings" : "Unavailable"),
+                  "Generates avatars for Chatbox, SkyBook profiles & SkyTube Music vinyl covers (wcAvatars)" },
+                { "Meme Pictures & Item Previews", (avail && picsOn) ? PlugLight::Active : (avail ? PlugLight::Standby : PlugLight::Off),
+                  (avail && picsOn) ? "Active" : (avail ? "Disabled in settings" : "Unavailable"),
+                  "Renders NPC meme shoots, crafted items & Storefront/Trade item thumbnails (wcPictures)" },
+                { "Pose-Pack Cutouts", (avail && posesOn) ? PlugLight::Active : (avail ? PlugLight::Standby : PlugLight::Off),
+                  (avail && posesOn) ? "Active" : (avail ? "Disabled in settings" : "Unavailable"),
+                  "Transparent character cutouts for memes and album artwork (wcPhantasmPoses)" },
+                { "SkyTube Shorts Recorder", shortsAvail ? PlugLight::Active : ((avail && !shortsOn) ? PlugLight::Standby : PlugLight::Off),
+                  shortsAvail ? "Active" : ((avail && !shortsOn) ? "Disabled in settings" : "Unavailable"),
+                  Shorts::Status() },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 4. SeverActions
+        {
+            const bool hasEsp = HasModEsp("SeverActions.esp");
+            const bool hasNative = HasDll(L"SeverActionsNative.dll");
+            const bool entOn = v.value("ecEnterprises", true);
+            const bool jobsBridgeOn = v.value("wcJobsSeverBridge", true);
+
+            PlugEntry e;
+            e.id = "severactions";
+            e.name = "SeverActions";
+            e.role = "Optional · Enterprises, Economy, Companions & Spell Teaching";
+            e.light = (hasEsp || hasNative) ? PlugLight::Active : PlugLight::Off;
+            e.summary = (hasEsp && hasNative)
+                ? "Active (SeverActions.esp + SeverActionsNative.dll)"
+                : hasEsp ? "Active (SeverActions.esp detected)"
+                : hasNative ? "Active (SeverActionsNative.dll detected)"
+                : "Not detected (SeverActions.esp / SeverActionsNative.dll)";
+            e.features = {
+                { "SeverActions.esp", hasEsp ? PlugLight::Active : PlugLight::Off,
+                  hasEsp ? "Loaded" : "Not found",
+                  "Provides Enterprises, job arrangements, companion tag-along state & spell-teaching actions" },
+                { "SeverActionsNative.dll", hasNative ? PlugLight::Active : PlugLight::Off,
+                  hasNative ? "Loaded" : "Not found",
+                  "Native enterprise/economy & cash-book bridge" },
+                { "Enterprises & Jobs Bridge", (hasEsp && entOn && jobsBridgeOn) ? PlugLight::Active : ((hasEsp || hasNative) ? PlugLight::Standby : PlugLight::Off),
+                  (hasEsp && entOn && jobsBridgeOn) ? "Active" : ((hasEsp || hasNative) ? "Disabled in settings" : "Unavailable"),
+                  "Syncs player/NPC businesses, staff rosters, vacancies & Commissions into Oculory Jobs & SkyBook (ecEnterprises / wcJobsSeverBridge)" },
+                { "Party & Companion Tag-Along", hasEsp ? PlugLight::Active : PlugLight::Off,
+                  hasEsp ? "Active" : "Unavailable",
+                  "Recognizes SeverActions companions in Oculory Party chat & group events" },
+                { "Spell Teaching -> Julianos Quests", hasEsp ? PlugLight::Active : PlugLight::Off,
+                  hasEsp ? "Active" : "Unavailable",
+                  "Tracks spells taught via SeverActions/SkyrimNet toward daily/weekly Julianos quests" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 5. OGaze
+        {
+            const bool dll = HasDll(L"OGaze.dll");
+            const bool api = OGazeLink::Available();
+            const bool gazeOn = v.value("wcEyeGaze", true);
+
+            PlugEntry e;
+            e.id = "ogaze";
+            e.name = "OGaze";
+            e.role = "Optional · Eye-First Gaze & Pre-Physics Arm Coordination";
+            e.light = api ? PlugLight::Active : (dll ? PlugLight::Standby : PlugLight::Off);
+            e.summary = api
+                ? "Connected (OGaze SKSE Messaging API v2)"
+                : (dll ? "OGaze.dll loaded (API v2 handshake not received)" : "Not detected (OGaze.dll)");
+            e.features = {
+                { "OGaze Messaging API v2", api ? PlugLight::Active : (dll ? PlugLight::Standby : PlugLight::Off),
+                  api ? "Active" : (dll ? "Outdated / waiting" : "Not found"),
+                  "Direct zero-dependency SKSE messaging bridge (OGaze 3.5.2+)" },
+                { "Pre-Physics Frame Callback", api ? PlugLight::Active : PlugLight::Off,
+                  api ? "Active" : "Unavailable",
+                  "Locks held phone arms & eyes in Main::Update before Faster HDT-SMP steps cloth/hair physics" },
+                { "Held-Hand Shoulder Coordination", api ? PlugLight::Active : PlugLight::Off,
+                  api ? "Active" : "Unavailable",
+                  "Reports held left/right phone hands (SetHandHeld) so OGaze suppresses shoulder twist" },
+                { "Phone Eye-First Gaze", (api && gazeOn) ? PlugLight::Active : (gazeOn ? PlugLight::Standby : PlugLight::Off),
+                  (api && gazeOn) ? "Active (OGaze synced)" : (gazeOn ? "Standalone native gaze" : "Disabled in settings"),
+                  "Coordinates eye-first looking at the phone screen, selfie lens & ShowPhone (wcEyeGaze)" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 6. Faster HDT-SMP
+        {
+            const bool smp = HasDll(L"hdtsmp64.dll");
+            PlugEntry e;
+            e.id = "hdtsmp";
+            e.name = "Faster HDT-SMP";
+            e.role = "Visual / Physics · Cloth & Hair Stability";
+            e.light = smp ? PlugLight::Active : PlugLight::Off;
+            e.summary = smp ? "Detected (hdtsmp64.dll) · SMP shake protection active" : "Not detected (hdtsmp64.dll)";
+            e.features = {
+                { "HDT-SMP Physics Runtime", smp ? PlugLight::Active : PlugLight::Off,
+                  smp ? "Active" : "Not found",
+                  "Detected automatically for sleeve, cloak, and hair physics coordination" },
+                { "Hair & Sleeve Shake Guard", smp ? PlugLight::Active : PlugLight::Off,
+                  smp ? "Active" : "Standby",
+                  "Skips CarryBelow teleportation on SMP hair/cloth bone chains and preserves previousWorld motion vectors" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 7. RaceMenu / SKEE & OBody NG
+        {
+            const bool skee = HasDll(L"skee64.dll");
+            const bool obody = HasDll(L"OBody.dll");
+            PlugEntry e;
+            e.id = "body";
+            e.name = "RaceMenu (SKEE) & OBody NG";
+            e.role = "Visual / Skeleton · Per-NPC Body & Hand Calibration";
+            e.light = (skee || obody) ? PlugLight::Active : PlugLight::Standby;
+            e.summary = (skee && obody)
+                ? "Detected (skee64.dll + OBody.dll) · Auto hand & 3BA bust calibration active"
+                : skee ? "Detected (skee64.dll) · Auto hand & body calibration active"
+                : obody ? "Detected (OBody.dll) · 3BA bust & hand calibration active"
+                : "Vanilla / native skeleton calibration active";
+            e.features = {
+                { "RaceMenu / SKEE (skee64.dll)", skee ? PlugLight::Active : PlugLight::Off,
+                  skee ? "Detected" : "Not found",
+                  "Supports per-NPC scale & body morph compatibility during phone poses" },
+                { "OBody NG (OBody.dll)", obody ? PlugLight::Active : PlugLight::Off,
+                  obody ? "Detected" : "Not found",
+                  "Compensates holding/tapping clearance for varied 3BA bust presets" },
+                { "Self-Calibrating Hand & Glove IK", PlugLight::Active,
+                  "Always active",
+                  "Measures each NPC's live hand scale, palm/finger lengths & worn gauntlets automatically (MeasureHand)" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 8. Neural Rendering (OculoryNR / DLSS 5), Upscaler & Community Shaders
+        {
+            const bool nrDll = HasDll(L"OculoryNR.dll") || std::filesystem::exists(dataDir / L"SKSE" / L"Plugins" / L"OculoryNR.dll", ec);
+            const bool nrOn = v.value("nrEnabled", false);
+            const auto nrStat = Neural::Status();
+            const bool nrRunning = nrOn && (nrStat.find("Running") != std::string::npos || nrStat.find("Ready") != std::string::npos || nrStat.find("active") != std::string::npos);
+            const bool upscaler = HasDll(L"SkyrimUpscaler.dll");
+            const bool cs = HasDll(L"CommunityShaders.dll");
+            const bool crispScroll = v.value("wcLiveScrollStyle", std::string("crisp")) == "crisp";
+
+            PlugEntry e;
+            e.id = "graphics";
+            e.name = "DLSS 5 Neural Rendering, Upscaler & Community Shaders";
+            e.role = "Visual / Graphics · Picture NR & Live Screen Clarity";
+            e.light = (nrRunning || upscaler || cs) ? PlugLight::Active : (nrDll ? PlugLight::Standby : PlugLight::Off);
+            e.summary = std::format("OculoryNR: {} · Upscaler: {} · Community Shaders: {}",
+                nrRunning ? "Active" : (nrDll ? (nrOn ? "Starting/Check" : "Installed (Off)") : "Missing"),
+                upscaler ? "Detected" : "No",
+                cs ? "Detected" : "No");
+            e.features = {
+                { "OculoryNR.dll (Photo DLSS NR)", nrRunning ? PlugLight::Active : (nrDll ? PlugLight::Standby : PlugLight::Off),
+                  nrRunning ? "Active" : (nrDll ? (nrOn ? "Standby" : "Off in settings") : "Not found"),
+                  nrStat },
+                { "Skyrim Upscaler / DLSS 5 (SkyrimUpscaler.dll)", upscaler ? PlugLight::Active : PlugLight::Off,
+                  upscaler ? "Detected" : "Not found",
+                  crispScroll ? "OnceAFrame capture sync + Crisp NR/FG live phone scroll enabled" : "OnceAFrame capture sync active (scroll style: Smooth)" },
+                { "Community Shaders (CommunityShaders.dll)", cs ? PlugLight::Active : PlugLight::Off,
+                  cs ? "Detected" : "Not found",
+                  "Enables Community Shaders-safe hidden camera lighting & capture timing" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 9. ReShade Add-on
+        {
+            const auto rsStat = Reshade::Status();
+            const bool rsReady = rsStat.find("ready") != std::string::npos;
+            const bool rsFound = rsStat.find("not found") == std::string::npos;
+            const auto rsMode = v.value("wcReshadeMode", std::string("dof"));
+
+            PlugEntry e;
+            e.id = "reshade";
+            e.name = "ReShade (Add-on API)";
+            e.role = "Optional · Automatic DoF Pause During Captures";
+            e.light = (rsReady && rsMode != "off") ? PlugLight::Active : (rsFound ? PlugLight::Standby : PlugLight::Off);
+            e.summary = rsStat;
+            e.features = {
+                { "ReShade Add-on Runtime", (rsReady && rsMode != "off") ? PlugLight::Active : (rsFound ? PlugLight::Standby : PlugLight::Off),
+                  (rsReady && rsMode != "off") ? "Active (" + rsMode + ")" : (rsFound ? "Standby" : "Not found"),
+                  "Temporarily pauses Depth-of-Field / Bokeh techniques during NPC/player camera snaps (wcReshadeMode)" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 10. Open Animation Replacer (OAR)
+        {
+            const bool oar = HasDll(L"OpenAnimationReplacer.dll");
+            PlugEntry e;
+            e.id = "oar";
+            e.name = "Open Animation Replacer (OAR)";
+            e.role = "Optional · Animation Compatibility & Pose Probe";
+            e.light = oar ? PlugLight::Active : PlugLight::Off;
+            e.summary = oar ? "Detected (OpenAnimationReplacer.dll)" : "Not detected (OpenAnimationReplacer.dll)";
+            e.features = {
+                { "OAR Animation Detection", oar ? PlugLight::Active : PlugLight::Off,
+                  oar ? "Active" : "Not found",
+                  "Posture safety & active clip reporting in Oculory_pose_probe.log for custom sitting/idle animations" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 11. IntelEngine
+        {
+            const bool ie = HasModEsp("IntelEngine.esp");
+            PlugEntry e;
+            e.id = "intelengine";
+            e.name = "IntelEngine";
+            e.role = "Optional · Scheduled NPC Meetings Bridge";
+            e.light = ie ? PlugLight::Active : PlugLight::Off;
+            e.summary = ie ? "Detected (IntelEngine.esp) · Meeting requests bridged" : "Not detected (using native Oculory Meetings)";
+            e.features = {
+                { "IntelEngine Schedule Bridge", ie ? PlugLight::Active : PlugLight::Off,
+                  ie ? "Active" : "Native fallback",
+                  "Forwards scheduled SkyBook/Whisper meetings to IntelEngine_Schedule.RequestPlayerMeeting" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 12. Fertility Mode Reloaded (FMR)
+        {
+            const bool fmr = FMR::Detected();
+            PlugEntry e;
+            e.id = "fmr";
+            e.name = "Fertility Mode Reloaded";
+            e.role = "Optional · Chatbox FMR Tracking Tab";
+            e.light = fmr ? PlugLight::Active : PlugLight::Off;
+            e.summary = fmr ? "Detected (Fertility Mode.esm)" : "Not detected (Fertility Mode.esm)";
+            e.features = {
+                { "FMR Papyrus Storage Reader", fmr ? PlugLight::Active : PlugLight::Off,
+                  fmr ? "Active" : "Not found",
+                  "Syncs tracked cycle & pregnancy statuses into the Chatbox FMR tab" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 13. Ultimate Immersion Toggle (UIT)
+        {
+            const bool uit = Immersion::Detected();
+            PlugEntry e;
+            e.id = "uit";
+            e.name = "Ultimate Immersion Toggle";
+            e.role = "Optional · HUD Hide Synchronization";
+            e.light = uit ? PlugLight::Active : PlugLight::Off;
+            e.summary = uit ? "Detected (UltimateImmersionToggle.esp)" : "Not detected (UltimateImmersionToggle.esp)";
+            e.features = {
+                { "HUD Hide Mirror", uit ? PlugLight::Active : PlugLight::Off,
+                  uit ? "Active" : "Not found",
+                  "Hides and restores Oculory Chatbox automatically alongside UIT's hudHidden hotkey" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 14. EnaPoser
+        {
+            const bool ena = HasModEsp("EnaPoser.esp");
+            PlugEntry e;
+            e.id = "enaposer";
+            e.name = "EnaPoser";
+            e.role = "Optional · Extra Selfie & Meme Poses";
+            e.light = ena ? PlugLight::Active : PlugLight::Off;
+            e.summary = ena ? "Detected (EnaPoser.esp)" : "Not detected (EnaPoser.esp)";
+            e.features = {
+                { "EnaPoser Pose Library", ena ? PlugLight::Active : PlugLight::Off,
+                  ena ? "Active" : "Not found",
+                  "Unlocks additional EnaPoser stances for Selfie Studio and NPC meme shoots" },
+            };
+            out.push_back(std::move(e));
+        }
+
+        // 15. SKSE Menu Framework
+        {
+            PlugEntry e;
+            e.id = "smf";
+            e.name = "SKSE Menu Framework";
+            e.role = "Active · In-Game Settings Interface";
+            e.light = PlugLight::Active;
+            e.summary = "Active (rendering this Oculory configuration menu)";
+            e.features = {
+                { "Oculory Menu Integration", PlugLight::Active,
+                  "Active",
+                  std::format("Oculory v{} settings, profiles, live tools & this Supported Plugins dashboard", PLUGIN_VERSION) },
+            };
+            out.push_back(std::move(e));
+        }
+
+        return out;
+    }
+
+    void __stdcall PagePlugins()
+    {
+        Page page("##plugPage");
+        const auto v = Config::Values();
+
+        static std::vector<PlugEntry> cached;
+        static std::chrono::steady_clock::time_point lastScan{};
+        static bool onlyDetected = false;
+        static int expandCmd = 0;   // 1 = expand all once, -1 = collapse all once
+
+        const auto now = std::chrono::steady_clock::now();
+        if (cached.empty() || now - lastScan > 2s) {
+            cached = CollectSupportedPlugins(v);
+            lastScan = now;
+        }
+
+        int plugDetected = 0, featActive = 0, featTotal = 0;
+        for (const auto& p : cached) {
+            if (p.light != PlugLight::Off) ++plugDetected;
+            for (const auto& f : p.features) {
+                ++featTotal;
+                if (f.light == PlugLight::Active) ++featActive;
+            }
+        }
+
+        Section("Supported Plugins & Active Integrations");
+        TextColored(kGold, "Detected: %d / %zu supported plugins   |   Active modules: %d / %d",
+            plugDetected, cached.size(), featActive, featTotal);
+
+        // Glowing status legend + action buttons
+        DrawGlowLight(PlugLight::Active, 4.6f); SameLine(0.0f, 3.0f); TextColored(LightColor(PlugLight::Active), "Active & in use");
+        SameLine(0.0f, 16.0f);
+        DrawGlowLight(PlugLight::Standby, 4.6f); SameLine(0.0f, 3.0f); TextColored(LightColor(PlugLight::Standby), "Detected / Standby");
+        SameLine(0.0f, 16.0f);
+        DrawGlowLight(PlugLight::Off, 4.6f); SameLine(0.0f, 3.0f); TextColored(LightColor(PlugLight::Off), "Not detected");
+
+        SameLine(0.0f, 22.0f);
+        if (SmallButton("Refresh##plugRef")) {
+            cached = CollectSupportedPlugins(v);
+            lastScan = now;
+        }
+        SameLine();
+        if (SmallButton("Expand all##plugExp")) expandCmd = 1;
+        SameLine();
+        if (SmallButton("Collapse all##plugCol")) expandCmd = -1;
+        SameLine();
+        Checkbox("Only detected##plugOnly", &onlyDetected);
+
+        Spacing();
+        Separator();
+        Spacing();
+
+        for (const auto& p : cached) {
+            if (onlyDetected && p.light == PlugLight::Off) continue;
+            PushID(p.id.c_str());
+
+            // Draw glowing LED beside the plugin header
+            DrawGlowLight(p.light, 5.4f);
+            SameLine(0.0f, 6.0f);
+
+            const bool defaultOpen = (p.id == "skyrimnet" || p.id == "uihost" || p.id == "phantasm" || p.id == "severactions" || p.id == "ogaze" || p.light == PlugLight::Active);
+            if (expandCmd != 0) SetNextItemOpen(expandCmd > 0, ImGuiCond_Always);
+            const std::string hdr = std::format("{}   [{}]  —  {}###hdr_{}", p.name, p.role, p.summary, p.id);
+            PushStyleColor(ImGuiCol_Text, p.light == PlugLight::Active ? ImVec4(0.94f, 0.99f, 0.95f, 1.0f) : (p.light == PlugLight::Standby ? ImVec4(1.0f, 0.94f, 0.80f, 1.0f) : ImVec4(0.68f, 0.71f, 0.76f, 1.0f)));
+            const bool open = CollapsingHeader(hdr.c_str(), defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+            PopStyleColor();
+
+            if (open) {
+                Indent(14.0f);
+                if (BeginTable(("##ptbl_" + p.id).c_str(), 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX)) {
+                    TableSetupColumn("Module / Feature", ImGuiTableColumnFlags_WidthStretch, 1.15f);
+                    TableSetupColumn("Status", ImGuiTableColumnFlags_WidthStretch, 0.55f);
+                    TableSetupColumn("Details", ImGuiTableColumnFlags_WidthStretch, 2.15f);
+                    TableHeadersRow();
+                    for (const auto& f : p.features) {
+                        TableNextRow();
+                        TableNextColumn();
+                        DrawGlowLight(f.light, 4.4f);
+                        SameLine(0.0f, 4.0f);
+                        TextUnformatted(f.name.c_str());
+
+                        TableNextColumn();
+                        TextColored(LightColor(f.light), "%s", f.status.c_str());
+
+                        TableNextColumn();
+                        PushStyleColor(ImGuiCol_Text, ImVec4(0.76f, 0.79f, 0.84f, 1.0f));
+                        TextWrapped("%s", f.detail.c_str());
+                        PopStyleColor();
+                    }
+                    EndTable();
+                }
+                Unindent(14.0f);
+                Spacing();
+            }
+            PopID();
+        }
+        expandCmd = 0;
+    }
+
 
     bool __stdcall OnInput(RE::InputEvent* a_event)
     {
@@ -3884,7 +4472,8 @@ namespace Menu
         SKSEMenuFramework::AddSectionItem("Pictures", PagePictures);
         SKSEMenuFramework::AddSectionItem("Selfies and photos", PageSelfies);
         SKSEMenuFramework::AddSectionItem("Standing", PageStanding);
+        SKSEMenuFramework::AddSectionItem("Plugins", PagePlugins);     // 2.10.1
         SKSEMenuFramework::AddInputEvent(OnInput);
-        logger::info("Settings added to SKSE Menu Framework's menu (Oculory: Chatbox, Profiles, World chat, Pictures, Selfies and photos, Standing)");
+        logger::info("Settings added to SKSE Menu Framework's menu (Oculory: Chatbox, Profiles, World chat, Pictures, Selfies and photos, Standing, Plugins)");
     }
 }

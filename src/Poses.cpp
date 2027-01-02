@@ -1562,7 +1562,7 @@ namespace Poses
                                        ? std::min(other.b[kHand]->world.scale, isFemaleHuman ? 0.86f * s : 1.5f * s)
                                        : s;
         const float padClear = 0.92f * tapHandScale;
-        const float thumbPadClear = 0.82f * tapHandScale;
+        const float thumbPadClear = 1.12f * tapHandScale;
         auto glassPoint = [&](const Device& a_dev, float a_gx, float a_gy, float a_extraN = 0.0f) -> RE::NiPoint3 {
             const auto gUp = a_dev.up;
             auto gRight = Unit(Cross(gUp, a_dev.normal), rightV);
@@ -1595,8 +1595,8 @@ namespace Poses
             const float k = std::floor(t * rate), u = t * rate - k;
             const bool activeLeft = (static_cast<int>(k) % 2) == 0;
             const auto keySide = [&](float a_k, bool isLeft) {
-                const float hx = isLeft ? -(0.35f + hash(a_k, 1.0f) * 1.65f) : (0.35f + hash(a_k, 1.0f) * 1.65f);
-                const float hy = -(1.5f + hash(a_k, 2.0f) * 2.2f);
+                const float hx = isLeft ? -(0.35f + hash(a_k, 1.0f) * 1.45f) : (0.35f + hash(a_k, 1.0f) * 1.45f);
+                const float hy = -(1.65f + hash(a_k, 2.0f) * 1.95f);
                 return sCenter + (sRight * hx + sUp * hy) * s;
             };
             float liftL = activeLeft ? (0.44f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f)) : 0.42f;
@@ -1606,8 +1606,10 @@ namespace Poses
             auto nrm = a_dev.normal;
             if (live && live->dual && h.liveW > 0.0f) {
                 const float lk = h.liveW;
-                const auto cL = live->hasGlass ? glassPoint(a_dev, live->lgx, live->lgy, thumbPadClear) : clampToGlass(a_dev, live->leftAt, thumbPadClear);
-                const auto cR = live->hasGlass ? glassPoint(a_dev, live->rgx, live->rgy, thumbPadClear) : clampToGlass(a_dev, live->rightAt, thumbPadClear);
+                const float cLgy = std::clamp(live->lgy, -0.40f, -0.08f);
+                const float cRgy = std::clamp(live->rgy, -0.40f, -0.08f);
+                const auto cL = live->hasGlass ? glassPoint(a_dev, std::clamp(live->lgx, -0.42f, -0.05f), cLgy, thumbPadClear) : clampToGlass(a_dev, live->leftAt, thumbPadClear);
+                const auto cR = live->hasGlass ? glassPoint(a_dev, std::clamp(live->rgx, 0.05f, 0.42f), cRgy, thumbPadClear) : clampToGlass(a_dev, live->rightAt, thumbPadClear);
                 posL = posL + (cL - posL) * lk;
                 posR = posR + (cR - posR) * lk;
                 liftL = liftL + (live->leftLift * 0.44f - liftL) * lk;
@@ -2002,12 +2004,12 @@ namespace Poses
             const bool on = !ogazeOwns && now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
             if (!a_relock) {
                 g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.70f : -dt / 0.80f), 0.0f, 1.0f);
-                // 2.10.0: Keep Skyrim's native headtrack aimed at the phone while gazing so BGSHeadTrack never fights us!
-                if (on && g.w > 0.25f) {
-                    if (auto* proc = actor->GetActorRuntimeData().currentProcess) {
-                        auto pt = g.at;
-                        proc->SetHeadtrackTarget(actor, pt);
-                    }
+            } else {
+                // 2.10.1: Skip redundant head relock when Neck & Head locals already match mem.ours (zero SMP hair disturb!)
+                auto *neck = Bone(root, "NPC Neck [Neck]"), *head = Bone(root, "NPC Head [Head]");
+                if (neck && head && g.mem.mem.set[0] && g.mem.mem.set[1] &&
+                    ArmMemory::Same(neck->local, g.mem.mem.ours[0]) && ArmMemory::Same(head->local, g.mem.mem.ours[1])) {
+                    return false;
                 }
             }
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
@@ -2084,9 +2086,19 @@ namespace Poses
         StepGaze(false, true);
     }
 
-    // 2.10.0: Invoked from OGaze's AddFrameCallback inside Main::Update+0xc26 (AFTER Skyrim animation/headtrack & OGaze,
-    // BEFORE Faster HDT-SMP steps cloth/hair physics!). Re-locks held arms & head BEFORE HDT-SMP sees a 1-frame snap-back
-    // so sleeves & SMP hair stay completely calm and BeforeDraw rescues drop to 0, then writes FaceGen eye modifiers!
+    // 2.10.1: True Pre-Physics Lock (invoked from Main::Update+0xc26 BEFORE Faster HDT-SMP steps cloth/hair physics
+    // and BEFORE OGaze!). Immediately puts any animation-overwritten phone arms & head gaze back onto the phone so
+    // Faster HDT-SMP NEVER sees a 1-frame snap back to idle — eliminating Aranea's sleeve swing and Serana's hair shake!
+    void LockBeforePhysics()
+    {
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        if (paused) return;
+        LockGazeBeforeDraw();
+        if (LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
+    }
+
+    // 2.10.0: Invoked from OGaze's AddFrameCallback inside Main::Update+0xc26 (AFTER Faster HDT-SMP & OGaze):
+    // Re-applies FaceGen eye modifiers and only touches arms/head if OGaze or another mod actually overwrote them.
     void ApplyEyeGaze(float)
     {
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
@@ -2216,9 +2228,9 @@ namespace Poses
                     }
                     return false;
                 };
-                const bool worldDrifted = (h.handNode && h.handNode->world.translate.GetDistance(h.put) > 0.35f) ||
+                const bool worldDrifted = (h.handNode && h.handNode->world.translate.GetDistance(h.put) > 1.25f) ||
                                           (h.otherNode && (h.tapW > 0.05f || h.lastDualU > 0.05f || h.freeRestW > 0.05f) &&
-                                              h.otherNode->world.translate.GetDistance(h.putOther) > 0.35f);
+                                              h.otherNode->world.translate.GetDistance(h.putOther) > 1.25f);
                 if (worldDrifted || overwritten(held, mem) || (other.Whole() && overwritten(other, otherMem))) {
                     ++h.rescued;
                     dirty.emplace_back(h.fid, h.use == ArmUse::Selfie);
