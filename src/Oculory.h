@@ -2058,6 +2058,26 @@ namespace Meetings
     void Clear();
 }
 
+// 2.9.3: Oculory Jobs, Contracts & Skyrim Craft/Service Exchange (Jobs.cpp): employment vacancies (permanent,
+// temporary, apprentice, freelance), autonomous NPC hiring & payroll, self-employed directory, and real Skyrim
+// smithing/alchemy/enchanting/spell/training/healing/escort service orders with Collect or Oculory Courier Delivery.
+namespace Jobs
+{
+    json Page();                                                 // full http://skyrim.net/jobs payload; game thread
+    json ForBusiness(const std::string& businessName);           // open vacancies & services for one SkyBook business
+    json ForGuild(const std::string& guildId);                   // open vacancies for one SkyBook Guild Hall
+    json LookupVacancy(std::uint32_t id);                        // rich preview metadata for Links.cpp
+    json LookupService(const std::string& slug);                 // rich preview metadata for Links.cpp
+    std::string BusinessSlugForNpc(const std::string& name);     // canonical business slug for an NPC's workplace
+    std::string BusinessNameForNpc(const std::string& name);     // canonical business name for an NPC's workplace
+    std::optional<json> PickRecruitVacancy();                    // game thread: pick an open job to advertise in [Recruit]
+    std::string Act(const json& req);                            // game thread: accept/resign/post/order/collect/freelance
+    void Tick();                                                 // game thread: courier deliveries, daily payroll, seeding
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Clear();
+}
+
 namespace Typing
 {
     // 2.1.4: typing in the game (Typing.cpp): while the box is typed into, Oculory takes the keyboard and the mouse

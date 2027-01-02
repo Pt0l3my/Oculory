@@ -759,4 +759,90 @@
 .glk.join{background:rgba(70,196,120,.2);color:#6ee09c}.glk.kick,.glk.leave{background:rgba(220,70,70,.2);color:#ff8a8a}
 .glk.bank{background:rgba(240,198,116,.2);color:#ffd578}.glk.rank{background:rgba(176,120,255,.2);color:#caa0ff}
 .glk.recruit{background:rgba(79,143,230,.2);color:#7cb8ff}
+/* 2.9.3: Home Quests mini-details, illustrated SkyBook Business signs & Oculory Jobs Exchange */
+.asknote{display:block;margin-top:7px;font-size:12.5px;opacity:.82;line-height:1.35}
+.askmeta{margin-top:9px;padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.07);font-size:13px;line-height:1.4}
+.askpic{width:100%;max-height:130px;object-fit:cover;border-radius:8px;margin-top:9px;border:1px solid rgba(255,255,255,.15)}
+.askpill{display:inline-block;margin-top:9px;padding:3px 9px;border-radius:99px;font:700 12px var(--ui)}
+.askpill.entered{background:rgba(70,196,120,.24);color:#8bf2b2;border:1px solid rgba(70,196,120,.45)}
+.askpill.judge{background:rgba(240,198,116,.24);color:#ffe09c;border:1px solid rgba(240,198,116,.45)}
+.gh-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.gh-top h2{margin:0}
+.firmav{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:12px;border:2px solid rgba(255,255,255,.22);box-shadow:0 3px 10px rgba(0,0,0,.35);flex:none}
+.firmav svg{width:32px;height:32px;display:block}
+.firmav.big{width:158px;height:158px;border-radius:50%;border-width:4px}
+.firmav.big svg{width:84px;height:84px}
+.fdir{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.fcard{align-items:flex-start!important;gap:13px!important;padding:13px 15px!important}
+.fci{flex:1;min-width:0}
+.fct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ftag{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px var(--ui);background:rgba(127,127,127,.18);color:#c8d0dc}
+.ftag.big{font-size:12.5px;padding:3px 10px;background:rgba(201,163,90,.2);color:#f0c674}
+.fdesc,.gdesc{margin:6px 0 0;font-size:13px;line-height:1.42;color:#9ea6b2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fabout{margin:0 0 10px;padding:0 16px;font-size:14.5px;line-height:1.52;color:inherit}
+.furl{font-family:monospace;font-size:12.5px;color:#7cb8ff;word-break:break-all}
+.jobs-p{min-height:100%;background:#13171d;color:#e4e8ee;font:15px/1.5 var(--ui)}
+.jwrap{max-width:1180px;margin:0 auto;padding:24px 24px 60px}
+.jhero{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:20px 22px;border-radius:14px;background:linear-gradient(150deg,#1a3328,#141b24 65%);border:1px solid rgba(127,227,138,.36);margin-bottom:16px}
+.jhero h1{margin:2px 0 6px;font:700 30px/1.15 var(--lore);color:#f4f0e6}
+.jhero p{margin:0;max-width:700px;color:#b8c7be;font-size:14.5px}
+.jk{display:inline-block;font:700 12px var(--ui);letter-spacing:.04em;text-transform:uppercase;color:#7fe38a}
+.jpurse{display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:150px}
+.jpurse small{font-size:12px;color:#9db2a5}.jpurse b{font:800 24px var(--ui);color:#ffd578}
+.jtabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #28323e;padding-bottom:10px;margin-bottom:16px}
+.jtabs button{background:#1b222b;border:1px solid #2f3b4a;border-radius:9px;color:#c4cedb;padding:8px 15px;font:700 14px var(--ui);cursor:pointer}
+.jtabs button:hover{background:#242e3b;color:#fff}
+.jtabs button.on{background:#234a34;border-color:#7fe38a;color:#fff}
+.jtabs em{font-style:normal;margin-left:5px;padding:1px 7px;border-radius:99px;background:rgba(0,0,0,.35);font-size:12px;color:#9ef2a7}
+.jbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.jbar-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.jchips{display:flex;gap:6px;flex-wrap:wrap}
+.jchips button{background:#1a2029;border:1px solid #2f3a48;border-radius:99px;color:#c0cad6;padding:5px 12px;font:600 13px var(--ui);cursor:pointer}
+.jchips button.on{background:#2b5d40;border-color:#7fe38a;color:#fff}
+.jq input{background:#1a2029;border:1px solid #303d4d;border-radius:99px;color:#e6ebf2;padding:6px 14px;font:13.5px var(--ui);min-width:220px}
+.jnote{margin:0 0 12px;font-size:13.5px;color:#9fb0a8}
+.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:14px}
+.jcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}
+.jcard,.jsvc,.jsec,.jform{background:#1b212a!important;border:1px solid #2c3645!important;border-radius:12px;padding:15px 16px!important;color:#e4e8ee}
+.jhi{border-color:#7fe38a!important;box-shadow:0 0 18px rgba(127,227,138,.25)}
+.jhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.jht{flex:1;min-width:0}
+.jcard h3,.jsvc h3,.jsec h3{margin:4px 0 3px;font:700 17px/1.25 var(--ui);color:#fff}
+.jsec h3 small{font-weight:400;color:#8f9ba8;font-size:13px;margin-left:5px}
+.jpay{text-align:right;flex:none}.jpay b{display:block;font:800 20px var(--ui);color:#ffd578}.jpay small{font-size:11.5px;color:#9aa6b5}
+.jbadges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.jpill{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px var(--ui);text-transform:uppercase;letter-spacing:.03em;background:#2a3442;color:#cdd6e2}
+.jpill.ct-permanent{background:rgba(79,143,230,.22);color:#8ac2ff}
+.jpill.ct-temporary{background:rgba(240,170,70,.22);color:#ffcb7d}
+.jpill.ct-apprentice{background:rgba(176,120,255,.22);color:#d3adff}
+.jpill.ct-freelance,.jpill.svc{background:rgba(127,227,138,.2);color:#8ef099}
+.jpill.open,.jpill.yours{background:rgba(70,196,120,.24);color:#82f0aa}
+.jpill.filled,.jpill.done,.jpill.st-delivered,.jpill.st-collected{background:rgba(127,127,127,.22);color:#aeb7c2}
+.jpill.st-crafting{background:rgba(240,198,116,.24);color:#ffd980}
+.jpill.st-ready{background:rgba(70,196,120,.3);color:#98ffba}
+.jterm{font-size:12px;color:#95a2b2}
+.jemp{font-size:13px;color:#a4b0be;margin-top:2px}
+.jdesc{margin:9px 0 0;font-size:13.5px;line-height:1.45;color:#cfd7e0}
+.jskills{margin-top:7px;font-size:12.5px;color:#9db2c7}
+.jsh{display:flex;gap:12px;align-items:flex-start}.jshi{flex:1;min-width:0}
+.jorder-f{margin-top:11px;padding-top:10px;border-top:1px solid #2b3544}
+.jrow{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.jrow select,.jform input,.jform select,.jform textarea{background:#12171e;border:1px solid #313d4f;border-radius:7px;color:#e6ebf2;padding:6px 10px;font:13.5px var(--ui);flex:1;min-width:0}
+.jqty{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#aeb8c4;flex:none}.jqty input{width:58px;flex:none;text-align:center}
+.jfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:9px;border-top:1px solid #283240;flex-wrap:wrap}
+.jfoot small{font-size:12px;color:#8e9aa8}
+.jacts{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.jobs-p button.pri,.jembed button.pri{background:#2c7a4b;border:1px solid #4fb374;color:#fff;border-radius:8px;padding:6px 13px;font:700 13px var(--ui);cursor:pointer}
+.jobs-p button.pri:hover,.jembed button.pri:hover{filter:brightness(1.12)}
+.jobs-p button.sec,.jembed button.sec{background:#252f3d;border:1px solid #39475c;color:#dce3ec;border-radius:8px;padding:6px 12px;font:600 13px var(--ui);cursor:pointer}
+.jobs-p button.sm,.jembed button.sm{padding:4px 9px;font-size:12px}
+.jfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:9px}
+.jform label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#a8b5c4}
+.jform .jchk{flex-direction:row;align-items:center;gap:6px;cursor:pointer}.jform .jchk input{flex:none;width:auto}
+.jform.plain{padding:0!important;border:0!important;background:none!important}
+.jlist,.jembed{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.jord,.jfree,.japps{padding:11px 13px;border-radius:9px;background:#141921;border:1px solid #283240}
+.jord-h,.jord-f{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.jord-f{margin-top:8px}
+.japp-r{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}.japp-r small{flex:1;color:#aeb7c2}
+.jstats{margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(127,227,138,.12);color:#9ef2a7;font-size:13.5px}
 </style>

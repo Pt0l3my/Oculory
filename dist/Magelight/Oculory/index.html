@@ -3232,6 +3232,9 @@ var OcLinks = (function () {
     var l = norm.toLowerCase(), m;
     if ((m = l.match(/^skyrim\.net\/cases\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Case #' + m[1], desc: 'Resolution Center case file.', kind: 'page' };
     if (l.indexOf('skyrim.net/cases') === 0) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Resolution Center', desc: 'Moderation tribunal & case docket.', kind: 'page' };
+    if ((m = l.match(/^skyrim\.net\/jobs\/service\/([^/?#]+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: titleCaseSlug(decodeURIComponent(m[1])), desc: 'Skyrim craft or specialist service on Oculory Jobs.', kind: 'service' };
+    if ((m = l.match(/^skyrim\.net\/jobs\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Job Vacancy #' + m[1], desc: 'Employment contract listing on Oculory Jobs.', kind: 'job' };
+    if (l.indexOf('skyrim.net/jobs') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Oculory Jobs & Services', desc: 'Employment contracts, freelancers, and custom craft orders.', kind: 'page' };
     if (l.indexOf('skyrim.net/skytube') === 0) {
       var stTitle = 'SkyTube';
       if ((m = l.match(/^skyrim\.net\/skytube\/@([^/?]+)/))) stTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyTube';
@@ -3245,7 +3248,9 @@ var OcLinks = (function () {
         var who = m[1] === 'me' ? 'You' : titleCaseSlug(m[1]);
         var kind = m[2].indexOf('selfie') >= 0 ? 'Selfie' : 'Photo';
         sbTitle = who + ' \u00b7 ' + kind;
-      } else if ((m = l.match(/^skyrim\.net\/skybook\/group\/([^/]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
+      } else if ((m = l.match(/^skyrim\.net\/skybook\/business\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
+      else if ((m = l.match(/^skyrim\.net\/skybook\/groups\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1])) + ' \u00b7 SkyBook';
+      else if ((m = l.match(/^skyrim\.net\/skybook\/group\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
       else if ((m = l.match(/^skyrim\.net\/skybook\/([^/?]+)/)) && m[1] !== 'groups' && m[1] !== 'people' && m[1] !== 'businesses') sbTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyBook';
       return { url: 'http://' + norm, norm: l, site: 'SkyBook', color: '#4a8ee8', title: sbTitle, desc: 'Page on SkyBook', kind: 'page' };
     }

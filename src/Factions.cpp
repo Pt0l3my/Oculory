@@ -174,6 +174,34 @@ namespace
         g.log.push_back({ "motd", "Guild hall opened on SkyBook.", Today() });
     }
 
+    struct GuildLoreInfo { std::string hq, creed, desc; };
+    GuildLoreInfo GuildLore(const std::string& a_id, const std::string& a_label)
+    {
+        if (a_id == "companions") return { "Jorrvaskr, Whiterun", "Honour, Steel & Brotherhood", "Founded by Ysgramor's Five Hundred, the Companions are Skyrim's oldest brotherhood of warriors, taking honourable contracts across all nine holds without kneeling to politics." };
+        if (a_id == "college") return { "College of Winterhold", "Arcane Inquiry Above All", "Skyrim's ancient bastion of magical study perched above the Sea of Ghosts. Home to the Arcanaeum library and masters of Destruction, Conjuration, Restoration, Illusion, and Alteration." };
+        if (a_id == "thieves") return { "The Ragged Flagon, Riften", "Quiet Hands, Sharp Eyes", "A shadowy syndicate operating beneath Riften's canals. Specializing in burglary, smuggling, fencing, and influence — preferring cleverness and coin over needless bloodshed." };
+        if (a_id == "brotherhood") return { "The Sanctuary", "Sithis Wills It", "The dreaded guild of assassins bound by the Five Tenets and the voice of the Night Mother. Known only through whispered contracts and the Black Sacrament." };
+        if (a_id == "bards") return { "Bards College, Solitude", "Verse, Memory & Patronage", "Skyrim's storied conservatory of music, history, and rhetoric in Solitude. Graduates carry ballads, chronicle deeds, and command the halls of Jarls and taverns alike." };
+        if (a_id == "legion") return { "Castle Dour, Solitude", "Strength Through Unity", "The disciplined military arm of the Third Empire stationed across Skyrim to uphold Imperial law, safeguard trade roads, and preserve unity under General Tullius." };
+        if (a_id == "stormcloaks") return { "Palace of the Kings, Windhelm", "Skyrim Belongs to the Nords", "Ulfric Stormcloak's nationalist army fighting for Skyrim's sovereignty, traditional Nord faith in Talos, and self-rule across the holds." };
+        if (a_id == "dawnguard") return { "Fort Dawnguard, The Rift", "Vigilance Against the Night", "Reformed by Isran in the canyons east of Riften, the Dawnguard trains hardened hunters, crossbowmen, and sun-magic adepts to stem the vampire menace." };
+        if (a_id == "volkihar") return { "Castle Volkihar, Sea of Ghosts", "Blood Is Eternal", "An ancient aristocratic coven of pure-blooded vampires ruling from an island fortress north of Haafingar, weaving dark courtly schemes across the province." };
+        if (a_id == "blades") return { "Sky Haven Temple, The Reach", "Sworn to the Dragonborn", "Remnants of the ancient Akaviri dragon-hunters rebuilding at Alduin's Wall to stand beside the Dragonborn against the returning dov." };
+        if (a_id == "vigilants") return { "Hall of the Vigilant, The Pale", "Walk Always in the Light", "Devout martial clerics of Stendarr patrolling Skyrim's roads to purge Daedric cults, necromancers, witches, and the restless dead." };
+        if (a_id == "greybeards") return { "High Hrothgar, Throat of the World", "The Way of the Voice", "Monastic masters of the Thu'um dwelling in silent meditation atop Skyrim's highest peak, speaking only to guide the Dragonborn." };
+        if (a_id == "whiterun") return { "Dragonsreach, Whiterun", "Heart of Skyrim's Trade", "The governing court and guard of Whiterun Hold — central crossroads of Skyrim's caravans, farms, and ancient Nord traditions." };
+        if (a_id == "solitude") return { "Blue Palace, Solitude", "Crown of Haafingar", "The royal court of Solitude and Haafingar Hold, seat of High Queen candidate Jarl Elisif the Fair and Skyrim's foremost maritime port." };
+        if (a_id == "windhelm") return { "Palace of the Kings, Windhelm", "First City of Men", "The ancient stone court of Eastmarch Hold — oldest human city on Tamriel and stronghold of Nord heritage." };
+        if (a_id == "riften") return { "Mistveil Keep, Riften", "Gateway of the Rift", "The governing court of Riften and the autumn woods of the Rift, balancing bustling lake trade, meaderies, and canal-side intrigue." };
+        if (a_id == "markarth") return { "Understone Keep, Markarth", "Blood and Silver", "The stone-carved Dwemer court of the Reach, guarding Skyrim's richest silver mines and rugged mountain passes." };
+        if (a_id == "falkreath") return { "Jarl's Longhouse, Falkreath", "Watchers of the Pinewood", "The hold court of forested Falkreath along Skyrim's southern border, stewarding timber trade and ancient warrior resting grounds." };
+        if (a_id == "morthal") return { "Highmoon Hall, Morthal", "Eyes in the Mist", "The hold court of Hjaalmarch, keeping quiet watch over the misty swamps and arcane mysteries of the north." };
+        if (a_id == "dawnstar") return { "The White Hall, Dawnstar", "Harbor of the Pale", "The coastal court of the Pale, overseeing northern sea trade, iron & quicksilver mines, and frontier patrols." };
+        if (a_id == "winterhold") return { "Jarl's Longhouse, Winterhold", "Endurance in the Frost", "The resilient hold court of Winterhold, preserving the legacy of Skyrim's former capital beside the Sea of Ghosts." };
+        if (a_id == "ravenrock") return { "Morvayn Manor, Raven Rock", "House Redoran of Solstheim", "The Redoran council and guard defending Raven Rock's ebony trade and ash-bound settlements on Solstheim." };
+        return { "Skyrim", "United Under One Banner", "Official SkyBook Guild Hall for " + a_label + " — coordinating members, ranks, shared treasury, and open recruitment across Skyrim." };
+    }
+
     void AddLog(Guild& g, const std::string& a_kind, const std::string& a_text)
     {
         g.log.push_front({ a_kind, a_text, Today() });
@@ -362,12 +390,17 @@ namespace
         const int usedToday = g.withdrawnDay == today ? g.withdrawnToday : 0;
         const int canWithdraw = dailyLimit < 0 ? g.gold : std::max(0, std::min(g.gold, dailyLimit - usedToday));
 
+        const auto lore = GuildLore(a_id, label);
         return {
             { "id", a_id },
+            { "url", "http://skyrim.net/skybook/group/" + a_id },
             { "label", label },
             { "tag", tag },
             { "color", color },
             { "secret", secret },
+            { "hq", lore.hq },
+            { "creed", lore.creed },
+            { "desc", lore.desc },
             { "leader", leader },
             { "motd", g.motd },
             { "pitch", g.pitch },
@@ -479,10 +512,14 @@ namespace Factions
             // Compact summary for the Groups directory
             list.push_back({
                 { "id", id },
+                { "url", g["url"] },
                 { "label", g["label"] },
                 { "tag", g["tag"] },
                 { "color", g["color"] },
                 { "secret", secret },
+                { "hq", g["hq"] },
+                { "creed", g["creed"] },
+                { "desc", g["desc"] },
                 { "leader", g["leader"] },
                 { "motd", g["motd"] },
                 { "openRecruit", g["openRecruit"] },

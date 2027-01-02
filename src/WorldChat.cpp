@@ -4953,6 +4953,20 @@ namespace
             }
             if (!boosted) logger::debug("World chat: {}'s ad goes out as an ordinary post (flare below {})", to, Num("wcAdFlare"));
             if (!checked.empty()) {
+                // 2.9.3: Auto-attach clickable SkyBook Guild Hall, Business, or Oculory Jobs link on recruitment & business ads
+                const auto lowChk = Util::Lower(checked);
+                if (lowChk.find("skyrim.net/") == std::string::npos) {
+                    if (adType == "recruit") {
+                        const auto url = Util::JStr(adInfo, "url");
+                        const auto empUrl = Util::JStr(adInfo, "empUrl");
+                        if (!url.empty()) checked += " " + url;
+                        if (!empUrl.empty() && empUrl != url) checked += " " + empUrl;
+                    } else if (type == "trade" && !request) {
+                        if (const auto bslug = Jobs::BusinessSlugForNpc(to); !bslug.empty()) {
+                            checked += " http://skyrim.net/skybook/business/" + bslug;
+                        }
+                    }
+                }
                 lines.push_back(Line{ to, checked, false, boosted && !request && !reply ? "ad" : "", "", type });
                 if (adType == "lfm_task") {
                     if (const auto lid = adInfo.value("lfm_id", 0u)) lines.back().tag = "lfm:" + std::to_string(lid);
@@ -4976,6 +4990,37 @@ namespace
             repeats = DropRepeats(lines, g_log, queued, !ad);
             if (!news && Flag("wcReplies")) {   // 2.0.4: replies, not @Name
                 for (auto& l : lines) if (!l.own) TidyReply(l);
+            }
+            // 2.9.3: Organic faction & business linking — when an NPC posts in [Recruit]/[Trade] or explicitly refers
+            // to their own faction or workplace by name in chat, attach its clickable SkyBook link if none is present yet.
+            {
+                const auto bcat = Flare::BadgeCatalog();
+                for (auto& l : lines) {
+                    if (l.who.empty() || l.text.empty() || l.type == "news" || l.type == "system") continue;
+                    const auto lowTxt = Util::Lower(l.text);
+                    if (lowTxt.find("skyrim.net/") != std::string::npos) continue;
+                    const auto wk = Util::Lower(l.who);
+                    if (const auto bit = g_badgeOf.find(wk); bit != g_badgeOf.end() && !bit->second.empty() && bcat.is_object() && bcat.contains(bit->second)) {
+                        const auto& bi = bcat[bit->second];
+                        if (!bi.value("secret", false)) {
+                            const auto flabel = Util::Lower(Util::JStr(bi, "label"));
+                            if (l.type == "guild" || (!flabel.empty() && flabel.size() >= 5 && lowTxt.find(flabel) != std::string::npos)) {
+                                l.text += " http://skyrim.net/skybook/group/" + bit->second;
+                                continue;
+                            }
+                        }
+                    }
+                    if (l.type == "trade" || l.type == "guild" || l.type == "chat") {
+                        const auto bname = Jobs::BusinessNameForNpc(l.who);
+                        const auto bslug = Jobs::BusinessSlugForNpc(l.who);
+                        if (!bname.empty() && !bslug.empty()) {
+                            const auto bl = Util::Lower(bname);
+                            if (bl.size() >= 5 && lowTxt.find(bl) != std::string::npos) {
+                                l.text += " http://skyrim.net/skybook/business/" + bslug;
+                            }
+                        }
+                    }
+                }
             }
             // 2.8.4: Anti-hallucination guard for [LFM]: ambient/followup/event NPC turns never invent new [LFM] jobs
             // (real NPC [LFM] posts only come from grounded quest leads or PickLfmTask ads). Replies to an existing [LFM]
@@ -7909,14 +7954,42 @@ namespace
             pitch = "capable new members who fit the order's work and code — whisper for details on joining";
         }
 
+        // 2.9.3: 35% of the time advertise a concrete open Job Vacancy from Oculory Jobs with direct job + employer links!
+        if (Rand(0.0f, 1.0f) < 0.35f) {
+            if (const auto vac = Jobs::PickRecruitVacancy(); vac && vac->is_object()) {
+                const auto poster = Util::JStr(*vac, "poster");
+                const auto emp = Util::JStr(*vac, "employer");
+                const auto title = Util::JStr(*vac, "title");
+                const auto town = Util::JStr(*vac, "town", "Skyrim");
+                const auto ctype = Util::JStr(*vac, "contractType", "permanent");
+                const int pay = vac->value("pay", 50);
+                const auto jobUrl = Util::JStr(*vac, "url");
+                const auto empUrl = Util::JStr(*vac, "employerUrl");
+                if (!poster.empty() && !title.empty()) {
+                    json ad = BaseAd("recruit", poster, town, "");
+                    ad["faction"] = emp;
+                    ad["rank"] = "Hiring";
+                    ad["hq"] = town;
+                    ad["url"] = jobUrl;
+                    ad["empUrl"] = empUrl;
+                    ad["pitch"] = std::format("{} ({}, {}g/day) — {}", title, ctype, pay, Util::JStr(*vac, "desc"));
+                    ad["fallback"] = std::format("<{}> is hiring: {} ({}, {}g/day, {}). Apply: {} {}", emp, title, ctype, pay, town, jobUrl, empUrl);
+                    logger::info("World chat: picked [Recruit] job vacancy ad by {} for {} ({})", poster, emp, title);
+                    return ad;
+                }
+            }
+        }
         json ad = BaseAd("recruit", pick.name, hq, "");
         ad["faction"] = pick.faction;
+        ad["badge"] = pick.badge;
         ad["rank"] = rank;
         ad["hq"] = hq;
         ad["pitch"] = pitch;
-        ad["fallback"] = std::format("<{}> is recruiting! Looking for {}. Whisper me or report{}.",
-            pick.faction, pitch, hq.empty() ? " in person" : (" at " + hq));
-        logger::info("World chat: picked [Recruit] ad by {} for {}", pick.name, pick.faction);
+        const std::string groupUrl = "http://skyrim.net/skybook/group/" + pick.badge;
+        ad["url"] = groupUrl;
+        ad["fallback"] = std::format("<{}> is recruiting! Looking for {}. Apply on SkyBook: {}",
+            pick.faction, pitch, groupUrl);
+        logger::info("World chat: picked [Recruit] ad by {} for {} ({})", pick.name, pick.faction, groupUrl);
         return ad;
     }
 
@@ -8218,7 +8291,7 @@ namespace
             { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
-            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); Jobs::Tick(); }
             { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
             { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }
@@ -10482,6 +10555,7 @@ namespace WorldChat
         j["walls"] = Walls::Save();               // 2.5.0
         j["factions"] = Factions::Save();         // 2.8.4
         j["meetings"] = Meetings::Save();         // 2.8.5
+        j["jobs"] = Jobs::Save();                 // 2.9.3
         j["box"] = Chat::Save();                  // 2.6.4
         return j;
     }
@@ -10852,6 +10926,7 @@ namespace WorldChat
                 Walls::Load(j.value("walls", json::object()));              // 2.5.0
                 Factions::Load(j.value("factions", json::object()), a_intfc);   // 2.8.4
                 Meetings::Load(j.value("meetings", json::object()), a_intfc);   // 2.8.5
+                Jobs::Load(j.value("jobs", json::object()), a_intfc);           // 2.9.3
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
                 g_lfmTasks.clear();
@@ -10895,6 +10970,7 @@ namespace WorldChat
         clear("Clearing: walls", [] { Walls::Clear(); });
         clear("Clearing: factions", [] { Factions::Clear(); });
         clear("Clearing: meetings", [] { Meetings::Clear(); });
+        clear("Clearing: jobs", [] { Jobs::Clear(); });
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();

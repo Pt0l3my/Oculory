@@ -377,6 +377,21 @@ namespace Browser
             host->CallBrowser("obLexicon", Util::Dump(Lexicon::Page()));
         } else if (a_command == "firms") {   // 2.3.0: SkyBook's businesses
             PushFirms();
+        } else if (a_command == "jobs") {   // 2.9.3: Oculory Jobs, Contracts & Craft/Service Exchange
+            Util::RunOnGameThread([]() {
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obJobs", Util::Dump(Jobs::Page()));
+            });
+        } else if (a_command == "jobAct") {   // 2.9.3: accept/resign/postvacancy/hireapp/order/collect/savefreelance/fulfillreq
+            try {
+                const auto j = json::parse(a_arg);
+                Util::RunOnGameThread([j]() {
+                    const auto msg = Jobs::Act(j);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) {
+                        if (!msg.empty()) h->CallBrowser("obNote", Util::Dump(json(msg)));
+                        h->CallBrowser("obJobs", Util::Dump(Jobs::Page()));
+                    }
+                });
+            } catch (...) {}
         } else if (a_command == "groups") {   // 2.8.4: SkyBook's Guild Halls directory
             Util::RunOnGameThread([]() {
                 if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obGroups", Util::Dump(Factions::Directory()));

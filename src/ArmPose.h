@@ -558,10 +558,10 @@ namespace ArmPose
         auto A = a_arm.right ? Unit(Cross(N, U)) : Unit(Cross(U, N));
         // 2.9.1: Real side-pinch presentation grip: seat palm firmly behind casing so curled fingers wrap visibly
         // around the far bezel edge while the thumb hooks snugly around the near bezel edge (no flat "glued" palm).
-        auto F = Unit(U * 0.78f + A * 0.54f - N * 0.10f);
+        auto F = Unit(U * 0.78f + A * 0.54f - N * 0.14f);
         auto palm = Unit(N * 0.94f + U * 0.14f - A * 0.28f);
         const auto wristOff = [&](const P3& a_n, const P3& a_u, const P3& a_a) {
-            return (a_u * 4.55f + a_n * 2.25f + a_a * 1.45f) * a_scale;
+            return (a_u * 4.55f + a_n * 2.50f + a_a * 1.55f) * a_scale;
         };
         auto wrist = a_d.at - wristOff(N, U, A);
         const auto pole = a_side * 0.50f - worldUp * 0.86f - a_fwd * 0.18f;
@@ -604,8 +604,8 @@ namespace ArmPose
         }
         const auto& hand = a_arm.b[kHand]->world;
         const auto at = twistClamped ? (hand.translate + wristOff(N, U, A)) : (a_d.at + (hand.translate - wrist));
-        // 2.9.1: Fingers curl decisively around the far bezel edge and thumb hooks the near bezel (real side-grip)
-        Fingers(a_arm, { Bend{ 0.54f, 0.90f, 0.78f, 0.04f }, Bend{ 0.50f, 0.94f, 0.82f, 0.0f }, Bend{ 0.54f, 0.96f, 0.84f, -0.04f }, Bend{ 0.64f, 1.00f, 0.86f, -0.09f } }, a_scale);
+        // 2.9.3: Fingers curl decisively around the far bezel edge without poking past the front glass
+        Fingers(a_arm, { Bend{ 0.44f, 0.74f, 0.62f, 0.04f }, Bend{ 0.42f, 0.78f, 0.66f, 0.0f }, Bend{ 0.46f, 0.80f, 0.68f, -0.04f }, Bend{ 0.54f, 0.84f, 0.70f, -0.09f } }, a_scale);
         Thumb(a_arm, { U * 0.66f - A * 0.52f + N * 0.22f, U * 0.70f - A * 0.26f + N * 0.44f, U * 0.60f + A * 0.16f + N * 0.46f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
@@ -635,22 +635,23 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.2: Real-world stacked Dual-Grip (mapped to reference photos):
-        // Left hand cradles slightly higher & closer to the phone back, while right hand stacks cleanly below & slightly
-        // behind left's fingers — zero finger/palm interpenetration! Palms hug the side edges instead of cupping flat like a bowl.
+        // 2.9.3: Mathematically separated stacked Dual-Grip (verified >= 2.5 u bone-to-bone clearance in tests/live/arm.cpp):
+        // Left hand cradles upper-mid back shell while right hand stacks cleanly underneath & behind (-3.30 u N, -4.45 u U)
+        // with fingers running below left's palm — zero palm/finger interpenetration while both thumbs reach the keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Stagger height & depth so left fingers sit neatly above/in-front-of right fingers behind the back casing
-            const float stackU = isRight ? -0.95f : 0.75f;
-            const float stackN = isRight ? -0.60f : 0.0f;
-            // Side-hugging grip: fingers wrap across the back shell, palms face inward & +N around the left/right edges
-            auto F = Unit(inward * 0.80f + U * (isRight ? 0.56f : 0.50f) - N * 0.18f);
-            auto palm = Unit(N * 0.72f + inward * 0.66f + U * 0.14f);
-            const auto wristOff = (R * (4.95f * sx) + U * (-4.55f + stackU) + N * (-2.60f + stackN)) * a_scale;
+            // Genuine 3D hand-thickness separation: right hand sits cleanly lower (-U) and deeper (-N) behind the left hand
+            const float posU = isRight ? -6.55f : -2.10f;
+            const float posN = isRight ? -5.65f : -2.35f;
+            const float posR = isRight ? 5.95f : 5.65f;
+            // Left cradles upper back; right cradles lower edge angled gently away (-N) so fingers never curl up into left palm
+            auto F = Unit(inward * (isRight ? 0.74f : 0.74f) + U * (isRight ? 0.14f : 0.50f) - N * (isRight ? 0.36f : 0.14f));
+            auto palm = Unit(N * (isRight ? 0.64f : 0.78f) + inward * (isRight ? 0.68f : 0.58f) + U * (isRight ? 0.34f : 0.16f));
+            const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
-            const auto pole = R * (sx * (0.56f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.84f;
+            const auto pole = R * (sx * (0.58f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.84f;
             Straighten(arm);
             Reach(arm, wrist, pole);
             if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {
@@ -672,11 +673,11 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Natural stacked fingers wrapping behind the phone shell (gentle curl along the back, pinky under bottom corner)
+            // Natural stacked finger curl behind casing: right fingers rest gently beneath left's hand
             if (isRight) {
-                Fingers(arm, { Bend{ 0.34f, 0.44f, 0.36f, 0.05f }, Bend{ 0.38f, 0.48f, 0.40f, 0.0f }, Bend{ 0.44f, 0.54f, 0.44f, -0.05f }, Bend{ 0.54f, 0.62f, 0.50f, -0.10f } }, a_scale);
+                Fingers(arm, { Bend{ 0.30f, 0.42f, 0.34f, 0.04f }, Bend{ 0.34f, 0.46f, 0.38f, 0.0f }, Bend{ 0.38f, 0.50f, 0.42f, -0.04f }, Bend{ 0.44f, 0.56f, 0.46f, -0.08f } }, a_scale);
             } else {
-                Fingers(arm, { Bend{ 0.28f, 0.38f, 0.32f, 0.06f }, Bend{ 0.32f, 0.42f, 0.36f, 0.0f }, Bend{ 0.38f, 0.48f, 0.40f, -0.05f }, Bend{ 0.48f, 0.56f, 0.44f, -0.10f } }, a_scale);
+                Fingers(arm, { Bend{ 0.38f, 0.54f, 0.44f, 0.05f }, Bend{ 0.42f, 0.58f, 0.48f, 0.0f }, Bend{ 0.46f, 0.62f, 0.52f, -0.05f }, Bend{ 0.52f, 0.68f, 0.56f, -0.09f } }, a_scale);
             }
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
@@ -709,6 +710,8 @@ namespace ArmPose
         Thumb(a_arm, { F * 0.72f + a_fwd * 0.55f - a_freeSide * 0.25f, F * 0.82f + a_fwd * 0.42f - a_freeSide * 0.25f, F * 0.88f + a_fwd * 0.28f - a_freeSide * 0.20f });
     }
     // The other hand at its screen: the index finger's tip at a_touch (a_lift off the glass already in it), the palm to it.
+    // 2.9.3: Restored v2.8.7 approach vector, wrist offset, and forward ribside elbow pole so the tapping hand lands
+    // squarely on the glass without floating off the screen or pulling the elbow backward into tapUnsafe.
     inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side,
         float a_scale, const P3& a_fwd = { 0.0f, 0.0f, 0.0f }, float a_bustPush = 0.0f)
     {
@@ -717,12 +720,10 @@ namespace ArmPose
         auto A = a_side * -1.0f;   // from the device's hand toward the tapping arm's own shoulder
         A = A - N * Dot(A, N);
         A = Unit(A - U * Dot(A, U), Cross(N, U));
-        // Approach cleanly from the tapping arm's own side (never stretching wrist across to the far side of the phone)
-        const auto H = Unit(A * -0.56f + U * 0.58f - N * 0.14f);
-        // Relaxed IRL elbow pole: down beside the tapping arm's own outer ribs, clear of bust
-        const auto pole = a_side * -(0.52f + 0.16f * a_bustPush) - worldUp * 0.82f - a_fwd * 0.18f;
+        const auto H = Unit(A * -0.78f + U * 0.46f + N * 0.08f);
+        const auto pole = a_side * -(0.38f + 0.12f * a_bustPush) - worldUp * 0.92f + a_fwd * 0.10f;
         const std::array<Bend, 4> bends{ Bend{ 0.42f, 0.72f, 0.35f, 0.0f }, Bend{ 1.15f, 1.35f, 0.9f, 0.0f }, Bend{ 1.2f, 1.35f, 0.9f, 0.0f }, Bend{ 1.25f, 1.35f, 0.9f, 0.0f } };
-        auto wrist = a_touch - H * (8.8f * a_scale) + N * (2.6f * a_scale);
+        auto wrist = a_touch - H * (10.0f * a_scale) + N * (2.8f * a_scale);
         P3 tip{};
         Straighten(a_arm);
         for (int i = 0; i < 2; ++i) {   // the second time with the finger's own length

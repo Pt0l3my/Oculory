@@ -852,6 +852,92 @@ img{display:block;max-width:100%}
 .glk.join{background:rgba(70,196,120,.2);color:#6ee09c}.glk.kick,.glk.leave{background:rgba(220,70,70,.2);color:#ff8a8a}
 .glk.bank{background:rgba(240,198,116,.2);color:#ffd578}.glk.rank{background:rgba(176,120,255,.2);color:#caa0ff}
 .glk.recruit{background:rgba(79,143,230,.2);color:#7cb8ff}
+/* 2.9.3: Home Quests mini-details, illustrated SkyBook Business signs & Oculory Jobs Exchange */
+.asknote{display:block;margin-top:7px;font-size:12.5px;opacity:.82;line-height:1.35}
+.askmeta{margin-top:9px;padding:6px 9px;border-radius:7px;background:rgba(255,255,255,.07);font-size:13px;line-height:1.4}
+.askpic{width:100%;max-height:130px;object-fit:cover;border-radius:8px;margin-top:9px;border:1px solid rgba(255,255,255,.15)}
+.askpill{display:inline-block;margin-top:9px;padding:3px 9px;border-radius:99px;font:700 12px var(--ui)}
+.askpill.entered{background:rgba(70,196,120,.24);color:#8bf2b2;border:1px solid rgba(70,196,120,.45)}
+.askpill.judge{background:rgba(240,198,116,.24);color:#ffe09c;border:1px solid rgba(240,198,116,.45)}
+.gh-top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:10px}
+.gh-top h2{margin:0}
+.firmav{display:inline-flex;align-items:center;justify-content:center;width:54px;height:54px;border-radius:12px;border:2px solid rgba(255,255,255,.22);box-shadow:0 3px 10px rgba(0,0,0,.35);flex:none}
+.firmav svg{width:32px;height:32px;display:block}
+.firmav.big{width:158px;height:158px;border-radius:50%;border-width:4px}
+.firmav.big svg{width:84px;height:84px}
+.fdir{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+.fcard{align-items:flex-start!important;gap:13px!important;padding:13px 15px!important}
+.fci{flex:1;min-width:0}
+.fct{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ftag{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px var(--ui);background:rgba(127,127,127,.18);color:#c8d0dc}
+.ftag.big{font-size:12.5px;padding:3px 10px;background:rgba(201,163,90,.2);color:#f0c674}
+.fdesc,.gdesc{margin:6px 0 0;font-size:13px;line-height:1.42;color:#9ea6b2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.fabout{margin:0 0 10px;padding:0 16px;font-size:14.5px;line-height:1.52;color:inherit}
+.furl{font-family:monospace;font-size:12.5px;color:#7cb8ff;word-break:break-all}
+.jobs-p{min-height:100%;background:#13171d;color:#e4e8ee;font:15px/1.5 var(--ui)}
+.jwrap{max-width:1180px;margin:0 auto;padding:24px 24px 60px}
+.jhero{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;padding:20px 22px;border-radius:14px;background:linear-gradient(150deg,#1a3328,#141b24 65%);border:1px solid rgba(127,227,138,.36);margin-bottom:16px}
+.jhero h1{margin:2px 0 6px;font:700 30px/1.15 var(--lore);color:#f4f0e6}
+.jhero p{margin:0;max-width:700px;color:#b8c7be;font-size:14.5px}
+.jk{display:inline-block;font:700 12px var(--ui);letter-spacing:.04em;text-transform:uppercase;color:#7fe38a}
+.jpurse{display:flex;flex-direction:column;align-items:flex-end;gap:5px;min-width:150px}
+.jpurse small{font-size:12px;color:#9db2a5}.jpurse b{font:800 24px var(--ui);color:#ffd578}
+.jtabs{display:flex;gap:8px;flex-wrap:wrap;border-bottom:1px solid #28323e;padding-bottom:10px;margin-bottom:16px}
+.jtabs button{background:#1b222b;border:1px solid #2f3b4a;border-radius:9px;color:#c4cedb;padding:8px 15px;font:700 14px var(--ui);cursor:pointer}
+.jtabs button:hover{background:#242e3b;color:#fff}
+.jtabs button.on{background:#234a34;border-color:#7fe38a;color:#fff}
+.jtabs em{font-style:normal;margin-left:5px;padding:1px 7px;border-radius:99px;background:rgba(0,0,0,.35);font-size:12px;color:#9ef2a7}
+.jbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.jbar-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.jchips{display:flex;gap:6px;flex-wrap:wrap}
+.jchips button{background:#1a2029;border:1px solid #2f3a48;border-radius:99px;color:#c0cad6;padding:5px 12px;font:600 13px var(--ui);cursor:pointer}
+.jchips button.on{background:#2b5d40;border-color:#7fe38a;color:#fff}
+.jq input{background:#1a2029;border:1px solid #303d4d;border-radius:99px;color:#e6ebf2;padding:6px 14px;font:13.5px var(--ui);min-width:220px}
+.jnote{margin:0 0 12px;font-size:13.5px;color:#9fb0a8}
+.jgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(350px,1fr));gap:14px}
+.jcols{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px}
+.jcard,.jsvc,.jsec,.jform{background:#1b212a!important;border:1px solid #2c3645!important;border-radius:12px;padding:15px 16px!important;color:#e4e8ee}
+.jhi{border-color:#7fe38a!important;box-shadow:0 0 18px rgba(127,227,138,.25)}
+.jhead{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}
+.jht{flex:1;min-width:0}
+.jcard h3,.jsvc h3,.jsec h3{margin:4px 0 3px;font:700 17px/1.25 var(--ui);color:#fff}
+.jsec h3 small{font-weight:400;color:#8f9ba8;font-size:13px;margin-left:5px}
+.jpay{text-align:right;flex:none}.jpay b{display:block;font:800 20px var(--ui);color:#ffd578}.jpay small{font-size:11.5px;color:#9aa6b5}
+.jbadges{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.jpill{display:inline-block;padding:2px 8px;border-radius:99px;font:700 11px var(--ui);text-transform:uppercase;letter-spacing:.03em;background:#2a3442;color:#cdd6e2}
+.jpill.ct-permanent{background:rgba(79,143,230,.22);color:#8ac2ff}
+.jpill.ct-temporary{background:rgba(240,170,70,.22);color:#ffcb7d}
+.jpill.ct-apprentice{background:rgba(176,120,255,.22);color:#d3adff}
+.jpill.ct-freelance,.jpill.svc{background:rgba(127,227,138,.2);color:#8ef099}
+.jpill.open,.jpill.yours{background:rgba(70,196,120,.24);color:#82f0aa}
+.jpill.filled,.jpill.done,.jpill.st-delivered,.jpill.st-collected{background:rgba(127,127,127,.22);color:#aeb7c2}
+.jpill.st-crafting{background:rgba(240,198,116,.24);color:#ffd980}
+.jpill.st-ready{background:rgba(70,196,120,.3);color:#98ffba}
+.jterm{font-size:12px;color:#95a2b2}
+.jemp{font-size:13px;color:#a4b0be;margin-top:2px}
+.jdesc{margin:9px 0 0;font-size:13.5px;line-height:1.45;color:#cfd7e0}
+.jskills{margin-top:7px;font-size:12.5px;color:#9db2c7}
+.jsh{display:flex;gap:12px;align-items:flex-start}.jshi{flex:1;min-width:0}
+.jorder-f{margin-top:11px;padding-top:10px;border-top:1px solid #2b3544}
+.jrow{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.jrow select,.jform input,.jform select,.jform textarea{background:#12171e;border:1px solid #313d4f;border-radius:7px;color:#e6ebf2;padding:6px 10px;font:13.5px var(--ui);flex:1;min-width:0}
+.jqty{display:flex;align-items:center;gap:5px;font-size:12.5px;color:#aeb8c4;flex:none}.jqty input{width:58px;flex:none;text-align:center}
+.jfoot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding-top:9px;border-top:1px solid #283240;flex-wrap:wrap}
+.jfoot small{font-size:12px;color:#8e9aa8}
+.jacts{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.jobs-p button.pri,.jembed button.pri{background:#2c7a4b;border:1px solid #4fb374;color:#fff;border-radius:8px;padding:6px 13px;font:700 13px var(--ui);cursor:pointer}
+.jobs-p button.pri:hover,.jembed button.pri:hover{filter:brightness(1.12)}
+.jobs-p button.sec,.jembed button.sec{background:#252f3d;border:1px solid #39475c;color:#dce3ec;border-radius:8px;padding:6px 12px;font:600 13px var(--ui);cursor:pointer}
+.jobs-p button.sm,.jembed button.sm{padding:4px 9px;font-size:12px}
+.jfgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:9px}
+.jform label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#a8b5c4}
+.jform .jchk{flex-direction:row;align-items:center;gap:6px;cursor:pointer}.jform .jchk input{flex:none;width:auto}
+.jform.plain{padding:0!important;border:0!important;background:none!important}
+.jlist,.jembed{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.jord,.jfree,.japps{padding:11px 13px;border-radius:9px;background:#141921;border:1px solid #283240}
+.jord-h,.jord-f{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.jord-f{margin-top:8px}
+.japp-r{display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap}.japp-r small{flex:1;color:#aeb7c2}
+.jstats{margin-top:10px;padding:8px 12px;border-radius:8px;background:rgba(127,227,138,.12);color:#9ef2a7;font-size:13.5px}
 </style>
 <style>
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
@@ -2599,6 +2685,9 @@ var OcLinks = (function () {
     var l = norm.toLowerCase(), m;
     if ((m = l.match(/^skyrim\.net\/cases\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Case #' + m[1], desc: 'Resolution Center case file.', kind: 'page' };
     if (l.indexOf('skyrim.net/cases') === 0) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Resolution Center', desc: 'Moderation tribunal & case docket.', kind: 'page' };
+    if ((m = l.match(/^skyrim\.net\/jobs\/service\/([^/?#]+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: titleCaseSlug(decodeURIComponent(m[1])), desc: 'Skyrim craft or specialist service on Oculory Jobs.', kind: 'service' };
+    if ((m = l.match(/^skyrim\.net\/jobs\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Job Vacancy #' + m[1], desc: 'Employment contract listing on Oculory Jobs.', kind: 'job' };
+    if (l.indexOf('skyrim.net/jobs') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Oculory Jobs & Services', desc: 'Employment contracts, freelancers, and custom craft orders.', kind: 'page' };
     if (l.indexOf('skyrim.net/skytube') === 0) {
       var stTitle = 'SkyTube';
       if ((m = l.match(/^skyrim\.net\/skytube\/@([^/?]+)/))) stTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyTube';
@@ -2612,7 +2701,9 @@ var OcLinks = (function () {
         var who = m[1] === 'me' ? 'You' : titleCaseSlug(m[1]);
         var kind = m[2].indexOf('selfie') >= 0 ? 'Selfie' : 'Photo';
         sbTitle = who + ' \u00b7 ' + kind;
-      } else if ((m = l.match(/^skyrim\.net\/skybook\/group\/([^/]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
+      } else if ((m = l.match(/^skyrim\.net\/skybook\/business\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
+      else if ((m = l.match(/^skyrim\.net\/skybook\/groups\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1])) + ' \u00b7 SkyBook';
+      else if ((m = l.match(/^skyrim\.net\/skybook\/group\/([^/?#]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
       else if ((m = l.match(/^skyrim\.net\/skybook\/([^/?]+)/)) && m[1] !== 'groups' && m[1] !== 'people' && m[1] !== 'businesses') sbTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyBook';
       return { url: 'http://' + norm, norm: l, site: 'SkyBook', color: '#4a8ee8', title: sbTitle, desc: 'Page on SkyBook', kind: 'page' };
     }
@@ -3628,7 +3719,7 @@ function pageHome() {
     <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
-  <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:mods', 'The moderators'], ['tab:cases', 'Resolution Center'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
+  <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:jobs', 'Jobs & Services'], ['tab:mods', 'The moderators'], ['tab:cases', 'Resolution Center'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
   ${todayBox()}${meetingsBox()}
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
@@ -3714,16 +3805,16 @@ function sbTop(active) {
     ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
-  if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml(r.focus || '')}</div>`;
   if (r.v === 'group') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${guildHallHtml(r.id, r.sec || 'overview')}</div>`;
   if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
-  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
+  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id || r.slug)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
   if (r.v === 'profile') return `<div class="sb ${THEME.book}">${sbTop('')}${profileHtml(r.who, r.sec || 'posts')}</div>`;
   const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
   const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
   return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
-    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="tab:jobs"><i>\uD83D\uDCBC</i>Jobs &amp; Services</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
       ${posts.length ? `<div class="posts">${posts.slice(0, bookShown).map(postHtml).join('')}</div>${posts.length > bookShown ? `<button class="wcmore" data-act="bookmore">Older posts: ${posts.length - bookShown} more</button>` : ''}` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
@@ -3736,7 +3827,7 @@ function peopleHtml() {
   return `<div class="groups"><h2>People <small>${S.people.length} in the channel and among the traders${q ? ' \u00b7 ' + list.length + ' match \u201C' + esc(bookQuery) + '\u201D' : ''}</small></h2>
     <div class="pdir">${list.map(p => `<div class="pdc" ${goP(p.name)}>${av(p.name, 56)}<div><b>${nt(p.name)}</b><span>${esc(p.title || p.role || '')}</span><small>${esc(GROUPS[p.group] || '')}${p.dead ? ' \u00b7 dead' : ''}${(S.pictures[p.name] || []).length ? ' \u00b7 ' + S.pictures[p.name].length + ' pictures' : ''}</small></div></div>`).join('') || empty('Nobody matches.')}</div></div>`;
 }
-function groupsHtml() {
+function groupsHtml(focus) {
   const by = {};
   S.people.forEach(p => { if (p.badge && badgeOk(p.badge)) (by[p.badge] = by[p.badge] || []).push(p.name); });
   (S.you.badges || []).forEach(b => { if (badgeOk(b)) (by[b] = by[b] || []).unshift(S.player); });
@@ -3744,22 +3835,22 @@ function groupsHtml() {
   S.people.forEach(p => { if (p.group) (fam[p.group] = fam[p.group] || []).push(p.name); });
   const dir = (S.groups && S.groups.length) ? S.groups : Object.keys(by).filter(b => b !== 'daedra' && b !== 'aedra').sort((a, b) => by[b].length - by[a].length).map(b => ({
     id: b, label: (S.badges[b] || {}).label || b, tag: (S.badges[b] || {}).tag || '', color: (S.badges[b] || {}).color || '#c9a35a',
-    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', appCount: 0
+    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', hq: '', creed: '', desc: '', appCount: 0
   }));
   const guildCard = g => `<section class="card grp gdir" style="--bc:${esc(g.color)}" data-go="group:${esc(g.id)}">
     <div class="gh">${BADGE_ICON[g.id] || ''}<div style="flex:1;min-width:0">
       <div class="gtrow"><b>${esc(g.label)}</b>${g.tag ? `<span class="gbadge-pill" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}${g.isMember ? `<span class="gpill mem">${esc(g.myRankName || 'Member')}</span>` : ''}</div>
-      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
+      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.hq ? ' \u00b7 ' + esc(g.hq) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
     </div></div>
-    ${g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
+    ${g.desc ? `<p class="gdesc">${esc(g.desc)}</p>` : g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
     <div class="gfoot"><span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret order' : g.openRecruit ? 'Recruiting' : 'Invite only'}</span>${g.appCount ? `<span class="gpill apps">${g.appCount} pending</span>` : ''}<span class="gopen">Open Guild Hall \u2192</span></div>
   </section>`;
-  const famCard = (title, sub, color, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh"><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+  const famCard = (key, title, sub, color, names) => `<section class="card grp${focus && lower(focus) === lower(key) ? ' jhi' : ''}" style="--bc:${esc(color)}" data-key="fam:${esc(key)}"><div class="gh"><div style="flex:1"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${shareBtnHtml('http://skyrim.net/skybook/groups/' + encodeURIComponent(key), title + ' | SkyBook', 'skybook')}</div>
       <div class="gm">${names.slice(0, 30).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 30 ? `<div class="more">and ${names.length - 30} more</div>` : ''}</div></section>`;
-  return `<div class="groups"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and announcements. Click any faction to enter its Guild Hall.</small></h2>
+  return `<div class="groups"><div class="gh-top"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and open contracts. Click any faction to enter its Guild Hall.</small></h2><button class="pri" data-go="tab:jobs">\uD83D\uDCBC Open Contracts</button></div>
     <div class="ggrid">${dir.map(guildCard).join('') || empty('Loading faction halls\u2026')}</div>
-    <h2 style="margin-top:26px">How they know you <small>the channel by how each came into it</small></h2>
-    <div class="ggrid">${Object.keys(fam).map(g => famCard(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
+    <h2 style="margin-top:26px">SkyBook Circles &amp; Groups <small>linkable groups across the resonance network</small></h2>
+    <div class="ggrid">${Object.keys(fam).map(g => famCard(g, GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
 }
 function guildHallHtml(id, sec) {
   const g = S.guilds[id];
@@ -3774,8 +3865,11 @@ function guildHallHtml(id, sec) {
   if (sec === 'overview') {
     body = `<div class="gh-grid">
       <div class="gh-main">
+        ${g.desc ? `<section class="card gsec"><h5>About ${esc(g.label)}${g.creed ? ` <small>\u201C${esc(g.creed)}\u201D</small>` : ''}</h5><p class="fabout">${esc(g.desc)}</p>
+          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
         <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        ${guildJobsHtml(id)}
         <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
           <div class="glist">${g.notices.length ? g.notices.map(n => `<div class="gnotice"><div class="gnh"><b>${esc(n.by)}</b><small>${esc(agoD(n.ago))}</small></div><p>${textHtml(n.text)}</p></div>`).join('') : '<p class="gnone">No announcements posted yet.</p>'}</div></section>
@@ -4863,11 +4957,12 @@ function tubeStep(by) {
 }
 
 // ===================================================================================================================
-// 2.3.0: what people do for a living and what they have earned: the work card and the Achievements tab of a SkyBook
-// page, and SkyBook's businesses (obFirms: {id, name, town, kind, owner, staff, sells}).
+// 2.3.0 / 2.9.3: what people do for a living and what they have earned: the work card and the Achievements tab of a
+// SkyBook page, and SkyBook's fleshed-out Businesses (illustrated trade signs, lore descriptions, Share links,
+// Services & Custom Orders, and Open Vacancies).
 // ===================================================================================================================
 S.firms = null; S.deeds = {};
-window.obFirms = guard('obFirms', a => { S.firms = (parse(a) || {}).firms || []; changed('people'); });
+window.obFirms = guard('obFirms', a => { S.firms = (parse(a) || {}).firms || []; changed('firms'); });
 window.obDeeds = guard('obDeeds', a => { const d = parse(a); if (d && 'ladders' in d) { S.deeds[lower(d.who)] = d; changed('people'); } });
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Aetherium'], TIER_COL = ['#b87b4b', '#aeb8c2', '#e0b23c', '#6fe0ff'];
@@ -4885,26 +4980,98 @@ function workCard(name, w) {
   </div></section>`;
 }
 
+// ---- illustrated Skyrim shop signs & category emblems (2.9.3) -------------------------------------------------------
+const FIRM_KIND = { yours: 'Your Enterprise', employer: 'Business', place: 'Establishment' };
+const FIRM_STYLE = {
+  inn:     { bg: 'linear-gradient(145deg,#8a4e1e,#42220b)', bd: '#e0a958', scene: 'tavern',
+             svg: '<path d="M7 8h8v9a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3V8z" fill="#f7d07a"/><path d="M15 10h2.5a2 2 0 0 1 0 4H15" fill="none" stroke="#f7d07a" stroke-width="2"/><path d="M7 8c0-2 2-3 4-2.5C12.5 4.2 15 5.2 15 8z" fill="#fff4d6"/>' },
+  forge:   { bg: 'linear-gradient(145deg,#6b2a14,#291008)', bd: '#f08a42', scene: 'night',
+             svg: '<path d="M4 13h16l-2 4H7l-3-4zM8 17h8l1.5 3h-11L8 17z" fill="#d8dde4"/><path d="M9 5l6 6-1.5 1.5-6-6L9 5z" fill="#f6b36b"/><path d="M13 4l4 4-2 2-4-4 2-2z" fill="#ffb86c"/>' },
+  alchemy: { bg: 'linear-gradient(145deg,#1d5c45,#0a261c)', bd: '#65db9e', scene: 'forest',
+             svg: '<path d="M10 4h4v3l4.5 8.5A3 3 0 0 1 15.8 20H8.2a3 3 0 0 1-2.7-4.5L10 7V4z" fill="#65db9e" fill-opacity=".28" stroke="#8ff2be" stroke-width="1.8"/><path d="M7.8 14.5h8.4l1.2 2.2a1.5 1.5 0 0 1-1.3 2.2H7.9a1.5 1.5 0 0 1-1.3-2.2l1.2-2.2z" fill="#65db9e"/><circle cx="11" cy="11" r="1.1" fill="#d9ffea"/>' },
+  market:  { bg: 'linear-gradient(145deg,#254c7a,#10233b)', bd: '#7bb5f7', scene: 'vista',
+             svg: '<path d="M12 4v16M6 7h12M8 20h8" stroke="#ffd87a" stroke-width="1.8" stroke-linecap="round"/><path d="M6 7l-2.5 6h5L6 7zM18 7l-2.5 6h5L18 7z" fill="#9bc7f9" fill-opacity=".4" stroke="#cde3fc" stroke-width="1.4"/>' },
+  mill:    { bg: 'linear-gradient(145deg,#3e5c2b,#1a2912)', bd: '#97cf6e', scene: 'forest',
+             svg: '<path d="M12 3l6 8h-3.5l4 6H5.5l4-6H6l6-8z" fill="#97cf6e"/><rect x="10.7" y="17" width="2.6" height="4" fill="#c79b65"/>' },
+  mine:    { bg: 'linear-gradient(145deg,#434857,#1c1f29)', bd: '#9fb6d8', scene: 'night',
+             svg: '<path d="M5 19l9-9M10 6c3.5.5 6.5 3.5 7 7" stroke="#c8d6eb" stroke-width="2.2" stroke-linecap="round" fill="none"/><polygon points="16,4 19,7 16,10 13,7" fill="#7be0ff"/>' },
+  farm:    { bg: 'linear-gradient(145deg,#6e591f,#2e240b)', bd: '#e8c460', scene: 'vista',
+             svg: '<path d="M12 20V5M12 8c-3-1-4-3-4-3s3-.5 4 2M12 12c-3-1-4-3-4-3s3-.5 4 2M12 10c3-1 4-3 4-3s-3-.5-4 2M12 14c3-1 4-3 4-3s-3-.5-4 2" stroke="#f5d478" stroke-width="1.8" stroke-linecap="round" fill="none"/>' },
+  court:   { bg: 'linear-gradient(145deg,#692738,#2b0e17)', bd: '#f0c46c', scene: 'vista',
+             svg: '<path d="M4 16l2-9 4 4 2-6 2 6 4-4 2 9H4z" fill="#f5cb6e"/><rect x="5" y="17.5" width="14" height="2.4" rx="1" fill="#ffe6a8"/>' },
+  temple:  { bg: 'linear-gradient(145deg,#5a4375,#221830)', bd: '#d8b4ff', scene: 'vista',
+             svg: '<circle cx="12" cy="12" r="4.5" fill="#f7e29c"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="#ebd4ff" stroke-width="1.8" stroke-linecap="round"/>' },
+  arcane:  { bg: 'linear-gradient(145deg,#223e7a,#0e1938)', bd: '#7ac7ff', scene: 'night',
+             svg: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" fill="#59b0ff" fill-opacity=".28" stroke="#8fd4ff" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="#bce6ff"/>' },
+  yours:   { bg: 'linear-gradient(145deg,#7d5c18,#362506)', bd: '#ffd978', scene: 'vista',
+             svg: '<polygon points="12,3 14.8,8.8 21,9.6 16.4,14 17.6,20.2 12,17.2 6.4,20.2 7.6,14 3,9.6 9.2,8.8" fill="#ffd978"/>' }
+};
+function firmEmblem(f, big) {
+  const st = FIRM_STYLE[f.category] || FIRM_STYLE.market;
+  return `<span class="firmav${big ? ' big' : ''}" style="background:${st.bg};border-color:${st.bd}" title="${esc(f.tagline || FIRM_KIND[f.kind] || 'Business')}"><svg viewBox="0 0 24 24" aria-hidden="true">${st.svg}</svg></span>`;
+}
+
 // ---- businesses -----------------------------------------------------------------------------------------------------
-const FIRM_KIND = { yours: 'Your business', employer: 'Business', place: 'Workplace' };
 function firmsHtml() {
   if (!S.firms) return `<div class="groups">${empty('Asking around...')}</div>`;
-  const q = lower(bookQuery), hit = f => !q || lower(f.name).includes(q) || lower(f.town).includes(q) || f.staff.some(s => lower(s.name).includes(q) || lower(s.role).includes(q));
+  const q = lower(bookQuery), hit = f => !q || lower(f.name + ' ' + f.town + ' ' + (f.tagline || '') + ' ' + (f.desc || '')).includes(q) || f.staff.some(s => lower(s.name + ' ' + s.role).includes(q));
   const list = S.firms.filter(hit).sort((a, b) => (b.kind === 'yours') - (a.kind === 'yours') || (b.kind === 'employer') - (a.kind === 'employer') || b.staff.length - a.staff.length || a.name.localeCompare(b.name));
-  return `<div class="groups"><h2>Businesses <small>${list.length} with somebody at work: shops, inns, mills, mines and enterprises</small></h2>
-    <div class="pdir">${list.map(f => `<div class="pdc" data-go="firm:${encodeURIComponent(f.id)}"><span class="firmav" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span><div><b>${esc(f.name)}</b><span>${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}</span><small>${plural(f.staff.length, 'person', 'people')}${f.sells.length ? ' \u00b7 ' + esc(f.sells.slice(0, 3).join(', ')) : ''}</small></div></div>`).join('') || empty('Nobody at work anywhere you know of yet.')}</div></div>`;
+  return `<div class="groups">
+    <div class="gh-top"><h2>Businesses &amp; Trade Houses <small>${list.length} active across Skyrim: inns, forges, apothecaries, shops, mills, mines, and Jarl courts</small></h2>
+      <button class="pri" data-go="tab:jobs">\uD83D\uDCBC Open Jobs &amp; Services</button></div>
+    <div class="pdir fdir">${list.map(f => `<div class="pdc fcard" data-go="firm:${encodeURIComponent(f.slug || f.id)}">
+      ${firmEmblem(f, false)}
+      <div class="fci">
+        <div class="fct"><b>${esc(f.name)}</b>${f.tagline ? `<span class="ftag">${esc(f.tagline)}</span>` : ''}</div>
+        <span>${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))} \u00b7 ${plural(f.staff.length, 'person', 'people')}${f.sells.length ? ' \u00b7 ' + esc(f.sells.slice(0, 3).join(', ')) : ''}</span>
+        ${f.desc ? `<p class="fdesc">${esc(f.desc)}</p>` : ''}
+      </div>
+    </div>`).join('') || empty('Nobody at work anywhere you know of yet.')}</div></div>`;
 }
-function firmHtml(id) {
-  const f = (S.firms || []).find(x => x.id === id);
-  if (!f) return `<div class="groups">${empty(S.firms ? 'That business has closed.' : 'Asking around...')}</div>`;
-  const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => p.type === 'trade' && names.has(lower(p.who))).reverse().slice(0, 12);
-  return `<div class="prof firm"><div class="cover"><img src="${photo({ scene: ['tavern', 'vista', 'forest', 'night'][hash(f.name) % 4], seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
-    <div class="headw"><div class="head"><div class="pic"><span class="firmav big" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span></div>
-      <div class="who"><h1>${esc(f.name)}</h1><div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div><div class="fr">${plural(f.staff.length, 'person', 'people')} at work</div></div>
-      ${f.kind === 'yours' && f.sever ? '<div class="btns"><small title="SeverActions, Enterprises page: Name your enterprise">Named in SeverActions</small></div>' : f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button>${f.suggest ? `<button type="button" class="sec" data-act="firmsuggest"${f.naming ? ' disabled' : ''}>${f.naming ? 'Thinking...' : 'Suggest a name'}</button>` : ''}</form>` : ''}</div></div>
-    <div class="pbody"><div><section class="card"><h5>About</h5><div class="intro">${f.town ? `<div><i>\uD83D\uDCCD</i>${esc(f.town)}</div>` : ''}${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Makes ${esc(f.sells.join(', '))}</div>` : ''}<div><i>\uD83D\uDD70\uFE0F</i>Longest here: ${esc(f.staff[0].name)}, ${esc(f.staff[0].time)}</div></div></section>
-      <section class="card"><h5>People</h5><div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div></section></div>
-      <div>${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('Nothing of theirs in Trade lately.')}</div>`}</div></div></div>`;
+function firmHtml(idOrSlug) {
+  const key = lower(idOrSlug || '');
+  const f = (S.firms || []).find(x => lower(x.id) === key || lower(x.slug || slug(x.name)) === key);
+  if (!f) return `<div class="groups">${empty(S.firms ? 'That business could not be found.' : 'Loading business page...')}</div>`;
+  const st = FIRM_STYLE[f.category] || FIRM_STYLE.market;
+  const fUrl = f.url || ('http://skyrim.net/skybook/business/' + (f.slug || slug(f.name)));
+  const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => (p.type === 'trade' || p.type === 'guild') && names.has(lower(p.who))).reverse().slice(0, 12);
+  return `<div class="prof firm">
+    <div class="cover"><img src="${photo({ scene: st.scene || 'vista', seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
+    <div class="headw"><div class="head">
+      <div class="pic">${firmEmblem(f, true)}</div>
+      <div class="who">
+        <div class="fct"><h1>${esc(f.name)}</h1>${f.tagline ? `<span class="ftag big">${esc(f.tagline)}</span>` : ''}</div>
+        <div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div>
+        <div class="fr">${plural(f.staff.length, 'person', 'people')} at work${f.sells.length ? ' \u00b7 Trades in ' + esc(f.sells.join(', ')) : ''}</div>
+      </div>
+      <div class="btns">
+        ${shareBtnHtml(fUrl, f.name + ' | SkyBook', 'skybook')}
+        <button class="sec" data-go="tab:jobs">\uD83D\uDCBC Jobs &amp; Orders</button>
+        ${f.kind === 'yours' && f.sever ? '<small title="SeverActions, Enterprises page: Name your enterprise">Named in SeverActions</small>' : f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button>${f.suggest ? `<button type="button" class="sec" data-act="firmsuggest"${f.naming ? ' disabled' : ''}>${f.naming ? 'Thinking...' : 'Suggest a name'}</button>` : ''}</form>` : ''}
+      </div>
+    </div></div>
+    <div class="pbody">
+      <div>
+        <section class="card"><h5>About ${esc(f.name)}</h5>
+          ${f.desc ? `<p class="fabout">${esc(f.desc)}</p>` : ''}
+          <div class="intro">
+            ${f.town ? `<div><i>\uD83D\uDCCD</i>Located in <b>${esc(f.town)}</b></div>` : ''}
+            ${f.tagline ? `<div><i>\uD83C\uDFF7\uFE0F</i>Trade: <b>${esc(f.tagline)}</b></div>` : ''}
+            ${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Produces &amp; deals: <b>${esc(f.sells.join(', '))}</b></div>` : ''}
+            ${f.staff.length ? `<div><i>\uD83D\uDD70\uFE0F</i>Longest serving: <a class="lk" ${goP(f.staff[0].name)}>${esc(f.staff[0].name)}</a> (${esc(f.staff[0].time)})</div>` : ''}
+            <div><i>\uD83D\uDD17</i>Link: <span class="furl">${esc(fUrl)}</span></div>
+          </div>
+        </section>
+        <section class="card"><h5>People at Work <small>${f.staff.length}</small></h5>
+          <div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div>
+        </section>
+      </div>
+      <div>
+        ${firmJobsHtml(f)}
+        ${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('No recent Trade or Recruitment posts from this business.')}</div>`}
+      </div>
+    </div>
+  </div>`;
 }
 
 // ---- achievements ---------------------------------------------------------------------------------------------------
@@ -5553,17 +5720,53 @@ function pageHall(r) {
     ${all.length ? `<div class="hlf">${chip('m', '', 'All')}${ms.map(m => chip('m', m, `${MEDIUM[m] || ''} ${M_NAME[m] || m}`)).join('')}<i></i>${chip('w', '', 'Day and week')}${chip('w', 'day', 'Of the day')}${chip('w', 'week', 'Of the week')}<i></i>${pick('host', 'Any host', hosts)}${pick('who', 'Any winner', whos)}</div>
     <div class="hlwrap"><div class="hlg">${list.map(hallCard).join('') || empty('None like that.')}</div><aside>${hallStandings(all)}</aside></div>` : empty('Empty, for now. The first winner will hang here.')}</div></div>`;
 }
-// the front page: what is asked now and who moderates today, right under its head (2.6.0; further down, and only the quests, before)
+// the front page: what is asked now and who moderates today, right under its head (2.6.0 / 2.9.3: full per-type progress & details matching Quests page)
 const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
 function askCard({ x, k }) {
   const n = +x.n || 0, doneMine = k === 'quest' && !!x.mine;
-  const bar = doneMine ? 100 : (k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1);
-  const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
-  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="tab:games">
-    <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
+  let mid = '', footRow = '';
+  if (k === 'quest') {
+    if (x.type === 'rivals') {
+      mid = [[x.host, (x.sum || [])[0] || 0, n || 1, (x.yours || [])[0] || 0, 0], [x.host2, (x.sum || [])[1] || 0, +x.m || 1, (x.yours || [])[1] || 0, 1]]
+        .map(([w, s, t, y, idx]) => `<div class="gmbar${idx ? ' two' : ''}"><i style="width:${Math.min(100, Math.round(100 * s / t))}%"></i><span>${esc(w)}: ${Number(s).toLocaleString('en-GB')} of ${Number(t).toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('')
+        + '<small class="asknote">Whichever side is further along at the end wins.</small>';
+    } else if (x.type === 'all') {
+      const sum0 = (x.sum || [])[0] || 0, y0 = (x.yours || [])[0] || 0;
+      mid = `<div class="gmbar${x.over ? ' full' : ''}"><i style="width:${n ? Math.min(100, Math.round(100 * sum0 / n)) : 0}%"></i><span>${Number(sum0).toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}, all together</span></div>`
+        + `<small class="asknote">${y0 ? 'You: ' + y0 + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;
+    } else if (x.type === 'guilds') {
+      const sides = x.sides || ['', ''], sum = x.sum || [];
+      mid = `<div class="askmeta"><b>${esc(sides[0])}</b> <i>vs</i> <b>${esc(sides[1])}</b>${sum.length ? `: ${sum[0]} \u2013 ${sum[1]}` : ''}</div>`;
+    } else if (x.type === 'most') {
+      const top3 = (x.top || []).slice(0, 3);
+      mid = `<div class="askmeta">You: <b>${x.have || 0}</b>${top3.length ? ' \u00b7 Top: ' + top3.map(([w, c]) => `${esc(w)} (${c})`).join(', ') : ''}</div>`;
+    } else if (x.type === 'riddle') {
+      mid = `<small class="asknote">${x.over ? 'Riddle solved.' : 'Open Quests to submit your answer.'}</small>`;
+    } else if (x.type === 'hidden') {
+      mid = `<div class="askmeta">Look for <b>${esc(x.whom || '')}</b>${x.over ? ' \u00b7 Over' : ' \u00b7 hints in World chat'}</div>`;
+    } else if (x.only === 'npc') {
+      mid = '<small class="asknote">NPC-only quest: only people of the channel can complete it.</small>';
+    } else if (doneMine || n >= 1) {
+      const pct = doneMine ? 100 : Math.min(100, Math.round((+x.have || 0) / n * 100));
+      mid = `<div class="gmbar${doneMine ? ' full' : ''}"><i style="width:${pct}%"></i><span>${doneMine ? 'Done' : `${x.have || 0} of ${n}`}</span></div>`;
+    }
+    if ((x.done || []).length) {
+      footRow = `<div class="ld">${x.done.slice(0, 5).map(w => av(w, 26)).join('')}<span>${plural(x.count || x.done.length, 'person', 'people')} did it</span></div>`;
+    }
+  } else {
+    const entries = x.entries || [], me = entries.find(e => e.you), lead = entries.length ? entries[0] : null;
+    if (x.pic) mid += `<img class="askpic" src="${picS(x.pic)}" alt="">`;
+    if (x.judging) mid += `<div class="askpill judge">${esc(x.host)} is judging\u2026</div>`;
+    else if (me) mid += `<div class="askpill entered">\u2713 You entered (\uD83D\uDC4D ${me.likes || 0}${me.hype ? ' \u00b7 \uD83D\uDD25 ' + me.hype : ''})</div>`;
+    else mid += `<small class="asknote">${x.medium === 'short' ? 'Every SkyTube short uploaded counts.' : 'Not entered yet \u2014 click to enter.'}</small>`;
+    footRow = lead
+      ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads (\uD83D\uDC4D ${lead.likes || 0}), ${plural(entries.length, 'entry', 'entries')}</span></div>`
+      : '<small class="asknote">No entries yet.</small>';
+  }
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="games:${esc(x.key || '')}">
+    <div class="ah">${av(x.host, 64)}<div><span class="k">${k === 'challenge' && MEDIUM[x.medium] ? MEDIUM[x.medium] + ' ' : ''}${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
-    ${bar >= 0 ? `<div class="gmbar${doneMine ? ' full' : ''}"><i style="width:${bar}%"></i><span>${doneMine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
-    ${lead ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads, ${plural(x.entries.length, 'entry', 'entries')}</span></div>` : (x.done || []).length ? `<div class="ld">${x.done.slice(0, 5).map(w => av(w, 26)).join('')}<span>${plural(x.count || x.done.length, 'person', 'people')} did it</span></div>` : ''}
+    ${mid}${footRow}
     <footer><span>${esc(upTo(x.until))}</span><b>+${x.points || 0} points${x.renown ? `, +${x.renown} renown` : ''}</b></footer></article>`;
 }
 function todayBox() {
@@ -5584,6 +5787,254 @@ function gamesBox() {
 }
 
 // ===================================================================================================================
+// 2.9.3: Oculory Jobs, Contracts & Skyrim Craft/Service Exchange (http://skyrim.net/jobs):
+//   - Job Board (permanent, temporary/fixed-term, apprentice, freelance vacancies + player vacancy composer)
+//   - Craft & Services Directory (real Skyrim smithing, alchemy, enchanting, spell teaching, training, healing, escort;
+//     custom orders by quantity 1..20 with Collect in person OR Oculory Courier Delivery)
+//   - My Contracts & Orders (active employment contracts, hired NPC staff, live crafting/delivery countdown tracker)
+//   - Self-Employed Profile (register yourself, advertise in [Trade], fulfill incoming NPC client requests for gold)
+// ===================================================================================================================
+S.jobs = null;
+window.obJobs = guard('obJobs', a => { S.jobs = parse(a); changed('jobs'); });
+
+let jobTab = 'board', jobTypeF = 'all', jobSvcCat = 'all', jobQuery = '', jobPostOpen = false;
+const JOB_TYPES = [['all', 'All contracts'], ['permanent', 'Permanent'], ['temporary', 'Temporary'], ['apprentice', 'Apprenticeship'], ['freelance', 'Freelance']];
+const SVC_CATS = [
+  ['all', 'All services'],
+  ['smithing', '\u2692\uFE0F Smithing'],
+  ['alchemy', '\u2697\uFE0F Alchemy'],
+  ['enchanting', '\u2728 Enchanting'],
+  ['spell', '\uD83D\uDCD6 Spell Teaching'],
+  ['training', '\uD83C\uDFAF Skill Training'],
+  ['healing', '\u2764\uFE0F Healing'],
+  ['escort', '\uD83D\uDEE1\uFE0F Sellswords']
+];
+const SVC_ICON = { smithing: '\u2692\uFE0F', alchemy: '\u2697\uFE0F', enchanting: '\u2728', spell: '\uD83D\uDCD6', training: '\uD83C\uDFAF', healing: '\u2764\uFE0F', escort: '\uD83D\uDEE1\uFE0F', general: '\uD83D\uDCBC' };
+const CTYPE_LBL = { permanent: 'Permanent', temporary: 'Temporary', apprentice: 'Apprenticeship', freelance: 'Freelance' };
+
+function vacancyCardHtml(v, highlight) {
+  const empGo = v.employerKind === 'guild' ? `data-go="group:${esc(v.employerSlug)}"` : v.employerKind === 'business' ? `data-go="firm:${esc(v.employerSlug)}"` : 'data-go="book:firms"';
+  const term = v.days > 0 ? `${v.days} days` : 'Ongoing';
+  const statusPill = v.completed ? '<span class="jpill done">Completed</span>' : v.playerFilled ? '<span class="jpill yours">Your Contract</span>' : !v.open ? `<span class="jpill filled">Filled by ${esc(v.filledBy)}</span>` : '<span class="jpill open">Open</span>';
+  return `<article class="card jcard${highlight ? ' jhi' : ''}" data-key="vac:${v.id}">
+    <div class="jhead">
+      <div class="jht">
+        <div class="jbadges"><span class="jpill ct-${esc(v.contractType)}">${esc(CTYPE_LBL[v.contractType] || v.contractType)}</span>${statusPill}<span class="jterm">${esc(term)}</span></div>
+        <h3>${esc(v.title)}</h3>
+        <div class="jemp"><a class="lk" ${empGo}>${esc(v.employer)}</a> \u00b7 ${esc(v.town || 'Skyrim')} \u00b7 posted by <a class="lk" ${goP(v.poster)}>${esc(v.poster)}</a></div>
+      </div>
+      <div class="jpay"><b>${Number(v.pay || 0).toLocaleString('en-GB')}g</b><small>${v.contractType === 'freelance' ? 'flat fee' : 'per day'}${v.bonus ? ` + ${v.bonus}g bonus` : ''}</small></div>
+    </div>
+    <p class="jdesc">${esc(v.desc || '')}</p>
+    ${v.skills ? `<div class="jskills"><b>Skills:</b> ${esc(v.skills)}</div>` : ''}
+    ${v.yours && v.open && (v.apps || []).length ? `<div class="japps"><b>Applicants (${v.apps.length}):</b>${v.apps.map(a => `<div class="japp-r"><span ${goP(a.name)} class="lk">${esc(a.name)}</span><small>\u201C${esc(a.note)}\u201D</small><button class="pri sm" data-act="jobAct" data-a="hireapp" data-id="${v.id}" data-n="${esc(a.name)}">Hire</button></div>`).join('')}</div>` : ''}
+    <div class="jfoot">
+      <div class="jacts">
+        ${v.open && !v.yours ? `<button class="pri" data-act="jobAct" data-a="accept" data-id="${v.id}">Accept Contract</button>` : ''}
+        ${v.playerFilled && !v.completed ? `<button class="sec" data-act="jobAct" data-a="resign" data-id="${v.id}">Resign</button>` : ''}
+        ${v.yours ? `<button class="sec" data-act="jobAct" data-a="closevacancy" data-id="${v.id}">Close Listing</button>` : ''}
+        <button class="sec" ${empGo}>${v.employerKind === 'guild' ? 'Guild Hall' : 'Business Page'}</button>
+        ${shareBtnHtml(v.url, v.title + ' \u2014 ' + v.employer, 'jobs')}
+      </div>
+      <small>${v.ago === 0 ? 'Posted today' : v.ago === 1 ? 'Posted yesterday' : 'Posted ' + v.ago + 'd ago'}</small>
+    </div>
+  </article>`;
+}
+
+function serviceCardHtml(sv, highlight) {
+  const isCraft = sv.category === 'smithing' || sv.category === 'alchemy' || sv.category === 'enchanting';
+  const items = sv.items || [];
+  const firstVal = items.length ? Math.max(10, Math.round(items[0].value * 1.15)) : (sv.basePrice || 50);
+  let form = '';
+  if (isCraft && items.length) {
+    form = `<form class="jorder-f" data-form="jobOrder" data-slug="${esc(sv.slug)}">
+      <div class="jrow"><select name="form" aria-label="Item to commission">${items.map(it => {
+        const p = Math.max(10, Math.round(it.value * 1.15));
+        return `<option value="${it.form}" data-unit="${p}">${esc(it.name)} \u2014 ${p.toLocaleString('en-GB')}g each</option>`;
+      }).join('')}</select>
+      <label class="jqty">Qty <input name="qty" type="number" min="1" max="20" value="1"></label></div>
+      <div class="jrow"><select name="delivery" aria-label="Delivery method">
+        <option value="courier">Oculory Courier Delivery (+15g, straight to inventory)</option>
+        <option value="collect">Collect in Person (0g fee, pick up when ready)</option>
+      </select>
+      <button class="pri">Place Order</button></div>
+      ${sv.category === 'enchanting' ? `<div class="jrow" style="margin-top:6px"><button type="button" class="sec" data-act="jobAct" data-a="order" data-slug="${esc(sv.slug)}" data-form="0">\u26A1 Recharge Equipped Weapons (${sv.basePrice}g)</button></div>` : ''}
+    </form>`;
+  } else if (sv.category === 'spell' && items.length) {
+    form = `<form class="jorder-f" data-form="jobOrder" data-slug="${esc(sv.slug)}">
+      <div class="jrow"><select name="form" aria-label="Spell to learn">${items.map(it => `<option value="${it.form}">${esc(it.name)} \u2014 ${Number(it.value || 0).toLocaleString('en-GB')}g</option>`).join('')}</select>
+      <button class="pri">Learn Spell</button></div>
+    </form>`;
+  } else if (sv.category === 'training') {
+    form = `<div class="jacts"><button class="pri" data-act="jobAct" data-a="order" data-slug="${esc(sv.slug)}">\uD83C\uDFAF Train ${esc(sv.skill || 'Skill')} (up to ${sv.maxLevel})</button></div>`;
+  } else if (sv.category === 'healing') {
+    form = `<div class="jacts"><button class="pri" data-act="jobAct" data-a="order" data-slug="${esc(sv.slug)}">\u2764\uFE0F Heal &amp; Cure Disease (${sv.basePrice}g)</button></div>`;
+  } else if (sv.category === 'escort') {
+    form = `<div class="jacts"><button class="pri" data-act="jobAct" data-a="order" data-slug="${esc(sv.slug)}">\uD83D\uDEE1\uFE0F Hire Sellsword (${sv.basePrice}g)</button></div>`;
+  }
+  return `<article class="card jsvc${highlight ? ' jhi' : ''}" data-key="svc:${esc(sv.slug)}">
+    <div class="jsh">${av(sv.provider, 48)}<div class="jshi">
+      <div class="jbadges"><span class="jpill svc">${SVC_ICON[sv.category] || '\uD83D\uDCBC'} ${esc(sv.category)}</span><span class="jterm">${esc(sv.town || 'Skyrim')}</span></div>
+      <h3 ${goP(sv.provider)} class="lk">${esc(sv.provider)}</h3>
+      <div class="jemp">${esc(sv.headline)}${sv.business && sv.businessSlug ? ` \u00b7 <a class="lk" data-go="firm:${esc(sv.businessSlug)}">${esc(sv.business)}</a>` : ''}</div>
+    </div></div>
+    <p class="jdesc">${esc(sv.detail || '')}</p>
+    ${form}
+    <div class="jfoot"><div class="jacts">${sv.businessSlug ? `<button class="sec sm" data-go="firm:${esc(sv.businessSlug)}">Shop Page</button>` : ''}${shareBtnHtml(sv.url, sv.provider + ' \u00b7 ' + sv.headline, 'jobs')}</div><small>From ${firstVal.toLocaleString('en-GB')}g</small></div>
+  </article>`;
+}
+
+// Reusable embedded panels for SkyBook Businesses & Guild Halls!
+function firmJobsHtml(f) {
+  if (!S.jobs) return '';
+  const bs = f.slug || slug(f.name), bl = lower(f.name);
+  const vacs = (S.jobs.vacancies || []).filter(v => v.open && (v.employerSlug === bs || lower(v.employer) === bl));
+  const svcs = (S.jobs.services || []).filter(s => s.businessSlug === bs || lower(s.business) === bl);
+  if (!vacs.length && !svcs.length) return '';
+  return `${svcs.length ? `<section class="card"><h5>Services &amp; Custom Orders <small>${svcs.length} available</small></h5><div class="jembed">${svcs.map(s => serviceCardHtml(s, false)).join('')}</div></section>` : ''}
+    ${vacs.length ? `<section class="card"><h5>Open Positions &amp; Contracts <small>${vacs.length} hiring</small></h5><div class="jembed">${vacs.map(v => vacancyCardHtml(v, false)).join('')}</div></section>` : ''}`;
+}
+function guildJobsHtml(id) {
+  if (!S.jobs) return '';
+  const gid = lower(id);
+  const vacs = (S.jobs.vacancies || []).filter(v => v.open && v.employerKind === 'guild' && lower(v.employerSlug) === gid);
+  if (!vacs.length) return '';
+  return `<section class="card gsec"><h5>Open Guild Contracts &amp; Vacancies <small>${vacs.length} open on Oculory Jobs</small></h5><div class="jembed">${vacs.map(v => vacancyCardHtml(v, false)).join('')}</div></section>`;
+}
+
+function pageJobs(r) {
+  const J = S.jobs;
+  if (!J) return `<div class="jobs-p"><div class="jwrap">${empty('Loading Oculory Jobs & Services Exchange...')}</div></div>`;
+  if (!J.on) return `<div class="jobs-p"><div class="jwrap"><h1>Oculory Jobs &amp; Services</h1><p>Jobs &amp; Services Exchange is turned off (SKSE Menu &gt; World chat &gt; Ads &amp; services).</p></div></div>`;
+
+  const hiJob = r && r.id ? +r.id : 0;
+  const hiSvc = r && r.svc ? lower(r.svc) : '';
+  if (hiSvc && jobTab !== 'services') jobTab = 'services';
+  if (hiJob && jobTab !== 'board') jobTab = 'board';
+
+  const openVacs = (J.vacancies || []).filter(v => v.open);
+  const myContracts = (J.vacancies || []).filter(v => v.playerFilled || v.yours);
+  const orders = J.orders || [];
+  const activeOrders = orders.filter(o => o.status === 'crafting' || o.status === 'ready');
+  const openReqs = (J.requests || []).filter(x => x.status === 'open');
+  const q = lower(jobQuery);
+
+  let body = '';
+  if (jobTab === 'board') {
+    const list = openVacs.filter(v => (jobTypeF === 'all' || v.contractType === jobTypeF) &&
+      (!q || lower(v.title + ' ' + v.employer + ' ' + v.town + ' ' + v.skills + ' ' + v.desc).includes(q)));
+    body = `<div class="jbar">
+      <div class="jchips">${JOB_TYPES.map(([k, n]) => `<button class="${jobTypeF === k ? 'on' : ''}" data-act="jobType" data-v="${k}">${n}</button>`).join('')}</div>
+      <div class="jbar-r"><form class="jq" data-form="jobSearch"><input name="q" value="${esc(jobQuery)}" placeholder="Search jobs, towns, skills..."></form>
+        <button class="pri" data-act="jobPostToggle">${jobPostOpen ? '\u2715 Cancel' : '\uFF0B Post a Vacancy'}</button></div>
+    </div>
+    ${jobPostOpen ? `<form class="card jform" data-form="jobPost">
+      <h4>Post a Vacancy for Your Enterprise</h4>
+      <div class="jfgrid">
+        <label>Job Title<input name="title" maxlength="64" required placeholder="e.g. Caravan Guard, Apprentice Smith"></label>
+        <label>Contract Type<select name="contractType"><option value="permanent">Permanent (ongoing daily wage)</option><option value="temporary">Temporary / Fixed-Term</option><option value="apprentice">Apprenticeship</option><option value="freelance">Freelance / One-Off</option></select></label>
+        <label>Daily Wage / Fee (gold)<input name="pay" type="number" min="10" max="2000" value="65"></label>
+        <label>Duration (days, if temp)<input name="days" type="number" min="1" max="60" value="7"></label>
+        <label>Completion Bonus (gold)<input name="bonus" type="number" min="0" max="5000" value="150"></label>
+        <label>Town / Hold<input name="town" maxlength="48" value="Whiterun"></label>
+      </div>
+      <label style="display:block;margin-top:8px">Skills Needed<input name="skills" maxlength="80" placeholder="e.g. Combat, Smithing, Speech"></label>
+      <label style="display:block;margin-top:8px">Role Description<textarea name="desc" rows="2" maxlength="240" placeholder="Describe duties, shifts, and expectations..."></textarea></label>
+      <div class="jrow" style="margin-top:10px;justify-content:space-between">
+        <label class="jchk"><input type="checkbox" name="advertise" checked> Also advertise in [Recruit] chat with link</label>
+        <button class="pri">Publish Vacancy</button>
+      </div>
+    </form>` : ''}
+    <div class="jgrid">${list.length ? list.map(v => vacancyCardHtml(v, hiJob && v.id === hiJob)).join('') : `<div class="card">${empty('No open vacancies match your filter right now.')}</div>`}</div>`;
+  } else if (jobTab === 'services') {
+    const list = (J.services || []).filter(s => (jobSvcCat === 'all' || s.category === jobSvcCat) &&
+      (!q || lower(s.provider + ' ' + s.business + ' ' + s.town + ' ' + s.headline + ' ' + s.skill + ' ' + (s.items || []).map(i => i.name).join(' ')).includes(q)));
+    body = `<div class="jbar">
+      <div class="jchips">${SVC_CATS.map(([k, n]) => `<button class="${jobSvcCat === k ? 'on' : ''}" data-act="jobCat" data-v="${k}">${n}</button>`).join('')}</div>
+      <form class="jq" data-form="jobSearch"><input name="q" value="${esc(jobQuery)}" placeholder="Search smiths, potions, spells, trainers..."></form>
+    </div>
+    <p class="jnote">Every item, potion, enchantment, spell, and trainer below is read directly from your loaded Skyrim world. Commission custom quantities (1\u201320) and pick <b>Oculory Courier Delivery</b> (delivered straight to your inventory when finished) or <b>Collect in Person</b>.</p>
+    <div class="jgrid">${list.length ? list.map(s => serviceCardHtml(s, hiSvc && lower(s.slug) === hiSvc)).join('') : `<div class="card">${empty('No service providers match your search.')}</div>`}</div>`;
+  } else if (jobTab === 'mine') {
+    body = `<div class="jcols">
+      <section class="card jsec">
+        <h3>Active Employment &amp; Hired Staff <small>${myContracts.length}</small></h3>
+        ${myContracts.length ? `<div class="jlist">${myContracts.map(v => vacancyCardHtml(v, false)).join('')}</div>` : empty('You hold no active contracts and have no open enterprise listings yet. Browse the Job Board to sign on or post a vacancy.')}
+      </section>
+      <section class="card jsec">
+        <h3>Craft, Alchemy &amp; Enchanting Orders <small>${orders.length} total \u00b7 ${activeOrders.length} active</small></h3>
+        ${orders.length ? `<div class="jlist">${orders.map(o => `<div class="jord st-${esc(o.status)}">
+          <div class="jord-h"><b>#${o.id} \u00b7 ${o.qty}x ${esc(o.itemName)}</b><span class="jpill st-${esc(o.status)}">${o.status === 'crafting' ? `Crafting (~${o.hoursLeft}h)` : o.status === 'ready' ? 'Ready for Pickup' : o.status === 'delivered' ? 'Delivered' : 'Collected'}</span></div>
+          <div class="jemp">From <a class="lk" ${goP(o.provider)}>${esc(o.provider)}</a>${o.businessSlug ? ` at <a class="lk" data-go="firm:${esc(o.businessSlug)}">${esc(o.business)}</a>` : ''} \u00b7 ${esc(o.town)}</div>
+          <div class="jord-f"><small>${o.totalGold.toLocaleString('en-GB')}g paid \u00b7 ${o.delivery === 'courier' ? 'Oculory Courier Delivery' : 'Collect in Person'}</small>
+            ${o.status === 'ready' ? `<button class="pri sm" data-act="jobAct" data-a="collect" data-id="${o.id}">Collect Order</button>` : ''}</div>
+        </div>`).join('')}</div>` : empty('No custom crafting orders placed yet. Open Craft & Services to commission weapons, armor, potions, or enchanted gear!')}
+      </section>
+    </div>`;
+  } else {
+    const mf = J.myFreelance || {};
+    body = `<div class="jcols">
+      <section class="card jsec">
+        <h3>Your Self-Employed Profile <small>${mf.active ? 'Listed & Accepting Orders' : 'Inactive'}</small></h3>
+        <p class="jnote">Register as a self-employed craftsperson, sellsword, mage, or specialist. NPCs across Skyrim will send you paid commissions directly here!</p>
+        <form class="jform plain" data-form="jobFreelance">
+          <label>Service Headline<input name="title" maxlength="64" value="${esc(mf.title || '')}" placeholder="e.g. Master Weaponsmith & Enchanter for Hire"></label>
+          <div class="jfgrid" style="margin-top:8px">
+            <label>Specialty<select name="category">${SVC_CATS.filter(x => x[0] !== 'all').map(([k, n]) => `<option value="${k}"${mf.category === k ? ' selected' : ''}>${n}</option>`).join('')}<option value="general"${mf.category === 'general' ? ' selected' : ''}>General Odd Jobs</option></select></label>
+            <label>Base Rate (gold)<input name="rate" type="number" min="15" max="5000" value="${mf.rate || 150}"></label>
+            <label>Base Town<input name="town" maxlength="48" value="${esc(mf.town || 'Whiterun')}"></label>
+          </div>
+          <label style="display:block;margin-top:8px">Bio &amp; Terms<textarea name="bio" rows="2" maxlength="240" placeholder="Describe what you craft, teach, or take on...">${esc(mf.bio || '')}</textarea></label>
+          <div class="jrow" style="margin-top:10px;justify-content:space-between;flex-wrap:wrap;gap:8px">
+            <label class="jchk"><input type="checkbox" name="active"${mf.active !== false ? ' checked' : ''}> Active in Self-Employed Directory</label>
+            <label class="jchk"><input type="checkbox" name="advertise"> Advertise in [Trade] chat</label>
+            <button class="pri">Save Profile</button>
+          </div>
+        </form>
+        ${mf.completedJobs ? `<div class="jstats"><b>${mf.completedJobs}</b> orders completed \u00b7 <b>${(mf.earnedGold || 0).toLocaleString('en-GB')}g</b> earned</div>` : ''}
+        <h4 style="margin-top:16px">Incoming Client Commissions <small>${openReqs.length} open</small></h4>
+        ${(J.requests || []).length ? `<div class="jlist">${(J.requests || []).slice(0, 12).map(rq => `<div class="jord st-${esc(rq.status)}">
+          <div class="jord-h"><b>${esc(rq.title)}</b><span class="jpill open">+${Number(rq.offerGold || 0).toLocaleString('en-GB')}g</span></div>
+          <div class="jemp">Client: <a class="lk" ${goP(rq.client)}>${esc(rq.client)}</a> \u00b7 ${esc(rq.town)}${rq.itemName ? ` \u00b7 Needs ${rq.qty}x ${esc(rq.itemName)}` : ''}</div>
+          <div class="jord-f"><small>Status: ${esc(rq.status)}</small>
+            ${rq.status === 'open' ? `<div class="jacts"><button class="pri sm" data-act="jobAct" data-a="fulfillreq" data-id="${rq.id}">Deliver &amp; Claim Gold</button><button class="sec sm" data-act="jobAct" data-a="declinereq" data-id="${rq.id}">Decline</button></div>` : ''}</div>
+        </div>`).join('')}</div>` : empty('No client commissions yet. Activate your Self-Employed profile and check back as Skyrim\u2019s days pass!')}
+      </section>
+      <section class="card jsec">
+        <h3>Skyrim\u2019s Self-Employed &amp; Freelancers <small>${(J.freelancers || []).length} listed</small></h3>
+        <div class="jlist">${(J.freelancers || []).map(f => `<div class="jfree">
+          <div class="jsh">${av(f.owner, 42)}<div class="jshi">
+            <div class="jbadges"><span class="jpill svc">${SVC_ICON[f.category] || '\uD83D\uDCBC'} ${esc(f.category)}</span><span class="jterm">${esc(f.town)}</span></div>
+            <b ${f.you ? 'data-go="book:@you"' : goP(f.owner)} class="lk">${esc(f.owner)}${f.you ? ' (You)' : ''}</b>
+            <div class="jemp">${esc(f.title)} \u00b7 from <b>${Number(f.rate || 0).toLocaleString('en-GB')}g</b></div>
+          </div></div>
+          <p class="jdesc">${esc(f.bio || '')}</p>
+          <small style="opacity:.75">${f.completedJobs} completed contracts</small>
+        </div>`).join('') || empty('No freelancers listed yet.')}</div>
+      </section>
+    </div>`;
+  }
+
+  return `<div class="jobs-p"><div class="jwrap">
+    <header class="jhero">
+      <div>
+        <span class="jk">Skyrim Careers, Contracts &amp; Craft Exchange</span>
+        <h1>Oculory Jobs &amp; Services</h1>
+        <p>Permanent &amp; temporary contracts, self-employed specialists, and custom smithing, alchemy, enchanting, spell &amp; training services across all nine holds.</p>
+      </div>
+      <div class="jpurse"><small>Your Purse</small><b>${Number(J.playerGold || 0).toLocaleString('en-GB')}g</b>${shareBtnHtml('http://skyrim.net/jobs', 'Oculory Jobs & Services', 'jobs')}</div>
+    </header>
+    <nav class="jtabs">
+      <button class="${jobTab === 'board' ? 'on' : ''}" data-act="jobTab" data-v="board">\uD83D\uDCBC Job Board <em>${openVacs.length}</em></button>
+      <button class="${jobTab === 'services' ? 'on' : ''}" data-act="jobTab" data-v="services">\u2692\uFE0F Craft &amp; Services <em>${(J.services || []).length}</em></button>
+      <button class="${jobTab === 'mine' ? 'on' : ''}" data-act="jobTab" data-v="mine">\uD83D\uDCE6 My Contracts &amp; Orders${activeOrders.length + myContracts.length ? ` <em>${activeOrders.length + myContracts.length}</em>` : ''}</button>
+      <button class="${jobTab === 'freelance' ? 'on' : ''}" data-act="jobTab" data-v="freelance">\u2B50 Self-Employed${openReqs.length ? ` <em>${openReqs.length}</em>` : ''}</button>
+    </nav>
+    ${body}
+  </div></div>`;
+}
+
+// ===================================================================================================================
 // The browser: tabs, history, the address bar, the window (moved, sized, full screen, its text size), and what it keeps
 // between games (the plugin saves it: obPage). Mouse events, not pointer events: the game's web view knows these.
 // ===================================================================================================================
@@ -5597,12 +6048,13 @@ const SITES = {
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
   mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
   cases: { title: 'Resolution Center', fav: '<span class="fav" style="background:#382616;color:#f6c36b;font:700 13px var(--lore)">\u2696</span>', start: { p: 'cases', id: 0 } },   // 2.9.0
+  jobs: { title: 'Jobs & Services', fav: '<span class="fav" style="background:#183623;color:#7fe38a;font:700 12px var(--ui)">\u2692</span>', start: { p: 'jobs', id: 0, svc: '' } },   // 2.9.3
   games: { title: 'Quests and challenges', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 13px var(--ui)">!</span>', start: { p: 'games' } },   // 2.5.0
   hall: { title: 'The Hall of Echoes', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 12px var(--lore)">H</span>', start: { p: 'hall', v: '' } },
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', jobs: 'jobs', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -5612,20 +6064,29 @@ function urlOf(r) {
   if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
+  if (r.p === 'jobs') return 'http://skyrim.net/jobs' + (r.svc ? '/service/' + encodeURIComponent(r.svc) : r.id ? '/' + r.id : '');
   if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
   if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
   if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
-  if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
+  if (r.p === 'book' && r.v === 'firm') {
+    const f = (S.firms || []).find(x => x.id === r.id || (r.slug && (x.slug === r.slug || slug(x.name) === r.slug)));
+    return 'http://skyrim.net/skybook/business/' + (f ? (f.slug || slug(f.name)) : (r.slug || slug(r.id || '')));
+  }
   if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book' && r.v === 'groups') return 'http://skyrim.net/skybook/groups' + (r.focus ? '/' + encodeURIComponent(r.focus) : '');
   if (r.p === 'book' && r.v === 'group') return 'http://skyrim.net/skybook/group/' + encodeURIComponent(r.id) + (r.sec && r.sec !== 'overview' ? '/' + r.sec : '');
-  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
+  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'people' ? '/people' : '');
   return 'http://oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'cases' && r.id) return 'Case #' + r.id + ' | Resolution Center';
+  if (r.p === 'jobs') return r.id ? ('Job #' + r.id + ' | Oculory Jobs') : r.svc ? ('Service | Oculory Jobs') : 'Jobs & Services';
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
-  if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
+  if (r.p === 'book' && r.v === 'firm') {
+    const f = (S.firms || []).find(x => x.id === r.id || (r.slug && (x.slug === r.slug || slug(x.name) === r.slug)));
+    return (f ? f.name : (r.slug || 'Business')) + ' | SkyBook';
+  }
   if (r.p === 'book' && r.v === 'group') return ((S.guilds[r.id] || S.badges[r.id] || {}).label || r.id) + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
@@ -5689,9 +6150,10 @@ function want(r) {
   if (r.p === 'cases') { send('cases', ''); return; }
   if (r.p === 'home') { send('games', ''); send('mods', ''); send('cases', ''); return; }   // 2.6.0 & 2.9.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
-  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
+  if (r.p === 'jobs') { send('jobs', ''); return; }
+  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); if (!S.jobs) send('jobs', ''); return; }
   if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
-  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); return; }
+  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); if (!S.jobs) send('jobs', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -5749,7 +6211,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
@@ -5784,7 +6246,7 @@ function homeFingerprint() {
     lead ? (lead.id + ':' + lead.pics[0].f) : '',
     top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
     S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
-    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
     S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
   ].join('|');
 }
@@ -5794,8 +6256,8 @@ function onData(d) {
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
-    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.notices || d.you)) return;
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.jobs || d.notices || d.you)) return;
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
@@ -5825,10 +6287,18 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?jobs?\/service\/([^/?#]+)\/?$/))) return ['jobs', { p: 'jobs', id: 0, svc: decodeURIComponent(m[1]) }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?jobs?(?:\/(\d+))?\/?$/))) return ['jobs', { p: 'jobs', id: m[1] ? +m[1] : 0, svc: '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
-  if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/business\/([^/?#]+)\/?$/))) {
+    const bslug = decodeURIComponent(m[1]);
+    const f = (S.firms || []).find(x => lower(x.slug || slug(x.name)) === lower(bslug) || lower(x.id) === lower(bslug));
+    return ['skybook', { p: 'book', v: 'firm', id: f ? f.id : '', slug: bslug }];
+  }
+  if (/^(?:skyrim\.net\/)?skybook\/businesses\/?$/.test(s)) return ['skybook', { p: 'book', v: 'firms' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/groups\/([^/?#]+)\/?$/))) return ['skybook', { p: 'book', v: 'groups', focus: decodeURIComponent(m[1]) }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/group\/([^/]+)(?:\/(\w+))?\/?$/))) return ['skybook', { p: 'book', v: 'group', id: decodeURIComponent(m[1]), sec: m[2] || 'overview' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/post\/(\d+)(?:\/(\d+))?\/?$/))) {
     const pid = +m[1], idx = +(m[2] || 0), p = S.posts.get(pid);
@@ -6136,6 +6606,19 @@ page.addEventListener('click', e => {
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'gchat': send('draft', { text: '/f ' }); break;   // 2.8.4: jump straight to Faction chat
+    case 'jobTab': jobTab = d.v || 'board'; paint(cur, true); break;   // 2.9.3: Oculory Jobs tabs & filters
+    case 'jobType': jobTypeF = d.v || 'all'; paint(cur, true); break;
+    case 'jobCat': jobSvcCat = d.v || 'all'; paint(cur, true); break;
+    case 'jobPostToggle': jobPostOpen = !jobPostOpen; paint(cur, true); break;
+    case 'jobAct': {
+      const payload = { act: d.a };
+      if (d.id !== undefined) payload.id = +d.id;
+      if (d.slug) payload.slug = d.slug;
+      if (d.form !== undefined) payload.form = +d.form;
+      if (d.n) payload.name = d.n;
+      send('jobAct', payload);
+      break;
+    }
     case 'gact': {   // 2.8.4: Guild Hall action button
       const payload = { id: d.id, act: d.a };
       if (d.n) payload.name = d.n;
@@ -6229,6 +6712,48 @@ page.addEventListener('submit', e => {
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
+    case 'jobSearch': jobQuery = (f.elements.q && f.elements.q.value || '').trim(); if (f.elements.q) f.elements.q.blur(); paint(cur, true); break;
+    case 'jobOrder': {
+      const payload = {
+        act: 'order',
+        slug: f.dataset.slug || '',
+        form: f.elements.form ? parseInt(f.elements.form.value, 10) || 0 : 0,
+        qty: f.elements.qty ? parseInt(f.elements.qty.value, 10) || 1 : 1,
+        delivery: f.elements.delivery ? f.elements.delivery.value : 'courier'
+      };
+      send('jobAct', payload);
+      break;
+    }
+    case 'jobPost': {
+      send('jobAct', {
+        act: 'postvacancy',
+        title: (f.elements.title && f.elements.title.value || '').trim(),
+        contractType: f.elements.contractType ? f.elements.contractType.value : 'permanent',
+        pay: parseInt(f.elements.pay && f.elements.pay.value, 10) || 60,
+        days: parseInt(f.elements.days && f.elements.days.value, 10) || 7,
+        bonus: parseInt(f.elements.bonus && f.elements.bonus.value, 10) || 0,
+        town: (f.elements.town && f.elements.town.value || 'Whiterun').trim(),
+        skills: (f.elements.skills && f.elements.skills.value || '').trim(),
+        desc: (f.elements.desc && f.elements.desc.value || '').trim(),
+        advertise: !!(f.elements.advertise && f.elements.advertise.checked)
+      });
+      jobPostOpen = false;
+      paint(cur, true);
+      break;
+    }
+    case 'jobFreelance': {
+      send('jobAct', {
+        act: 'savefreelance',
+        active: !!(f.elements.active && f.elements.active.checked),
+        title: (f.elements.title && f.elements.title.value || '').trim(),
+        category: f.elements.category ? f.elements.category.value : 'smithing',
+        rate: parseInt(f.elements.rate && f.elements.rate.value, 10) || 150,
+        town: (f.elements.town && f.elements.town.value || 'Whiterun').trim(),
+        bio: (f.elements.bio && f.elements.bio.value || '').trim(),
+        advertise: !!(f.elements.advertise && f.elements.advertise.checked)
+      });
+      break;
+    }
     case 'meet': {   // 2.8.5: arrange meeting from SkyBook profile
       const place = (f.elements.place && f.elements.place.value || '').trim() || 'outside';
       const when = (f.elements.when && f.elements.when.value || '').trim() || 'now';

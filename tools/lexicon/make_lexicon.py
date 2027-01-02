@@ -56,8 +56,8 @@ A plate of tuned brass with a face of glass, held in one hand and written on wit
 It is not to be used while walking down stairs.''',
   'A resonator is a Dwemer brass slate with a glass face; it shows the channels, whispers and Oculory\'s pages, and has a lens on each side.', [('Mara', 'Nor at table. Look at one another. And come to Riften when you have done so.')])
 entry('oculory', 'Oculory', W, ['oculory', 'browser', 'site', 'skyrim.net'], '''
-A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], the [[resolution-center|Resolution Center]] for disputes and rulings, and this [[lexicon|Lexicon]].''',
-  'Oculory is the window onto the network\'s pages: Skyrim.net (news), World chat, SkyBook, SkyTube, the Flare market, the Resolution Center and the Lexicon.')
+A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, Guild Halls and [[businesses|Businesses]], [[jobs|Jobs & Services]] for contracts and custom craft orders, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], the [[resolution-center|Resolution Center]] for disputes and rulings, and this [[lexicon|Lexicon]].''',
+  'Oculory is the window onto the network\'s pages: Skyrim.net (news), World chat, SkyBook, Jobs & Services, SkyTube, the Flare market, the Resolution Center and the Lexicon.')
 entry('news', 'The Network\'s news', W, ['news', 'herald', 'announcement'], '''
 Where something of weight happens, the lattice hears it and says so, in every glass at once: deeds, deaths, shortages, honours. Nobody writes these lines. Anybody may talk about them.
 
@@ -216,8 +216,14 @@ Moving pictures, half a minute at most, made by whoever has a plate and an opini
 A hundred views are pleasant. A thousand are remembered in a person's [[flare]].''',
   'SkyTube has short films people make on their resonators, with views, likes and tags; many views raise the maker\'s renown. The film button under your avatar makes one of what you see.', [('Meridia', 'A NEW HAND TOUCHES THE LENS. Point it at the light.')], ['wcShorts'])
 entry('businesses', 'Businesses', B, ['business', 'enterprise', 'shop page', 'employer'], '''
-Where people [[work]] together their house has a page as well: its name, its trade, who is there and since when. A worker's own page leads to it, and it back to them.''',
-  'Shops, inns, mills and enterprises have pages on SkyBook that list who works there and since when.', (), ['ecOn'])
+Where people [[work]] together their house has a linkable page on [[skybook|SkyBook]] (`skyrim.net/skybook/business/...`) complete with its trade sign, description, staff, custom craft services, and open job contracts. Factions and Guild Halls carry linkable pages too (`skyrim.net/skybook/group/...`), and workers may share them directly in chat.''',
+  'Shops, inns, forges, mills, mines, and factions all have linkable SkyBook pages showing their emblem, description, staff, services, and open vacancies.', (), ['ecOn'])
+entry('jobs', 'Jobs & Services Exchange', B, ['jobs', 'contracts', 'vacancy', 'hire', 'self-employed', 'freelance', 'custom order', 'crafting order', 'courier'], '''
+The province's employment board and craft commission exchange on [[oculory|Skyrim.net]] (`skyrim.net/jobs`). Factions, courts, inns, forges, and player enterprises post permanent, temporary, apprenticeship, and freelance contracts paying daily wages or completion bonuses.
+
+In the Craft & Services directory, Skyrim's smiths, alchemists, court wizards, trainers, healers, and sellswords take real commissions—weapons, armor, potions, poisons, enchanted gear (in quantities up to 20), spell lessons, skill training, healing, and escorts—either collected in person or delivered straight to your inventory via Oculory Courier. You can also list yourself as Self-Employed and fulfill paid NPC commissions.''',
+  'Oculory Jobs (skyrim.net/jobs) hosts permanent, temporary, and freelance contracts, self-employed listings, and real custom smithing, alchemy, enchanting, spell, training, healing, and escort orders with Collect or Oculory Courier delivery.',
+  [('Zenithar', 'Honest craft, fair coin, and a signed ledger. This is work worth blessing.')])
 
 entry('flare', 'Flare', M, ['flare', 'renown', 'tier', 'glow'], '''
 How brightly a name burns in every glass, in ten degrees: Kindled, Burnished, Resonant, Harmonic, Crowned, Aetherium, Heartsung, Mythic, Ascendant and Et'Ada.

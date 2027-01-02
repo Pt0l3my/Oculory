@@ -1530,23 +1530,24 @@ namespace Poses
             a_rightTgt = posR + nrm * ((liftR + 0.08f) * s);
         };
 
-        // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.2 relaxed free-arm guard for Read & Show)
+        // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.3 hardened relaxed free-arm guard for Read & Show)
         auto runSingleTap = [&](const Device& a_dev) {
             if (!other.Whole()) return;
             // Check if the underlying idle animation tucks the free arm behind the back, on the hip, or inside the torso
+            // (keep active even while h.leaving so putting the phone away smoothly relaxes by effW instead of snapping behind back)
             Refresh(other.Top());
             bool freeBehind = false;
-            if ((casualRead || h.use == ArmUse::Show) && !h.leaving && other.b[kHand]) {
+            if ((casualRead || h.use == ArmUse::Show) && other.b[kHand]) {
                 const auto wr = other.b[kHand]->world.translate;
                 const auto el = other.b[4] ? other.b[4]->world.translate : wr;
                 const float wrFwd = Dot(wr - h.chest, fwd);
                 const float elFwd = Dot(el - h.chest, fwd);
                 const float wrOut = Dot(wr - h.chest, side * -1.0f);   // positive = safely outside torso on free arm's side
-                if (wrFwd < 3.0f * s || elFwd < -4.5f * s || (h.tapW <= 0.05f && wrOut < 9.5f * s && wrFwd < 12.0f * s)) {
+                if (wrFwd < 5.5f * s || elFwd < -3.0f * s || (h.tapW <= 0.05f && wrOut < 10.5f * s && wrFwd < 13.5f * s)) {
                     freeBehind = true;
                 }
             }
-            h.freeRestW = std::clamp(h.freeRestW + (freeBehind ? dt / 0.32f : -dt / 0.42f), 0.0f, 1.0f);
+            h.freeRestW = std::clamp(h.freeRestW + (freeBehind ? dt / 0.22f : -dt / 0.40f), 0.0f, 1.0f);
             const float freeRestU = h.freeRestW * h.freeRestW * (3.0f - 2.0f * h.freeRestW);
             std::array<RE::NiTransform, kChain> baseOther = otherMem.anim;
             if (freeRestU > 0.005f) {

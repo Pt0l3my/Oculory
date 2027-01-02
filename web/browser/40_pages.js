@@ -102,7 +102,7 @@ function pageHome() {
     <div class="mast"><div class="logo">Skyrim<em>.net</em></div><div class="date"><b>The resonance network</b>${count ? count + ' people in World chat' : 'World chat is quiet'}${S.world ? '' : ' \u00b7 World chat is off'}</div></div>
     <form class="search" data-form="search"><input name="q" aria-label="Search Skyrim.net" placeholder="Search people and posts"><button>Search</button></form>
   </header>
-  <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:mods', 'The moderators'], ['tab:cases', 'Resolution Center'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
+  <nav class="sites">${[['tab:games', 'Quests and challenges'], ['tab:jobs', 'Jobs & Services'], ['tab:mods', 'The moderators'], ['tab:cases', 'Resolution Center'], ['tab:hall', 'The Hall of Echoes'], ['tab:world', 'World chat'], ['tab:skybook', 'SkyBook'], ['tab:skytube', 'SkyTube'], ['fl:featured', 'Flare'], ['lex:', 'The Lexicon']].map(([g, n]) => `<button data-go="${g}">${n}</button>`).join('')}</nav>
   ${todayBox()}${meetingsBox()}
   <div class="wrap"><main><div class="herald">
     <h2>The Resonance Herald <small>news from World chat</small></h2>
@@ -188,16 +188,16 @@ function sbTop(active) {
     ${themeBtn('book')}<span class="mebtn" data-go="book:@you${(S.friends.incoming || []).length ? ':friends' : S.notices.n ? ':notices' : ''}" style="cursor:pointer" title="${esc(noticeText(S.notices)) || 'Your page'}">${av(S.player, 40)}${nBadge()}</span></div>`;
 }
 function pageBook(r) {
-  if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml()}</div>`;
+  if (r.v === 'groups') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${groupsHtml(r.focus || '')}</div>`;
   if (r.v === 'group') return `<div class="sb ${THEME.book}">${sbTop('guilds')}${guildHallHtml(r.id, r.sec || 'overview')}</div>`;
   if (r.v === 'firms') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmsHtml()}</div>`;   // 2.3.0
-  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id)}</div>`;
+  if (r.v === 'firm') return `<div class="sb ${THEME.book}">${sbTop('firms')}${firmHtml(r.id || r.slug)}</div>`;
   if (r.v === 'people') return `<div class="sb ${THEME.book}">${sbTop('people')}${peopleHtml()}</div>`;
   if (r.v === 'profile') return `<div class="sb ${THEME.book}">${sbTop('')}${profileHtml(r.who, r.sec || 'posts')}</div>`;
   const posts = [...S.posts.values()].filter(p => p.type !== 'news' && p.type !== 'system' && (bookAll || p.pics.length || p.you)).reverse();
   const contacts = [...S.roster.values()].filter(x => x.avatar && x.group !== 'divine').slice(0, 14);
   return `<div class="sb ${THEME.book}">${sbTop('home')}<div class="feedwrap">
-    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
+    <nav class="lnav"><button data-go="book:@you">${av(S.player, 36)}${esc(S.player)}</button><button data-go="book:people"><i>\uD83D\uDC65</i>People</button><button data-go="book:groups"><i>\uD83D\uDEE1\uFE0F</i>Groups</button><button data-go="book:firms"><i>\uD83C\uDFEA</i>Businesses</button><button data-go="tab:jobs"><i>\uD83D\uDCBC</i>Jobs &amp; Services</button><button data-go="lex:"><i>\uD83D\uDCD6</i>The Lexicon</button>${S.friends.on !== false ? `<button data-go="book:@you:friends"><i>\uD83E\uDD1D</i>Friends${(S.friends.incoming || []).length ? ` <b class="frcount">${S.friends.incoming.length}</b>` : ''}</button>` : ''}<button data-go="book:@you:photos"><i>\uD83D\uDDBC\uFE0F</i>Your pictures</button><button data-go="tab:skytube"><i>\u25B6</i>SkyTube shorts</button><button data-go="tab:world"><i>#</i>World chat</button><button data-go="fl:featured"><i>\uD83D\uDD25</i>Flare market</button></nav>
     <main>${S.world ? `<div class="card compose"><form class="r" data-form="post">${av(S.player, 40)}<input name="t" placeholder="What's on your mind, ${esc(S.player)}?" autocomplete="off" aria-label="Write a post"><button class="go">Post</button></form><div class="hint">Posts go to World chat, where the people of the channel read and answer them.</div></div>` : ''}
       <div class="chips"><button class="${bookAll ? '' : 'on'}" data-act="bookall" data-v="0">With pictures</button><button class="${bookAll ? 'on' : ''}" data-act="bookall" data-v="1">Everything</button></div>
       ${posts.length ? `<div class="posts">${posts.slice(0, bookShown).map(postHtml).join('')}</div>${posts.length > bookShown ? `<button class="wcmore" data-act="bookmore">Older posts: ${posts.length - bookShown} more</button>` : ''}` : `<div class="card">${empty(bookAll ? 'Nothing posted since you loaded.' : 'No pictures posted since you loaded. Selfies, photos and memes show here as people post them.')}</div>`}</main>
@@ -210,7 +210,7 @@ function peopleHtml() {
   return `<div class="groups"><h2>People <small>${S.people.length} in the channel and among the traders${q ? ' \u00b7 ' + list.length + ' match \u201C' + esc(bookQuery) + '\u201D' : ''}</small></h2>
     <div class="pdir">${list.map(p => `<div class="pdc" ${goP(p.name)}>${av(p.name, 56)}<div><b>${nt(p.name)}</b><span>${esc(p.title || p.role || '')}</span><small>${esc(GROUPS[p.group] || '')}${p.dead ? ' \u00b7 dead' : ''}${(S.pictures[p.name] || []).length ? ' \u00b7 ' + S.pictures[p.name].length + ' pictures' : ''}</small></div></div>`).join('') || empty('Nobody matches.')}</div></div>`;
 }
-function groupsHtml() {
+function groupsHtml(focus) {
   const by = {};
   S.people.forEach(p => { if (p.badge && badgeOk(p.badge)) (by[p.badge] = by[p.badge] || []).push(p.name); });
   (S.you.badges || []).forEach(b => { if (badgeOk(b)) (by[b] = by[b] || []).unshift(S.player); });
@@ -218,22 +218,22 @@ function groupsHtml() {
   S.people.forEach(p => { if (p.group) (fam[p.group] = fam[p.group] || []).push(p.name); });
   const dir = (S.groups && S.groups.length) ? S.groups : Object.keys(by).filter(b => b !== 'daedra' && b !== 'aedra').sort((a, b) => by[b].length - by[a].length).map(b => ({
     id: b, label: (S.badges[b] || {}).label || b, tag: (S.badges[b] || {}).tag || '', color: (S.badges[b] || {}).color || '#c9a35a',
-    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', appCount: 0
+    secret: !!(S.badges[b] || {}).secret, memberCount: by[b].length, isMember: (S.you.badges || []).includes(b), openRecruit: !(S.badges[b] || {}).secret, gold: 0, leader: '', motd: '', hq: '', creed: '', desc: '', appCount: 0
   }));
   const guildCard = g => `<section class="card grp gdir" style="--bc:${esc(g.color)}" data-go="group:${esc(g.id)}">
     <div class="gh">${BADGE_ICON[g.id] || ''}<div style="flex:1;min-width:0">
       <div class="gtrow"><b>${esc(g.label)}</b>${g.tag ? `<span class="gbadge-pill" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}${g.isMember ? `<span class="gpill mem">${esc(g.myRankName || 'Member')}</span>` : ''}</div>
-      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
+      <small>${plural(g.memberCount, 'member')}${g.leader ? ' \u00b7 Leader: ' + esc(g.leader) : ''}${g.hq ? ' \u00b7 ' + esc(g.hq) : ''}${g.gold ? ' \u00b7 Bank: ' + g.gold.toLocaleString('en-GB') + 'g' : ''}</small>
     </div></div>
-    ${g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
+    ${g.desc ? `<p class="gdesc">${esc(g.desc)}</p>` : g.motd ? `<p class="gmotd-p">\u201C${esc(g.motd.slice(0, 120))}${g.motd.length > 120 ? '\u2026' : ''}\u201D</p>` : ''}
     <div class="gfoot"><span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret order' : g.openRecruit ? 'Recruiting' : 'Invite only'}</span>${g.appCount ? `<span class="gpill apps">${g.appCount} pending</span>` : ''}<span class="gopen">Open Guild Hall \u2192</span></div>
   </section>`;
-  const famCard = (title, sub, color, names) => `<section class="card grp" style="--bc:${esc(color)}"><div class="gh"><div><b>${esc(title)}</b><small>${esc(sub)}</small></div></div>
+  const famCard = (key, title, sub, color, names) => `<section class="card grp${focus && lower(focus) === lower(key) ? ' jhi' : ''}" style="--bc:${esc(color)}" data-key="fam:${esc(key)}"><div class="gh"><div style="flex:1"><b>${esc(title)}</b><small>${esc(sub)}</small></div>${shareBtnHtml('http://skyrim.net/skybook/groups/' + encodeURIComponent(key), title + ' | SkyBook', 'skybook')}</div>
       <div class="gm">${names.slice(0, 30).map(n => `<div ${goP(n)}>${av(n, 36)}${nt(n, { badge: false })}</div>`).join('')}${names.length > 30 ? `<div class="more">and ${names.length - 30} more</div>` : ''}</div></section>`;
-  return `<div class="groups"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and announcements. Click any faction to enter its Guild Hall.</small></h2>
+  return `<div class="groups"><div class="gh-top"><h2>Guild Halls &amp; Factions <small>WoW-style faction management: rosters, ranks, recruitment, guild banks, and open contracts. Click any faction to enter its Guild Hall.</small></h2><button class="pri" data-go="tab:jobs">\uD83D\uDCBC Open Contracts</button></div>
     <div class="ggrid">${dir.map(guildCard).join('') || empty('Loading faction halls\u2026')}</div>
-    <h2 style="margin-top:26px">How they know you <small>the channel by how each came into it</small></h2>
-    <div class="ggrid">${Object.keys(fam).map(g => famCard(GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
+    <h2 style="margin-top:26px">SkyBook Circles &amp; Groups <small>linkable groups across the resonance network</small></h2>
+    <div class="ggrid">${Object.keys(fam).map(g => famCard(g, GROUPS[g] || g, plural(fam[g].length, 'person', 'people'), '#8a7a5a', fam[g])).join('')}</div></div>`;
 }
 function guildHallHtml(id, sec) {
   const g = S.guilds[id];
@@ -248,8 +248,11 @@ function guildHallHtml(id, sec) {
   if (sec === 'overview') {
     body = `<div class="gh-grid">
       <div class="gh-main">
+        ${g.desc ? `<section class="card gsec"><h5>About ${esc(g.label)}${g.creed ? ` <small>\u201C${esc(g.creed)}\u201D</small>` : ''}</h5><p class="fabout">${esc(g.desc)}</p>
+          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
         <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        ${guildJobsHtml(id)}
         <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
           <div class="glist">${g.notices.length ? g.notices.map(n => `<div class="gnotice"><div class="gnh"><b>${esc(n.by)}</b><small>${esc(agoD(n.ago))}</small></div><p>${textHtml(n.text)}</p></div>`).join('') : '<p class="gnone">No announcements posted yet.</p>'}</div></section>

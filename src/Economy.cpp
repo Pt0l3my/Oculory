@@ -737,6 +737,105 @@ namespace Economy
         else if (!l.place.empty()) out["page"] = "w:" + Util::Lower(l.place);
         return out;
     }
+    // 2.9.3: Categorize and enrich every SkyBook business with an illustrated sign category, slug, URL, and lore description.
+    std::string FirmSlug(std::string_view a_s)
+    {
+        std::string out;
+        bool dash = false;
+        for (unsigned char c : a_s) {
+            if (std::isalnum(c)) {
+                out.push_back(static_cast<char>(std::tolower(c)));
+                dash = false;
+            } else if (!out.empty() && !dash) {
+                out.push_back('-');
+                dash = true;
+            }
+        }
+        while (!out.empty() && out.back() == '-') out.pop_back();
+        return out;
+    }
+
+    struct FirmMeta { std::string category, desc, tagline; };
+    FirmMeta ClassifyFirm(const std::string& a_name, const std::string& a_town, const std::string& a_kind, const std::vector<std::string>& a_sells)
+    {
+        const auto l = Util::Lower(a_name);
+        const std::string where = a_town.empty() ? "Skyrim" : a_town;
+        if (a_kind == "yours") {
+            return { "yours", "Your own growing enterprise on the resonance network — manage staff, post job openings, and expand your holdings across " + where + ".", "Player Enterprise" };
+        }
+        // Curated lore descriptions for Skyrim's iconic establishments
+        if (l.find("bannered mare") != std::string::npos) return { "inn", "Whiterun's beloved central tavern and hearth. Warm spiced mead, live bard music, fresh stew, and the liveliest rumour mill in central Skyrim.", "Tavern & Hearth" };
+        if (l.find("warmaiden") != std::string::npos) return { "forge", "Whiterun's front-gate smithy forged by Adrianne Avenicci and Ulfberth War-Bear. Dependable iron, steel, and custom battle arms straight off the anvil.", "Blacksmith & Armory" };
+        if (l.find("skyforge") != std::string::npos) return { "forge", "Ancient Nord forge older than Whiterun itself, tended by Master Smith Eorlund Gray-Mane. Renowned across Tamriel for razor-keen Skyforge steel.", "Master Forge" };
+        if (l.find("belethor") != std::string::npos) return { "market", "Belethor's eccentric Whiterun general store dealing in trinkets, odds and ends, surplus gear, and hard-driven bargains of every conceivable stripe.", "General Goods" };
+        if (l.find("arcadia") != std::string::npos) return { "alchemy", "Whiterun's premier apothecary on the Plains District market. Stocked with restorative potions, rare alchemical reagents, and custom herbal brews.", "Apothecary & Alchemy" };
+        if (l.find("drunken huntsman") != std::string::npos) return { "market", "Elrindir's archery outfitter and hunter's watering hole just inside Whiterun's gate. Bows, fletched arrows, pelts, and quiet evening ale.", "Fletcher & Tavern" };
+        if (l.find("candlehearth") != std::string::npos) return { "inn", "Windhelm's historic stone tavern glowing against the Eastmarch frost. Hearty Nord fare, roaring hearth fire, and warm beds for travellers.", "Historic Inn" };
+        if (l.find("new gnisis") != std::string::npos) return { "inn", "The heart of Windhelm's Gray Quarter — Dunmer cornerclub serving sujamma, flin, ash yams, and sharp conversation late into the night.", "Dunmer Cornerclub" };
+        if (l.find("winking skeever") != std::string::npos) return { "inn", "Solitude's bustling flagship tavern by the main gate. Imperial wines, roasted pheasant, bard songs, and news from every corner of the Empire.", "Capital Tavern" };
+        if (l.find("black-briar") != std::string::npos) return { "inn", "Maven Black-Briar's famed Riften brewing empire. Dominant producer of Skyrim's richest honeyed mead, shipped by barrel to every hold.", "Meadery & Hospitality" };
+        if (l.find("ragged flagon") != std::string::npos) return { "inn", "Riften's subterranean Ratway watering hole tucked beneath the canals. Dim lantern light, strong drink, and discreet deals for those in the know.", "Ratway Cistern Bar" };
+        if (l.find("bee and barb") != std::string::npos || l.find("keerava") != std::string::npos) return { "inn", "Riften's lakeside Argonian-run inn known for Velvet LeChance, White-Gold Tower cocktails, warm rooms, and steady canal-side trade.", "Lakeside Tavern" };
+        if (l.find("sleeping giant") != std::string::npos) return { "inn", "Riverwood's cosy timber-framed riverside inn welcoming travellers between Helgen and Whiterun with fresh bread, mead, and quiet rooms.", "Riverside Inn" };
+        if (l.find("silver-blood") != std::string::npos) return { "inn", "Markarth's Dwemer-carved stone inn in the shadow of Understone Keep. Popular with Reach merchants, prospectors, and weary caravan guards.", "Stone-Hall Inn" };
+        if (l.find("frozen hearth") != std::string::npos) return { "inn", "Winterhold's sole refuge against the Sea of Ghosts. Warmed by a roaring fire and frequented by College mages and hardy northern travellers.", "Northern Hearth" };
+        if (l.find("dead man") != std::string::npos) return { "inn", "Falkreath's famously grim-named yet welcoming tavern serving timbermen, hunters, and mourners visiting the hold's sprawling pine cemeteries.", "Forest Tavern" };
+        if (l.find("moorside") != std::string::npos) return { "inn", "Morthal's quiet marsh-edge inn offering dry boots, hot broth, and refuge from the mists of Hjaalmarch.", "Marshside Inn" };
+        if (l.find("frostfruit") != std::string::npos) return { "inn", "Rorikstead's thriving farming-village tavern known for crisp produce, fresh-baked pies, and honest plains hospitality.", "Village Inn" };
+        if (l.find("four shields") != std::string::npos) return { "inn", "Dragon Bridge's roadside inn perched beside the ancient carved stone crossing on the road to Solitude.", "Roadside Tavern" };
+        if (l.find("windpeak") != std::string::npos) return { "inn", "Dawnstar's harbor-front tavern keeping sailors, miners, and Pale guards warm against the arctic wind.", "Harbor Tavern" };
+        if (l.find("retching netch") != std::string::npos) return { "inn", "Raven Rock's ash-weathered cornerclub on Solstheim, pouring genuine Sujamma and Mazte for Redoran settlers and Dunmer travellers.", "Solstheim Cornerclub" };
+        if (l.find("elgrim") != std::string::npos) return { "alchemy", "Riften's canal-side apothecary blending rare Rift flora into potent philters, poisons, and restorative tinctures.", "Apothecary & Alchemy" };
+        if (l.find("angeline") != std::string::npos) return { "alchemy", "Solitude's refined apothecary shop stocking Imperial-grade elixirs, aromatics, and carefully distilled potions.", "Apothecary & Aromatics" };
+        if (l.find("white phial") != std::string::npos) return { "alchemy", "Windhelm's storied alchemy house named after the legendary self-refilling phial of Curalmil.", "Ancient Apothecary" };
+        if (l.find("radiant raiment") != std::string::npos) return { "market", "Solitude's haute-couture clothier supplying fine silks, noble robes, enchanted circlets, and sharp sartorial opinions.", "Fine Clothier" };
+        if (l.find("dragonsreach") != std::string::npos) return { "court", "The ancient timber palace of Whiterun atop the hill — seat of the Jarl, steward's hall, and court wizard's arcane chambers.", "Jarl's Hold Palace" };
+        if (l.find("blue palace") != std::string::npos) return { "court", "Solitude's grand imperial-styled palace overlooking the Sea of Ghosts — seat of Haafingar's court and royal patronage.", "Royal Court" };
+        if (l.find("understone") != std::string::npos) return { "court", "Markarth's monumental Dwemer-built fortress palace housing the Jarl of the Reach, royal smithy, and Calcelmo's museum.", "Dwemer Fortress Court" };
+        if (l.find("palace of the kings") != std::string::npos) return { "court", "Windhelm's ancient stone hall built by Ysgramor's heirs — seat of Eastmarch and the Stormcloak war council.", "Ancient Seat of Kings" };
+        if (l.find("mistveil") != std::string::npos) return { "court", "Riften's fortified stone keep overlooking Lake Honrich — seat of the Rift's court, guard barracks, and court mage.", "Hold Fortress" };
+        if (l.find("highmoon") != std::string::npos || l.find("longhouse") != std::string::npos) return { "court", "The Jarl's timber longhouse and governing hall of " + where + ", managing hold decrees, bounties, and civic patronage.", "Jarl's Longhouse" };
+
+        // Contextual category fallback
+        std::string cat = "market", tag = "Local Business";
+        if (l.find("inn") != std::string::npos || l.find("tavern") != std::string::npos || l.find("mead") != std::string::npos || l.find("pub") != std::string::npos || l.find("hearth") != std::string::npos || l.find("ale") != std::string::npos || l.find("club") != std::string::npos || l.find("hospitality") != std::string::npos) {
+            cat = "inn"; tag = "Inn & Tavern";
+        } else if (l.find("smith") != std::string::npos || l.find("forge") != std::string::npos || l.find("anvil") != std::string::npos || l.find("armour") != std::string::npos || l.find("armor") != std::string::npos) {
+            cat = "forge"; tag = "Blacksmith & Forge";
+        } else if (l.find("alchem") != std::string::npos || l.find("elixir") != std::string::npos || l.find("cauldron") != std::string::npos || l.find("potion") != std::string::npos || l.find("apothecar") != std::string::npos || l.find("aromatic") != std::string::npos) {
+            cat = "alchemy"; tag = "Apothecary & Alchemy";
+        } else if (l.find("mill") != std::string::npos || l.find("lumber") != std::string::npos || l.find("saw") != std::string::npos || l.find("timber") != std::string::npos) {
+            cat = "mill"; tag = "Lumber & Mill";
+        } else if (l.find("mine") != std::string::npos || l.find("vein") != std::string::npos || l.find("ore") != std::string::npos || l.find("smelt") != std::string::npos || l.find("quarry") != std::string::npos) {
+            cat = "mine"; tag = "Mine & Smelter";
+        } else if (l.find("farm") != std::string::npos || l.find("stable") != std::string::npos || l.find("grain") != std::string::npos || l.find("orchard") != std::string::npos || l.find("ranch") != std::string::npos) {
+            cat = "farm"; tag = "Farm & Stables";
+        } else if (l.find("keep") != std::string::npos || l.find("palace") != std::string::npos || l.find("jarl") != std::string::npos || l.find("hall") != std::string::npos) {
+            cat = "court"; tag = "Civic Hall & Court";
+        } else if (l.find("temple") != std::string::npos || l.find("shrine") != std::string::npos || l.find("chapel") != std::string::npos || l.find("sanctuary") != std::string::npos) {
+            cat = "temple"; tag = "Temple & Sanctuary";
+        } else if (l.find("mage") != std::string::npos || l.find("arcane") != std::string::npos || l.find("enchant") != std::string::npos || l.find("spell") != std::string::npos) {
+            cat = "arcane"; tag = "Arcane & Enchanting";
+        } else if (!a_sells.empty()) {
+            const auto first = Util::Lower(a_sells.front());
+            if (first.find("arms") != std::string::npos || first.find("armour") != std::string::npos) { cat = "forge"; tag = "Arms & Smithy"; }
+            else if (first.find("potion") != std::string::npos) { cat = "alchemy"; tag = "Apothecary"; }
+            else if (first.find("enchant") != std::string::npos) { cat = "arcane"; tag = "Enchanted Goods"; }
+            else if (first.find("ore") != std::string::npos) { cat = "mine"; tag = "Mining & Ore"; }
+            else if (first.find("timber") != std::string::npos) { cat = "mill"; tag = "Timber & Mill"; }
+            else if (first.find("grain") != std::string::npos || first.find("food") != std::string::npos) { cat = "farm"; tag = "Provisions & Produce"; }
+        }
+        std::string goodsLine;
+        for (std::size_t i = 0; i < a_sells.size() && i < 3; ++i) {
+            if (i) goodsLine += ", ";
+            goodsLine += a_sells[i];
+        }
+        std::string desc = goodsLine.empty()
+            ? std::format("Established {} operating in {}, connected to Skyrim's trade and recruitment network.", Util::Lower(tag), where)
+            : std::format("{} in {} specializing in {}. Open for trade, local work, and custom orders.", tag, where, goodsLine);
+        return { cat, desc, tag };
+    }
+
     // Businesses for SkyBook: yours, other NPCs' and every shop, inn, mill and mine with somebody at work.
     json Businesses()
     {
@@ -752,8 +851,14 @@ namespace Economy
                 if (const int t = Core::TradeIndex(LifeTrade(*l)); t >= 0 && Core::kTrades[static_cast<std::size_t>(t)].makes >= 0) goods.insert(Core::kTrades[static_cast<std::size_t>(t)].makes);
             }
             json sells = json::array();
-            for (const int g : goods) sells.push_back(Core::kGoodName[g]);
-            out.push_back({ { "id", id }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && g_severName.empty() && SkyNet::Available() }, { "sever", f.kind == "yours" && !g_severName.empty() }, { "naming", g_naming == id } });
+            std::vector<std::string> sellsVec;
+            for (const int g : goods) {
+                sells.push_back(Core::kGoodName[g]);
+                sellsVec.emplace_back(Core::kGoodName[g]);
+            }
+            const auto slug = FirmSlug(f.name);
+            const auto meta = ClassifyFirm(f.name, f.town, f.kind, sellsVec);
+            out.push_back({ { "id", id }, { "slug", slug }, { "url", "http://skyrim.net/skybook/business/" + slug }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "category", meta.category }, { "tagline", meta.tagline }, { "desc", meta.desc }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && g_severName.empty() && SkyNet::Available() }, { "sever", f.kind == "yours" && !g_severName.empty() }, { "naming", g_naming == id } });
         }
         return out;
     }

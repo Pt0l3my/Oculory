@@ -239,19 +239,46 @@ namespace Links
                     out["summary"] = "SkyBook Groups & Guild Halls directory.";
                     return out;
                 }
+                if (rest.starts_with("groups/")) {
+                    const auto gkey = rest.substr(7);
+                    static const std::unordered_map<std::string, std::pair<std::string, std::string>> kCircles = {
+                        { "court", { "Courts & Jarls", "Skyrim's Jarls, stewards, housecarls, and hold courts." } },
+                        { "faction", { "Guilds & Orders", "Members of Skyrim's guilds, factions, and martial orders." } },
+                        { "legend", { "Legends of Skyrim", "Renowned heroes, champions, and storied figures across the holds." } },
+                        { "trader", { "Merchants & Crafters", "Shopkeepers, blacksmiths, alchemists, innkeepers, and traders." } },
+                        { "hold", { "Townsfolk & Citizens", "Residents, farmers, miners, and citizens across the nine holds." } },
+                        { "follower", { "Companions & Followers", "Sworn allies, sellswords, and travelling companions." } }
+                    };
+                    const auto it = kCircles.find(gkey);
+                    out["kind"] = "groups";
+                    out["id"] = gkey;
+                    out["title"] = (it != kCircles.end() ? it->second.first : gkey) + std::string(" · SkyBook Group");
+                    out["desc"] = it != kCircles.end() ? it->second.second : ("People of the " + gkey + " circle on SkyBook.");
+                    out["summary"] = "SkyBook group directory for " + out["title"].get<std::string>() + ".";
+                    return out;
+                }
                 if (rest.starts_with("group/")) {
-                    const auto gid = rest.substr(6);
+                    const auto tail = rest.substr(6);
+                    const auto sl = tail.find('/');
+                    const auto gid = sl == std::string::npos ? tail : tail.substr(0, sl);
                     const auto catalog = Flare::BadgeCatalog();
                     if (catalog.is_object() && catalog.contains(gid)) {
                         const auto& info = catalog[gid];
                         const auto nm = Util::JStr(info, "label", gid);
                         const auto col = Util::JStr(info, "color", "#4a8ee8");
+                        const auto page = Factions::Page(gid);
+                        const auto hq = Util::JStr(page, "hq");
+                        const auto leader = Util::JStr(page, "leader");
+                        const auto desc = Util::JStr(page, "desc");
+                        const int members = page.value("memberCount", 0);
+                        const bool openR = page.value("openRecruit", false);
                         out["color"] = col;
                         out["kind"] = "group";
                         out["id"] = gid;
-                        out["title"] = nm + " · Guild Hall | SkyBook";
-                        out["desc"] = "Guild Hall, roster, recruitment, and shared bank for " + nm + " on SkyBook.";
-                        out["summary"] = "SkyBook Guild Hall page for " + nm + " (roster, ranks, recruitment, guild bank, and announcements).";
+                        out["title"] = nm + " · Guild Hall";
+                        out["meta"] = std::format("{} members{}{}{}", members, leader.empty() ? "" : " · Leader: " + leader, hq.empty() ? "" : " · " + hq, openR ? " · Recruiting" : "");
+                        out["desc"] = TrimCut(desc.empty() ? ("Guild Hall, roster, recruitment, and shared bank for " + nm + " on SkyBook.") : desc, 160);
+                        out["summary"] = std::format("SkyBook Guild Hall for {} ({} members, HQ: {}, {}).", nm, members, hq.empty() ? "Skyrim" : hq, openR ? "open recruitment" : "invite-only");
                         return out;
                     }
                 }
@@ -265,13 +292,20 @@ namespace Links
                     const auto bslug = rest.substr(9);
                     for (const auto& f : Economy::Businesses()) {
                         const auto nm = Util::JStr(f, "name");
-                        if (Slug(nm) != bslug) continue;
+                        if (Slug(nm) != bslug && Util::JStr(f, "slug") != bslug) continue;
                         const auto owner = Util::JStr(f, "owner");
-                        const auto place = Util::JStr(f, "place");
-                        out["title"] = nm + " | SkyBook";
-                        out["meta"] = owner.empty() ? place : (owner + (place.empty() ? "" : " · " + place));
-                        out["desc"] = TrimCut(Util::JStr(f, "desc").empty() ? ("Business on SkyBook" + (place.empty() ? "" : " in " + place) + ".") : Util::JStr(f, "desc"), 160);
-                        out["summary"] = std::format("SkyBook business \"{}\" (owner: {}, location: {}).", nm, owner.empty() ? "unknown" : owner, place.empty() ? "Skyrim" : place);
+                        const auto town = Util::JStr(f, "town");
+                        const auto cat = Util::JStr(f, "category");
+                        const auto tag = Util::JStr(f, "tagline", "Skyrim Business");
+                        const auto desc = Util::JStr(f, "desc");
+                        const int staffN = f.contains("staff") && f["staff"].is_array() ? static_cast<int>(f["staff"].size()) : 0;
+                        out["kind"] = "business";
+                        out["id"] = bslug;
+                        out["color"] = cat == "forge" ? "#e09142" : cat == "inn" ? "#d49a4e" : cat == "alchemy" ? "#65c985" : cat == "arcane" ? "#79a8f2" : cat == "court" ? "#c9a35a" : "#4a8ee8";
+                        out["title"] = nm + " · " + tag;
+                        out["meta"] = std::format("{}{}{}", town.empty() ? "Skyrim" : town, owner.empty() ? "" : " · " + owner, staffN ? std::format(" · {} staff", staffN) : "");
+                        out["desc"] = TrimCut(desc.empty() ? ("Business on SkyBook" + (town.empty() ? "" : " in " + town) + ".") : desc, 160);
+                        out["summary"] = std::format("SkyBook business \"{}\" ({}, owner: {}, location: {}).", nm, tag, owner.empty() ? "local" : owner, town.empty() ? "Skyrim" : town);
                         return out;
                     }
                     out["title"] = "Business | SkyBook";
@@ -501,6 +535,48 @@ namespace Links
                 out["title"] = "The Hall of Echoes";
                 out["desc"] = "Past challenge and contest winners chosen by Skyrim's hosts.";
                 out["summary"] = "The Hall of Echoes (archive of challenge winners).";
+                return out;
+            }
+
+            // ---- Oculory Jobs, Contracts & Services -----------------------------------------------------------------
+            if (low == "skyrim.net/jobs" || low.starts_with("skyrim.net/jobs/")) {
+                out["site"] = "Oculory Jobs & Services";
+                out["color"] = "#7fe38a";
+                const std::string tail = low.size() > 16 ? low.substr(16) : std::string{};
+                if (tail.empty()) {
+                    out["title"] = "Jobs, Contracts & Services | Skyrim.net";
+                    out["desc"] = "Open employment contracts, self-employed freelancers, and custom smithing, alchemy, enchanting, spell & training orders across Skyrim.";
+                    out["summary"] = "Oculory Jobs & Services Exchange.";
+                    return out;
+                }
+                if (tail.starts_with("service/")) {
+                    const auto sv = Jobs::LookupService(tail.substr(8));
+                    if (sv.is_object() && !sv.empty()) {
+                        out["kind"] = "service";
+                        out["title"] = Util::JStr(sv, "provider") + " · " + Util::JStr(sv, "headline");
+                        out["meta"] = std::format("{} · from {}g", Util::JStr(sv, "town", "Skyrim"), sv.value("basePrice", 50));
+                        out["desc"] = TrimCut(Util::JStr(sv, "detail"), 160);
+                        out["summary"] = std::format("Oculory Service by {} ({}): {}.", Util::JStr(sv, "provider"), Util::JStr(sv, "category"), Util::JStr(sv, "headline"));
+                        return out;
+                    }
+                }
+                std::uint32_t vid = 0;
+                try { vid = static_cast<std::uint32_t>(std::stoul(tail)); } catch (...) {}
+                if (vid) {
+                    const auto v = Jobs::LookupVacancy(vid);
+                    if (v.is_object() && !v.empty()) {
+                        const auto ct = Util::JStr(v, "contractType", "permanent");
+                        out["kind"] = "job";
+                        out["title"] = Util::JStr(v, "title") + " — " + Util::JStr(v, "employer");
+                        out["meta"] = std::format("{} · {}g/day · {}{}", ct, v.value("pay", 50), Util::JStr(v, "town", "Skyrim"), v.value("open", true) ? " · Open" : " · Filled");
+                        out["desc"] = TrimCut(Util::JStr(v, "desc"), 160);
+                        out["summary"] = std::format("Oculory Job #{} at {}: {} ({}, {}g/day).", vid, Util::JStr(v, "employer"), Util::JStr(v, "title"), ct, v.value("pay", 50));
+                        return out;
+                    }
+                }
+                out["title"] = "Job Listing | Oculory Jobs";
+                out["desc"] = "Employment contract or service listing on Oculory Jobs.";
+                out["summary"] = "Oculory Jobs listing.";
                 return out;
             }
 

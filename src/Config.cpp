@@ -113,7 +113,9 @@ namespace
             { "wcAdsTrade", true },           // merchants (an item from their stock) and trainers
             { "wcAdsWanted", true },          // 2.2.1: people ask for things and work (WTB), and whoever has it or does it answers
             { "wcAdsServices", true },        // bards, innkeepers, carriages, horses, the ferry, hirelings, houses, weddings, fences, odd jobs
-            { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)              // messages per turn, at most
+            { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)
+            { "wcJobs", true },               // 2.9.3: Oculory Jobs, Contracts & Self-Employed Exchange
+            { "wcCraftOrders", true },        // 2.9.3: custom smithing/alchemy/enchanting orders by quantity (Collect or Oculory Courier)
             { "wcRowNoticeShown", false },    // 2.1.2: the one-time chatbox note about the oculory_network row
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
             { "wcReactVariant", "" },         // 2.1.5: the reactions turn on a row of its own ("" = Oculory's row)

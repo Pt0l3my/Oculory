@@ -569,7 +569,8 @@ int main(int argc, char** argv)
                             right ? "right" : "left", palmBehind, maxFingerFwd, elbowDeg));
                 }
 
-                // 2.8.8: HoldDual two-thumb hold & ThumbTo exact key-hit IK accuracy (< 0.6 u on both screen halves)
+                // 2.9.3: HoldDual two-thumb hold — exact key-hit IK accuracy (< 0.7 u) AND mathematical bone-to-bone
+                // separation (>= 2.2 u) between left & right hands/fingers so the two stacked hands never clip!
                 for (const float bust : { 10.0f, 17.0f }) {
                     s.Animate();
                     const auto armL = Find(s.root, false), armR = Find(s.root, true);
@@ -596,9 +597,37 @@ int main(int argc, char** argv)
                     const float errL = Len(dr.leftTip - leftKey), errR = Len(dr.rightTip - rightKey);
                     const float elL = Degrees(armL.b[1]->world.translate - armL.b[4]->world.translate, armL.b[kHand]->world.translate - armL.b[4]->world.translate);
                     const float elR = Degrees(armR.b[1]->world.translate - armR.b[4]->world.translate, armR.b[kHand]->world.translate - armR.b[4]->world.translate);
+                    float minHandDist = 999.0f;
+                    for (std::size_t i = kHand; i < kChain; ++i) {
+                        if (!armL.b[i]) continue;
+                        for (std::size_t j = kHand; j < kChain; ++j) {
+                            if (!armR.b[j]) continue;
+                            minHandDist = std::min(minHandDist, Len(armL.b[i]->world.translate - armR.b[j]->world.translate));
+                        }
+                    }
                     Check(errL < 0.7f && errR < 0.7f && elL >= 65.0f && elL <= 135.0f && elR >= 65.0f && elR <= 135.0f,
                         std::format("HoldDual (bust {:.0f}): thumb err L {:.2f} / R {:.2f} u, elbow L {:.1f} / R {:.1f} deg",
                             bust, errL, errR, elL, elR));
+                    Check(minHandDist >= 2.2f,
+                        std::format("HoldDual (bust {:.0f}): zero hand/finger clipping (min L-R bone dist {:.2f} u >= 2.20 u)",
+                            bust, minHandDist));
+                }
+
+                // 2.9.3: RestFreeArm keeps free hand cleanly ahead of chest and outside torso (never behind back)
+                for (const bool right : { true, false }) {
+                    s.Animate();
+                    const auto freeArm = Find(s.root, !right);
+                    ArmMemory mem;
+                    mem.Begin(freeArm);
+                    Refresh(freeArm.Top());
+                    const P3 freeSide = right ? body->right * -1.0f : body->right;
+                    RestFreeArm(freeArm, mem.anim[kHand], body->chest, freeSide, body->fwd, up, body->scale, 0.5f);
+                    mem.End(freeArm);
+                    const auto wr = freeArm.b[kHand]->world.translate;
+                    const float wrFwd = Dot(wr - body->chest, body->fwd);
+                    const float wrOut = Dot(wr - body->chest, freeSide);
+                    Check(wrFwd >= 4.0f && wrOut >= 13.0f,
+                        std::format("RestFreeArm ({} free): wrist fwd {:.1f} u, out {:.1f} u", !right ? "right" : "left", wrFwd, wrOut));
                 }
             }
         }

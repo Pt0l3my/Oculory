@@ -1630,6 +1630,12 @@ namespace
                 "People of the hold you are in who have a quest you have not begun ask for help, from SkyrimNet's quest "
                 "leads (their dialogue as the game offers it now; main quests left out). Each quest at most twice a save. "
                 "Needs SkyrimNet's Dialogue Actions on.");
+            Toggle(v, "wcJobs", "Jobs, contracts & services exchange",
+                "Enables the Oculory Jobs & Services Exchange (http://skyrim.net/jobs): permanent, temporary, apprentice, "
+                "and freelance employment contracts, autonomous NPC hiring & payroll, and self-employed listings.");
+            Toggle(v, "wcCraftOrders", "Custom smithing, alchemy & enchanting orders",
+                "Lets you commission real craftable weapons, armor, potions, poisons, and enchanted gear by quantity (1-20) "
+                "from Skyrim's smiths, alchemists, and court wizards — collected in person or delivered by Oculory Courier.");
             Dep f(!On(v, "wcFlare"), false);
             Slider(v, "wcAdFlare", "Blue broadcasts from flare", 0.0f, 10.0f, "%.0f", true,
                 "An ad rings out in the announcement blue only from someone whose flare is at least this (2 = Burnished); below "

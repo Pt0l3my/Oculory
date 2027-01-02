@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.9.2 LANGUAGES C CXX)
+project(Oculory VERSION 2.9.3 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -39,6 +39,7 @@ add_library(${PROJECT_NAME} SHARED
     src/Wall.cpp
     src/Factions.cpp
     src/Meetings.cpp
+    src/Jobs.cpp
     src/HostMagelight.cpp
     src/HostPrisma.cpp
     src/Hosts.cpp

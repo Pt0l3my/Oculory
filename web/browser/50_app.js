@@ -12,12 +12,13 @@ const SITES = {
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
   mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
   cases: { title: 'Resolution Center', fav: '<span class="fav" style="background:#382616;color:#f6c36b;font:700 13px var(--lore)">\u2696</span>', start: { p: 'cases', id: 0 } },   // 2.9.0
+  jobs: { title: 'Jobs & Services', fav: '<span class="fav" style="background:#183623;color:#7fe38a;font:700 12px var(--ui)">\u2692</span>', start: { p: 'jobs', id: 0, svc: '' } },   // 2.9.3
   games: { title: 'Quests and challenges', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 13px var(--ui)">!</span>', start: { p: 'games' } },   // 2.5.0
   hall: { title: 'The Hall of Echoes', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 12px var(--lore)">H</span>', start: { p: 'hall', v: '' } },
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', jobs: 'jobs', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -27,20 +28,29 @@ function urlOf(r) {
   if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
+  if (r.p === 'jobs') return 'http://skyrim.net/jobs' + (r.svc ? '/service/' + encodeURIComponent(r.svc) : r.id ? '/' + r.id : '');
   if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
   if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
   if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
-  if (r.p === 'book' && r.v === 'firm') return 'http://skyrim.net/skybook/business/' + slug(((S.firms || []).find(f => f.id === r.id) || { name: r.id }).name);
+  if (r.p === 'book' && r.v === 'firm') {
+    const f = (S.firms || []).find(x => x.id === r.id || (r.slug && (x.slug === r.slug || slug(x.name) === r.slug)));
+    return 'http://skyrim.net/skybook/business/' + (f ? (f.slug || slug(f.name)) : (r.slug || slug(r.id || '')));
+  }
   if (r.p === 'book' && r.v === 'firms') return 'http://skyrim.net/skybook/businesses';
+  if (r.p === 'book' && r.v === 'groups') return 'http://skyrim.net/skybook/groups' + (r.focus ? '/' + encodeURIComponent(r.focus) : '');
   if (r.p === 'book' && r.v === 'group') return 'http://skyrim.net/skybook/group/' + encodeURIComponent(r.id) + (r.sec && r.sec !== 'overview' ? '/' + r.sec : '');
-  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'groups' ? '/groups' : r.v === 'people' ? '/people' : '');
+  if (r.p === 'book') return 'http://skyrim.net/skybook' + (r.v === 'profile' ? '/' + (isYou(r.who) ? 'me' : slug(r.who)) + (r.sec && r.sec !== 'posts' ? '/' + r.sec : '') : r.v === 'people' ? '/people' : '');
   return 'http://oculory/' + r.p;
 }
 function titleOf(r) {
   if (r.p === 'cases' && r.id) return 'Case #' + r.id + ' | Resolution Center';
+  if (r.p === 'jobs') return r.id ? ('Job #' + r.id + ' | Oculory Jobs') : r.svc ? ('Service | Oculory Jobs') : 'Jobs & Services';
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
-  if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
+  if (r.p === 'book' && r.v === 'firm') {
+    const f = (S.firms || []).find(x => x.id === r.id || (r.slug && (x.slug === r.slug || slug(x.name) === r.slug)));
+    return (f ? f.name : (r.slug || 'Business')) + ' | SkyBook';
+  }
   if (r.p === 'book' && r.v === 'group') return ((S.guilds[r.id] || S.badges[r.id] || {}).label || r.id) + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
@@ -104,9 +114,10 @@ function want(r) {
   if (r.p === 'cases') { send('cases', ''); return; }
   if (r.p === 'home') { send('games', ''); send('mods', ''); send('cases', ''); return; }   // 2.6.0 & 2.9.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
-  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
+  if (r.p === 'jobs') { send('jobs', ''); return; }
+  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); if (!S.jobs) send('jobs', ''); return; }
   if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
-  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); return; }
+  if (r.p === 'book' && r.v === 'group') { send('guild', r.id); if (!S.jobs) send('jobs', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
     const now = Date.now();
     if (lastWant.who === r.who && now - lastWant.at < 5000) return;
@@ -164,7 +175,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
@@ -199,7 +210,7 @@ function homeFingerprint() {
     lead ? (lead.id + ':' + lead.pics[0].f) : '',
     top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
     S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
-    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
     S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
   ].join('|');
 }
@@ -209,8 +220,8 @@ function onData(d) {
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
-    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.notices || d.you)) return;
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.jobs || d.notices || d.you)) return;
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
@@ -240,10 +251,18 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?jobs?\/service\/([^/?#]+)\/?$/))) return ['jobs', { p: 'jobs', id: 0, svc: decodeURIComponent(m[1]) }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?jobs?(?:\/(\d+))?\/?$/))) return ['jobs', { p: 'jobs', id: m[1] ? +m[1] : 0, svc: '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
-  if (/^(skyrim\.net\/)?skybook\/business/.test(s)) { const f = (S.firms || []).find(x => s.endsWith('/' + slug(x.name))); return ['skybook', f ? { p: 'book', v: 'firm', id: f.id } : { p: 'book', v: 'firms' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/business\/([^/?#]+)\/?$/))) {
+    const bslug = decodeURIComponent(m[1]);
+    const f = (S.firms || []).find(x => lower(x.slug || slug(x.name)) === lower(bslug) || lower(x.id) === lower(bslug));
+    return ['skybook', { p: 'book', v: 'firm', id: f ? f.id : '', slug: bslug }];
+  }
+  if (/^(?:skyrim\.net\/)?skybook\/businesses\/?$/.test(s)) return ['skybook', { p: 'book', v: 'firms' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/groups\/([^/?#]+)\/?$/))) return ['skybook', { p: 'book', v: 'groups', focus: decodeURIComponent(m[1]) }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/group\/([^/]+)(?:\/(\w+))?\/?$/))) return ['skybook', { p: 'book', v: 'group', id: decodeURIComponent(m[1]), sec: m[2] || 'overview' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?skybook\/post\/(\d+)(?:\/(\d+))?\/?$/))) {
     const pid = +m[1], idx = +(m[2] || 0), p = S.posts.get(pid);
@@ -551,6 +570,19 @@ page.addEventListener('click', e => {
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
     case 'gchat': send('draft', { text: '/f ' }); break;   // 2.8.4: jump straight to Faction chat
+    case 'jobTab': jobTab = d.v || 'board'; paint(cur, true); break;   // 2.9.3: Oculory Jobs tabs & filters
+    case 'jobType': jobTypeF = d.v || 'all'; paint(cur, true); break;
+    case 'jobCat': jobSvcCat = d.v || 'all'; paint(cur, true); break;
+    case 'jobPostToggle': jobPostOpen = !jobPostOpen; paint(cur, true); break;
+    case 'jobAct': {
+      const payload = { act: d.a };
+      if (d.id !== undefined) payload.id = +d.id;
+      if (d.slug) payload.slug = d.slug;
+      if (d.form !== undefined) payload.form = +d.form;
+      if (d.n) payload.name = d.n;
+      send('jobAct', payload);
+      break;
+    }
     case 'gact': {   // 2.8.4: Guild Hall action button
       const payload = { id: d.id, act: d.a };
       if (d.n) payload.name = d.n;
@@ -644,6 +676,48 @@ page.addEventListener('submit', e => {
     case 'hallsay': if (val) { send('hallSay', { n: +f.dataset.n, text: val }); f.elements.t.value = ''; } break;   // 2.5.0
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
+    case 'jobSearch': jobQuery = (f.elements.q && f.elements.q.value || '').trim(); if (f.elements.q) f.elements.q.blur(); paint(cur, true); break;
+    case 'jobOrder': {
+      const payload = {
+        act: 'order',
+        slug: f.dataset.slug || '',
+        form: f.elements.form ? parseInt(f.elements.form.value, 10) || 0 : 0,
+        qty: f.elements.qty ? parseInt(f.elements.qty.value, 10) || 1 : 1,
+        delivery: f.elements.delivery ? f.elements.delivery.value : 'courier'
+      };
+      send('jobAct', payload);
+      break;
+    }
+    case 'jobPost': {
+      send('jobAct', {
+        act: 'postvacancy',
+        title: (f.elements.title && f.elements.title.value || '').trim(),
+        contractType: f.elements.contractType ? f.elements.contractType.value : 'permanent',
+        pay: parseInt(f.elements.pay && f.elements.pay.value, 10) || 60,
+        days: parseInt(f.elements.days && f.elements.days.value, 10) || 7,
+        bonus: parseInt(f.elements.bonus && f.elements.bonus.value, 10) || 0,
+        town: (f.elements.town && f.elements.town.value || 'Whiterun').trim(),
+        skills: (f.elements.skills && f.elements.skills.value || '').trim(),
+        desc: (f.elements.desc && f.elements.desc.value || '').trim(),
+        advertise: !!(f.elements.advertise && f.elements.advertise.checked)
+      });
+      jobPostOpen = false;
+      paint(cur, true);
+      break;
+    }
+    case 'jobFreelance': {
+      send('jobAct', {
+        act: 'savefreelance',
+        active: !!(f.elements.active && f.elements.active.checked),
+        title: (f.elements.title && f.elements.title.value || '').trim(),
+        category: f.elements.category ? f.elements.category.value : 'smithing',
+        rate: parseInt(f.elements.rate && f.elements.rate.value, 10) || 150,
+        town: (f.elements.town && f.elements.town.value || 'Whiterun').trim(),
+        bio: (f.elements.bio && f.elements.bio.value || '').trim(),
+        advertise: !!(f.elements.advertise && f.elements.advertise.checked)
+      });
+      break;
+    }
     case 'meet': {   // 2.8.5: arrange meeting from SkyBook profile
       const place = (f.elements.place && f.elements.place.value || '').trim() || 'outside';
       const when = (f.elements.when && f.elements.when.value || '').trim() || 'now';

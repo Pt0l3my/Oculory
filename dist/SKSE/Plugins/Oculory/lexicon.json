@@ -156,8 +156,8 @@
     "skyrim.net"
    ],
    "needs": [],
-   "text": "A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], the [[resolution-center|Resolution Center]] for disputes and rulings, and this [[lexicon|Lexicon]].",
-   "brief": "Oculory is the window onto the network's pages: Skyrim.net (news), World chat, SkyBook, SkyTube, the Flare market, the Resolution Center and the Lexicon.",
+   "text": "A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, Guild Halls and [[businesses|Businesses]], [[jobs|Jobs & Services]] for contracts and custom craft orders, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], the [[resolution-center|Resolution Center]] for disputes and rulings, and this [[lexicon|Lexicon]].",
+   "brief": "Oculory is the window onto the network's pages: Skyrim.net (news), World chat, SkyBook, Jobs & Services, SkyTube, the Flare market, the Resolution Center and the Lexicon.",
    "notes": []
   },
   {
@@ -732,9 +732,34 @@
    "needs": [
     "ecOn"
    ],
-   "text": "Where people [[work]] together their house has a page as well: its name, its trade, who is there and since when. A worker's own page leads to it, and it back to them.",
-   "brief": "Shops, inns, mills and enterprises have pages on SkyBook that list who works there and since when.",
+   "text": "Where people [[work]] together their house has a linkable page on [[skybook|SkyBook]] (`skyrim.net/skybook/business/...`) complete with its trade sign, description, staff, custom craft services, and open job contracts. Factions and Guild Halls carry linkable pages too (`skyrim.net/skybook/group/...`), and workers may share them directly in chat.",
+   "brief": "Shops, inns, forges, mills, mines, and factions all have linkable SkyBook pages showing their emblem, description, staff, services, and open vacancies.",
    "notes": []
+  },
+  {
+   "id": "jobs",
+   "title": "Jobs & Services Exchange",
+   "chapter": "SkyBook and SkyTube",
+   "keys": [
+    "jobs",
+    "contracts",
+    "vacancy",
+    "hire",
+    "self-employed",
+    "freelance",
+    "custom order",
+    "crafting order",
+    "courier"
+   ],
+   "needs": [],
+   "text": "The province's employment board and craft commission exchange on [[oculory|Skyrim.net]] (`skyrim.net/jobs`). Factions, courts, inns, forges, and player enterprises post permanent, temporary, apprenticeship, and freelance contracts paying daily wages or completion bonuses.\n\nIn the Craft & Services directory, Skyrim's smiths, alchemists, court wizards, trainers, healers, and sellswords take real commissions—weapons, armor, potions, poisons, enchanted gear (in quantities up to 20), spell lessons, skill training, healing, and escorts—either collected in person or delivered straight to your inventory via Oculory Courier. You can also list yourself as Self-Employed and fulfill paid NPC commissions.",
+   "brief": "Oculory Jobs (skyrim.net/jobs) hosts permanent, temporary, and freelance contracts, self-employed listings, and real custom smithing, alchemy, enchanting, spell, training, healing, and escort orders with Collect or Oculory Courier delivery.",
+   "notes": [
+    {
+     "by": "Zenithar",
+     "text": "Honest craft, fair coin, and a signed ledger. This is work worth blessing."
+    }
+   ]
   },
   {
    "id": "flare",

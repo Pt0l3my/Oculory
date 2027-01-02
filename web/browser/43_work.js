@@ -1,9 +1,10 @@
 // ===================================================================================================================
-// 2.3.0: what people do for a living and what they have earned: the work card and the Achievements tab of a SkyBook
-// page, and SkyBook's businesses (obFirms: {id, name, town, kind, owner, staff, sells}).
+// 2.3.0 / 2.9.3: what people do for a living and what they have earned: the work card and the Achievements tab of a
+// SkyBook page, and SkyBook's fleshed-out Businesses (illustrated trade signs, lore descriptions, Share links,
+// Services & Custom Orders, and Open Vacancies).
 // ===================================================================================================================
 S.firms = null; S.deeds = {};
-window.obFirms = guard('obFirms', a => { S.firms = (parse(a) || {}).firms || []; changed('people'); });
+window.obFirms = guard('obFirms', a => { S.firms = (parse(a) || {}).firms || []; changed('firms'); });
 window.obDeeds = guard('obDeeds', a => { const d = parse(a); if (d && 'ladders' in d) { S.deeds[lower(d.who)] = d; changed('people'); } });
 
 const TIERS = ['Bronze', 'Silver', 'Gold', 'Aetherium'], TIER_COL = ['#b87b4b', '#aeb8c2', '#e0b23c', '#6fe0ff'];
@@ -21,26 +22,98 @@ function workCard(name, w) {
   </div></section>`;
 }
 
+// ---- illustrated Skyrim shop signs & category emblems (2.9.3) -------------------------------------------------------
+const FIRM_KIND = { yours: 'Your Enterprise', employer: 'Business', place: 'Establishment' };
+const FIRM_STYLE = {
+  inn:     { bg: 'linear-gradient(145deg,#8a4e1e,#42220b)', bd: '#e0a958', scene: 'tavern',
+             svg: '<path d="M7 8h8v9a3 3 0 0 1-3 3h-2a3 3 0 0 1-3-3V8z" fill="#f7d07a"/><path d="M15 10h2.5a2 2 0 0 1 0 4H15" fill="none" stroke="#f7d07a" stroke-width="2"/><path d="M7 8c0-2 2-3 4-2.5C12.5 4.2 15 5.2 15 8z" fill="#fff4d6"/>' },
+  forge:   { bg: 'linear-gradient(145deg,#6b2a14,#291008)', bd: '#f08a42', scene: 'night',
+             svg: '<path d="M4 13h16l-2 4H7l-3-4zM8 17h8l1.5 3h-11L8 17z" fill="#d8dde4"/><path d="M9 5l6 6-1.5 1.5-6-6L9 5z" fill="#f6b36b"/><path d="M13 4l4 4-2 2-4-4 2-2z" fill="#ffb86c"/>' },
+  alchemy: { bg: 'linear-gradient(145deg,#1d5c45,#0a261c)', bd: '#65db9e', scene: 'forest',
+             svg: '<path d="M10 4h4v3l4.5 8.5A3 3 0 0 1 15.8 20H8.2a3 3 0 0 1-2.7-4.5L10 7V4z" fill="#65db9e" fill-opacity=".28" stroke="#8ff2be" stroke-width="1.8"/><path d="M7.8 14.5h8.4l1.2 2.2a1.5 1.5 0 0 1-1.3 2.2H7.9a1.5 1.5 0 0 1-1.3-2.2l1.2-2.2z" fill="#65db9e"/><circle cx="11" cy="11" r="1.1" fill="#d9ffea"/>' },
+  market:  { bg: 'linear-gradient(145deg,#254c7a,#10233b)', bd: '#7bb5f7', scene: 'vista',
+             svg: '<path d="M12 4v16M6 7h12M8 20h8" stroke="#ffd87a" stroke-width="1.8" stroke-linecap="round"/><path d="M6 7l-2.5 6h5L6 7zM18 7l-2.5 6h5L18 7z" fill="#9bc7f9" fill-opacity=".4" stroke="#cde3fc" stroke-width="1.4"/>' },
+  mill:    { bg: 'linear-gradient(145deg,#3e5c2b,#1a2912)', bd: '#97cf6e', scene: 'forest',
+             svg: '<path d="M12 3l6 8h-3.5l4 6H5.5l4-6H6l6-8z" fill="#97cf6e"/><rect x="10.7" y="17" width="2.6" height="4" fill="#c79b65"/>' },
+  mine:    { bg: 'linear-gradient(145deg,#434857,#1c1f29)', bd: '#9fb6d8', scene: 'night',
+             svg: '<path d="M5 19l9-9M10 6c3.5.5 6.5 3.5 7 7" stroke="#c8d6eb" stroke-width="2.2" stroke-linecap="round" fill="none"/><polygon points="16,4 19,7 16,10 13,7" fill="#7be0ff"/>' },
+  farm:    { bg: 'linear-gradient(145deg,#6e591f,#2e240b)', bd: '#e8c460', scene: 'vista',
+             svg: '<path d="M12 20V5M12 8c-3-1-4-3-4-3s3-.5 4 2M12 12c-3-1-4-3-4-3s3-.5 4 2M12 10c3-1 4-3 4-3s-3-.5-4 2M12 14c3-1 4-3 4-3s-3-.5-4 2" stroke="#f5d478" stroke-width="1.8" stroke-linecap="round" fill="none"/>' },
+  court:   { bg: 'linear-gradient(145deg,#692738,#2b0e17)', bd: '#f0c46c', scene: 'vista',
+             svg: '<path d="M4 16l2-9 4 4 2-6 2 6 4-4 2 9H4z" fill="#f5cb6e"/><rect x="5" y="17.5" width="14" height="2.4" rx="1" fill="#ffe6a8"/>' },
+  temple:  { bg: 'linear-gradient(145deg,#5a4375,#221830)', bd: '#d8b4ff', scene: 'vista',
+             svg: '<circle cx="12" cy="12" r="4.5" fill="#f7e29c"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" stroke="#ebd4ff" stroke-width="1.8" stroke-linecap="round"/>' },
+  arcane:  { bg: 'linear-gradient(145deg,#223e7a,#0e1938)', bd: '#7ac7ff', scene: 'night',
+             svg: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" fill="#59b0ff" fill-opacity=".28" stroke="#8fd4ff" stroke-width="1.7"/><circle cx="12" cy="12" r="3" fill="#bce6ff"/>' },
+  yours:   { bg: 'linear-gradient(145deg,#7d5c18,#362506)', bd: '#ffd978', scene: 'vista',
+             svg: '<polygon points="12,3 14.8,8.8 21,9.6 16.4,14 17.6,20.2 12,17.2 6.4,20.2 7.6,14 3,9.6 9.2,8.8" fill="#ffd978"/>' }
+};
+function firmEmblem(f, big) {
+  const st = FIRM_STYLE[f.category] || FIRM_STYLE.market;
+  return `<span class="firmav${big ? ' big' : ''}" style="background:${st.bg};border-color:${st.bd}" title="${esc(f.tagline || FIRM_KIND[f.kind] || 'Business')}"><svg viewBox="0 0 24 24" aria-hidden="true">${st.svg}</svg></span>`;
+}
+
 // ---- businesses -----------------------------------------------------------------------------------------------------
-const FIRM_KIND = { yours: 'Your business', employer: 'Business', place: 'Workplace' };
 function firmsHtml() {
   if (!S.firms) return `<div class="groups">${empty('Asking around...')}</div>`;
-  const q = lower(bookQuery), hit = f => !q || lower(f.name).includes(q) || lower(f.town).includes(q) || f.staff.some(s => lower(s.name).includes(q) || lower(s.role).includes(q));
+  const q = lower(bookQuery), hit = f => !q || lower(f.name + ' ' + f.town + ' ' + (f.tagline || '') + ' ' + (f.desc || '')).includes(q) || f.staff.some(s => lower(s.name + ' ' + s.role).includes(q));
   const list = S.firms.filter(hit).sort((a, b) => (b.kind === 'yours') - (a.kind === 'yours') || (b.kind === 'employer') - (a.kind === 'employer') || b.staff.length - a.staff.length || a.name.localeCompare(b.name));
-  return `<div class="groups"><h2>Businesses <small>${list.length} with somebody at work: shops, inns, mills, mines and enterprises</small></h2>
-    <div class="pdir">${list.map(f => `<div class="pdc" data-go="firm:${encodeURIComponent(f.id)}"><span class="firmav" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span><div><b>${esc(f.name)}</b><span>${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}</span><small>${plural(f.staff.length, 'person', 'people')}${f.sells.length ? ' \u00b7 ' + esc(f.sells.slice(0, 3).join(', ')) : ''}</small></div></div>`).join('') || empty('Nobody at work anywhere you know of yet.')}</div></div>`;
+  return `<div class="groups">
+    <div class="gh-top"><h2>Businesses &amp; Trade Houses <small>${list.length} active across Skyrim: inns, forges, apothecaries, shops, mills, mines, and Jarl courts</small></h2>
+      <button class="pri" data-go="tab:jobs">\uD83D\uDCBC Open Jobs &amp; Services</button></div>
+    <div class="pdir fdir">${list.map(f => `<div class="pdc fcard" data-go="firm:${encodeURIComponent(f.slug || f.id)}">
+      ${firmEmblem(f, false)}
+      <div class="fci">
+        <div class="fct"><b>${esc(f.name)}</b>${f.tagline ? `<span class="ftag">${esc(f.tagline)}</span>` : ''}</div>
+        <span>${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))} \u00b7 ${plural(f.staff.length, 'person', 'people')}${f.sells.length ? ' \u00b7 ' + esc(f.sells.slice(0, 3).join(', ')) : ''}</span>
+        ${f.desc ? `<p class="fdesc">${esc(f.desc)}</p>` : ''}
+      </div>
+    </div>`).join('') || empty('Nobody at work anywhere you know of yet.')}</div></div>`;
 }
-function firmHtml(id) {
-  const f = (S.firms || []).find(x => x.id === id);
-  if (!f) return `<div class="groups">${empty(S.firms ? 'That business has closed.' : 'Asking around...')}</div>`;
-  const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => p.type === 'trade' && names.has(lower(p.who))).reverse().slice(0, 12);
-  return `<div class="prof firm"><div class="cover"><img src="${photo({ scene: ['tavern', 'vista', 'forest', 'night'][hash(f.name) % 4], seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
-    <div class="headw"><div class="head"><div class="pic"><span class="firmav big" style="--fh:${hash(f.name) % 360}">${esc(f.name.replace(/^The /, '')[0] || '?')}</span></div>
-      <div class="who"><h1>${esc(f.name)}</h1><div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div><div class="fr">${plural(f.staff.length, 'person', 'people')} at work</div></div>
-      ${f.kind === 'yours' && f.sever ? '<div class="btns"><small title="SeverActions, Enterprises page: Name your enterprise">Named in SeverActions</small></div>' : f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button>${f.suggest ? `<button type="button" class="sec" data-act="firmsuggest"${f.naming ? ' disabled' : ''}>${f.naming ? 'Thinking...' : 'Suggest a name'}</button>` : ''}</form>` : ''}</div></div>
-    <div class="pbody"><div><section class="card"><h5>About</h5><div class="intro">${f.town ? `<div><i>\uD83D\uDCCD</i>${esc(f.town)}</div>` : ''}${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Makes ${esc(f.sells.join(', '))}</div>` : ''}<div><i>\uD83D\uDD70\uFE0F</i>Longest here: ${esc(f.staff[0].name)}, ${esc(f.staff[0].time)}</div></div></section>
-      <section class="card"><h5>People</h5><div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div></section></div>
-      <div>${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('Nothing of theirs in Trade lately.')}</div>`}</div></div></div>`;
+function firmHtml(idOrSlug) {
+  const key = lower(idOrSlug || '');
+  const f = (S.firms || []).find(x => lower(x.id) === key || lower(x.slug || slug(x.name)) === key);
+  if (!f) return `<div class="groups">${empty(S.firms ? 'That business could not be found.' : 'Loading business page...')}</div>`;
+  const st = FIRM_STYLE[f.category] || FIRM_STYLE.market;
+  const fUrl = f.url || ('http://skyrim.net/skybook/business/' + (f.slug || slug(f.name)));
+  const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => (p.type === 'trade' || p.type === 'guild') && names.has(lower(p.who))).reverse().slice(0, 12);
+  return `<div class="prof firm">
+    <div class="cover"><img src="${photo({ scene: st.scene || 'vista', seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
+    <div class="headw"><div class="head">
+      <div class="pic">${firmEmblem(f, true)}</div>
+      <div class="who">
+        <div class="fct"><h1>${esc(f.name)}</h1>${f.tagline ? `<span class="ftag big">${esc(f.tagline)}</span>` : ''}</div>
+        <div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div>
+        <div class="fr">${plural(f.staff.length, 'person', 'people')} at work${f.sells.length ? ' \u00b7 Trades in ' + esc(f.sells.join(', ')) : ''}</div>
+      </div>
+      <div class="btns">
+        ${shareBtnHtml(fUrl, f.name + ' | SkyBook', 'skybook')}
+        <button class="sec" data-go="tab:jobs">\uD83D\uDCBC Jobs &amp; Orders</button>
+        ${f.kind === 'yours' && f.sever ? '<small title="SeverActions, Enterprises page: Name your enterprise">Named in SeverActions</small>' : f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button>${f.suggest ? `<button type="button" class="sec" data-act="firmsuggest"${f.naming ? ' disabled' : ''}>${f.naming ? 'Thinking...' : 'Suggest a name'}</button>` : ''}</form>` : ''}
+      </div>
+    </div></div>
+    <div class="pbody">
+      <div>
+        <section class="card"><h5>About ${esc(f.name)}</h5>
+          ${f.desc ? `<p class="fabout">${esc(f.desc)}</p>` : ''}
+          <div class="intro">
+            ${f.town ? `<div><i>\uD83D\uDCCD</i>Located in <b>${esc(f.town)}</b></div>` : ''}
+            ${f.tagline ? `<div><i>\uD83C\uDFF7\uFE0F</i>Trade: <b>${esc(f.tagline)}</b></div>` : ''}
+            ${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Produces &amp; deals: <b>${esc(f.sells.join(', '))}</b></div>` : ''}
+            ${f.staff.length ? `<div><i>\uD83D\uDD70\uFE0F</i>Longest serving: <a class="lk" ${goP(f.staff[0].name)}>${esc(f.staff[0].name)}</a> (${esc(f.staff[0].time)})</div>` : ''}
+            <div><i>\uD83D\uDD17</i>Link: <span class="furl">${esc(fUrl)}</span></div>
+          </div>
+        </section>
+        <section class="card"><h5>People at Work <small>${f.staff.length}</small></h5>
+          <div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div>
+        </section>
+      </div>
+      <div>
+        ${firmJobsHtml(f)}
+        ${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('No recent Trade or Recruitment posts from this business.')}</div>`}
+      </div>
+    </div>
+  </div>`;
 }
 
 // ---- achievements ---------------------------------------------------------------------------------------------------
