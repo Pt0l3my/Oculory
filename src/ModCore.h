@@ -44,7 +44,18 @@ namespace ModCore
         if (low.find("skyrim.net/") != std::string::npos) return false;   // shared links can be on-topic
         if (a_chan == "trade") {
             if (HasGoldAmount(low)) return false;
-            return !HasTopicWord(low, { "wts", "wtb", "wtt", "sell", "selling", "sold", "buy", "buying", "bought", "gold", "septim", "coin", "price", "cost", "worth", "offer", "haggle", "deal", "bid", "pay", "paying", "cheap", "shop", "store", "stock", "ware", "trade", "merchant", "vendor", "train", "training", "trainer", "room", "bed", "inn", "forge", "smith", "smithing", "enchant", "alchemy", "brew", "potion", "herb", "ingredient", "ore", "ingot", "pelt", "hide", "gem", "soul", "armor", "armour", "weapon", "sword", "blade", "bow", "dagger", "axe", "mace", "shield", "ring", "amulet", "robe", "cloak", "book", "spell", "scroll", "mead", "ale", "wine", "food", "hire", "hireling", "sellsword", "carriage", "ride", "ferry", "passage", "deliver", "delivery", "chest", "each" });
+            for (const char* ph : { "how much", "for sale", "in stock", "out of stock", "looking to buy", "looking to sell", "looking for", "anyone have", "anyone got", "anyone selling", "anyone buying", "price check", "going rate", "fair price", "good price", "half price", "bulk order" }) {
+                if (low.find(ph) != std::string::npos) return false;
+            }
+            return !HasTopicWord(low, {
+                "wts", "wtb", "wtt", "lf", "lfb", "lfs", "sell", "selling", "sold", "seller", "buy", "buying", "bought", "buyer",
+                "gold", "septim", "coin", "price", "pricing", "cost", "worth", "value", "quote", "rate", "fee", "offer", "haggle", "barter", "swap", "exchange", "deal", "bid", "pay", "paying", "paid", "cheap", "discount", "bulk", "quantity",
+                "shop", "store", "storefront", "stall", "market", "stock", "ware", "goods", "merchandise", "supply", "supplies", "provision", "trade", "trading", "trader", "merchant", "vendor", "receipt", "refund", "order", "commission", "craft", "crafting", "crafted", "repair", "temper", "sharpen", "smelt", "flare", "each", "dozen", "bundle", "crate", "barrel", "sack", "shipment", "caravan", "courier", "deliver", "delivery", "chest", "loan",
+                "train", "training", "trainer", "teach", "teaching", "lesson", "tutor", "heal", "healing", "cure", "blessing", "room", "bed", "inn", "tavern", "forge", "smith", "smithing", "blacksmith", "enchant", "enchanting", "enchanted", "enchanter", "alchemy", "alchemist", "apothecary", "brew", "brewing", "distill", "cook", "cooking", "hire", "hireling", "sellsword", "mercenary", "escort", "carriage", "ride", "ferry", "passage",
+                "steel", "iron", "silver", "ebony", "glass", "elven", "dwarven", "dwemer", "orcish", "daedric", "dragonbone", "dragonscale", "stalhrim", "chitin", "bonemold", "leather", "fur", "hide", "pelt", "corundum", "moonstone", "malachite", "orichalcum", "quicksilver", "ore", "ingot", "lumber", "wood", "timber", "firewood", "linen", "silk", "cloth", "velvet", "wool",
+                "suit", "set", "kit", "gear", "equipment", "armor", "armour", "cuirass", "plate", "mail", "helm", "helmet", "hood", "circlet", "crown", "gauntlet", "glove", "bracer", "boot", "greave", "shield", "weapon", "sword", "greatsword", "katana", "blade", "bow", "crossbow", "arrow", "bolt", "quiver", "dagger", "axe", "battleaxe", "warhammer", "mace", "hammer", "staff", "stave", "ring", "amulet", "necklace", "gem", "jewel", "ruby", "sapphire", "emerald", "diamond", "amethyst", "garnet", "soul", "robe", "cloak", "cape", "tunic", "dress", "outfit",
+                "potion", "elixir", "philter", "draught", "tonic", "poison", "venom", "herb", "ingredient", "reagent", "mushroom", "flower", "root", "salt", "spice", "grain", "wheat", "flour", "bread", "meat", "venison", "beef", "pork", "fish", "salmon", "cheese", "sweetroll", "apple", "cabbage", "potato", "leek", "garlic", "honey", "mead", "ale", "wine", "skooma", "tea", "food", "ration", "book", "tome", "spell", "grimoire", "scroll", "recipe", "ink", "inkwell", "quill", "paper", "parchment", "solvent", "soap", "oil", "candle", "torch", "lantern", "lockpick", "bandage", "salve", "horse", "steed", "mount", "house", "property"
+            });
         }
         if (a_chan == "lfm") {
             if (HasGoldAmount(low)) return false;
@@ -101,11 +112,12 @@ namespace ModCore
             }
             // one person, again and again, who does not give as good as they get; and this one is part of it
             if (CurseCore::HarshIn(a_p.text) && cruel.lines.size() >= cruelAt && back * 2 < static_cast<int>(cruel.lines.size())) return Forget(cruel);
-            // 2.8.4: off-topic chatter in Trade, LFM, or Recruitment (repeated, or a glaring long story in strict/normal)
+            // 2.8.4 / 2.10.2: off-topic chatter in Trade, LFM, or Recruitment (repeated, or a glaring long story;
+            // normal mode requires 2+ off-topic posts or 24+ words so a single casual Trade/LFM question isn't penalized)
             if (isOff) {
                 int wc = 0;
                 for (const auto& b : CurseCore::Bits(a_p.text)) if (b.word) ++wc;
-                if (off.lines.size() >= (a_strict ? 1u : 2u) || wc >= 14) return Forget(off);
+                if (off.lines.size() >= (a_strict ? 1u : 2u) || wc >= (a_strict ? 16 : 24)) return Forget(off);
             }
             return std::nullopt;
         }

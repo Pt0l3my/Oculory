@@ -449,7 +449,27 @@ namespace
         std::string group;   // court, faction, legend, notable, divine, follower, met, added, local, questgiver
         RE::FormID base = 0;
         RE::FormID ref = 0;  // followers only
+        bool modDragon = false;   // 2.10.2: auto-detected from a non-base plugin (gated by wcModDragons)
     };
+
+    // 2.10.2: reject placeholder, punctuation-only, or debug/test NPC names from entering World Chat
+    bool IsJunkNpcName(const std::string& a_name)
+    {
+        const auto t = Util::Trim(a_name);
+        if (t.size() < 2) return true;
+        const auto c0 = static_cast<unsigned char>(t[0]);
+        if (c0 < 0x80 && !std::isalpha(c0)) return true;   // rejects "???", "[Test]", "(Debug)", etc.
+        int letters = 0;
+        for (unsigned char c : t) {
+            if (c >= 0x80 || std::isalpha(c)) ++letters;
+        }
+        if (letters < 2) return true;
+        const auto low = Util::Lower(t);
+        if (low.find("???") != std::string::npos || low.starts_with("test ") || low.starts_with("debug ") ||
+            low.starts_with("dummy ") || low == "dummy" || low == "test" || low == "debug" || low == "placeholder")
+            return true;
+        return false;
+    }
 
     struct Line
     {
@@ -1135,8 +1155,8 @@ namespace
         const auto added = Config::Get("wcAdded");
         const auto workers = Economy::Retainers();
         const bool courts = Flag("wcCourts"), factions = Flag("wcFactions"), legends = Flag("wcLegends"),
-                   divines = Flag("wcDivines"), followers = Flag("wcFollowers"), met = Flag("wcMet"),
-                   notables = Flag("wcNotables"), questGivers = Flag("wcQuestGivers");
+                   modDragons = Flag("wcModDragons"), divines = Flag("wcDivines"), followers = Flag("wcFollowers"),
+                   met = Flag("wcMet"), notables = Flag("wcNotables"), questGivers = Flag("wcQuestGivers");
         const auto localsValue = Config::Get("wcLocals");
         const int locals = localsValue.is_number() ? localsValue.get<int>() : 1;   // 0 none, 1 the player's hold, 2 everywhere
         const RE::FormID hold = PlayerHold();
@@ -1179,23 +1199,24 @@ namespace
             take(m);
         }
         for (const auto& m : g_seeded) {
+            if (m.modDragon && !modDragons) continue;
             if ((m.group == "court" && courts) || (m.group == "faction" && factions) || (m.group == "legend" && legends) ||
                 (m.group == "divine" && divines) || (m.group == "notable" && notables)) {
                 take(m);
             }
         }
         if (met) {
-            for (const auto& m : g_met) take(m);
+            for (const auto& m : g_met) if (!IsJunkNpcName(m.name)) take(m);
         }
         if (questGivers) {
-            for (const auto& m : g_questGivers) take(m);
+            for (const auto& m : g_questGivers) if (!IsJunkNpcName(m.name)) take(m);
         }
         if (locals) {   // merchants, trainers and services: of the player's hold, or of all Skyrim
             static const std::unordered_set<std::string> kJobNames = { "barkeep", "bartender", "innkeeper", "merchant", "shopkeeper",
                 "trader", "vendor", "blacksmith", "guard", "priest", "farmer", "miner", "servant", "beggar", "hunter", "courier", "cook" };
             for (const auto& [base, info] : g_vendorInfo) {
                 if (locals == 1 && (!hold || info.hold != hold)) continue;
-                if (kJobNames.contains(Util::Lower(info.name))) continue;   // a "Barkeep" from a mod is no one to chat as
+                if (IsJunkNpcName(info.name) || kJobNames.contains(Util::Lower(info.name))) continue;   // a "Barkeep" or "???" from a mod is no one to chat as
                 take(Member{ info.name, info.role, "local", base });
             }
         }
@@ -9018,11 +9039,18 @@ namespace WorldChat
         }
         logger::info("World chat: {} notable NPC(s) found ({} not in this game), {} Daedric Prince(s) and god(s)", found, missing,
             g_seeded.size() - found);
-        // 2.8.2: auto-detect genuinely named dragons from installed mods (only when their source mod is loaded).
+        // 2.8.2 / 2.10.2: auto-detect genuinely unique named dragons from installed mods (gated by wcModDragons, off by default).
+        // Strictly requires a real dragon skeleton/race (IsTrueDragon) AND IsUnique(), and excludes boss-encounter / other-realm
+        // plugins and generic/aspect/summon/creature names so combat spawns like "Aspect of Alduin", "Undead Beast Jaeva",
+        // "Fefmem the Glow Eel" or "???" never leak into World Chat.
         if (auto* handler = RE::TESDataHandler::GetSingleton()) {
             std::set<std::string> have;
             for (const auto& m : g_seeded) have.insert(Util::Lower(m.name));
             static const std::set<std::string> kBaseFiles{ "skyrim.esm", "update.esm", "dawnguard.esm", "hearthfires.esm", "dragonborn.esm" };
+            static const std::set<std::string> kExcludedDragonMods{
+                "deadlydragons.esp", "vigilant.esm", "glenmoril.esm", "unslaad.esm", "dac0da.esm",
+                "alternateperspective.esp", "floatingswordfollower.esp", "halls of order.esp", "fde aela part 3.esp"
+            };
             static const std::set<std::string> kGenericDragon{
                 "dragon", "blood dragon", "frost dragon", "elder dragon", "ancient dragon", "revered dragon", "legendary dragon",
                 "serpentine dragon", "skeletal dragon", "bone dragon", "lesser dragon", "greater dragon", "wild dragon",
@@ -9030,32 +9058,45 @@ namespace WorldChat
                 "storm dragon", "plague dragon", "poison dragon", "dark dragon", "white dragon", "black dragon", "red dragon",
                 "blue dragon", "green dragon", "gold dragon", "silver dragon", "bronze dragon", "ice dragon", "fire dragon",
                 "necrotic dragon", "spectral dragon", "ghost dragon", "wounded dragon", "young dragon", "wyrm", "drake",
-                "dragon whelp", "fire wyrm", "frost wyrm", "ice wyrm", "shadow wyrm"
+                "dragon whelp", "fire wyrm", "frost wyrm", "ice wyrm", "shadow wyrm", "dracolich", "wyvern", "mechadon",
+                "the beast", "the messenger", "akaviri", "cockatrice", "mudborn"
+            };
+            static constexpr const char* kBadModDragonWords[] = {
+                "dragon", "wyrm", "drake", "corpse", "skeleton", "test", "debug", "dummy", "cow", "horse", "goat",
+                "chicken", "dog", "sitting ", "aspect of", "dregs of", "spawn of", "creation of", "keeper of",
+                "herald of", "spectral", "dracolich", "wyvern", "mechadon", "cockatrice", "devourer", "eel",
+                "daedroth", "beast", "undead", "midwife", "messenger", "witch hunter", "priestess", "mudborn",
+                "ally", "summon", "clone", "shade", "avatar", "phantom", "illusion", "copper"
             };
             std::vector<std::string> modDragons;
             for (auto* npc : handler->GetFormArray<RE::TESNPC>()) {
-                if (!npc || !Dragons::IsNpc(npc)) continue;
+                if (!npc || !npc->IsUnique() || !Dragons::IsTrueDragon(npc)) continue;
                 const auto* origin = npc->GetFile(0);
                 if (!origin || !origin->fileName[0]) continue;
                 const auto pluginLow = Util::Lower(origin->fileName);
-                if (kBaseFiles.contains(pluginLow)) continue;
+                if (kBaseFiles.contains(pluginLow) || kExcludedDragonMods.contains(pluginLow)) continue;
                 const char* rawName = npc->GetName();
                 if (!rawName || !*rawName) continue;
                 const auto name = Util::Trim(Util::GameText(rawName));
+                if (name.size() < 3 || IsJunkNpcName(name)) continue;
+                // Reject debug-suffixed names like "NithhoggN" / "NithhoggM" (lowercase immediately followed by trailing uppercase)
+                if (name.size() >= 4 && std::islower(static_cast<unsigned char>(name[name.size() - 2])) &&
+                    std::isupper(static_cast<unsigned char>(name.back()))) continue;
                 const auto key = Util::Lower(name);
-                if (name.size() < 3 || have.contains(key) || kGenericDragon.contains(key)) continue;
+                if (have.contains(key) || kGenericDragon.contains(key)) continue;
                 const auto eid = Util::Lower(npc->GetFormEditorID() ? npc->GetFormEditorID() : "");
-                if (key.find("dragon") != std::string::npos || key.find("wyrm") != std::string::npos || key.find("drake") != std::string::npos ||
-                    key.find("corpse") != std::string::npos || key.find("skeleton") != std::string::npos || key.find("test") != std::string::npos ||
-                    key.find("cow") != std::string::npos || key.find("horse") != std::string::npos || key.find("goat") != std::string::npos ||
-                    key.find("chicken") != std::string::npos || key.find("dog") != std::string::npos || key.find("sitting ") != std::string::npos ||
-                    eid.find("dead") != std::string::npos || eid.find("corpse") != std::string::npos || eid.find("skel") != std::string::npos ||
-                    eid.find("mound") != std::string::npos || eid.find("dummy") != std::string::npos || eid.find("lod") != std::string::npos ||
-                    eid.find("cow") != std::string::npos || eid.find("livestock") != std::string::npos) continue;
+                bool bad = false;
+                for (const char* w : kBadModDragonWords) {
+                    if (key.find(w) != std::string::npos) { bad = true; break; }
+                }
+                if (bad || eid.find("dead") != std::string::npos || eid.find("corpse") != std::string::npos ||
+                    eid.find("skel") != std::string::npos || eid.find("mound") != std::string::npos ||
+                    eid.find("dummy") != std::string::npos || eid.find("lod") != std::string::npos ||
+                    eid.find("cow") != std::string::npos || eid.find("livestock") != std::string::npos ||
+                    eid.find("aspect") != std::string::npos || eid.find("summon") != std::string::npos) continue;
                 std::string modLabel = origin->fileName;
                 if (const auto dot = modLabel.rfind('.'); dot != std::string::npos) modLabel.resize(dot);
-                Member m{ name, "a dragon (" + modLabel + ")", "legend" };
-                m.base = npc->GetFormID();
+                Member m{ name, "a dragon (" + modLabel + ")", "legend", npc->GetFormID(), 0, true };
                 g_seeded.push_back(std::move(m));
                 have.insert(key);
                 modDragons.push_back(name + " [" + origin->fileName + "]");
@@ -9063,7 +9104,7 @@ namespace WorldChat
             if (!modDragons.empty()) {
                 std::string joined;
                 for (std::size_t i = 0; i < modDragons.size(); ++i) joined += (i ? ", " : "") + modDragons[i];
-                logger::info("World chat: detected {} named dragon(s) from installed mods: {}", modDragons.size(), joined);
+                logger::info("World chat: detected {} unique named dragon(s) from installed mods (opt-in via wcModDragons): {}", modDragons.size(), joined);
             }
         }
         FindVendors();

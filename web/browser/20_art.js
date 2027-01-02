@@ -327,6 +327,7 @@ function render(key, w, h, draw) {
   draw(ctx, w, h);
   let url = '';
   try { url = c.toDataURL('image/jpeg', 0.86); } catch (e) { url = ''; }
+  if (!url || url.length < 32) { try { url = c.toDataURL('image/png'); } catch (e) { url = ''; } }
   cache.set(key, url);
   return url;
 }

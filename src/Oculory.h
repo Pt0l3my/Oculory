@@ -395,6 +395,7 @@ namespace Dragons
     bool On();
     bool Is(const std::string& name);                 // any thread
     bool IsNpc(const RE::TESNPC* npc);                // 2.8.2: template-aware dragon check (handles FoxRace TPLT placeholders)
+    bool IsTrueDragon(const RE::TESNPC* npc);         // 2.10.2: requires real dragon skeleton/race (excludes bosses tagged ActorTypeDragon)
     void Again(const std::string& name);              // any thread: painted anew
     void Tick();                                      // game thread, once a second
     void Clear();                                     // a game is loaded

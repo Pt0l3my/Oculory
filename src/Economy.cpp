@@ -35,6 +35,7 @@ namespace
         std::string kind, employer;      // "" their own; "retainer" (works for you), "labor" (for the employer)
         std::vector<Post> before;
         bool child = false, known = false;   // known: of the channel (the ledger counts their work)
+        int raceSpan = 28;                   // 2.10.2: race-scaled plausible working lifespan (years)
         RE::FormID ref = 0;
         std::uint64_t uuid = 0;
         int asked = -1;                  // the day SeverActions was last asked about them
@@ -92,9 +93,10 @@ namespace
             if (--month < 0) month = 11, --year;
             day += kDays[month];
         }
-        if (a_year) return std::format("4E {}", year);
+        const std::string eraYear = year >= 1 ? std::format("4E {}", year) : std::format("3E {}", std::max(1, 433 + year));
+        if (a_year) return eraYear;
         const char* th = day % 10 == 1 && day != 11 ? "st" : day % 10 == 2 && day != 12 ? "nd" : day % 10 == 3 && day != 13 ? "rd" : "th";
-        return std::format("{}{} of {}, 4E {}", day, th, kMonths[month], year);
+        return std::format("{}{} of {}, {}", day, th, kMonths[month], eraYear);
     }
     std::string SpanText(int a_days)
     {
@@ -102,8 +104,11 @@ namespace
         if (a_days < 1) return "since today";
         if (a_days < 14) return of(a_days, "day");
         if (a_days < 60) return of(a_days / 7, "week");
-        if (a_days < 730) return of(a_days / 30, "month");
-        return of(a_days / 365, "year");
+        if (a_days < 365) return of(std::max(2, a_days / 30), "month");
+        const int yrs = a_days / 365;
+        const int mos = (a_days % 365) / 30;
+        if (yrs < 10 && mos > 0) return of(yrs, "year") + ", " + of(mos, "month");
+        return of(yrs, "year");
     }
 
     struct Word
@@ -129,12 +134,46 @@ namespace
         }
         return nullptr;
     }
-    // The years someone has been at it: theirs for good, the same in every game.
-    int YearsOf(const std::string& a_key, bool a_elf)
+    std::uint32_t HashStr(std::string_view a_s)
     {
         std::uint32_t h = 2166136261u;
-        for (const char c : a_key) h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
-        return 2 + static_cast<int>(h % (a_elf ? 90u : 24u));
+        for (const char c : a_s) h = (h ^ static_cast<unsigned char>(c)) * 16777619u;
+        return h;
+    }
+    // 2.10.2: plausible adult working lifespan (years) by Skyrim race
+    int RaceSpanOf(const RE::TESRace* a_race)
+    {
+        if (!a_race) return 28;
+        std::string all;
+        if (const char* eid = a_race->GetFormEditorID(); eid && *eid) all += Util::Lower(eid);
+        if (const char* nm = a_race->GetName(); nm && *nm) { all += ' '; all += Util::Lower(Util::GameText(nm)); }
+        if (all.find("vampire") != std::string::npos) return 160;
+        if (all.find("highelf") != std::string::npos || all.find("high elf") != std::string::npos || all.find("altmer") != std::string::npos) return 140;
+        if (all.find("darkelf") != std::string::npos || all.find("dark elf") != std::string::npos || all.find("dunmer") != std::string::npos || all.find("snowelf") != std::string::npos) return 115;
+        if (all.find("woodelf") != std::string::npos || all.find("wood elf") != std::string::npos || all.find("bosmer") != std::string::npos || all.find("elf") != std::string::npos) return 90;
+        if (all.find("elder") != std::string::npos) return 42;
+        if (all.find("breton") != std::string::npos) return 34;
+        if (all.find("orc") != std::string::npos || all.find("orsimer") != std::string::npos) return 22;
+        if (all.find("khajiit") != std::string::npos || all.find("argonian") != std::string::npos) return 26;
+        return 28;   // Nord, Imperial, Redguard, etc.
+    }
+    bool IsSeniorRole(const std::string& a_role)
+    {
+        const auto l = Util::Lower(a_role);
+        for (const char* w : { "innkeep", "owner", "proprietor", "master", "blacksmith", "smith", "armour", "armor", "apothecar", "alchem",
+                 "merchant", "trader", "pawnbroker", "court wizard", "steward", "jarl", "thane", "priest", "enchanter", "brewer", "founder", "foreman" }) {
+            if (l.find(w) != std::string::npos) return true;
+        }
+        return false;
+    }
+    // The years someone has been at it: theirs for good, scaled by race lifespan and seniority.
+    int YearsOf(const std::string& a_key, int a_raceSpan, const std::string& a_role = {})
+    {
+        const auto h = HashStr(a_key);
+        const bool senior = IsSeniorRole(a_role);
+        const int lo = senior ? std::max(4, a_raceSpan / 4) : std::max(1, a_raceSpan / 10);
+        const int hi = senior ? std::max(lo + 1, (a_raceSpan * 9) / 10) : std::max(lo + 1, (a_raceSpan * 55) / 100);
+        return lo + static_cast<int>(h % static_cast<std::uint32_t>(hi - lo + 1));
     }
     bool WorksInMarket(const Life& a_l, const Word* a_w)
     {
@@ -280,7 +319,8 @@ namespace
         struct Seen
         {
             std::string name, town, place, title;
-            bool elf = false, child = false, known = false;
+            int raceSpan = 28;
+            bool child = false, known = false;
             RE::FormID ref = 0;
         };
         std::vector<Seen> seen;
@@ -311,9 +351,7 @@ namespace
                 auto* town = Familiarity::TownOf(loc);
                 if (town && town->GetName()) s.town = Util::GameText(town->GetName());
                 if (loc && loc != town && loc->GetName() && *loc->GetName()) s.place = Util::GameText(loc->GetName());
-                auto* race = base->race;
-                const std::string raceName = race && race->GetName() ? Util::Lower(Util::GameText(race->GetName())) : "";
-                s.elf = raceName.find("elf") != std::string::npos;
+                s.raceSpan = RaceSpanOf(base->race);
                 s.known = person != people.end();
                 s.ref = actor->GetFormID();
                 seen.push_back(std::move(s));
@@ -328,12 +366,12 @@ namespace
                 const auto key = Util::Lower(s.name);
                 auto [it, fresh] = g_lives.try_emplace(key);
                 auto& l = it->second;
-                l.name = s.name, l.child = s.child, l.known = s.known, l.ref = s.ref;
+                l.name = s.name, l.child = s.child, l.known = s.known, l.ref = s.ref, l.raceSpan = s.raceSpan;
                 if (!s.town.empty()) l.town = s.town;
                 if (!s.title.empty() && l.own != s.title && l.kind.empty() && (l.own == "Courtesan" || s.title == "Courtesan")) l.role.clear(), l.own.clear();   // the switch was turned
                 if (l.own.empty()) l.own = s.title;
                 if (l.role.empty() && !l.own.empty() && !s.child) {
-                    const int years = YearsOf(key, s.elf);
+                    const int years = YearsOf(key, s.raceSpan, l.own);
                     const auto kept = g_since.find(key);
                     l.role = l.own, l.place = s.place, l.since = kept != g_since.end() ? kept->second : today - years * 365 - (years * 37 + static_cast<int>(key.size()) * 11) % 365;
                 }
@@ -406,22 +444,42 @@ namespace Economy
         bool named = false;   // by its place, by you or by the model: not only "X's business"
         std::vector<const Life*> staff;
     };
-    // The one place with a name of its own that everybody with a place works at (an inn somebody took over), or "": not a
-    // town and not a hold. g_mx held.
+    std::string NormPlace(const std::string& a_s)
+    {
+        auto l = Util::Lower(Util::Trim(a_s));
+        if (l.starts_with("the ")) l = Util::Trim(l.substr(4));
+        return l;
+    }
+    bool IsTownOrHold(const std::string& a_place, const std::string& a_town)
+    {
+        if (a_place.empty()) return true;
+        static const std::set<std::string> kHolds = { "whiterun hold", "the rift", "the reach", "haafingar", "hjaalmarch", "the pale", "winterhold", "eastmarch", "falkreath hold", "skyrim", "solstheim" };
+        const auto low = Util::Lower(Util::Trim(a_place));
+        return low == Util::Lower(Util::Trim(a_town)) || kHolds.contains(low) || g_world.Towns().contains(a_place);
+    }
+    // 2.10.2: majority normalized workplace among staff (matches "Bannered Mare" with "The Bannered Mare" and ignores town names). g_mx held.
     std::string PlaceOfAll(const std::vector<const Life*>& a_staff)
     {
-        static const std::set<std::string> kHolds = { "whiterun hold", "the rift", "the reach", "haafingar", "hjaalmarch", "the pale", "winterhold", "eastmarch", "falkreath hold", "skyrim", "solstheim" };
-        std::string place;
+        std::map<std::string, std::pair<int, std::string>> counts;
         for (const auto* l : a_staff) {
-            if (l->place.empty() || l->place == l->town || kHolds.contains(Util::Lower(l->place)) || g_world.Towns().contains(l->place)) continue;
-            if (!place.empty() && place != l->place) return {};
-            place = l->place;
+            if (!l || IsTownOrHold(l->place, l->town)) continue;
+            const auto norm = NormPlace(l->place);
+            if (norm.empty()) continue;
+            auto& entry = counts[norm];
+            ++entry.first;
+            // Prefer the full canonical display string (e.g. "The Bannered Mare" over "Bannered Mare")
+            if (entry.second.empty() || l->place.size() > entry.second.size()) entry.second = l->place;
         }
-        return place;
+        std::string best;
+        int bestN = 0;
+        for (const auto& [norm, p] : counts) {
+            if (p.first > bestN || (p.first == bestN && p.second.size() > best.size())) bestN = p.first, best = p.second;
+        }
+        return best;
     }
     // Every business and what it is called: yours by the name SeverActions gives (ReadSeverName), else the one you gave it
-    // here (or had made up), any other by its place in the game, then by a name made up for it once.
-    // g_mx held.
+    // here (or had made up), any other unified with its owner's real establishment in the game (and always including the owner
+    // in staff), then by a name made up for it once. g_mx held.
     std::map<std::string, Firm> Firms()
     {
         std::map<std::string, Firm> firms;
@@ -432,12 +490,69 @@ namespace Economy
             auto& f = firms[id];
             f.kind = id == "e:you" ? "yours" : id[0] == 'e' ? "employer" : "place";
             f.owner = id == "e:you" ? Util::PlayerName() : l.employer;
-            if (f.kind != "yours") f.town = l.town;
+            if (f.kind != "yours" && !l.town.empty()) f.town = l.town;
             if (f.kind == "place") f.name = l.place, f.named = true;
             f.staff.push_back(&l);
         }
+        // 2.10.2: unify each NPC employer firm (e:<owner>) with the owner's own Life & their real establishment (w:<place>),
+        // so Hulda is listed in People at Work AND her inn is "The Bannered Mare" instead of a duplicate "Hulda's Whiterun Hands".
+        const auto addStaffUnique = [](Firm& a_f, const Life* a_l) {
+            if (!a_l) return;
+            const auto lk = Util::Lower(a_l->name);
+            for (const auto* s : a_f.staff) {
+                if (s == a_l || Util::Lower(s->name) == lk) return;
+            }
+            a_f.staff.push_back(a_l);
+        };
+        std::vector<std::string> mergedPlaceIds;
+        for (auto& [id, f] : firms) {
+            if (f.kind != "employer" || f.owner.empty()) continue;
+            const auto ownerKey = Util::Lower(f.owner);
+            const Life* ownerLife = nullptr;
+            if (const auto oit = g_lives.find(ownerKey); oit != g_lives.end() && !oit->second.child) {
+                ownerLife = &oit->second;
+                addStaffUnique(f, ownerLife);
+                if (f.town.empty() && !ownerLife->town.empty()) f.town = ownerLife->town;
+            }
+            std::string venue;
+            if (ownerLife && !IsTownOrHold(ownerLife->place, ownerLife->town)) venue = ownerLife->place;
+            if (venue.empty()) venue = PlaceOfAll(f.staff);
+            if (!venue.empty()) {
+                f.name = venue;
+                f.named = true;
+                const auto vnorm = NormPlace(venue);
+                for (auto& [wid, wf] : firms) {
+                    if (wf.kind != "place" || wid == id) continue;
+                    if (NormPlace(wf.name) == vnorm) {
+                        if (wf.name.size() > f.name.size()) f.name = wf.name;
+                        for (const auto* s : wf.staff) addStaffUnique(f, s);
+                        if (f.town.empty() && !wf.town.empty()) f.town = wf.town;
+                        mergedPlaceIds.push_back(wid);
+                    }
+                }
+            }
+        }
+        for (const auto& wid : mergedPlaceIds) firms.erase(wid);
+
         for (auto& [id, f] : firms) {
             std::sort(f.staff.begin(), f.staff.end(), [](const Life* a, const Life* b) { return a->since < b->since; });
+            // Identify the likely owner on pure vanilla place firms (e.g. Belethor in Belethor's General Goods, Arcadia in Arcadia's Cauldron)
+            if (f.kind == "place" && f.owner.empty() && !f.staff.empty()) {
+                const auto fnLow = Util::Lower(f.name);
+                const Life* best = nullptr;
+                for (const auto* s : f.staff) {
+                    auto first = Util::Lower(s->name);
+                    if (const auto sp = first.find(' '); sp != std::string::npos) first.resize(sp);
+                    if (first.size() >= 3 && fnLow.find(first) != std::string::npos) { best = s; break; }
+                }
+                if (!best) {
+                    for (const auto* s : f.staff) {
+                        if (IsSeniorRole(s->role)) { best = s; break; }
+                    }
+                }
+                if (!best) best = f.staff.front();
+                f.owner = best->name;
+            }
             if (f.named) continue;
             const auto given = g_brands.find(id);
             const auto place = PlaceOfAll(f.staff);
@@ -557,15 +672,27 @@ namespace Economy
             return;
         }
         const auto began = [&] {
-            if (a_since >= 0 && a_since <= Today()) l.since = a_since, l.seen = true;   // the real date
+            // Only adopt SeverActions' start day for player retainers or genuine mid-playthrough employer switches;
+            // pre-existing NPC labor jobs keep their realistic lore/race tenure instead of snapping to "6 days ago".
+            if (a_since >= 0 && a_since <= Today() && (a_kind == "retainer" || (l.seen && l.since >= 0))) l.since = a_since, l.seen = true;
         };
         if (l.kind == a_kind && l.role == role && l.employer == a_employer) {
             if (!a_place.empty()) l.place = a_place;
             return began();
         }
-        const bool same = l.kind.empty() && l.role == role && a_kind == "labor";   // the trade they have always had, now with an employer's name
-        if (same) l.kind = a_kind, l.employer = a_employer, l.place = a_place.empty() ? l.place : a_place;
-        else Change(it->second, l, role, a_place, a_kind, a_employer, g_scannedDay >= 0 && l.asked > 0);
+        // First-time SeverActions discovery of an existing NPC-employed job: preserve multi-year history instead of resetting to Today().
+        const bool firstLaborSync = l.kind.empty() && a_kind == "labor";
+        if (firstLaborSync) {
+            l.role = role, l.kind = a_kind, l.employer = a_employer;
+            if (!a_place.empty()) l.place = a_place;
+            if (l.since >= 0) {
+                const int years = YearsOf(it->second, l.raceSpan, l.role);
+                l.since = -(years * 365 + static_cast<int>(HashStr(it->second + "|since") % 320u));
+            }
+            ToMarket(it->second, l);
+            return;
+        }
+        Change(it->second, l, role, a_place, a_kind, a_employer, g_scannedDay >= 0 && l.asked > 0);
         began();
     }
     // Whom a prompt should ask SeverActions about: those who work for you, then these, each once a game day.
@@ -696,53 +823,6 @@ namespace Economy
         for (const int g : { static_cast<int>(Core::Crops), static_cast<int>(Core::Wood) }) g_world.Hit({ a_town, g, 0.3f, 4, a_why });
     }
 
-    // ---- told to prompts and pages --------------------------------------------------------------------------------------
-    // "a blacksmith in Whiterun for 12 years; business: doing well, short of ore": for the writers of a turn.
-    std::string Line(const std::string& a_name)
-    {
-        if (!On()) return {};
-        std::scoped_lock lock(g_mx);
-        const auto key = Util::Lower(a_name);
-        const auto it = g_lives.find(key);
-        if (it == g_lives.end() || it->second.role.empty() || it->second.child) return {};
-        const auto& l = it->second;
-        std::string out = Util::Lower(l.role) + (l.place.empty() ? l.town.empty() ? "" : " in " + l.town : " at " + l.place);
-        if (l.kind == "retainer") out += ", working for " + Util::PlayerName();
-        else if (!l.employer.empty()) out += ", working for " + l.employer;
-        const int span = Today() - l.since;
-        out += span < 1 ? ", as of today" : (l.seen || l.kind.empty() ? ", for " : ", for at least ") + SpanText(span);
-        if (const auto* p = g_world.Find(key); p && p->trade >= 0) {
-            const auto m = g_world.Towns().find(p->town);
-            out += "; " + Fortune(*p, m == g_world.Towns().end() ? nullptr : &m->second);
-        }
-        return out;
-    }
-    // The work card of a profile: what, where, since when, for whom, and what they did before.
-    json WorkOf(const std::string& a_name)
-    {
-        if (!On()) return nullptr;
-        std::scoped_lock lock(g_mx);
-        const auto key = Util::Lower(a_name);
-        const auto it = g_lives.find(key);
-        if (it == g_lives.end() || it->second.role.empty()) return nullptr;
-        const auto& l = it->second;
-        const int today = Today();
-        json out = { { "role", l.role }, { "place", l.place }, { "town", l.town }, { "kind", l.kind }, { "employer", l.kind == "retainer" ? Util::PlayerName() : l.employer }, { "time", SpanText(today - l.since) },
-            { "since", DateText(l.since, l.since < 0) }, { "atLeast", !l.seen && !l.kind.empty() } };
-        json before = json::array();
-        for (auto b = l.before.rbegin(); b != l.before.rend(); ++b) {
-            before.push_back({ { "role", b->role }, { "place", b->place }, { "for", b->for_ == "you" ? Util::PlayerName() : b->for_ }, { "from", DateText(b->from, b->from < 0) }, { "to", DateText(b->to, false) }, { "time", SpanText(b->to - b->from) } });
-        }
-        out["before"] = before;
-        if (const auto* p = g_world.Find(key); p && p->trade >= 0) {
-            const auto m = g_world.Towns().find(p->town);
-            out["fortune"] = Fortune(*p, m == g_world.Towns().end() ? nullptr : &m->second);
-        }
-        if (l.kind == "retainer") out["page"] = "e:you";
-        else if (!l.employer.empty()) out["page"] = "e:" + Util::Lower(l.employer);
-        else if (!l.place.empty()) out["page"] = "w:" + Util::Lower(l.place);
-        return out;
-    }
     // 2.9.3: Categorize and enrich every SkyBook business with an illustrated sign category, slug, URL, and lore description.
     std::string FirmSlug(std::string_view a_s)
     {
@@ -842,6 +922,154 @@ namespace Economy
         return { cat, desc, tag };
     }
 
+    // 2.10.2: Predicted business establishment year (curated Skyrim landmarks + deterministic prediction by category & owner race)
+    struct EstInfo { std::string label; int ageYears = 10; };
+    EstInfo PredictEstablishment(const Firm& a_f, const std::string& a_cat, int a_curYear, int a_ownerRaceSpan)
+    {
+        if (a_f.kind == "yours") {
+            return { std::format("4E {}", a_curYear), 0 };
+        }
+        const auto l = Util::Lower(a_f.name);
+        struct Landmark { const char* key; const char* label; int age; };
+        static constexpr Landmark kLandmarks[] = {
+            { "skyforge", "1E · Ancient", 4400 }, { "palace of the kings", "1E · Ancient", 4400 }, { "understone", "1E · Ancient", 4200 },
+            { "dragonsreach", "1E 420", 4000 }, { "blue palace", "2E 430", 1100 }, { "mistveil", "3E 260", 374 },
+            { "candlehearth", "3E 410", 224 }, { "new gnisis", "4E 122", 79 }, { "frozen hearth", "4E 126", 75 },
+            { "ragged flagon", "4E 129", 72 }, { "black-briar", "4E 135", 66 }, { "white phial", "4E 140", 61 },
+            { "retching netch", "4E 145", 56 }, { "silver-blood", "4E 148", 53 }, { "four shields", "4E 151", 50 },
+            { "winking skeever", "4E 155", 46 }, { "moorside", "4E 158", 43 }, { "sleeping giant", "4E 162", 39 },
+            { "dead man", "4E 164", 37 }, { "windpeak", "4E 166", 35 }, { "bannered mare", "4E 168", 33 },
+            { "bee and barb", "4E 169", 32 }, { "elgrim", "4E 170", 31 }, { "radiant raiment", "4E 172", 29 },
+            { "warmaiden", "4E 174", 27 }, { "angeline", "4E 175", 26 }, { "frostfruit", "4E 176", 25 },
+            { "arcadia", "4E 178", 23 }, { "drunken huntsman", "4E 183", 18 }, { "belethor", "4E 186", 15 },
+        };
+        const int delta = std::max(0, a_curYear - 201);
+        for (const auto& lm : kLandmarks) {
+            if (l.find(lm.key) != std::string::npos) return { lm.label, lm.age + delta };
+        }
+        const auto h = HashStr(NormPlace(a_f.name) + "|" + Util::Lower(a_f.town) + "|est");
+        int lo = 6, hi = 36;
+        if (a_cat == "court" || a_cat == "temple" || a_cat == "mine") { lo = 45; hi = 185; }
+        else if (a_cat == "inn" || a_cat == "forge" || a_cat == "mill" || a_cat == "arcane") { lo = 14; hi = a_ownerRaceSpan >= 80 ? 120 : 58; }
+        else if (a_ownerRaceSpan >= 80) { lo = 12; hi = 95; }
+        const int age = lo + static_cast<int>(h % static_cast<std::uint32_t>(hi - lo + 1));
+        const int yr = a_curYear - age;
+        const std::string lbl = yr >= 1 ? std::format("4E {}", yr) : std::format("3E {}", std::max(1, 433 + yr));
+        return { lbl, age };
+    }
+
+    // 2.10.2: Realistic effective start day bounded by NPC race lifespan and predicted business establishment age.
+    // Migrates pre-existing SeverActions labor entries that were previously stamped with 2-6 days on initial save load.
+    int EffectiveSince(const Life& a_l, const Firm& a_f, bool a_isOwner, int a_estAgeYears, int a_ownerTenureDays, int a_today)
+    {
+        if (a_f.kind == "yours") return a_l.since;   // Player enterprise retainers always use their true hire date
+        const int capYears = std::max(1, std::min(std::max(1, a_estAgeYears), a_l.raceSpan));
+        const int rawDays = a_today - a_l.since;
+        // If already has a realistic pre-game multi-year tenure within business age & race lifespan, keep it!
+        if (a_l.since < 0 && rawDays >= 180 && rawDays <= capYears * 365 + a_today) return a_l.since;
+        // Compute deterministic prior tenure scaled by race, role seniority, and establishment age
+        const auto h = HashStr(Util::Lower(a_l.name) + "|" + NormPlace(a_f.name) + "|tenure");
+        const auto hDay = HashStr(Util::Lower(a_l.name) + "|" + NormPlace(a_f.name) + "|day");
+        const int dayJitter = static_cast<int>(hDay % 330u);
+        int daysPrior = 0;
+        if (a_isOwner) {
+            const int loY = std::max(1, std::min(capYears, (capYears * 45) / 100));
+            const int yrs = loY + static_cast<int>(h % static_cast<std::uint32_t>(std::max(1, capYears - loY + 1)));
+            daysPrior = std::min(a_estAgeYears * 365, yrs * 365 + dayJitter);
+        } else {
+            const int ownerY = a_ownerTenureDays > 0 ? std::max(1, a_ownerTenureDays / 365) : capYears;
+            const int staffCapY = std::max(1, std::min({ capYears, std::max(2, ownerY) }));
+            const bool senior = IsSeniorRole(a_l.role);
+            const int loDays = senior ? std::min(staffCapY * 365, std::max(365, (staffCapY * 365 * 28) / 100))
+                                      : std::min(staffCapY * 365, std::max(120, (staffCapY * 365 * 10) / 100));
+            const int hiDays = senior ? std::max(loDays + 30, (staffCapY * 365 * 82) / 100)
+                                      : std::max(loDays + 30, (staffCapY * 365 * 58) / 100);
+            daysPrior = loDays + static_cast<int>(h % static_cast<std::uint32_t>(std::max(1, hiDays - loDays + 1)));
+            if (a_ownerTenureDays > 0 && a_l.raceSpan <= 45) daysPrior = std::min(daysPrior, std::max(90, a_ownerTenureDays - 60));
+            daysPrior = std::min(daysPrior, std::max(90, a_estAgeYears * 365 - 30));
+        }
+        return -std::max(60, daysPrior);
+    }
+
+    // 2.10.2: Resolve unified firm page ID and race/establishment-consistent start day for any NPC (g_mx held).
+    std::pair<std::string, int> ResolvedWork(const std::string& a_key, const Life& a_l, int a_today)
+    {
+        auto* cal = RE::Calendar::GetSingleton();
+        const int curYear = cal ? static_cast<int>(cal->GetYear()) : 201;
+        const auto firms = Firms();
+        for (const auto& [id, f] : firms) {
+            const bool inStaff = std::any_of(f.staff.begin(), f.staff.end(), [&](const Life* s) { return s == &a_l || Util::Lower(s->name) == a_key; });
+            if (!inStaff) continue;
+            const auto ownerLow = Util::Lower(f.owner);
+            const bool isOwner = !ownerLow.empty() && ownerLow == a_key;
+            int ownerRaceSpan = 28;
+            const Life* ownerPtr = nullptr;
+            for (const auto* s : f.staff) {
+                if (!ownerLow.empty() && Util::Lower(s->name) == ownerLow) { ownerPtr = s; ownerRaceSpan = s->raceSpan; break; }
+            }
+            const auto meta = ClassifyFirm(f.name, f.town, f.kind, {});
+            const auto est = PredictEstablishment(f, meta.category, curYear, ownerRaceSpan);
+            const int ownerSince = ownerPtr ? EffectiveSince(*ownerPtr, f, true, est.ageYears, 0, a_today) : 0;
+            const int ownerDays = ownerPtr ? std::max(1, a_today - ownerSince) : 0;
+            const int eff = isOwner ? ownerSince : EffectiveSince(a_l, f, false, est.ageYears, ownerDays, a_today);
+            return { id, eff };
+        }
+        std::string page;
+        if (a_l.kind == "retainer") page = "e:you";
+        else if (!a_l.employer.empty()) page = "e:" + Util::Lower(a_l.employer);
+        else if (!a_l.place.empty()) page = "w:" + Util::Lower(a_l.place);
+        return { page, a_l.since };
+    }
+
+    // ---- told to prompts and pages --------------------------------------------------------------------------------------
+    // "a blacksmith in Whiterun for 12 years; business: doing well, short of ore": for the writers of a turn.
+    std::string Line(const std::string& a_name)
+    {
+        if (!On()) return {};
+        std::scoped_lock lock(g_mx);
+        const auto key = Util::Lower(a_name);
+        const auto it = g_lives.find(key);
+        if (it == g_lives.end() || it->second.role.empty() || it->second.child) return {};
+        const auto& l = it->second;
+        const int today = Today();
+        const auto [page, since] = ResolvedWork(key, l, today);
+        std::string out = Util::Lower(l.role) + (l.place.empty() ? l.town.empty() ? "" : " in " + l.town : " at " + l.place);
+        if (l.kind == "retainer") out += ", working for " + Util::PlayerName();
+        else if (!l.employer.empty()) out += ", working for " + l.employer;
+        const int span = today - since;
+        out += span < 1 ? ", as of today" : ", for " + SpanText(span);
+        if (const auto* p = g_world.Find(key); p && p->trade >= 0) {
+            const auto m = g_world.Towns().find(p->town);
+            out += "; " + Fortune(*p, m == g_world.Towns().end() ? nullptr : &m->second);
+        }
+        return out;
+    }
+    // The work card of a profile: what, where, since when, for whom, and what they did before.
+    json WorkOf(const std::string& a_name)
+    {
+        if (!On()) return nullptr;
+        std::scoped_lock lock(g_mx);
+        const auto key = Util::Lower(a_name);
+        const auto it = g_lives.find(key);
+        if (it == g_lives.end() || it->second.role.empty()) return nullptr;
+        const auto& l = it->second;
+        const int today = Today();
+        const auto [page, since] = ResolvedWork(key, l, today);
+        json out = { { "role", l.role }, { "place", l.place }, { "town", l.town }, { "kind", l.kind }, { "employer", l.kind == "retainer" ? Util::PlayerName() : l.employer }, { "time", SpanText(today - since) },
+            { "since", DateText(since, since < 0) }, { "atLeast", false } };
+        json before = json::array();
+        for (auto b = l.before.rbegin(); b != l.before.rend(); ++b) {
+            before.push_back({ { "role", b->role }, { "place", b->place }, { "for", b->for_ == "you" ? Util::PlayerName() : b->for_ }, { "from", DateText(b->from, b->from < 0) }, { "to", DateText(b->to, false) }, { "time", SpanText(b->to - b->from) } });
+        }
+        out["before"] = before;
+        if (const auto* p = g_world.Find(key); p && p->trade >= 0) {
+            const auto m = g_world.Towns().find(p->town);
+            out["fortune"] = Fortune(*p, m == g_world.Towns().end() ? nullptr : &m->second);
+        }
+        if (!page.empty()) out["page"] = page;
+        return out;
+    }
+
     // Businesses for SkyBook: yours, other NPCs' and every shop, inn, mill and mine with somebody at work.
     json Businesses()
     {
@@ -849,12 +1077,16 @@ namespace Economy
         if (!On()) return out;
         std::scoped_lock lock(g_mx);
         const int today = Today();
+        auto* cal = RE::Calendar::GetSingleton();
+        const int curYear = cal ? static_cast<int>(cal->GetYear()) : 201;
         for (const auto& [id, f] : Firms()) {
-            json staff = json::array();
             std::set<int> goods;
+            int ownerRaceSpan = 28;
+            const auto ownerLow = Util::Lower(f.owner);
+            const Life* ownerPtr = nullptr;
             for (const auto* l : f.staff) {
-                staff.push_back({ { "name", l->name }, { "role", l->role }, { "place", l->place }, { "town", l->town }, { "time", SpanText(today - l->since) }, { "since", DateText(l->since, l->since < 0) }, { "atLeast", !l->seen && !l->kind.empty() } });
                 if (const int t = Core::TradeIndex(LifeTrade(*l)); t >= 0 && Core::kTrades[static_cast<std::size_t>(t)].makes >= 0) goods.insert(Core::kTrades[static_cast<std::size_t>(t)].makes);
+                if (!ownerLow.empty() && Util::Lower(l->name) == ownerLow) { ownerPtr = l; ownerRaceSpan = l->raceSpan; }
             }
             json sells = json::array();
             std::vector<std::string> sellsVec;
@@ -864,7 +1096,29 @@ namespace Economy
             }
             const auto slug = FirmSlug(f.name);
             const auto meta = ClassifyFirm(f.name, f.town, f.kind, sellsVec);
-            out.push_back({ { "id", id }, { "slug", slug }, { "url", "http://skyrim.net/skybook/business/" + slug }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "category", meta.category }, { "tagline", meta.tagline }, { "desc", meta.desc }, { "owner", f.owner }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && g_severName.empty() && SkyNet::Available() }, { "sever", f.kind == "yours" && !g_severName.empty() }, { "naming", g_naming == id } });
+            const auto est = PredictEstablishment(f, meta.category, curYear, ownerRaceSpan);
+            const int ownerSince = ownerPtr ? EffectiveSince(*ownerPtr, f, true, est.ageYears, 0, today) : 0;
+            const int ownerDays = ownerPtr ? std::max(1, today - ownerSince) : 0;
+
+            struct StaffRow { const Life* l; int since; bool isOwner; };
+            std::vector<StaffRow> rows;
+            rows.reserve(f.staff.size());
+            for (const auto* l : f.staff) {
+                const bool isOwner = !ownerLow.empty() && Util::Lower(l->name) == ownerLow;
+                const int eff = isOwner ? ownerSince : EffectiveSince(*l, f, false, est.ageYears, ownerDays, today);
+                rows.push_back({ l, eff, isOwner });
+            }
+            std::sort(rows.begin(), rows.end(), [](const StaffRow& a, const StaffRow& b) {
+                if (a.since != b.since) return a.since < b.since;
+                return a.isOwner > b.isOwner;
+            });
+            json staff = json::array();
+            for (const auto& r : rows) {
+                staff.push_back({ { "name", r.l->name }, { "role", r.l->role }, { "place", r.l->place }, { "town", r.l->town },
+                    { "owner", r.isOwner }, { "time", SpanText(today - r.since) }, { "since", DateText(r.since, r.since < 0) },
+                    { "atLeast", false } });
+            }
+            out.push_back({ { "id", id }, { "slug", slug }, { "url", "http://skyrim.net/skybook/business/" + slug }, { "name", f.name }, { "town", f.town }, { "kind", f.kind }, { "category", meta.category }, { "tagline", meta.tagline }, { "desc", meta.desc }, { "owner", f.owner }, { "established", est.label }, { "estAge", est.ageYears }, { "staff", staff }, { "sells", sells }, { "suggest", f.kind == "yours" && g_severName.empty() && SkyNet::Available() }, { "sever", f.kind == "yours" && !g_severName.empty() }, { "naming", g_naming == id } });
         }
         return out;
     }

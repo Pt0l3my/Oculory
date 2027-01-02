@@ -39,7 +39,7 @@ namespace
             "cow", "horse", "dog", "hound", "cat", "goat", "chicken", "hen", "rooster", "deer", "elk", "fox", "rabbit", "hare",
             "pig", "boar", "sheep", "wolf", "bear", "troll", "spider", "skeever", "horker", "mammoth", "mudcrab", "slaughterfish",
             "sabrecat", "chaurus", "spriggan", "wisp", "athenaeum", "dummy", "marker", "sitting ", "standing ", "laying ", "sleeping ",
-            "statue", "mannequin", "dragonpriest", "dragon priest"
+            "statue", "mannequin", "dragonpriest", "dragon priest", "cockatrice", "glow eel", "daedroth", "midwife"
         };
         for (const char* w : kBad) if (a_low.find(w) != std::string::npos) return true;
         return false;
@@ -126,6 +126,37 @@ namespace
         if (IsNonDragonPropOrAnimal(nm) || IsNonDragonPropOrAnimal(eid)) return false;
         if (DirectDragon(a_npc)) return true;
         return ResolveDragon(a_npc) != nullptr;
+    }
+
+    // 2.10.2: strict physical dragon-race check. Unlike DirectDragonRace (which also accepts ActorTypeDragon for
+    // portrait rendering), this requires an actual dragon skeleton or canonical dragon race ID so humanoid/creature
+    // bosses from mods that add ActorTypeDragon for stagger/killmove immunity are never mistaken for true dragons.
+    bool StrictDragonRace(const RE::TESRace* a_race)
+    {
+        if (!a_race) return false;
+        const char* id = a_race->GetFormEditorID();
+        const auto low = Util::Lower(id ? id : "");
+        if (IsNonDragonPropOrAnimal(low)) return false;
+        const auto skelM = Util::Lower(a_race->skeletonModels[RE::SEXES::kMale].model.c_str() ? a_race->skeletonModels[RE::SEXES::kMale].model.c_str() : "");
+        const auto skelF = Util::Lower(a_race->skeletonModels[RE::SEXES::kFemale].model.c_str() ? a_race->skeletonModels[RE::SEXES::kFemale].model.c_str() : "");
+        const auto hasDragonSkel = [](const std::string& s) {
+            return s.find("actors\\dragon\\") != std::string::npos || s.find("actors/dragon/") != std::string::npos;
+        };
+        if (hasDragonSkel(skelM) || hasDragonSkel(skelF)) return true;
+        if (!skelM.empty() || !skelF.empty()) return false;   // explicit non-dragon skeleton (humanoid, eel, daedroth, bird, etc.)
+        return low == "dragonrace" || low == "alduinrace" || low == "undeadragonrace" || low == "undeaddragonrace" ||
+               low == "dlc1undeaddragonrace" || low == "dlc2dragonrace";
+    }
+
+    bool TrueDragon(const RE::TESNPC* a_npc)
+    {
+        if (!a_npc) return false;
+        const auto nm = Util::Lower(a_npc->GetName() ? a_npc->GetName() : "");
+        const auto eid = Util::Lower(a_npc->GetFormEditorID() ? a_npc->GetFormEditorID() : "");
+        if (IsNonDragonPropOrAnimal(nm) || IsNonDragonPropOrAnimal(eid)) return false;
+        if (StrictDragonRace(a_npc->race)) return true;
+        if (const auto* resolved = ResolveDragon(a_npc); resolved && StrictDragonRace(resolved->race)) return true;
+        return false;
     }
 
     std::string ThemeOf(const RE::TESNPC* a_npc, const RE::TESNPC* a_src, const RE::TESObjectARMO* a_skin)
@@ -258,6 +289,7 @@ namespace Dragons
         return !v.is_boolean() || v.get<bool>();
     }
     bool IsNpc(const RE::TESNPC* a_npc) { return Dragon(a_npc); }
+    bool IsTrueDragon(const RE::TESNPC* a_npc) { return TrueDragon(a_npc); }
     bool Is(const std::string& a_name)   // one of the channel's; any thread (forms are read)
     {
         const auto low = Util::Lower(a_name);

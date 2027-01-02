@@ -359,6 +359,7 @@ namespace
             { "wcCourts", true },
             { "wcFactions", true },
             { "wcLegends", true },
+            { "wcModDragons", false },        // 2.10.2: opt-in unique named dragons from installed mods (off by default to keep mod boss spawns out)
             { "wcDivines", true },
             { "wcFollowers", true },
             { "wcMet", true },

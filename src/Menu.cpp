@@ -1792,6 +1792,7 @@ namespace
         Toggle(v, "wcCourts", "Jarls and their courts", "Jarls, stewards, housecarls, court wizards and the great families.");
         Toggle(v, "wcFactions", "Guild and faction leaders", "Companions, College, Thieves Guild, Dark Brotherhood, Bards College, Legion, Thalmor, Greybeards, Blades, Dawnguard, Silver Hand.");
         Toggle(v, "wcLegends", "Main quest, DLC and legends", "Alduin, Paarthurnax, Miraak, Harkon, Valerica, Serana, Neloth, the heroes of Sovngarde, M'aiq and more.");
+        Toggle(v, "wcModDragons", "Named dragons from mods", "Opt-in: auto-detect unique named dragons added by installed mods (such as Wyrmstooth or Legacy of the Dragonborn). Off by default so modded bosses and spawns stay out of World chat.");
         Toggle(v, "wcDivines", "Daedric Princes and the Divines", "All seventeen Princes and the Nine Divines. They post rarely.");
         Toggle(v, "wcFollowers", "Your followers", "While they follow you.");
         Toggle(v, "wcMet", "Unique NPCs you have talked to", "Through SkyrimNet, the last 40.");

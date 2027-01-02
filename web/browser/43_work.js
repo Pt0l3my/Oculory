@@ -52,6 +52,36 @@ function firmEmblem(f, big) {
   const st = FIRM_STYLE[f.category] || FIRM_STYLE.market;
   return `<span class="firmav${big ? ' big' : ''}" style="background:${st.bg};border-color:${st.bd}" title="${esc(f.tagline || FIRM_KIND[f.kind] || 'Business')}"><svg viewBox="0 0 24 24" aria-hidden="true">${st.svg}</svg></span>`;
 }
+function firmBannerSvg(f) {
+  const cat = f.category || 'market', h = hash(f.name || 'firm');
+  const pal = {
+    inn:     ['#2a1409', '#5a2c12', '#c8712c', '#f7b955', '#1d0d06'],
+    forge:   ['#1c0d0a', '#4a1b10', '#d45a22', '#ffad54', '#140806'],
+    alchemy: ['#0a1e18', '#154434', '#2e9e6e', '#7cf0b8', '#071410'],
+    market:  ['#101f36', '#1f416e', '#4f86c6', '#ffd670', '#0a1322'],
+    mill:    ['#132212', '#284722', '#649944', '#b8e08a', '#0c160b'],
+    mine:    ['#141822', '#293044', '#4e6794', '#7ce0ff', '#0b0e15'],
+    farm:    ['#261e0b', '#544216', '#b88f2d', '#f5d478', '#171106'],
+    court:   ['#240b14', '#561b2f', '#a83c54', '#f2c76e', '#16060b'],
+    temple:  ['#1b1229', '#3f2b61', '#8865b8', '#f5de98', '#100a1a'],
+    arcane:  ['#0b1530', '#183268', '#3c78c8', '#9cd8ff', '#070d1f'],
+    yours:   ['#291c07', '#614210', '#bf8c28', '#ffe182', '#170f04']
+  }[cat] || ['#101f36', '#1f416e', '#4f86c6', '#ffd670', '#0a1322'];
+  const gx = 28 + (h % 44), gy = 30 + ((h >> 3) % 28);
+  const stars = Array.from({ length: 18 }, (_, i) => `<circle cx="${(h * (i + 7) * 37) % 1040}" cy="${12 + ((h * (i + 3) * 19) % 120)}" r="${(i % 3 === 0 ? 1.8 : 1.1)}" fill="#fff" opacity="${(0.25 + (i % 5) * 0.12).toFixed(2)}"/>`).join('');
+  return `<svg class="firm-banner" viewBox="0 0 1040 315" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="fb-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${pal[0]}"/><stop offset="65%" stop-color="${pal[1]}"/><stop offset="100%" stop-color="${pal[4]}"/></linearGradient>
+      <radialGradient id="fb-glow" cx="${gx}%" cy="${gy}%" r="52%"><stop offset="0%" stop-color="${pal[3]}" stop-opacity=".55"/><stop offset="48%" stop-color="${pal[2]}" stop-opacity=".22"/><stop offset="100%" stop-color="${pal[0]}" stop-opacity="0"/></radialGradient>
+    </defs>
+    <rect width="1040" height="315" fill="url(#fb-sky)"/>
+    <rect width="1040" height="315" fill="url(#fb-glow)"/>
+    ${stars}
+    <path d="M0 240 L120 158 L245 208 L390 128 L535 198 L680 135 L835 186 L960 142 L1040 178 L1040 315 L0 315 Z" fill="${pal[1]}" opacity=".55"/>
+    <path d="M0 265 L165 205 L310 242 L475 188 L645 236 L810 194 L1040 246 L1040 315 L0 315 Z" fill="${pal[4]}" opacity=".86"/>
+    <rect x="0" y="255" width="1040" height="60" fill="url(#fb-glow)" opacity=".28"/>
+  </svg>`;
+}
 
 // ---- businesses -----------------------------------------------------------------------------------------------------
 function firmsHtml() {
@@ -78,12 +108,12 @@ function firmHtml(idOrSlug) {
   const fUrl = f.url || ('http://skyrim.net/skybook/business/' + (f.slug || slug(f.name)));
   const names = new Set(f.staff.map(s => lower(s.name))), offers = [...S.posts.values()].filter(p => (p.type === 'trade' || p.type === 'guild') && names.has(lower(p.who))).reverse().slice(0, 12);
   return `<div class="prof firm">
-    <div class="cover"><img src="${photo({ scene: st.scene || 'vista', seed: hash(f.name) % 50, w: 1200, h: 420 })}" alt=""></div>
+    <div class="cover">${firmBannerSvg(f)}</div>
     <div class="headw"><div class="head">
       <div class="pic">${firmEmblem(f, true)}</div>
       <div class="who">
         <div class="fct"><h1>${esc(f.name)}</h1>${f.tagline ? `<span class="ftag big">${esc(f.tagline)}</span>` : ''}</div>
-        <div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}</div>
+        <div class="role">${esc([FIRM_KIND[f.kind], f.town].filter(Boolean).join(' \u00b7 '))}${f.owner && f.kind !== 'yours' ? ` \u00b7 run by <a class="lk" ${goP(f.owner)}>${esc(f.owner)}</a>` : ''}${f.established ? ` \u00b7 Est. ${esc(f.established)}` : ''}</div>
         <div class="fr">${plural(f.staff.length, 'person', 'people')} at work${f.sells.length ? ' \u00b7 Trades in ' + esc(f.sells.join(', ')) : ''}</div>
       </div>
       <div class="btns">
@@ -99,6 +129,7 @@ function firmHtml(idOrSlug) {
           ${f.desc ? `<p class="fabout">${esc(f.desc)}</p>` : ''}
           <div class="intro">
             ${f.town ? `<div><i>\uD83D\uDCCD</i>Located in <b>${esc(f.town)}</b></div>` : ''}
+            ${f.established ? `<div><i>\uD83C\uDFDB\uFE0F</i>Established: <b>${esc(f.established)}</b>${f.estAge > 0 ? ` (${f.estAge >= 1000 ? 'ancient' : f.estAge + ' years'})` : ''}</div>` : ''}
             ${f.tagline ? `<div><i>\uD83C\uDFF7\uFE0F</i>Trade: <b>${esc(f.tagline)}</b></div>` : ''}
             ${f.sells.length ? `<div><i>\uD83D\uDCE6</i>Produces &amp; deals: <b>${esc(f.sells.join(', '))}</b></div>` : ''}
             ${f.staff.length ? `<div><i>\uD83D\uDD70\uFE0F</i>Longest serving: <a class="lk" ${goP(f.staff[0].name)}>${esc(f.staff[0].name)}</a> (${esc(f.staff[0].time)})</div>` : ''}
@@ -106,7 +137,7 @@ function firmHtml(idOrSlug) {
           </div>
         </section>
         <section class="card"><h5>People at Work <small>${f.staff.length}</small></h5>
-          <div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div>
+          <div class="knows">${f.staff.map(s => `<div class="kp" ${goP(s.name)}>${av(s.name, 44)}<div><b>${nt(s.name, { badge: false })}${s.owner ? ' <span class="fown">Owner</span>' : ''}</b><small>${esc(s.role)}${f.kind !== 'place' && (s.place || s.town) ? ' \u00b7 ' + esc(s.place || s.town) : ''}</small><small>${s.time === 'since today' ? 'since today' : esc(s.time) + ' \u00b7 since ' + (s.atLeast ? 'before ' : '') + esc(s.since)}</small></div></div>`).join('')}</div>
         </section>
       </div>
       <div>
