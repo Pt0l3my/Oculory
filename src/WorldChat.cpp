@@ -1684,6 +1684,110 @@ namespace
         if (!who.empty()) SayLater(who, text, Rand(4.0f, 11.0f));
         CurseShow::OnPost(name, line.text);
     }
+    // 2.8.9 (Item 46): When someone posts or uploads a naked picture of another person, nude images are allowed ONLY if
+    // consensual. The pictured NPC may decide in character whether to report it, or a moderator may proactively ask the
+    // poster whether the subject consented.
+    std::mutex g_nudeMx;
+    std::deque<std::string> g_nudeChecked;
+
+    void CheckNudePost(const std::string& a_poster, bool a_isPlayer, std::uint32_t a_postId, const std::string& a_file, const std::string& a_caption)
+    {
+        if (a_file.empty() || !Moderators::On() || !Flag("mdNudeConsent") || !Flag("wcNsfw")) return;
+        auto info = Eyes::BareSubjects(a_file);
+        if (info.subjects.empty() && a_isPlayer) info.subjects = Snap::BareSubjects(a_file);
+        if (info.subjects.empty()) return;
+        const auto posterName = a_isPlayer ? Util::PlayerName() : a_poster;
+        if (posterName.empty()) return;
+        std::string subject;
+        for (const auto& s : info.subjects) {
+            if (!s.empty() && Util::Lower(s) != Util::Lower(posterName)) { subject = s; break; }
+        }
+        if (subject.empty()) return;
+        {
+            std::scoped_lock lock(g_nudeMx);
+            if (std::find(g_nudeChecked.begin(), g_nudeChecked.end(), a_file) != g_nudeChecked.end()) return;
+            g_nudeChecked.push_back(a_file);
+            while (g_nudeChecked.size() > 200) g_nudeChecked.pop_front();
+        }
+        const auto desc = PictureText(a_file);
+        const bool subjectIsPlayer = Util::Lower(subject) == Util::Lower(Util::PlayerName());
+        const bool fromScene = info.fromScene;
+        std::string subjectRole, posterRole;
+        {
+            std::scoped_lock lock(g_lock);
+            if (const auto* sm = MemberOf(subject)) subjectRole = sm->role;
+            if (const auto* pm = MemberOf(posterName)) posterRole = pm->role;
+        }
+        Util::Spawn("WorldChat: nude consent check", [posterName, subject, subjectRole, posterRole, a_file, a_postId, a_caption, desc, subjectIsPlayer, fromScene]() {
+            static thread_local std::mt19937 rng{ std::random_device{}() };
+            const int waitMs = subjectIsPlayer ? std::uniform_int_distribution<int>(5000, 10000)(rng) : std::uniform_int_distribution<int>(8000, 18000)(rng);
+            std::this_thread::sleep_for(std::chrono::milliseconds(waitMs));
+            if (!Moderators::On() || !Flag("mdNudeConsent")) return;
+            // If the pictured subject is the player, or ~35% of the time for NPCs, a moderator proactively asks about consent
+            if (subjectIsPlayer || (rng() % 100) < 35) {
+                Moderators::AskNudeConsent(posterName, subject, a_file, a_postId, a_caption);
+                return;
+            }
+            const auto tie = Familiarity::Get(subject, posterName);
+            const bool areFriends = Friends::Are(subject, posterName);
+            const bool blocked = Friends::BlockedBetween(subject, posterName);
+            std::string rel = blocked ? "blocked each other (hostile)"
+                              : areFriends ? (tie.how.empty() ? "SkyBook friends" : "SkyBook friends (" + tie.how + ")")
+                              : !tie.how.empty() ? tie.how
+                              : tie.level >= Familiarity::kClose ? "close acquaintances"
+                              : tie.level >= Familiarity::kInPerson ? "met in person"
+                              : tie.level >= Familiarity::kOnline ? "know each other online"
+                              : "strangers";
+            auto applyDecision = [posterName, subject, a_file, a_postId, a_caption](bool a_report, const std::string& a_why) {
+                if (!a_report) {
+                    logger::info("NudeConsent: {} allowed naked picture {} posted by {} ({})", subject, a_file, posterName, a_why);
+                    return;
+                }
+                const auto why = a_why.empty() ? (subject + " did not consent to a naked picture of them being posted.") : a_why;
+                logger::info("NudeConsent: {} reported {} for non-consensual naked picture {} ({})", subject, posterName, a_file, why);
+                Deals::Wronged(subject, posterName, "posted a naked picture of them without consent");
+                Minds::Note(subject, posterName + " posted a naked picture of them without consent, and they reported it to the moderators.", 3.5);
+                Moderators::ReportNude(posterName, subject, a_file, a_postId, a_caption, why);
+            };
+            const bool fallbackReport = blocked || (!fromScene && !areFriends && tie.level < Familiarity::kClose);
+            if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {
+                applyDecision(fallbackReport, fallbackReport ? "Never gave permission for that picture to be shared." : "Allowed it.");
+                return;
+            }
+            const json ctx = {
+                { "subject", subject }, { "subject_role", subjectRole },
+                { "poster", posterName }, { "poster_role", posterRole },
+                { "relationship", rel }, { "from_scene", fromScene },
+                { "caption", Util::Utf8Prefix(a_caption, 200) },
+                { "description", Util::Utf8Prefix(desc, 260) }
+            };
+            const bool queued = PublicSendCustomPromptToLLM("oculory_nude_consent", SnLink::Row().c_str(), Util::Dump(ctx).c_str(),
+                [applyDecision, fallbackReport](const char* a_resp, int a_ok) {
+                    if (!a_ok || !a_resp || !*a_resp) {
+                        applyDecision(fallbackReport, fallbackReport ? "Did not consent to that picture being posted." : "Allowed it.");
+                        return;
+                    }
+                    bool report = fallbackReport;
+                    std::string reason;
+                    std::istringstream iss(a_resp);
+                    std::string ln;
+                    while (std::getline(iss, ln)) {
+                        const auto t = Util::Trim(ln);
+                        const auto low = Util::Lower(t);
+                        if (low.starts_with("decision:")) {
+                            const auto val = Util::Lower(Util::Trim(t.substr(9)));
+                            if (val.find("report") != std::string::npos || val.find("deny") != std::string::npos || val.find("remove") != std::string::npos) report = true;
+                            else if (val.find("allow") != std::string::npos || val.find("consent") != std::string::npos) report = false;
+                        } else if (low.starts_with("reason:")) {
+                            reason = Util::Utf8Prefix(Util::Trim(t.substr(7)), 180);
+                        }
+                    }
+                    applyDecision(report, reason);
+                });
+            if (!queued) applyDecision(fallbackReport, fallbackReport ? "Did not consent to that picture being posted." : "Allowed it.");
+        });
+    }
+
     void PostNow(const Line& a_line)
     {
         if (!a_line.with.empty()) {
@@ -1778,6 +1882,10 @@ namespace
             given = Whereabouts::GivenAway(line.player ? std::string{} : line.who, line.text, [&](const std::string& n) { return Names(low, n); });
         }
         if (!given.who.empty()) Doxxed(line, given.who, given.plain);
+        if (line.type != "system" && line.type != "news" && line.type != "hardcore" && (line.player || !line.who.empty())) {
+            if (!line.pic.empty()) CheckNudePost(line.who, line.player, line.id, line.pic, line.text.empty() ? line.cap : line.text);
+            for (const auto& mf : line.more) CheckNudePost(line.who, line.player, line.id, mf, line.text);
+        }
         if (line.player && line.type != "system") {
             Util::RunOnGameThread([line]() { CheckLfmPlayerPost(line); });
         }
@@ -3539,8 +3647,44 @@ namespace
                 logger::info("World chat: {}'s caption \"{}\" is about the light again: left out", l.who, caption);
                 caption.clear();
             }
-            l.cap = caption;
-            l.text = words;
+            // 2.8.9: NPC shares of SkyTube shorts and SkyBook uploads always carry their clickable canonical hyperlink
+            const auto slugOf = [](const std::string& a_s) {
+                std::string out;
+                for (const unsigned char c : a_s) {
+                    if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
+                    else if (!out.empty() && out.back() != '-') out.push_back('-');
+                }
+                while (!out.empty() && out.back() == '-') out.pop_back();
+                return out;
+            };
+            const auto lowWords = Util::Lower(words);
+            const bool hasSkyLink = lowWords.find("skyrim.net/") != std::string::npos;
+            if (l.pic.starts_with("short_") && l.pic.ends_with(".jpg") && l.pic.size() > 10) {
+                const std::string sid = l.pic.substr(6, l.pic.size() - 10);
+                const std::string link = "http://skyrim.net/skytube/" + sid;
+                l.cap.clear();   // never slap a meme CAPTION bar on a SkyTube short share
+                l.pic.clear();   // let the clickable SkyTube video preview card (thumb + play button) serve as the preview
+                l.more.clear();
+                l.text = hasSkyLink ? words : (words.empty() ? link : (words + " " + link));
+            } else {
+                l.cap = caption;
+                const std::string leaf = [&] {
+                    const auto sl = l.pic.rfind('/');
+                    return sl == std::string::npos ? l.pic : l.pic.substr(sl + 1);
+                }();
+                const bool isUpload = leaf.starts_with("selfie_") || leaf.starts_with("photo_") || leaf.starts_with("eye_");
+                if (isUpload && !hasSkyLink && !l.who.empty()) {
+                    const std::string sl = slugOf(l.who);
+                    if (!sl.empty()) {
+                        const std::string link = "http://skyrim.net/skybook/" + sl + "/photo/" + leaf;
+                        l.text = words.empty() ? link : (words + " " + link);
+                    } else {
+                        l.text = words;
+                    }
+                } else {
+                    l.text = words;
+                }
+            }
             posted = true;
             logger::info("World chat: {} posts {} ({}){}", l.who, chosen.size() == 1 ? std::string("a picture") : std::to_string(chosen.size()) + " pictures",
                 [&] { std::string idsText; for (const auto& c : chosen) idsText += (idsText.empty() ? "" : ", ") + c.first; return idsText; }(),
@@ -8486,8 +8630,14 @@ namespace
                 where = std::string(cell && cell->IsInteriorCell() ? "indoors" : "outdoors") + (place.empty() ? std::string{} : ", " + place);
             }
             const bool travels = [&] { std::scoped_lock lock(g_lock); return std::any_of(g_followers.begin(), g_followers.end(), [&](const auto& f) { return Util::Lower(f.name) == Util::Lower(q.who); }); }();
+            const bool isShort = pics.size() == 1 && Util::JStr(pics[0], "file").starts_with("short_");
+            std::string shortUrl;
+            if (isShort) {
+                const auto f = Util::JStr(pics[0], "file");
+                if (f.size() > 10 && f.ends_with(".jpg")) shortUrl = "http://skyrim.net/skytube/" + f.substr(6, f.size() - 10);
+            }
             StartTurn("selfies", "", q.who, json{ { "who", q.who }, { "pictures", pics }, { "min", least }, { "max", most }, { "taken_in", q.takenIn }, { "travels", travels },
-                { "when", when }, { "where", where } });
+                { "when", when }, { "where", where }, { "is_short", isShort }, { "short_url", shortUrl } });
             return;
         }
         if (kind == "snevent") {   // 2.8.4: an NPC triggered by a SkyrimNet event posts about what they are doing
@@ -9026,6 +9176,60 @@ namespace WorldChat
         logger::info("World chat: you deleted post {}", id);
     }
 
+    void RemovePostImage(std::uint32_t a_postId, const std::string& a_file, const std::string& a_god, const std::string& a_reason)
+    {
+        if (a_file.empty() && !a_postId) return;
+        Line now;
+        bool found = false;
+        std::string owner;
+        {
+            std::scoped_lock lock(g_lock);
+            Line* l = a_postId ? LineById(a_postId) : nullptr;
+            if (!l && !a_file.empty()) {
+                for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
+                    if (it->pic == a_file || std::find(it->more.begin(), it->more.end(), a_file) != it->more.end()) { l = &(*it); break; }
+                }
+            }
+            if (l) {
+                if (!a_file.empty()) {
+                    if (l->pic == a_file) {
+                        if (!l->more.empty()) { l->pic = l->more.front(); l->more.erase(l->more.begin()); }
+                        else { l->pic.clear(); l->cap.clear(); }
+                    } else {
+                        std::erase(l->more, a_file);
+                    }
+                } else {
+                    l->pic.clear();
+                    l->cap.clear();
+                    l->more.clear();
+                }
+                const auto note = "[Image removed by " + (a_god.empty() ? std::string("a moderator") : a_god) + ": " + (a_reason.empty() ? std::string("non-consensual") : a_reason) + "]";
+                if (l->text.find("[Image removed by ") == std::string::npos) {
+                    l->text = l->text.empty() ? note : (l->text + " " + note);
+                }
+                l->edited = true;
+                now = *l;
+                owner = l->player ? Util::PlayerName() : l->who;
+                found = true;
+            }
+        }
+        if (found) {
+            Chat::ChangePost(now.id, now.text.empty() && !now.pic.empty() ? std::string(kNoCaption) : now.text, WorldTarget(now));
+        }
+        if (!a_file.empty()) {
+            if (found && !now.player && !now.who.empty()) Eyes::Remove(now.who, a_file);
+            Snap::RemoveSkyBookPicture(a_file);
+            Browser::ProfileAgain(owner.empty() ? Util::PlayerName() : owner);
+        }
+        PushPage();
+        logger::info("World chat: removed non-consensual image '{}' from post #{} by {} (moderator: {})", a_file, found ? now.id : a_postId, owner, a_god);
+    }
+
+    void NoteNudeUpload(const std::string& a_file, const std::string& a_caption)
+    {
+        if (!a_file.empty()) CheckNudePost(Util::PlayerName(), true, 0, a_file, a_caption);
+    }
+
     std::string RowNote()
     {
         std::scoped_lock lock(g_lock);
@@ -9054,6 +9258,20 @@ namespace WorldChat
         }
         Line line{ a_who, a_words, false, "asked" };
         line.pic = a_pictures.back().first;
+        // 2.8.9: include canonical SkyBook upload hyperlink on TakeSelfieAndPost too
+        if (Util::Lower(line.text).find("skyrim.net/") == std::string::npos && !line.pic.empty()) {
+            const auto slPos = line.pic.rfind('/');
+            const std::string leaf = slPos == std::string::npos ? line.pic : line.pic.substr(slPos + 1);
+            if (leaf.starts_with("selfie_") || leaf.starts_with("photo_") || leaf.starts_with("eye_")) {
+                std::string sl;
+                for (const unsigned char c : a_who) {
+                    if (std::isalnum(c)) sl.push_back(static_cast<char>(std::tolower(c)));
+                    else if (!sl.empty() && sl.back() != '-') sl.push_back('-');
+                }
+                while (!sl.empty() && sl.back() == '-') sl.pop_back();
+                if (!sl.empty()) line.text += " http://skyrim.net/skybook/" + sl + "/photo/" + leaf;
+            }
+        }
         line.type = "chat";
         Enqueue(Pending{ now + std::chrono::duration_cast<Clock::duration>(Seconds(Rand(1.0f, 3.0f))), line, "asked", true, true });
     }
@@ -9699,9 +9917,15 @@ namespace WorldChat
     std::optional<PostScore> PictureScore(const std::string& a_file)
     {
         if (a_file.empty()) return std::nullopt;
+        std::string shortNeedle;
+        if (a_file.starts_with("short_") && a_file.ends_with(".jpg") && a_file.size() > 10) {
+            shortNeedle = "skyrim.net/skytube/" + Util::Lower(a_file.substr(6, a_file.size() - 10));
+        }
         std::scoped_lock lock(g_lock);
         for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
-            if (it->pic != a_file && std::find(it->more.begin(), it->more.end(), a_file) == it->more.end()) continue;
+            const bool matchPic = it->pic == a_file || std::find(it->more.begin(), it->more.end(), a_file) != it->more.end();
+            const bool matchLink = !shortNeedle.empty() && Util::Lower(it->text).find(shortNeedle) != std::string::npos;
+            if (!matchPic && !matchLink) continue;
             PostScore s;
             s.likes = it->likes, s.dislikes = it->dislikes;
             for (const int b : it->boosts) s.boosts += b;

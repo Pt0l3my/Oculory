@@ -54,6 +54,8 @@ namespace
         bool selfie = false, nsfw = false;
         std::string subject;   // a selfie's subject as written ("the Gildergreen", 1.15.0)
         bool photo = false;    // a photo they took of it, not a selfie (1.17.0; kept and counted with the selfies)
+        std::vector<std::string> bareSubjects;   // 2.8.9: other bare NPCs pictured in this image
+        bool fromScene = false;                  // 2.8.9: captured during an OStim scene
     };
     std::mutex g_mx;   // g_bank, g_names, g_loaded
     std::map<std::string, std::deque<EyePic>> g_bank;   // lower-case name -> their eye pictures, oldest first
@@ -96,6 +98,8 @@ namespace
         std::string deviceSeen;                 // 2.0.4: where the device was at the shot (the activity log)
         bool you = false;                       // 2.6.1: you are in it, or what it is of
         bool bare = false;                      // 2.6.1: them, or who is in it, with nothing on the body: kept with the NSFW ones
+        std::vector<std::string> bareSubjects;  // 2.8.9: other bare NPCs pictured in this shot
+        bool fromScene = false;                 // 2.8.9: captured during an OStim scene
         float tall = 0.0f;                      // 2.6.3: the lens's own view: half its height as a tangent; 0: an everyday one (Lens)
         RE::NiPoint3 up;                        // which way is up in it (a face lying down is upright on its phone); 0: the world's
         std::string scene;                      // 2.0.9: a scene's selfie (OStim): who else is in the scene with them
@@ -258,7 +262,8 @@ namespace
                 auto& bank = g_bank[key];
                 for (const auto& e : p.value("pictures", json::array())) {
                     EyePic pic{ e.value("file", std::string{}), e.value("description", std::string{}), e.value("place", std::string{}), e.value("day", 0),
-                        e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}), e.value("photo", false) };
+                        e.value("selfie", false), e.value("nsfw", false), e.value("subject", std::string{}), e.value("photo", false),
+                        e.value("bare_subjects", std::vector<std::string>{}), e.value("from_scene", false) };
                     std::error_code ec;
                     if (!Util::IsPictureFile(pic.file) || !std::filesystem::exists(Pictures::FolderFs() / std::filesystem::path(pic.file), ec)) continue;
                     if (pic.nsfw && !pic.file.starts_with("nsfw/")) {   // 2.6.1: from before they had a folder of their own
@@ -288,6 +293,8 @@ namespace
                 if (p.photo) e["photo"] = true;
                 if (p.nsfw) e["nsfw"] = true;
                 if (!p.subject.empty()) e["subject"] = p.subject;
+                if (!p.bareSubjects.empty()) e["bare_subjects"] = p.bareSubjects;
+                if (p.fromScene) e["from_scene"] = true;
                 pics.push_back(std::move(e));
             }
             npcs[key] = { { "name", g_names.contains(key) ? g_names[key] : key }, { "pictures", pics } };
@@ -1496,7 +1503,7 @@ namespace
                 Load();
                 g_names[a_shot.key] = a_shot.name;
                 auto& bank = g_bank[a_shot.key];
-                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, nsfw, a_shot.subject, a_shot.photo });   // 2.0.9: a scene's are NSFW
+                bank.push_back({ file, text, a_shot.place, day, a_shot.selfie, nsfw, a_shot.subject, a_shot.photo, a_shot.bareSubjects, a_shot.fromScene });   // 2.0.9: a scene's are NSFW
                 const auto keep = static_cast<std::size_t>(nsfw ? Num("wcNsfwCount", 24, 1, 200) : a_shot.selfie ? Num("wcSelfiesCount", 24, 1, 60) : Num("wcEyesCount", 12, 1, 40));
                 const auto ofIts = KindIn(bank.back());
                 std::size_t kind = 0;
@@ -2365,7 +2372,38 @@ namespace
             const auto of = g_prep.with ? g_prep.with : g_prep.of;
             auto* with = of ? RE::TESForm::LookupByID<RE::Actor>(of) : nullptr;
             g_prep.shot.you = of == 0x14;
-            g_prep.shot.bare = (g_prep.shot.selfie && !g_prep.shot.photo && Eyes::Bare(actor)) || (with && Eyes::Bare(with));
+            g_prep.shot.fromScene = !g_prep.shot.scene.empty();
+            g_prep.shot.bareSubjects.clear();
+            const auto addBare = [&](RE::Actor* other) {
+                if (!other || other == actor || other->IsDead() || other->IsChild() || !Eyes::Bare(other)) return;
+                const std::string n = other->IsPlayerRef() ? Util::PlayerName() : (other->GetDisplayFullName() && *other->GetDisplayFullName() ? Util::GameText(other->GetDisplayFullName()) : std::string{});
+                if (n.empty()) return;
+                for (const auto& ex : g_prep.shot.bareSubjects) if (Util::Lower(ex) == Util::Lower(n)) return;
+                g_prep.shot.bareSubjects.push_back(n);
+            };
+            addBare(with);
+            if (auto* lists = RE::ProcessLists::GetSingleton()) {
+                for (auto& handle : lists->highActorHandles) {
+                    auto other = handle.get();
+                    if (!other || other.get() == actor || Util::Gone(other.get()) || !other->Is3DLoaded() || other->IsDead()) continue;
+                    const auto diff = HeadOf(other.get()) - eye;
+                    const float dist = diff.Length();
+                    if (dist < 10.0f || dist > 850.0f) continue;
+                    if (Dot(diff / dist, fwd) < 0.35f) continue;
+                    bool los = false;
+                    if (!actor->HasLineOfSight(other.get(), los)) continue;
+                    addBare(other.get());
+                }
+            }
+            if (auto* pl = RE::PlayerCharacter::GetSingleton(); pl && pl != actor && pl->Is3DLoaded()) {
+                const auto diff = HeadOf(pl) - eye;
+                const float dist = diff.Length();
+                if (dist >= 10.0f && dist <= 850.0f && Dot(diff / dist, fwd) >= 0.35f) {
+                    bool los = false;
+                    if (actor->HasLineOfSight(pl, los)) addBare(pl);
+                }
+            }
+            g_prep.shot.bare = (g_prep.shot.selfie && !g_prep.shot.photo && Eyes::Bare(actor)) || (with && Eyes::Bare(with)) || !g_prep.shot.bareSubjects.empty();
             if ((g_prep.shot.bare || !g_prep.shot.off.empty() || !g_prep.shot.scene.empty()) && Scenes::ChildNear(actor)) {
                 EndPrep(false, "a child is near");
                 return;
@@ -3065,6 +3103,20 @@ namespace Eyes
         const auto folder = Pictures::FolderFs();
         const std::filesystem::path name(a_file);
         return !std::filesystem::exists(folder / name, ec) && std::filesystem::exists(folder / L"nsfw" / name, ec) ? "nsfw/" + a_file : a_file;
+    }
+
+    BareInfo BareSubjects(const std::string& a_file)
+    {
+        if (a_file.empty()) return {};
+        const auto w = Where(a_file);
+        std::scoped_lock lock(g_mx);
+        Load();
+        for (const auto& [key, bank] : g_bank) {
+            for (const auto& p : bank) {
+                if (p.file == a_file || p.file == w) return { p.bareSubjects, p.fromScene };
+            }
+        }
+        return {};
     }
 
     void Forget(Kind a_kind)

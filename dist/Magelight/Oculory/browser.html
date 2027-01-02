@@ -2655,8 +2655,11 @@ var OcLinks = (function () {
     });
     if (previews.length && target) {
       if (target.classList) target.classList.add('haslink');
+      var hasInlinePic = !!(target.querySelector && target.querySelector('.pic, .picset, .mimg'));
       for (var i = 0; i < previews.length && i < 3; i++) {
         var k = previews[i].toLowerCase();
+        // 2.8.9: avoid a duplicate thumbnail preview card when the exact SkyBook photo is already displayed inline
+        if (hasInlinePic && k.indexOf('skyrim.net/skybook/') === 0 && k.indexOf('/photo/') > 0) continue;
         if (target.querySelector && target.querySelector('.oclcard[data-oclink="' + k.replace(/"/g, '\\"') + '"]')) continue;
         target.appendChild(makeCard(previews[i]));
       }

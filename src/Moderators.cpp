@@ -31,6 +31,32 @@ namespace
         std::string must;                       // the god who has to hear it: a second look at their own verdict
         std::string said, was;                  // a second look: the objection, the verdict
         bool waived = false;                    // whom it was about does not mind
+        // 2.8.9: evidence image metadata for nude consent reports & inquiries
+        std::string file;
+        std::uint32_t postId = 0;
+        std::string caption;
+    };
+    struct CaseMsg
+    {
+        std::string who, role, text;            // role: "mod", "accused", "affected", "player", "system"
+        std::int64_t ms = 0;
+    };
+    struct CaseRoom
+    {
+        std::uint32_t id = 0;
+        Case c;
+        std::string god;
+        std::vector<std::string> members;
+        bool involvesPlayer = false;
+        bool playerSpoke = false;
+        std::vector<CaseMsg> msgs;
+        std::string status = "open";            // "open" or "closed"
+        std::string verdict, summary;
+        int round = 0;                          // 0: open, 1: reply, 2: verdict
+        bool busy = false;
+        Clock::time_point lastStep{};
+        Clock::time_point nextStep{};
+        Clock::time_point closedAt{};
     };
     struct Judged   // 2.7.2: a verdict that can still be looked at again
     {
@@ -44,6 +70,9 @@ namespace
     std::mutex g_mx;
     ModCore::Watch g_watch;
     std::deque<Case> g_cases;
+    std::deque<Case> g_roomQueue;                        // 2.8.9: cases queued for a temporary private case group chat
+    std::optional<CaseRoom> g_room;                      // 2.8.9: active temporary private case group chat (one at a time)
+    std::uint32_t g_nextRoomId = 1;
     std::deque<Entry> g_log;
     std::deque<Judged> g_judged;                         // the last eight (2.7.2)
     std::map<std::string, std::vector<int>> g_before;    // small letters ("" you): the days they were told off
@@ -174,6 +203,8 @@ namespace
     {
         if (a_c.kind == "spam") return a_c.who + " keeps posting the same thing over and over";
         if (a_c.kind == "cruelty") return a_c.who + " keeps coming back to " + Spelt(a_c.about) + " only to hurt them";
+        if (a_c.kind == "nude_nc") return !a_c.text.empty() ? a_c.text : (Spelt(a_c.about) + " reported " + a_c.who + " for posting a naked picture of them without consent");
+        if (a_c.kind == "nude_ask") return !a_c.text.empty() ? a_c.text : (a_c.who + " posted a naked picture of " + Spelt(a_c.about) + "; moderator asks whether " + Spelt(a_c.about) + " consented");
         if (a_c.kind == "offtopic") {
             if (a_c.about == "trade") return a_c.who + " posted off-topic chatter in the Trade channel (Trade is only for wares, services, and prices)";
             if (a_c.about == "lfm") return a_c.who + " posted off-topic chatter in the LFM channel (LFM is only for real quests, bounties, and doable tasks)";
@@ -181,6 +212,59 @@ namespace
             return a_c.who + " posted off-topic chatter in a dedicated channel";
         }
         return a_c.text;
+    }
+    std::int64_t NowMs()
+    {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+    }
+    bool IsChannelTag(const std::string& a_s)
+    {
+        const auto l = Util::Lower(a_s);
+        return l.empty() || l == "trade" || l == "lfm" || l == "guild" || l == "chat" || l == "world";
+    }
+    bool UsesCaseRoom(const Case& a_c)
+    {
+        if (!Flag("mdCaseRooms", true)) return false;
+        return a_c.kind == "nude_ask" || a_c.kind == "nude_nc" || a_c.kind == "cruelty" || a_c.kind == "scam" ||
+               a_c.kind == "report" || a_c.kind == "appeal" || (a_c.kind == "doxxing" && (a_c.doubt || !IsChannelTag(a_c.about)));
+    }
+    std::string CaseTitle(const Case& a_c)
+    {
+        if (a_c.kind == "nude_ask") return "Consent Inquiry: " + Spelt(a_c.about);
+        if (a_c.kind == "nude_nc") return "Non-Consensual Image Report";
+        if (a_c.kind == "cruelty") return "Harassment Case";
+        if (a_c.kind == "doxxing") return "Whereabouts Review";
+        if (a_c.kind == "scam") return "Trade Scam Case";
+        if (a_c.kind == "appeal") return "Verdict Appeal";
+        if (a_c.kind == "report") return "Moderation Report";
+        return "Moderation Case";
+    }
+    json CaseStateUnlocked()   // g_mx held
+    {
+        if (!g_room || !g_room->involvesPlayer) return { { "active", false } };
+        json msgs = json::array();
+        for (const auto& m : g_room->msgs) {
+            msgs.push_back({ { "who", m.who }, { "role", m.role }, { "text", m.text }, { "ms", m.ms } });
+        }
+        return {
+            { "active", true },
+            { "id", g_room->id },
+            { "title", CaseTitle(g_room->c) },
+            { "kind", g_room->c.kind },
+            { "god", g_room->god },
+            { "accused", g_room->c.who },
+            { "affected", IsChannelTag(g_room->c.about) ? std::string{} : g_room->c.about },
+            { "members", g_room->members },
+            { "status", g_room->status },
+            { "verdict", g_room->verdict },
+            { "summary", g_room->summary },
+            { "file", g_room->c.file },
+            { "msgs", msgs }
+        };
+    }
+    void PushCaseState(const json& a_state)
+    {
+        if (auto* host = Hosts::Get()) host->Call("cbModCase", Util::Dump(a_state));
     }
     void Pin(int a_day, std::string a_divine, std::string a_prince)   // game thread
     {
@@ -243,14 +327,394 @@ namespace
     {
         if (!Moderators::On() || God(a_c.who)) return;
         const auto key = Key(a_c.who);
+        const bool toRoom = UsesCaseRoom(a_c);
         std::scoped_lock lock(g_mx);
         const auto now = Clock::now();
-        if (const auto it = g_last.find(key); it != g_last.end() && now - it->second < std::chrono::minutes(a_c.kind == "report" || a_c.kind == "scam" ? 1 : 6)) return;
+        const int cdMin = (a_c.kind == "report" || a_c.kind == "scam" || a_c.kind == "nude_nc" || a_c.kind == "nude_ask") ? 1 : 6;
+        if (const auto it = g_last.find(key); it != g_last.end() && now - it->second < std::chrono::minutes(cdMin)) return;
+        if (toRoom) {
+            if (g_roomQueue.size() >= 4) return;
+            if (g_room && Key(g_room->c.who) == key && g_room->status == "open") return;
+            if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
+            g_last[key] = now;
+            a_c.text = Because(a_c);
+            logger::info("Moderators: queued private case room ({}): {}", a_c.kind, a_c.text);
+            g_roomQueue.push_back(std::move(a_c));
+            return;
+        }
         if (g_cases.size() >= 5 || std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
         g_last[key] = now;
         a_c.text = Because(a_c);
         logger::info("Moderators: taken up: {}", a_c.text);
         g_cases.push_back(std::move(a_c));
+    }
+
+    // 2.8.9 (Item 47): temporary private moderator case group chat state machine (game thread).
+    void StartRoom(Case a_c)
+    {
+        const auto [divine, prince] = ModCore::Duty(static_cast<int>(Days()));
+        const std::string god = !a_c.must.empty() ? a_c.must : ((g_rng() % 2) ? divine : prince);
+        CaseRoom room;
+        room.id = g_nextRoomId++;
+        room.c = std::move(a_c);
+        room.god = god;
+        const auto addMember = [&](const std::string& m) {
+            if (m.empty() || IsChannelTag(m)) return;
+            for (const auto& ex : room.members) if (Util::Lower(ex) == Util::Lower(m)) return;
+            room.members.push_back(m);
+        };
+        addMember(god);
+        addMember(room.c.who);
+        addMember(room.c.about);
+        addMember(room.c.by);
+        const auto pl = Util::Lower(Util::PlayerName());
+        room.involvesPlayer = std::any_of(room.members.begin(), room.members.end(), [&](const std::string& m) { return Util::Lower(m) == pl; });
+        room.nextStep = Clock::now();
+        room.lastStep = Clock::now();
+        std::string membersText;
+        for (std::size_t i = 0; i < room.members.size(); ++i) {
+            if (i) membersText += ", ";
+            membersText += room.members[i];
+        }
+        room.msgs.push_back({ "System", "system", "Private moderation case opened (" + membersText + "). Only participants and moderators can see this chat.", NowMs() });
+        json push;
+        const bool notifyPlayer = room.involvesPlayer;
+        const std::string title = CaseTitle(room.c);
+        {
+            std::scoped_lock lock(g_mx);
+            g_room = std::move(room);
+            push = CaseStateUnlocked();
+        }
+        logger::info("Moderators: opened temporary private case room #{} ({}) led by {} [player={}]", g_nextRoomId - 1, title, god, notifyPlayer ? "yes" : "no");
+        if (notifyPlayer) {
+            PushCaseState(push);
+            Chat::System(god + " opened a private moderator case chat (" + title + "). Open the Case tab to participate.");
+            Notices::Add("post", god, "Opened a private moderator case chat: " + title);
+        }
+    }
+
+    void FinishRoomVerdict(std::uint32_t a_roomId, std::string a_godLine, std::string a_verdictRaw, bool a_removeImage, std::string a_summaryRaw)
+    {
+        Case c;
+        std::string god, affected;
+        int before = 0;
+        bool involvesPlayer = false;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_room || g_room->id != a_roomId || g_room->status != "open") return;
+            g_room->busy = false;
+            c = g_room->c;
+            god = g_room->god;
+            affected = IsChannelTag(c.about) ? std::string{} : c.about;
+            before = Before(Key(c.who));
+            involvesPlayer = g_room->involvesPlayer;
+        }
+        const bool isAppeal = c.kind == "appeal";
+        std::string doneLabel = "nothing";
+        bool didRemoveImage = false;
+        if (isAppeal) {
+            std::string tmp = "VERDICT: " + a_verdictRaw;
+            const auto second = ModCore::ReadAgain(tmp);
+            const bool lifted = c.waived || second == "lifted" || (second.empty() && c.doubt);
+            Again(god, c, lifted);
+            doneLabel = lifted ? "verdict lifted" : "verdict stands";
+        } else {
+            auto can = Curses::ForGod(god, c.who);
+            std::string tmp = "VERDICT: " + a_verdictRaw;
+            const auto v = ModCore::Read(tmp, can);
+            const bool grave = (c.kind == "doxxing" && !c.doubt) || c.kind == "nude_nc" || (c.kind == "nude_ask" && a_removeImage);
+            const auto what = ModCore::Ladder(v.what, before, grave, !can.empty());
+            const bool shouldRemove = !c.file.empty() && (a_removeImage || (what != "nothing" && (c.kind == "nude_nc" || c.kind == "nude_ask")));
+            if (what == "nothing" && c.kind == "nude_ask" && !shouldRemove) {
+                Write({ static_cast<int>(Days()), god, c.who, "nothing", c.text });
+                doneLabel = "dismissed (consensual)";
+            } else {
+                Do(god, c, what, v.curse);
+                if (what == "curse") {
+                    const auto cid = std::find(can.begin(), can.end(), v.curse) != can.end() ? v.curse : (can.empty() ? std::string{} : can.front());
+                    doneLabel = cid.empty() ? "warning" : ("curse (" + Curses::What(cid).substr(0, Curses::What(cid).find(':')) + ")");
+                } else {
+                    doneLabel = what == "nothing" ? "dismissed (no action)" : what;
+                }
+            }
+            if (shouldRemove) {
+                WorldChat::RemovePostImage(c.postId, c.file, god, "non-consensual image");
+                didRemoveImage = true;
+            }
+        }
+        std::string summary = WorldChat::CleanText(a_summaryRaw);
+        if (summary.size() < 12) {
+            summary = "Case closed by " + god + " — " + Spelt(c.who);
+            if (!affected.empty()) summary += " & " + affected;
+            summary += " (" + CaseTitle(c) + "): " + doneLabel;
+            if (didRemoveImage) summary += "; offending image removed";
+            summary += ".";
+        }
+        if (a_godLine.empty()) {
+            a_godLine = "This case is closed. Verdict: " + doneLabel + (didRemoveImage ? ". The picture has been removed." : ".");
+        }
+        json push;
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_room && g_room->id == a_roomId) {
+                g_room->msgs.push_back({ god, "mod", a_godLine, NowMs() });
+                g_room->msgs.push_back({ "System", "system", "Case closed — " + summary, NowMs() });
+                g_room->status = "closed";
+                g_room->verdict = doneLabel;
+                g_room->summary = summary;
+                g_room->closedAt = Clock::now();
+                push = CaseStateUnlocked();
+            }
+        }
+        if (involvesPlayer && push.is_object()) PushCaseState(push);
+        WorldChat::Notice(summary);
+        Browser::ModsAgain();
+        logger::info("Moderators: closed private case room #{}: {}", a_roomId, summary);
+    }
+
+    void StepRoom()   // game thread
+    {
+        if (!Moderators::On()) return;
+        std::uint32_t roomId = 0;
+        std::string phase, god, accused, affected, reporter, kind, deed, caption, wasVerdict, file;
+        std::vector<std::string> lines, npcSpeakers;
+        json transcript = json::array();
+        int before = 0;
+        bool involvesPlayer = false;
+        // Start next queued room if none active
+        {
+            std::optional<Case> nextCase;
+            {
+                std::scoped_lock lock(g_mx);
+                if (!g_room && !g_roomQueue.empty()) {
+                    nextCase = std::move(g_roomQueue.front());
+                    g_roomQueue.pop_front();
+                }
+            }
+            if (nextCase) {
+                StartRoom(std::move(*nextCase));
+                return;
+            }
+        }
+        // Expire closed room after grace window
+        {
+            bool clearClosed = false;
+            bool wasPlayer = false;
+            {
+                std::scoped_lock lock(g_mx);
+                if (!g_room) return;
+                if (g_room->status == "closed") {
+                    const auto wait = g_room->involvesPlayer ? std::chrono::seconds(60) : std::chrono::seconds(4);
+                    if (Clock::now() - g_room->closedAt >= wait) {
+                        wasPlayer = g_room->involvesPlayer;
+                        g_room.reset();
+                        clearClosed = true;
+                    }
+                }
+            }
+            if (clearClosed) {
+                if (wasPlayer) PushCaseState({ { "active", false } });
+                return;
+            }
+        }
+        // Check whether active open room is ready for next step
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_room || g_room->status != "open") return;
+            const auto now = Clock::now();
+            if (g_room->busy) {
+                if (now - g_room->lastStep > std::chrono::seconds(45)) g_room->busy = false;
+                else return;
+            }
+            if (now < g_room->nextStep) return;
+            const auto pl = Util::Lower(Util::PlayerName());
+            for (const auto& m : g_room->members) {
+                if (Util::Lower(m) != Util::Lower(g_room->god) && Util::Lower(m) != pl) npcSpeakers.push_back(m);
+            }
+            if (g_room->round == 0) phase = "open";
+            else if (g_room->round == 1 && !npcSpeakers.empty()) phase = "reply";
+            else phase = "verdict";
+            g_room->busy = true;
+            g_room->lastStep = now;
+            roomId = g_room->id;
+            god = g_room->god;
+            accused = g_room->c.who;
+            affected = IsChannelTag(g_room->c.about) ? std::string{} : g_room->c.about;
+            reporter = g_room->c.by;
+            kind = g_room->c.kind;
+            deed = g_room->c.text;
+            caption = g_room->c.caption;
+            wasVerdict = g_room->c.was;
+            file = g_room->c.file;
+            lines = g_room->c.lines;
+            involvesPlayer = g_room->involvesPlayer;
+            before = Before(Key(accused));
+            for (const auto& m : g_room->msgs) {
+                if (m.role != "system") transcript.push_back({ { "who", m.who }, { "text", m.text } });
+            }
+        }
+        json can = json::array();
+        if (phase == "verdict" && kind != "appeal") {
+            const bool grave = kind == "doxxing" || kind == "nude_nc" || kind == "nude_ask";
+            if (grave || before > 0) {
+                for (const auto& id : Curses::ForGod(god, accused)) can.push_back({ { "id", id }, { "what", Curses::What(id) } });
+            }
+        }
+        std::string picDesc;
+        if (!file.empty()) {
+            picDesc = Eyes::Describe(file);
+            if (picDesc.empty()) picDesc = Snap::Describe(file);
+        }
+        const auto runFallback = [=]() {
+            if (phase == "open") {
+                std::string msg;
+                if (kind == "nude_ask") msg = accused + ", did " + affected + " consent to you posting that naked picture of them? " + affected + ", speak plainly.";
+                else if (kind == "nude_nc") msg = accused + ", " + affected + " has reported you for sharing a naked picture of them without consent. Explain yourself.";
+                else if (kind == "scam") msg = accused + ", you have been reported for a predatory trade bid. State your side.";
+                else if (kind == "appeal") msg = "I have reopened this matter to hear your objection, " + reporter + ". Speak briefly.";
+                else msg = accused + ", this matter has been brought before me: " + deed + ". Both sides may speak.";
+                json push;
+                {
+                    std::scoped_lock lock(g_mx);
+                    if (g_room && g_room->id == roomId && g_room->status == "open") {
+                        g_room->busy = false;
+                        g_room->msgs.push_back({ god, "mod", msg, NowMs() });
+                        g_room->round = 1;
+                        g_room->nextStep = Clock::now() + std::chrono::seconds(involvesPlayer ? 22 : 5);
+                        push = CaseStateUnlocked();
+                    }
+                }
+                if (involvesPlayer && push.is_object()) PushCaseState(push);
+            } else if (phase == "reply") {
+                json push;
+                {
+                    std::scoped_lock lock(g_mx);
+                    if (g_room && g_room->id == roomId && g_room->status == "open") {
+                        g_room->busy = false;
+                        for (const auto& sp : npcSpeakers) {
+                            const bool isAcc = Util::Lower(sp) == Util::Lower(accused);
+                            std::string line = isAcc
+                                ? (kind == "nude_ask" ? "I thought they didn't mind, though I never asked directly." : "I heard you. I'll keep it in mind.")
+                                : (kind == "nude_nc" || kind == "nude_ask" ? "I did not agree to that picture being shared. Take it down." : "I stand by my report.");
+                            g_room->msgs.push_back({ sp, isAcc ? "accused" : "affected", line, NowMs() });
+                        }
+                        g_room->round = 2;
+                        g_room->nextStep = Clock::now() + std::chrono::seconds(involvesPlayer && !g_room->playerSpoke ? 20 : 5);
+                        push = CaseStateUnlocked();
+                    }
+                }
+                if (involvesPlayer && push.is_object()) PushCaseState(push);
+            } else {
+                const bool guilty = kind != "report";
+                const bool removeImg = kind == "nude_nc" || kind == "nude_ask";
+                FinishRoomVerdict(roomId, {}, guilty ? "warning" : "nothing", removeImg, {});
+            }
+        };
+        if (!PublicSendCustomPromptToLLM || !SkyNet::Available()) {
+            runFallback();
+            return;
+        }
+        const json ctx = {
+            { "phase", phase }, { "kind", kind }, { "god", god },
+            { "accused", accused }, { "affected", affected }, { "reporter", reporter },
+            { "deed", deed }, { "lines", lines }, { "caption", Util::Utf8Prefix(caption, 200) },
+            { "pic_desc", Util::Utf8Prefix(picDesc, 220) }, { "transcript", transcript },
+            { "npc_speakers", npcSpeakers }, { "player_name", Util::PlayerName() },
+            { "before", before }, { "can", can }, { "was_verdict", wasVerdict }
+        };
+        const bool queued = PublicSendCustomPromptToLLM("oculory_mod_case", SnLink::Row().c_str(), Util::Dump(ctx).c_str(),
+            [roomId, phase, god, accused, affected, involvesPlayer, npcSpeakers, runFallback](const char* a_resp, int a_ok) {
+                const std::string raw = a_resp ? a_resp : "";
+                Util::RunOnGameThread([roomId, phase, god, accused, affected, involvesPlayer, npcSpeakers, raw, a_ok, runFallback]() {
+                    if (!a_ok || raw.empty()) {
+                        runFallback();
+                        return;
+                    }
+                    if (phase == "open") {
+                        std::string line;
+                        std::istringstream iss(raw);
+                        std::string ln;
+                        while (std::getline(iss, ln)) {
+                            const auto t = Util::Trim(ln);
+                            if (t.empty()) continue;
+                            const auto col = t.find(':');
+                            line = WorldChat::CleanText(col != std::string::npos ? t.substr(col + 1) : t);
+                            if (!line.empty()) break;
+                        }
+                        if (line.empty()) { runFallback(); return; }
+                        json push;
+                        {
+                            std::scoped_lock lock(g_mx);
+                            if (!g_room || g_room->id != roomId || g_room->status != "open") return;
+                            g_room->busy = false;
+                            g_room->msgs.push_back({ god, "mod", line, NowMs() });
+                            g_room->round = 1;
+                            g_room->nextStep = Clock::now() + std::chrono::seconds(involvesPlayer ? 22 : 5);
+                            push = CaseStateUnlocked();
+                        }
+                        if (involvesPlayer && push.is_object()) PushCaseState(push);
+                        return;
+                    }
+                    if (phase == "reply") {
+                        std::vector<CaseMsg> parsed;
+                        const auto pl = Util::Lower(Util::PlayerName());
+                        std::istringstream iss(raw);
+                        std::string ln;
+                        while (std::getline(iss, ln) && parsed.size() < 2) {
+                            const auto t = Util::Trim(ln);
+                            const auto col = t.find(':');
+                            if (col == std::string::npos || col == 0) continue;
+                            auto sp = Util::Trim(t.substr(0, col));
+                            auto msg = WorldChat::CleanText(t.substr(col + 1));
+                            if (sp.empty() || msg.empty() || Util::Lower(sp) == pl) continue;
+                            // Match against allowed NPC speakers
+                            std::string matched;
+                            for (const auto& allowed : npcSpeakers) {
+                                if (Util::Lower(allowed) == Util::Lower(sp) || Util::Lower(allowed).find(Util::Lower(sp)) == 0) { matched = allowed; break; }
+                            }
+                            if (matched.empty()) continue;
+                            const std::string role = Util::Lower(matched) == Util::Lower(accused) ? "accused" : "affected";
+                            parsed.push_back({ matched, role, msg, NowMs() });
+                        }
+                        if (parsed.empty()) { runFallback(); return; }
+                        json push;
+                        {
+                            std::scoped_lock lock(g_mx);
+                            if (!g_room || g_room->id != roomId || g_room->status != "open") return;
+                            g_room->busy = false;
+                            for (auto& m : parsed) g_room->msgs.push_back(std::move(m));
+                            g_room->round = 2;
+                            g_room->nextStep = Clock::now() + std::chrono::seconds(involvesPlayer && !g_room->playerSpoke ? 20 : 5);
+                            push = CaseStateUnlocked();
+                        }
+                        if (involvesPlayer && push.is_object()) PushCaseState(push);
+                        return;
+                    }
+                    // phase == "verdict"
+                    std::string godLine, verdictRaw, summaryRaw;
+                    bool removeImg = false;
+                    std::istringstream iss(raw);
+                    std::string ln;
+                    while (std::getline(iss, ln)) {
+                        const auto t = Util::Trim(ln);
+                        if (t.empty()) continue;
+                        const auto low = Util::Lower(t);
+                        if (low.starts_with("verdict:")) {
+                            verdictRaw = Util::Trim(t.substr(8));
+                        } else if (low.starts_with("remove_image:") || low.starts_with("remove image:")) {
+                            const auto val = Util::Lower(Util::Trim(t.substr(t.find(':') + 1)));
+                            removeImg = val.find("yes") != std::string::npos || val.find("true") != std::string::npos || val.find("remove") != std::string::npos;
+                        } else if (low.starts_with("summary:")) {
+                            summaryRaw = Util::Trim(t.substr(8));
+                        } else if (godLine.empty()) {
+                            const auto col = t.find(':');
+                            godLine = WorldChat::CleanText(col != std::string::npos ? t.substr(col + 1) : t);
+                        }
+                    }
+                    FinishRoomVerdict(roomId, godLine, verdictRaw, removeImg, summaryRaw);
+                });
+            });
+        if (!queued) runFallback();
     }
 }
 
@@ -260,6 +724,7 @@ namespace
     void Objection(const std::string& a_name, const std::string& a_text, const std::string& a_to)
     {
         if (!ModCore::Objects(a_text)) return;
+        const bool useRoom = Flag("mdCaseRooms", true);
         const auto by = Key(a_name), low = Util::Lower(a_text), to = Util::Lower(a_to);
         std::scoped_lock lock(g_mx);
         for (auto it = g_judged.rbegin(); it != g_judged.rend(); ++it) {
@@ -271,11 +736,14 @@ namespace
             const bool waived = owner && j.kind == "doxxing" && !ModCore::Minds(a_text);
             if (j.again >= 2 && !waived) return;   // twice is enough
             if (std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
+            if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
+            if (g_room && g_room->c.kind == "appeal" && g_room->god == j.god && Key(g_room->c.who) == Key(j.who)) return;
             ++j.again;
             Case c{ "appeal", j.who, j.about, Spelt(a_name), j.lines };
             c.text = j.text, c.doubt = j.doubt, c.must = j.god, c.said = Util::Utf8Prefix(a_text, 300), c.was = j.what, c.waived = waived;
             logger::info("Moderators: {} objects to {}'s verdict on {}: {} looks again", c.by, j.god, j.who, j.god);
-            g_cases.push_front(std::move(c));
+            if (useRoom) g_roomQueue.push_front(std::move(c));
+            else g_cases.push_front(std::move(c));
             return;
         }
     }
@@ -288,7 +756,9 @@ namespace Moderators
     bool LooksAgain(const std::string& a_god)
     {
         std::scoped_lock lock(g_mx);
-        return std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; });
+        return std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; }) ||
+               std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; }) ||
+               (g_room && g_room->status == "open" && g_room->c.kind == "appeal" && g_room->god == a_god);
     }
     std::pair<std::string, std::string> Duty() { return ModCore::Duty(static_cast<int>(Days())); }
 
@@ -355,6 +825,72 @@ namespace Moderators
         c.text = std::format("{} reported {} for a trade scam: bidding {} gold on {} when {} gold was asked", Util::PlayerName(), c.who, a_bid, a_item, a_asked);
         Open(std::move(c));
         return std::format("Reported {} to the moderators for a {}g scam bid.", c.who, a_bid);
+    }
+
+    void ReportNude(const std::string& a_poster, const std::string& a_subject, const std::string& a_file, std::uint32_t a_postId, const std::string& a_caption, const std::string& a_why)
+    {
+        if (!On() || a_poster.empty() || a_subject.empty() || God(a_poster)) return;
+        Case c{ "nude_nc", Spelt(a_poster), Spelt(a_subject), Spelt(a_subject), {} };
+        if (!a_caption.empty()) c.lines.push_back("Post caption: \"" + Util::Utf8Prefix(a_caption, 180) + "\"");
+        if (!a_why.empty()) c.lines.push_back(Spelt(a_subject) + " says: \"" + Util::Utf8Prefix(a_why, 180) + "\"");
+        c.file = a_file;
+        c.postId = a_postId;
+        c.caption = a_caption;
+        c.text = Spelt(a_subject) + " reported " + c.who + " for posting a naked picture of " + Spelt(a_subject) + " without consent";
+        Open(std::move(c));
+    }
+
+    void AskNudeConsent(const std::string& a_poster, const std::string& a_subject, const std::string& a_file, std::uint32_t a_postId, const std::string& a_caption)
+    {
+        if (!On() || a_poster.empty() || a_subject.empty() || God(a_poster)) return;
+        Case c{ "nude_ask", Spelt(a_poster), Spelt(a_subject), "", {} };
+        if (!a_caption.empty()) c.lines.push_back("Post caption: \"" + Util::Utf8Prefix(a_caption, 180) + "\"");
+        c.file = a_file;
+        c.postId = a_postId;
+        c.caption = a_caption;
+        c.doubt = true;
+        c.text = c.who + " posted a naked picture of " + Spelt(a_subject) + "; moderator asks whether " + Spelt(a_subject) + " consented";
+        Open(std::move(c));
+    }
+
+    void CaseSay(const std::string& a_text)
+    {
+        const auto clean = WorldChat::CleanText(a_text);
+        if (clean.empty()) return;
+        json push;
+        {
+            std::scoped_lock lock(g_mx);
+            if (!g_room || !g_room->involvesPlayer || g_room->status != "open") return;
+            g_room->msgs.push_back({ Util::PlayerName(), "player", clean, NowMs() });
+            g_room->playerSpoke = true;
+            if (!g_room->busy) g_room->nextStep = Clock::now() + std::chrono::milliseconds(1500);
+            push = CaseStateUnlocked();
+        }
+        PushCaseState(push);
+    }
+
+    void DismissCase()
+    {
+        bool changed = false;
+        {
+            std::scoped_lock lock(g_mx);
+            if (g_room && g_room->status == "closed") {
+                g_room.reset();
+                changed = true;
+            }
+        }
+        if (changed) PushCaseState({ { "active", false } });
+    }
+
+    json CaseState()
+    {
+        std::scoped_lock lock(g_mx);
+        return CaseStateUnlocked();
+    }
+
+    void PushCase()
+    {
+        PushCaseState(CaseState());
     }
 
     bool Waiting()
@@ -449,6 +985,7 @@ namespace Moderators
     void Tick(bool a_godsSpeak)
     {
         if (On() && Flag("mdMotd", true)) Morning();   // 2.6.0
+        StepRoom();                                     // 2.8.9: drive active temporary private moderator case group chat
         std::optional<Case> c;
         {
             std::scoped_lock lock(g_mx);
@@ -531,9 +1068,14 @@ namespace Moderators
     }
     void Clear()
     {
-        std::scoped_lock lock(g_mx);
-        g_watch.Clear(), g_cases.clear(), g_log.clear(), g_before.clear(), g_silent.clear(), g_last.clear(), g_judged.clear();
-        g_motd = {}, g_motdBefore.clear();
+        bool hadPlayerRoom = false;
+        {
+            std::scoped_lock lock(g_mx);
+            hadPlayerRoom = g_room && g_room->involvesPlayer;
+            g_watch.Clear(), g_cases.clear(), g_roomQueue.clear(), g_room.reset(), g_log.clear(), g_before.clear(), g_silent.clear(), g_last.clear(), g_judged.clear();
+            g_motd = {}, g_motdBefore.clear();
+        }
+        if (hadPlayerRoom) PushCaseState({ { "active", false } });
     }
     void Load(const json& a_j)
     {

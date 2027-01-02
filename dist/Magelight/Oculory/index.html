@@ -81,6 +81,9 @@ body.open #head { display: flex; }
 body.hasfmr #tabs, body.hasworld #tabs { display: flex; }
 body.hasfmr #title, body.hasworld #title { display: none; }
 body:not(.hastrade) .tab[data-tab="trade"] { display: none; }
+body:not(.hasmodcase) .tab[data-tab="modcase"] { display: none; }
+.tab[data-tab="modcase"] { color: #f6b87a; }
+.tab[data-tab="modcase"].unread { color: #ffe094; background: rgba(232, 130, 64, 0.24); box-shadow: inset 0 -1px 0 #ff9f43, 0 0 calc(8px * var(--s)) rgba(255, 160, 64, 0.45); }
 body:not(.hasfmr) .tab[data-tab="fmr"], body:not(.hasfmr) .tab[data-tab="split"], body:not(.hasworld) .tab[data-tab="world"], body:not(.hasworld) .tab[data-tab="lfm"], body:not(.hasworld) .tab[data-tab="recruit"] { display: none; }
 .tab {
   cursor: pointer; padding: calc(1px * var(--s)) calc(7px * var(--s)); border-radius: 3px;
@@ -113,7 +116,7 @@ body:not(.open) #ocBtn { display: none; }
 #paneRow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: row; }
 .pane { display: none; flex-direction: column; min-width: 0; min-height: 0; flex: 1 1 0px; }
 body.tab-faction #paneGeneral, body.tab-party #paneGeneral, body.tab-trade #paneGeneral, body.tab-lfm #paneGeneral, body.tab-recruit #paneGeneral,
-body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr { display: flex; }
+body.tab-general #paneGeneral, body.tab-world #paneGeneral, body.tab-fmr #paneFmr, body.tab-split #paneGeneral, body.tab-split #paneFmr, body.tab-modcase #paneModCase { display: flex; }
 #splitter { display: none; flex: 0 0 calc(9px * var(--s)); position: relative; cursor: col-resize; order: 1; }
 #paneGeneral { order: 0; }
 #paneFmr { order: 2; }
@@ -463,6 +466,29 @@ body.tab-faction #ptBar { background: rgba(64, 255, 64, 0.07); color: #c4f7c4; }
 #ptBar button { font: 600 calc(11px * var(--s))/1 var(--font-ui); padding: 0.3em 0.6em; border-radius: 4px; border: 1px solid rgba(255,255,255,0.18);
   background: rgba(255,255,255,0.06); color: inherit; cursor: pointer; }
 #ptBar button.on { background: rgba(64, 255, 64, 0.22); }
+/* 2.8.9: Temporary private moderator case group chat pane */
+#paneModCase { order: 0; }
+#caseBar { display: flex; flex: none; align-items: center; gap: 0.55em; flex-wrap: wrap; padding: 0.42em 0.7em; margin: 0 0.2em 0.25em;
+  border-radius: 6px; background: rgba(196, 118, 52, 0.16); border: 1px solid rgba(232, 168, 86, 0.28);
+  font: 600 calc(12px * var(--s))/1.35 var(--font-ui); color: #f6dcb8; pointer-events: auto; }
+body.open #caseBar { margin-top: calc(30px * var(--s)); }
+#caseBar .cb-title { color: #ffd98e; font-weight: 700; }
+#caseBar .cb-meta { color: #d8c7aa; font-weight: 500; font-size: 0.92em; }
+#caseBar .cb-thumb { width: calc(30px * var(--s)); height: calc(30px * var(--s)); object-fit: cover; border-radius: 4px; border: 1px solid rgba(255, 210, 130, 0.4); cursor: pointer; }
+#caseBar button { margin-left: auto; font: 600 calc(11px * var(--s))/1 var(--font-ui); padding: 0.32em 0.65em; border-radius: 4px;
+  border: 1px solid rgba(255, 200, 120, 0.35); background: rgba(255, 190, 90, 0.14); color: #ffe5b2; cursor: pointer; }
+#caseBar button:hover { background: rgba(255, 190, 90, 0.28); }
+#caseLog { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0.35em 0.6em; display: flex; flex-direction: column; gap: 0.45em; }
+.cmsg { padding: 0.32em 0.55em; border-radius: 6px; background: rgba(20, 18, 15, 0.55); border-left: 2px solid rgba(201, 168, 76, 0.35); line-height: 1.4; }
+.cmsg.role-mod { background: rgba(96, 68, 22, 0.24); border-left-color: #f0c05a; }
+.cmsg.role-player { background: rgba(52, 92, 132, 0.22); border-left-color: #7cc4ff; }
+.cmsg.role-affected { background: rgba(132, 54, 64, 0.20); border-left-color: #ff8a8a; }
+.cmsg.role-system { background: rgba(255, 255, 255, 0.04); border-left-color: rgba(200, 190, 170, 0.35); color: #d0c6b2; font-style: italic; font-size: 0.92em; }
+.cmsg .cm-who { font-weight: 700; margin-right: 0.4em; color: #f0d79c; }
+.cmsg.role-mod .cm-who { color: #ffd46a; }
+.cmsg.role-player .cm-who { color: #8fd2ff; }
+.cmsg.role-affected .cm-who { color: #ffaaa0; }
+.cmsg .cm-tag { display: inline-block; font-size: 0.78em; padding: 0.05em 0.35em; margin-right: 0.35em; border-radius: 3px; background: rgba(255, 210, 110, 0.16); color: #ffe09a; text-transform: uppercase; letter-spacing: 0.04em; }
 /* The avatar scanner (2.0.0): a window of its own while portraits are taken; it has the input. */
 #scanBox { display: none; position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 70; width: calc(560px * var(--s, 1)); max-height: 78vh;
   flex-direction: column; padding: calc(16px * var(--s, 1)) calc(20px * var(--s, 1)); border-radius: calc(10px * var(--s, 1)); pointer-events: auto;
@@ -1639,7 +1665,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
   <div id="box">
     <div id="head">
       <span id="title">Chat</span>
-      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="trade" title="The Trade channel: wares, work and prices">Trade</span><span class="tab" data-tab="lfm" title="LFM: real Skyrim quests, bounties, photo & item jobs">LFM</span><span class="tab" data-tab="recruit" title="Recruitment: Skyrim factions & guilds seeking new members">Recruit</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
+      <span id="tabs"><span class="tab" data-tab="general">General</span><span class="tab" data-tab="world">World</span><span class="tab" data-tab="trade" title="The Trade channel: wares, work and prices">Trade</span><span class="tab" data-tab="lfm" title="LFM: real Skyrim quests, bounties, photo & item jobs">LFM</span><span class="tab" data-tab="recruit" title="Recruitment: Skyrim factions & guilds seeking new members">Recruit</span><span class="tab" data-tab="faction">Faction</span><span class="tab" data-tab="party">Party</span><span class="tab" data-tab="modcase" title="Temporary private moderator case group chat">Case</span><span class="tab" data-tab="fmr">FMR</span><span class="tab" data-tab="split">Split</span></span>
       <span id="dragHint">drag to move</span>
       <span class="icon" id="ocBtn" title="Oculory: Skyrim.net, SkyBook, SkyTube (2.0.0)"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13" fill="none" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="16" r="5.5" fill="currentColor"/></svg></span>
       <span class="icon" id="gear" title="Settings">&#9881;</span>
@@ -1699,6 +1725,7 @@ body.open:not(.panel-float) #youPanel { padding-top: calc(34px * var(--s)); }   
       <div id="feedCol">
         <div id="paneRow">
           <div class="pane" id="paneGeneral"><div id="ptBar"></div><div id="log" class="lines textpane"></div></div>
+          <div class="pane" id="paneModCase"><div id="caseBar"></div><div id="caseLog" class="lines textpane"></div></div>
           <div id="splitter" title="Drag to resize"><button id="swapBtn" title="Swap sides">&#8644;</button></div>
           <div class="pane" id="paneFmr"><div id="fmrScroll" class="textpane"><div id="fmrSum"></div><div id="fmrMsg"></div><div id="fmrList"></div></div></div>
         </div>
@@ -3318,8 +3345,11 @@ var OcLinks = (function () {
     });
     if (previews.length && target) {
       if (target.classList) target.classList.add('haslink');
+      var hasInlinePic = !!(target.querySelector && target.querySelector('.pic, .picset, .mimg'));
       for (var i = 0; i < previews.length && i < 3; i++) {
         var k = previews[i].toLowerCase();
+        // 2.8.9: avoid a duplicate thumbnail preview card when the exact SkyBook photo is already displayed inline
+        if (hasInlinePic && k.indexOf('skyrim.net/skybook/') === 0 && k.indexOf('/photo/') > 0) continue;
         if (target.querySelector && target.querySelector('.oclcard[data-oclink="' + k.replace(/"/g, '\\"') + '"]')) continue;
         target.appendChild(makeCard(previews[i]));
       }
@@ -3504,7 +3534,7 @@ var OcLinks = (function () {
   // ---- tabs, scopes and styles ---------------------------------------------------------------------------------
   var SCOPES = ['general', 'fmr', 'splitGeneral', 'splitFmr'];
   var TABS = ['general', 'fmr', 'split'];               // tabs with their own backdrop
-  var VIEW_TABS = ['general', 'world', 'trade', 'lfm', 'recruit', 'faction', 'party', 'fmr', 'split'];  // World shows the log's World chat lines, in General's look
+  var VIEW_TABS = ['general', 'world', 'trade', 'lfm', 'recruit', 'faction', 'party', 'modcase', 'fmr', 'split'];  // World shows the log's World chat lines; modcase: temporary private moderator case chatnes, in General's look
   function num() {
     for (var i = 0; i < arguments.length; i++) {
       var v = Number(arguments[i]);
@@ -3551,12 +3581,13 @@ var OcLinks = (function () {
   function tradeOn() { return worldAvailable() && !!(state.trade && state.trade.on); }
   function currentTab() {
     var t = state.settings.tab;
+    if (t === 'modcase') return (state.modCase && state.modCase.active) ? 'modcase' : (worldAvailable() ? 'world' : 'general');
     if (t === 'trade') return worldAvailable() ? (tradeOn() ? t : 'world') : 'general';   // 2.3.0
     if (t === 'world' || t === 'lfm' || t === 'recruit' || t === 'faction' || t === 'party') return worldAvailable() ? t : 'general';
     if (t === 'fmr' || t === 'split') return fmrAvailable() ? t : 'general';
     return 'general';
   }
-  function backdropTab(tab) { return tab === 'world' || tab === 'trade' || tab === 'lfm' || tab === 'recruit' || tab === 'faction' || tab === 'party' ? 'general' : tab; }
+  function backdropTab(tab) { return tab === 'world' || tab === 'trade' || tab === 'lfm' || tab === 'recruit' || tab === 'faction' || tab === 'party' || tab === 'modcase' ? 'general' : tab; }
   function tabOfScope(scope) { return scope === 'general' ? 'general' : scope === 'fmr' ? 'fmr' : 'split'; }
   function paneScope(pane) {
     var split = currentTab() === 'split';
@@ -3595,6 +3626,7 @@ var OcLinks = (function () {
     body.classList.toggle('hasfmr', fmrAvailable());
     body.classList.toggle('hasworld', worldAvailable());
     body.classList.toggle('hastrade', tradeOn());
+    body.classList.toggle('hasmodcase', !!(state.modCase && state.modCase.active));
     body.classList.toggle('pal-wow', st.palette !== 'classic');
     body.classList.toggle('cs-oculory', st.chatStyle !== 'wow');
     body.classList.toggle('qdiscord', st.style.quoteStyle !== 'block');   // 2.6.6
@@ -3604,6 +3636,7 @@ var OcLinks = (function () {
     var tabEls = document.querySelectorAll('.tab');
     for (var t = 0; t < tabEls.length; t++) tabEls[t].classList.toggle('on', tabEls[t].getAttribute('data-tab') === tab);
     applyTextVars($('paneGeneral'), st.styles[paneScope('general')]);
+    if ($('paneModCase')) applyTextVars($('paneModCase'), st.styles[paneScope('general')]);
     applyTextVars($('paneFmr'), st.styles[paneScope('fmr')]);
     var bd = st.backdrops[backdropTab(tab)];
     box.style.setProperty('--bg-idle', String(bd.idle));
@@ -6145,7 +6178,7 @@ var OcLinks = (function () {
   }
   TYPE_SLASH.worldchat = 'chat';
   function setChannel(ch, to, type) {
-    state.channel = worldAvailable() && (ch === 'world' || ch === 'party' || ch === 'faction' || (ch === 'whisper' && to)) ? ch : 'say';
+    state.channel = worldAvailable() && (ch === 'world' || ch === 'party' || ch === 'faction' || ch === 'modcase' || (ch === 'whisper' && to)) ? ch : 'say';
     state.whisperTo = state.channel === 'whisper' ? to : '';
     if (state.channel !== 'world') endReply();   // only World posts are replies
     if (state.channel === 'world' && type && WORLD_TYPES.hasOwnProperty(type)) state.worldType = type;
@@ -6155,7 +6188,7 @@ var OcLinks = (function () {
   }
 
   function placeHold() {   // what the empty line says
-    input.placeholder = state.beside && !state.keys ? 'Click here to write...' : replyTo && replyTo.entry && state.channel === 'world' ? (/^(words|caption)$/.test(replyTo.medium) ? 'Write your entry for ' + replyTo.entry + '...' : replyTo.medium === 'meme' ? 'Your entry: pick a meme (the MEME button), with a caption if you like...' : 'Your entry: take a ' + (replyTo.medium === 'selfie' ? 'selfie' : 'photo') + ' with the buttons here, or pick one of yours...') : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
+    input.placeholder = state.beside && !state.keys ? 'Click here to write...' : replyTo && replyTo.entry && state.channel === 'world' ? (/^(words|caption)$/.test(replyTo.medium) ? 'Write your entry for ' + replyTo.entry + '...' : replyTo.medium === 'meme' ? 'Your entry: pick a meme (the MEME button), with a caption if you like...' : 'Your entry: take a ' + (replyTo.medium === 'selfie' ? 'selfie' : 'photo') + ' with the buttons here, or pick one of yours...') : state.channel === 'modcase' ? ((state.modCase && state.modCase.status === 'closed') ? 'Case closed — click Close in the banner above...' : 'Reply privately to this moderator case...') : state.channel === 'party' ? 'Message your party...' : state.channel === 'faction' ? 'Message your faction...' :
       state.channel === 'world' && state.worldType === 'trade' && tradeOn() ? 'Message Trade (WTS, WTB, work, prices)...' :
       state.channel === 'world' && state.worldType === 'lfm' ? 'Message LFM (real quests, bounties, photo & item jobs)...' :
       state.channel === 'world' && state.worldType === 'guild' ? 'Message Recruitment (factions & guilds seeking members)...' :
@@ -6168,6 +6201,7 @@ var OcLinks = (function () {
     var label = 'Say', cls = '';
     if (c.ch === 'world') { label = '[' + WORLD_TYPES[c.type || state.worldType] + ']'; cls = 'world'; }
     else if (c.ch === 'whisper') { label = 'Tell ' + (c.to || '?') + ':'; cls = 'whisper'; }
+    else if (c.ch === 'modcase') { label = '[Case]'; cls = 'narrate'; }
     else if (c.ch === 'party') { label = '[Party]'; cls = 'party'; }
     else if (c.ch === 'faction') { label = '[Faction]'; cls = 'faction'; }
     else if (c.ch === 'partycmd') { label = 'Party'; cls = 'party'; }
@@ -6381,6 +6415,7 @@ var OcLinks = (function () {
       } else {
         updateMode();
         if (c.ch === 'world') sayWorld({ type: c.type || state.worldType, text: c.text.trim() });
+        else if (c.ch === 'modcase') send('modcase', JSON.stringify({ text: c.text.trim() }));
         else if (c.ch === 'party') send('party', JSON.stringify({ text: c.text.trim() }));
         else if (c.ch === 'faction') send('faction', JSON.stringify({ text: c.text.trim(), faction: state.partyFaction || '' }));
         else if (c.ch === 'partycmd') send('partycmd', c.text.trim());
@@ -7742,6 +7777,12 @@ var OcLinks = (function () {
     if (ct === 'trade') setChannel('world', '', 'trade');
     else if (ct === 'lfm') setChannel('world', '', 'lfm');
     else if (ct === 'recruit') setChannel('world', '', 'guild');
+    else if (ct === 'modcase') {
+      setChannel('modcase');
+      var mct = document.querySelector('.tab[data-tab="modcase"]');
+      if (mct) mct.classList.remove('unread');
+      renderModCase();
+    }
     else {
       if ((state.worldType === 'trade' && tradeOn()) || state.worldType === 'lfm' || state.worldType === 'guild') state.worldType = 'chat';   // World is for talk again
       setChannel(ct === 'world' || ct === 'faction' || ct === 'party' ? ct : 'say');
@@ -9250,6 +9291,77 @@ var OcLinks = (function () {
     renderPartyBar();
     renderAsk();
     renderPanel();
+  });
+
+  // 2.8.9: Temporary private moderator case group chat
+  function renderModCase() {
+    var d = state.modCase || { active: false };
+    var bar = $('caseBar'), clog = $('caseLog');
+    if (!bar || !clog) return;
+    bar.innerHTML = '';
+    clog.innerHTML = '';
+    if (!d.active) return;
+    var title = document.createElement('span');
+    title.className = 'cb-title';
+    title.textContent = (d.status === 'closed' ? '[Closed] ' : '[Private Case] ') + (d.title || 'Moderation Case');
+    bar.appendChild(title);
+    var meta = document.createElement('span');
+    meta.className = 'cb-meta';
+    meta.textContent = 'Moderator: ' + (d.god || '') + (Array.isArray(d.members) && d.members.length ? ' \u00b7 In room: ' + d.members.join(', ') : '');
+    bar.appendChild(meta);
+    if (d.file) {
+      var img = document.createElement('img');
+      img.className = 'cb-thumb';
+      img.src = 'pictures/' + d.file;
+      img.title = 'Flagged image (click to inspect)';
+      img.addEventListener('click', function (e) { e.stopPropagation(); if (typeof openPicture === 'function') openPicture(d.file, d.title || '', ''); });
+      bar.appendChild(img);
+    }
+    if (d.status === 'closed') {
+      var cls = document.createElement('button');
+      cls.textContent = 'Close';
+      cls.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+      cls.addEventListener('click', function (e) { e.stopPropagation(); send('modcaseDismiss', ''); });
+      bar.appendChild(cls);
+    }
+    (d.msgs || []).forEach(function (m) {
+      var row = document.createElement('div');
+      row.className = 'cmsg role-' + (m.role || 'other');
+      if (m.role === 'system') {
+        row.textContent = m.text || '';
+      } else {
+        if (m.role === 'mod') {
+          var tg = document.createElement('span');
+          tg.className = 'cm-tag';
+          tg.textContent = 'MOD';
+          row.appendChild(tg);
+        }
+        var w = document.createElement('span');
+        w.className = 'cm-who';
+        w.textContent = (m.who || '') + ':';
+        row.appendChild(w);
+        row.appendChild(document.createTextNode(' ' + (m.text || '')));
+      }
+      clog.appendChild(row);
+    });
+    clog.scrollTop = clog.scrollHeight;
+  }
+
+  window.cbModCase = guarded('cbModCase', function (arg) {
+    var d = parse(arg);
+    if (!d || typeof d !== 'object') return;
+    var prev = state.modCase || { active: false, id: 0, msgs: [] };
+    var hadMore = d.active && (!prev.active || prev.id !== d.id || (d.msgs && d.msgs.length > (prev.msgs ? prev.msgs.length : 0)));
+    state.modCase = d;
+    if (!d.active && state.settings.tab === 'modcase') {
+      state.settings.tab = worldAvailable() ? 'world' : 'general';
+      setChannel(worldAvailable() ? 'world' : 'say');
+    }
+    applyStyle();
+    renderModCase();
+    placeHold();
+    var mct = document.querySelector('.tab[data-tab="modcase"]');
+    if (mct) mct.classList.toggle('unread', !!(hadMore && currentTab() !== 'modcase'));
   });
 
   window.cbYou = guarded('cbYou', function (arg) {

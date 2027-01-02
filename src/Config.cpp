@@ -75,6 +75,8 @@ namespace
             { "hallKeep", 0 },                // entries kept (0 all)
             { "mdOn", true },                 // 2.4.0: the gods on duty moderate World chat
             { "mdStrict", false },            // sooner than usual
+            { "mdNudeConsent", true },        // 2.8.9: nude images of others require consent; pictured NPCs may report & moderators may inquire
+            { "mdCaseRooms", true },          // 2.8.9: moderators pull involved parties into temporary private case group chats
             { "mdCurses", "all" },            // off, looks (words, pages and looks) or all (they also happen to people)
             { "mdYou", false },               // you can be cursed and silenced too
             { "mdHours", 24 },                // how long a curse lasts, game hours

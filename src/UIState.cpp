@@ -441,6 +441,18 @@ namespace UIState
             } catch (...) {}
             return;
         }
+        if (command == "modcase") {   // 2.8.9: player speaks in active temporary private moderator case chat
+            if (!g_open.load()) return;
+            try {
+                const auto j = json::parse(arg);
+                Moderators::CaseSay(j.value("text", std::string{}));
+            } catch (...) {}
+            return;
+        }
+        if (command == "modcaseDismiss") {   // 2.8.9: player dismisses closed case chat tab
+            Moderators::DismissCase();
+            return;
+        }
         if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"; 2.1.4: "/friend ..."
             if (!Friends::Command(arg) && !Minds::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
             return;
@@ -620,6 +632,7 @@ namespace UIState
             if (FMR::Detected()) host->CallRole(role, "cbFmr", FMR::Snapshot());
             WorldChat::PushPageAll();   // the channel's list, for the name menu, /who and Tab completion
             Party::PushPage();       // 2.0.0: the party, its limit, an invite waiting
+            Moderators::PushCase();  // 2.8.9: active temporary private moderator case chat (if player involved)
             Friends::PushPage();     // 2.1.4: SkyBook friend requests waiting
             Notices::Push(true);     // 2.1.6
             Offers::PushAll();       // 2.3.0

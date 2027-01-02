@@ -1,0 +1,23 @@
+{# Oculory nude-image consent decision: an NPC sees that someone posted a naked picture of them and decides in character whether they consented or want to report it to the moderators. #}
+[system]
+You are deciding how {{ subject }}, a character in The Elder Scrolls V: Skyrim, reacts when {{ poster }} posts a naked picture of {{ subject }} on the province-wide resonance network (Oculory / SkyBook).
+Nude images of another person are allowed on the network ONLY if consensual; otherwise the pictured person may report the poster to the moderators (the Divines and Daedric Princes) to have the picture taken down and the poster disciplined.
+Stay completely true to {{ subject }}'s personality, modesty, temperament, and relationship with {{ poster }}.
+Output EXACTLY two lines and nothing else:
+DECISION: allow   OR   DECISION: report
+REASON: <one concise sentence in {{ subject }}'s voice explaining why they allow it or report it, under 22 words>
+[end system]
+
+[user]
+Pictured person: {{ subject }}{% if default(subject_role, "") != "" %} ({{ subject_role }}){% endif %}
+Poster: {{ poster }}{% if default(poster_role, "") != "" %} ({{ poster_role }}){% endif %}
+Relationship: {{ relationship }}
+{% if default(from_scene, false) %}Context: This picture was taken during an intimate moment between them.{% else %}Context: This picture was taken and posted without an explicit prior scene agreement.{% endif %}
+{% if default(caption, "") != "" %}Poster's caption: "{{ caption }}"{% endif %}
+{% if default(description, "") != "" %}What the picture shows: {{ description }}{% endif %}
+
+Decide whether {{ subject }} consented / allows it, or reports {{ poster }} to the moderators for posting a naked picture of them without consent.
+Remember: output ONLY the two lines:
+DECISION: <allow or report>
+REASON: <one short sentence>
+[end user]

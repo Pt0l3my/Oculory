@@ -136,6 +136,7 @@ Those who keep the lattice now have found that insufficient. In short:
 - Do not post the same thing again and again: see [[spam]].
 - Do not come back and back to one person only to wound them: see [[cruelty]].
 - Do not say where someone is who keeps it back: see [[whereabouts|doxxing]].
+- Nude [[pictures]] of another person are allowed only with that person's consent. Sharing naked pictures of someone without consent is a grave offense: the subject may report it, moderators may ask the poster whether consent was given, and non-consensual images are removed.
 - Someone's dead, someone's child and someone's grief are not material.
 - Keep each channel to its subject: wares and services in [[trade|Trade]], real quests and doable tasks in [[lfm|LFM]], faction and guild recruiting in [[recruitment|Recruitment]], and everything else in [[world|World]]. Off-topic chatter in dedicated channels, insulting 1-gold trade scam bids, or inventing fake uncompletable jobs in LFM draw the [[moderators]]. A [[whisper]] wants a reason.
 
@@ -147,7 +148,7 @@ All of the [[keepers]]—every Divine and Daedric Prince—hold moderator rights
 
 Each morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.
 
-They read. When someone is plainly at [[spam]], at [[cruelty]], at telling where another hides, or posting off-topic chatter in [[trade|Trade]], [[lfm|LFM]] or [[recruitment|Recruitment]], a moderator speaks. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
+They read. When someone is plainly at [[spam]], at [[cruelty]], at telling where another hides, sharing non-consensual nude [[pictures]] of another person, or posting off-topic chatter in [[trade|Trade]], [[lfm|LFM]] or [[recruitment|Recruitment]], a moderator speaks. For disputes, consent inquiries and reports involving specific people, a moderator may pull the involved parties—and only them—into a temporary private case chat to hear both sides before closing the room and posting a brief public summary of the verdict and what was done. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
 
 Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
 

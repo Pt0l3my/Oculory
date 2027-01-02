@@ -591,6 +591,12 @@ namespace Moderators
     bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
     std::string ReportScam(const std::string& name, const std::string& item, int bid, int asked);   // 2.8.5: insulting 1g / lowball trade bid
+    void ReportNude(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption, const std::string& why);   // 2.8.9: subject reports non-consensual nude image
+    void AskNudeConsent(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption);                        // 2.8.9: moderator proactively checks consent
+    void CaseSay(const std::string& text);            // 2.8.9: player speaks in active temporary case chat
+    void DismissCase();                               // 2.8.9: player dismisses closed case chat tab
+    json CaseState();                                 // 2.8.9: active player-involved case room state (or {active:false})
+    void PushCase();                                  // 2.8.9: push window.cbModCase to UI views
     bool Waiting();                                   // a case no god has yet
     std::optional<json> Next(const std::vector<std::string>& activeGods = {});   // the next case, for a god's turn
     void Decide(const json& ad, std::string& text);   // the god's answer: the verdict taken off it and done
@@ -1041,6 +1047,8 @@ namespace WorldChat
     json FlareStatus();                              // the player's flare and badges, the most renowned (for the menu)
     void PlayerEdits(const std::string& json);       // 2.6.6: {id, text}: your own post changed
     void PlayerDeletes(const std::string& id);       // 2.6.6: your own post taken back
+    void RemovePostImage(std::uint32_t postId, const std::string& file, const std::string& god, const std::string& reason);   // 2.8.9: redact non-consensual image
+    void NoteNudeUpload(const std::string& file, const std::string& caption);                                                 // 2.8.9: check player SkyBook upload for bare NPCs
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
     std::vector<std::string> Dead();
     bool EmojiTaken(const std::string& code);        // 2.7.1: a name of Oculory's own drawings
@@ -1376,6 +1384,8 @@ namespace Snap
     bool Attach(std::vector<std::uint8_t> rgba, int w, int h, const std::string& from, std::vector<std::string> people = {}, const json& meta = json::object());
     void ApplyEdit(const std::string& argJson);      // 2.8.4: save studio edits & route to chat or SkyBook/SkyTube
     json SkyBookUploads();                           // 2.8.4: player pictures uploaded directly to SkyBook
+    std::vector<std::string> BareSubjects(const std::string& file);   // 2.8.9: bare NPCs visible in this player snap
+    void RemoveSkyBookPicture(const std::string& file);               // 2.8.9: remove non-consensual upload from player SkyBook
     void Quick();                                    // 2.2.0, game thread: what you look at, taken at once, whole
 }
 
@@ -1454,6 +1464,8 @@ namespace Eyes
     std::size_t Count(Kind kind);
     void Forget(Kind kind);                                     // every one of that kind deleted
     std::string Where(const std::string& file);                 // any thread: a file an older save names, where it is now (moved into nsfw/)
+    struct BareInfo { std::vector<std::string> subjects; bool fromScene = false; };
+    BareInfo BareSubjects(const std::string& file);             // 2.8.9: other bare NPCs pictured in this image
     bool Bare(RE::Actor* actor);                                // game thread: nothing on their body
     bool ShowsNsfw(const char* where);                          // any thread: NSFW pictures may be shown there ("wcNsfwPost", "wcNsfwBook")
     bool Busy(RE::Actor* actor);                                // game thread: striking a pose for a picture, or in one

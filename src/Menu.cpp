@@ -1546,6 +1546,8 @@ namespace
             Dep d(!On(v, "mdOn"));
             Toggle(v, "mdMotd", "Message of the day", "Each morning of the game the day's two moderators, a Divine and a Prince, each have a word for everybody: on Skyrim.net's front page, on the moderators' page and as lines in World. One request to the model a game day; without one, they say something of their own.");
             Toggle(v, "mdStrict", "Strict", "They step in sooner. Off: quarrels and insults are what the channel is for.");
+            Toggle(v, "mdNudeConsent", "Consent check on nude pictures of others", "Nude pictures of another person are allowed only if consensual. The pictured NPC can decide in character whether to report the poster, and moderators may also ask the poster if the subject consented. Non-consensual images are removed.");
+            Toggle(v, "mdCaseRooms", "Private moderator case group chats", "Moderators pull the involved people (and you, only if you are involved) into a temporary private group chat to hear the case, then close it with a brief public verdict summary.");
             Choice(v, "mdCurses", "Curses", { { "off", "Off: warnings only" }, { "looks", "Words, pages and looks" }, { "all", "All of them" } },
                 "All: they also happen to people: falls, dances, a chicken that pecks. Never to children, and never to anyone with a part in a "
                 "running quest, or essential or protected (your followers aside): those only get curses on words, pages and looks. Only in a calm "

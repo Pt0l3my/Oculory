@@ -52,6 +52,7 @@ namespace
         std::string what;                  // 2.6.1: "a Dark Elf woman"
         float bx = -1.0f, by = -1.0f;      // their chest, and their hips: a cut may leave the head out
         float hx = -1.0f, hy = -1.0f;
+        bool bare = false;                 // 2.8.9: non-player actor wearing nothing on body
         std::string Told(bool a_head) const
         {
             return name + (what.empty() ? "" : " (" + what + (a_head ? ")" : "; their face is not in it)"));
@@ -62,6 +63,7 @@ namespace
 
     // file -> description ("" while it is described or when that failed); kept in snaps.json.
     std::map<std::string, std::string> g_desc, g_kind;   // g_kind (2.6.4): "selfie", "photo", "snip", "short", "meme", "upload"
+    std::map<std::string, std::vector<std::string>> g_bare;   // 2.8.9: bare NPCs visible in this player capture
     std::set<std::string> g_busy;
     std::vector<json> g_skybook;   // 2.8.4: player pictures uploaded directly to SkyBook (player_skybook.json)
 
@@ -155,6 +157,13 @@ namespace
             for (const auto all = j.value("kinds", json::object()); const auto& [file, k] : all.items()) {
                 if (k.is_string()) g_kind[file] = k.get<std::string>();
             }
+            for (const auto all = j.value("bare", json::object()); const auto& [file, arr] : all.items()) {
+                if (arr.is_array()) {
+                    std::vector<std::string> names;
+                    for (const auto& s : arr) if (s.is_string() && !s.get<std::string>().empty()) names.push_back(s.get<std::string>());
+                    if (!names.empty()) g_bare[file] = std::move(names);
+                }
+            }
         } catch (...) {}
         try {
             std::ifstream sb(SkyBookFile(), std::ios::binary);
@@ -176,7 +185,7 @@ namespace
         try {
             std::filesystem::create_directories(Pictures::FolderFs());
             std::ofstream out(StoreFile(), std::ios::binary | std::ios::trunc);
-            out << Util::Dump({ { "snaps", snaps }, { "kinds", json(g_kind) } }, 1);
+            out << Util::Dump({ { "snaps", snaps }, { "kinds", json(g_kind) }, { "bare", json(g_bare) } }, 1);
         } catch (...) {}
     }
 
@@ -353,7 +362,7 @@ namespace
                 return;
             }
             if (g_quick.exchange(false)) {
-                std::vector<std::string> people;
+                std::vector<std::string> people, bare;
                 {
                     std::scoped_lock lock(g_mx);
                     if (g_serial != a_serial) return;
@@ -361,13 +370,16 @@ namespace
                     std::sort(seen.begin(), seen.end(), [](const OnScreen& a, const OnScreen& b) { return a.x < b.x; });
                     for (const auto& o : seen) {
                         if (people.size() < 6 && o.x >= 0.0f) people.push_back(o.Told(true));
+                        if (o.bare && bare.size() < 6) bare.push_back(o.name);
                     }
                     g_step = Step::Idle;
                 }
                 Pictures::Hold(Pictures::kHoldSnap, false);
-                Util::RunOnGameThread([rgba = std::move(rgba), a_w, a_h, people = std::move(people)]() mutable {
+                Util::RunOnGameThread([rgba = std::move(rgba), a_w, a_h, people = std::move(people), bare = std::move(bare)]() mutable {
                     UIState::HideForSnap(false);
-                    Snap::Attach(std::move(rgba), a_w, a_h, "photo", std::move(people));
+                    json meta = json::object();
+                    if (!bare.empty()) meta["bare"] = bare;
+                    Snap::Attach(std::move(rgba), a_w, a_h, "photo", std::move(people), meta);
                 });
                 std::this_thread::sleep_for(450ms);   // (the box may not open again at once)
                 Util::RunOnGameThread([] { UIState::TryOpen(); });
@@ -2200,6 +2212,7 @@ namespace Snap
             if (!any) return;
             bool unused = false;
             if (a != player && player && !player->HasLineOfSight(a, unused)) return;
+            o.bare = (a != player) && Eyes::Bare(a);
             if (const auto* race = a->GetRace(); race && race->GetFullName() && *race->GetFullName()) {
                 const auto kind = Util::GameText(race->GetFullName());
                 const auto* npc = a->GetActorBase();
@@ -2274,18 +2287,21 @@ namespace Snap
         if (w * fw < 16 || h * fh < 16) x = 0, y = 0, w = 1, h = 1;   // too small to mean anything: the whole screen
         const int px = static_cast<int>(x * fw), py = static_cast<int>(y * fh);
         const int pw = std::clamp(static_cast<int>(w * fw), 1, fw - px), ph = std::clamp(static_cast<int>(h * fh), 1, fh - py);
-        std::vector<std::string> people;   // those inside the cut, left to right
+        std::vector<std::string> people, bare;   // those inside the cut, left to right
         const auto across = [](const OnScreen& o) { return o.x >= 0.0f ? o.x : o.bx >= 0.0f ? o.bx : o.hx; };
         std::sort(onScreen.begin(), onScreen.end(), [&](const OnScreen& a, const OnScreen& b) { return across(a) < across(b); });
         for (const auto& o : onScreen) {
             const bool head = o.x >= x && o.x <= x + w && o.y >= y - 0.05 && o.y <= y + h + 0.05;
             const auto in = [&](float a_x, float a_y) { return a_x >= x && a_x <= x + w && a_y >= y && a_y <= y + h; };
-            if ((head || in(o.bx, o.by) || in(o.hx, o.hy)) && people.size() < 6) people.push_back(o.Told(head));
+            if (head || in(o.bx, o.by) || in(o.hx, o.hy)) {
+                if (people.size() < 6) people.push_back(o.Told(head));
+                if (o.bare && bare.size() < 6) bare.push_back(o.name);
+            }
         }
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
         Push({ { "state", "saving" } });
-        Util::Spawn("Snap.cpp:683 worker", [frame = std::move(frame), fw, px, py, pw, ph, file, people = std::move(people), place, when]() {
+        Util::Spawn("Snap.cpp:683 worker", [frame = std::move(frame), fw, px, py, pw, ph, file, people = std::move(people), bare = std::move(bare), place, when]() {
             ClearFrames();
             int ow = 0, oh = 0;
             // 2.0.8: up to 2560 px (1280 before), JPEG at 92 (full colour: stb keeps chroma whole above 90); the vision
@@ -2303,6 +2319,7 @@ namespace Snap
                 g_busy.insert(file);
                 g_desc[file] = "";
                 g_kind[file] = "snip";
+                if (!bare.empty()) g_bare[file] = bare;
                 Save();
             }
             logger::info("Picture button: cut {}x{} at {},{} -> {} ({}x{})", pw, ph, px, py, file, ow, oh);
@@ -2326,7 +2343,28 @@ namespace Snap
         const auto when = shared ? std::string{} : Eyes::When();
         const auto stamp = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         const std::string file = std::format("player_snap_{}.jpg", stamp);
-        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, kind, shared, people = std::move(a_people), meta = a_meta]() {
+        // 2.8.9: capture bare NPCs visible in this in-game photo/selfie for nude consent checks
+        std::vector<std::string> bare;
+        if (a_meta.is_object() && a_meta.contains("bare") && a_meta["bare"].is_array()) {
+            for (const auto& s : a_meta["bare"]) if (s.is_string() && !s.get<std::string>().empty()) bare.push_back(s.get<std::string>());
+        } else if (!shared && player) {
+            auto* cam = RE::Main::WorldRootCamera();
+            if (auto* lists = RE::ProcessLists::GetSingleton(); cam && lists) {
+                for (auto& handle : lists->highActorHandles) {
+                    auto a = handle.get();
+                    if (!a || a.get() == player || Util::Gone(a.get()) || a->IsDead() || !a->Is3DLoaded() || !Eyes::Bare(a.get())) continue;
+                    if (a->GetPosition().GetDistance(player->GetPosition()) > 900.0f) continue;
+                    float sx = 0, sy = 0, sz = 0;
+                    const auto head = Eyes::Head(a.get());
+                    if (!cam->WorldPtToScreenPt3(head, sx, sy, sz, 1e-5f) || sz < 0.0f || sx < 0.0f || sx > 1.0f || sy < 0.0f || sy > 1.0f) continue;
+                    bool los = false;
+                    if (!player->HasLineOfSight(a.get(), los)) continue;
+                    const char* raw = a->GetDisplayFullName();
+                    if (raw && *raw && bare.size() < 6) bare.push_back(Util::GameText(raw));
+                }
+            }
+        }
+        Util::Spawn("Attached picture", [rgba = std::move(a_rgba), a_w, a_h, file, place, when, a_from, kind, shared, people = std::move(a_people), bare = std::move(bare), meta = a_meta]() {
             int ow = 0, oh = 0;
             auto pic = Scaled(rgba, a_w, 0, 0, a_w, a_h, shared ? 2560 : Pictures::LongSide(), ow, oh);
             if (!shared) Neural::Process(pic, ow, oh, a_from.c_str());
@@ -2341,6 +2379,7 @@ namespace Snap
                 g_busy.insert(file);
                 g_desc[file] = "";
                 g_kind[file] = kind;
+                if (!bare.empty()) g_bare[file] = bare;
                 Save();
             }
             logger::info("Picture button: a {} picture is attached as {} ({}x{})", a_from, file, ow, oh);
@@ -2411,6 +2450,7 @@ namespace Snap
             }
             Walls::PostPicture(a_outFile, caption);
             Browser::RefreshPlayerPictures();
+            WorldChat::NoteNudeUpload(a_outFile, caption);
             Util::RunOnGameThread([label] { Chat::System("Uploaded your " + label + " to SkyBook."); });
         };
 
@@ -2443,6 +2483,9 @@ namespace Snap
                     g_busy.insert(outFile);
                     g_desc[outFile] = "";
                     g_kind[outFile] = kind.empty() ? "photo" : kind;
+                    if (!file.empty()) {
+                        if (const auto bi = g_bare.find(file); bi != g_bare.end() && !bi->second.empty()) g_bare[outFile] = bi->second;
+                    }
                     Save();
                 }
                 if (!file.empty() && file != outFile && MineName(file)) Drop(file);
@@ -2478,6 +2521,7 @@ namespace Snap
             std::scoped_lock lock(g_mx);
             g_desc.erase(a_file);
             g_kind.erase(a_file);
+            g_bare.erase(a_file);
             g_busy.erase(a_file);
             Save();
         }
@@ -2485,6 +2529,32 @@ namespace Snap
         Pictures::Remove(a_file);
         std::filesystem::remove(SmallOf(a_file), ec);
         logger::debug("Picture button: {} dropped", a_file);
+    }
+
+    std::vector<std::string> BareSubjects(const std::string& a_file)
+    {
+        if (a_file.empty()) return {};
+        std::scoped_lock lock(g_mx);
+        Load();
+        const auto it = g_bare.find(a_file);
+        return it == g_bare.end() ? std::vector<std::string>{} : it->second;
+    }
+
+    void RemoveSkyBookPicture(const std::string& a_file)
+    {
+        if (a_file.empty()) return;
+        bool changed = false;
+        {
+            std::scoped_lock lock(g_mx);
+            Load();
+            const auto before = g_skybook.size();
+            std::erase_if(g_skybook, [&](const json& item) { return item.value("f", std::string{}) == a_file; });
+            if (g_skybook.size() != before) {
+                SaveSkyBook();
+                changed = true;
+            }
+        }
+        if (changed) Browser::RefreshPlayerPictures();
     }
 
     bool Owns(const std::string& a_file)
