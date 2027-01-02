@@ -916,6 +916,7 @@ namespace ShowPhone
 
         ApplyScreen(s, a_actor);
         SetLook(a_actor, a_target);
+        Ledger::Count(a_actor->IsPlayerRef() ? std::string{} : actorName, "show_phone");
 
         logger::info("ShowPhone: {} starts {} to {} (content: {}, hold {:.0f}s)",
             s.actorName, a_spontaneous ? "autonomously showing" : "showing", s.targetName, s.content.summary, s.holdSeconds);

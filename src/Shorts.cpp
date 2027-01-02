@@ -2472,6 +2472,7 @@ namespace Shorts
             if (found) SaveIndex();
         }
         if (!found) return "That short is no longer available.";
+        Ledger::Count(Util::Trim(a_who), "tube_engage");
         if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
         return {};
     }
@@ -2501,6 +2502,7 @@ namespace Shorts
             if (changed) SaveIndex();
         }
         if (changed) {
+            Ledger::Count("", "tube_engage");
             if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
         }
     }

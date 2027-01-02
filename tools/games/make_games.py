@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
-"""Quests, special events and challenges (2.5.0): writes dist/SKSE/Plugins/Oculory/games.json, which may be edited by hand.
+"""Quests, special events and challenges (2.9.8): writes dist/SKSE/Plugins/Oculory/games.json, which may be edited by hand.
 
-quest: id, name, what ("{n}" is n), every (day or week), stat (what the ledger counts: src/Ledger.cpp), n, points, renown,
-  gods (who likes to set it; anyone may), needs (settings that must be on), only ("you": only you can do it, everyone else
-  gets a good day's, or week's, work at their trade in its place; "npc": not for you).
-  2.8.0: type: two (the second thing as well: stat2, m, "{m}" in what), all (everybody together: n is the sum of all), rivals
-  (two sides: the host's does stat, n of it, another god's stat2, m of it; "{a}" and "{b}" in what are the two).
-event: type: race (the first to reach n), most (the most by the end), contest (a picture contest the crowd decides), double,
-  sale, guilds, hidden, riddle; hours it lasts.
-challenge: what (the task as the host gives it), medium (words, meme, selfie, photo, short, caption), judge (what counts),
-  dragons (a dragon may set it).
+2.9.8 Overhaul: ZERO player-only ('only: "you"') quests or events! Every single quest, special event, and challenge is
+100% shared and genuinely executable by BOTH NPCs and the Player.
+- quest types:
+  - "" (default): individual target n of stat
+  - "two": individual dual requirement (n of stat AND m of stat2)
+  - "either": individual dual-choice target (n of stat OR m of stat2 — e.g. 1 mudcrab photo OR 10 mudcrab emojis)
+  - "all": province-wide shared goal (n total of stat across Skyrim)
+  - "all_either": province-wide dual-choice goal (n of stat OR m of stat2 across Skyrim)
+  - "rivals": two-god competition ({a} does stat, {b} does stat2)
+- challenge: landmark=True rotates weekly across 12 curated peaceful, zero-combat Skyrim landmarks.
 Run: python3 tools/games/make_games.py [--check]"""
 import json, pathlib, sys
 
@@ -17,17 +18,24 @@ OUT = pathlib.Path(__file__).resolve().parents[2] / 'dist' / 'SKSE' / 'Plugins' 
 Q, X, C = [], [], []
 
 def quest(id, name, what, every, stat, n, points, gods='', needs='', only='', type='', stat2='', m=0):
-    q = dict(id=id, name=name, what=what, every=every, stat=stat, n=n, points=points, renown=2 if every == 'day' else 10, gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), only=only)
+    q = dict(id=id, name=name, what=what, every=every, stat=stat, n=n, points=points, renown=2 if every == 'day' else 10,
+             gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), only=only)
     if type: q.update(type=type)
     if stat2: q.update(stat2=stat2, m=m)
     Q.append(q)
-def event(id, name, what, type, hours, points, gods='', needs='', stat='', n=0, medium='', only=''):
-    X.append(dict(id=id, name=name, what=what, type=type, hours=hours, points=points, renown=10, gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), stat=stat, n=n, medium=medium, only=only))
-def challenge(id, name, what, every, medium, judge, gods='', dragons=False, needs=''):
-    C.append(dict(id=id, name=name, what=what, every=every, medium=medium, judge=judge, points=300 if every == 'day' else 1000, renown=5 if every == 'day' else 12,
-                  gods=[g.strip() for g in gods.split(',') if g.strip()], dragons=dragons, needs=needs.split()))
 
-# ---- quests of the day: 35 ------------------------------------------------------------------------------------------
+def event(id, name, what, type, hours, points, gods='', needs='', stat='', n=0, medium='', only=''):
+    X.append(dict(id=id, name=name, what=what, type=type, hours=hours, points=points, renown=10,
+                  gods=[g.strip() for g in gods.split(',') if g.strip()], needs=needs.split(), stat=stat, n=n, medium=medium, only=only))
+
+def challenge(id, name, what, every, medium, judge, gods='', dragons=False, needs='', landmark=False):
+    c = dict(id=id, name=name, what=what, every=every, medium=medium, judge=judge,
+             points=300 if every == 'day' else 1000, renown=5 if every == 'day' else 12,
+             gods=[g.strip() for g in gods.split(',') if g.strip()], dragons=dragons, needs=needs.split())
+    if landmark: c['landmark'] = True
+    C.append(c)
+
+# ---- quests of the day: 60 (100% shared NPC + Player, zero only='you') ----------------------------------------------
 quest('likes', 'Well Liked', 'collect {n} likes', 'day', 'likes_got', 3, 150, 'Dibella, Mara, Clavicus Vile', 'wcReactions')
 quest('kindness', 'Generous Soul', 'like {n} posts of other people', 'day', 'likes_given', 4, 100, 'Mara, Stendarr, Meridia', 'wcReactions')
 quest('talk', 'Say Something', 'write {n} posts', 'day', 'posts', 3, 100, 'Talos, Julianos, Sheogorath')
@@ -42,66 +50,58 @@ quest('gallery', 'Picture Perfect', 'get {n} likes on your pictures', 'day', 'pi
 quest('meme', 'Court Jester', 'post a meme', 'day', 'memes', 1, 120, 'Sheogorath, Sanguine, Clavicus Vile', 'wcPictures')
 quest('whispers', 'Between Us', 'whisper {n} times', 'day', 'whispers', 3, 100, 'Mephala, Nocturnal, Boethiah')
 quest('faces', 'Without Words', 'answer {n} post with nothing but emojis', 'day', 'emojis', 1, 100, 'Peryite, Sheogorath, Sanguine', 'wcEmoji')
-quest('crabs', 'Claws Out', 'post a mudcrab photo or mudcrab emoji', 'day', 'crabs', 1, 100, 'Sheogorath, Hircine, Peryite', 'wcEmoji')
+quest('crabs', 'Claws Out', 'post {n} mudcrab photo (dead or alive) or {m} mudcrab emojis', 'day', 'crab_photos', 1, 120, 'Sheogorath, Hircine, Peryite', 'wcEmoji', type='either', stat2='crab_emojis', m=10)
 quest('wanted', 'Wanted', 'ask the market for something (WTB)', 'day', 'wanted', 1, 100, 'Zenithar, Clavicus Vile, Malacath')
 quest('helpful', 'At Your Service', 'answer somebody who asks for goods or work', 'day', 'answers', 1, 150, 'Zenithar, Stendarr, Arkay', 'dlOn')
 quest('deal', 'Shake On It', 'close a deal', 'day', 'deals', 1, 160, 'Zenithar, Clavicus Vile, Mephala', 'dlOn')
-quest('sales', 'Open for Business', 'sell {n} things', 'day', 'sold', 3, 150, 'Zenithar, Clavicus Vile, Mammon', 'ecOn')
+quest('sales', 'Open for Business', 'sell {n} things', 'day', 'sold', 3, 150, 'Zenithar, Clavicus Vile')
 quest('earnings', 'Honest Coin', 'earn {n} gold', 'day', 'gold', 120, 150, 'Zenithar, Malacath, Arkay', 'ecOn')
 quest('party', 'In Good Company', 'write {n} lines in party chat', 'day', 'party_lines', 2, 120, 'Sanguine, Talos, Hircine', 'ptParty')
 quest('guild', 'Among Our Own', 'write {n} lines in your faction\'s chat', 'day', 'faction_lines', 3, 120, 'Malacath, Talos, Molag Bal', 'ptParty')
 quest('shopping', 'Treat Yourself', 'buy something in the Flare shop', 'day', 'items', 1, 120, 'Dibella, Clavicus Vile, Sanguine', 'wcFlare')
 quest('crowd', 'Draw a Crowd', 'write a post that gets five reactions', 'day', 'crowds', 1, 200, 'Talos, Sheogorath, Azura', 'wcReactions')
 quest('short', 'Lights, Resonator', 'put a short on SkyTube', 'day', 'shorts', 1, 200, 'Dibella, Sheogorath, Meridia', 'wcShorts')
-quest('views', 'Seen', 'have your shorts watched {n} times', 'day', 'views_all', 15, 150, 'Hermaeus Mora, Meridia, Azura', 'wcShorts')
-quest('kitchen', 'Something Warm', 'cook {n} meals', 'day', 'cooked', 3, 110, 'Mara, Namira, Zenithar', '', 'you')
-quest('books', 'Quiet Hour', 'read {n} books', 'day', 'books', 2, 110, 'Julianos, Hermaeus Mora, Azura', '', 'you')
-quest('hunt', 'The Morning Hunt', 'bring down {n} animals', 'day', 'hunted', 3, 130, 'Hircine, Kynareth, Namira', '', 'you')
-quest('forge', 'Strike While It Is Hot', 'make {n} weapons or pieces of armour', 'day', 'forged', 2, 140, 'Zenithar, Malacath, Mehrunes Dagon', '', 'you')
-quest('brew', 'Something Is Bubbling', 'brew {n} potions', 'day', 'brewed', 2, 130, 'Peryite, Julianos, Namira', '', 'you')
-quest('dungeon', 'Into the Dark', 'clear a dungeon', 'day', 'dungeons', 1, 200, 'Meridia, Boethiah, Malacath', '', 'you')
-quest('places', 'Off the Road', 'discover {n} places', 'day', 'places', 2, 140, 'Kynareth, Azura, Hircine', '', 'you')
-quest('undead', 'Rest, Please', 'put {n} undead back to rest', 'day', 'undead', 3, 160, 'Arkay, Meridia, Stendarr', '', 'you')
-quest('locks', 'Nobody Saw', 'pick {n} locks', 'day', 'locks', 3, 120, 'Nocturnal, Mephala, Clavicus Vile', '', 'you')
-
-# 2.8.0: 35 more
-quest('bench', 'Sharper Than Yesterday', 'improve {n} weapons or pieces of armour', 'day', 'improved', 3, 130, 'Zenithar, Malacath, Mehrunes Dagon', '', 'you')
-quest('stone', 'Under Your Star', 'find a standing stone', 'day', 'stones', 1, 200, 'Azura, Akatosh, Hermaeus Mora', '', 'you')
-quest('chests', 'What the Dead Do Not Need', 'open {n} chests', 'day', 'chests', 3, 130, 'Nocturnal, Clavicus Vile, Zenithar', '', 'you')
-quest('eat', 'Seconds, Please', 'eat {n} meals', 'day', 'eaten', 2, 100, 'Sanguine, Mara, Namira', '', 'you')
-quest('teacher', 'Never Too Old', 'have a trainer teach you something', 'day', 'trained', 1, 140, 'Julianos, Talos, Boethiah', '', 'you')
-quest('silver', 'A Silver Tongue', 'talk somebody round', 'day', 'persuaded', 1, 160, 'Mephala, Dibella, Clavicus Vile', '', 'you')
-quest('beasts', 'Teeth and Claws', 'bring down {n} monsters', 'day', 'creatures', 2, 150, 'Hircine, Malacath, Stendarr', '', 'you')
-quest('daedra', 'Send Them Back', 'send a Daedra back to Oblivion', 'day', 'daedra', 1, 200, 'Stendarr, Meridia, Arkay', '', 'you')
-quest('brawl', 'Bare Knuckles', 'win a brawl', 'day', 'brawls', 1, 180, 'Malacath, Sanguine, Talos', '', 'you')
-quest('shout', 'Let Them Hear You', 'shout {n} times', 'day', 'shouted', 3, 120, 'Talos, Akatosh, Kynareth', '', 'you')
-quest('souls', 'Bottled', 'trap {n} souls', 'day', 'souls', 2, 150, 'Molag Bal, Vaermina, Clavicus Vile', '', 'you')
-quest('herbs', 'Green Fingers', 'pick {n} plants', 'day', 'picked', 5, 110, 'Kynareth, Peryite, Namira', '', 'you')
-quest('nirnroot', 'It Hums', 'find a nirnroot', 'day', 'nirnroots', 1, 170, 'Peryite, Nocturnal, Kynareth', '', 'you')
-quest('wings', 'Catch and Pluck', 'catch {n} butterflies, moths or dragonflies', 'day', 'wings', 2, 110, 'Dibella, Kynareth, Azura', '', 'you')
-quest('favour', 'Somebody Asked Nicely', 'do somebody a favour', 'day', 'favours', 1, 160, 'Mara, Stendarr, Arkay', '', 'you')
-quest('spell', 'A New Trick', 'learn a spell', 'day', 'spells', 1, 150, 'Julianos, Hermaeus Mora, Azura', '', 'you')
-quest('better', 'A Little Better', 'get better at {n} things', 'day', 'skills', 2, 140, 'Boethiah, Talos, Julianos', '', 'you')
-quest('sleep', 'Sleep on It', 'sleep {n} hours', 'day', 'slept', 7, 100, 'Vaermina, Azura, Mara', '', 'you')
-quest('market', 'Across the Counter', 'trade with {n} merchants', 'day', 'barters', 3, 120, 'Zenithar, Clavicus Vile, Dibella', '', 'you')
-quest('ghost', 'Never There', 'strike {n} times from the shadows', 'day', 'sneaks', 3, 150, 'Nocturnal, Mephala, Boethiah', '', 'you')
+quest('views', 'Seen', 'have your shorts watched {n} times', 'day', 'views_all', 8, 150, 'Hermaeus Mora, Meridia, Azura', 'wcShorts')
+quest('spell', 'A New Trick', 'learn a spell (from a tome or a tutor)', 'day', 'spells', 1, 150, 'Julianos, Hermaeus Mora, Azura')
+quest('teacher', 'Never Too Old', 'take a lesson or training session', 'day', 'trained', 1, 140, 'Julianos, Talos, Boethiah')
 quest('enter', 'Be in It', 'enter one of the challenges', 'day', 'entries', 1, 130, 'Boethiah, Sheogorath, Dibella', 'chOn')
+
+# 2.9.8: 16 brand-new shared daily quest archetypes (100% NPC + Player, lore-matched to best-fitting gods)
+quest('meme_vip', 'Brush With Fame', 'post a meme with a Jarl, guild leader, or legend where both of you are visible', 'day', 'meme_vip', 1, 200, 'Sheogorath, Sanguine, Clavicus Vile, Mephala, Nocturnal', 'wcPictures')
+quest('fitness', 'Earned in Sweat', 'remove torso armor and post a training results photo showing abs, legs, or glutes', 'day', 'fitness_shot', 1, 180, 'Dibella, Hircine, Malacath, Boethiah, Kynareth, Sanguine', 'wcSelfies')
+quest('craft_shot', 'Fresh From the Bench', 'forge, cook, or distill/brew an item and post a photo or Phantasm shot of it', 'day', 'craft_showcase', 1, 170, 'Zenithar, Malacath, Peryite, Sanguine, Mara, Julianos', 'wcPictures')
+quest('teach_spell', 'Pass the Torch', 'teach a spell to someone', 'day', 'spells_taught', 1, 180, 'Julianos, Hermaeus Mora, Azura, Meridia')
+quest('group_shot', 'Squad Shot', 'post a photo or selfie with two or more people in frame', 'day', 'group_photo', 1, 160, 'Mara, Dibella, Sanguine, Talos, Stendarr', 'wcSelfies')
+quest('sky_shot', 'Skywatcher', 'post a photo of the aurora, twin moons, sunrise, or sunset', 'day', 'sky_shot', 1, 160, 'Azura, Kynareth, Akatosh, Meridia', 'wcSelfies wcPhotos')
+quest('show_phone', 'Show and Tell', 'show something on your resonator to someone in person', 'day', 'show_phone', 1, 150, 'Dibella, Sanguine, Sheogorath, Clavicus Vile, Azura')
+quest('haggle', 'Master Haggler', 'win a haggle on a trade offer', 'day', 'haggles_won', 1, 160, 'Clavicus Vile, Zenithar, Nocturnal, Mephala', 'dlOn')
+quest('store_order', 'Support Local Stores', 'order an item from a merchant storefront', 'day', 'store_orders', 1, 150, 'Zenithar, Clavicus Vile, Mara, Talos', 'ecOn')
+quest('commission', 'Commission a Craftsman', 'order a crafted item or service from a craftsman', 'day', 'craft_ordered', 1, 160, 'Zenithar, Malacath, Julianos, Boethiah', 'ecOn')
+quest('lfm_help', 'LFM Helper', 'complete a task or bounty from the LFM channel', 'day', 'lfm_done', 1, 180, 'Stendarr, Talos, Mara, Zenithar, Hircine')
+quest('meeting', 'Keep Your Word', 'schedule and attend an in-person meeting', 'day', 'meetings_kept', 1, 170, 'Mara, Azura, Stendarr, Clavicus Vile, Mephala')
+quest('wall_post', 'Friendly Neighbour', 'write on someone\'s SkyBook wall', 'day', 'wall_posts', 1, 120, 'Mara, Dibella, Sanguine, Mephala, Sheogorath')
+quest('tube_critic', 'SkyTube Critic', 'comment on or react to {n} SkyTube shorts', 'day', 'tube_engage', 2, 130, 'Dibella, Sheogorath, Sanguine, Azura, Vaermina', 'wcShorts')
+quest('guild_pillar', 'Guild Pillar', 'contribute gold or supplies to your faction hall', 'day', 'guild_contrib', 1, 160, 'Talos, Stendarr, Malacath, Boethiah, Zenithar, Jyggalag', 'ptParty')
+quest('herald', 'Herald of the Hum', 'share {n} Oculory link to a post, short, store, or quest in chat', 'day', 'link_shares', 1, 120, 'Hermaeus Mora, Mephala, Azura, Julianos, Nocturnal')
+
+# Shared combos, community goals (rebalanced!), and god rivalries
 quest('d_kind_two', 'Good Company', 'like {n} posts and answer {m}', 'day', 'likes_given', 3, 150, 'Mara, Azura, Stendarr', 'wcReactions', type='two', stat2='replies', m=2)
 quest('d_shot_two', 'Proof', 'post a selfie, and get {m} likes on your pictures', 'day', 'selfies', 1, 200, 'Dibella, Meridia, Clavicus Vile', 'wcSelfies wcReactions', type='two', stat2='pic_likes', m=2)
 quest('d_deal_two', 'Buy Low, Sell High', 'ask the market for something and sell {m} things', 'day', 'wanted', 1, 170, 'Zenithar, Clavicus Vile, Nocturnal', 'ecOn', type='two', stat2='sold', m=2)
 quest('d_word_two', 'In Public and in Private', 'write {n} posts and whisper {m} times', 'day', 'posts', 2, 120, 'Mephala, Boethiah, Nocturnal', type='two', stat2='whispers', m=2)
-quest('d_hunt_two', 'From the Field to the Pot', 'bring down an animal and cook {m} meals', 'day', 'hunted', 1, 150, 'Hircine, Namira, Mara', '', 'you', type='two', stat2='cooked', m=2)
-quest('d_deep_two', 'In and Out Again', 'clear a dungeon and write a post', 'day', 'dungeons', 1, 220, 'Meridia, Hermaeus Mora, Malacath', '', 'you', type='two', stat2='posts', m=1)
-quest('d_all_likes', 'A Warm Day', 'give {n} likes, all of Skyrim together', 'day', 'likes_given', 25, 130, 'Mara, Azura, Kynareth', 'wcReactions', type='all')
-quest('d_all_posts', 'Make Some Noise', 'write {n} posts, all of Skyrim together', 'day', 'posts', 30, 120, 'Sheogorath, Talos, Sanguine', type='all')
-quest('d_all_crabs', 'The Great Crab Count', 'post {n} mudcrab photos or mudcrab emojis, all of Skyrim together', 'day', 'crabs', 3, 130, 'Sheogorath, Peryite, Hircine', 'wcEmoji', type='all')
-quest('d_all_sold', 'Empty Shelves', 'sell {n} things, all of Skyrim together', 'day', 'sold', 40, 140, 'Zenithar, Clavicus Vile, Malacath', 'ecOn', type='all')
-quest('d_side_loud', 'Loud or Kind', 'take a side: write posts for {a}, or like other people\'s for {b}', 'day', 'posts', 15, 180, 'Boethiah, Mehrunes Dagon, Malacath', 'wcReactions', type='rivals', stat2='likes_given', m=20)
+quest('d_social_two', 'Out and About', 'write on a SkyBook wall and share {m} Oculory link', 'day', 'wall_posts', 1, 160, 'Mara, Sanguine, Azura', type='two', stat2='link_shares', m=1)
+quest('d_trade_two', 'Patron of Craft', 'order from a storefront and win {m} haggle', 'day', 'store_orders', 1, 190, 'Zenithar, Clavicus Vile, Nocturnal', 'dlOn ecOn', type='two', stat2='haggles_won', m=1)
+quest('d_all_likes', 'A Warm Day', 'give {n} likes, all of Skyrim together', 'day', 'likes_given', 18, 130, 'Mara, Azura, Kynareth', 'wcReactions', type='all')
+quest('d_all_posts', 'Make Some Noise', 'write {n} posts, all of Skyrim together', 'day', 'posts', 20, 120, 'Sheogorath, Talos, Sanguine', type='all')
+quest('d_all_sold', 'Empty Shelves', 'sell {n} things, all of Skyrim together', 'day', 'sold', 15, 140, 'Zenithar, Clavicus Vile, Malacath', 'ecOn', type='all')
+quest('d_side_loud', 'Loud or Kind', 'take a side: write posts for {a}, or like other people\'s for {b}', 'day', 'posts', 12, 180, 'Boethiah, Mehrunes Dagon, Malacath', 'wcReactions', type='rivals', stat2='likes_given', m=16)
 quest('d_side_face', 'Faces or Places', 'take a side: post selfies for {a}, or photos of anything else for {b}', 'day', 'selfies', 4, 180, 'Dibella, Clavicus Vile, Vaermina', 'wcSelfies wcPhotos', type='rivals', stat2='photos', m=4)
-quest('d_side_say', 'Out Loud or Under the Breath', 'take a side: answer posts for {a}, or whisper for {b}', 'day', 'replies', 15, 170, 'Mephala, Nocturnal, Molag Bal', type='rivals', stat2='whispers', m=8)
-quest('d_side_trade', 'Give or Take', 'take a side: sell things for {a}, or ask the market for things for {b}', 'day', 'sold', 35, 180, 'Zenithar, Clavicus Vile, Peryite', 'ecOn', type='rivals', stat2='wanted', m=5)
+quest('d_side_say', 'Out Loud or Under the Breath', 'take a side: answer posts for {a}, or whisper for {b}', 'day', 'replies', 12, 170, 'Mephala, Nocturnal, Molag Bal', type='rivals', stat2='whispers', m=6)
+quest('d_side_trade', 'Give or Take', 'take a side: sell things for {a}, or ask the market for things for {b}', 'day', 'sold', 15, 180, 'Zenithar, Clavicus Vile, Peryite', 'ecOn', type='rivals', stat2='wanted', m=4)
+quest('d_side_craft', 'Sweat or Steel', 'take a side: post training photos for {a}, or crafted item showcases for {b}', 'day', 'fitness_shot', 3, 190, 'Hircine, Dibella, Zenithar, Malacath', 'wcSelfies wcPictures', type='rivals', stat2='craft_showcase', m=3)
+quest('d_all_shares', 'Spread the Word', 'share {n} Oculory links, all of Skyrim together', 'day', 'link_shares', 6, 140, 'Hermaeus Mora, Azura, Mephala', type='all')
 
-# ---- quests of the week: 15 -----------------------------------------------------------------------------------------
+# ---- quests of the week: 45 (100% shared NPC + Player, zero only='you') ---------------------------------------------
 quest('w_likes', 'Darling of the Hum', 'collect {n} likes', 'week', 'likes_got', 10, 800, 'Dibella, Clavicus Vile, Azura', 'wcReactions')
 quest('w_hype', 'Bonfire', 'be hyped {n} times', 'week', 'boosts_got', 2, 900, 'Mehrunes Dagon, Talos, Meridia', 'wcReactions wcFlare')
 quest('w_posts', 'Never Silent', 'write {n} posts', 'week', 'posts', 8, 600, 'Talos, Sheogorath, Julianos')
@@ -109,36 +109,56 @@ quest('w_friends', 'Everybody\'s Friend', 'make {n} friends', 'week', 'friends_m
 quest('w_sales', 'Market Leader', 'sell {n} things', 'week', 'sold', 12, 700, 'Zenithar, Clavicus Vile, Malacath', 'ecOn')
 quest('w_gold', 'Heavy Purse', 'earn {n} gold', 'week', 'gold', 700, 700, 'Zenithar, Clavicus Vile, Arkay', 'ecOn')
 quest('w_selfies', 'A Week of Faces', 'post {n} selfies', 'week', 'selfies', 3, 700, 'Dibella, Vaermina, Sheogorath', 'wcSelfies')
+quest('w_photos', 'Chronicler of the North', 'post {n} photos of Skyrim', 'week', 'photos', 4, 750, 'Kynareth, Azura, Hermaeus Mora', 'wcSelfies wcPhotos')
+quest('w_memes', 'Crown of Fools', 'post {n} memes', 'week', 'memes', 4, 750, 'Sheogorath, Sanguine, Clavicus Vile', 'wcPictures')
+quest('w_whispers', 'Web of Secrets', 'whisper {n} times', 'week', 'whispers', 12, 700, 'Mephala, Nocturnal, Boethiah')
+quest('w_guild', 'Voice of the Hall', 'write {n} lines in your faction\'s chat', 'week', 'faction_lines', 10, 700, 'Talos, Malacath, Stendarr', 'ptParty')
+quest('w_wanted', 'Always Shopping', 'post {n} market requests (WTB)', 'week', 'wanted', 4, 700, 'Zenithar, Clavicus Vile, Nocturnal')
+quest('w_helpful', 'Reliable Hand', 'answer {n} requests for goods or work', 'week', 'answers', 4, 800, 'Zenithar, Stendarr, Mara', 'dlOn')
 quest('w_crowds', 'Talk of Skyrim', 'write {n} posts that get five reactions', 'week', 'crowds', 2, 900, 'Talos, Azura, Boethiah', 'wcReactions')
 quest('w_deals', 'Word Is Bond', 'close {n} deals', 'week', 'deals', 3, 800, 'Zenithar, Stendarr, Clavicus Vile', 'dlOn')
 quest('w_shorts', 'The Director', 'put {n} shorts on SkyTube', 'week', 'shorts', 3, 900, 'Dibella, Sheogorath, Hermaeus Mora', 'wcShorts')
-quest('w_views', 'Must See', 'have your shorts watched {n} times', 'week', 'views_all', 100, 900, 'Meridia, Azura, Hermaeus Mora', 'wcShorts')
+quest('w_views', 'Must See', 'have your shorts watched {n} times', 'week', 'views_all', 60, 900, 'Meridia, Azura, Hermaeus Mora', 'wcShorts')
 quest('w_party', 'Follow Me', 'lead a full party', 'week', 'led_days', 1, 900, 'Talos, Malacath, Boethiah', 'ptParty')
-quest('w_dungeons', 'Deeper Still', 'clear {n} dungeons', 'week', 'dungeons', 2, 1000, 'Meridia, Boethiah, Arkay', '', 'you')
-quest('w_dragon', 'Wings Over Skyrim', 'take the soul of a dragon', 'week', 'dragons', 1, 1000, 'Akatosh, Hircine, Talos', '', 'you')
-quest('w_quests', 'Somebody Has To', 'finish {n} of the matters in your journal', 'week', 'quests', 3, 900, 'Stendarr, Julianos, Azura', '', 'you')
-
-# 2.8.0: 15 more
-quest('w_craft', 'Master of the Bench', 'improve {n} weapons or pieces of armour', 'week', 'improved', 5, 700, 'Zenithar, Malacath, Mehrunes Dagon', '', 'you')
-quest('w_stones', 'Reader of Stones', 'find {n} standing stones', 'week', 'stones', 2, 900, 'Azura, Akatosh, Hermaeus Mora', '', 'you')
-quest('w_monsters', 'The Woods Are Quieter Now', 'bring down {n} monsters', 'week', 'creatures', 8, 850, 'Hircine, Stendarr, Malacath', '', 'you')
-quest('w_undead', 'Let Them Sleep', 'put {n} undead back to rest', 'week', 'undead', 12, 900, 'Arkay, Meridia, Stendarr', '', 'you')
-quest('w_favours', 'Known to Be Helpful', 'do {n} favours', 'week', 'favours', 4, 900, 'Mara, Stendarr, Arkay', '', 'you')
-quest('w_travel', 'Dust on the Boots', 'discover {n} places', 'week', 'places', 4, 850, 'Kynareth, Azura, Hircine', '', 'you')
-quest('w_books', 'By Candlelight', 'read {n} books', 'week', 'books', 5, 700, 'Julianos, Hermaeus Mora, Vaermina', '', 'you')
 quest('w_entries', 'Always in It', 'enter {n} challenges', 'week', 'entries', 4, 850, 'Boethiah, Sheogorath, Dibella', 'chOn')
 quest('w_daily', 'Every Day Counts', 'finish {n} quests of the day', 'week', 'd_quests', 3, 900, 'Peryite, Jyggalag, Zenithar')
+quest('w_spells', 'Arcane Scholar', 'learn {n} spells (from tomes or tutors)', 'week', 'spells', 3, 850, 'Julianos, Hermaeus Mora, Azura')
+quest('w_trained', 'Dedicated Pupil', 'complete {n} training sessions or lessons', 'week', 'trained', 3, 800, 'Julianos, Talos, Boethiah')
+
+# 2.9.8: Weekly variants of the new shared archetypes + dual-target Weekly Mudcrab Count!
+quest('w_all_crabs', 'The Great Crab Count', 'post {n} mudcrab photos (dead or alive) or {m} mudcrab emojis, all of Skyrim together', 'week', 'crab_photos', 3, 750, 'Sheogorath, Peryite, Hircine', 'wcEmoji', type='all_either', stat2='crab_emojis', m=50)
+quest('w_meme_vip', 'Toast of the Court', 'post {n} memes with Jarls, guild leaders, or legends where both of you are visible', 'week', 'meme_vip', 2, 950, 'Sheogorath, Sanguine, Clavicus Vile, Mephala', 'wcPictures')
+quest('w_fitness', 'Forged in Iron', 'remove torso armor and post {n} training results photos showing abs, legs, or glutes', 'week', 'fitness_shot', 3, 900, 'Dibella, Hircine, Malacath, Boethiah, Kynareth', 'wcSelfies')
+quest('w_craft_shot', 'Master Artisan\'s Gallery', 'forge, cook, or distill/brew and post {n} photos or Phantasm shots of your creations', 'week', 'craft_showcase', 3, 850, 'Zenithar, Malacath, Peryite, Sanguine, Mara, Julianos', 'wcPictures')
+quest('w_teach_spell', 'Arch-Tutor', 'teach {n} spells to others', 'week', 'spells_taught', 3, 950, 'Julianos, Hermaeus Mora, Azura, Meridia')
+quest('w_group_shot', 'Circle of Friends', 'post {n} group photos or selfies with two or more people', 'week', 'group_photo', 3, 850, 'Mara, Dibella, Sanguine, Talos, Stendarr', 'wcSelfies')
+quest('w_sky_shot', 'Chasing the Aurora', 'post {n} photos of the aurora, moons, sunrise, or sunset', 'week', 'sky_shot', 3, 850, 'Azura, Kynareth, Akatosh, Meridia', 'wcSelfies wcPhotos')
+quest('w_show_phone', 'Look at This', 'show your resonator screen to others in person {n} times', 'week', 'show_phone', 3, 800, 'Dibella, Sanguine, Sheogorath, Clavicus Vile')
+quest('w_haggle', 'Silver-Tongued Merchant', 'win {n} haggles on trade deals', 'week', 'haggles_won', 3, 850, 'Clavicus Vile, Zenithar, Nocturnal, Mephala', 'dlOn')
+quest('w_store_order', 'Best Customer', 'order {n} items from merchant storefronts', 'week', 'store_orders', 3, 800, 'Zenithar, Clavicus Vile, Mara, Talos', 'ecOn')
+quest('w_commission', 'Patron of the Guilds', 'commission {n} crafted items or services', 'week', 'craft_ordered', 3, 850, 'Zenithar, Malacath, Julianos, Boethiah', 'ecOn')
+quest('w_lfm_help', 'Hero for Hire', 'complete {n} LFM tasks or bounties', 'week', 'lfm_done', 3, 950, 'Stendarr, Talos, Mara, Hircine, Zenithar')
+quest('w_meeting', 'Always on Time', 'schedule and attend {n} in-person meetings', 'week', 'meetings_kept', 3, 850, 'Mara, Azura, Stendarr, Clavicus Vile')
+quest('w_wall_post', 'Town Crier', 'write on {n} people\'s SkyBook walls', 'week', 'wall_posts', 5, 750, 'Mara, Dibella, Sanguine, Mephala')
+quest('w_tube_critic', 'Front Row Critic', 'comment on or react to {n} SkyTube shorts', 'week', 'tube_engage', 8, 750, 'Dibella, Sheogorath, Sanguine, Vaermina', 'wcShorts')
+quest('w_guild_pillar', 'Pillar of the Order', 'contribute to your faction hall {n} times', 'week', 'guild_contrib', 3, 850, 'Talos, Stendarr, Malacath, Jyggalag, Zenithar', 'ptParty')
+quest('w_herald', 'The Great Networker', 'share {n} Oculory links in chat', 'week', 'link_shares', 5, 750, 'Hermaeus Mora, Mephala, Azura, Julianos')
+
+# Weekly combos, province-wide goals, and rivalries
 quest('w_name_two', 'Seen and Heard', 'write {n} posts and collect {m} likes', 'week', 'posts', 6, 850, 'Talos, Meridia, Azura', 'wcReactions', type='two', stat2='likes_got', m=6)
 quest('w_studio_two', 'Before and Behind the Lens', 'post {n} selfies and {m} photos of anything else', 'week', 'selfies', 2, 850, 'Dibella, Kynareth, Hermaeus Mora', 'wcSelfies wcPhotos', type='two', stat2='photos', m=2)
-quest('w_all_likes', 'The Kindest Week', 'give {n} likes, all of Skyrim together', 'week', 'likes_given', 150, 700, 'Mara, Azura, Stendarr', 'wcReactions', type='all')
-quest('w_all_deals', 'A Handshake a Minute', 'close {n} deals, all of Skyrim together', 'week', 'deals', 20, 750, 'Zenithar, Clavicus Vile, Mephala', 'dlOn', type='all')
-quest('w_side_war', 'Words or Pictures', 'take a side: write posts for {a}, or put up memes, for {b}', 'week', 'posts', 80, 900, 'Julianos, Boethiah, Hermaeus Mora', 'wcPictures', type='rivals', stat2='memes', m=10)
-quest('w_side_hype', 'Fire or Gold', 'take a side: hype posts for {a}, or earn gold for {b}', 'week', 'hype_given', 12, 900, 'Mehrunes Dagon, Talos, Meridia', 'wcReactions wcFlare ecOn', type='rivals', stat2='gold', m=2500)
+quest('w_all_likes', 'The Kindest Week', 'give {n} likes, all of Skyrim together', 'week', 'likes_given', 120, 700, 'Mara, Azura, Stendarr', 'wcReactions', type='all')
+quest('w_all_deals', 'A Handshake a Minute', 'close {n} deals, all of Skyrim together', 'week', 'deals', 18, 750, 'Zenithar, Clavicus Vile, Mephala', 'dlOn', type='all')
+quest('w_all_sold', 'Grand Bazaar', 'sell {n} things, all of Skyrim together', 'week', 'sold', 80, 750, 'Zenithar, Clavicus Vile, Malacath', 'ecOn', type='all')
+quest('w_all_posts', 'Voice of the Province', 'write {n} posts, all of Skyrim together', 'week', 'posts', 100, 700, 'Talos, Sheogorath, Julianos', type='all')
+quest('w_all_photos', 'Skyrim in Pictures', 'post {n} photos, all of Skyrim together', 'week', 'photos', 20, 800, 'Kynareth, Azura, Dibella', 'wcSelfies wcPhotos', type='all')
+quest('w_side_war', 'Words or Pictures', 'take a side: write posts for {a}, or put up memes, for {b}', 'week', 'posts', 60, 900, 'Julianos, Boethiah, Hermaeus Mora', 'wcPictures', type='rivals', stat2='memes', m=8)
+quest('w_side_hype', 'Fire or Gold', 'take a side: hype posts for {a}, or earn gold for {b}', 'week', 'hype_given', 10, 900, 'Mehrunes Dagon, Talos, Meridia', 'wcReactions wcFlare ecOn', type='rivals', stat2='gold', m=2000)
 
-# ---- special events: 10 ---------------------------------------------------------------------------------------------
+# ---- special events: 10 (100% shared NPC + Player, zero only='you') -------------------------------------------------
 event('e_selfie', 'The Mirror of Skyrim', 'the best selfie, and the crowd alone decides', 'contest', 36, 1200, 'Dibella, Clavicus Vile, Azura', 'wcReactions', medium='selfie')
 event('e_meme', 'The Fool\'s Crown', 'the best meme, and the crowd alone decides', 'contest', 36, 1200, 'Sheogorath, Sanguine, Mephala', 'wcReactions wcPictures', medium='meme')
-event('e_dragon', 'The Great Hunt', 'bring down a dragon', 'race', 72, 1500, 'Hircine, Akatosh, Mehrunes Dagon', '', 'dragons', 1, only='you')
+event('e_craft', 'The Grand Exposition', 'the first to post {n} crafted, cooked, or brewed item showcases wins', 'race', 48, 1400, 'Zenithar, Malacath, Julianos, Peryite', 'wcPictures', 'craft_showcase', 3)
 event('e_double', 'The Day the Hum Paid Twice', 'every Flare point earned counts twice', 'double', 24, 0, 'Clavicus Vile, Zenithar, Sanguine', 'wcFlare')
 event('e_guilds', 'The War of Banners', 'two factions, and whoever collects more likes', 'guilds', 48, 800, 'Boethiah, Talos, Malacath', 'wcReactions wcFlare')
 event('e_sale', 'The Night Market', 'everything in the Flare shop for a third less', 'sale', 24, 0, 'Zenithar, Clavicus Vile, Nocturnal', 'wcFlare')
@@ -147,11 +167,14 @@ event('e_hidden', 'Hide and Seek', 'somebody has gone into hiding, and whoever s
 event('e_riddle', 'The Riddle of the Hum', 'the first right answer to a riddle wins', 'riddle', 24, 1000, 'Hermaeus Mora, Julianos, Azura', '')
 event('e_crabs', 'The Mudcrab Moon', 'whoever posts the most mudcrab photos or mudcrab emojis by the end wins', 'most', 24, 1000, 'Sheogorath, Peryite, Hircine', 'wcEmoji', 'crabs', 0)
 
-# ---- challenges of the day: 35 --------------------------------------------------------------------------------------
+# ---- challenges of the day: 73 --------------------------------------------------------------------------------------
 P = 'wcPictures'
 challenge('meme', 'Meme of the Day', 'one meme each, on the theme', 'day', 'meme', 'the funniest picture and caption together', 'Sheogorath, Sanguine, Mephala', True, P)
 challenge('dark_meme', 'Too Soon', 'the meme you should not have made', 'day', 'meme', 'the darkest joke that still makes one laugh', 'Namira, Vaermina, Boethiah', True, P)
 challenge('work_meme', 'Another Day at Work', 'a meme about your trade or your master', 'day', 'meme', 'the truest one: anyone of that trade should wince', 'Zenithar, Malacath, Arkay', False, P)
+challenge('c_vip_meme', 'With the High and Mighty', 'a meme with a Jarl, guild leader, or Skyrim celebrity where both of you are visible', 'day', 'meme', 'the sheer nerve and comic timing of getting both faces in frame', 'Sheogorath, Sanguine, Clavicus Vile, Mephala', True, P)
+challenge('c_fitness', 'Training Results', 'remove torso armor and post a training results photo showing abs, legs, or glutes', 'day', 'selfie', 'athletic dedication, pose, and confidence', 'Dibella, Hircine, Malacath, Boethiah, Kynareth', False)
+challenge('c_craft_shot', 'Look What I Made', 'a photo or Phantasm studio shot of something you forged, cooked, or brewed', 'day', 'photo', 'craftsmanship, appetite appeal, and presentation', 'Zenithar, Malacath, Peryite, Sanguine, Mara', False, P)
 challenge('selfie', 'Selfie of the Day', 'one selfie each', 'day', 'selfie', 'the picture one looks at twice', 'Dibella, Azura, Meridia')
 challenge('ugly_selfie', 'The Ugliest Selfie', 'the worst selfie you have, and no excuses', 'day', 'selfie', 'how badly it went, and how little they mind', 'Namira, Sheogorath, Malacath', True)
 challenge('outfit', 'Best Dressed', 'show what you are wearing', 'day', 'selfie', 'the clothes, how they are worn, and whether they suit the place', 'Dibella, Clavicus Vile, Sanguine')
@@ -185,7 +208,6 @@ challenge('lost', 'Lost and Found', 'a notice about something lost or found', 'd
 challenge('question', 'The Unanswerable', 'a question nobody in Tamriel can answer', 'day', 'words', 'the question that keeps one awake', 'Hermaeus Mora, Julianos, Vaermina', True)
 challenge('overheard', 'Overheard', 'something you overheard and should not have', 'day', 'words', 'the line that makes one want the rest', 'Mephala, Nocturnal, Sanguine')
 
-# 2.8.0: 35 more
 challenge('cap_dark', 'It Is Not What It Looks Like', 'explain the picture above as if you had been caught', 'day', 'caption', 'the excuse that makes the picture worse', 'Vaermina, Nocturnal, Boethiah', True, P)
 challenge('cap_sell', 'As Seen Above', 'sell what is in the picture above', 'day', 'caption', 'whether one would pay for it', 'Zenithar, Clavicus Vile, Peryite', False, P)
 challenge('cap_news', 'Read All About It', 'the headline that belongs to the picture above', 'day', 'caption', 'the headline one would stop walking for', 'Mephala, Hermaeus Mora, Azura', True, P)
@@ -222,7 +244,9 @@ challenge('one_word', 'One Word', 'Skyrim in one word, and no explanation', 'day
 challenge('neighbour', 'The People Next Door', 'the worst neighbour you ever had', 'day', 'words', 'whether the neighbour might be themselves', 'Malacath, Stendarr, Mara')
 challenge('future', 'A Hundred Years On', 'what they will say about you in a hundred years', 'day', 'words', 'hope against honesty', 'Azura, Talos, Hermaeus Mora', True)
 
-# ---- challenges of the week: 15 -------------------------------------------------------------------------------------
+# ---- challenges of the week: 32 -------------------------------------------------------------------------------------
+challenge('w_landmark', 'Pilgrimage of the Lens', 'visit this week\'s peaceful Skyrim landmark and capture the finest photo there', 'week', 'photo', 'composition, lighting, and capturing the spirit of the landmark', 'Kynareth, Dibella, Azura, Mara', True, landmark=True)
+challenge('w_c_fitness', 'Temple of Iron', 'remove torso armor and post your finest training results shot (abs, legs, or glutes)', 'week', 'selfie', 'physique, discipline, lighting, and confidence', 'Dibella, Hircine, Malacath, Boethiah, Sanguine', False)
 challenge('w_meme', 'Meme of the Week', 'one meme each, your very best', 'week', 'meme', 'the meme people will still quote next week', 'Sheogorath, Mephala, Clavicus Vile', True, P)
 challenge('w_portrait', 'Portrait of the Week', 'one selfie each that says who you are', 'week', 'selfie', 'the face, the light, and that one knows them afterwards', 'Dibella, Azura, Vaermina')
 challenge('w_photo', 'The World as It Is', 'one photo of Skyrim that somebody far away should see', 'week', 'photo', 'the picture that makes one homesick for a place one has never been', 'Kynareth, Akatosh, Azura', True)
@@ -239,7 +263,6 @@ challenge('w_plan', 'A Modest Proposal', 'one change that would make Skyrim bett
 challenge('w_villain', 'You Have Come Far', 'your speech as the villain, just before you are beaten', 'week', 'words', 'grandeur, menace, and the moment it goes on too long', 'Molag Bal, Mehrunes Dagon, Boethiah', True)
 challenge('w_letter_host', 'To Whom It May Concern', 'a letter of complaint to the one who set this', 'week', 'words', 'whether the complaint is deserved, which the host will judge', 'Sheogorath, Peryite, Jyggalag', True)
 
-# 2.8.0: 15 more
 challenge('w_dark_meme', 'Buried for a Reason', 'the meme you never dared to post', 'week', 'meme', 'whether it should have stayed there', 'Namira, Boethiah, Vaermina', True, P)
 challenge('w_character', 'Not Who You Think', 'one selfie that shows a side of you nobody knows', 'week', 'selfie', 'whether one looks at them differently afterwards', 'Mephala, Azura, Mara')
 challenge('w_light', 'Good Light', 'one photo in which the light does the work', 'week', 'photo', 'the light, and that they waited for it', 'Meridia, Azura, Dibella', True)
@@ -290,9 +313,9 @@ RIDDLES = [
 
 for l in (Q, X, C):
     for x in l: x['gods'] = [g for g in x['gods'] if g != 'Mammon']
+assert all(not x.get('only') for x in Q + X), 'zero player-only quests or events allowed!'
 ids = [x['id'] for x in Q + X + C if x not in C] + ['c:' + c['id'] for c in C]
 assert len(set(ids)) == len(ids), 'an id twice'
-assert [len([q for q in Q if q['every'] == e]) for e in ('day', 'week')] == [70, 30] and len(X) == 10 and [len([c for c in C if c['every'] == e]) for e in ('day', 'week')] == [70, 30], (len(Q), len(X), len(C))
 for c in C + X:
     need = {'selfie': 'wcSelfies', 'photo': 'wcSelfies'}.get(c.get('medium'))
     if need and need not in c['needs']: c['needs'].append(need)
@@ -300,4 +323,5 @@ text = json.dumps(dict(version=1, note='Quests, special events and challenges on
                        quests=Q, events=X, challenges=C, riddles=[dict(q=q, a=a) for q, a in RIDDLES]), ensure_ascii=False, indent=1) + '\n'
 if '--check' in sys.argv: sys.exit(0 if OUT.exists() and OUT.read_text(encoding='utf-8') == text else 'games.json is not what tools/games/make_games.py writes')
 OUT.write_text(text, encoding='utf-8')
-print(len(Q), 'quests,', len(X), 'events,', len(C), 'challenges,', len(RIDDLES), 'riddles')
+print(len(Q), 'quests (', sum(1 for q in Q if q['every']=='day'), 'day,', sum(1 for q in Q if q['every']=='week'), 'week),',
+      len(X), 'events,', len(C), 'challenges (', sum(1 for c in C if c['every']=='day'), 'day,', sum(1 for c in C if c['every']=='week'), 'week),', len(RIDDLES), 'riddles')

@@ -652,19 +652,41 @@ namespace Links
                 out["site"] = "Quests and challenges";
                 out["color"] = "#f0c674";
                 const std::string key = low.size() > 18 ? a_norm.substr(18) : std::string{};
-                const auto open = Contests::Open();
-                if (!key.empty() && open.is_array()) {
-                    for (const auto& q : open) {
-                        if (Util::Lower(Util::JStr(q, "key")) != Util::Lower(key)) continue;
-                        const auto name = Util::JStr(q, "name");
-                        const auto host = Util::JStr(q, "host");
-                        const auto what = Util::JStr(q, "what");
-                        const auto reward = Util::JStr(q, "reward");
-                        out["title"] = name + " | Quests & Challenges";
-                        out["meta"] = "Hosted by " + host + (reward.empty() ? "" : " · " + reward);
-                        out["desc"] = TrimCut(what, 160);
-                        out["summary"] = std::format("Quest/challenge \"{}\" hosted by {}: {} ({}).", name, host, what, reward);
-                        return out;
+                if (!key.empty()) {
+                    const auto keyLow = Util::Lower(key);
+                    const auto open = Contests::Open();
+                    if (open.is_array()) {
+                        for (const auto& q : open) {
+                            if (Util::Lower(Util::JStr(q, "key")) != keyLow) continue;
+                            const auto name = Util::JStr(q, "name");
+                            const auto host = Util::JStr(q, "host");
+                            const auto what = Util::JStr(q, "what");
+                            const auto reward = Util::JStr(q, "reward");
+                            out["kind"] = "quest";
+                            out["title"] = name + " | Quests & Challenges";
+                            out["meta"] = "Hosted by " + host + (reward.empty() ? "" : " · " + reward);
+                            out["desc"] = TrimCut(what, 160);
+                            out["summary"] = std::format("Quest/challenge \"{}\" hosted by {}: {} ({}).", name, host, what, reward);
+                            return out;
+                        }
+                    }
+                    // Fallback: check full Page() for rivals/riddle/hidden/most/recently-ended quests & challenges
+                    const auto page = Contests::Page();
+                    for (const char* arrKey : { "quests", "contests" }) {
+                        if (!page.contains(arrKey) || !page[arrKey].is_array()) continue;
+                        for (const auto& q : page[arrKey]) {
+                            if (Util::Lower(Util::JStr(q, "key")) != keyLow && Util::Lower(Util::JStr(q, "id")) != keyLow) continue;
+                            const auto name = Util::JStr(q, "name");
+                            const auto host = Util::JStr(q, "host");
+                            const auto what = Util::JStr(q, "what");
+                            const int pts = q.value("points", 0);
+                            out["kind"] = "quest";
+                            out["title"] = name + " | Quests & Challenges";
+                            out["meta"] = std::format("Hosted by {}{}", host, pts ? std::format(" · +{} Flare pts", pts) : std::string{});
+                            out["desc"] = TrimCut(what, 160);
+                            out["summary"] = std::format("Quest/challenge \"{}\" hosted by {}: {}.", name, host, what);
+                            return out;
+                        }
                     }
                 }
                 const auto st = Contests::Status();
@@ -726,7 +748,29 @@ namespace Links
             if (low == "skyrim.net/flare" || low.starts_with("skyrim.net/flare/")) {
                 out["site"] = "Flare";
                 out["color"] = "#b078ff";
-                const std::string sub = low.size() > 17 ? low.substr(17) : std::string{};
+                const std::string sub = low.size() > 17 ? a_norm.substr(17) : std::string{};
+                const std::string subLow = Util::Lower(sub);
+                if (!subLow.empty()) {
+                    const std::string itemId = subLow.starts_with("item/") ? subLow.substr(5) : subLow;
+                    const auto cat = Shop::Catalog();
+                    if (cat.is_object() && cat.contains("items") && cat["items"].is_array()) {
+                        for (const auto& it : cat["items"]) {
+                            if (Util::Lower(Util::JStr(it, "id")) != itemId) continue;
+                            const auto nm = Util::JStr(it, "name", itemId);
+                            const auto kind = Util::JStr(it, "kind");
+                            const auto desc = Util::JStr(it, "desc");
+                            const int price = it.value("price", 0);
+                            const bool earned = !Util::JStr(it, "unlock").empty();
+                            out["kind"] = "flare_item";
+                            out["id"] = Util::JStr(it, "id");
+                            out["title"] = nm + " · Flare Shop";
+                            out["meta"] = std::format("{}{}", kind.empty() ? "Cosmetic" : kind, earned ? " · Earned only" : std::format(" · {} Flare pts", price));
+                            out["desc"] = TrimCut(desc.empty() ? ("Flare cosmetic item (" + kind + ") on skyrim.net/flare.") : desc, 160);
+                            out["summary"] = std::format("Flare Shop item \"{}\" ({}, {}): {}", nm, kind, earned ? "earned only" : std::to_string(price) + " Flare points", desc);
+                            return out;
+                        }
+                    }
+                }
                 out["title"] = sub.empty() ? "Flare Points Market" : ("Flare · " + sub);
                 out["desc"] = "Spend Flare points on name effects, portrait frames, adornments, badges, and backgrounds.";
                 out["summary"] = "Flare points market on skyrim.net/flare" + (sub.empty() ? "" : "/" + sub) + ".";

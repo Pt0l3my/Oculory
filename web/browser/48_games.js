@@ -15,19 +15,33 @@ const prize = g => g.points ? `<span class="gmp">${FL_SPARK}${g.points.toLocaleS
 const upTo = s => s.replace(/^until /, 'Until ').replace(/^for /, 'For ');
 const people = (l, n) => l.slice(0, n).map(w => `<a class="lk" ${goP(w)}>${esc(w)}</a>`).join(', ');
 
+const EITHER_LBL = { crab_photos: 'mudcrab photo', crab_emojis: 'mudcrab emojis' };
 function questCard(q) {
   const what = q.event ? 'A special event' : q.week ? 'Quest of the week' : 'Quest of the day', pct = q.n ? Math.min(100, Math.round(100 * q.have / q.n)) : 0;
   let mid = '';
   if (q.type === 'riddle') mid = `<p class="gmr">\u201C${esc(q.riddle || '')}\u201D</p>${q.over ? '' : enterForm(q.post, 'Your answer')}`;
   else if (q.type === 'guilds') mid = `<p class="gmv">${esc(q.sides[0])} <i>against</i> ${esc(q.sides[1])}${q.sum && q.sum.length ? `: ${q.sum[0]} to ${q.sum[1]}` : ''}</p>`;
   else if (q.type === 'all') mid = `<div class="gmbar${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * q.sum[0] / q.n)}%"></i><span>${q.sum[0].toLocaleString('en-GB')} of ${q.n.toLocaleString('en-GB')}, all together</span></div><small>${q.yours[0] ? 'You: ' + q.yours[0] + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;   // 2.8.0
-  else if (q.type === 'rivals') mid = [[q.host, q.sum[0], q.n, q.yours[0], 0], [q.host2, q.sum[1], q.m, q.yours[1], 1]].map(([w, s, n, y, k]) => `<div class="gmbar${k ? ' two' : ''}"><i style="width:${Math.min(100, 100 * s / n)}%"></i><span>${esc(w)}: ${s.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('') + '<small>Whichever side is further along at the end wins.</small>';
+  else if (q.type === 'all_either') {
+    const s0 = (q.sum || [])[0] || 0, s1 = (q.sum || [])[1] || 0, m = +q.m || 1;
+    const l1 = EITHER_LBL[q.stat1] || 'option A', l2 = EITHER_LBL[q.stat2] || 'option B';
+    const y0 = (q.yours || [])[0] || 0, y1 = (q.yours || [])[1] || 0;
+    mid = `<div class="gmbar${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * s0 / Math.max(1, q.n))}%"></i><span>${s0.toLocaleString('en-GB')} of ${q.n.toLocaleString('en-GB')} ${l1}</span></div>`
+      + '<div class="gm-or">OR</div>'
+      + `<div class="gmbar two${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * s1 / m)}%"></i><span>${s1.toLocaleString('en-GB')} of ${m.toLocaleString('en-GB')} ${l2}</span></div>`
+      + `<small>${(y0 || y1) ? `You: ${y0} / ${y1}. ` : ''}Complete either goal, all of Skyrim together.</small>`;
+  } else if (q.type === 'either') {
+    const h1 = +q.have || 0, h2 = +q.have2 || 0, m = +q.m || 1;
+    const l1 = EITHER_LBL[q.stat1] || 'option A', l2 = EITHER_LBL[q.stat2] || 'option B';
+    mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : Math.min(100, Math.round(100 * h1 / Math.max(1, q.n)))}%"></i><span>${q.mine ? 'Done' : `${h1} of ${q.n} ${l1}`}</span></div>`
+      + (q.mine ? '' : `<div class="gm-or">OR</div><div class="gmbar two"><i style="width:${Math.min(100, Math.round(100 * h2 / m))}%"></i><span>${h2} of ${m} ${l2}</span></div>`);
+  } else if (q.type === 'rivals') mid = [[q.host, q.sum[0], q.n, q.yours[0], 0], [q.host2, q.sum[1], q.m, q.yours[1], 1]].map(([w, s, n, y, k]) => `<div class="gmbar${k ? ' two' : ''}"><i style="width:${Math.min(100, 100 * s / n)}%"></i><span>${esc(w)}: ${s.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('') + '<small>Whichever side is further along at the end wins.</small>';
   else if (q.type === 'hidden') mid = `<p class="gmv">Look for ${esc(q.whom)}${q.over ? '. Over.' : '. The hints come in World chat.'}</p>`;
   else if (q.type === 'most') mid = `<p>You: ${q.have}</p>${q.top.length ? `<ol class="gmt">${q.top.map(([w, n]) => `<li><a class="lk" ${goP(w)}>${esc(w)}</a><b>${n}</b></li>`).join('')}</ol>` : ''}`;
-  else if (q.n && q.only !== 'npc') mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : pct}%"></i><span>${q.mine ? 'Done' : `${q.have} of ${q.n}`}</span></div>${q.only === 'you' ? '<small>For everyone else: a good day\u2019s work at their trade.</small>' : ''}`;
+  else if (q.n && q.only !== 'npc') mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : pct}%"></i><span>${q.mine ? 'Done' : `${q.have} of ${q.n}`}</span></div>`;
   else if (q.only === 'npc') mid = '<small>Not one for you: only the people of the channel can do it.</small>';
-  return `<section data-key="${esc(q.key || '')}" class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
-    <footer>${prize(q)}<span class="gmu">${q.over ? 'Over' : esc(upTo(q.until))}</span></footer>${q.count ? `<div class="gmd">${q.type === 'race' || !q.type ? 'Done by' : 'Won by'} ${people(q.done, 6)}${q.count > 6 ? ` and ${q.count - 6} more` : ''}</div>` : ''}</section>`;
+  return `<section data-key="${esc(q.key || '')}" data-ctx-name="${esc(q.name || '')}" data-ctx-host="${esc(q.host || '')}" class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
+    <footer>${prize(q)}<span class="gmu">${q.over ? 'Over' : esc(upTo(q.until))}</span></footer>${q.count ? `<div class="gmd">${q.type === 'race' || !q.type || q.type === 'either' ? 'Done by' : 'Won by'} ${people(q.done, 6)}${q.count > 6 ? ` and ${q.count - 6} more` : ''}</div>` : ''}</section>`;
 }
 const enterForm = (post, hint) => post ? `<form class="gme" data-form="comment" data-id="${post}"><input name="t" maxlength="400" placeholder="${hint}" aria-label="${hint}"><button>Send</button></form>` : '';
 function contestCard(c) {
@@ -35,7 +49,7 @@ function contestCard(c) {
   const how = c.judging ? `<p class="gmv">${esc(c.host)} is choosing\u2026</p>` : c.medium === 'short' ? '<small>Every short put on SkyTube until then takes part.</small>'
     : pics ? `<button class="gmb" data-act="answerpost" data-id="${c.post}">${me ? 'Send another picture' : 'Enter with a picture'}</button><small>It opens the chatbox on their post: the camera, or a meme from the Memes tab.</small>` : enterForm(c.post, me ? 'A better one? It replaces yours' : 'Your entry');
   const entry = e => `<div class="gmen${e.you ? ' me' : ''}">${av(e.who, 34)}<div><b ${goP(e.who)}>${esc(e.who)}</b>${e.pic ? `<img src="${picS(e.pic)}" alt="" loading="lazy" data-act="bigpic" data-f="${esc(e.pic)}" data-n="${esc(e.who)}">` : ''}${e.cap ? `<p>\u201C${esc(e.cap)}\u201D</p>` : ''}${e.text ? `<p${e.id ? ` class="lk" data-go="short:${esc(e.id)}"` : ''}>${textHtml(e.text)}</p>` : ''}<small>\uD83D\uDC4D ${e.likes} \u00b7 \uD83D\uDC4E ${e.dislikes}${e.hype ? ' \u00b7 \uD83D\uDD25 ' + e.hype : ''}</small></div></div>`;
-  return `<section data-key="${esc(c.key || '')}" class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
+  return `<section data-key="${esc(c.key || '')}" data-ctx-name="${esc(c.name || '')}" data-ctx-host="${esc(c.host || '')}" class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
     ${c.pic ? `<img class="gmpic" src="${picS(c.pic)}" alt="">` : ''}${how}<footer>${prize(c)}<span class="gmu">${esc(upTo(c.until))}</span></footer>
     ${c.entries.length ? `<h4>${plural(c.entries.length, 'entry', 'entries')} <small>the best liked first</small></h4><div class="gmes">${c.entries.map(entry).join('')}</div>` : '<p class="mdnone">Nobody has sent anything in yet.</p>'}</section>`;
 }
@@ -109,6 +123,17 @@ function askCard({ x, k }) {
       const sum0 = (x.sum || [])[0] || 0, y0 = (x.yours || [])[0] || 0;
       mid = `<div class="gmbar${x.over ? ' full' : ''}"><i style="width:${n ? Math.min(100, Math.round(100 * sum0 / n)) : 0}%"></i><span>${Number(sum0).toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}, all together</span></div>`
         + `<small class="asknote">${y0 ? 'You: ' + y0 + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;
+    } else if (x.type === 'all_either') {
+      const s0 = (x.sum || [])[0] || 0, s1 = (x.sum || [])[1] || 0, m = +x.m || 1;
+      const l1 = EITHER_LBL[x.stat1] || 'option A', l2 = EITHER_LBL[x.stat2] || 'option B';
+      mid = `<div class="gmbar${x.over ? ' full' : ''}"><i style="width:${Math.min(100, Math.round(100 * s0 / Math.max(1, n)))}%"></i><span>${Number(s0).toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')} ${l1}</span></div>`
+        + '<div class="gm-or">OR</div>'
+        + `<div class="gmbar two${x.over ? ' full' : ''}"><i style="width:${Math.min(100, Math.round(100 * s1 / m))}%"></i><span>${Number(s1).toLocaleString('en-GB')} of ${m.toLocaleString('en-GB')} ${l2}</span></div>`;
+    } else if (x.type === 'either') {
+      const h1 = +x.have || 0, h2 = +x.have2 || 0, m = +x.m || 1;
+      const l1 = EITHER_LBL[x.stat1] || 'option A', l2 = EITHER_LBL[x.stat2] || 'option B';
+      mid = `<div class="gmbar${doneMine ? ' full' : ''}"><i style="width:${doneMine ? 100 : Math.min(100, Math.round(100 * h1 / Math.max(1, n)))}%"></i><span>${doneMine ? 'Done' : `${h1} of ${n} ${l1}`}</span></div>`
+        + (doneMine ? '' : `<div class="gm-or">OR</div><div class="gmbar two"><i style="width:${Math.min(100, Math.round(100 * h2 / m))}%"></i><span>${h2} of ${m} ${l2}</span></div>`);
     } else if (x.type === 'guilds') {
       const sides = x.sides || ['', ''], sum = x.sum || [];
       mid = `<div class="askmeta"><b>${esc(sides[0])}</b> <i>vs</i> <b>${esc(sides[1])}</b>${sum.length ? `: ${sum[0]} \u2013 ${sum[1]}` : ''}</div>`;
@@ -138,7 +163,7 @@ function askCard({ x, k }) {
       ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads (\uD83D\uDC4D ${lead.likes || 0}), ${plural(entries.length, 'entry', 'entries')}</span></div>`
       : '<small class="asknote">No entries yet.</small>';
   }
-  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="games:${esc(x.key || '')}">
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" data-ctx-name="${esc(x.name || '')}" data-ctx-host="${esc(x.host || '')}" role="button" data-go="games:${esc(x.key || '')}">
     <div class="ah">${av(x.host, 64)}<div><span class="k">${k === 'challenge' && MEDIUM[x.medium] ? MEDIUM[x.medium] + ' ' : ''}${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
     ${mid}${footRow}

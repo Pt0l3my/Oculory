@@ -349,7 +349,9 @@ namespace Undress
             if (const auto it = g_asked.find(fid); it != g_asked.end() && GameDay() - it->second < Num("wcUndressAskDays", 1, 0, 30) && GameDay() >= it->second) return;
         }
         static std::mt19937 rng{ std::random_device{}() };
-        if (std::uniform_int_distribution<int>(0, 99)(rng) >= Num("wcUndressAskChance", 35, 0, 100)) return;
+        const int baseChance = Num("wcUndressAskChance", 35, 0, 100);
+        const int askChance = Contests::ActiveStat("fitness_shot") ? std::max(baseChance, 85) : baseChance;
+        if (std::uniform_int_distribution<int>(0, 99)(rng) >= askChance) return;
         const auto worn = WornOf(a_actor);
         if (worn.empty()) return;
         json pieces = json::array();

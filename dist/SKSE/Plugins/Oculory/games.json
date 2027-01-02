@@ -268,11 +268,11 @@
   {
    "id": "crabs",
    "name": "Claws Out",
-   "what": "post a mudcrab photo or mudcrab emoji",
+   "what": "post {n} mudcrab photo (dead or alive) or {m} mudcrab emojis",
    "every": "day",
-   "stat": "crabs",
+   "stat": "crab_photos",
    "n": 1,
-   "points": 100,
+   "points": 120,
    "renown": 2,
    "gods": [
     "Sheogorath",
@@ -282,7 +282,10 @@
    "needs": [
     "wcEmoji"
    ],
-   "only": ""
+   "only": "",
+   "type": "either",
+   "stat2": "crab_emojis",
+   "m": 10
   },
   {
    "id": "wanted",
@@ -352,9 +355,7 @@
     "Zenithar",
     "Clavicus Vile"
    ],
-   "needs": [
-    "ecOn"
-   ],
+   "needs": [],
    "only": ""
   },
   {
@@ -477,7 +478,7 @@
    "what": "have your shorts watched {n} times",
    "every": "day",
    "stat": "views_all",
-   "n": 15,
+   "n": 8,
    "points": 150,
    "renown": 2,
    "gods": [
@@ -491,417 +492,9 @@
    "only": ""
   },
   {
-   "id": "kitchen",
-   "name": "Something Warm",
-   "what": "cook {n} meals",
-   "every": "day",
-   "stat": "cooked",
-   "n": 3,
-   "points": 110,
-   "renown": 2,
-   "gods": [
-    "Mara",
-    "Namira",
-    "Zenithar"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "books",
-   "name": "Quiet Hour",
-   "what": "read {n} books",
-   "every": "day",
-   "stat": "books",
-   "n": 2,
-   "points": 110,
-   "renown": 2,
-   "gods": [
-    "Julianos",
-    "Hermaeus Mora",
-    "Azura"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "hunt",
-   "name": "The Morning Hunt",
-   "what": "bring down {n} animals",
-   "every": "day",
-   "stat": "hunted",
-   "n": 3,
-   "points": 130,
-   "renown": 2,
-   "gods": [
-    "Hircine",
-    "Kynareth",
-    "Namira"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "forge",
-   "name": "Strike While It Is Hot",
-   "what": "make {n} weapons or pieces of armour",
-   "every": "day",
-   "stat": "forged",
-   "n": 2,
-   "points": 140,
-   "renown": 2,
-   "gods": [
-    "Zenithar",
-    "Malacath",
-    "Mehrunes Dagon"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "brew",
-   "name": "Something Is Bubbling",
-   "what": "brew {n} potions",
-   "every": "day",
-   "stat": "brewed",
-   "n": 2,
-   "points": 130,
-   "renown": 2,
-   "gods": [
-    "Peryite",
-    "Julianos",
-    "Namira"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "dungeon",
-   "name": "Into the Dark",
-   "what": "clear a dungeon",
-   "every": "day",
-   "stat": "dungeons",
-   "n": 1,
-   "points": 200,
-   "renown": 2,
-   "gods": [
-    "Meridia",
-    "Boethiah",
-    "Malacath"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "places",
-   "name": "Off the Road",
-   "what": "discover {n} places",
-   "every": "day",
-   "stat": "places",
-   "n": 2,
-   "points": 140,
-   "renown": 2,
-   "gods": [
-    "Kynareth",
-    "Azura",
-    "Hircine"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "undead",
-   "name": "Rest, Please",
-   "what": "put {n} undead back to rest",
-   "every": "day",
-   "stat": "undead",
-   "n": 3,
-   "points": 160,
-   "renown": 2,
-   "gods": [
-    "Arkay",
-    "Meridia",
-    "Stendarr"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "locks",
-   "name": "Nobody Saw",
-   "what": "pick {n} locks",
-   "every": "day",
-   "stat": "locks",
-   "n": 3,
-   "points": 120,
-   "renown": 2,
-   "gods": [
-    "Nocturnal",
-    "Mephala",
-    "Clavicus Vile"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "bench",
-   "name": "Sharper Than Yesterday",
-   "what": "improve {n} weapons or pieces of armour",
-   "every": "day",
-   "stat": "improved",
-   "n": 3,
-   "points": 130,
-   "renown": 2,
-   "gods": [
-    "Zenithar",
-    "Malacath",
-    "Mehrunes Dagon"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "stone",
-   "name": "Under Your Star",
-   "what": "find a standing stone",
-   "every": "day",
-   "stat": "stones",
-   "n": 1,
-   "points": 200,
-   "renown": 2,
-   "gods": [
-    "Azura",
-    "Akatosh",
-    "Hermaeus Mora"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "chests",
-   "name": "What the Dead Do Not Need",
-   "what": "open {n} chests",
-   "every": "day",
-   "stat": "chests",
-   "n": 3,
-   "points": 130,
-   "renown": 2,
-   "gods": [
-    "Nocturnal",
-    "Clavicus Vile",
-    "Zenithar"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "eat",
-   "name": "Seconds, Please",
-   "what": "eat {n} meals",
-   "every": "day",
-   "stat": "eaten",
-   "n": 2,
-   "points": 100,
-   "renown": 2,
-   "gods": [
-    "Sanguine",
-    "Mara",
-    "Namira"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "teacher",
-   "name": "Never Too Old",
-   "what": "have a trainer teach you something",
-   "every": "day",
-   "stat": "trained",
-   "n": 1,
-   "points": 140,
-   "renown": 2,
-   "gods": [
-    "Julianos",
-    "Talos",
-    "Boethiah"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "silver",
-   "name": "A Silver Tongue",
-   "what": "talk somebody round",
-   "every": "day",
-   "stat": "persuaded",
-   "n": 1,
-   "points": 160,
-   "renown": 2,
-   "gods": [
-    "Mephala",
-    "Dibella",
-    "Clavicus Vile"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "beasts",
-   "name": "Teeth and Claws",
-   "what": "bring down {n} monsters",
-   "every": "day",
-   "stat": "creatures",
-   "n": 2,
-   "points": 150,
-   "renown": 2,
-   "gods": [
-    "Hircine",
-    "Malacath",
-    "Stendarr"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "daedra",
-   "name": "Send Them Back",
-   "what": "send a Daedra back to Oblivion",
-   "every": "day",
-   "stat": "daedra",
-   "n": 1,
-   "points": 200,
-   "renown": 2,
-   "gods": [
-    "Stendarr",
-    "Meridia",
-    "Arkay"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "brawl",
-   "name": "Bare Knuckles",
-   "what": "win a brawl",
-   "every": "day",
-   "stat": "brawls",
-   "n": 1,
-   "points": 180,
-   "renown": 2,
-   "gods": [
-    "Malacath",
-    "Sanguine",
-    "Talos"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "shout",
-   "name": "Let Them Hear You",
-   "what": "shout {n} times",
-   "every": "day",
-   "stat": "shouted",
-   "n": 3,
-   "points": 120,
-   "renown": 2,
-   "gods": [
-    "Talos",
-    "Akatosh",
-    "Kynareth"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "souls",
-   "name": "Bottled",
-   "what": "trap {n} souls",
-   "every": "day",
-   "stat": "souls",
-   "n": 2,
-   "points": 150,
-   "renown": 2,
-   "gods": [
-    "Molag Bal",
-    "Vaermina",
-    "Clavicus Vile"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "herbs",
-   "name": "Green Fingers",
-   "what": "pick {n} plants",
-   "every": "day",
-   "stat": "picked",
-   "n": 5,
-   "points": 110,
-   "renown": 2,
-   "gods": [
-    "Kynareth",
-    "Peryite",
-    "Namira"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "nirnroot",
-   "name": "It Hums",
-   "what": "find a nirnroot",
-   "every": "day",
-   "stat": "nirnroots",
-   "n": 1,
-   "points": 170,
-   "renown": 2,
-   "gods": [
-    "Peryite",
-    "Nocturnal",
-    "Kynareth"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "wings",
-   "name": "Catch and Pluck",
-   "what": "catch {n} butterflies, moths or dragonflies",
-   "every": "day",
-   "stat": "wings",
-   "n": 2,
-   "points": 110,
-   "renown": 2,
-   "gods": [
-    "Dibella",
-    "Kynareth",
-    "Azura"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "favour",
-   "name": "Somebody Asked Nicely",
-   "what": "do somebody a favour",
-   "every": "day",
-   "stat": "favours",
-   "n": 1,
-   "points": 160,
-   "renown": 2,
-   "gods": [
-    "Mara",
-    "Stendarr",
-    "Arkay"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
    "id": "spell",
    "name": "A New Trick",
-   "what": "learn a spell",
+   "what": "learn a spell (from a tome or a tutor)",
    "every": "day",
    "stat": "spells",
    "n": 1,
@@ -913,75 +506,24 @@
     "Azura"
    ],
    "needs": [],
-   "only": "you"
+   "only": ""
   },
   {
-   "id": "better",
-   "name": "A Little Better",
-   "what": "get better at {n} things",
+   "id": "teacher",
+   "name": "Never Too Old",
+   "what": "take a lesson or training session",
    "every": "day",
-   "stat": "skills",
-   "n": 2,
+   "stat": "trained",
+   "n": 1,
    "points": 140,
    "renown": 2,
    "gods": [
-    "Boethiah",
+    "Julianos",
     "Talos",
-    "Julianos"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "sleep",
-   "name": "Sleep on It",
-   "what": "sleep {n} hours",
-   "every": "day",
-   "stat": "slept",
-   "n": 7,
-   "points": 100,
-   "renown": 2,
-   "gods": [
-    "Vaermina",
-    "Azura",
-    "Mara"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "market",
-   "name": "Across the Counter",
-   "what": "trade with {n} merchants",
-   "every": "day",
-   "stat": "barters",
-   "n": 3,
-   "points": 120,
-   "renown": 2,
-   "gods": [
-    "Zenithar",
-    "Clavicus Vile",
-    "Dibella"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "ghost",
-   "name": "Never There",
-   "what": "strike {n} times from the shadows",
-   "every": "day",
-   "stat": "sneaks",
-   "n": 3,
-   "points": 150,
-   "renown": 2,
-   "gods": [
-    "Nocturnal",
-    "Mephala",
     "Boethiah"
    ],
    "needs": [],
-   "only": "you"
+   "only": ""
   },
   {
    "id": "enter",
@@ -1000,6 +542,329 @@
    "needs": [
     "chOn"
    ],
+   "only": ""
+  },
+  {
+   "id": "meme_vip",
+   "name": "Brush With Fame",
+   "what": "post a meme with a Jarl, guild leader, or legend where both of you are visible",
+   "every": "day",
+   "stat": "meme_vip",
+   "n": 1,
+   "points": 200,
+   "renown": 2,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Clavicus Vile",
+    "Mephala",
+    "Nocturnal"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "fitness",
+   "name": "Earned in Sweat",
+   "what": "remove torso armor and post a training results photo showing abs, legs, or glutes",
+   "every": "day",
+   "stat": "fitness_shot",
+   "n": 1,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Hircine",
+    "Malacath",
+    "Boethiah",
+    "Kynareth",
+    "Sanguine"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "craft_shot",
+   "name": "Fresh From the Bench",
+   "what": "forge, cook, or distill/brew an item and post a photo or Phantasm shot of it",
+   "every": "day",
+   "stat": "craft_showcase",
+   "n": 1,
+   "points": 170,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Peryite",
+    "Sanguine",
+    "Mara",
+    "Julianos"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "teach_spell",
+   "name": "Pass the Torch",
+   "what": "teach a spell to someone",
+   "every": "day",
+   "stat": "spells_taught",
+   "n": 1,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Azura",
+    "Meridia"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "group_shot",
+   "name": "Squad Shot",
+   "what": "post a photo or selfie with two or more people in frame",
+   "every": "day",
+   "stat": "group_photo",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Dibella",
+    "Sanguine",
+    "Talos",
+    "Stendarr"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "sky_shot",
+   "name": "Skywatcher",
+   "what": "post a photo of the aurora, twin moons, sunrise, or sunset",
+   "every": "day",
+   "stat": "sky_shot",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Azura",
+    "Kynareth",
+    "Akatosh",
+    "Meridia"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": ""
+  },
+  {
+   "id": "show_phone",
+   "name": "Show and Tell",
+   "what": "show something on your resonator to someone in person",
+   "every": "day",
+   "stat": "show_phone",
+   "n": 1,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Sanguine",
+    "Sheogorath",
+    "Clavicus Vile",
+    "Azura"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "haggle",
+   "name": "Master Haggler",
+   "what": "win a haggle on a trade offer",
+   "every": "day",
+   "stat": "haggles_won",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Clavicus Vile",
+    "Zenithar",
+    "Nocturnal",
+    "Mephala"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "store_order",
+   "name": "Support Local Stores",
+   "what": "order an item from a merchant storefront",
+   "every": "day",
+   "stat": "store_orders",
+   "n": 1,
+   "points": 150,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Mara",
+    "Talos"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "commission",
+   "name": "Commission a Craftsman",
+   "what": "order a crafted item or service from a craftsman",
+   "every": "day",
+   "stat": "craft_ordered",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Julianos",
+    "Boethiah"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "lfm_help",
+   "name": "LFM Helper",
+   "what": "complete a task or bounty from the LFM channel",
+   "every": "day",
+   "stat": "lfm_done",
+   "n": 1,
+   "points": 180,
+   "renown": 2,
+   "gods": [
+    "Stendarr",
+    "Talos",
+    "Mara",
+    "Zenithar",
+    "Hircine"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "meeting",
+   "name": "Keep Your Word",
+   "what": "schedule and attend an in-person meeting",
+   "every": "day",
+   "stat": "meetings_kept",
+   "n": 1,
+   "points": 170,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Azura",
+    "Stendarr",
+    "Clavicus Vile",
+    "Mephala"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "wall_post",
+   "name": "Friendly Neighbour",
+   "what": "write on someone's SkyBook wall",
+   "every": "day",
+   "stat": "wall_posts",
+   "n": 1,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Mara",
+    "Dibella",
+    "Sanguine",
+    "Mephala",
+    "Sheogorath"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "tube_critic",
+   "name": "SkyTube Critic",
+   "what": "comment on or react to {n} SkyTube shorts",
+   "every": "day",
+   "stat": "tube_engage",
+   "n": 2,
+   "points": 130,
+   "renown": 2,
+   "gods": [
+    "Dibella",
+    "Sheogorath",
+    "Sanguine",
+    "Azura",
+    "Vaermina"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": ""
+  },
+  {
+   "id": "guild_pillar",
+   "name": "Guild Pillar",
+   "what": "contribute gold or supplies to your faction hall",
+   "every": "day",
+   "stat": "guild_contrib",
+   "n": 1,
+   "points": 160,
+   "renown": 2,
+   "gods": [
+    "Talos",
+    "Stendarr",
+    "Malacath",
+    "Boethiah",
+    "Zenithar",
+    "Jyggalag"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "herald",
+   "name": "Herald of the Hum",
+   "what": "share {n} Oculory link to a post, short, store, or quest in chat",
+   "every": "day",
+   "stat": "link_shares",
+   "n": 1,
+   "points": 120,
+   "renown": 2,
+   "gods": [
+    "Hermaeus Mora",
+    "Mephala",
+    "Azura",
+    "Julianos",
+    "Nocturnal"
+   ],
+   "needs": [],
    "only": ""
   },
   {
@@ -1090,43 +955,46 @@
    "m": 2
   },
   {
-   "id": "d_hunt_two",
-   "name": "From the Field to the Pot",
-   "what": "bring down an animal and cook {m} meals",
+   "id": "d_social_two",
+   "name": "Out and About",
+   "what": "write on a SkyBook wall and share {m} Oculory link",
    "every": "day",
-   "stat": "hunted",
+   "stat": "wall_posts",
    "n": 1,
-   "points": 150,
+   "points": 160,
    "renown": 2,
    "gods": [
-    "Hircine",
-    "Namira",
-    "Mara"
+    "Mara",
+    "Sanguine",
+    "Azura"
    ],
    "needs": [],
-   "only": "you",
+   "only": "",
    "type": "two",
-   "stat2": "cooked",
-   "m": 2
+   "stat2": "link_shares",
+   "m": 1
   },
   {
-   "id": "d_deep_two",
-   "name": "In and Out Again",
-   "what": "clear a dungeon and write a post",
+   "id": "d_trade_two",
+   "name": "Patron of Craft",
+   "what": "order from a storefront and win {m} haggle",
    "every": "day",
-   "stat": "dungeons",
+   "stat": "store_orders",
    "n": 1,
-   "points": 220,
+   "points": 190,
    "renown": 2,
    "gods": [
-    "Meridia",
-    "Hermaeus Mora",
-    "Malacath"
+    "Zenithar",
+    "Clavicus Vile",
+    "Nocturnal"
    ],
-   "needs": [],
-   "only": "you",
+   "needs": [
+    "dlOn",
+    "ecOn"
+   ],
+   "only": "",
    "type": "two",
-   "stat2": "posts",
+   "stat2": "haggles_won",
    "m": 1
   },
   {
@@ -1135,7 +1003,7 @@
    "what": "give {n} likes, all of Skyrim together",
    "every": "day",
    "stat": "likes_given",
-   "n": 25,
+   "n": 18,
    "points": 130,
    "renown": 2,
    "gods": [
@@ -1155,7 +1023,7 @@
    "what": "write {n} posts, all of Skyrim together",
    "every": "day",
    "stat": "posts",
-   "n": 30,
+   "n": 20,
    "points": 120,
    "renown": 2,
    "gods": [
@@ -1168,32 +1036,12 @@
    "type": "all"
   },
   {
-   "id": "d_all_crabs",
-   "name": "The Great Crab Count",
-   "what": "post {n} mudcrab photos or mudcrab emojis, all of Skyrim together",
-   "every": "day",
-   "stat": "crabs",
-   "n": 3,
-   "points": 130,
-   "renown": 2,
-   "gods": [
-    "Sheogorath",
-    "Peryite",
-    "Hircine"
-   ],
-   "needs": [
-    "wcEmoji"
-   ],
-   "only": "",
-   "type": "all"
-  },
-  {
    "id": "d_all_sold",
    "name": "Empty Shelves",
    "what": "sell {n} things, all of Skyrim together",
    "every": "day",
    "stat": "sold",
-   "n": 40,
+   "n": 15,
    "points": 140,
    "renown": 2,
    "gods": [
@@ -1213,7 +1061,7 @@
    "what": "take a side: write posts for {a}, or like other people's for {b}",
    "every": "day",
    "stat": "posts",
-   "n": 15,
+   "n": 12,
    "points": 180,
    "renown": 2,
    "gods": [
@@ -1227,7 +1075,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "likes_given",
-   "m": 20
+   "m": 16
   },
   {
    "id": "d_side_face",
@@ -1258,7 +1106,7 @@
    "what": "take a side: answer posts for {a}, or whisper for {b}",
    "every": "day",
    "stat": "replies",
-   "n": 15,
+   "n": 12,
    "points": 170,
    "renown": 2,
    "gods": [
@@ -1270,7 +1118,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "whispers",
-   "m": 8
+   "m": 6
   },
   {
    "id": "d_side_trade",
@@ -1278,7 +1126,7 @@
    "what": "take a side: sell things for {a}, or ask the market for things for {b}",
    "every": "day",
    "stat": "sold",
-   "n": 35,
+   "n": 15,
    "points": 180,
    "renown": 2,
    "gods": [
@@ -1292,7 +1140,49 @@
    "only": "",
    "type": "rivals",
    "stat2": "wanted",
-   "m": 5
+   "m": 4
+  },
+  {
+   "id": "d_side_craft",
+   "name": "Sweat or Steel",
+   "what": "take a side: post training photos for {a}, or crafted item showcases for {b}",
+   "every": "day",
+   "stat": "fitness_shot",
+   "n": 3,
+   "points": 190,
+   "renown": 2,
+   "gods": [
+    "Hircine",
+    "Dibella",
+    "Zenithar",
+    "Malacath"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPictures"
+   ],
+   "only": "",
+   "type": "rivals",
+   "stat2": "craft_showcase",
+   "m": 3
+  },
+  {
+   "id": "d_all_shares",
+   "name": "Spread the Word",
+   "what": "share {n} Oculory links, all of Skyrim together",
+   "every": "day",
+   "stat": "link_shares",
+   "n": 6,
+   "points": 140,
+   "renown": 2,
+   "gods": [
+    "Hermaeus Mora",
+    "Azura",
+    "Mephala"
+   ],
+   "needs": [],
+   "only": "",
+   "type": "all"
   },
   {
    "id": "w_likes",
@@ -1427,6 +1317,117 @@
    "only": ""
   },
   {
+   "id": "w_photos",
+   "name": "Chronicler of the North",
+   "what": "post {n} photos of Skyrim",
+   "every": "week",
+   "stat": "photos",
+   "n": 4,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Hermaeus Mora"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_memes",
+   "name": "Crown of Fools",
+   "what": "post {n} memes",
+   "every": "week",
+   "stat": "memes",
+   "n": 4,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Clavicus Vile"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_whispers",
+   "name": "Web of Secrets",
+   "what": "whisper {n} times",
+   "every": "week",
+   "stat": "whispers",
+   "n": 12,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Mephala",
+    "Nocturnal",
+    "Boethiah"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_guild",
+   "name": "Voice of the Hall",
+   "what": "write {n} lines in your faction's chat",
+   "every": "week",
+   "stat": "faction_lines",
+   "n": 10,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Malacath",
+    "Stendarr"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_wanted",
+   "name": "Always Shopping",
+   "what": "post {n} market requests (WTB)",
+   "every": "week",
+   "stat": "wanted",
+   "n": 4,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Nocturnal"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_helpful",
+   "name": "Reliable Hand",
+   "what": "answer {n} requests for goods or work",
+   "every": "week",
+   "stat": "answers",
+   "n": 4,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Stendarr",
+    "Mara"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
    "id": "w_crowds",
    "name": "Talk of Skyrim",
    "what": "write {n} posts that get five reactions",
@@ -1489,7 +1490,7 @@
    "what": "have your shorts watched {n} times",
    "every": "week",
    "stat": "views_all",
-   "n": 100,
+   "n": 60,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1520,176 +1521,6 @@
     "ptParty"
    ],
    "only": ""
-  },
-  {
-   "id": "w_dungeons",
-   "name": "Deeper Still",
-   "what": "clear {n} dungeons",
-   "every": "week",
-   "stat": "dungeons",
-   "n": 2,
-   "points": 1000,
-   "renown": 10,
-   "gods": [
-    "Meridia",
-    "Boethiah",
-    "Arkay"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_dragon",
-   "name": "Wings Over Skyrim",
-   "what": "take the soul of a dragon",
-   "every": "week",
-   "stat": "dragons",
-   "n": 1,
-   "points": 1000,
-   "renown": 10,
-   "gods": [
-    "Akatosh",
-    "Hircine",
-    "Talos"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_quests",
-   "name": "Somebody Has To",
-   "what": "finish {n} of the matters in your journal",
-   "every": "week",
-   "stat": "quests",
-   "n": 3,
-   "points": 900,
-   "renown": 10,
-   "gods": [
-    "Stendarr",
-    "Julianos",
-    "Azura"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_craft",
-   "name": "Master of the Bench",
-   "what": "improve {n} weapons or pieces of armour",
-   "every": "week",
-   "stat": "improved",
-   "n": 5,
-   "points": 700,
-   "renown": 10,
-   "gods": [
-    "Zenithar",
-    "Malacath",
-    "Mehrunes Dagon"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_stones",
-   "name": "Reader of Stones",
-   "what": "find {n} standing stones",
-   "every": "week",
-   "stat": "stones",
-   "n": 2,
-   "points": 900,
-   "renown": 10,
-   "gods": [
-    "Azura",
-    "Akatosh",
-    "Hermaeus Mora"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_monsters",
-   "name": "The Woods Are Quieter Now",
-   "what": "bring down {n} monsters",
-   "every": "week",
-   "stat": "creatures",
-   "n": 8,
-   "points": 850,
-   "renown": 10,
-   "gods": [
-    "Hircine",
-    "Stendarr",
-    "Malacath"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_undead",
-   "name": "Let Them Sleep",
-   "what": "put {n} undead back to rest",
-   "every": "week",
-   "stat": "undead",
-   "n": 12,
-   "points": 900,
-   "renown": 10,
-   "gods": [
-    "Arkay",
-    "Meridia",
-    "Stendarr"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_favours",
-   "name": "Known to Be Helpful",
-   "what": "do {n} favours",
-   "every": "week",
-   "stat": "favours",
-   "n": 4,
-   "points": 900,
-   "renown": 10,
-   "gods": [
-    "Mara",
-    "Stendarr",
-    "Arkay"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_travel",
-   "name": "Dust on the Boots",
-   "what": "discover {n} places",
-   "every": "week",
-   "stat": "places",
-   "n": 4,
-   "points": 850,
-   "renown": 10,
-   "gods": [
-    "Kynareth",
-    "Azura",
-    "Hircine"
-   ],
-   "needs": [],
-   "only": "you"
-  },
-  {
-   "id": "w_books",
-   "name": "By Candlelight",
-   "what": "read {n} books",
-   "every": "week",
-   "stat": "books",
-   "n": 5,
-   "points": 700,
-   "renown": 10,
-   "gods": [
-    "Julianos",
-    "Hermaeus Mora",
-    "Vaermina"
-   ],
-   "needs": [],
-   "only": "you"
   },
   {
    "id": "w_entries",
@@ -1723,6 +1554,377 @@
     "Peryite",
     "Jyggalag",
     "Zenithar"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_spells",
+   "name": "Arcane Scholar",
+   "what": "learn {n} spells (from tomes or tutors)",
+   "every": "week",
+   "stat": "spells",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Azura"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_trained",
+   "name": "Dedicated Pupil",
+   "what": "complete {n} training sessions or lessons",
+   "every": "week",
+   "stat": "trained",
+   "n": 3,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Julianos",
+    "Talos",
+    "Boethiah"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_all_crabs",
+   "name": "The Great Crab Count",
+   "what": "post {n} mudcrab photos (dead or alive) or {m} mudcrab emojis, all of Skyrim together",
+   "every": "week",
+   "stat": "crab_photos",
+   "n": 3,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Sheogorath",
+    "Peryite",
+    "Hircine"
+   ],
+   "needs": [
+    "wcEmoji"
+   ],
+   "only": "",
+   "type": "all_either",
+   "stat2": "crab_emojis",
+   "m": 50
+  },
+  {
+   "id": "w_meme_vip",
+   "name": "Toast of the Court",
+   "what": "post {n} memes with Jarls, guild leaders, or legends where both of you are visible",
+   "every": "week",
+   "stat": "meme_vip",
+   "n": 2,
+   "points": 950,
+   "renown": 10,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Clavicus Vile",
+    "Mephala"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_fitness",
+   "name": "Forged in Iron",
+   "what": "remove torso armor and post {n} training results photos showing abs, legs, or glutes",
+   "every": "week",
+   "stat": "fitness_shot",
+   "n": 3,
+   "points": 900,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Hircine",
+    "Malacath",
+    "Boethiah",
+    "Kynareth"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_craft_shot",
+   "name": "Master Artisan's Gallery",
+   "what": "forge, cook, or distill/brew and post {n} photos or Phantasm shots of your creations",
+   "every": "week",
+   "stat": "craft_showcase",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Peryite",
+    "Sanguine",
+    "Mara",
+    "Julianos"
+   ],
+   "needs": [
+    "wcPictures"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_teach_spell",
+   "name": "Arch-Tutor",
+   "what": "teach {n} spells to others",
+   "every": "week",
+   "stat": "spells_taught",
+   "n": 3,
+   "points": 950,
+   "renown": 10,
+   "gods": [
+    "Julianos",
+    "Hermaeus Mora",
+    "Azura",
+    "Meridia"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_group_shot",
+   "name": "Circle of Friends",
+   "what": "post {n} group photos or selfies with two or more people",
+   "every": "week",
+   "stat": "group_photo",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Dibella",
+    "Sanguine",
+    "Talos",
+    "Stendarr"
+   ],
+   "needs": [
+    "wcSelfies"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_sky_shot",
+   "name": "Chasing the Aurora",
+   "what": "post {n} photos of the aurora, moons, sunrise, or sunset",
+   "every": "week",
+   "stat": "sky_shot",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Azura",
+    "Kynareth",
+    "Akatosh",
+    "Meridia"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_show_phone",
+   "name": "Look at This",
+   "what": "show your resonator screen to others in person {n} times",
+   "every": "week",
+   "stat": "show_phone",
+   "n": 3,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Sanguine",
+    "Sheogorath",
+    "Clavicus Vile"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_haggle",
+   "name": "Silver-Tongued Merchant",
+   "what": "win {n} haggles on trade deals",
+   "every": "week",
+   "stat": "haggles_won",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Clavicus Vile",
+    "Zenithar",
+    "Nocturnal",
+    "Mephala"
+   ],
+   "needs": [
+    "dlOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_store_order",
+   "name": "Best Customer",
+   "what": "order {n} items from merchant storefronts",
+   "every": "week",
+   "stat": "store_orders",
+   "n": 3,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Mara",
+    "Talos"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_commission",
+   "name": "Patron of the Guilds",
+   "what": "commission {n} crafted items or services",
+   "every": "week",
+   "stat": "craft_ordered",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Julianos",
+    "Boethiah"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_lfm_help",
+   "name": "Hero for Hire",
+   "what": "complete {n} LFM tasks or bounties",
+   "every": "week",
+   "stat": "lfm_done",
+   "n": 3,
+   "points": 950,
+   "renown": 10,
+   "gods": [
+    "Stendarr",
+    "Talos",
+    "Mara",
+    "Hircine",
+    "Zenithar"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_meeting",
+   "name": "Always on Time",
+   "what": "schedule and attend {n} in-person meetings",
+   "every": "week",
+   "stat": "meetings_kept",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Azura",
+    "Stendarr",
+    "Clavicus Vile"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_wall_post",
+   "name": "Town Crier",
+   "what": "write on {n} people's SkyBook walls",
+   "every": "week",
+   "stat": "wall_posts",
+   "n": 5,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Mara",
+    "Dibella",
+    "Sanguine",
+    "Mephala"
+   ],
+   "needs": [],
+   "only": ""
+  },
+  {
+   "id": "w_tube_critic",
+   "name": "Front Row Critic",
+   "what": "comment on or react to {n} SkyTube shorts",
+   "every": "week",
+   "stat": "tube_engage",
+   "n": 8,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Dibella",
+    "Sheogorath",
+    "Sanguine",
+    "Vaermina"
+   ],
+   "needs": [
+    "wcShorts"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_guild_pillar",
+   "name": "Pillar of the Order",
+   "what": "contribute to your faction hall {n} times",
+   "every": "week",
+   "stat": "guild_contrib",
+   "n": 3,
+   "points": 850,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Stendarr",
+    "Malacath",
+    "Jyggalag",
+    "Zenithar"
+   ],
+   "needs": [
+    "ptParty"
+   ],
+   "only": ""
+  },
+  {
+   "id": "w_herald",
+   "name": "The Great Networker",
+   "what": "share {n} Oculory links in chat",
+   "every": "week",
+   "stat": "link_shares",
+   "n": 5,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Hermaeus Mora",
+    "Mephala",
+    "Azura",
+    "Julianos"
    ],
    "needs": [],
    "only": ""
@@ -1778,7 +1980,7 @@
    "what": "give {n} likes, all of Skyrim together",
    "every": "week",
    "stat": "likes_given",
-   "n": 150,
+   "n": 120,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1798,7 +2000,7 @@
    "what": "close {n} deals, all of Skyrim together",
    "every": "week",
    "stat": "deals",
-   "n": 20,
+   "n": 18,
    "points": 750,
    "renown": 10,
    "gods": [
@@ -1813,12 +2015,71 @@
    "type": "all"
   },
   {
+   "id": "w_all_sold",
+   "name": "Grand Bazaar",
+   "what": "sell {n} things, all of Skyrim together",
+   "every": "week",
+   "stat": "sold",
+   "n": 80,
+   "points": 750,
+   "renown": 10,
+   "gods": [
+    "Zenithar",
+    "Clavicus Vile",
+    "Malacath"
+   ],
+   "needs": [
+    "ecOn"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "w_all_posts",
+   "name": "Voice of the Province",
+   "what": "write {n} posts, all of Skyrim together",
+   "every": "week",
+   "stat": "posts",
+   "n": 100,
+   "points": 700,
+   "renown": 10,
+   "gods": [
+    "Talos",
+    "Sheogorath",
+    "Julianos"
+   ],
+   "needs": [],
+   "only": "",
+   "type": "all"
+  },
+  {
+   "id": "w_all_photos",
+   "name": "Skyrim in Pictures",
+   "what": "post {n} photos, all of Skyrim together",
+   "every": "week",
+   "stat": "photos",
+   "n": 20,
+   "points": 800,
+   "renown": 10,
+   "gods": [
+    "Kynareth",
+    "Azura",
+    "Dibella"
+   ],
+   "needs": [
+    "wcSelfies",
+    "wcPhotos"
+   ],
+   "only": "",
+   "type": "all"
+  },
+  {
    "id": "w_side_war",
    "name": "Words or Pictures",
    "what": "take a side: write posts for {a}, or put up memes, for {b}",
    "every": "week",
    "stat": "posts",
-   "n": 80,
+   "n": 60,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1832,7 +2093,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "memes",
-   "m": 10
+   "m": 8
   },
   {
    "id": "w_side_hype",
@@ -1840,7 +2101,7 @@
    "what": "take a side: hype posts for {a}, or earn gold for {b}",
    "every": "week",
    "stat": "hype_given",
-   "n": 12,
+   "n": 10,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1856,7 +2117,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "gold",
-   "m": 2500
+   "m": 2000
   }
  ],
  "events": [
@@ -1905,23 +2166,26 @@
    "only": ""
   },
   {
-   "id": "e_dragon",
-   "name": "The Great Hunt",
-   "what": "bring down a dragon",
+   "id": "e_craft",
+   "name": "The Grand Exposition",
+   "what": "the first to post {n} crafted, cooked, or brewed item showcases wins",
    "type": "race",
-   "hours": 72,
-   "points": 1500,
+   "hours": 48,
+   "points": 1400,
    "renown": 10,
    "gods": [
-    "Hircine",
-    "Akatosh",
-    "Mehrunes Dagon"
+    "Zenithar",
+    "Malacath",
+    "Julianos",
+    "Peryite"
    ],
-   "needs": [],
-   "stat": "dragons",
-   "n": 1,
+   "needs": [
+    "wcPictures"
+   ],
+   "stat": "craft_showcase",
+   "n": 3,
    "medium": "",
-   "only": "you"
+   "only": ""
   },
   {
    "id": "e_double",
@@ -2125,6 +2389,69 @@
    "dragons": false,
    "needs": [
     "wcPictures"
+   ]
+  },
+  {
+   "id": "c_vip_meme",
+   "name": "With the High and Mighty",
+   "what": "a meme with a Jarl, guild leader, or Skyrim celebrity where both of you are visible",
+   "every": "day",
+   "medium": "meme",
+   "judge": "the sheer nerve and comic timing of getting both faces in frame",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Sheogorath",
+    "Sanguine",
+    "Clavicus Vile",
+    "Mephala"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcPictures"
+   ]
+  },
+  {
+   "id": "c_fitness",
+   "name": "Training Results",
+   "what": "remove torso armor and post a training results photo showing abs, legs, or glutes",
+   "every": "day",
+   "medium": "selfie",
+   "judge": "athletic dedication, pose, and confidence",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Dibella",
+    "Hircine",
+    "Malacath",
+    "Boethiah",
+    "Kynareth"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
+  },
+  {
+   "id": "c_craft_shot",
+   "name": "Look What I Made",
+   "what": "a photo or Phantasm studio shot of something you forged, cooked, or brewed",
+   "every": "day",
+   "medium": "photo",
+   "judge": "craftsmanship, appetite appeal, and presentation",
+   "points": 300,
+   "renown": 5,
+   "gods": [
+    "Zenithar",
+    "Malacath",
+    "Peryite",
+    "Sanguine",
+    "Mara"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcPictures",
+    "wcSelfies"
    ]
   },
   {
@@ -3305,6 +3632,48 @@
    ],
    "dragons": true,
    "needs": []
+  },
+  {
+   "id": "w_landmark",
+   "name": "Pilgrimage of the Lens",
+   "what": "visit this week's peaceful Skyrim landmark and capture the finest photo there",
+   "every": "week",
+   "medium": "photo",
+   "judge": "composition, lighting, and capturing the spirit of the landmark",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Kynareth",
+    "Dibella",
+    "Azura",
+    "Mara"
+   ],
+   "dragons": true,
+   "needs": [
+    "wcSelfies"
+   ],
+   "landmark": true
+  },
+  {
+   "id": "w_c_fitness",
+   "name": "Temple of Iron",
+   "what": "remove torso armor and post your finest training results shot (abs, legs, or glutes)",
+   "every": "week",
+   "medium": "selfie",
+   "judge": "physique, discipline, lighting, and confidence",
+   "points": 1000,
+   "renown": 12,
+   "gods": [
+    "Dibella",
+    "Hircine",
+    "Malacath",
+    "Boethiah",
+    "Sanguine"
+   ],
+   "dragons": false,
+   "needs": [
+    "wcSelfies"
+   ]
   },
   {
    "id": "w_meme",

@@ -1565,6 +1565,8 @@ namespace Jobs
                 SeverRecordLedger(price, true, "Oculory Jobs", sv.provider, sv.town, "Spell lesson: " + spName);
                 Ledger::Count(sv.provider, "deals");
                 Ledger::Count("", "deals");
+                Ledger::Count(sv.provider, "spells_taught");
+                Ledger::Count("", "trained");
                 Activity::Note(sv.provider, std::format("taught {} the spell {} for {} gold", Util::PlayerName(), spName, price));
                 Chat::System(std::format("Learned {} from {} for {} gold.", spName, sv.provider, GoldStr(price)));
                 PushBrowser();
@@ -1662,6 +1664,8 @@ namespace Jobs
             SeverRecordLedger(totalGold, true, "Oculory Craft Order", sv.provider, sv.town, std::format("{}x {}", qty, chosen->name));
             Ledger::Count(sv.provider, "deals");
             Ledger::Count("", "deals");
+            Ledger::Count("", "craft_ordered");
+            Ledger::Count(sv.provider, "craft_showcase");
 
             // Realistic in-game crafting time: 1.5..8 game hours depending on quantity
             const float craftHours = std::clamp(1.2f + qty * 0.35f, 1.5f, 8.0f);

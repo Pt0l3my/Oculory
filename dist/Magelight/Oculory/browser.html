@@ -981,6 +981,7 @@ img{display:block;max-width:100%}
 .st-rcp-info{flex:1;min-width:0}.st-rcp-info h4{margin:0 0 4px;font:700 15.5px var(--ui);color:#fff}
 .st-meta{font-size:12.5px;color:#aeb8c4}.st-route{font-size:12.5px;color:#d6c69e;margin-top:3px}
 .st-alert{margin-top:7px;padding:7px 10px;border-radius:8px;background:#141921;border-left:3px solid #6b7d94;font-size:12.5px;color:#d2dae3}
+.st-alert.warn{border-left-color:#f0b94e;background:rgba(240,185,78,.11);color:#ffe0a3}
 .st-alert.err{border-left-color:#eb5858;background:rgba(235,88,88,.10);color:#ffb3b3}
 .st-alert.ok{border-left-color:#53c980;background:rgba(83,201,128,.10);color:#aef5c7}
 .st-log{margin:7px 0 0;padding-left:16px;font-size:12px;color:#98a5b5}.st-log li{margin:2px 0}.st-log small{color:#d8b770;margin-right:4px}
@@ -991,6 +992,16 @@ img{display:block;max-width:100%}
 .st-fb-h{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .rc-evcard.k-receipt{border-left:3px solid #e8b95a}
 .rc-evcard.k-transit{border-left:3px solid #6ec3ff}
+.gm-or{text-align:center;font:700 10.5px var(--ui);letter-spacing:.12em;color:#d6b776;opacity:.85;margin:3px 0}
+.oc-ctx{position:fixed;z-index:99999;min-width:228px;max-width:300px;padding:6px;border-radius:11px;background:linear-gradient(165deg,rgba(24,29,38,.98),rgba(14,17,24,.98));border:1px solid rgba(201,163,90,.38);box-shadow:0 14px 36px rgba(0,0,0,.62),0 0 0 1px rgba(255,255,255,.04) inset;backdrop-filter:blur(10px);color:#eef2f7;font:13px var(--ui)}
+.oc-ctx-h{padding:4px 9px 5px;font:700 11px var(--ui);letter-spacing:.04em;text-transform:uppercase;color:#d8b770;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oc-ctx-sep{height:1px;margin:5px 6px;background:linear-gradient(90deg,transparent,rgba(201,163,90,.28),transparent)}
+.oc-ctx-i{display:flex;align-items:center;gap:8px;width:100%;padding:7px 9px;border:0;border-radius:7px;background:transparent;color:#e9eef5;font:500 12.8px var(--ui);text-align:left;cursor:pointer;transition:background .12s,color .12s}
+.oc-ctx-i:hover:not(:disabled){background:rgba(201,163,90,.18);color:#fff}
+.oc-ctx-i:disabled{opacity:.38;cursor:default}
+.oc-ctx-i i{font-style:normal;width:16px;text-align:center;flex-shrink:0;font-size:13.5px}
+.oc-ctx-i span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.oc-ctx-i small{font-size:11px;color:#93a2b5;margin-left:6px}
 </style>
 <style>
 /* ---- the live pages' own pieces (the rest is the showcase's styles above) ---------------------------------------- */
@@ -6089,19 +6100,33 @@ const prize = g => g.points ? `<span class="gmp">${FL_SPARK}${g.points.toLocaleS
 const upTo = s => s.replace(/^until /, 'Until ').replace(/^for /, 'For ');
 const people = (l, n) => l.slice(0, n).map(w => `<a class="lk" ${goP(w)}>${esc(w)}</a>`).join(', ');
 
+const EITHER_LBL = { crab_photos: 'mudcrab photo', crab_emojis: 'mudcrab emojis' };
 function questCard(q) {
   const what = q.event ? 'A special event' : q.week ? 'Quest of the week' : 'Quest of the day', pct = q.n ? Math.min(100, Math.round(100 * q.have / q.n)) : 0;
   let mid = '';
   if (q.type === 'riddle') mid = `<p class="gmr">\u201C${esc(q.riddle || '')}\u201D</p>${q.over ? '' : enterForm(q.post, 'Your answer')}`;
   else if (q.type === 'guilds') mid = `<p class="gmv">${esc(q.sides[0])} <i>against</i> ${esc(q.sides[1])}${q.sum && q.sum.length ? `: ${q.sum[0]} to ${q.sum[1]}` : ''}</p>`;
   else if (q.type === 'all') mid = `<div class="gmbar${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * q.sum[0] / q.n)}%"></i><span>${q.sum[0].toLocaleString('en-GB')} of ${q.n.toLocaleString('en-GB')}, all together</span></div><small>${q.yours[0] ? 'You: ' + q.yours[0] + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;   // 2.8.0
-  else if (q.type === 'rivals') mid = [[q.host, q.sum[0], q.n, q.yours[0], 0], [q.host2, q.sum[1], q.m, q.yours[1], 1]].map(([w, s, n, y, k]) => `<div class="gmbar${k ? ' two' : ''}"><i style="width:${Math.min(100, 100 * s / n)}%"></i><span>${esc(w)}: ${s.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('') + '<small>Whichever side is further along at the end wins.</small>';
+  else if (q.type === 'all_either') {
+    const s0 = (q.sum || [])[0] || 0, s1 = (q.sum || [])[1] || 0, m = +q.m || 1;
+    const l1 = EITHER_LBL[q.stat1] || 'option A', l2 = EITHER_LBL[q.stat2] || 'option B';
+    const y0 = (q.yours || [])[0] || 0, y1 = (q.yours || [])[1] || 0;
+    mid = `<div class="gmbar${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * s0 / Math.max(1, q.n))}%"></i><span>${s0.toLocaleString('en-GB')} of ${q.n.toLocaleString('en-GB')} ${l1}</span></div>`
+      + '<div class="gm-or">OR</div>'
+      + `<div class="gmbar two${q.over ? ' full' : ''}"><i style="width:${Math.min(100, 100 * s1 / m)}%"></i><span>${s1.toLocaleString('en-GB')} of ${m.toLocaleString('en-GB')} ${l2}</span></div>`
+      + `<small>${(y0 || y1) ? `You: ${y0} / ${y1}. ` : ''}Complete either goal, all of Skyrim together.</small>`;
+  } else if (q.type === 'either') {
+    const h1 = +q.have || 0, h2 = +q.have2 || 0, m = +q.m || 1;
+    const l1 = EITHER_LBL[q.stat1] || 'option A', l2 = EITHER_LBL[q.stat2] || 'option B';
+    mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : Math.min(100, Math.round(100 * h1 / Math.max(1, q.n)))}%"></i><span>${q.mine ? 'Done' : `${h1} of ${q.n} ${l1}`}</span></div>`
+      + (q.mine ? '' : `<div class="gm-or">OR</div><div class="gmbar two"><i style="width:${Math.min(100, Math.round(100 * h2 / m))}%"></i><span>${h2} of ${m} ${l2}</span></div>`);
+  } else if (q.type === 'rivals') mid = [[q.host, q.sum[0], q.n, q.yours[0], 0], [q.host2, q.sum[1], q.m, q.yours[1], 1]].map(([w, s, n, y, k]) => `<div class="gmbar${k ? ' two' : ''}"><i style="width:${Math.min(100, 100 * s / n)}%"></i><span>${esc(w)}: ${s.toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}${y ? ', ' + y + ' yours' : ''}</span></div>`).join('') + '<small>Whichever side is further along at the end wins.</small>';
   else if (q.type === 'hidden') mid = `<p class="gmv">Look for ${esc(q.whom)}${q.over ? '. Over.' : '. The hints come in World chat.'}</p>`;
   else if (q.type === 'most') mid = `<p>You: ${q.have}</p>${q.top.length ? `<ol class="gmt">${q.top.map(([w, n]) => `<li><a class="lk" ${goP(w)}>${esc(w)}</a><b>${n}</b></li>`).join('')}</ol>` : ''}`;
-  else if (q.n && q.only !== 'npc') mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : pct}%"></i><span>${q.mine ? 'Done' : `${q.have} of ${q.n}`}</span></div>${q.only === 'you' ? '<small>For everyone else: a good day\u2019s work at their trade.</small>' : ''}`;
+  else if (q.n && q.only !== 'npc') mid = `<div class="gmbar${q.mine ? ' full' : ''}"><i style="width:${q.mine ? 100 : pct}%"></i><span>${q.mine ? 'Done' : `${q.have} of ${q.n}`}</span></div>`;
   else if (q.only === 'npc') mid = '<small>Not one for you: only the people of the channel can do it.</small>';
-  return `<section data-key="${esc(q.key || '')}" class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
-    <footer>${prize(q)}<span class="gmu">${q.over ? 'Over' : esc(upTo(q.until))}</span></footer>${q.count ? `<div class="gmd">${q.type === 'race' || !q.type ? 'Done by' : 'Won by'} ${people(q.done, 6)}${q.count > 6 ? ` and ${q.count - 6} more` : ''}</div>` : ''}</section>`;
+  return `<section data-key="${esc(q.key || '')}" data-ctx-name="${esc(q.name || '')}" data-ctx-host="${esc(q.host || '')}" class="gm${q.week ? ' week' : ''}${q.event ? ' event' : ''}${q.over ? ' over' : ''}">${hostHead(q, what)}<h3>${esc(q.name)}</h3><p class="gmw">${esc(q.what.charAt(0).toUpperCase() + q.what.slice(1))}.</p>${said(q)}${mid}
+    <footer>${prize(q)}<span class="gmu">${q.over ? 'Over' : esc(upTo(q.until))}</span></footer>${q.count ? `<div class="gmd">${q.type === 'race' || !q.type || q.type === 'either' ? 'Done by' : 'Won by'} ${people(q.done, 6)}${q.count > 6 ? ` and ${q.count - 6} more` : ''}</div>` : ''}</section>`;
 }
 const enterForm = (post, hint) => post ? `<form class="gme" data-form="comment" data-id="${post}"><input name="t" maxlength="400" placeholder="${hint}" aria-label="${hint}"><button>Send</button></form>` : '';
 function contestCard(c) {
@@ -6109,7 +6134,7 @@ function contestCard(c) {
   const how = c.judging ? `<p class="gmv">${esc(c.host)} is choosing\u2026</p>` : c.medium === 'short' ? '<small>Every short put on SkyTube until then takes part.</small>'
     : pics ? `<button class="gmb" data-act="answerpost" data-id="${c.post}">${me ? 'Send another picture' : 'Enter with a picture'}</button><small>It opens the chatbox on their post: the camera, or a meme from the Memes tab.</small>` : enterForm(c.post, me ? 'A better one? It replaces yours' : 'Your entry');
   const entry = e => `<div class="gmen${e.you ? ' me' : ''}">${av(e.who, 34)}<div><b ${goP(e.who)}>${esc(e.who)}</b>${e.pic ? `<img src="${picS(e.pic)}" alt="" loading="lazy" data-act="bigpic" data-f="${esc(e.pic)}" data-n="${esc(e.who)}">` : ''}${e.cap ? `<p>\u201C${esc(e.cap)}\u201D</p>` : ''}${e.text ? `<p${e.id ? ` class="lk" data-go="short:${esc(e.id)}"` : ''}>${textHtml(e.text)}</p>` : ''}<small>\uD83D\uDC4D ${e.likes} \u00b7 \uD83D\uDC4E ${e.dislikes}${e.hype ? ' \u00b7 \uD83D\uDD25 ' + e.hype : ''}</small></div></div>`;
-  return `<section data-key="${esc(c.key || '')}" class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
+  return `<section data-key="${esc(c.key || '')}" data-ctx-name="${esc(c.name || '')}" data-ctx-host="${esc(c.host || '')}" class="gm con${c.week ? ' week' : ''}${c.event ? ' event' : ''}">${hostHead(c, what)}<h3>${MEDIUM[c.medium] || ''} ${esc(c.name)}${c.theme ? ` <em>${esc(c.theme)}</em>` : ''}</h3><p class="gmw">${esc(c.what.charAt(0).toUpperCase() + c.what.slice(1))}.${c.judge ? ` <span>What counts: ${esc(c.judge)}.</span>` : ''}</p>${said(c)}
     ${c.pic ? `<img class="gmpic" src="${picS(c.pic)}" alt="">` : ''}${how}<footer>${prize(c)}<span class="gmu">${esc(upTo(c.until))}</span></footer>
     ${c.entries.length ? `<h4>${plural(c.entries.length, 'entry', 'entries')} <small>the best liked first</small></h4><div class="gmes">${c.entries.map(entry).join('')}</div>` : '<p class="mdnone">Nobody has sent anything in yet.</p>'}</section>`;
 }
@@ -6183,6 +6208,17 @@ function askCard({ x, k }) {
       const sum0 = (x.sum || [])[0] || 0, y0 = (x.yours || [])[0] || 0;
       mid = `<div class="gmbar${x.over ? ' full' : ''}"><i style="width:${n ? Math.min(100, Math.round(100 * sum0 / n)) : 0}%"></i><span>${Number(sum0).toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')}, all together</span></div>`
         + `<small class="asknote">${y0 ? 'You: ' + y0 + '. ' : ''}Everyone who had a hand in it is rewarded.</small>`;
+    } else if (x.type === 'all_either') {
+      const s0 = (x.sum || [])[0] || 0, s1 = (x.sum || [])[1] || 0, m = +x.m || 1;
+      const l1 = EITHER_LBL[x.stat1] || 'option A', l2 = EITHER_LBL[x.stat2] || 'option B';
+      mid = `<div class="gmbar${x.over ? ' full' : ''}"><i style="width:${Math.min(100, Math.round(100 * s0 / Math.max(1, n)))}%"></i><span>${Number(s0).toLocaleString('en-GB')} of ${n.toLocaleString('en-GB')} ${l1}</span></div>`
+        + '<div class="gm-or">OR</div>'
+        + `<div class="gmbar two${x.over ? ' full' : ''}"><i style="width:${Math.min(100, Math.round(100 * s1 / m))}%"></i><span>${Number(s1).toLocaleString('en-GB')} of ${m.toLocaleString('en-GB')} ${l2}</span></div>`;
+    } else if (x.type === 'either') {
+      const h1 = +x.have || 0, h2 = +x.have2 || 0, m = +x.m || 1;
+      const l1 = EITHER_LBL[x.stat1] || 'option A', l2 = EITHER_LBL[x.stat2] || 'option B';
+      mid = `<div class="gmbar${doneMine ? ' full' : ''}"><i style="width:${doneMine ? 100 : Math.min(100, Math.round(100 * h1 / Math.max(1, n)))}%"></i><span>${doneMine ? 'Done' : `${h1} of ${n} ${l1}`}</span></div>`
+        + (doneMine ? '' : `<div class="gm-or">OR</div><div class="gmbar two"><i style="width:${Math.min(100, Math.round(100 * h2 / m))}%"></i><span>${h2} of ${m} ${l2}</span></div>`);
     } else if (x.type === 'guilds') {
       const sides = x.sides || ['', ''], sum = x.sum || [];
       mid = `<div class="askmeta"><b>${esc(sides[0])}</b> <i>vs</i> <b>${esc(sides[1])}</b>${sum.length ? `: ${sum[0]} \u2013 ${sum[1]}` : ''}</div>`;
@@ -6212,7 +6248,7 @@ function askCard({ x, k }) {
       ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads (\uD83D\uDC4D ${lead.likes || 0}), ${plural(entries.length, 'entry', 'entries')}</span></div>`
       : '<small class="asknote">No entries yet.</small>';
   }
-  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="games:${esc(x.key || '')}">
+  return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" data-ctx-name="${esc(x.name || '')}" data-ctx-host="${esc(x.host || '')}" role="button" data-go="games:${esc(x.key || '')}">
     <div class="ah">${av(x.host, 64)}<div><span class="k">${k === 'challenge' && MEDIUM[x.medium] ? MEDIUM[x.medium] + ' ' : ''}${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
     ${mid}${footRow}
@@ -6559,6 +6595,7 @@ function storeStatusMeta(st) {
     in_transit:       ['In Transit', 'st-transit'],
     delivered:        ['Delivered', 'st-ok'],
     lost:             ['Lost in Transit', 'st-lost'],
+    issue:            ['Delivery Discrepancy', 'st-lost'],
     refund_requested: ['Refund Requested', 'st-req'],
     refunded:         ['Refunded', 'st-ok'],
     refund_rejected:  ['Refund Rejected', 'st-lost'],
@@ -6577,16 +6614,33 @@ function sellerRoleBadge(role, bizName) {
 
 function receiptCardHtml(rc) {
   const [stLbl, stCls] = storeStatusMeta(rc.status);
-  const canRefund = rc.buyerIsPlayer && (rc.status === 'lost' || (rc.status === 'in_transit' && (rc.remDays || 0) <= 0));
-  const canDispute = rc.buyerIsPlayer && !rc.disputeCaseId && (rc.status === 'refund_rejected' || rc.status === 'lost' || rc.status === 'refund_requested');
+  const ik = rc.issueKind || '';
+  const isPartial = ik === 'lost_partial' || ik === 'short_shipped';
+  const isWrong = ik === 'wrong_item' || ik === 'swapped_order';
+  const partialGold = isPartial && rc.missingQty > 0 ? Math.max(1, rc.missingQty * (rc.unitPrice || 1)) : (rc.totalGold || 0);
+  const canRefund = rc.buyerIsPlayer && (rc.status === 'lost' || rc.status === 'issue' || (rc.status === 'in_transit' && (rc.remDays || 0) <= 0));
+  const canReplace = rc.buyerIsPlayer && (rc.status === 'lost' || rc.status === 'issue');
+  const canDispute = rc.buyerIsPlayer && !rc.disputeCaseId && (rc.status === 'refund_rejected' || rc.status === 'lost' || rc.status === 'issue' || rc.status === 'refund_requested');
   const canRespond = rc.sellerIsPlayer && rc.status === 'refund_requested';
   const etaInfo = rc.channel === 'direct'
     ? 'Direct Oculory Trade (instant)'
     : rc.status === 'in_transit'
       ? `${esc(rc.originHold)} \u2192 ${esc(rc.destHold)} \u00b7 ${rc.remDays > 0 ? rc.remDays + 'd remaining' : 'Arriving shortly'} (${rc.etaDays}d courier)`
       : `${esc(rc.originHold)} \u2192 ${esc(rc.destHold)} \u00b7 ${rc.etaDays}d courier`;
+  let issueBanner = '';
+  if (ik === 'lost_partial') {
+    issueBanner = `<div class="st-alert warn">\u26A0\uFE0F <b>PARTIAL LOSS IN TRANSIT:</b> Ordered ${rc.qty} \u00d7 ${esc(rc.item)}, received <b>${rc.deliveredQty}</b> (<b>${rc.missingQty} missing</b>)${rc.lostReason ? ' \u2014 ' + esc(rc.lostReason) : ''}.</div>`;
+  } else if (ik === 'short_shipped') {
+    issueBanner = `<div class="st-alert warn">\u26A0\uFE0F <b>SHORT-SHIPPED BY MERCHANT:</b> Ordered ${rc.qty} \u00d7 ${esc(rc.item)}, sealed crate held only <b>${rc.deliveredQty}</b> (<b>${rc.missingQty} missing</b>).</div>`;
+  } else if (ik === 'wrong_item') {
+    issueBanner = `<div class="st-alert err">\u274C <b>WRONG ITEM SHIPPED:</b> Ordered ${esc(rc.item)} \u00d7${rc.qty}, received <b>${esc(rc.receivedItem || 'unknown item')} \u00d7${rc.receivedQty || 1}</b> instead.</div>`;
+  } else if (ik === 'swapped_order') {
+    issueBanner = `<div class="st-alert err">\uD83D\uDD00 <b>SWAPPED PARCEL:</b> Waybill addressed to <b>${esc(rc.swappedOwner || 'another customer')}</b> \u2014 received <b>${esc(rc.receivedItem || 'another parcel')} \u00d7${rc.receivedQty || 1}</b> instead of your ${esc(rc.item)} \u00d7${rc.qty}.</div>`;
+  } else if (rc.lostReason) {
+    issueBanner = `<div class="st-alert err">\u26A0\uFE0F <b>LOST IN TRANSIT:</b> ${esc(rc.lostReason)}</div>`;
+  }
   const logs = (rc.log || []).slice(-4);
-  return `<article class="card st-rcp" data-key="rcp:${rc.id}">
+  return `<article class="card st-rcp" data-key="rcp:${rc.id}" data-rcp-code="${esc(rc.code || ('RCP-' + rc.id))}" data-store-slug="${esc(rc.storeSlug || '')}">
     <div class="st-rcp-h">
       <div class="st-rcp-id">
         <span class="st-code">${esc(rc.code || ('RCP-' + rc.id))}</span>
@@ -6605,27 +6659,29 @@ function receiptCardHtml(rc) {
           \u00b7 Buyer: <a class="lk" ${goP(rc.buyer)}>${esc(rc.buyer)}</a>
         </div>
         <div class="st-route">\uD83D\uDE9A ${etaInfo}</div>
-        ${rc.lostReason ? `<div class="st-alert err">\u26A0\uFE0F Lost in transit: ${esc(rc.lostReason)}</div>` : ''}
+        ${issueBanner}
         ${rc.sellerReply ? `<div class="st-alert"><b>${esc(rc.seller)}:</b> \u201C${esc(rc.sellerReply)}\u201D</div>` : ''}
         ${rc.disputeVerdict ? `<div class="st-alert ok">\u2696 <b>Verdict (${rc.disputeWinner === 'buyer' ? 'Buyer won' : rc.disputeWinner === 'split' ? '50/50 Split' : 'Seller won'}):</b> ${esc(rc.disputeVerdict)}${rc.refundedGold ? ` \u00b7 ${rc.refundedGold}g refunded` : ''}</div>` : ''}
         ${logs.length ? `<ul class="st-log">${logs.map(l => `<li><small>Day ${Number(l.day || 0).toFixed(1)}</small> ${esc(l.text)}</li>`).join('')}</ul>` : ''}
       </div>
     </div>
     ${storeRefundOpen === rc.id && canRefund ? `<form class="st-inline-f" data-form="storeRefund" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">
-      <input name="reason" maxlength="200" placeholder="Reason for refund request (e.g. parcel never arrived)..." value="Parcel was lost in transit and never delivered.">
-      <button type="submit" class="pri sm">Submit Refund Request</button>
+      <input name="reason" maxlength="200" placeholder="Reason for refund request..." value="${esc(rc.issueDetail || 'Parcel was lost in transit and never delivered.')}">
+      <button type="submit" class="pri sm">${isPartial ? `Submit Partial Refund (${partialGold}g)` : 'Submit Refund Request'}</button>
       <button type="button" class="sec sm" data-act="storeRefundToggle" data-id="0">Cancel</button>
     </form>` : ''}
     ${storeRefundOpen === -rc.id && canDispute ? `<form class="st-inline-f" data-form="storeDispute" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">
-      <input name="statement" maxlength="220" placeholder="Statement for the moderator (Official Receipt ${esc(rc.code)} is attached automatically)...">
+      <input name="statement" maxlength="220" placeholder="Statement for moderator (Official Receipt ${esc(rc.code)} + Arrival Inspection Report attached)...">
       <button type="submit" class="pri sm">\u2696 Open Case in Resolution Center</button>
       <button type="button" class="sec sm" data-act="storeRefundToggle" data-id="0">Cancel</button>
     </form>` : ''}
     <div class="st-rcp-f">
       <div class="jacts">
-        ${canRefund ? `<button class="pri sm" data-act="storeRefundToggle" data-id="${rc.id}">Request Refund</button>` : ''}
-        ${canRespond ? `<button class="pri sm" data-act="storeAct" data-a="refund_approve" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Approve Refund (${rc.totalGold}g)</button><button class="sec sm" data-act="storeAct" data-a="refund_reject" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Reject Refund</button>` : ''}
-        ${canDispute ? `<button class="${rc.status === 'refund_rejected' ? 'pri' : 'sec'} sm" data-act="storeRefundToggle" data-id="${-rc.id}">\u2696 Open Dispute (Attach Receipt)</button>` : ''}
+        ${canRefund && isWrong ? `<button class="pri sm" data-act="storeAct" data-a="return_refund" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Return Wrong Item &amp; Refund (${rc.totalGold}g)</button>` : ''}
+        ${canRefund && !isWrong ? `<button class="pri sm" data-act="storeRefundToggle" data-id="${rc.id}">${isPartial ? `Request Partial Refund (${partialGold}g)` : 'Request Refund'}</button>` : ''}
+        ${canReplace ? `<button class="sec sm" data-act="storeAct" data-a="request_replacement" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">${isWrong ? 'Return &amp; Request Replacement' : isPartial ? `Request Missing (${rc.missingQty}\u00d7)` : 'Request Replacement'}</button>` : ''}
+        ${canRespond ? `<button class="pri sm" data-act="storeAct" data-a="refund_approve" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Approve Refund (${rc.requestedRefundGold || rc.totalGold}g)</button><button class="sec sm" data-act="storeAct" data-a="refund_reject" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Reject Refund</button>` : ''}
+        ${canDispute ? `<button class="${rc.status === 'refund_rejected' ? 'pri' : 'sec'} sm" data-act="storeRefundToggle" data-id="${-rc.id}">\u2696 Open Dispute (Attach Receipt &amp; Inspection)</button>` : ''}
         ${rc.disputeCaseId ? `<button class="pri sm" data-go="case:${rc.disputeCaseId}">\u2696 View Resolution Case #${rc.disputeCaseId}</button>` : ''}
         ${rc.storeSlug ? `<button class="sec sm" data-go="store:${esc(rc.storeSlug)}">Visit Store</button>` : ''}
       </div>
@@ -6841,7 +6897,7 @@ function urlOf(r) {
   if (r.p === 'home') return 'http://skyrim.net/';
   if (r.p === 'world') return 'http://skyrim.net/world';
   if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
-  if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'flare') return 'http://skyrim.net/flare' + (flOpen ? '/item/' + encodeURIComponent(flOpen) : (r.v && r.v !== 'featured' ? '/' + r.v : ''));
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
   if (r.p === 'store') return 'http://skyrim.net/store' + (r.slug ? '/' + encodeURIComponent(r.slug) : '');
@@ -6895,7 +6951,7 @@ function openSite(site, route) {
   return t;
 }
 function focusTab(t) {
-  closeShareMenu();
+  closeShareMenu(); closeCtxMenu();
   if (cur && cur !== t) cur.el.classList.remove('on');
   cur = t; t.el.classList.add('on');
   if (t.dirty) paint(t);
@@ -6909,7 +6965,7 @@ function closeTab(id) {
   saveState();
 }
 function go(t, route, noFocus) {
-  closeShareMenu();
+  closeShareMenu(); closeCtxMenu();
   wcShown = WC_LINES; bookShown = FEED_POSTS;
   t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(route); t.hi++;
   if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
@@ -6999,7 +7055,7 @@ function paint(t, keep) {
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'store' ? pageStore(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
-  if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
+  if (!keep) { wcShut(); closeShareMenu(); closeCtxMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
@@ -7033,7 +7089,7 @@ function homeFingerprint() {
     lead ? (lead.id + ':' + lead.pics[0].f) : '',
     top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
     S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
-    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.have2 || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
     S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
   ].join('|');
 }
@@ -7071,7 +7127,8 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/tag\/(.+)/))) { const t = tubeTags().find(x => slug(x) === m[1]); return ['skytube', t ? { p: 'tube', v: 'tag', tag: t } : { p: 'tube' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
-  if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
+  if ((m = orig.match(/^(?:skyrim\.net\/)?flare\/item\/([^/?#]+)\/?$/i))) { flOpen = decodeURIComponent(m[1]); return ['flare', { p: 'flare', v: 'featured' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) { flOpen = ''; return ['flare', { p: 'flare', v: m[1] || 'featured' }]; }
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
   if ((m = orig.match(/^(?:skyrim\.net\/)?store(?:\/([^/?#]+))?\/?$/i))) return ['store', { p: 'store', slug: m[1] ? decodeURIComponent(m[1]) : '' }];
@@ -7202,7 +7259,256 @@ function openShareMenu(anchor, item) {
 }
 document.addEventListener('mousedown', e => {
   if (sharePopEl && !sharePopEl.contains(e.target) && !(e.target.closest && e.target.closest('[data-act="shareMenu"],[data-act="shortShare"]'))) closeShareMenu();
+  if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 }, true);
+
+// ---- 2.9.8: Context-sensitive right-click menu across Oculory Browser -----------------------------------------------
+let ctxMenuEl = null;
+function closeCtxMenu() {
+  if (ctxMenuEl) { ctxMenuEl.remove(); ctxMenuEl = null; }
+}
+function copyText(str, label) {
+  if (!str) return;
+  send('clip', str);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(str); } catch (ex) {}
+  note((label || 'Copied link') + ': ' + str);
+}
+function ctxTargetFrom(el) {
+  if (!el || !el.closest) return null;
+  // 1. Direct Oculory hyperlink
+  const lnk = el.closest('a.oclink[data-url],a.oclink[href]');
+  if (lnk) {
+    const u = lnk.dataset.url || lnk.getAttribute('href') || '';
+    if (u) return { kind: 'link', label: lnk.textContent.trim().slice(0, 40) || 'Link', url: u };
+  }
+  // 2. Quest or Challenge card (Quests page or Home page)
+  const gm = el.closest('.gm[data-key],.ask[data-key]');
+  if (gm) {
+    const rawKey = gm.dataset.key || '';
+    const qKey = rawKey.startsWith('ask:') ? rawKey.slice(4) : rawKey;
+    const nm = gm.dataset.ctxName || (gm.querySelector('h3') ? gm.querySelector('h3').textContent.trim() : 'Quest');
+    const host = gm.dataset.ctxHost || '';
+    if (qKey) return { kind: 'quest', key: qKey, label: nm, host, url: 'http://skyrim.net/quests/' + encodeURIComponent(qKey) };
+  }
+  // 3. Flare Shop item card
+  const fl = el.closest('.flcard[data-id]');
+  if (fl && fl.dataset.id) {
+    const id = fl.dataset.id;
+    const nm = fl.querySelector('.flmeta b') ? fl.querySelector('.flmeta b').textContent.trim() : id;
+    return { kind: 'flare', id, label: nm + ' (Flare Shop)', url: 'http://skyrim.net/flare/item/' + encodeURIComponent(id) };
+  }
+  // 4. Storefront card or Receipt card
+  const rcp = el.closest('.st-rcp[data-rcp-code]');
+  if (rcp) {
+    const code = rcp.dataset.rcpCode || '';
+    const stSlug = rcp.dataset.storeSlug || '';
+    const itemNm = rcp.querySelector('h4') ? rcp.querySelector('h4').textContent.trim() : code;
+    return { kind: 'receipt', code, slug: stSlug, label: code + ' \u00b7 ' + itemNm, url: stSlug ? 'http://skyrim.net/store/' + encodeURIComponent(stSlug) : 'http://skyrim.net/store' };
+  }
+  const stCard = el.closest('.st-card[data-key^="st:"],[data-go^="store:"]');
+  if (stCard) {
+    const sl = stCard.dataset.key ? stCard.dataset.key.slice(3) : (stCard.dataset.go ? stCard.dataset.go.slice(6) : '');
+    if (sl) {
+      const nm = stCard.querySelector('h3') ? stCard.querySelector('h3').textContent.trim() : sl;
+      return { kind: 'store', slug: sl, label: nm + ' (Storefront)', url: 'http://skyrim.net/store/' + encodeURIComponent(sl) };
+    }
+  }
+  // 5. Resolution Center case card / link
+  const cas = el.closest('[data-go^="case:"]');
+  if (cas) {
+    const cid = cas.dataset.go.slice(5);
+    if (cid) return { kind: 'case', id: cid, label: 'Case #' + cid, url: 'http://skyrim.net/cases/' + cid };
+  }
+  // 6. SkyTube short card / link
+  const sh = el.closest('[data-go^="short:"]');
+  if (sh) {
+    const sid = sh.dataset.go.slice(6);
+    const sObj = S.shorts.find(x => x.id === sid);
+    return { kind: 'short', id: sid, label: (sObj && sObj.title) || 'SkyTube Short', url: 'http://skyrim.net/skytube/' + sid };
+  }
+  // 7. Hall of Echoes card / link
+  const hl = el.closest('[data-go^="hall:"],a.hcode');
+  if (hl) {
+    const hn = hl.dataset.go ? hl.dataset.go.slice(5) : (hl.textContent || '').replace(/[^0-9]/g, '');
+    if (hn) return { kind: 'hall', id: hn, label: 'Hall of Echoes H' + hn, url: 'http://skyrim.net/hall/h' + hn };
+  }
+  // 8. Guild Hall or Business link
+  const grp = el.closest('[data-go^="group:"]');
+  if (grp) {
+    const gid = grp.dataset.go.slice(6).split(':')[0];
+    const lbl = ((S.guilds[gid] || S.badges[gid] || {}).label) || gid;
+    return { kind: 'group', id: gid, label: lbl + ' (Guild Hall)', url: 'http://skyrim.net/skybook/group/' + encodeURIComponent(gid) };
+  }
+  const firm = el.closest('[data-go^="firm:"]');
+  if (firm) {
+    const fid = decodeURIComponent(firm.dataset.go.slice(5));
+    const f = (S.firms || []).find(x => x.id === fid || x.slug === fid || slug(x.name) === fid);
+    const fs = f ? (f.slug || slug(f.name)) : slug(fid);
+    return { kind: 'firm', id: fid, slug: fs, label: (f ? f.name : fid) + ' (Business)', url: 'http://skyrim.net/skybook/business/' + encodeURIComponent(fs) };
+  }
+  // 9. Lexicon entry
+  const lx = el.closest('[data-go^="lex:"],a.lexref');
+  if (lx && lx.dataset.go) {
+    const lslug = lx.dataset.go.slice(4);
+    const le = typeof lexOf === 'function' ? lexOf(lslug) : null;
+    return { kind: 'lexicon', id: lslug, label: (le && le.title) || 'The Lexicon', url: 'http://skyrim.net/lexicon' + (lslug ? '/' + lslug : '') };
+  }
+  // 10. NPC / Profile avatar or name
+  const whoEl = el.closest('[data-who],[data-go^="p:"],[data-go^="who:"]');
+  if (whoEl) {
+    let who = whoEl.dataset.who || '';
+    if (!who && whoEl.dataset.go) {
+      if (whoEl.dataset.go.startsWith('p:')) who = decodeURIComponent(whoEl.dataset.go.slice(2).split(':')[0]);
+      else if (whoEl.dataset.go.startsWith('who:')) who = whoEl.dataset.go.slice(4);
+    }
+    if (who) {
+      const display = isYou(who) ? S.player : who;
+      const pUrl = 'http://skyrim.net/skybook/' + (isYou(who) ? 'me' : slug(display));
+      return { kind: 'person', who: display, isSelf: isYou(who), label: display, url: pUrl };
+    }
+  }
+  // 11. SkyBook Post or Photo
+  const postEl = el.closest('.post[data-post],.msg[data-post]');
+  if (postEl && postEl.dataset.post) {
+    const pid = +postEl.dataset.post;
+    const p = S.posts.get(pid);
+    return { kind: 'post', id: pid, label: p ? (p.who + "'s post") : ('Post #' + pid), url: 'http://skyrim.net/skybook/post/' + pid };
+  }
+  const bigImg = el.closest('img[data-f],img[data-act="bigpic"]');
+  if (bigImg && bigImg.dataset.f) {
+    const who = bigImg.dataset.n || S.player;
+    const pUrl = 'http://skyrim.net/skybook/' + (isYou(who) ? 'me' : slug(who)) + '/photo/' + encodeURIComponent(bigImg.dataset.f);
+    return { kind: 'photo', file: bigImg.dataset.f, who, label: who + "'s picture", url: pUrl };
+  }
+  return null;
+}
+
+function openCtxMenu(e) {
+  if (!cur) return;
+  // Allow native menu only inside editable text fields if user wants native cut/paste, unless holding Shift
+  if (e.target && e.target.closest && e.target.closest('input,textarea') && !e.shiftKey) return;
+  e.preventDefault();
+  closeShareMenu();
+  closeCtxMenu();
+
+  const tgt = ctxTargetFrom(e.target);
+  const r = cur.hist[cur.hi];
+  const curUrl = (lbOn() && LB.url) ? LB.url : urlOf(r);
+  const curTitle = titleOf(r);
+  const sel = (window.getSelection && String(window.getSelection()).trim()) || '';
+
+  const items = [];
+  const addHead = txt => items.push({ head: txt });
+  const addSep = () => { if (items.length && !items[items.length - 1].sep) items.push({ sep: true }); };
+  const addAct = (ico, lbl, hint, fn, disabled) => items.push({ ico, lbl, hint: hint || '', fn, disabled: !!disabled });
+
+  if (sel) {
+    addAct('\uD83D\uDCCB', 'Copy selected text', '', () => copyText(sel, 'Copied text'));
+    addSep();
+  }
+
+  if (tgt) {
+    addHead(tgt.label);
+    if (tgt.url) {
+      addAct('\uD83D\uDD17', 'Copy link', '', () => copyText(tgt.url, 'Copied link'));
+      addAct('\u270E', 'Draft link in chatbox', 'Chat', () => send('share', { target: 'draft', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      addAct('\uD83D\uDCAC', 'Share to World chat', '#chat', () => send('share', { target: 'chat', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      if (tgt.kind === 'store' || tgt.kind === 'receipt' || tgt.kind === 'firm' || tgt.kind === 'flare') {
+        addAct('\u2696', 'Share to Trade chat', '#trade', () => send('share', { target: 'trade', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      } else if (tgt.kind === 'quest') {
+        addAct('\uD83D\uDCE3', 'Share to LFM chat', '#lfm', () => send('share', { target: 'lfm', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      } else if (tgt.kind === 'group') {
+        addAct('\uD83D\uDEE1\uFE0F', 'Share to Recruitment', '#recruit', () => send('share', { target: 'guild', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      }
+      addAct('\uD83D\uDEE1', 'Share to Party chat', '/p', () => send('share', { target: 'party', url: tgt.url, title: tgt.label, site: tgt.kind }));
+    }
+    if (tgt.kind === 'quest') {
+      addSep();
+      addAct('\u2728', 'Open quest details', '', () => goTo('games:' + tgt.key));
+      if (tgt.host) addAct('\uD83D\uDC51', 'View host (' + tgt.host + ')', '', () => goTo('p:' + encodeURIComponent(tgt.host)));
+    } else if (tgt.kind === 'flare') {
+      addSep();
+      addAct('\uD83D\uDD25', 'Inspect Flare item', '', () => { flOpen = tgt.id; paint(cur, true); drawTabs(); });
+    } else if (tgt.kind === 'receipt') {
+      addSep();
+      if (tgt.code) addAct('\uD83E\uDDFE', 'Copy receipt code (' + tgt.code + ')', '', () => copyText(tgt.code, 'Copied receipt'));
+      if (tgt.slug) addAct('\uD83C\uDFEA', 'Visit Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'store') {
+      addSep();
+      addAct('\uD83C\uDFEA', 'Open Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'person') {
+      addSep();
+      addAct('\uD83D\uDC64', 'Open SkyBook profile', '', () => goTo('p:' + encodeURIComponent(tgt.who)));
+      if (!tgt.isSelf) {
+        addAct('\uD83D\uDCAC', 'Whisper ' + tgt.who, '/w', () => send('draft', { text: '/w ' + tgt.who + ' ' }));
+        addAct('\uD83D\uDCC5', 'Schedule Meeting (now)', '', () => send('meet', { who: tgt.who, place: 'outside', when: 'now' }));
+        addAct('\uD83C\uDFEA', 'Check Storefront', '', () => goTo('store:' + encodeURIComponent('npc-' + slug(tgt.who))));
+        addAct('\u2696', 'Report in Resolution Center', '', () => { rcPrefill = tgt.who; rcTab = 'file'; openSite('cases', { p: 'cases', id: 0 }); });
+      }
+    } else if (tgt.kind === 'short') {
+      addSep();
+      addAct('\uD83C\uDFAC', 'Watch on SkyTube', '', () => goTo('short:' + tgt.id));
+    } else if (tgt.kind === 'case') {
+      addSep();
+      addAct('\u2696', 'Open Case #' + tgt.id, '', () => goTo('case:' + tgt.id));
+    } else if (tgt.kind === 'hall') {
+      addSep();
+      addAct('\uD83C\uDFC6', 'Open in Hall of Echoes', '', () => goTo('hall:' + tgt.id));
+    } else if (tgt.kind === 'group') {
+      addSep();
+      addAct('\uD83D\uDEE1\uFE0F', 'Open Guild Hall', '', () => goTo('group:' + tgt.id));
+    } else if (tgt.kind === 'firm') {
+      addSep();
+      addAct('\uD83C\uDFE2', 'Open SkyBook Business', '', () => goTo('firm:' + encodeURIComponent(tgt.id)));
+      addAct('\uD83C\uDFEA', 'Open Live Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'photo') {
+      addSep();
+      addAct('\uD83D\uDDBC\uFE0F', 'Open full picture', '', () => openLightbox(pic(tgt.file), tgt.who, 'Upload', '', 0, { file: tgt.file }));
+    } else if (tgt.kind === 'link') {
+      addSep();
+      addAct('\u2197', 'Open link', '', () => goTo('url:' + tgt.url));
+    }
+    addSep();
+  }
+
+  // Page-level navigation & link helpers
+  addHead('Page');
+  addAct('\uD83D\uDD17', 'Copy page link', '', () => copyText(curUrl, 'Copied page link'));
+  addAct('\u270E', 'Draft page link in chatbox', '', () => send('share', { target: 'draft', url: curUrl, title: curTitle, site: cur.site }));
+  addSep();
+  addAct('\u2190', 'Back', '', () => { if (cur.hi > 0) { cur.hi--; paint(cur); drawTabs(); } }, cur.hi === 0);
+  addAct('\u2192', 'Forward', '', () => { if (cur.hi < cur.hist.length - 1) { cur.hi++; paint(cur); drawTabs(); } }, cur.hi >= cur.hist.length - 1);
+  addAct('\u21BB', 'Reload page', '', () => { send('people', ''); want(r); paint(cur); drawTabs(); });
+
+  const menu = document.createElement('div');
+  menu.id = 'ocCtxMenu';
+  menu.className = 'oc-ctx';
+  menu.setAttribute('role', 'menu');
+  const fns = [];
+  menu.innerHTML = items.map(it => {
+    if (it.sep) return '<div class="oc-ctx-sep"></div>';
+    if (it.head) return `<div class="oc-ctx-h">${esc(it.head)}</div>`;
+    const idx = fns.length;
+    fns.push(it.fn);
+    return `<button type="button" class="oc-ctx-i" data-ci="${idx}"${it.disabled ? ' disabled' : ''}><i>${it.ico}</i><span>${esc(it.lbl)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</button>`;
+  }).join('');
+  document.body.appendChild(menu);
+  const mw = menu.offsetWidth || 236, mh = menu.offsetHeight || 240;
+  let left = e.clientX, top = e.clientY;
+  if (left + mw > innerWidth - 10) left = Math.max(10, e.clientX - mw);
+  if (top + mh > innerHeight - 10) top = Math.max(10, innerHeight - mh - 10);
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+  menu.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-ci]');
+    if (!b || b.disabled) return;
+    const fn = fns[+b.dataset.ci];
+    closeCtxMenu();
+    if (fn) fn();
+  });
+  ctxMenuEl = menu;
+}
+page.addEventListener('contextmenu', openCtxMenu);
 function note(text) { $('#status').textContent = String(text); }
 
 // ---- clicks -------------------------------------------------------------------------------------------------------
@@ -7430,8 +7736,8 @@ page.addEventListener('click', e => {
       send('guildAct', payload);
       break;
     }
-    case 'flitem': flOpen = d.id; paint(cur, true); break;
-    case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
+    case 'flitem': flOpen = d.id; paint(cur, true); drawTabs(); break;
+    case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); drawTabs(); } break;
     case 'flbuy': send('flareBuy', d.id); break;
     case 'flequip': send('flareEquip', { kind: d.k, id: d.id }); break;
     case 'keymod': S.key.mod = +d.v; send('set', { key: 'obKeyMod', value: ['off', 'shift', 'ctrl', 'alt'][+d.v] }); paint(cur, true); drawHint(); break;
@@ -7670,6 +7976,7 @@ function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B
 let shownAt = 0;   // 2.8.3: open-grace timestamp to prevent hotkey keydown bleed from immediately closing
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (ctxMenuEl) { closeCtxMenu(); e.preventDefault(); return; }
     if (sharePopEl) { closeShareMenu(); e.preventDefault(); return; }
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
@@ -7763,7 +8070,7 @@ function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
 function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
-function onHide() { wcShut(); closeShareMenu(); closeLightbox(); }
+function onHide() { wcShut(); closeShareMenu(); closeCtxMenu(); closeLightbox(); }
 
 openSite('home');
 drawHint();

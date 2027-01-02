@@ -407,7 +407,8 @@ namespace
             { "dcSide", "drag" },             // where: drag (where you put it; at first left of the avatar), left, right, top, below
             { "dcPos", json{ { "x", -1.0 }, { "y", -1.0 } } },
             { "stOn", true },                 // 2.9.7: Merchant Storefronts, real Skyrim inventory orders, 1-3d courier delivery & receipt ledgers
-            { "stLostChance", 8 },            // 2.9.7: % base chance a courier package is lost in transit (scaled by hold distance, 0-35%)
+            { "stLostChance", 8 },            // 2.9.7: % base chance a courier package is lost in transit (scaled by hold distance & route hazard, 0-35%)
+            { "stErrorChance", 6 },           // 2.9.8: % base chance of packing/shipping error (short-shipped, wrong item, or swapped order, 0-25%)
             { "stNpcOrders", true },          // 2.9.7: NPCs place occasional orders from Skyrim stores, logging receipts & occasional disputes
             { "ecCourtesans", json::array() },// names who keep company for coin (with ecNsfw; SeverActions' courtesans come by themselves)
             { "ecNsfw", false },              // with wcNsfw: courtesans are part of it

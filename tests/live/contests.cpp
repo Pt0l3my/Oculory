@@ -16,7 +16,9 @@ int main(int argc, char** argv)
     const auto c = Read(json::parse(in), wrong);
     Check(wrong.empty(), "the catalogue: " + wrong);
     const auto week = [](const std::vector<Task>& l) { return std::count_if(l.begin(), l.end(), [](const Task& t) { return t.week; }); };
-    Check(c.quests.size() == 100 && week(c.quests) == 30 && c.events.size() == 10 && c.challenges.size() == 100 && week(c.challenges) == 30 && c.riddles.size() >= 20, "how many there are");
+    Check(c.quests.size() >= 100 && week(c.quests) >= 40 && c.events.size() == 10 && c.challenges.size() >= 100 && week(c.challenges) >= 30 && c.riddles.size() >= 20, "how many there are");
+    for (const auto& t : c.quests) Check(t.only.empty(), t.id + ": zero player-only quests");
+    for (const auto& t : c.events) Check(t.only.empty(), t.id + ": zero player-only events");
     const std::vector<std::string> princes{ "Azura", "Boethiah", "Clavicus Vile", "Hermaeus Mora", "Hircine", "Jyggalag", "Malacath", "Mehrunes Dagon", "Mephala", "Meridia", "Molag Bal", "Namira", "Nocturnal", "Peryite", "Sanguine", "Sheogorath", "Vaermina" },
         divines{ "Akatosh", "Arkay", "Dibella", "Julianos", "Kynareth", "Mara", "Stendarr", "Talos", "Zenithar" };
     std::vector<Patron> hosts;

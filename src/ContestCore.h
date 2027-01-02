@@ -44,8 +44,8 @@ namespace ContestCore
     {
         Kind kind = Kind::Quest;
         std::string id, name, what, judge, stat, type, medium, only;
-        std::string stat2;           // 2.8.0: two: the second thing to do; rivals: what the other side does
-        bool week = false, dragons = false;
+        std::string stat2;           // 2.8.0: two: the second thing to do; rivals: what the other side does; 2.9.8: either/all_either alternate stat
+        bool week = false, dragons = false, landmark = false;
         long n = 0, n2 = 0;
         int points = 0, renown = 0;
         double hours = 24;
@@ -58,6 +58,25 @@ namespace ContestCore
         return out;
     }
     struct Riddle { std::string q; std::vector<std::string> a; };
+    // 2.9.8: Curated peaceful, zero-combat scenic landmarks of Skyrim (rotates weekly for landmark photo challenges)
+    inline const std::vector<std::string>& PeacefulLandmarks()
+    {
+        static const std::vector<std::string> k{
+            "the Gildergreen in Whiterun",
+            "the Blue Palace Courtyard in Solitude",
+            "the Dragonsreach Great Porch",
+            "the Temple of Mara in Riften",
+            "the College of Winterhold Courtyard",
+            "the steps of High Hrothgar",
+            "Eldergleam Sanctuary",
+            "the Skyforge in Whiterun",
+            "the Markarth Waterfalls",
+            "the Riften Canal Market",
+            "the Bannered Mare hearth in Whiterun",
+            "the Riverwood Mill by the White River"
+        };
+        return k;
+    }
     struct Catalogue
     {
         std::vector<Task> quests, events, challenges;
@@ -87,6 +106,7 @@ namespace ContestCore
                 try {
                     t.kind = a_kind, t.id = j.value("id", ""), t.name = j.value("name", ""), t.what = j.value("what", ""), t.judge = j.value("judge", ""), t.stat = j.value("stat", ""), t.type = j.value("type", "");
                     t.medium = j.value("medium", ""), t.only = j.value("only", ""), t.week = j.value("every", std::string("day")) == "week", t.dragons = j.value("dragons", a_kind != Kind::Challenge);
+                    t.landmark = j.value("landmark", false);
                     t.stat2 = j.value("stat2", ""), t.n2 = j.value("m", 0L);
                     t.n = j.value("n", 0L), t.points = std::clamp(j.value("points", 0), 0, 5000), t.renown = std::clamp(j.value("renown", 0), 0, 50), t.hours = std::clamp(j.value("hours", 24.0), 2.0, 240.0);
                     t.gods = strings(j, "gods"), t.needs = strings(j, "needs");
@@ -94,8 +114,9 @@ namespace ContestCore
                     a_wrong += std::string(a_key) + ": " + t.id + "; ";
                     continue;
                 }
-                static const std::set<std::string> kMedium{ "words", "meme", "selfie", "photo", "short", "caption" }, kType{ "race", "most", "contest", "double", "sale", "guilds", "hidden", "riddle" }, kQuest{ "", "two", "all", "rivals" };
-                const bool ok = !t.id.empty() && !t.name.empty() && !t.what.empty() && ids.insert(t.id).second && (a_kind != Kind::Quest || (!t.stat.empty() && t.n > 0 && kQuest.contains(t.type) && ((t.type != "two" && t.type != "rivals") || (!t.stat2.empty() && t.n2 > 0)))) && (a_kind != Kind::Challenge || kMedium.contains(t.medium)) &&
+                static const std::set<std::string> kMedium{ "words", "meme", "selfie", "photo", "short", "caption" }, kType{ "race", "most", "contest", "double", "sale", "guilds", "hidden", "riddle" }, kQuest{ "", "two", "all", "rivals", "either", "all_either" };
+                const bool needsTwo = (t.type == "two" || t.type == "rivals" || t.type == "either" || t.type == "all_either");
+                const bool ok = !t.id.empty() && !t.name.empty() && !t.what.empty() && ids.insert(t.id).second && (a_kind != Kind::Quest || (!t.stat.empty() && t.n > 0 && kQuest.contains(t.type) && (!needsTwo || (!t.stat2.empty() && t.n2 > 0)))) && (a_kind != Kind::Challenge || kMedium.contains(t.medium)) &&
                                 (a_kind != Kind::Event || (kType.contains(t.type) && (t.type != "race" || (!t.stat.empty() && t.n > 0)) && (t.type != "most" || !t.stat.empty()) && (t.type != "contest" || kMedium.contains(t.medium))));
                 if (ok) a_out.push_back(std::move(t));
                 else a_wrong += std::string(a_key) + ": " + t.id + "; ";

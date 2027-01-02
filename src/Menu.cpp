@@ -1939,8 +1939,11 @@ namespace
         {
             Dep d(!On(v, "stOn"));
             Slider(v, "stLostChance", "Lost-in-transit parcel chance (%)", 0.0f, 35.0f, "%.0f%%", true,
-                "Base percentage chance a courier shipment is lost on the road (scaled by delivery distance: lower within the same hold, "
-                "higher across Skyrim). Lost orders can be refunded by the seller or disputed in the Resolution Center with your official receipt.");
+                "Base percentage chance a courier shipment suffers full or partial loss on the road (scaled by delivery distance "
+                "and route hazards like The Reach, The Pale, The Rift, or Solstheim). Affected orders can be refunded or disputed.");
+            Slider(v, "stErrorChance", "Merchant shipping error chance (%)", 0.0f, 25.0f, "%.0f%%", true,
+                "Chance a delivered order arrives short-shipped, with the wrong item packed, or swapped with another Skyrim "
+                "customer's parcel. Automatic arrival inspection notifies both parties and attaches evidence for refunds or disputes.");
             Toggle(v, "stNpcOrders", "NPCs place store orders too",
                 "NPCs occasionally order supplies from Skyrim's storefronts, building real receipt histories and occasionally filing lost-package disputes.");
         }

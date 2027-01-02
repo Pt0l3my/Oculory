@@ -82,10 +82,38 @@ namespace ArmPose
         }
         return false;
     }
-    inline void Refresh(RE::NiAVObject* a_node)   // it and what hangs below it
+    // 2.9.8: Selective skeleton-only refresh — updates a_node plus ONLY children that are skeleton/Oculory nodes
+    // ("NPC ...", "CME ...", Oculory/Slate/Phone/Weapon/AnimObject) OR contain an "NPC " bone in their subtree.
+    // Every HDT-SMP cloth/sleeve/cape/dress/hair physics bone (regardless of author naming like "Bone001", "S_L_01",
+    // "Cloak01", "HDT_Sleeve") contains no "NPC " descendants and is NEVER overwritten back to rest local!
+    inline bool IsDirectSkeletonNode(const RE::NiAVObject* a_node)
     {
-        RE::NiUpdateData ud{};
-        a_node->Update(ud);
+        if (!a_node || a_node->name.empty()) return false;
+        const std::string_view n(a_node->name);
+        return n.starts_with("NPC ") || n.starts_with("CME ") || n.find("Oculory") != std::string_view::npos ||
+               n.find("Slate") != std::string_view::npos || n.find("Phone") != std::string_view::npos;
+    }
+    inline bool HasSkeletonDescendant(const RE::NiAVObject* a_node)
+    {
+        if (!a_node) return false;
+        if (IsDirectSkeletonNode(a_node)) return true;
+        if (const auto* node = const_cast<RE::NiAVObject*>(a_node)->AsNode()) {
+            for (const auto& c : node->GetChildren()) {
+                if (HasSkeletonDescendant(c.get())) return true;
+            }
+        }
+        return false;
+    }
+    inline void Refresh(RE::NiAVObject* a_node)   // 2.9.8: skeleton & Oculory subtree only (HDT-SMP cloth untouched!)
+    {
+        if (!a_node) return;
+        if (a_node->parent) a_node->world = a_node->parent->world * a_node->local;
+        if (auto* node = a_node->AsNode()) {
+            for (auto& c : node->GetChildren()) {
+                auto* o = c.get();
+                if (o && HasSkeletonDescendant(o)) Refresh(o);
+            }
+        }
     }
     // This frame's animation in a bone's world place: it and the bones it hangs from, nothing else of the body.
     inline void FreshUpTo(RE::NiAVObject* a_root, RE::NiAVObject* a_node)
@@ -384,9 +412,9 @@ namespace ArmPose
         const float a = (l0 * l0 - lDist * lDist + d * d) / (2.0f * d);
         const float h = std::sqrt(std::max(l0 * l0 - a * a, 0.0f));
         P3 j1Want = p0 + dir * a + pole * h;
-        // 2.9.6: Keep middle knuckle cleanly above the contact plane (+N) so the 3D finger mesh never dips through glass
+        // 2.9.8: Keep middle & distal knuckles cleanly above the contact plane (+N) so 3D fingertip skin never dips through glass
         const float j1N = Dot(j1Want - a_target, N);
-        if (j1N < 0.50f * a_scale) j1Want = j1Want + N * (0.50f * a_scale - j1N);
+        if (j1N < 0.78f * a_scale) j1Want = j1Want + N * (0.78f * a_scale - j1N);
         const auto d0 = Unit(j1Want - p0);
         TurnWorld(b0, Between(Unit(b1->world.translate - b0->world.translate), d0));
         // Second two segments (l1, l2) solve cleanly from actual j1 to a_target with slight arch along +N
@@ -402,7 +430,7 @@ namespace ArmPose
         const float h1 = std::sqrt(std::max(l1 * l1 - a1 * a1, 0.0f));
         P3 j2Want = j1 + dir1 * a1 + pole1 * h1;
         const float j2N = Dot(j2Want - a_target, N);
-        if (j2N < 0.22f * a_scale) j2Want = j2Want + N * (0.22f * a_scale - j2N);
+        if (j2N < 0.42f * a_scale) j2Want = j2Want + N * (0.42f * a_scale - j2N);
         const auto d1 = Unit(j2Want - j1);
         TurnWorld(b1, Between(Unit(b2->world.translate - j1), d1));
         const P3 j2 = b2->world.translate;
@@ -725,24 +753,27 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.5: Real IRL two-thumb cradle grip verified on BOTH synthetic AND real XPMSSE skeleton_female.nif:
-        // Both hands stay firmly on the phone's side edges & lower back (never dropping off the bottom of the phone!),
-        // with a clean subtle vertical + depth stack (left upper-mid back, right lower back) so fingers nest cleanly
-        // without clipping while both thumbs sit comfortably over the QWERTY keyboard.
+        // 2.9.8: Real-world symmetrical two-handed portrait texting cradle (verified on synthetic & XPMSSE skeletons):
+        // Both wrists sit symmetrically at the phone's lower-left and lower-right outer corners (no hand stacking!).
+        // Each palm runs UP along its side bezel so the MCP knuckles rest at the +/-2.25u side edges, and the 4 fingers
+        // bend ~70-80 deg at the MCP knuckles to lie flat behind the back casing meeting cleanly near center (zero hand
+        // overlap, zero fingers poking past the opposite bezel or in front of the glass), while both thumbs arch over the keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Both wrists stay right alongside the lower corners of the phone (height -5.14..+5.14 u), cleanly separated in U & N
-            const float posU = isRight ? -3.85f : -1.75f;
-            const float posN = isRight ? -3.45f : -1.85f;
-            const float posR = isRight ? 5.30f : 5.45f;
-            // Left fingers angle up-across the upper-mid back; right fingers cradle the lower back neatly behind/underneath
-            auto F = Unit(inward * (isRight ? 0.64f : 0.56f) + U * (isRight ? 0.16f : 0.78f) - N * (isRight ? 0.46f : 0.24f));
-            auto palm = Unit(N * (isRight ? 0.70f : 0.80f) + inward * (isRight ? 0.64f : 0.56f) + U * (isRight ? 0.30f : 0.16f));
+            // Symmetrical side-corner wrist placement: wrists sit cleanly on opposite lower outer edges, with each hand's
+            // curled fingers resting on its own half of the back casing (zero cross-centerline collision or stacking).
+            const float posR = 6.35f;
+            const float posU = -3.85f;
+            const float posN = -2.15f;
+            // Palm runs straight upward along the outer bezel (no inward tilt) so MCP knuckles sit cleanly outside the
+            // side edges and curled fingers stay strictly on their own left/right half of the back casing.
+            auto F = Unit(U * 0.93f - N * 0.36f);
+            auto palm = Unit(inward * 0.80f + N * 0.58f + U * 0.14f);
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
-            // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
-            const auto pole = R * (sx * (0.58f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.96f;
+            // Elbows rest comfortably beside & slightly behind the outer ribcage, clear of any bust size
+            const auto pole = R * (sx * (0.58f + 0.18f * a_bustPush)) - worldUp * 0.72f - a_fwd * 0.48f;
             Straighten(arm);
             Reach(arm, wrist, pole);
             if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {
@@ -764,12 +795,13 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Natural curled cradle behind casing: right fingers hug lower back, left fingers support mid back
-            if (isRight) {
-                Fingers(arm, { Bend{ 0.36f, 0.50f, 0.40f, 0.04f }, Bend{ 0.40f, 0.54f, 0.44f, 0.0f }, Bend{ 0.44f, 0.58f, 0.48f, -0.04f }, Bend{ 0.50f, 0.62f, 0.50f, -0.08f } }, a_scale);
-            } else {
-                Fingers(arm, { Bend{ 0.38f, 0.54f, 0.44f, 0.05f }, Bend{ 0.42f, 0.58f, 0.48f, 0.0f }, Bend{ 0.46f, 0.62f, 0.52f, -0.05f }, Bend{ 0.52f, 0.68f, 0.56f, -0.09f } }, a_scale);
-            }
+            // Fingers curl cleanly into their own half of the back casing so left and right fingertips never collide
+            Fingers(arm, {
+                Bend{ 1.15f, 1.02f, 0.68f, 0.04f },
+                Bend{ 1.20f, 1.06f, 0.72f, 0.0f },
+                Bend{ 1.25f, 1.10f, 0.74f, -0.04f },
+                Bend{ 1.30f, 1.14f, 0.76f, -0.08f }
+            }, a_scale);
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
 
@@ -1049,20 +1081,37 @@ namespace ArmPose
                         const float deadYaw = std::min(a_dead, 0.10f);
                         const float deadPitch = std::min(a_dead, 0.06f);
                         const auto trimDead = [](float v, float d) { return std::abs(v) <= d ? 0.0f : (v > 0.0f ? v - d : v + d); };
-                        const float headYaw = trimDead(targetYaw - curYaw, deadYaw) * a_w;
-                        const float headPitch = trimDead(targetPitch - curPitch, deadPitch) * a_w;
-                        const auto rotHead = [&](RE::NiAVObject* a_node, float a_frac) {
-                            const auto rYaw = AxisAngle(worldUp, -headYaw * a_frac);
-                            const auto rAxis = rYaw * flatRight;
-                            const auto rAll = AxisAngle(rAxis, headPitch * a_frac) * rYaw;
-                            a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (rAll * a_node->world.rotate));
-                            a_node->world = a_node->parent->world * a_node->local;
-                        };
-                        if (std::abs(headYaw) > 1e-3f || std::abs(headPitch) > 1e-3f) {
-                            rotHead(neck, 0.35f);
-                            FreshUpTo(neck, head);
-                            rotHead(head, 0.65f);
-                            a_m.turned = std::hypot(headYaw, headPitch);
+                        // 2.9.8: Absolute Spine2-anchored head orientation — computes exact world target direction from
+                        // Spine2 + (targetYaw, targetPitch) and turns directly to it (35% neck, 65% head) blended by a_w,
+                        // completely immune to partial-bone vanilla headtracking / TDM overwrites that caused nodding!
+                        const auto wantYawR = AxisAngle(worldUp, -targetYaw);
+                        const auto wantFaceDir = Unit(AxisAngle(wantYawR * flatRight, targetPitch) * (wantYawR * flatFwd));
+                        const float angOff = std::acos(std::clamp(Dot(face0, wantFaceDir), -1.0f, 1.0f));
+                        const float deadAll = std::min(deadYaw, deadPitch);
+                        if (angOff > deadAll) {
+                            const auto spinAxis = Cross(face0, wantFaceDir);
+                            if (Len(spinAxis) > 1e-4f) {
+                                const float spinAng = (angOff - deadAll) * a_w;
+                                const auto applyTurn = [&](RE::NiAVObject* a_node, float a_frac) {
+                                    const auto rStep = AxisAngle(spinAxis, spinAng * a_frac);
+                                    a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (rStep * a_node->world.rotate));
+                                    a_node->world = a_node->parent->world * a_node->local;
+                                };
+                                applyTurn(neck, 0.35f);
+                                FreshUpTo(neck, head);
+                                applyTurn(head, 0.65f);
+                                // Remove residual head roll relative to worldUp so sideways TDM roll never leaks through
+                                const auto fNow = Unit(head->world.rotate * a_ahead);
+                                const auto uNow = Unit(head->world.rotate * P3{ 0.0f, 0.0f, 1.0f });
+                                const auto uWant = Unit(worldUp - fNow * Dot(worldUp, fNow), uNow);
+                                const float rollAng = std::atan2(Dot(Cross(uNow, uWant), fNow), std::clamp(Dot(uNow, uWant), -1.0f, 1.0f));
+                                if (std::abs(rollAng) > 0.02f && std::abs(rollAng) < 1.2f) {
+                                    const auto rFix = AxisAngle(fNow, rollAng * a_w);
+                                    head->local.rotate = Square(head->parent->world.rotate.Transpose() * (rFix * head->world.rotate));
+                                    head->world = head->parent->world * head->local;
+                                }
+                                a_m.turned = std::hypot(trimDead(targetYaw - curYaw, deadYaw), trimDead(targetPitch - curPitch, deadPitch)) * a_w;
+                            }
                         }
                         // Measure exact residual angle from the turned head's eyes to a_at for FaceGen eye tracking!
                         const auto face1 = Unit(head->world.rotate * a_ahead);

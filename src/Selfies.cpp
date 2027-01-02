@@ -650,14 +650,30 @@ namespace
         }
 
         // People and wildlife: everyone loaded near.
+        const bool wantCrab = Contests::ActiveStat("crab_photos") || Contests::ActiveStat("crabs");
+        const bool wantVip = Contests::ActiveStat("meme_vip");
         if (auto* lists = RE::ProcessLists::GetSingleton()) {
             const auto consider = [&](RE::Actor* b) {
-                if (Util::Gone(b) || b == a_actor || b->IsDead() || !b->Is3DLoaded()) return;
+                if (Util::Gone(b) || b == a_actor || !b->Is3DLoaded()) return;
                 const float d = b->GetPosition().GetDistance(here);
                 const auto name = NameOf(b);
                 const auto low = Util::Lower(name);
                 auto* race = b->GetRace();
                 const auto raceName = race && race->GetFullName() ? Util::Lower(Util::GameText(race->GetFullName())) : std::string{};
+                // 2.9.8: Living OR dead mudcrabs are valid photo/selfie subjects (with +75 quest-priority boost!)
+                if ((raceName.find("mudcrab") != std::string::npos || low.find("mudcrab") != std::string::npos) && d < 2200.0f && !b->IsInCombat()) {
+                    const bool dead = b->IsDead();
+                    Subject s{ std::string("wildlife:mudcrab:") + std::format("{:08X}", b->GetFormID()), dead ? "a slain mudcrab" : "a mudcrab",
+                        dead ? "beside a dead mudcrab" : "with a mudcrab nearby", Kind::Wildlife, wantCrab ? 115 : 40 };
+                    s.ref = b->GetHandle();
+                    s.at = b->GetPosition();
+                    s.walk = !dead && d > 180.0f;
+                    s.back = true;
+                    s.distance = d;
+                    add(s);
+                    return;
+                }
+                if (b->IsDead()) return;
                 const bool hostile = b->IsHostileToActor(player) || b->IsInCombat();
                 if (raceName.find("dragon") != std::string::npos && raceName.find("priest") == std::string::npos) {   // a dragon at peace
                     if (!hostile && d < 4500.0f && d > 500.0f && !name.empty()) {
@@ -703,7 +719,10 @@ namespace
                 if (b->IsPlayerTeammate() && !Flag("wcSelfieFriends", true)) return;
                 int score = b->IsPlayerTeammate() ? 45 : channel ? 60 : 50;
                 for (const auto& r : WorldChat::Roster()) {
-                    if (Util::Lower(r.name) == low && r.group == "notable") score = 65;
+                    if (Util::Lower(r.name) == low && r.group == "notable") score = wantVip ? 125 : 65;
+                }
+                if (wantVip && (low.find("jarl") != std::string::npos || low.find("balgruuf") != std::string::npos || low.find("ulfric") != std::string::npos || low.find("elisif") != std::string::npos || low.find("tullius") != std::string::npos || low.find("maven") != std::string::npos || low.find("brynjolf") != std::string::npos || low.find("kodlak") != std::string::npos || low.find("tolfdir") != std::string::npos || low.find("serana") != std::string::npos)) {
+                    score = std::max(score, 125);
                 }
                 if (Selfies::Has(b)) return;   // 2.5.0: busy with their own
                 bool losUnused = false;
@@ -1297,7 +1316,10 @@ namespace
             if (photo) a_s.cur.at = target;
             a_s.spot = spot;
             a_s.progressAt = Clock::now();
-            if (!a_s.asked && a_s.taken == 0 && a_s.used.size() <= 1) Undress::Consider(a_actor, sub.phrase, a_s.id);   // now and then, by their own choice (NSFW)
+            if (!a_s.asked && a_s.taken == 0 && a_s.used.size() <= 1) {
+                const bool fitnessQuest = Contests::ActiveStat("fitness_shot");
+                Undress::Consider(a_actor, fitnessQuest ? (sub.phrase + " — Oculory workout/training results quest is active (remove torso armor to show abs, legs, or glutes)") : sub.phrase, a_s.id);
+            }
             if (sub.ref && away > 70.0f) {
                 const float speed = (photo || away > 260.0f) ? 1.0f : 0.0f;   // 2.8.4: run closer for photos and longer approaches
                 a_s.marker = PlaceMarker(a_actor, spot);

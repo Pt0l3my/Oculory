@@ -195,28 +195,40 @@ namespace
             }
         };
         put(a_t.stat, a_t.only != "npc", a_t.only != "you");
-        if (!a_t.stat2.empty()) put(a_t.stat2, a_t.only != "npc", a_t.only != "you");   // 2.8.0
-        if (a_t.only == "you") for (const auto& [stat, n] : DayWork()) put(stat, false, true);
+        if (!a_t.stat2.empty()) put(a_t.stat2, a_t.only != "npc", a_t.only != "you");   // 2.8.0 / 2.9.8: two, rivals, either, all_either
         return out;
     }
     // Who has done it by now: small letters, how much. a_now: another Snapshot.
     std::vector<std::pair<std::string, long>> Doing(const Task& a_t, const Run& a_r, const std::map<std::string, long>& a_now, bool a_all)
     {
         std::vector<std::pair<std::string, long>> out;
-        const long times = a_r.event ? std::max(1L, std::lround(a_t.hours / 24)) : a_r.week ? 6 : 1;
+        if (a_t.type == "either") {
+            // 2.9.8: Dual-target quest (e.g. 1 mudcrab photo OR 10 mudcrab emojis): either stat meeting its target completes it
+            std::set<std::string> people;
+            for (const auto& [k, n] : a_now) {
+                const auto bar = k.find('|');
+                if (bar != std::string::npos) people.insert(k.substr(bar + 1));
+            }
+            for (const auto& who : people) {
+                const auto k1 = a_t.stat + "|" + who, k2 = a_t.stat2 + "|" + who;
+                const auto n1 = a_now.find(k1), h1 = a_r.base.find(k1);
+                const auto n2 = a_now.find(k2), h2 = a_r.base.find(k2);
+                const long g1 = (n1 == a_now.end() ? 0L : n1->second) - (h1 == a_r.base.end() ? 0L : h1->second);
+                const long g2 = (n2 == a_now.end() ? 0L : n2->second) - (h2 == a_r.base.end() ? 0L : h2->second);
+                if (a_all ? (g1 > 0 || g2 > 0) : ((a_t.n > 0 && g1 >= a_t.n) || (a_t.n2 > 0 && g2 >= a_t.n2))) {
+                    out.emplace_back(who, std::max(g1, g2));
+                }
+            }
+            return out;
+        }
         for (const auto& [k, n] : a_now) {
             const auto bar = k.find('|');
             const auto stat = k.substr(0, bar), who = k.substr(bar + 1);
             if (stat == a_t.stat2 && stat != a_t.stat) continue;   // looked at with the first
             const auto had = a_r.base.find(k);
             const long got = n - (had == a_r.base.end() ? 0 : had->second);
-            long need = a_t.n;
-            if (a_t.only == "you" && !who.empty()) {
-                const auto w = DayWork().find(stat);
-                if (w == DayWork().end()) continue;
-                need = w->second * times;
-            }
-            if (a_t.type == "two" && (who.empty() || a_t.only != "you") && !a_all) {   // 2.8.0: the other half as well
+            const long need = a_t.n;
+            if (a_t.type == "two" && !a_all) {   // 2.8.0: the other half as well
                 const auto k2 = a_t.stat2 + "|" + who;
                 const auto n2 = a_now.find(k2), had2 = a_r.base.find(k2);
                 if ((n2 == a_now.end() ? 0 : n2->second) - (had2 == a_r.base.end() ? 0 : had2->second) < a_t.n2) continue;
@@ -306,7 +318,7 @@ namespace
         if (a_contest || a_t.type == "hidden" || a_t.type == "riddle") return out + " for the winner";
         if (a_t.type == "guilds") return out + " for those on the winning side";
         if (a_t.type == "most") return out + " for whoever has the most";
-        if (a_t.type == "all") return out + " for everyone who had a hand in it";
+        if (a_t.type == "all" || a_t.type == "all_either") return out + " for everyone who had a hand in it";
         if (a_t.type == "rivals") return out + " for those on the winning side";
         return out + (a_t.type == "race" ? " for the first, half of it for everyone after" : " for everyone who does it");
     }
@@ -319,7 +331,8 @@ namespace
         if (a_t.type == "riddle") return "the first right answer written in World wins";
         if (a_t.type == "hidden") return "whoever stands before them first wins";
         if (a_t.type == "double" || a_t.type == "sale") return {};
-        if (a_t.type == "all") return "all of Skyrim does it together: whatever anybody does counts, and the sum so far stands on the network's page Quests and challenges";
+        if (a_t.type == "all" || a_t.type == "all_either") return "all of Skyrim does it together: whatever anybody does counts, and the sum so far stands on the network's page Quests and challenges";
+        if (a_t.type == "either") return "do either option to finish it; progress stands on the network's page Quests and challenges";
         if (a_t.type == "rivals") return "one takes a side by doing what that side does; whichever is further along at the end wins";
         return std::string("it is counted by itself as one does it, and how far one is stands on the network's page Quests and challenges") + (a_t.only == "you" ? "; for most people a good day's work at their own trade counts" : "");
     }
@@ -428,6 +441,14 @@ namespace
         if (contest) {
             Contest c;
             c.id = a_task.id, c.host = a_slot.host.name, c.hostKind = a_slot.host.kind, c.theme = a_theme, c.post = a_post, c.week = a_slot.week, c.event = a_slot.kind == Kind::Event, c.why = a_why;
+            // 2.9.8: Rotating weekly peaceful landmark challenge — pick this week's combat-free Skyrim landmark
+            if (a_task.landmark) {
+                const auto& marks = PeacefulLandmarks();
+                if (!marks.empty()) {
+                    const int wk = std::max(0, WeekOf(now));
+                    c.theme = marks[static_cast<std::size_t>(wk) % marks.size()];
+                }
+            }
             c.from = now, c.until = a_slot.until, c.pay = a_slot.pay;
             Own(c);
             if (a_task.medium == "caption" && !PictureFor(c)) return;
@@ -684,37 +705,48 @@ namespace
         }
     }
 
-    // 2.8.0: what all do together, and what two sides do against each other: the sums, and the end of it. Game thread.
+    // 2.8.0 / 2.9.8: what all do together (all / all_either), and what two sides do against each other: the sums, and the end of it. Game thread.
     void Together_(double a_now)
     {
         std::vector<std::pair<Run, Task>> some;
         {
             std::scoped_lock lock(g_mx);
-            for (const auto& r : g_runs) if (const auto* t = TaskOf(r); t && !r.over && (t->type == "all" || t->type == "rivals")) some.emplace_back(r, *t);
+            for (const auto& r : g_runs) if (const auto* t = TaskOf(r); t && !r.over && (t->type == "all" || t->type == "all_either" || t->type == "rivals")) some.emplace_back(r, *t);
         }
         for (const auto& [r, t] : some) {
             const auto got = Sides(t, r, Snapshot(t));
             std::array<long, 2> sum{};
             for (std::size_t i = 0; i < 2; ++i) for (const auto& [who, n] : got[i]) sum[i] += n;
-            const bool all = t.type == "all", reached = all && sum[0] >= t.n, end = !all && a_now >= r.until;
+            const bool allEither = t.type == "all_either";
+            const bool all = (t.type == "all" || allEither);
+            const bool reached = allEither ? ((t.n > 0 && sum[0] >= t.n) || (t.n2 > 0 && sum[1] >= t.n2)) : (all && sum[0] >= t.n);
+            const bool end = !all && a_now >= r.until;
             const auto had = r.more.value("sum", json::array());
             if (!reached && !end && had.size() == 2 && had[0] == sum[0] && had[1] == sum[1]) continue;
             // how far each is along: the sides do different things
             const std::size_t won = !all && static_cast<double>(sum[1]) / std::max(1L, t.n2) > static_cast<double>(sum[0]) / std::max(1L, t.n) ? 1 : 0;
             const auto host2 = Util::JStr(r.more, "host2");
+            // For all_either, merge contributors from BOTH stat1 and stat2 so everyone who helped gets rewarded
+            std::map<std::string, long> winners;
+            if (allEither) {
+                for (const auto& [who, n] : got[0]) winners[who] += n;
+                for (const auto& [who, n] : got[1]) winners[who] += n;
+            } else {
+                winners = got[won];
+            }
             {
                 std::scoped_lock lock(g_mx);
                 for (auto& x : g_runs) {
                     if (KeyOf(x) != KeyOf(r)) continue;
                     x.more["sum"] = sum, x.over = x.over || reached || end;
                     if (x.over) {
-                        for (const auto& [who, n] : got[won]) x.done.push_back(who);
+                        for (const auto& [who, n] : winners) x.done.push_back(who);
                         if (!all) x.more["won"] = won;
                     }
                 }
                 Changed();
                 if (reached) {
-                    Tell({}, std::format("Skyrim has done it: {} for {} ({}). {} had a hand in it.", What(t), r.host, t.name, got[0].size()));
+                    Tell({}, std::format("Skyrim has done it: {} for {} ({}). {} had a hand in it.", What(t), r.host, t.name, winners.size()));
                     static const std::array<const char*, 3> k{ "You did it. All of you, together. I had a speech ready for the other case.", "Look at that. Mortals, agreeing on something. It is done.", "Done, and I did not have to raise my voice. Remember how this felt." };
                     Later(r.host, k[g_rng() % 3], "about:" + KeyOf(r));
                 } else if (end && sum[0] + sum[1] > 0) {
@@ -723,10 +755,10 @@ namespace
                     Tell({}, std::format("{} is over: {} has won against {}, {} to {}.", t.name, w, l, sum[won], sum[1 - won]));
                     Later(w, std::format("I never doubted you. {} may want a moment alone.", l), "about:" + KeyOf(r));
                 }
-                if (reached || end) g_moods[r.host] = After(g_moods[r.host], got[won].size(), false);
+                if (reached || end) g_moods[r.host] = After(g_moods[r.host], winners.size(), false);
             }
             if (!reached && !end) continue;
-            for (const auto& [who, n] : got[won]) {
+            for (const auto& [who, n] : winners) {
                 const auto name = who.empty() ? std::string{} : Ledger::NameOf(who);
                 Reward(who, t.points, t.renown, std::format("{} ({})", t.name, won ? host2 : r.host));
                 Ledger::Count(name, r.week ? "w_quests" : "d_quests");
@@ -745,7 +777,7 @@ namespace
             std::scoped_lock lock(g_mx);
             for (const auto& r : g_runs) {
                 const auto* t = TaskOf(r);
-                if (t && !r.over && !t->stat.empty() && (t->type.empty() || t->type == "race" || t->type == "two")) looks.push_back({ r.id, r.event, *t, r });
+                if (t && !r.over && !t->stat.empty() && (t->type.empty() || t->type == "race" || t->type == "two" || t->type == "either")) looks.push_back({ r.id, r.event, *t, r });
             }
         }
         // 2.6.4: how far you are, on an open page as it grows
@@ -1139,11 +1171,13 @@ namespace
         for (const auto& [r, t] : runs) {
             Set_ s{ r.host, r.hostKind, {}, r.from, r.until, r.done.size() };
             s.thing = { SlotOf(r), t.name, WhatOf(r, t), When(r.until, a_now), RewardOf(t, false), HowOf(t, false), {}, r.why, r.post, KeyOf(r) };
-            if (t.type == "all" || t.type == "rivals") {
+            if (t.type == "all" || t.type == "all_either" || t.type == "rivals") {
                 const auto sum = r.more.value("sum", json::array({ 0, 0 }));
-                s.thing.stand = t.type == "all" ? std::format("{} of {} so far, all together", sum[0].get<long>(), t.n) : std::format("{} of {} for {}, {} of {} for {}", sum[0].get<long>(), t.n, r.host, sum[1].get<long>(), t.n2, Util::JStr(r.more, "host2"));
+                s.thing.stand = t.type == "all" ? std::format("{} of {} so far, all together", sum[0].get<long>(), t.n) :
+                                t.type == "all_either" ? std::format("{} of {} photos OR {} of {} emojis so far, all together", sum[0].get<long>(), t.n, sum[1].get<long>(), t.n2) :
+                                std::format("{} of {} for {}, {} of {} for {}", sum[0].get<long>(), t.n, r.host, sum[1].get<long>(), t.n2, Util::JStr(r.more, "host2"));
             }
-            if (!t.stat.empty() && (t.type.empty() || t.type == "race" || t.type == "two")) s.thing.stand = r.done.empty() ? "nobody has done it yet" : "done so far by " + names(r.done, 3);
+            if (!t.stat.empty() && (t.type.empty() || t.type == "race" || t.type == "two" || t.type == "either")) s.thing.stand = r.done.empty() ? "nobody has done it yet" : "done so far by " + names(r.done, 3);
             out.push_back(std::move(s));
         }
         for (const auto& [c, t] : contests) {
@@ -1415,9 +1449,25 @@ namespace Contests
             json first = json::array();
             for (std::size_t i = 0; i < r.done.size() && i < 3; ++i) first.push_back(r.done[i].empty() ? Util::PlayerName() : Ledger::NameOf(r.done[i]));
             std::string whatStr = WhatOf(r, t);
-            if (t.stat == "crabs") whatStr += " (hint: include a mudcrab emoji like :crab: / :mudcrab: / \xF0\x9F\xA6\x80 or a mudcrab photo)";
+            if (t.stat == "crabs" || t.stat == "crab_photos" || t.stat2 == "crab_emojis") whatStr += " (hint: post a photo of a mudcrab dead/alive, or include mudcrab emojis :crab: / :mudcrab: / \xF0\x9F\xA6\x80)";
             else if (t.stat == "emojis") whatStr += " (hint: reply using only emojis, no words)";
-            else if (t.type == "all") whatStr += " (community goal — every post/action from any NPC counts toward the shared total)";
+            else if (t.stat == "meme_vip") whatStr += " (hint: post a meme with a Jarl, guild leader, or legend where both you and they are visible)";
+            else if (t.stat == "fitness_shot") whatStr += " (hint: remove torso armor and post a training results photo showing abs, legs, or glutes)";
+            else if (t.stat == "craft_showcase") whatStr += " (hint: forge, cook, or brew/distill an item and post a photo or Phantasm shot of it)";
+            else if (t.stat == "spells_taught") whatStr += " (hint: offer to teach a spell in Trade or teach one directly)";
+            else if (t.stat == "group_photo") whatStr += " (hint: post a selfie or photo with two or more people in frame)";
+            else if (t.stat == "sky_shot") whatStr += " (hint: post a photo of the aurora, twin moons, sunrise, or sunset)";
+            else if (t.stat == "show_phone") whatStr += " (hint: show something on your resonator screen to someone nearby)";
+            else if (t.stat == "haggles_won") whatStr += " (hint: haggle and close a trade deal)";
+            else if (t.stat == "store_orders") whatStr += " (hint: order an item from a merchant's storefront)";
+            else if (t.stat == "craft_ordered") whatStr += " (hint: commission an item or service from a craftsman)";
+            else if (t.stat == "lfm_done") whatStr += " (hint: take and finish a task from the LFM channel)";
+            else if (t.stat == "meetings_kept") whatStr += " (hint: schedule and show up for an in-person meeting)";
+            else if (t.stat == "wall_posts") whatStr += " (hint: write a message on someone's SkyBook wall)";
+            else if (t.stat == "tube_engage") whatStr += " (hint: comment on or react to a SkyTube short)";
+            else if (t.stat == "guild_contrib") whatStr += " (hint: contribute gold or supplies to your faction hall)";
+            else if (t.stat == "link_shares") whatStr += " (hint: share an Oculory link to a post, short, store, or quest in chat)";
+            else if (t.type == "all" || t.type == "all_either") whatStr += " (community goal — every post/action from any NPC counts toward the shared total)";
             else if (t.type == "rivals") whatStr += " (pick either host's side and contribute)";
             json q = { { "name", t.name }, { "reward", RewardOf(t, false) }, { "host", r.host }, { "what", whatStr }, { "week", r.week }, { "until", When(r.until, now) }, { "first", first }, { "done", r.done.size() }, { "else_work", t.only == "you" } };
             if (r.event) event = q;
@@ -1539,8 +1589,8 @@ namespace Contests
         std::scoped_lock lock(g_mx);
         for (const auto& r : g_runs) {
             const auto* t = TaskOf(r);
-            if (!t || r.over || r.event || t->stat.empty() || t->only == "you" || (!t->type.empty() && t->type != "two" && t->type != "all")) continue;
-            out.push_back({ { "key", KeyOf(r) }, { "name", t->name }, { "host", r.host }, { "what", WhatOf(r, *t) }, { "until", When(r.until, now) }, { "reward", RewardOf(*t, false) }, { "stat", t->stat }, { "contest", false } });
+            if (!t || r.over || r.event || t->stat.empty() || t->only == "you" || (!t->type.empty() && t->type != "two" && t->type != "all" && t->type != "either" && t->type != "all_either")) continue;
+            out.push_back({ { "key", KeyOf(r) }, { "name", t->name }, { "host", r.host }, { "what", WhatOf(r, *t) }, { "until", When(r.until, now) }, { "reward", RewardOf(*t, false) }, { "stat", t->stat }, { "stat2", t->stat2 }, { "contest", false } });
         }
         for (const auto& c : g_contests) {
             const auto* t = TaskOf(c);
@@ -1599,6 +1649,16 @@ namespace Contests
         for (const auto& [host, who] : g_champions) if (!who.empty() && Key(who) == Key(a_who)) out += (out.empty() ? "" : ", ") + host;
         return out;
     }
+    bool ActiveStat(const std::string& a_stat)
+    {
+        if (a_stat.empty()) return false;
+        std::scoped_lock lock(g_mx);
+        for (const auto& r : g_runs) {
+            if (r.over) continue;
+            if (const auto* t = TaskOf(r); t && (t->stat == a_stat || t->stat2 == a_stat)) return true;
+        }
+        return false;
+    }
 
     json Brief()   // for the chatbox: what is on, and which posts are about it (2.8.0: the cards; "Enter" on them)
     {
@@ -1619,9 +1679,9 @@ namespace Contests
         for (const auto& [r, t] : runs) {
             json c = { { "key", KeyOf(r) }, { "contest", false }, { "slot", SlotOf(r) }, { "name", t.name }, { "what", WhatOf(r, t) }, { "type", t.type }, { "host", r.host }, { "points", t.points }, { "renown", t.renown }, { "until", When(r.until, now) }, { "n", r.done.size() }, { "over", r.over },
                 { "mine", std::find(r.done.begin(), r.done.end(), std::string{}) != r.done.end() }, { "npc", t.only == "npc" } };
-            if (!t.stat.empty() && t.n > 0 && t.only != "npc" && t.type != "all" && t.type != "rivals") c["have"] = std::min(t.n, Since(r, t.stat, {})), c["need"] = t.n;
-            if (t.type == "two") c["have2"] = std::min(t.n2, Since(r, t.stat2, {})), c["need2"] = t.n2;
-            if (t.type == "all" || t.type == "rivals") c["sum"] = r.more.value("sum", json::array({ 0, 0 })), c["need"] = t.n, c["need2"] = t.n2, c["host2"] = Util::JStr(r.more, "host2"), c["yours"] = json::array({ Since(r, t.stat, {}), t.stat2.empty() ? 0L : Since(r, t.stat2, {}) });
+            if (!t.stat.empty() && t.n > 0 && t.only != "npc" && t.type != "all" && t.type != "all_either" && t.type != "rivals") c["have"] = std::min(t.n, Since(r, t.stat, {})), c["need"] = t.n;
+            if (t.type == "two" || t.type == "either") c["have2"] = std::min(t.n2, Since(r, t.stat2, {})), c["need2"] = t.n2;
+            if (t.type == "all" || t.type == "all_either" || t.type == "rivals") c["sum"] = r.more.value("sum", json::array({ 0, 0 })), c["need"] = t.n, c["need2"] = t.n2, c["host2"] = Util::JStr(r.more, "host2"), c["yours"] = json::array({ Since(r, t.stat, {}), t.stat2.empty() ? 0L : Since(r, t.stat2, {}) });
             cards.push_back(std::move(c));
         }
         return { { "on", On() }, { "cards", cards }, { "under", under }, { "codes", Hall::Codes() } };
@@ -1695,9 +1755,10 @@ namespace Contests
             if (t.type == "two") have = std::min(have, t.n) + std::min(Since(r, t.stat2, {}), t.n2);   // 2.8.0: both halves
             json q = { { "id", t.id }, { "key", KeyOf(r) }, { "name", t.name }, { "what", WhatOf(r, t) }, { "n", t.type == "two" ? t.n + t.n2 : t.n }, { "have", t.type == "two" ? have : std::min(have, t.n ? t.n : have) }, { "mine", !r.done.empty() && std::find(r.done.begin(), r.done.end(), std::string{}) != r.done.end() }, { "only", t.only }, { "type", t.type },
                 { "host", r.host }, { "kind", r.hostKind }, { "week", r.week }, { "event", r.event }, { "said", r.post }, { "until", When(r.until, now) }, { "left", std::max(0.0, (r.until - now) * 24) }, { "over", r.over }, { "points", t.points }, { "renown", t.renown }, { "done", done }, { "count", r.done.size() }, { "top", top } };
+            if (t.type == "either") q["have2"] = std::min(Since(r, t.stat2, {}), t.n2), q["m"] = t.n2, q["stat1"] = t.stat, q["stat2"] = t.stat2;
             if (t.type == "riddle") q["riddle"] = Util::JStr(r.more, "q"), q["post"] = r.more.value("post", 0u);
             if (t.type == "guilds") q["sides"] = json::array({ r.more["sides"][0].value("label", ""), r.more["sides"][1].value("label", "") }), q["sum"] = r.more.value("sum", json::array());
-            if (t.type == "all" || t.type == "rivals") q["sum"] = r.more.value("sum", json::array({ 0, 0 })), q["m"] = t.n2, q["host2"] = Util::JStr(r.more, "host2"), q["yours"] = json::array({ Since(r, t.stat, {}), t.stat2.empty() ? 0L : Since(r, t.stat2, {}) });
+            if (t.type == "all" || t.type == "all_either" || t.type == "rivals") q["sum"] = r.more.value("sum", json::array({ 0, 0 })), q["m"] = t.n2, q["stat1"] = t.stat, q["stat2"] = t.stat2, q["host2"] = Util::JStr(r.more, "host2"), q["yours"] = json::array({ Since(r, t.stat, {}), t.stat2.empty() ? 0L : Since(r, t.stat2, {}) });
             if (t.type == "hidden") q["whom"] = Util::JStr(r.more, "who");
             quests.push_back(std::move(q));
         }

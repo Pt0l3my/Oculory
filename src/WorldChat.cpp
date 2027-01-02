@@ -1469,22 +1469,51 @@ namespace
         for (std::size_t at = 0; (at = a_line.text.find(":crab", at)) != std::string::npos;) {
             const auto end = a_line.text.find(':', at + 1);
             if (end == std::string::npos) break;
-            if (end - at < 14) p.crabs.push_back(a_line.text.substr(at + 1, end - at - 1));
+            if (end - at < 14) p.crabs.push_back(a_line.text.substr(at + 1, end - at - 1)), ++p.crabEmojis;
             at = end + 1;
         }
-        // 2.9.4: also count :mudcrab:, crab emoji (🦀), and real mudcrab photos/selfies/memes toward mudcrab quests
-        for (std::size_t at = 0; (at = a_line.text.find(":mudcrab:", at)) != std::string::npos; at += 9) p.crabs.push_back("mudcrab");
-        for (std::size_t at = 0; (at = a_line.text.find("\xF0\x9F\xA6\x80", at)) != std::string::npos; at += 4) p.crabs.push_back("crab_emoji");
+        // 2.9.4 / 2.9.8: Split mudcrab emojis vs mudcrab photos (dead or alive) cleanly
+        for (std::size_t at = 0; (at = a_line.text.find(":mudcrab:", at)) != std::string::npos; at += 9) p.crabs.push_back("mudcrab"), ++p.crabEmojis;
+        for (std::size_t at = 0; (at = a_line.text.find("\xF0\x9F\xA6\x80", at)) != std::string::npos; at += 4) p.crabs.push_back("crab_emoji"), ++p.crabEmojis;
+        const auto txtLow = Util::Lower(p.text);
+        if (txtLow.find("skyrim.net/") != std::string::npos) p.linkShare = true;
         if (!pics.empty()) {
-            const auto txtLow = Util::Lower(p.text);
-            const auto hasCrabWord = [](const std::string& a_s) {
-                return a_s.find("mudcrab") != std::string::npos || a_s.find("mudrab") != std::string::npos || a_s.find("crab") != std::string::npos;
+            const auto hasAny = [](const std::string& s, std::initializer_list<const char*> ws) {
+                for (const char* w : ws) if (s.find(w) != std::string::npos) return true;
+                return false;
+            };
+            const auto hasCrabWord = [&](const std::string& a_s) {
+                return hasAny(a_s, { "mudcrab", "mudrab", "crab" });
             };
             const bool textMentionsCrab = hasCrabWord(txtLow);
             for (const auto& f : pics) {
                 const auto descLow = Util::Lower(PictureText(f));
+                const auto allLow = descLow + " " + txtLow;
                 if (hasCrabWord(descLow) || textMentionsCrab) {
                     p.crabs.push_back("photo_mudcrab");
+                    ++p.crabPhotos;
+                }
+                // 2.9.8: Celebrity Meme (meme/photo with Jarl, guild leader, or legend where both poster & VIP are visible)
+                const bool hasVip = hasAny(allLow, { "jarl", "balgruuf", "ulfric", "elisif", "tullius", "maven", "brynjolf", "astrid", "kodlak", "savos", "tolfdir", "vignar", "idgrod", "siddgeir", "laila", "skald", "korir", "igmund", "paarthurnax", "serana", "arch-mage", "harbinger", "guild master", "general tullius", "high king", "emperor" });
+                const bool bothVisible = p.selfies > 0 || hasAny(descLow, { "beside", "together", "with ", "two ", "both ", "standing next to", "posing with", "selfie" }) || (p.meme && hasVip);
+                if (hasVip && bothVisible && (p.meme || !a_line.cap.empty() || hasAny(txtLow, { "meme", "jarl", "celebrity", "famous" }))) {
+                    p.memeVip = true;
+                }
+                // 2.9.8: Workout / Training Results Photo (bare torso / abs / legs / glutes / training physique shot)
+                if (hasAny(allLow, { "abs", "abdominals", "midriff", "glutes", "butt", "legs", "thighs", "physique", "workout", "training", "gains", "flexing", "bare chest", "bare torso", "topless", "shirtless", "underwear", "bikini", "armor off", "cuirass off" })) {
+                    p.fitnessShot = true;
+                }
+                // 2.9.8: Craft, Cook, Distill/Brew Showcase (forged/cooked/brewed/Phantasm item picture)
+                if (f.starts_with("item_") || hasAny(allLow, { "forged", "smithed", "smithing", "anvil", "grindstone", "cooked", "baked", "roasted", "stew", "soup", "meal", "sweetroll", "pie", "brewed", "distilled", "potion", "elixir", "poison", "mead", "ale", "wine", "alchemy", "enchanted", "freshly made", "fresh from the" })) {
+                    p.craftShowcase = true;
+                }
+                // 2.9.8: Squad / Group Shot (2+ people in frame)
+                if (hasAny(descLow, { "group", "crowd", "two people", "three people", "several people", "friends", "party", "together", "beside ", "next to ", "standing with", "posing with" })) {
+                    p.groupPhoto = true;
+                }
+                // 2.9.8: Skywatcher (aurora, moons, sunrise, sunset)
+                if (hasAny(allLow, { "aurora", "northern lights", "masser", "secunda", "twin moons", "moonlight", "full moon", "sunrise", "sunset", "dawn", "dusk", "starry sky", "night sky" })) {
+                    p.skyShot = true;
                 }
             }
         }
@@ -7578,6 +7607,8 @@ namespace
         }
         Shop::Earn("", a_task.renown * 15, "LFM task for " + a_task.who);
         Ledger::Count("", "deals");
+        Ledger::Count("", "lfm_done");
+        Ledger::Count(a_task.who, "lfm_done");
         Activity::Note(a_task.who, std::format("paid {} ({} gold, +{} renown) for LFM: {}", Util::PlayerName(), a_task.reward, a_task.renown, a_how));
         Chat::System(std::format("LFM completed ({}): {} — {}+{} renown, +{} Flare points!",
             a_task.who, a_how, a_giveGold ? std::format("+{} gold, ", a_task.reward) : std::string{}, a_task.renown, a_task.renown * 15));

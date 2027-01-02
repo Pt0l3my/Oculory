@@ -572,6 +572,8 @@ namespace
             Economy::Pay({}, a_c.seller, a_c.price);
             Ledger::Count(a_c.seller, "deals");
             Ledger::Count("", "deals");
+            Ledger::Count(a_c.seller, "spells_taught");
+            Ledger::Count("", "trained");
             const std::string customer = Util::PlayerName();
             {
                 std::scoped_lock lock(g_mx);
@@ -596,6 +598,8 @@ namespace
             player->AddObjectToContainer(coin, nullptr, a_c.price, nullptr);
             Economy::Pay(a_c.seller, {}, a_c.price);
             Ledger::Count(a_c.seller, "spells", 1);
+            Ledger::Count("", "spells_taught");
+            Ledger::Count(a_c.seller, "trained");
             Ledger::Count("", "deals");
             Ledger::Count(a_c.seller, "deals");
             const std::string teacher = Util::PlayerName();
@@ -854,6 +858,7 @@ namespace
         Economy::Pay(a_buyer, c.seller, a_n * a_each);
         Store::RecordDirectSale(c.seller, a_buyer, c.form, c.item, a_n, a_each, a_buyer.empty(), c.byYou);
         Ledger::Count(c.seller, "sold", a_n);
+        if (a_each > 0 && a_each < c.price) Ledger::Count(a_buyer, "haggles_won");
         if (Ledger::Once(a_buyer, std::format("card:{}", a_id))) Ledger::Count(c.seller, "deals"), Ledger::Count(a_buyer, "deals");
         if (!c.to.empty() || c.toYou) Ledger::Count(c.seller, "answers");
         const auto who = a_buyer.empty() ? Util::PlayerName() : a_buyer;

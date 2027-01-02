@@ -1533,7 +1533,8 @@ namespace Poses
         const float tapHandScale = (other.b[kHand] && other.b[kHand]->world.scale > 0.2f)
                                        ? std::min(other.b[kHand]->world.scale, isFemaleHuman ? 0.86f * s : 1.5f * s)
                                        : s;
-        const float padClear = 0.62f * tapHandScale;
+        const float padClear = 0.92f * tapHandScale;
+        const float thumbPadClear = 0.82f * tapHandScale;
         auto glassPoint = [&](const Device& a_dev, float a_gx, float a_gy, float a_extraN = 0.0f) -> RE::NiPoint3 {
             const auto gUp = a_dev.up;
             auto gRight = Unit(Cross(gUp, a_dev.normal), rightV);
@@ -1558,7 +1559,7 @@ namespace Poses
             auto sRight = rightV - a_dev.normal * Dot(rightV, a_dev.normal);
             sRight = Unit(sRight - sUp * Dot(sRight, sUp), Cross(sUp, a_dev.normal));
             if (Dot(sRight, rightV) < 0.0f) sRight = sRight * -1.0f;
-            const auto sCenter = a_dev.at + a_dev.normal * (0.35f * s);
+            const auto sCenter = a_dev.at + a_dev.normal * (kGlassZ * s + thumbPadClear);
             const auto hash = [&](float a_k, float a_salt) { const float v = std::sin(a_k * 12.9898f + a_salt * 78.233f + h.phase) * 43758.5453f; return v - std::floor(v); };
             const auto ease = [](float a_from, float a_to, float a_u) { const float x = std::clamp((a_u - a_from) / (a_to - a_from), 0.0f, 1.0f); return x * x * (3.0f - 2.0f * x); };
             const float t = h.t + h.phase;
@@ -1566,30 +1567,30 @@ namespace Poses
             const float k = std::floor(t * rate), u = t * rate - k;
             const bool activeLeft = (static_cast<int>(k) % 2) == 0;
             const auto keySide = [&](float a_k, bool isLeft) {
-                const float hx = isLeft ? -(0.35f + hash(a_k, 1.0f) * 2.15f) : (0.35f + hash(a_k, 1.0f) * 2.15f);
-                const float hy = -(1.8f + hash(a_k, 2.0f) * 3.1f);
+                const float hx = isLeft ? -(0.35f + hash(a_k, 1.0f) * 1.65f) : (0.35f + hash(a_k, 1.0f) * 1.65f);
+                const float hy = -(1.5f + hash(a_k, 2.0f) * 2.2f);
                 return sCenter + (sRight * hx + sUp * hy) * s;
             };
-            float liftL = activeLeft ? (1.15f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f)) : 1.05f;
-            float liftR = !activeLeft ? (1.15f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f)) : 1.05f;
+            float liftL = activeLeft ? (0.44f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f)) : 0.42f;
+            float liftR = !activeLeft ? (0.44f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f)) : 0.42f;
             RE::NiPoint3 posL = activeLeft ? (keySide(k - 2.0f, true) + (keySide(k, true) - keySide(k - 2.0f, true)) * ease(0.10f, 0.80f, u)) : keySide(k + 1.0f, true);
             RE::NiPoint3 posR = !activeLeft ? (keySide(k - 2.0f, false) + (keySide(k, false) - keySide(k - 2.0f, false)) * ease(0.10f, 0.80f, u)) : keySide(k + 1.0f, false);
             auto nrm = a_dev.normal;
             if (live && live->dual && h.liveW > 0.0f) {
                 const float lk = h.liveW;
-                const auto cL = live->hasGlass ? glassPoint(a_dev, live->lgx, live->lgy) : clampToGlass(a_dev, live->leftAt);
-                const auto cR = live->hasGlass ? glassPoint(a_dev, live->rgx, live->rgy) : clampToGlass(a_dev, live->rightAt);
+                const auto cL = live->hasGlass ? glassPoint(a_dev, live->lgx, live->lgy, thumbPadClear) : clampToGlass(a_dev, live->leftAt, thumbPadClear);
+                const auto cR = live->hasGlass ? glassPoint(a_dev, live->rgx, live->rgy, thumbPadClear) : clampToGlass(a_dev, live->rightAt, thumbPadClear);
                 posL = posL + (cL - posL) * lk;
                 posR = posR + (cR - posR) * lk;
-                liftL = liftL + (live->leftLift * 1.15f - liftL) * lk;
-                liftR = liftR + (live->rightLift * 1.15f - liftR) * lk;
+                liftL = liftL + (live->leftLift * 0.44f - liftL) * lk;
+                liftR = liftR + (live->rightLift * 0.44f - liftR) * lk;
                 nrm = a_dev.normal;
             }
             // Synchronized per-thumb sound-landing detection (independent left & right thumb strikes; skipped on dt=0 relock)
             if (!a_relock && dualU > 0.5f && h.weight > 0.6f && !h.leaving) {
                 auto checkLanding = [&](float curLift, float& lastL, bool& wasUp, bool& wasFalling) {
-                    if (wasUp && (curLift < 0.22f || (wasFalling && curLift > lastL && lastL < 0.85f))) ++h.touches, wasUp = false;
-                    else if (curLift >= 0.35f && curLift >= lastL) wasUp = true;
+                    if (wasUp && (curLift < 0.09f || (wasFalling && curLift > lastL && lastL < 0.34f))) ++h.touches, wasUp = false;
+                    else if (curLift >= 0.16f && curLift >= lastL) wasUp = true;
                     wasFalling = curLift < lastL;
                     lastL = curLift;
                 };
@@ -1599,8 +1600,8 @@ namespace Poses
                 h.lastLiftL = h.lastLiftR = 9.0f;
                 h.upL = h.fallingL = h.upR = h.fallingR = false;
             }
-            a_leftTgt = posL + nrm * ((liftL + 0.08f) * s);
-            a_rightTgt = posR + nrm * ((liftR + 0.08f) * s);
+            a_leftTgt = posL + nrm * (liftL * s);
+            a_rightTgt = posR + nrm * (liftR * s);
         };
 
         // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.3 hardened relaxed free-arm guard for Read & Show)
@@ -1650,7 +1651,8 @@ namespace Poses
                 const auto key = [&](float a_k) { return screen + (across * (hash(a_k, 1.0f) * 3.1f - 1.55f) + screenUp * (hash(a_k, 2.0f) * 1.9f - 3.6f)) * s; };
                 const auto a = key(k), b = key(k + 1.0f);
                 touch = a + (b - a) * ease(0.15f, 0.85f, u);
-                lift = 1.15f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f);
+                // 2.9.8: Shorter, gentler IRL fingertip tap stroke (~0.45u instead of 1.15u lunge/stab)
+                lift = 0.45f * std::sin(std::clamp(u, 0.0f, 1.0f) * 3.14159f);
             } else {
                 constexpr float kCycle = 6.5f;
                 const float k = std::floor(t / kCycle), u = (t / kCycle - k) * kCycle;
@@ -1658,10 +1660,10 @@ namespace Poses
                 const auto tapAt = [&](float a_k) { return screen + (across * (hash(a_k, 5.0f) * 2.8f - 1.4f) + screenUp * (hash(a_k, 6.0f) * 3.2f - 1.6f)) * s; };
                 float last = k - 1.0f;
                 while (last > k - 8.0f && !isTap(last)) last -= 1.0f;
-                const auto from = tapAt(last), drift = (across * (0.24f * std::sin(t * 0.7f)) + screenUp * (0.28f * std::sin(t * 0.47f))) * s;
+                const auto from = tapAt(last), drift = (across * (0.20f * std::sin(t * 0.7f)) + screenUp * (0.24f * std::sin(t * 0.47f))) * s;
                 touch = isTap(k) ? from + (tapAt(k) - from) * ease(0.0f, 0.35f, u) : from;
-                lift = isTap(k) ? 1.25f - 1.25f * ease(0.35f, 0.55f, u) + 1.25f * ease(0.7f, 0.95f, u) : 1.25f;
-                touch = touch + drift * std::clamp(lift / 1.25f, 0.0f, 1.0f);
+                lift = isTap(k) ? 0.52f - 0.52f * ease(0.35f, 0.55f, u) + 0.52f * ease(0.7f, 0.95f, u) : 0.52f;
+                touch = touch + drift * std::clamp(lift / 0.52f, 0.0f, 1.0f);
                 h.quiet = !isTap(k) || u > 0.95f;
                 h.quietFor = (isTap(k + 1.0f) ? 0.0f : kCycle) + kCycle - u;
             }
@@ -1670,12 +1672,12 @@ namespace Poses
                 const float k = h.liveW;
                 const auto cAt = lt->hasGlass ? glassPoint(a_dev, lt->gx, lt->gy, padClear) : clampToGlass(a_dev, lt->at, padClear);
                 touch = touch + (cAt - touch) * k;
-                lift = lift + (lt->lift * 1.25f - lift) * k;
+                lift = lift + (lt->lift * 0.52f - lift) * k;
                 nrm = a_dev.normal;
             }
             if (!a_relock && dualU <= 0.5f && h.tapW * h.weight > 0.6f && !h.leaving) {
-                if (h.up && (lift < 0.2f || (h.falling && lift > h.lastLift && h.lastLift < 0.95f))) ++h.touches, h.up = false;
-                else if (lift >= 0.35f && lift >= h.lastLift) h.up = true;
+                if (h.up && (lift < 0.10f || (h.falling && lift > h.lastLift && h.lastLift < 0.38f))) ++h.touches, h.up = false;
+                else if (lift >= 0.18f && lift >= h.lastLift) h.up = true;
                 h.falling = lift < h.lastLift;
                 h.lastLift = lift;
             } else {
@@ -1951,7 +1953,7 @@ namespace Poses
             const bool ogazeOwns = OGazeLink::IsDriving(actor);
             const bool on = !ogazeOwns && now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
             if (!a_relock) {
-                g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
+                g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.70f : -dt / 0.80f), 0.0f, 1.0f);
             }
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
             // 2.9.6: Body-anchored temporally-smoothed head gaze (dt > 0 in GazeFrames, dt = 0 in LockGazeBeforeDraw)

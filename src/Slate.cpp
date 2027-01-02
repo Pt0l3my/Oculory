@@ -742,13 +742,14 @@ namespace
                 up = true;
             } else if (a_now >= a_u.glanceNext) {
                 const float whim = static_cast<float>((a_u.fid * 2654435761u + static_cast<std::uint32_t>(a_now.time_since_epoch().count() >> 20)) % 1000u) / 1000.0f;
-                const float len = talk ? 2.4f + 1.6f * whim : 1.3f;
+                // 2.9.8: Calm, infrequent glances (never flipping up/down every 0.8s during tavern chatter -> zero nodding!)
+                const float len = talk ? 3.2f + 1.8f * whim : 1.6f;
                 const auto live = LiveScreens::Quiet(a_actor, len + 0.3f);
                 if (live ? *live : Poses::TapQuiet(a_actor, len + 0.3f)) {
                     up = true;
                     const auto secs = [](float a_s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(a_s)); };
                     a_u.glanceTo = a_now + secs(len);
-                    a_u.glanceNext = a_u.glanceTo + secs(talk ? 0.8f + whim : moving ? 3.0f + 3.0f * whim : 10.0f + 14.0f * whim);
+                    a_u.glanceNext = a_u.glanceTo + secs(talk ? 12.0f + 8.0f * whim : moving ? 10.0f + 8.0f * whim : 24.0f + 18.0f * whim);
                 }
             }
         }

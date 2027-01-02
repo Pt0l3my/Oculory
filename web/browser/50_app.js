@@ -26,7 +26,7 @@ function urlOf(r) {
   if (r.p === 'home') return 'http://skyrim.net/';
   if (r.p === 'world') return 'http://skyrim.net/world';
   if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
-  if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
+  if (r.p === 'flare') return 'http://skyrim.net/flare' + (flOpen ? '/item/' + encodeURIComponent(flOpen) : (r.v && r.v !== 'featured' ? '/' + r.v : ''));
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
   if (r.p === 'store') return 'http://skyrim.net/store' + (r.slug ? '/' + encodeURIComponent(r.slug) : '');
@@ -80,7 +80,7 @@ function openSite(site, route) {
   return t;
 }
 function focusTab(t) {
-  closeShareMenu();
+  closeShareMenu(); closeCtxMenu();
   if (cur && cur !== t) cur.el.classList.remove('on');
   cur = t; t.el.classList.add('on');
   if (t.dirty) paint(t);
@@ -94,7 +94,7 @@ function closeTab(id) {
   saveState();
 }
 function go(t, route, noFocus) {
-  closeShareMenu();
+  closeShareMenu(); closeCtxMenu();
   wcShown = WC_LINES; bookShown = FEED_POSTS;
   t.hist = t.hist.slice(0, t.hi + 1); t.hist.push(route); t.hi++;
   if (t.hist.length > 40) { t.hist.shift(); t.hi--; }
@@ -184,7 +184,7 @@ function paint(t, keep) {
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
   const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'store' ? pageStore(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
-  if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
+  if (!keep) { wcShut(); closeShareMenu(); closeCtxMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
   into.innerHTML = `<div class="sc">${html}</div>${lightboxHtml()}`;
@@ -218,7 +218,7 @@ function homeFingerprint() {
     lead ? (lead.id + ':' + lead.pics[0].f) : '',
     top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
     S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
-    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.over ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.have2 || 0) + ':' + (q.sum || []).join('/') + ':' + (q.yours || []).join('/') + ':' + (q.top || []).slice(0, 3).map(t => t.join('=')).join(',') + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).map(c => (c.key || c.name) + ':' + (c.judging ? 1 : 0) + ':' + (c.pic || '') + ':' + (c.entries || []).length + ':' + ((c.entries || [])[0] ? (c.entries[0].who + '=' + (c.entries[0].likes || 0)) : '') + ':' + ((c.entries || []).some(e => e.you) ? 1 : 0)).join(',') + ':' + (S.games.hall || []).length) : '',
     S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
   ].join('|');
 }
@@ -256,7 +256,8 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/tag\/(.+)/))) { const t = tubeTags().find(x => slug(x) === m[1]); return ['skytube', t ? { p: 'tube', v: 'tag', tag: t } : { p: 'tube' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/(trend|friends|liked)$/))) return ['skytube', { p: 'tube', v: m[1] }];
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
-  if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
+  if ((m = orig.match(/^(?:skyrim\.net\/)?flare\/item\/([^/?#]+)\/?$/i))) { flOpen = decodeURIComponent(m[1]); return ['flare', { p: 'flare', v: 'featured' }]; }
+  if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) { flOpen = ''; return ['flare', { p: 'flare', v: m[1] || 'featured' }]; }
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
   if ((m = orig.match(/^(?:skyrim\.net\/)?store(?:\/([^/?#]+))?\/?$/i))) return ['store', { p: 'store', slug: m[1] ? decodeURIComponent(m[1]) : '' }];
@@ -387,7 +388,256 @@ function openShareMenu(anchor, item) {
 }
 document.addEventListener('mousedown', e => {
   if (sharePopEl && !sharePopEl.contains(e.target) && !(e.target.closest && e.target.closest('[data-act="shareMenu"],[data-act="shortShare"]'))) closeShareMenu();
+  if (ctxMenuEl && !ctxMenuEl.contains(e.target)) closeCtxMenu();
 }, true);
+
+// ---- 2.9.8: Context-sensitive right-click menu across Oculory Browser -----------------------------------------------
+let ctxMenuEl = null;
+function closeCtxMenu() {
+  if (ctxMenuEl) { ctxMenuEl.remove(); ctxMenuEl = null; }
+}
+function copyText(str, label) {
+  if (!str) return;
+  send('clip', str);
+  try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(str); } catch (ex) {}
+  note((label || 'Copied link') + ': ' + str);
+}
+function ctxTargetFrom(el) {
+  if (!el || !el.closest) return null;
+  // 1. Direct Oculory hyperlink
+  const lnk = el.closest('a.oclink[data-url],a.oclink[href]');
+  if (lnk) {
+    const u = lnk.dataset.url || lnk.getAttribute('href') || '';
+    if (u) return { kind: 'link', label: lnk.textContent.trim().slice(0, 40) || 'Link', url: u };
+  }
+  // 2. Quest or Challenge card (Quests page or Home page)
+  const gm = el.closest('.gm[data-key],.ask[data-key]');
+  if (gm) {
+    const rawKey = gm.dataset.key || '';
+    const qKey = rawKey.startsWith('ask:') ? rawKey.slice(4) : rawKey;
+    const nm = gm.dataset.ctxName || (gm.querySelector('h3') ? gm.querySelector('h3').textContent.trim() : 'Quest');
+    const host = gm.dataset.ctxHost || '';
+    if (qKey) return { kind: 'quest', key: qKey, label: nm, host, url: 'http://skyrim.net/quests/' + encodeURIComponent(qKey) };
+  }
+  // 3. Flare Shop item card
+  const fl = el.closest('.flcard[data-id]');
+  if (fl && fl.dataset.id) {
+    const id = fl.dataset.id;
+    const nm = fl.querySelector('.flmeta b') ? fl.querySelector('.flmeta b').textContent.trim() : id;
+    return { kind: 'flare', id, label: nm + ' (Flare Shop)', url: 'http://skyrim.net/flare/item/' + encodeURIComponent(id) };
+  }
+  // 4. Storefront card or Receipt card
+  const rcp = el.closest('.st-rcp[data-rcp-code]');
+  if (rcp) {
+    const code = rcp.dataset.rcpCode || '';
+    const stSlug = rcp.dataset.storeSlug || '';
+    const itemNm = rcp.querySelector('h4') ? rcp.querySelector('h4').textContent.trim() : code;
+    return { kind: 'receipt', code, slug: stSlug, label: code + ' \u00b7 ' + itemNm, url: stSlug ? 'http://skyrim.net/store/' + encodeURIComponent(stSlug) : 'http://skyrim.net/store' };
+  }
+  const stCard = el.closest('.st-card[data-key^="st:"],[data-go^="store:"]');
+  if (stCard) {
+    const sl = stCard.dataset.key ? stCard.dataset.key.slice(3) : (stCard.dataset.go ? stCard.dataset.go.slice(6) : '');
+    if (sl) {
+      const nm = stCard.querySelector('h3') ? stCard.querySelector('h3').textContent.trim() : sl;
+      return { kind: 'store', slug: sl, label: nm + ' (Storefront)', url: 'http://skyrim.net/store/' + encodeURIComponent(sl) };
+    }
+  }
+  // 5. Resolution Center case card / link
+  const cas = el.closest('[data-go^="case:"]');
+  if (cas) {
+    const cid = cas.dataset.go.slice(5);
+    if (cid) return { kind: 'case', id: cid, label: 'Case #' + cid, url: 'http://skyrim.net/cases/' + cid };
+  }
+  // 6. SkyTube short card / link
+  const sh = el.closest('[data-go^="short:"]');
+  if (sh) {
+    const sid = sh.dataset.go.slice(6);
+    const sObj = S.shorts.find(x => x.id === sid);
+    return { kind: 'short', id: sid, label: (sObj && sObj.title) || 'SkyTube Short', url: 'http://skyrim.net/skytube/' + sid };
+  }
+  // 7. Hall of Echoes card / link
+  const hl = el.closest('[data-go^="hall:"],a.hcode');
+  if (hl) {
+    const hn = hl.dataset.go ? hl.dataset.go.slice(5) : (hl.textContent || '').replace(/[^0-9]/g, '');
+    if (hn) return { kind: 'hall', id: hn, label: 'Hall of Echoes H' + hn, url: 'http://skyrim.net/hall/h' + hn };
+  }
+  // 8. Guild Hall or Business link
+  const grp = el.closest('[data-go^="group:"]');
+  if (grp) {
+    const gid = grp.dataset.go.slice(6).split(':')[0];
+    const lbl = ((S.guilds[gid] || S.badges[gid] || {}).label) || gid;
+    return { kind: 'group', id: gid, label: lbl + ' (Guild Hall)', url: 'http://skyrim.net/skybook/group/' + encodeURIComponent(gid) };
+  }
+  const firm = el.closest('[data-go^="firm:"]');
+  if (firm) {
+    const fid = decodeURIComponent(firm.dataset.go.slice(5));
+    const f = (S.firms || []).find(x => x.id === fid || x.slug === fid || slug(x.name) === fid);
+    const fs = f ? (f.slug || slug(f.name)) : slug(fid);
+    return { kind: 'firm', id: fid, slug: fs, label: (f ? f.name : fid) + ' (Business)', url: 'http://skyrim.net/skybook/business/' + encodeURIComponent(fs) };
+  }
+  // 9. Lexicon entry
+  const lx = el.closest('[data-go^="lex:"],a.lexref');
+  if (lx && lx.dataset.go) {
+    const lslug = lx.dataset.go.slice(4);
+    const le = typeof lexOf === 'function' ? lexOf(lslug) : null;
+    return { kind: 'lexicon', id: lslug, label: (le && le.title) || 'The Lexicon', url: 'http://skyrim.net/lexicon' + (lslug ? '/' + lslug : '') };
+  }
+  // 10. NPC / Profile avatar or name
+  const whoEl = el.closest('[data-who],[data-go^="p:"],[data-go^="who:"]');
+  if (whoEl) {
+    let who = whoEl.dataset.who || '';
+    if (!who && whoEl.dataset.go) {
+      if (whoEl.dataset.go.startsWith('p:')) who = decodeURIComponent(whoEl.dataset.go.slice(2).split(':')[0]);
+      else if (whoEl.dataset.go.startsWith('who:')) who = whoEl.dataset.go.slice(4);
+    }
+    if (who) {
+      const display = isYou(who) ? S.player : who;
+      const pUrl = 'http://skyrim.net/skybook/' + (isYou(who) ? 'me' : slug(display));
+      return { kind: 'person', who: display, isSelf: isYou(who), label: display, url: pUrl };
+    }
+  }
+  // 11. SkyBook Post or Photo
+  const postEl = el.closest('.post[data-post],.msg[data-post]');
+  if (postEl && postEl.dataset.post) {
+    const pid = +postEl.dataset.post;
+    const p = S.posts.get(pid);
+    return { kind: 'post', id: pid, label: p ? (p.who + "'s post") : ('Post #' + pid), url: 'http://skyrim.net/skybook/post/' + pid };
+  }
+  const bigImg = el.closest('img[data-f],img[data-act="bigpic"]');
+  if (bigImg && bigImg.dataset.f) {
+    const who = bigImg.dataset.n || S.player;
+    const pUrl = 'http://skyrim.net/skybook/' + (isYou(who) ? 'me' : slug(who)) + '/photo/' + encodeURIComponent(bigImg.dataset.f);
+    return { kind: 'photo', file: bigImg.dataset.f, who, label: who + "'s picture", url: pUrl };
+  }
+  return null;
+}
+
+function openCtxMenu(e) {
+  if (!cur) return;
+  // Allow native menu only inside editable text fields if user wants native cut/paste, unless holding Shift
+  if (e.target && e.target.closest && e.target.closest('input,textarea') && !e.shiftKey) return;
+  e.preventDefault();
+  closeShareMenu();
+  closeCtxMenu();
+
+  const tgt = ctxTargetFrom(e.target);
+  const r = cur.hist[cur.hi];
+  const curUrl = (lbOn() && LB.url) ? LB.url : urlOf(r);
+  const curTitle = titleOf(r);
+  const sel = (window.getSelection && String(window.getSelection()).trim()) || '';
+
+  const items = [];
+  const addHead = txt => items.push({ head: txt });
+  const addSep = () => { if (items.length && !items[items.length - 1].sep) items.push({ sep: true }); };
+  const addAct = (ico, lbl, hint, fn, disabled) => items.push({ ico, lbl, hint: hint || '', fn, disabled: !!disabled });
+
+  if (sel) {
+    addAct('\uD83D\uDCCB', 'Copy selected text', '', () => copyText(sel, 'Copied text'));
+    addSep();
+  }
+
+  if (tgt) {
+    addHead(tgt.label);
+    if (tgt.url) {
+      addAct('\uD83D\uDD17', 'Copy link', '', () => copyText(tgt.url, 'Copied link'));
+      addAct('\u270E', 'Draft link in chatbox', 'Chat', () => send('share', { target: 'draft', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      addAct('\uD83D\uDCAC', 'Share to World chat', '#chat', () => send('share', { target: 'chat', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      if (tgt.kind === 'store' || tgt.kind === 'receipt' || tgt.kind === 'firm' || tgt.kind === 'flare') {
+        addAct('\u2696', 'Share to Trade chat', '#trade', () => send('share', { target: 'trade', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      } else if (tgt.kind === 'quest') {
+        addAct('\uD83D\uDCE3', 'Share to LFM chat', '#lfm', () => send('share', { target: 'lfm', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      } else if (tgt.kind === 'group') {
+        addAct('\uD83D\uDEE1\uFE0F', 'Share to Recruitment', '#recruit', () => send('share', { target: 'guild', url: tgt.url, title: tgt.label, site: tgt.kind }));
+      }
+      addAct('\uD83D\uDEE1', 'Share to Party chat', '/p', () => send('share', { target: 'party', url: tgt.url, title: tgt.label, site: tgt.kind }));
+    }
+    if (tgt.kind === 'quest') {
+      addSep();
+      addAct('\u2728', 'Open quest details', '', () => goTo('games:' + tgt.key));
+      if (tgt.host) addAct('\uD83D\uDC51', 'View host (' + tgt.host + ')', '', () => goTo('p:' + encodeURIComponent(tgt.host)));
+    } else if (tgt.kind === 'flare') {
+      addSep();
+      addAct('\uD83D\uDD25', 'Inspect Flare item', '', () => { flOpen = tgt.id; paint(cur, true); drawTabs(); });
+    } else if (tgt.kind === 'receipt') {
+      addSep();
+      if (tgt.code) addAct('\uD83E\uDDFE', 'Copy receipt code (' + tgt.code + ')', '', () => copyText(tgt.code, 'Copied receipt'));
+      if (tgt.slug) addAct('\uD83C\uDFEA', 'Visit Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'store') {
+      addSep();
+      addAct('\uD83C\uDFEA', 'Open Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'person') {
+      addSep();
+      addAct('\uD83D\uDC64', 'Open SkyBook profile', '', () => goTo('p:' + encodeURIComponent(tgt.who)));
+      if (!tgt.isSelf) {
+        addAct('\uD83D\uDCAC', 'Whisper ' + tgt.who, '/w', () => send('draft', { text: '/w ' + tgt.who + ' ' }));
+        addAct('\uD83D\uDCC5', 'Schedule Meeting (now)', '', () => send('meet', { who: tgt.who, place: 'outside', when: 'now' }));
+        addAct('\uD83C\uDFEA', 'Check Storefront', '', () => goTo('store:' + encodeURIComponent('npc-' + slug(tgt.who))));
+        addAct('\u2696', 'Report in Resolution Center', '', () => { rcPrefill = tgt.who; rcTab = 'file'; openSite('cases', { p: 'cases', id: 0 }); });
+      }
+    } else if (tgt.kind === 'short') {
+      addSep();
+      addAct('\uD83C\uDFAC', 'Watch on SkyTube', '', () => goTo('short:' + tgt.id));
+    } else if (tgt.kind === 'case') {
+      addSep();
+      addAct('\u2696', 'Open Case #' + tgt.id, '', () => goTo('case:' + tgt.id));
+    } else if (tgt.kind === 'hall') {
+      addSep();
+      addAct('\uD83C\uDFC6', 'Open in Hall of Echoes', '', () => goTo('hall:' + tgt.id));
+    } else if (tgt.kind === 'group') {
+      addSep();
+      addAct('\uD83D\uDEE1\uFE0F', 'Open Guild Hall', '', () => goTo('group:' + tgt.id));
+    } else if (tgt.kind === 'firm') {
+      addSep();
+      addAct('\uD83C\uDFE2', 'Open SkyBook Business', '', () => goTo('firm:' + encodeURIComponent(tgt.id)));
+      addAct('\uD83C\uDFEA', 'Open Live Storefront', '', () => goTo('store:' + encodeURIComponent(tgt.slug)));
+    } else if (tgt.kind === 'photo') {
+      addSep();
+      addAct('\uD83D\uDDBC\uFE0F', 'Open full picture', '', () => openLightbox(pic(tgt.file), tgt.who, 'Upload', '', 0, { file: tgt.file }));
+    } else if (tgt.kind === 'link') {
+      addSep();
+      addAct('\u2197', 'Open link', '', () => goTo('url:' + tgt.url));
+    }
+    addSep();
+  }
+
+  // Page-level navigation & link helpers
+  addHead('Page');
+  addAct('\uD83D\uDD17', 'Copy page link', '', () => copyText(curUrl, 'Copied page link'));
+  addAct('\u270E', 'Draft page link in chatbox', '', () => send('share', { target: 'draft', url: curUrl, title: curTitle, site: cur.site }));
+  addSep();
+  addAct('\u2190', 'Back', '', () => { if (cur.hi > 0) { cur.hi--; paint(cur); drawTabs(); } }, cur.hi === 0);
+  addAct('\u2192', 'Forward', '', () => { if (cur.hi < cur.hist.length - 1) { cur.hi++; paint(cur); drawTabs(); } }, cur.hi >= cur.hist.length - 1);
+  addAct('\u21BB', 'Reload page', '', () => { send('people', ''); want(r); paint(cur); drawTabs(); });
+
+  const menu = document.createElement('div');
+  menu.id = 'ocCtxMenu';
+  menu.className = 'oc-ctx';
+  menu.setAttribute('role', 'menu');
+  const fns = [];
+  menu.innerHTML = items.map(it => {
+    if (it.sep) return '<div class="oc-ctx-sep"></div>';
+    if (it.head) return `<div class="oc-ctx-h">${esc(it.head)}</div>`;
+    const idx = fns.length;
+    fns.push(it.fn);
+    return `<button type="button" class="oc-ctx-i" data-ci="${idx}"${it.disabled ? ' disabled' : ''}><i>${it.ico}</i><span>${esc(it.lbl)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</button>`;
+  }).join('');
+  document.body.appendChild(menu);
+  const mw = menu.offsetWidth || 236, mh = menu.offsetHeight || 240;
+  let left = e.clientX, top = e.clientY;
+  if (left + mw > innerWidth - 10) left = Math.max(10, e.clientX - mw);
+  if (top + mh > innerHeight - 10) top = Math.max(10, innerHeight - mh - 10);
+  menu.style.left = Math.round(left) + 'px';
+  menu.style.top = Math.round(top) + 'px';
+  menu.addEventListener('click', ev => {
+    const b = ev.target.closest('button[data-ci]');
+    if (!b || b.disabled) return;
+    const fn = fns[+b.dataset.ci];
+    closeCtxMenu();
+    if (fn) fn();
+  });
+  ctxMenuEl = menu;
+}
+page.addEventListener('contextmenu', openCtxMenu);
 function note(text) { $('#status').textContent = String(text); }
 
 // ---- clicks -------------------------------------------------------------------------------------------------------
@@ -615,8 +865,8 @@ page.addEventListener('click', e => {
       send('guildAct', payload);
       break;
     }
-    case 'flitem': flOpen = d.id; paint(cur, true); break;
-    case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); } break;
+    case 'flitem': flOpen = d.id; paint(cur, true); drawTabs(); break;
+    case 'flclose': if (e.target === a) { flOpen = ''; paint(cur, true); drawTabs(); } break;
     case 'flbuy': send('flareBuy', d.id); break;
     case 'flequip': send('flareEquip', { kind: d.k, id: d.id }); break;
     case 'keymod': S.key.mod = +d.v; send('set', { key: 'obKeyMod', value: ['off', 'shift', 'ctrl', 'alt'][+d.v] }); paint(cur, true); drawHint(); break;
@@ -855,6 +1105,7 @@ function charKey(n) { return (n >= 0x02 && n <= 0x0D) || (n >= 0x10 && n <= 0x1B
 let shownAt = 0;   // 2.8.3: open-grace timestamp to prevent hotkey keydown bleed from immediately closing
 addEventListener('keydown', e => {
   if (e.key === 'Escape') {
+    if (ctxMenuEl) { closeCtxMenu(); e.preventDefault(); return; }
     if (sharePopEl) { closeShareMenu(); e.preventDefault(); return; }
     if (OcLex.close()) { e.preventDefault(); return; }
     const lb = cur && cur.el.querySelector('.lb.on');
@@ -948,7 +1199,7 @@ function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
 function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
-function onHide() { wcShut(); closeShareMenu(); closeLightbox(); }
+function onHide() { wcShut(); closeShareMenu(); closeCtxMenu(); closeLightbox(); }
 
 openSite('home');
 drawHint();

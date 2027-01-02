@@ -37,6 +37,7 @@ function storeStatusMeta(st) {
     in_transit:       ['In Transit', 'st-transit'],
     delivered:        ['Delivered', 'st-ok'],
     lost:             ['Lost in Transit', 'st-lost'],
+    issue:            ['Delivery Discrepancy', 'st-lost'],
     refund_requested: ['Refund Requested', 'st-req'],
     refunded:         ['Refunded', 'st-ok'],
     refund_rejected:  ['Refund Rejected', 'st-lost'],
@@ -55,16 +56,33 @@ function sellerRoleBadge(role, bizName) {
 
 function receiptCardHtml(rc) {
   const [stLbl, stCls] = storeStatusMeta(rc.status);
-  const canRefund = rc.buyerIsPlayer && (rc.status === 'lost' || (rc.status === 'in_transit' && (rc.remDays || 0) <= 0));
-  const canDispute = rc.buyerIsPlayer && !rc.disputeCaseId && (rc.status === 'refund_rejected' || rc.status === 'lost' || rc.status === 'refund_requested');
+  const ik = rc.issueKind || '';
+  const isPartial = ik === 'lost_partial' || ik === 'short_shipped';
+  const isWrong = ik === 'wrong_item' || ik === 'swapped_order';
+  const partialGold = isPartial && rc.missingQty > 0 ? Math.max(1, rc.missingQty * (rc.unitPrice || 1)) : (rc.totalGold || 0);
+  const canRefund = rc.buyerIsPlayer && (rc.status === 'lost' || rc.status === 'issue' || (rc.status === 'in_transit' && (rc.remDays || 0) <= 0));
+  const canReplace = rc.buyerIsPlayer && (rc.status === 'lost' || rc.status === 'issue');
+  const canDispute = rc.buyerIsPlayer && !rc.disputeCaseId && (rc.status === 'refund_rejected' || rc.status === 'lost' || rc.status === 'issue' || rc.status === 'refund_requested');
   const canRespond = rc.sellerIsPlayer && rc.status === 'refund_requested';
   const etaInfo = rc.channel === 'direct'
     ? 'Direct Oculory Trade (instant)'
     : rc.status === 'in_transit'
       ? `${esc(rc.originHold)} \u2192 ${esc(rc.destHold)} \u00b7 ${rc.remDays > 0 ? rc.remDays + 'd remaining' : 'Arriving shortly'} (${rc.etaDays}d courier)`
       : `${esc(rc.originHold)} \u2192 ${esc(rc.destHold)} \u00b7 ${rc.etaDays}d courier`;
+  let issueBanner = '';
+  if (ik === 'lost_partial') {
+    issueBanner = `<div class="st-alert warn">\u26A0\uFE0F <b>PARTIAL LOSS IN TRANSIT:</b> Ordered ${rc.qty} \u00d7 ${esc(rc.item)}, received <b>${rc.deliveredQty}</b> (<b>${rc.missingQty} missing</b>)${rc.lostReason ? ' \u2014 ' + esc(rc.lostReason) : ''}.</div>`;
+  } else if (ik === 'short_shipped') {
+    issueBanner = `<div class="st-alert warn">\u26A0\uFE0F <b>SHORT-SHIPPED BY MERCHANT:</b> Ordered ${rc.qty} \u00d7 ${esc(rc.item)}, sealed crate held only <b>${rc.deliveredQty}</b> (<b>${rc.missingQty} missing</b>).</div>`;
+  } else if (ik === 'wrong_item') {
+    issueBanner = `<div class="st-alert err">\u274C <b>WRONG ITEM SHIPPED:</b> Ordered ${esc(rc.item)} \u00d7${rc.qty}, received <b>${esc(rc.receivedItem || 'unknown item')} \u00d7${rc.receivedQty || 1}</b> instead.</div>`;
+  } else if (ik === 'swapped_order') {
+    issueBanner = `<div class="st-alert err">\uD83D\uDD00 <b>SWAPPED PARCEL:</b> Waybill addressed to <b>${esc(rc.swappedOwner || 'another customer')}</b> \u2014 received <b>${esc(rc.receivedItem || 'another parcel')} \u00d7${rc.receivedQty || 1}</b> instead of your ${esc(rc.item)} \u00d7${rc.qty}.</div>`;
+  } else if (rc.lostReason) {
+    issueBanner = `<div class="st-alert err">\u26A0\uFE0F <b>LOST IN TRANSIT:</b> ${esc(rc.lostReason)}</div>`;
+  }
   const logs = (rc.log || []).slice(-4);
-  return `<article class="card st-rcp" data-key="rcp:${rc.id}">
+  return `<article class="card st-rcp" data-key="rcp:${rc.id}" data-rcp-code="${esc(rc.code || ('RCP-' + rc.id))}" data-store-slug="${esc(rc.storeSlug || '')}">
     <div class="st-rcp-h">
       <div class="st-rcp-id">
         <span class="st-code">${esc(rc.code || ('RCP-' + rc.id))}</span>
@@ -83,27 +101,29 @@ function receiptCardHtml(rc) {
           \u00b7 Buyer: <a class="lk" ${goP(rc.buyer)}>${esc(rc.buyer)}</a>
         </div>
         <div class="st-route">\uD83D\uDE9A ${etaInfo}</div>
-        ${rc.lostReason ? `<div class="st-alert err">\u26A0\uFE0F Lost in transit: ${esc(rc.lostReason)}</div>` : ''}
+        ${issueBanner}
         ${rc.sellerReply ? `<div class="st-alert"><b>${esc(rc.seller)}:</b> \u201C${esc(rc.sellerReply)}\u201D</div>` : ''}
         ${rc.disputeVerdict ? `<div class="st-alert ok">\u2696 <b>Verdict (${rc.disputeWinner === 'buyer' ? 'Buyer won' : rc.disputeWinner === 'split' ? '50/50 Split' : 'Seller won'}):</b> ${esc(rc.disputeVerdict)}${rc.refundedGold ? ` \u00b7 ${rc.refundedGold}g refunded` : ''}</div>` : ''}
         ${logs.length ? `<ul class="st-log">${logs.map(l => `<li><small>Day ${Number(l.day || 0).toFixed(1)}</small> ${esc(l.text)}</li>`).join('')}</ul>` : ''}
       </div>
     </div>
     ${storeRefundOpen === rc.id && canRefund ? `<form class="st-inline-f" data-form="storeRefund" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">
-      <input name="reason" maxlength="200" placeholder="Reason for refund request (e.g. parcel never arrived)..." value="Parcel was lost in transit and never delivered.">
-      <button type="submit" class="pri sm">Submit Refund Request</button>
+      <input name="reason" maxlength="200" placeholder="Reason for refund request..." value="${esc(rc.issueDetail || 'Parcel was lost in transit and never delivered.')}">
+      <button type="submit" class="pri sm">${isPartial ? `Submit Partial Refund (${partialGold}g)` : 'Submit Refund Request'}</button>
       <button type="button" class="sec sm" data-act="storeRefundToggle" data-id="0">Cancel</button>
     </form>` : ''}
     ${storeRefundOpen === -rc.id && canDispute ? `<form class="st-inline-f" data-form="storeDispute" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">
-      <input name="statement" maxlength="220" placeholder="Statement for the moderator (Official Receipt ${esc(rc.code)} is attached automatically)...">
+      <input name="statement" maxlength="220" placeholder="Statement for moderator (Official Receipt ${esc(rc.code)} + Arrival Inspection Report attached)...">
       <button type="submit" class="pri sm">\u2696 Open Case in Resolution Center</button>
       <button type="button" class="sec sm" data-act="storeRefundToggle" data-id="0">Cancel</button>
     </form>` : ''}
     <div class="st-rcp-f">
       <div class="jacts">
-        ${canRefund ? `<button class="pri sm" data-act="storeRefundToggle" data-id="${rc.id}">Request Refund</button>` : ''}
-        ${canRespond ? `<button class="pri sm" data-act="storeAct" data-a="refund_approve" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Approve Refund (${rc.totalGold}g)</button><button class="sec sm" data-act="storeAct" data-a="refund_reject" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Reject Refund</button>` : ''}
-        ${canDispute ? `<button class="${rc.status === 'refund_rejected' ? 'pri' : 'sec'} sm" data-act="storeRefundToggle" data-id="${-rc.id}">\u2696 Open Dispute (Attach Receipt)</button>` : ''}
+        ${canRefund && isWrong ? `<button class="pri sm" data-act="storeAct" data-a="return_refund" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Return Wrong Item &amp; Refund (${rc.totalGold}g)</button>` : ''}
+        ${canRefund && !isWrong ? `<button class="pri sm" data-act="storeRefundToggle" data-id="${rc.id}">${isPartial ? `Request Partial Refund (${partialGold}g)` : 'Request Refund'}</button>` : ''}
+        ${canReplace ? `<button class="sec sm" data-act="storeAct" data-a="request_replacement" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">${isWrong ? 'Return &amp; Request Replacement' : isPartial ? `Request Missing (${rc.missingQty}\u00d7)` : 'Request Replacement'}</button>` : ''}
+        ${canRespond ? `<button class="pri sm" data-act="storeAct" data-a="refund_approve" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Approve Refund (${rc.requestedRefundGold || rc.totalGold}g)</button><button class="sec sm" data-act="storeAct" data-a="refund_reject" data-id="${rc.id}" data-slug="${esc(rc.storeSlug || '')}">Reject Refund</button>` : ''}
+        ${canDispute ? `<button class="${rc.status === 'refund_rejected' ? 'pri' : 'sec'} sm" data-act="storeRefundToggle" data-id="${-rc.id}">\u2696 Open Dispute (Attach Receipt &amp; Inspection)</button>` : ''}
         ${rc.disputeCaseId ? `<button class="pri sm" data-go="case:${rc.disputeCaseId}">\u2696 View Resolution Case #${rc.disputeCaseId}</button>` : ''}
         ${rc.storeSlug ? `<button class="sec sm" data-go="store:${esc(rc.storeSlug)}">Visit Store</button>` : ''}
       </div>

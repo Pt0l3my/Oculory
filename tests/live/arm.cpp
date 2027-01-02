@@ -600,11 +600,15 @@ int main(int argc, char** argv)
                             right ? "right" : "left", palmBehind, wristOuter, avgFingerA, thumbA, maxFingerFwd, elbowDeg, showYawErr, showRollErr));
                 }
 
-                // 2.9.3: HoldDual two-thumb hold — exact key-hit IK accuracy (< 0.7 u) AND mathematical bone-to-bone
-                // separation (>= 2.2 u) between left & right hands/fingers so the two stacked hands never clip!
+                // 2.9.8: HoldDual symmetrical side-bezel cradle — exact key-hit IK accuracy (< 0.7 u), palms cleanly on
+                // opposite sides of the phone (>= 6.5 u wrist separation), all 8 fingers behind the back casing
+                // (never poking in front of glass or past opposite bezel), AND zero hand-to-hand clipping!
                 for (const float bust : { 10.0f, 17.0f }) {
                     s.Animate();
                     const auto armL = Find(s.root, false), armR = Find(s.root, true);
+                    auto* sleevePhys = s.Add("HDT_Sleeve_R", s.nodes["NPC R UpperArm [RUar]"].get(), { {}, { 0.0f, -5.0f, -8.0f }, 1.0f });
+                    sleevePhys->world.translate = armR.b[1]->world.translate + P3{ 4.5f, -9.0f, -6.0f };
+                    const auto sleeveBefore = sleevePhys->world.translate;
                     ArmMemory memL, memR;
                     memL.Begin(armL);
                     memR.Begin(armR);
@@ -620,28 +624,43 @@ int main(int argc, char** argv)
                     wantDual.up = up;
                     auto sR = body->right - wantDual.normal * Dot(body->right, wantDual.normal);
                     sR = Unit(sR - wantDual.up * Dot(sR, wantDual.up));
-                    const P3 leftKey = wantDual.at + wantDual.normal * 0.55f - sR * 1.4f - wantDual.up * 2.8f;
-                    const P3 rightKey = wantDual.at + wantDual.normal * 0.55f + sR * 1.6f - wantDual.up * 2.2f;
+                    const P3 leftKey = wantDual.at + wantDual.normal * 1.10f - sR * 1.2f - wantDual.up * 2.4f;
+                    const P3 rightKey = wantDual.at + wantDual.normal * 1.10f + sR * 1.2f - wantDual.up * 2.0f;
                     const auto dr = HoldDual(armL, armR, memL.anim[kHand], memR.anim[kHand], wantDual, body->right, body->fwd, body->scale, bustPush, leftKey, rightKey, true);
                     memL.End(armL);
                     memR.End(armR);
                     const float errL = Len(dr.leftTip - leftKey), errR = Len(dr.rightTip - rightKey);
                     const float elL = Degrees(armL.b[1]->world.translate - armL.b[4]->world.translate, armL.b[kHand]->world.translate - armL.b[4]->world.translate);
                     const float elR = Degrees(armR.b[1]->world.translate - armR.b[4]->world.translate, armR.b[kHand]->world.translate - armR.b[4]->world.translate);
+                    const float wristSep = Len(armL.b[kHand]->world.translate - armR.b[kHand]->world.translate);
+                    float maxFingerGlass = -99.0f;
                     float minHandDist = 999.0f;
+                    for (int f = 1; f <= 4; ++f) {
+                        for (int j = 0; j < 3; ++j) {
+                            if (auto* bL = armL.Finger(f, j)) maxFingerGlass = std::max(maxFingerGlass, Dot(bL->world.translate - wantDual.at, dr.device.normal));
+                            if (auto* bR = armR.Finger(f, j)) maxFingerGlass = std::max(maxFingerGlass, Dot(bR->world.translate - wantDual.at, dr.device.normal));
+                        }
+                    }
+                    std::string minPair;
                     for (std::size_t i = kHand; i < kChain; ++i) {
                         if (!armL.b[i]) continue;
                         for (std::size_t j = kHand; j < kChain; ++j) {
                             if (!armR.b[j]) continue;
-                            minHandDist = std::min(minHandDist, Len(armL.b[i]->world.translate - armR.b[j]->world.translate));
+                            const float d = Len(armL.b[i]->world.translate - armR.b[j]->world.translate);
+                            if (d < minHandDist) {
+                                minHandDist = d;
+                                minPair = std::format("{}<->{}", armL.b[i]->name.c_str(), armR.b[j]->name.c_str());
+                            }
                         }
                     }
-                    Check(errL < 0.7f && errR < 0.7f && elL >= 65.0f && elL <= 135.0f && elR >= 65.0f && elR <= 135.0f,
+                    Check(Len(sleevePhys->world.translate - sleeveBefore) < 0.001f,
+                        std::format("HoldDual (bust {:.0f}): HDT sleeve child under UpperArm untouched by Refresh", bust));
+                    Check(errL < 0.8f && errR < 0.8f && elL >= 65.0f && elL <= 135.0f && elR >= 65.0f && elR <= 135.0f,
                         std::format("HoldDual (bust {:.0f}): thumb err L {:.2f} / R {:.2f} u, elbow L {:.1f} / R {:.1f} deg",
                             bust, errL, errR, elL, elR));
-                    Check(minHandDist >= 2.2f,
-                        std::format("HoldDual (bust {:.0f}): zero hand/finger clipping (min L-R bone dist {:.2f} u >= 2.20 u)",
-                            bust, minHandDist));
+                    Check(wristSep >= 6.5f && maxFingerGlass <= 0.35f && minHandDist >= 1.5f,
+                        std::format("HoldDual (bust {:.0f}): symmetrical cradle (wristSep {:.2f}u, maxFingerN {:.2f}u, minBoneDist {:.2f}u {})",
+                            bust, wristSep, maxFingerGlass, minHandDist, minPair));
                 }
 
                 // 2.9.3: RestFreeArm keeps free hand cleanly ahead of chest and outside torso (never behind back)

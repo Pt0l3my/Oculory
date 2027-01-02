@@ -60,8 +60,19 @@ namespace
         double etaDay = 0.0;
         double resolvedDay = 0.0;
         std::int64_t ms = 0;
-        // "in_transit" | "delivered" | "lost" | "refund_requested" | "refunded" | "refund_rejected" | "disputed" | "resolved_buyer" | "resolved_seller"
+        // "in_transit" | "delivered" | "lost" | "issue" | "refund_requested" | "refunded" | "refund_rejected" | "disputed" | "resolved_buyer" | "resolved_seller"
         std::string status = "in_transit";
+        // 2.9.8: Realistic delivery discrepancy fields (partial loss, full loss, short-shipped, wrong item, swapped order)
+        int deliveredQty = 0;
+        int missingQty = 0;
+        std::string issueKind;              // "" | "lost_all" | "lost_partial" | "short_shipped" | "wrong_item" | "swapped_order"
+        std::uint32_t receivedForm = 0;     // actual FormID delivered if wrong_item / swapped_order
+        std::string receivedItem;           // display name of wrong/swapped item
+        int receivedQty = 0;
+        std::string swappedOwner;           // other Skyrim NPC whose parcel was delivered by mistake
+        std::string issueDetail;            // arrival inspection discrepancy report
+        int requestedRefundGold = 0;        // full or proportional partial refund amount
+        bool returnedWrongItem = false;
         std::string lostReason;
         std::string refundReason;
         std::string sellerReply;
@@ -358,8 +369,8 @@ namespace
         // Walk newest-first so we keep the most recent receipts up to each quota
         for (auto it = g_receipts.rbegin(); it != g_receipts.rend(); ++it) {
             const auto& r = *it;
-            // Always keep active in-transit, lost, refund-requested, or disputed receipts
-            const bool active = r.status == "in_transit" || r.status == "lost" || r.status == "refund_requested" || r.status == "refund_rejected" || r.status == "disputed";
+            // Always keep active in-transit, lost, issue, refund-requested, or disputed receipts
+            const bool active = r.status == "in_transit" || r.status == "lost" || r.status == "issue" || r.status == "refund_requested" || r.status == "refund_rejected" || r.status == "disputed";
             if (!active) {
                 if (!r.businessSlug.empty()) {
                     if (++bizCount[r.businessSlug] > kMaxReceiptsPerBusiness) continue;
@@ -411,6 +422,16 @@ namespace
             { "resolvedDay", a_r.resolvedDay },
             { "ms", a_r.ms },
             { "status", a_r.status },
+            { "deliveredQty", a_r.deliveredQty },
+            { "missingQty", a_r.missingQty },
+            { "issueKind", a_r.issueKind },
+            { "receivedForm", a_r.receivedForm },
+            { "receivedItem", a_r.receivedItem },
+            { "receivedQty", a_r.receivedQty },
+            { "swappedOwner", a_r.swappedOwner },
+            { "issueDetail", a_r.issueDetail },
+            { "requestedRefundGold", a_r.requestedRefundGold },
+            { "returnedWrongItem", a_r.returnedWrongItem },
             { "lostReason", a_r.lostReason },
             { "refundReason", a_r.refundReason },
             { "sellerReply", a_r.sellerReply },
@@ -746,6 +767,7 @@ namespace Store
             { "on", On() },
             { "playerPlace", playerPlace },
             { "lostChancePct", Num("stLostChance", 8, 0, 35) },
+            { "errorChancePct", Num("stErrorChance", 6, 0, 25) },
             { "stores", stores },
             { "myOrders", myOrders },
             { "recentReceipts", allReceipts },
@@ -914,6 +936,7 @@ namespace Store
         }
         Economy::Pay(a_buyerIsPlayer ? std::string{} : a_buyer, info.sellerName, totalGold);
         Ledger::Count(info.sellerName, "sold", a_qty);
+        Ledger::Count(a_buyerIsPlayer ? std::string{} : a_buyer, "store_orders");
 
         const auto destPlace = a_buyerIsPlayer ? CurrentPlayerPlace() : (Economy::WorkOf(a_buyer).is_object() ? Util::JStr(Economy::WorkOf(a_buyer), "town", "Whiterun") : std::string("Whiterun"));
         const int etaDays = ComputeEtaDays(info.town, destPlace);
@@ -968,28 +991,210 @@ namespace Store
         return std::format("ok:{}", rid);
     }
 
-    std::string RequestRefund(std::uint32_t a_receiptId, const std::string& a_reason)
+    // 2.9.8: Route & terrain hazard multiplier factoring distance + dangerous holds/crossings
+    float RouteHazard(const std::string& a_originHold, const std::string& a_destHold, int a_etaDays)
+    {
+        float mult = a_etaDays <= 1 ? 0.65f : a_etaDays == 2 ? 1.0f : 1.45f;
+        const auto checkHold = [&](const std::string& a_h) {
+            const auto l = Util::Lower(a_h);
+            if (l.find("solstheim") != std::string::npos || l.find("raven rock") != std::string::npos) mult += 0.45f;
+            else if (l.find("reach") != std::string::npos || l.find("markarth") != std::string::npos) mult += 0.40f;
+            else if (l.find("pale") != std::string::npos || l.find("winterhold") != std::string::npos) mult += 0.30f;
+            else if (l.find("rift") != std::string::npos) mult += 0.25f;
+            else if (l.find("hjaalmarch") != std::string::npos) mult += 0.20f;
+        };
+        checkHold(a_originHold);
+        if (Util::Lower(a_destHold) != Util::Lower(a_originHold)) checkHold(a_destHold);
+        return std::clamp(mult, 0.5f, 2.6f);
+    }
+
+    std::string RouteIncidentReason(const std::string& a_originHold, const std::string& a_destHold, bool a_partial)
+    {
+        const auto both = Util::Lower(a_originHold + " " + a_destHold);
+        if (both.find("solstheim") != std::string::npos || both.find("raven rock") != std::string::npos) {
+            return a_partial ? "Crates broke loose during a rough Sea of Ghosts gale; part of the parcel washed overboard"
+                             : "Cargo crate lost overboard during a violent Sea of Ghosts storm";
+        }
+        if (both.find("reach") != std::string::npos || both.find("markarth") != std::string::npos) {
+            return a_partial ? "Forsworn skirmishers raided the courier wagon on the Reach switchbacks; part of the bundle was looted"
+                             : "Courier ambushed by Forsworn along the Reach mountain pass";
+        }
+        if (both.find("pale") != std::string::npos || both.find("winterhold") != std::string::npos) {
+            return a_partial ? "Pack satchel tore open in a northern blizzard; some items were lost in the snowdrifts"
+                             : "Pack horse bolted during a blinding Pale blizzard";
+        }
+        if (both.find("rift") != std::string::npos) {
+            return a_partial ? "Rift road bandits slashed the courier's saddlebags before guards chased them off; part of the order went missing"
+                             : "Courier ambushed by Rift bandits outside the forest watchtower";
+        }
+        if (both.find("hjaalmarch") != std::string::npos) {
+            return a_partial ? "Supply cart sank axle-deep in Hjaalmarch bog; several items were ruined in the mire"
+                             : "Parcel sank in the misty Hjaalmarch marsh when the pack mule slipped";
+        }
+        static constexpr const char* kFull[] = {
+            "Courier ambushed by bandits along the high road",
+            "Pack horse bolted during a sudden mountain squall",
+            "Supply cart overturned crossing a swollen river ford",
+            "Parcel misplaced at the hold waystation depot",
+            "Sabre cat scattered the caravan escort"
+        };
+        static constexpr const char* kPart[] = {
+            "Bundle split open on a rocky trail; some items fell off the wagon",
+            "Courier satchel tore crossing a river ford; part of the order was swept away",
+            "Bandits rifled one crate before the road patrol arrived; remaining items salvaged",
+            "Waystation clerk dropped the crate and only repacked the undamaged pieces"
+        };
+        return a_partial ? kPart[static_cast<std::size_t>(RandInt(0, 3))] : kFull[static_cast<std::size_t>(RandInt(0, 4))];
+    }
+
+    // 2.9.8: Pick a real Skyrim item (different from orderedForm) for wrong_item or swapped_order delivery mistakes
+    std::pair<std::uint32_t, std::string> PickMistakenItem(const std::string& a_storeSlug, std::uint32_t a_orderedForm)
+    {
+        const auto detail = Store::StoreDetail(a_storeSlug);
+        if (detail.contains("items") && detail["items"].is_array() && detail["items"].size() > 1) {
+            std::vector<std::pair<std::uint32_t, std::string>> alts;
+            for (const auto& it : detail["items"]) {
+                const auto f = it.value("form", 0u);
+                const auto nm = Util::JStr(it, "name");
+                if (f && f != a_orderedForm && !nm.empty()) alts.emplace_back(f, nm);
+            }
+            if (!alts.empty()) {
+                return alts[static_cast<std::size_t>(RandInt(0, static_cast<int>(alts.size()) - 1))];
+            }
+        }
+        // Fallback real vanilla Skyrim item FormIDs (Iron Ingot, Cabbage, Sweetroll, Minor Healing Potion, Leather Strips, Torch, Steel Arrow, Cheese Wedge)
+        static constexpr std::uint32_t kFallbacks[] = { 0x0005ACE4, 0x00064B3F, 0x00064B3D, 0x0003EADE, 0x000800E4, 0x0001D4EC, 0x0001397F, 0x00064B33 };
+        std::vector<std::pair<std::uint32_t, std::string>> pool;
+        for (const auto fid : kFallbacks) {
+            if (fid == a_orderedForm) continue;
+            if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(fid); obj && obj->GetName() && *obj->GetName()) {
+                pool.emplace_back(fid, Util::GameText(obj->GetName()));
+            }
+        }
+        if (!pool.empty()) return pool[static_cast<std::size_t>(RandInt(0, static_cast<int>(pool.size()) - 1))];
+        return { 0u, "Assorted Misc Goods" };
+    }
+
+    std::string PickSwappedNpc(const std::string& a_buyer, const std::string& a_seller)
+    {
+        const auto walkers = WorldChat::Walkers();
+        std::vector<std::string> names;
+        for (const auto& w : walkers) {
+            if (!w.name.empty() && Util::Lower(w.name) != Util::Lower(a_buyer) && Util::Lower(w.name) != Util::Lower(a_seller)) {
+                names.push_back(w.name);
+            }
+        }
+        if (!names.empty()) return names[static_cast<std::size_t>(RandInt(0, static_cast<int>(names.size()) - 1))];
+        static constexpr const char* kDef[] = { "Belethor", "Ysolda", "Nazeem", "Lydia", "Arcadia", "Carlotta Valentia", "Alvor", "Madesi" };
+        return kDef[static_cast<std::size_t>(RandInt(0, 7))];
+    }
+
+    std::string RequestRefund(std::uint32_t a_receiptId, const std::string& a_reason, bool a_returnWrong = false)
     {
         const double nowDay = Days();
         std::string seller, item, code;
         bool sellerIsPlayer = false;
+        int wantRefund = 0;
+        std::uint32_t wrongForm = 0;
+        int wrongQty = 0;
+        std::string wrongName;
+        bool buyerIsPlayer = false;
         {
             std::scoped_lock lock(g_mx);
             auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == a_receiptId; });
             if (it == g_receipts.end()) return "Receipt not found.";
-            if (it->status != "lost" && it->status != "in_transit") return "This order is not eligible for a refund request.";
+            if (it->status != "lost" && it->status != "issue" && it->status != "in_transit") return "This order is not eligible for a refund request.";
             if (it->status == "in_transit" && nowDay < it->etaDay) return "This shipment is still within its delivery window.";
+            // Compute fair refund amount: proportional for partial loss / short-shipped, full for full loss / wrong item / swapped order
+            if ((it->issueKind == "lost_partial" || it->issueKind == "short_shipped") && it->missingQty > 0 && it->missingQty < it->qty) {
+                wantRefund = std::max(1, it->missingQty * it->unitPrice);
+            } else {
+                wantRefund = it->totalGold;
+            }
+            it->requestedRefundGold = wantRefund;
+            buyerIsPlayer = it->buyerIsPlayer;
+            if (a_returnWrong && (it->issueKind == "wrong_item" || it->issueKind == "swapped_order") && !it->returnedWrongItem) {
+                wrongForm = it->receivedForm;
+                wrongQty = std::max(1, it->receivedQty);
+                wrongName = it->receivedItem;
+                it->returnedWrongItem = true;
+            }
             it->status = "refund_requested";
-            it->refundReason = a_reason.empty() ? "Package was lost in transit and never delivered." : Util::Utf8Prefix(Util::Trim(a_reason), 220);
-            it->log.push_back({ nowDay, std::format("Buyer {} requested a refund ({}g): {}", it->buyer, it->totalGold, it->refundReason) });
-            if (!it->sellerIsPlayer) it->npcReplyAt = Clock::now() + std::chrono::seconds(RandInt(12, 28));
+            const std::string defReason = !it->issueDetail.empty() ? it->issueDetail : "Package was lost in transit and never delivered.";
+            it->refundReason = a_reason.empty() ? defReason : Util::Utf8Prefix(Util::Trim(a_reason), 220);
+            const std::string kindLabel = (wantRefund < it->totalGold) ? "partial refund" : (a_returnWrong ? "return & full refund" : "full refund");
+            it->log.push_back({ nowDay, std::format("Buyer {} requested a {} ({}g): {}", it->buyer, kindLabel, wantRefund, it->refundReason) });
+            if (!it->sellerIsPlayer) it->npcReplyAt = Clock::now() + std::chrono::seconds(RandInt(10, 24));
             seller = it->seller;
             item = it->item;
             code = ReceiptCode(it->id);
             sellerIsPlayer = it->sellerIsPlayer;
         }
-        if (!sellerIsPlayer) {
-            Chat::System(std::format("Refund requested on {} ({}). Waiting for {}'s response.", code, item, seller));
+        // Remove the mistaken item from player's inventory if returning wrong/swapped parcel
+        if (a_returnWrong && buyerIsPlayer && wrongForm) {
+            if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+                if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(wrongForm)) {
+                    player->RemoveItem(obj, wrongQty, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+                }
+            }
+        }
+        if (!sellerIsPlayer && buyerIsPlayer) {
+            Chat::System(std::format("{} requested on {} ({} — {}g). Waiting for {}'s response.",
+                a_returnWrong ? std::format("Returned {} x{} & refund", wrongName, wrongQty) : "Refund", code, item, wantRefund, seller));
+        }
+        PushStoreRefresh();
+        return "ok";
+    }
+
+    std::string RequestReplacement(std::uint32_t a_receiptId)
+    {
+        const double nowDay = Days();
+        std::string seller, item, code, wrongName;
+        std::uint32_t wrongForm = 0;
+        int wrongQty = 0, reshipQty = 1, eta = 1;
+        bool buyerIsPlayer = false;
+        {
+            std::scoped_lock lock(g_mx);
+            auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == a_receiptId; });
+            if (it == g_receipts.end()) return "Receipt not found.";
+            if (it->status != "lost" && it->status != "issue") return "Only lost or discrepant orders can request a replacement shipment.";
+            reshipQty = ((it->issueKind == "lost_partial" || it->issueKind == "short_shipped") && it->missingQty > 0) ? it->missingQty : it->qty;
+            if ((it->issueKind == "wrong_item" || it->issueKind == "swapped_order") && !it->returnedWrongItem) {
+                wrongForm = it->receivedForm;
+                wrongQty = std::max(1, it->receivedQty);
+                wrongName = it->receivedItem;
+                it->returnedWrongItem = true;
+            }
+            buyerIsPlayer = it->buyerIsPlayer;
+            seller = it->seller;
+            item = it->item;
+            code = ReceiptCode(it->id);
+            eta = std::max(1, it->etaDays);
+            // Seller dispatches replacement shipment cleanly (resetting issue flags for the re-shipped portion)
+            it->qty = reshipQty;
+            it->deliveredQty = 0;
+            it->missingQty = 0;
+            it->issueKind.clear();
+            it->receivedForm = 0;
+            it->receivedItem.clear();
+            it->receivedQty = 0;
+            it->swappedOwner.clear();
+            it->issueDetail.clear();
+            it->status = "in_transit";
+            it->etaDay = nowDay + static_cast<double>(eta);
+            it->log.push_back({ nowDay, std::format("Replacement shipment dispatched by {} ({} x{}, ETA {} day{}){}.",
+                seller, item, reshipQty, eta, eta == 1 ? "" : "s",
+                wrongForm ? std::format(" after returning {} x{}", wrongName, wrongQty) : std::string{}) });
+        }
+        if (buyerIsPlayer && wrongForm) {
+            if (auto* player = RE::PlayerCharacter::GetSingleton()) {
+                if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(wrongForm)) {
+                    player->RemoveItem(obj, wrongQty, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+                }
+            }
+        }
+        if (buyerIsPlayer) {
+            Chat::System(std::format("{} dispatched a replacement for {} ({} x{}, ETA {} day{}).", seller, code, item, reshipQty, eta, eta == 1 ? "" : "s"));
         }
         PushStoreRefresh();
         return "ok";
@@ -1005,24 +1210,25 @@ namespace Store
             std::scoped_lock lock(g_mx);
             auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == a_receiptId; });
             if (it == g_receipts.end()) return "Receipt not found.";
-            if (it->status != "refund_requested" && it->status != "lost") return "No pending refund request on this receipt.";
+            if (it->status != "refund_requested" && it->status != "lost" && it->status != "issue") return "No pending refund request on this receipt.";
             it->npcReplyAt = {};
             buyer = it->buyer;
             seller = it->seller;
             item = it->item;
             code = ReceiptCode(it->id);
             buyerIsPlayer = it->buyerIsPlayer;
+            const int dueAmt = it->requestedRefundGold > 0 ? std::min(it->requestedRefundGold, it->totalGold) : it->totalGold;
             if (a_approve) {
                 it->status = "refunded";
                 it->resolvedDay = nowDay;
-                it->refundedGold = it->totalGold;
-                it->sellerReply = a_reply.empty() ? "Apologies for the lost courier — full refund issued." : Util::Utf8Prefix(Util::Trim(a_reply), 220);
-                it->log.push_back({ nowDay, std::format("Seller {} approved refund of {} gold: {}", seller, it->totalGold, it->sellerReply) });
-                refundAmt = it->totalGold;
+                it->refundedGold = dueAmt;
+                it->sellerReply = a_reply.empty() ? "Apologies for the delivery trouble — refund issued." : Util::Utf8Prefix(Util::Trim(a_reply), 220);
+                it->log.push_back({ nowDay, std::format("Seller {} approved refund of {} gold: {}", seller, dueAmt, it->sellerReply) });
+                refundAmt = dueAmt;
             } else {
                 it->status = "refund_rejected";
                 it->sellerReply = a_reply.empty() ? "We handed the goods to the courier in good faith; road losses are not our fault." : Util::Utf8Prefix(Util::Trim(a_reply), 220);
-                it->log.push_back({ nowDay, std::format("Seller {} REJECTED refund request: {}", seller, it->sellerReply) });
+                it->log.push_back({ nowDay, std::format("Seller {} REJECTED refund request ({}g): {}", seller, dueAmt, it->sellerReply) });
             }
         }
         if (a_approve && refundAmt > 0) {
@@ -1036,7 +1242,7 @@ namespace Store
             }
             Economy::Pay(seller, buyerIsPlayer ? std::string{} : buyer, refundAmt);
         } else if (!a_approve && buyerIsPlayer) {
-            Chat::System(std::format("{} REJECTED your refund request on {} ({}). You can open a dispute in the Resolution Center with your official receipt.", seller, code, item));
+            Chat::System(std::format("{} REJECTED your refund request on {} ({}). You can open a dispute in the Resolution Center with your official receipt and arrival inspection report.", seller, code, item));
         }
         PushStoreRefresh();
         return "ok";
@@ -1050,8 +1256,8 @@ namespace Store
             auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == a_receiptId; });
             if (it == g_receipts.end()) return "Receipt not found.";
             if (it->disputeCaseId != 0) return std::format("ok:{}", it->disputeCaseId);
-            if (it->status != "refund_rejected" && it->status != "lost" && it->status != "refund_requested") {
-                return "Only lost or refund-rejected orders can be disputed in the Resolution Center.";
+            if (it->status != "refund_rejected" && it->status != "lost" && it->status != "issue" && it->status != "refund_requested") {
+                return "Only lost, discrepant, or refund-rejected orders can be disputed in the Resolution Center.";
             }
             snap = *it;
         }
@@ -1060,18 +1266,22 @@ namespace Store
             ? std::format("{} (Personal / Self-Employed)", snap.seller)
             : std::format("{} ({} of {})", snap.seller, snap.sellerRole == "owner" ? "Owner" : "Employee", snap.businessName);
         const auto receiptEvidence = std::format(
-            "Official Oculory Receipt {} | Item: {} x{} | Total Paid: {} gold ({}g each) | Seller: {} | Buyer: {} | Route: {} -> {} (ETA {}d) | Status: {}",
-            code, snap.item, snap.qty, snap.totalGold, snap.unitPrice, sellerTag, snap.buyer, snap.originHold, snap.destHold, snap.etaDays, snap.status);
+            "Official Oculory Receipt {} | Ordered: {} x{} | Total Paid: {} gold ({}g each) | Seller: {} | Buyer: {} | Route: {} -> {} (ETA {}d) | Status: {}{}",
+            code, snap.item, snap.qty, snap.totalGold, snap.unitPrice, sellerTag, snap.buyer, snap.originHold, snap.destHold, snap.etaDays, snap.status,
+            snap.issueDetail.empty() ? std::string{} : (" | Arrival Inspection: " + snap.issueDetail));
         std::string transitEvidence;
         for (const auto& e : snap.log) {
             if (!transitEvidence.empty()) transitEvidence += " | ";
             transitEvidence += std::format("Day {:.1f}: {}", e.day, e.text);
         }
         const auto buyerStmt = a_statement.empty()
-            ? std::format("My order {} ({} x{}, {} gold) was lost in transit ({}) and {} refused my refund.", code, snap.item, snap.qty, snap.totalGold, snap.lostReason.empty() ? "never arrived" : snap.lostReason, snap.seller)
+            ? std::format("My order {} ({} x{}, {} gold) had a delivery problem ({}) and {} refused my claim.",
+                code, snap.item, snap.qty, snap.totalGold,
+                !snap.issueDetail.empty() ? snap.issueDetail : (snap.lostReason.empty() ? "never arrived" : snap.lostReason), snap.seller)
             : Util::Utf8Prefix(Util::Trim(a_statement), 240);
 
-        const auto caseId = Moderators::OpenTradeDispute(snap.id, snap.seller, snap.buyer, snap.businessName, snap.item, snap.qty, snap.totalGold, receiptEvidence, transitEvidence, buyerStmt);
+        const int disputeAmt = snap.requestedRefundGold > 0 ? snap.requestedRefundGold : snap.totalGold;
+        const auto caseId = Moderators::OpenTradeDispute(snap.id, snap.seller, snap.buyer, snap.businessName, snap.item, snap.qty, disputeAmt, receiptEvidence, transitEvidence, buyerStmt);
         if (!caseId) return "Could not open Resolution Center dispute (check that Moderation is enabled in SKSE Menu).";
         const double nowDay = Days();
         {
@@ -1080,7 +1290,7 @@ namespace Store
             if (it != g_receipts.end()) {
                 it->status = "disputed";
                 it->disputeCaseId = caseId;
-                it->log.push_back({ nowDay, std::format("Escalated to Resolution Center Case #{} with Official Receipt {} attached as evidence.", caseId, code) });
+                it->log.push_back({ nowDay, std::format("Escalated to Resolution Center Case #{} with Official Receipt {} & Arrival Inspection Report attached as evidence.", caseId, code) });
             }
         }
         PushStoreRefresh();
@@ -1141,7 +1351,13 @@ namespace Store
             return PlaceOrder(Util::JStr(a_req, "slug"), a_req.value("form", 0u), a_req.value("qty", 1), Util::PlayerName(), true);
         }
         if (act == "refund_request") {
-            return RequestRefund(a_req.value("receiptId", 0u), Util::JStr(a_req, "reason"));
+            return RequestRefund(a_req.value("receiptId", 0u), Util::JStr(a_req, "reason"), false);
+        }
+        if (act == "return_refund") {
+            return RequestRefund(a_req.value("receiptId", 0u), Util::JStr(a_req, "reason"), true);
+        }
+        if (act == "request_replacement") {
+            return RequestReplacement(a_req.value("receiptId", 0u));
         }
         if (act == "refund_approve") {
             return RespondRefund(a_req.value("receiptId", 0u), true, Util::JStr(a_req, "reply"));
@@ -1164,10 +1380,11 @@ namespace Store
 
         const double nowDay = Days();
         const int lostBasePct = Num("stLostChance", 8, 0, 35);
+        const int errBasePct = Num("stErrorChance", 6, 0, 25);
 
-        struct DueDelivery { std::uint32_t id; std::uint32_t form; int qty; std::string item, seller, buyer, storeSlug, origin, dest; bool buyerIsPlayer; int etaDays; };
+        struct DueDelivery { std::uint32_t id; std::uint32_t form; int qty; int unitPrice; std::string item, seller, buyer, storeSlug, origin, dest; bool buyerIsPlayer; int etaDays; };
         std::vector<DueDelivery> due;
-        struct DueNpcReply { std::uint32_t id; std::string seller, buyer; int totalGold; bool buyerIsPlayer; };
+        struct DueNpcReply { std::uint32_t id; std::string seller, buyer, issueKind; int totalGold; bool buyerIsPlayer, returnedWrong; };
         std::vector<DueNpcReply> replies;
         std::vector<std::uint32_t> npcDisputes;
 
@@ -1175,9 +1392,9 @@ namespace Store
             std::scoped_lock lock(g_mx);
             for (auto& r : g_receipts) {
                 if (r.status == "in_transit" && nowDay >= r.etaDay) {
-                    due.push_back({ r.id, r.form, r.qty, r.item, r.seller, r.buyer, r.storeSlug, r.originHold, r.destHold, r.buyerIsPlayer, r.etaDays });
+                    due.push_back({ r.id, r.form, r.qty, r.unitPrice, r.item, r.seller, r.buyer, r.storeSlug, r.originHold, r.destHold, r.buyerIsPlayer, r.etaDays });
                 } else if (r.status == "refund_requested" && !r.sellerIsPlayer && r.npcReplyAt != Clock::time_point{} && now >= r.npcReplyAt) {
-                    replies.push_back({ r.id, r.seller, r.buyer, r.totalGold, r.buyerIsPlayer });
+                    replies.push_back({ r.id, r.seller, r.buyer, r.issueKind, r.totalGold, r.buyerIsPlayer, r.returnedWrongItem });
                     r.npcReplyAt = {};
                 } else if (r.status == "refund_rejected" && !r.buyerIsPlayer && r.disputeCaseId == 0 && (nowDay - r.orderedDay) > 0.05) {
                     npcDisputes.push_back(r.id);
@@ -1185,60 +1402,198 @@ namespace Store
             }
         }
 
-        static constexpr const char* kLostReasons[] = {
-            "Courier ambushed by bandits along the high road",
-            "Pack horse bolted during a mountain blizzard",
-            "Supply cart overturned crossing a swollen river ford",
-            "Parcel misplaced at the hold waystation depot",
-            "Sabre cat scattered the caravan escort"
+        const auto grantItem = [](bool a_toPlayer, const std::string& a_buyer, std::uint32_t a_form, int a_qty) {
+            if (!a_form || a_qty <= 0) return;
+            auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(a_form);
+            if (!obj) return;
+            if (a_toPlayer) {
+                if (auto* player = RE::PlayerCharacter::GetSingleton()) player->AddObjectToContainer(obj, nullptr, a_qty, nullptr);
+            } else if (const auto refId = WorldChat::ActorRefOf(a_buyer)) {
+                if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(refId); actor && actor->Is3DLoaded()) {
+                    actor->AddObjectToContainer(obj, nullptr, a_qty, nullptr);
+                }
+            }
         };
 
         bool dirty = false;
         for (const auto& d : due) {
-            const float distScale = d.etaDays <= 1 ? 0.65f : d.etaDays == 2 ? 1.0f : 1.45f;
-            const bool lost = lostBasePct > 0 && Rand(0.0f, 100.0f) < (static_cast<float>(lostBasePct) * distScale);
-            if (!lost) {
+            const float hazard = RouteHazard(d.origin, d.dest, d.etaDays);
+            const bool transitHit = lostBasePct > 0 && Rand(0.0f, 100.0f) < (static_cast<float>(lostBasePct) * hazard);
+            const bool errorHit = !transitHit && errBasePct > 0 && Rand(0.0f, 100.0f) < static_cast<float>(errBasePct);
+            const auto code = ReceiptCode(d.id);
+
+            if (!transitHit && !errorHit) {
+                // 100% Clean Delivery
+                grantItem(d.buyerIsPlayer, d.buyer, d.form, d.qty);
                 if (d.buyerIsPlayer) {
-                    if (auto* player = RE::PlayerCharacter::GetSingleton()) {
-                        if (auto* obj = d.form ? RE::TESForm::LookupByID<RE::TESBoundObject>(d.form) : nullptr) {
-                            player->AddObjectToContainer(obj, nullptr, d.qty, nullptr);
-                        }
-                    }
-                    Chat::System(std::format("Courier delivered {}: {} x{} from {}.", ReceiptCode(d.id), d.item, d.qty, d.seller));
-                } else if (const auto refId = WorldChat::ActorRefOf(d.buyer)) {
-                    if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(refId); actor && actor->Is3DLoaded()) {
-                        if (auto* obj = d.form ? RE::TESForm::LookupByID<RE::TESBoundObject>(d.form) : nullptr) {
-                            actor->AddObjectToContainer(obj, nullptr, d.qty, nullptr);
-                        }
-                    }
+                    Chat::System(std::format("Courier delivered {}: {} x{} from {} — arrival inspection passed.", code, d.item, d.qty, d.seller));
                 }
                 {
                     std::scoped_lock lock(g_mx);
                     auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
                     if (it != g_receipts.end()) {
                         it->status = "delivered";
+                        it->deliveredQty = d.qty;
+                        it->missingQty = 0;
                         it->resolvedDay = nowDay;
-                        it->log.push_back({ nowDay, std::format("Delivered to {} in {} ({} x{}).", d.buyer, d.dest, d.item, d.qty) });
+                        it->log.push_back({ nowDay, std::format("Delivered to {} in {} ({} x{}). Inspection: complete.", d.buyer, d.dest, d.item, d.qty) });
                     }
                 }
-                Activity::Note(d.buyerIsPlayer ? std::string{} : d.buyer, std::format("received store delivery {} ({} x{} from {})", ReceiptCode(d.id), d.item, d.qty, d.seller));
+                Activity::Note(d.buyerIsPlayer ? std::string{} : d.buyer, std::format("received store delivery {} ({} x{} from {})", code, d.item, d.qty, d.seller));
                 dirty = true;
-            } else {
-                const std::string why = kLostReasons[static_cast<std::size_t>(RandInt(0, 4))];
+            } else if (transitHit && d.qty >= 2 && Rand(0.0f, 1.0f) < 0.55f) {
+                // Partial Loss in Transit: some items arrived, remainder lost on the road
+                const int delivered = RandInt(1, d.qty - 1);
+                const int missing = d.qty - delivered;
+                const std::string why = RouteIncidentReason(d.origin, d.dest, true);
+                const std::string detail = std::format("PARTIAL LOSS IN TRANSIT: Ordered {} x{}, received only {} x{} ({} missing). Route {} -> {}: {}.",
+                    d.item, d.qty, d.item, delivered, missing, d.origin, d.dest, why);
+                grantItem(d.buyerIsPlayer, d.buyer, d.form, delivered);
+                {
+                    std::scoped_lock lock(g_mx);
+                    auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
+                    if (it != g_receipts.end()) {
+                        it->status = "issue";
+                        it->issueKind = "lost_partial";
+                        it->deliveredQty = delivered;
+                        it->missingQty = missing;
+                        it->lostReason = why;
+                        it->issueDetail = detail;
+                        it->log.push_back({ nowDay, detail });
+                    }
+                }
+                if (d.buyerIsPlayer) {
+                    const auto msg = std::format("Arrival Inspection [{}]: Partial delivery from {} — received {} of {} {} ({} lost in transit: {}). Open Store > My Orders to claim a partial refund or replacement.",
+                        code, d.seller, delivered, d.qty, d.item, missing, why);
+                    Chat::System(msg);
+                    Notices::Add("trade", d.seller, msg);
+                } else {
+                    Activity::Note(d.buyer, std::format("received partial delivery on {} ({}/{} {}) and is claiming a partial refund", code, delivered, d.qty, d.item));
+                    RequestRefund(d.id, detail, false);
+                }
+                dirty = true;
+            } else if (transitHit) {
+                // Full Loss in Transit
+                const std::string why = RouteIncidentReason(d.origin, d.dest, false);
+                const std::string detail = std::format("LOST IN TRANSIT ({} -> {}): {} x{} never arrived — {}.", d.origin, d.dest, d.item, d.qty, why);
                 {
                     std::scoped_lock lock(g_mx);
                     auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
                     if (it != g_receipts.end()) {
                         it->status = "lost";
+                        it->issueKind = "lost_all";
+                        it->deliveredQty = 0;
+                        it->missingQty = d.qty;
                         it->lostReason = why;
-                        it->log.push_back({ nowDay, std::format("LOST IN TRANSIT ({} -> {}): {}.", d.origin, d.dest, why) });
+                        it->issueDetail = detail;
+                        it->log.push_back({ nowDay, detail });
                     }
                 }
                 if (d.buyerIsPlayer) {
-                    Chat::System(std::format("Shipment {} ({} x{} from {}) was LOST IN TRANSIT ({})! Open Store > My Orders & Receipts to request a refund.",
-                        ReceiptCode(d.id), d.item, d.qty, d.seller, why));
+                    const auto msg = std::format("Shipment {} ({} x{} from {}) was LOST IN TRANSIT ({})! Open Store > My Orders & Receipts to request a refund or replacement.",
+                        code, d.item, d.qty, d.seller, why);
+                    Chat::System(msg);
+                    Notices::Add("trade", d.seller, msg);
                 } else {
-                    RequestRefund(d.id, "The shipment never arrived (" + why + ").");
+                    Activity::Note(d.buyer, std::format("lost shipment {} ({} x{} from {}) in transit", code, d.item, d.qty, d.seller));
+                    RequestRefund(d.id, detail, false);
+                }
+                dirty = true;
+            } else {
+                // Packing / Dispatch Error: short_shipped | wrong_item | swapped_order
+                const float roll = Rand(0.0f, 1.0f);
+                if (d.qty >= 2 && roll < 0.40f) {
+                    // Short-Shipped (merchant packing error)
+                    const int delivered = RandInt(1, d.qty - 1);
+                    const int missing = d.qty - delivered;
+                    const std::string detail = std::format("SHORT-SHIPPED BY MERCHANT: Ordered {} x{}, sealed crate contained only {} ({} missing from packing slip).",
+                        d.item, d.qty, delivered, missing);
+                    grantItem(d.buyerIsPlayer, d.buyer, d.form, delivered);
+                    {
+                        std::scoped_lock lock(g_mx);
+                        auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
+                        if (it != g_receipts.end()) {
+                            it->status = "issue";
+                            it->issueKind = "short_shipped";
+                            it->deliveredQty = delivered;
+                            it->missingQty = missing;
+                            it->issueDetail = detail;
+                            it->log.push_back({ nowDay, detail });
+                        }
+                    }
+                    if (d.buyerIsPlayer) {
+                        const auto msg = std::format("Arrival Inspection [{}]: {} SHORT-SHIPPED your order — crate held {} of {} {} ({} missing). Open Store > My Orders to claim a partial refund or replacement.",
+                            code, d.seller, delivered, d.qty, d.item, missing);
+                        Chat::System(msg);
+                        Notices::Add("trade", d.seller, msg);
+                    } else {
+                        Activity::Note(d.buyer, std::format("was short-shipped on {} by {} ({}/{} {})", code, d.seller, delivered, d.qty, d.item));
+                        RequestRefund(d.id, detail, false);
+                    }
+                } else if (roll < 0.75f) {
+                    // Wrong Item Packed
+                    const auto [wForm, wName] = PickMistakenItem(d.storeSlug, d.form);
+                    const int wQty = std::max(1, d.qty);
+                    const std::string detail = std::format("WRONG ITEM SHIPPED: Ordered {} x{}, but {} packed {} x{} instead.",
+                        d.item, d.qty, d.seller, wName, wQty);
+                    grantItem(d.buyerIsPlayer, d.buyer, wForm, wQty);
+                    {
+                        std::scoped_lock lock(g_mx);
+                        auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
+                        if (it != g_receipts.end()) {
+                            it->status = "issue";
+                            it->issueKind = "wrong_item";
+                            it->deliveredQty = 0;
+                            it->missingQty = d.qty;
+                            it->receivedForm = wForm;
+                            it->receivedItem = wName;
+                            it->receivedQty = wQty;
+                            it->issueDetail = detail;
+                            it->log.push_back({ nowDay, detail });
+                        }
+                    }
+                    if (d.buyerIsPlayer) {
+                        const auto msg = std::format("Arrival Inspection [{}]: WRONG ITEM from {}! Ordered {} x{}, received {} x{}. Open Store > My Orders to return for refund or request replacement.",
+                            code, d.seller, d.item, d.qty, wName, wQty);
+                        Chat::System(msg);
+                        Notices::Add("trade", d.seller, msg);
+                    } else {
+                        Activity::Note(d.buyer, std::format("received the wrong item ({}) instead of {} on {}", wName, d.item, code));
+                        RequestRefund(d.id, detail, true);
+                    }
+                } else {
+                    // Swapped Order (somebody else's parcel & waybill!)
+                    const auto [wForm, wName] = PickMistakenItem(d.storeSlug, d.form);
+                    const int wQty = RandInt(1, 3);
+                    const auto otherNpc = PickSwappedNpc(d.buyer, d.seller);
+                    const std::string detail = std::format("SWAPPED PARCEL: Ordered {} x{}, but courier delivered {}'s parcel ({} x{}) by mistake (waybill addressed to {}).",
+                        d.item, d.qty, otherNpc, wName, wQty, otherNpc);
+                    grantItem(d.buyerIsPlayer, d.buyer, wForm, wQty);
+                    {
+                        std::scoped_lock lock(g_mx);
+                        auto it = std::find_if(g_receipts.begin(), g_receipts.end(), [&](const Receipt& r) { return r.id == d.id; });
+                        if (it != g_receipts.end()) {
+                            it->status = "issue";
+                            it->issueKind = "swapped_order";
+                            it->deliveredQty = 0;
+                            it->missingQty = d.qty;
+                            it->receivedForm = wForm;
+                            it->receivedItem = wName;
+                            it->receivedQty = wQty;
+                            it->swappedOwner = otherNpc;
+                            it->issueDetail = detail;
+                            it->log.push_back({ nowDay, detail });
+                        }
+                    }
+                    if (d.buyerIsPlayer) {
+                        const auto msg = std::format("Arrival Inspection [{}]: SWAPPED ORDER from {}! You received {}'s parcel ({} x{}) instead of your {} x{}. Open Store > My Orders to return it for refund or replacement.",
+                            code, d.seller, otherNpc, wName, wQty, d.item, d.qty);
+                        Chat::System(msg);
+                        Notices::Add("trade", d.seller, msg);
+                    } else {
+                        Activity::Note(d.buyer, std::format("received {}'s swapped parcel ({}) instead of {} on {}", otherNpc, wName, d.item, code));
+                        RequestRefund(d.id, detail, true);
+                    }
                 }
                 dirty = true;
             }
@@ -1246,17 +1601,19 @@ namespace Store
 
         for (const auto& rp : replies) {
             const bool friendly = Friends::Are(rp.seller, rp.buyerIsPlayer ? std::string{} : rp.buyer);
-            const float approveProb = friendly ? 0.78f : (rp.totalGold > 250 ? 0.42f : 0.60f);
+            const bool merchantFault = rp.issueKind == "short_shipped" || rp.issueKind == "wrong_item" || rp.issueKind == "swapped_order";
+            float approveProb = friendly ? 0.80f : (merchantFault ? 0.72f : (rp.totalGold > 250 ? 0.42f : 0.60f));
+            if (rp.returnedWrong) approveProb = std::min(0.92f, approveProb + 0.16f);
             const bool approve = Rand(0.0f, 1.0f) < approveProb;
             static constexpr const char* kYes[] = {
-                "Fair enough — the courier lost it before it reached your hands. Full refund sent.",
-                "My apologies for the road trouble. I have returned your coin in full.",
-                "A merchant's word matters. Your gold has been refunded."
+                "Fair enough — my ledger checks out and that was not what you paid for. Refund sent.",
+                "My apologies for the shipping mix-up. I have returned your coin promptly.",
+                "A merchant's word matters. Your refund has been processed."
             };
             static constexpr const char* kNo[] = {
-                "I handed the parcel to the courier sealed and intact. Road bandits are not my liability — no refund.",
-                "Our store policy is final once dispatched. Take it up with the road guards, not my ledger.",
-                "I already paid stock and courier fees. I will not eat the loss — refund denied."
+                "I handed the parcel to the courier sealed and intact. Road troubles are not my liability — no refund.",
+                "Our store policy is final once dispatched. Take it up with the courier guild, not my ledger.",
+                "My clerk swears the count was right when it left the shop. Claim denied."
             };
             RespondRefund(rp.id, approve, approve ? kYes[RandInt(0, 2)] : kNo[RandInt(0, 2)]);
             dirty = true;
@@ -1310,7 +1667,10 @@ namespace Store
                 { "q", r.qty }, { "up", r.unitPrice }, { "tg", r.totalGold },
                 { "oh", r.originHold }, { "dh", r.destHold }, { "ed", r.etaDays },
                 { "od", r.orderedDay }, { "et", r.etaDay }, { "rd", r.resolvedDay }, { "ms", r.ms },
-                { "st", r.status }, { "lr", r.lostReason }, { "rr", r.refundReason }, { "rp", r.sellerReply },
+                { "st", r.status }, { "dq", r.deliveredQty }, { "mq", r.missingQty }, { "ik", r.issueKind },
+                { "rf", r.receivedForm }, { "ri", r.receivedItem }, { "rq", r.receivedQty }, { "so", r.swappedOwner },
+                { "idtl", r.issueDetail }, { "rrg", r.requestedRefundGold }, { "rwi", r.returnedWrongItem },
+                { "lr", r.lostReason }, { "rr", r.refundReason }, { "rp", r.sellerReply },
                 { "dc", r.disputeCaseId }, { "dw", r.disputeWinner }, { "dv", r.disputeVerdict }, { "rg", r.refundedGold },
                 { "lg", logArr }
             });
@@ -1361,6 +1721,19 @@ namespace Store
                 r.resolvedDay = x.value("rd", 0.0);
                 r.ms = x.value("ms", std::int64_t{ 0 });
                 r.status = Util::JStr(x, "st", "delivered");
+                r.deliveredQty = x.value("dq", r.status == "delivered" ? r.qty : 0);
+                r.missingQty = x.value("mq", 0);
+                r.issueKind = Util::JStr(x, "ik");
+                const auto rawRecForm = x.value("rf", 0u);
+                RE::FormID resolvedRec = rawRecForm;
+                if (a_intfc && rawRecForm) a_intfc->ResolveFormID(rawRecForm, resolvedRec);
+                r.receivedForm = resolvedRec;
+                r.receivedItem = Util::JStr(x, "ri");
+                r.receivedQty = x.value("rq", 0);
+                r.swappedOwner = Util::JStr(x, "so");
+                r.issueDetail = Util::JStr(x, "idtl");
+                r.requestedRefundGold = x.value("rrg", 0);
+                r.returnedWrongItem = x.value("rwi", false);
                 r.lostReason = Util::JStr(x, "lr");
                 r.refundReason = Util::JStr(x, "rr");
                 r.sellerReply = Util::JStr(x, "rp");

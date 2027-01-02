@@ -627,6 +627,7 @@ namespace Factions
                 AddLog(g, "bank", std::format("{} deposited {} gold into the guild bank.", Util::PlayerName(), amt));
             }
             if (amt >= 50) WorldChat::Give("", std::clamp(amt / 100, 1, 5));
+            Ledger::Count("", "guild_contrib");
             return std::format("Deposited {} gold into {}'s guild bank.", amt, label);
         }
 
@@ -876,6 +877,7 @@ namespace Factions
             if (ov.name.empty()) ov.name = m, ov.rank = 1, ov.joinedDay = today;
             ov.contributed += dues;
             AddLog(g, "bank", std::format("{} contributed {} gold in guild dues.", m, dues));
+            Ledger::Count(m, "guild_contrib");
         } else if (!secret && g.openRecruit && !unaffiliated.empty() && g.apps.size() < 4 && (g_rng() % 100) < 40) {
             const auto& cand = unaffiliated[g_rng() % unaffiliated.size()];
             const auto ck = Util::Lower(cand);

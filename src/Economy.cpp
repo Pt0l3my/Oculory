@@ -670,7 +670,13 @@ namespace Economy
         }
         for (const auto& [name, t] : known) {
             if (t.n < 0) Ledger::Reach(name, t.stat, 1, false);
-            else Ledger::Count(name, t.stat, t.n);
+            else {
+                Ledger::Count(name, t.stat, t.n);
+                // 2.9.8: When artisans/cooks/alchemists craft during an active Craft Showcase quest, credit craft_showcase
+                if ((t.stat == "forged" || t.stat == "brewed" || t.stat == "cooked") && Contests::ActiveStat("craft_showcase")) {
+                    Ledger::Count(name, "craft_showcase", 1);
+                }
+            }
         }
         if (!trouble.empty()) {
             logger::info("Economy: {}", trouble);

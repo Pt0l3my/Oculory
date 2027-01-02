@@ -203,6 +203,7 @@ namespace Walls
             ++g_made;
         }
         Add(a_owner, a_who, a_text);
+        Ledger::Count(a_who, "wall_posts");
         if (!a_owner.empty()) Minds::Note(a_owner, a_who + " wrote on their SkyBook page: \"" + a_text + "\"", 3);
         Show(a_owner);
     }
@@ -230,6 +231,7 @@ namespace Walls
         if (owner.empty()) return "That is your own page: a post to World chat shows there.";
         if (!Friends::Are({}, owner)) return "Only friends write on each other's pages. Send " + a_owner + " a friend request first.";
         const int id = Add(owner, {}, text);
+        Ledger::Count("", "wall_posts");
         {
             std::scoped_lock lock(g_mx);
             g_due.push_back({ owner, id });

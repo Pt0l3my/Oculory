@@ -395,10 +395,18 @@ namespace Ledger
             if (a_p.reply) count("replies");
             if (a_p.emojiOnly && a_p.reply) count("emojis");
             count("crabs", static_cast<long>(a_p.crabs.size()));
+            if (a_p.crabPhotos > 0) count("crab_photos", a_p.crabPhotos);
+            if (a_p.crabEmojis > 0) count("crab_emojis", a_p.crabEmojis);
             for (const auto& c : a_p.crabs) {   // which of them they have posted
                 if (g_book.Get(key, "crab:" + c) == 0) g_book.Add(key, "crab:" + c, 1, true), count("crab_kinds");
             }
             if (a_p.meme) count("memes");
+            if (a_p.memeVip) count("meme_vip");
+            if (a_p.fitnessShot) count("fitness_shot");
+            if (a_p.craftShowcase) count("craft_showcase");
+            if (a_p.groupPhoto) count("group_photo");
+            if (a_p.skyShot) count("sky_shot");
+            if (a_p.linkShare) count("link_shares");
             count("selfies", a_p.selfies), count("photos", a_p.photos);
             if (a_p.wanted) count("wanted");
             if (a_p.self) count("self_replies");

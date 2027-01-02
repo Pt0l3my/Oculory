@@ -776,6 +776,8 @@ namespace Meetings
                 if (m.intelDelegated) {
                     if (SamePlace(npc, player) && npc->GetPosition().GetDistance(player->GetPosition()) < 360.0f && nowDays >= m.departAt) {
                         m.state = "met";
+                        Ledger::Count("", "meetings_kept");
+                        Ledger::Count(m.who, "meetings_kept");
                         actions.push_back({ m.id, m.who, m.place, {}, std::format("{} met {} at {}.", m.who, Util::PlayerName(), m.place), true });
                     } else if (nowDays >= m.expireAt) {
                         m.state = "missed";
@@ -874,6 +876,8 @@ namespace Meetings
                     if (SamePlace(npc, player) && npc->GetPosition().GetDistance(player->GetPosition()) <= 320.0f) {
                         DropMarker(m.marker);
                         m.state = "met";
+                        Ledger::Count("", "meetings_kept");
+                        Ledger::Count(m.who, "meetings_kept");
                         npc->EvaluatePackage(true, false);
                         actions.push_back({ m.id, m.who, m.place, {}, std::format("{} met {} at {}.", m.who, Util::PlayerName(), m.place), true });
                     } else if (nowDays >= m.expireAt) {

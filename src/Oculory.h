@@ -404,8 +404,9 @@ namespace Ledger
     {
         std::string text;
         bool reply = false, self = false, emojiOnly = false, meme = false, wanted = false, dungeon = false;
-        int selfies = 0, photos = 0;
-        std::vector<std::string> crabs;   // the mudcrab emojis in it
+        bool memeVip = false, fitnessShot = false, craftShowcase = false, groupPhoto = false, skyShot = false, linkShare = false;
+        int selfies = 0, photos = 0, crabPhotos = 0, crabEmojis = 0;
+        std::vector<std::string> crabs;   // the mudcrab emojis/photos in it
     };
     void Init();                                      // kDataLoaded
     bool On();
@@ -552,6 +553,7 @@ namespace Contests   // 2.5.0: quests, special events and challenges (Contests.c
     std::vector<std::string> WithStories();
     json TakeStory(const std::vector<std::string>& can);
     std::string ChampionOf(const std::string& who);
+    bool ActiveStat(const std::string& stat);          // 2.9.8: whether an open quest currently tracks this stat
     json Brief();
     // 2.7.1: the hosts, whoever has set something that is on. World chat's lock may be held.
     bool Hosting(const std::string& who);
