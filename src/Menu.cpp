@@ -2812,6 +2812,8 @@ namespace
             }
             Note(Sandbox::Status());
         }
+        Slider(v, "wcLingerSeconds", "Keep out after activity", 0.0f, 120.0f, "%.0f s", true,
+            "After finishing a post, reaction, selfie, or showing their phone, how long an NPC stays looking at and browsing their phone before putting it away (default 30 s, resets on any new phone activity).");
 
         Section("Showing the phone to others");
         {

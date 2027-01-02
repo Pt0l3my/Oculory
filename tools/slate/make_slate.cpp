@@ -194,7 +194,7 @@ namespace
         a_nif.SetTextureSlot(a_shape, n, 1);
         if (auto* sh = dynamic_cast<BSLightingShaderProperty*>(a_nif.GetShader(a_shape))) {
             sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_RECEIVE_SHADOWS | SLSF1_CAST_SHADOWS | SLSF1_ZBUFFER_TEST;
-            sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE | SLSF2_DOUBLE_SIDED;
+            sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE;
             sh->glossiness = 22.0f;
             sh->specularStrength = 0.55f;
             sh->specularColor = Vector3(0.95f, 0.88f, 0.78f);
@@ -248,7 +248,7 @@ int main(int argc, char** argv)
     const float gw = kW / 2 - kBezel, gh = kH / 2 - kBezel;
     const Ring glassRing = Outline(gw, gh, kR - kBezel);
     Mesh glass;
-    const float zGlass = kT / 2 + 0.02f;
+    const float zGlass = kT / 2 + 0.06f;
     Fan(glass, glassRing, 0.0f, 0.0f, gw, gh, zGlass, true);
     auto* glassShape = nif.CreateShapeFromData("SlateScreen", &glass.v, &glass.t, &glass.uv, &glass.n);
     std::string sd = "textures\\Oculory\\slate\\slate_screen_d.dds", sn = "textures\\Oculory\\slate\\slate_screen_n.dds",
@@ -258,16 +258,16 @@ int main(int argc, char** argv)
     nif.SetTextureSlot(glassShape, sg, 2);
     if (auto* sh = Lighting(nif, glassShape)) {
         sh->SetShaderType(BSLSP_GLOWMAP);
-        sh->shaderFlags1 = SLSF1_SPECULAR | SLSF1_OWN_EMIT | SLSF1_ZBUFFER_TEST;
-        sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE | SLSF2_DOUBLE_SIDED | SLSF2_GLOW_MAP;
+        sh->shaderFlags1 = SLSF1_OWN_EMIT | SLSF1_ZBUFFER_TEST;
+        sh->shaderFlags2 = SLSF2_ZBUFFER_WRITE | SLSF2_GLOW_MAP;
         sh->emissiveColor = Vector3(0.55f, 0.9f, 1.0f);
         sh->emissiveMultiple = 1.8f;
         sh->glossiness = 60.0f;
-        sh->specularStrength = 0.25f;   // 2.6.0: 2.0 before: a glare over what is on the screen
+        sh->specularStrength = 0.0f;   // 2.8.7: zero specular + clean Z gap for DLSS 5 Neural Rendering
     }
 
     // ---- the camera islands: a dark pill in the top of the screen (front), a raised plate on the back (rear)
-    const float zPill = zGlass + 0.006f, zBack = -kT / 2, zIsl = zBack - 0.2f, zRing = zIsl - 0.07f;
+    const float zPill = zGlass + 0.045f, zBack = -kT / 2, zIsl = zBack - 0.2f, zRing = zIsl - 0.07f;
     Mesh islands, islandSides;
     Fan(islands, OutlineAt(0.0f, kPillY, kPillHalfW, kPillHalfH, kPillHalfH), 0.0f, kPillY, kPillHalfW, kPillHalfH, zPill, true);
     const Ring isl = OutlineAt(kIslX, kIslY, kIslHalfW, kIslHalfH, kIslR);
@@ -277,14 +277,14 @@ int main(int argc, char** argv)
     Tube(islandSides, kLensX, kLensY2, 0.68f, zIsl, zRing);
 
     Mesh lenses, flash, flashLitFront, flashLitRear;
-    Disc(lenses, kFrontLensX, kPillY, 0.19f, zPill + 0.003f, true);
+    Disc(lenses, kFrontLensX, kPillY, 0.19f, zPill + 0.030f, true);
     Disc(lenses, kLensX, kLensY1, 0.68f, zRing, false);
     Disc(lenses, kLensX, kLensY2, 0.68f, zRing, false);
-    Disc(lenses, kRearFlashX, kLensY2, 0.13f, zIsl - 0.004f, false, 16);   // a sensor beside them
-    Disc(flash, kFrontFlashX, kPillY, 0.12f, zPill + 0.003f, true, 16);
-    Disc(flash, kRearFlashX, kLensY1, 0.27f, zIsl - 0.004f, false, 16);
-    Disc(flashLitFront, kFrontFlashX, kPillY, 0.12f, zPill + 0.006f, true, 16);
-    Disc(flashLitRear, kRearFlashX, kLensY1, 0.27f, zIsl - 0.008f, false, 16);
+    Disc(lenses, kRearFlashX, kLensY2, 0.13f, zIsl - 0.025f, false, 16);   // a sensor beside them
+    Disc(flash, kFrontFlashX, kPillY, 0.12f, zPill + 0.030f, true, 16);
+    Disc(flash, kRearFlashX, kLensY1, 0.27f, zIsl - 0.025f, false, 16);
+    Disc(flashLitFront, kFrontFlashX, kPillY, 0.12f, zPill + 0.055f, true, 16);
+    Disc(flashLitRear, kRearFlashX, kLensY1, 0.27f, zIsl - 0.050f, false, 16);
 
     auto* islandShape = nif.CreateShapeFromData("SlateCameraIsland", &islands.v, &islands.t, &islands.uv, &islands.n);
     SmokedGlass(nif, islandShape);

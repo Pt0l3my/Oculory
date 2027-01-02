@@ -400,7 +400,7 @@ namespace Live
     };
 
     // Screen pixels <-> the slate's glass, in its model (tools/slate/make_slate.cpp: 7.28 x 15.88 units, centred)
-    constexpr float kGlassW = 7.28f, kGlassH = 15.88f, kGlassZ = 0.47f;
+    constexpr float kGlassW = 7.28f, kGlassH = 15.88f, kGlassZ = 0.51f;
     // the front camera's island in the top of the screen, in pixels of a 472 x 1024 screen
     constexpr float kIslandCx = 236.0f, kIslandCy = 40.0f, kIslandHalfW = 68.0f, kIslandHalfH = 20.0f;
 }

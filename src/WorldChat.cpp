@@ -755,6 +755,18 @@ namespace
 
     std::optional<Clock::time_point> g_playerTurnAt;
     std::string g_playerText;
+    bool g_playerDirect = false;   // 2.8.7: player quoted a post or used @<name> -> respond immediately without random stagger
+
+    bool HasAtMention(const std::string& a_s)
+    {
+        for (std::size_t i = 0; i + 1 < a_s.size(); ++i) {
+            if (a_s[i] != '@') continue;
+            if (i > 0 && std::isalnum(static_cast<unsigned char>(a_s[i - 1]))) continue;   // skip email-like addresses
+            const unsigned char nxt = static_cast<unsigned char>(a_s[i + 1]);
+            if (std::isalnum(nxt) || nxt >= 0x80) return true;
+        }
+        return false;
+    }
     std::optional<Clock::time_point> g_followupAt;
     int g_followups = 0;
     struct HostAsk { std::string who, text; Clock::time_point at; };
@@ -796,6 +808,7 @@ namespace
         Clock::duration tail{}; // last line of answers: the rest of the answers' time, before more answers may come
         bool waited = false;    // 2.0.3: held once for its writer to finish typing on the device (Slate::BeginPost)
         bool typed = false;     // 2.1.6 (wcPhysical): being typed on the device in their hand
+        bool instant = false;   // 2.8.7: direct reply to player whisper / quote / @<name> (post immediately)
         Clock::time_point held{};   // 2.1.6: waiting for them to have it in hand since then
     };
     std::deque<Pending> g_posting;   // in time order
@@ -3605,13 +3618,14 @@ namespace
     }
 
     // A turn's lines into the queue. Caller holds g_lock.
-    void QueueLines(std::vector<Line>& a_lines, const std::string& a_kind, bool a_thread = false, bool a_rides = false)
+    void QueueLines(std::vector<Line>& a_lines, const std::string& a_kind, bool a_thread = false, bool a_rides = false, bool a_direct = false)
     {
         if (a_lines.empty()) return;
         const auto now = Clock::now();
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(Seconds(s)); };
         std::vector<Clock::time_point> times;
         Clock::duration tail{};
+        const bool immediate = (a_kind == "whisper") || (a_kind == "player" && a_direct);
         const auto spread = [&](float a_total, bool a_quickFirst, float a_min) {
             const auto gaps = RandomGaps(a_lines.size(), a_total, a_quickFirst, a_min);
             auto at = now;
@@ -3621,14 +3635,22 @@ namespace
             }
             tail = secs(gaps.back());
         };
-        if (a_kind == "ambient") {
+        if (immediate) {
+            // 2.8.7: direct player whisper, quote-reply, or @<name> mention -> respond immediately as soon as generated
+            auto at = now;
+            for (std::size_t i = 0; i < a_lines.size(); ++i) {
+                times.push_back(at);
+                at += 250ms;
+            }
+            tail = secs(Rand(1.0f, 2.5f));
+        } else if (a_kind == "ambient") {
             // New topics: at random intervals that add up to the time until the next idle turn.
             float period = g_nextAmbient == Clock::time_point::max() ? 120.0f
                                : std::chrono::duration<float>(g_nextAmbient - now).count();
             if (a_thread) period = std::min(period, 35.0f * static_cast<float>(a_lines.size()));   // 2.7.0: people who answer each other don't take minutes for it
             spread(std::max(period, 20.0f + 10.0f * static_cast<float>(a_lines.size())), false, 3.0f);
-        } else if (a_kind == "whisper" || a_kind == "npcwhisper") {
-            // A private message, typed as it comes.
+        } else if (a_kind == "npcwhisper") {
+            // An NPC-to-NPC or unsolicited NPC whisper, typed at natural pace.
             auto at = now + std::chrono::duration_cast<Clock::duration>(Seconds(Rand(1.0f, 3.0f)));
             for (const auto& l : a_lines) {
                 times.push_back(at);
@@ -3653,7 +3675,9 @@ namespace
         }
         for (std::size_t i = 0; i < a_lines.size(); ++i) {
             const bool last = i + 1 == a_lines.size();
-            Enqueue(Pending{ times[i], std::move(a_lines[i]), a_kind, InitialKind(a_kind), last, last ? tail : Clock::duration{} });
+            Pending p{ times[i], std::move(a_lines[i]), a_kind, InitialKind(a_kind), last, last ? tail : Clock::duration{} };
+            p.instant = immediate;
+            Enqueue(std::move(p));
         }
     }
 
@@ -4673,6 +4697,7 @@ namespace
         int maxLines = 3;
         bool thread = false;                       // 2.7.0 (wcMerge): a stretch of talk, whose messages may answer each other
         bool rides = false;                        // 2.7.0: a line that rode along with one
+        bool direct = false;                       // 2.8.7: direct reply to player whisper / quote / @<name>
     };
     bool AboutDeal(const Asked& q) { return q.kind == "npcwhisper" && Util::JBool(q.ad, "between") && q.ad.contains("deal") && q.ad["deal"].is_object(); }
 
@@ -4914,7 +4939,7 @@ namespace
         {
             std::scoped_lock lock(g_lock);
             if (kind == "ambient" || kind == "followup" || kind == "event") g_lanes.lines += static_cast<int>(lines.size());
-            QueueLines(lines, kind, q.thread, q.rides);
+            QueueLines(lines, kind, q.thread, q.rides, q.direct);
             if (!whisper && !npcWhisper && !q.rides) g_lastKind = kind;
         }
     }
@@ -4957,6 +4982,7 @@ namespace
             Asked q;
             q.kind = kind;
             q.thread = ctx.value("thread", false);
+            q.direct = ctx.value("direct_player", false);
             // 2.0.2: read without throwing whatever the trigger holds (a null "ad" made value() throw type_error.306)
             if (ctx.contains("trigger") && ctx["trigger"].is_object() && ctx["trigger"].contains("ad") && ctx["trigger"]["ad"].is_object()) q.ad = ctx["trigger"]["ad"];
             const bool one = kind == "ad" || kind == "news" || kind == "divine" || kind == "npcwhisper" || kind == "selfies" || kind == "entry";
@@ -5065,7 +5091,7 @@ namespace
         g_riders.push_back(std::move(r));
         while (g_riders.size() > 5) g_riders.pop_front();
     }
-    void StartTurn(const std::string& a_kind, const std::string& a_text, const std::string& a_to = {}, const json& a_adIn = json::object())
+    void StartTurn(const std::string& a_kind, const std::string& a_text, const std::string& a_to = {}, const json& a_adIn = json::object(), bool a_direct = false)
     {
         const json a_ad = a_adIn.is_object() ? a_adIn : json::object();   // always an object: the prompt and the code read its fields
         RebuildRoster();
@@ -5079,6 +5105,7 @@ namespace
         json ctx;
         try {
             ctx = BuildContext(a_kind, a_text, a_to, a_ad);
+            if (a_direct) ctx["direct_player"] = true;
             ctx["pages"] = PagesFor(a_kind, a_text, a_to);   // 2.6.4
             // 2.8.3: resolve Oculory links outside g_lock (Links::ForPrompt reads WorldChat::People/Profile)
             if (a_kind != "ad" && a_kind != "news" && a_kind != "npcwhisper") {
@@ -8030,6 +8057,12 @@ namespace
         // and the post appears when they finish; the rest of that turn's lines wait as long, so the talk keeps its order.
         const bool physical = Slate::Physical();
         for (auto it = due.begin(); it != due.end();) {
+            if (it->instant) {   // 2.8.7: direct reply to player whisper / quote / @<name> posts immediately without typing hold
+                it->waited = true;
+                if (!it->line.who.empty()) Sandbox::Touch(it->line.who);
+                ++it;
+                continue;
+            }
             // 2.1.6 (wcPhysical): a writer whose 3D is loaded types every line, whispers too, with the device in hand. It
             // waits until they have it out, starts again when they had to put it away over it, and is never written when
             // that takes longer than three minutes.
@@ -8164,7 +8197,7 @@ namespace
         // A turn sent within a few seconds of the last answer can get that answer back word for word (seen up to 3 s
         // after): yours wait 5 s after the last answer, the automatic ones 10 s, and those also wait for answers still
         // being posted. Yours (a whisper, a message) go ahead of those.
-        bool topicPending = false, answersPending = false, talkPending = false, rested = false, restedYou = false;
+        bool topicPending = false, answersPending = false, talkPending = false, rested = false, restedYou = false, restedDirect = false, hasDirect = false;
         {
             std::scoped_lock lock(g_lock);
             answersPending = std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return !p.initial && !p.line.key; });
@@ -8173,10 +8206,14 @@ namespace
             topicPending = talkPending || std::any_of(g_posting.begin(), g_posting.end(), [](const Pending& p) { return p.kind == "ambient"; });
             rested = now - g_lastAnswerAt >= 10s;
             restedYou = now - g_lastAnswerAt >= 5s;
+            restedDirect = now - g_lastAnswerAt >= 500ms;
+            hasDirect = std::any_of(g_whisperQueue.begin(), g_whisperQueue.end(), [&](const PendingWhisper& w) { return w.at <= now; }) ||
+                        (g_playerTurnAt && *g_playerTurnAt <= now && g_playerDirect);
         }
-        if (!restedYou) return;
+        if (!restedYou && !(hasDirect && restedDirect)) return;
 
         std::string kind, text, to, notice;
+        bool directTurn = false;
         {
             std::scoped_lock lock(g_lock);
             auto due = std::find_if(g_whisperQueue.begin(), g_whisperQueue.end(), [&](const PendingWhisper& w) { return w.at <= now; });
@@ -8200,11 +8237,14 @@ namespace
                 kind = "whisper";
                 text = due->text;
                 to = due->to;
+                directTurn = true;
                 g_whisperQueue.erase(due);
-            } else if (g_playerTurnAt && *g_playerTurnAt <= now) {
+            } else if (g_playerTurnAt && *g_playerTurnAt <= now && (restedYou || g_playerDirect)) {
                 kind = "player";
                 text = g_playerText;
+                directTurn = g_playerDirect;
                 g_playerText.clear();
+                g_playerDirect = false;
                 g_playerTurnAt.reset();
                 g_followupAt.reset();
                 CutTalk(0.0f);   // 2.7.0: a talk that was still being written when you wrote
@@ -8379,7 +8419,7 @@ namespace
             StartTurn(kind, "", pick->value("from", std::string{}), *pick);
             return;
         }
-        StartTurn(kind, text, to);
+        StartTurn(kind, text, to, json::object(), directTurn);
     }
 
     // The page's view of World chat: on or off, who is in it (for the name menu, /who and Tab completion), who is
@@ -8749,10 +8789,13 @@ namespace WorldChat
             return;
         }
         if (!Flag("wcReplyToPlayer")) return;
+        const bool direct = (a_re != 0) || HasAtMention(text);
+        if (!line.reWho.empty()) Sandbox::Touch(line.reWho);
         std::scoped_lock lock(g_lock);
         CutTalk(0.0f);   // 2.7.0
         g_playerText += (g_playerText.empty() ? "" : "\n") + std::string("[") + TypeTag(type) + "] " + Readable(line, 140, true);
-        g_playerTurnAt = Clock::now() + 2s;
+        if (direct) g_playerDirect = true;
+        g_playerTurnAt = direct ? Clock::now() : (Clock::now() + 2s);
         if (Flag("wcReactions")) ScheduleReactions(Rand(40.0f, 80.0f));   // people react to what you post
         if (Flag("wcNpcWhispers") && Num("wcNpcWhisperMinutes") > 0.0f && !Requests::Wanted(text).empty()) {   // 2.2.1: you asked for something: whoever has it writes soon
             g_nextNpcWhisper = std::min(g_nextNpcWhisper, Clock::now() + Seconds(Rand(20.0f, 50.0f)));
@@ -9397,15 +9440,16 @@ namespace WorldChat
             Chat::System("World chat needs SkyrimNet: nobody can answer.");
             return;
         }
+        Sandbox::Touch(to);
         std::scoped_lock lock(g_lock);
         for (auto& w : g_whisperQueue) {
             if (Util::Lower(w.to) == key) {   // quick lines to the same person are answered together
                 w.text += "\n" + text;
-                w.at = Clock::now() + 2s;
+                w.at = Clock::now();
                 return;
             }
         }
-        g_whisperQueue.push_back({ to, text, Clock::now() + 2s });
+        g_whisperQueue.push_back({ to, text, Clock::now() });
     }
 
     void WhisperCommand(const std::string& a_rest)

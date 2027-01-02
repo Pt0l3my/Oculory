@@ -40,6 +40,7 @@ namespace
 
     constexpr int kSlots = 8;
     constexpr int kW = 472, kH = 1024;
+    constexpr int kTexW = 512, kTexH = 1024;   // 2.8.7: power-of-two GPU texture for clean hardware mipmaps & DLSS 5 NR
     constexpr float kScriptSeconds = 30.0f;
     constexpr float kLead = 0.025f;   // frames are drawn this far ahead (they show a frame or two after they are drawn)
 
@@ -211,7 +212,7 @@ namespace
     int g_told = 0;                     // game thread: lines in the log so far
     std::atomic<bool> g_fontsMissing{ false };
 
-    constexpr float kGlowShare = 0.8f;
+    constexpr float kGlowShare = 1.0f;   // 2.8.7: pure emissive screen (unlit black diffuse) so lighting/NR never grains the UI
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
 
     RE::BSGeometry* Glass(RE::NiAVObject* a_slate, bool a_phone = false)
@@ -262,17 +263,25 @@ namespace
         if (glow) {
             if (lighting->emissiveColor) *lighting->emissiveColor = a_color;
             lighting->emissiveMult = a_mult;
+            // 2.8.7: pure-emissive single-sided glass with zero specular/shadowing for crisp DLSS 5 Neural Rendering
+            if (a_slot >= 0) {
+                using Flag8 = RE::BSShaderProperty::EShaderPropertyFlag8;
+                lighting->SetFlags(Flag8::kSpecular, false);
+                lighting->SetFlags(Flag8::kReceiveShadows, false);
+                lighting->SetFlags(Flag8::kCastShadows, false);
+                lighting->SetFlags(Flag8::kTwoSided, false);
+            }
         }
         fresh->~BSLightingShaderMaterialBase();
         RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
         if (!lighting->material) return nullptr;
         auto* now = static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material);
         auto* lit = glow ? static_cast<RE::BSLightingShaderMaterialGlowmap*>(now) : nullptr;
-        if (a_slot >= 0) {   // 2.1.8: ours, as the picture itself and as its glow
+        if (a_slot >= 0) {   // 2.8.7: on SlateScreen (glow), keep diffuse black & drive screen purely via emissive glow map
             auto* own = OwnSource(a_slot, lit && lit->glowTexture ? lit->glowTexture.get() : now->diffuseTexture.get());
             if (!own) return nullptr;
-            now->diffuseTexture.reset(own);
             if (lit) lit->glowTexture.reset(own);
+            else now->diffuseTexture.reset(own);
             return own;
         }
         return lit ? lit->glowTexture.get() : now->diffuseTexture.get();   // 2.1.5: without a glow map, the phone's panel
@@ -427,9 +436,8 @@ namespace
         b.glowFeature = true;
         b.since = Clock::now();
         const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
-        // 2.1.8: the picture is lit as any surface and glows as well (its glow a little less for that), so it is there
-        // whichever of the two a lighting mod leaves
-        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
+        // 2.8.7: black unlit diffuse + pure emissive live glow map so scene lights / shadows / DLSS 5 NR never grain the screen
+        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_off.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
         if (!tex) {
             b = {};
             return false;
@@ -1040,19 +1048,45 @@ namespace
                     w.nextFrame = now + 1.0 / std::max(1, fps);
                     std::scoped_lock lock(g_gpuMx);
                     auto& g = g_gpu[i];
-                    g.frame.assign(img->px.begin(), img->px.end());
-                    {   // 2.1.6: the dark parts lifted, as a lit screen's are: the pages' near-black grounds came out
-                        // black after the game's tone mapping, so from a few steps away the whole screen looked off
+                    {   // 2.1.6: lift dark UI shades against game tone mapping; 2.8.7: resample 472x1024 -> POT 512x1024 for clean GPU mips & DLSS 5 NR
                         static const auto kLift = [] {
                             std::array<std::uint8_t, 256> t{};
                             for (int v = 0; v < 256; ++v) t[static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(std::lround(255.0 * std::pow(v / 255.0, 0.72)));
                             return t;
                         }();
-                        for (std::size_t k = 0; k + 3 < g.frame.size(); k += 4) {
-                            g.frame[k] = kLift[g.frame[k]], g.frame[k + 1] = kLift[g.frame[k + 1]], g.frame[k + 2] = kLift[g.frame[k + 2]];
-                        }
+                        static const auto kMap = [] {
+                            std::array<std::pair<int, std::uint16_t>, kTexW> m{};
+                            for (int x = 0; x < kTexW; ++x) {
+                                const float sx = (static_cast<float>(x) + 0.5f) * static_cast<float>(kW) / static_cast<float>(kTexW) - 0.5f;
+                                const int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, kW - 1);
+                                const float f = std::clamp(sx - static_cast<float>(x0), 0.0f, 1.0f);
+                                m[static_cast<std::size_t>(x)] = { x0, static_cast<std::uint16_t>(std::lround(f * 256.0f)) };
+                            }
+                            return m;
+                        }();
+                        g.frame.resize(static_cast<std::size_t>(kTexW) * kTexH * 4);
+                        const auto* src = img->px.data();
+                        auto* dst = g.frame.data();
                         std::uint64_t sum = 0, n = 0;
-                        for (std::size_t k = 0; k + 3 < g.frame.size(); k += 4 * 97, ++n) sum += g.frame[k] + g.frame[k + 1] + g.frame[k + 2];
+                        for (int y = 0; y < kTexH; ++y) {
+                            const auto* srow = src + static_cast<std::size_t>(y) * kW * 4;
+                            auto* drow = dst + static_cast<std::size_t>(y) * kTexW * 4;
+                            for (int x = 0; x < kTexW; ++x) {
+                                const auto [x0, w1] = kMap[static_cast<std::size_t>(x)];
+                                const int x1 = std::min(x0 + 1, kW - 1);
+                                const std::uint32_t w0 = 256u - w1;
+                                const auto* p0 = srow + x0 * 4;
+                                const auto* p1 = srow + x1 * 4;
+                                auto* o = drow + x * 4;
+                                o[0] = kLift[(p0[0] * w0 + p1[0] * w1 + 128u) >> 8];
+                                o[1] = kLift[(p0[1] * w0 + p1[1] * w1 + 128u) >> 8];
+                                o[2] = kLift[(p0[2] * w0 + p1[2] * w1 + 128u) >> 8];
+                                o[3] = 255;
+                            }
+                            if ((y & 15) == 0) {
+                                for (int x = 0; x < kTexW; x += 16, ++n) sum += drow[x * 4] + drow[x * 4 + 1] + drow[x * 4 + 2];
+                            }
+                        }
                         g.meanCpu = n ? static_cast<int>(sum / (3 * n)) : 0;
                     }
                     g.fresh = true;
@@ -1071,13 +1105,13 @@ namespace
         Util::Spawn("Live screens: the worker", []() { Worker(); });
     }
 
-    // Our texture for a slot (main thread): 472 x 1024, with mips the GPU makes from each frame.
+    // Our texture for a slot (main thread): power-of-two 512 x 1024, with full GPU mip chain.
     bool MakeTexture(W::ID3D11Device* a_dev, Gpu& a_g)
     {
         if (a_g.tex) return true;
         if (a_g.failed) return false;
         W::D3D11_TEXTURE2D_DESC d{};
-        d.width = kW, d.height = kH;
+        d.width = kTexW, d.height = kTexH;
         d.mipLevels = 0;   // the full chain
         d.arraySize = 1;
         d.format = W::DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -1117,14 +1151,14 @@ namespace
         auto& g = g_gpu[a_i];
         if (g.own.resourceView) return true;
         if (!MakeTexture(dev, g)) return false;
-        std::vector<std::uint8_t> dark(static_cast<std::size_t>(kW) * kH * 4, 255);
+        std::vector<std::uint8_t> dark(static_cast<std::size_t>(kTexW) * kTexH * 4, 255);
         for (std::size_t k = 0; k + 3 < dark.size(); k += 4) dark[k] = 14, dark[k + 1] = 24, dark[k + 2] = 32;
-        ctx->UpdateSubresource(g.tex, 0, nullptr, dark.data(), kW * 4, 0);
+        ctx->UpdateSubresource(g.tex, 0, nullptr, dark.data(), kTexW * 4, 0);
         ctx->GenerateMips(g.srv);
         g.own = {};
         g.own.texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
         g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
-        g.own.width = static_cast<std::uint16_t>(kW), g.own.height = static_cast<std::uint16_t>(kH);
+        g.own.width = static_cast<std::uint16_t>(kTexW), g.own.height = static_cast<std::uint16_t>(kTexH);
         g.own.mips = 11, g.own.format = 28;   // DXGI_FORMAT_R8G8B8A8_UNORM
         g.own.refCount = 1 << 20;             // never the engine's to free
         return true;
@@ -1145,7 +1179,7 @@ namespace
                 g.fresh = false;
                 continue;
             }
-            ctx->UpdateSubresource(g.tex, 0, nullptr, g.frame.data(), kW * 4, 0);
+            ctx->UpdateSubresource(g.tex, 0, nullptr, g.frame.data(), kTexW * 4, 0);
             ctx->GenerateMips(g.srv);
             g.fresh = false;
             ++uploads;
@@ -1455,7 +1489,7 @@ namespace LiveScreens
             if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
                 const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
                 auto* tex = b.phone ? Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, slot) :
-                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
+                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
                 if (tex) {
                     g_keep[slot].reset(tex);
                     b.waiting = true;

@@ -322,9 +322,21 @@ namespace Party
             std::string who, text;
             bool waited = false;       // held once for its writer to type it
             bool quick = false;        // a fight's call-out: no slate
+            bool instant = false;      // 2.8.7: direct reply to player @<name> / quote (post immediately)
             bool typed = false;        // 2.1.6 (wcPhysical): being typed on the device in their hand
             Clock::time_point held{};  // 2.1.6: waiting for it to be there since then
         };
+
+        bool HasAtMention(const std::string& a_s)
+        {
+            for (std::size_t i = 0; i + 1 < a_s.size(); ++i) {
+                if (a_s[i] != '@') continue;
+                if (i > 0 && std::isalnum(static_cast<unsigned char>(a_s[i - 1]))) continue;
+                const unsigned char nxt = static_cast<unsigned char>(a_s[i + 1]);
+                if (std::isalnum(nxt) || nxt >= 0x80) return true;
+            }
+            return false;
+        }
         std::deque<Staged> g_staged;                              // g_mx; in time order
         std::map<std::string, Clock::time_point> g_channelLast;   // g_mx; "p<id>" or "f<badge>": its last staged line
 
@@ -386,11 +398,26 @@ namespace Party
         }
         // Game thread (an answer's callback): a turn's lines, one by one or all now.
         void Stage(int a_kind, const Group& a_g, const std::string& a_faction, const std::vector<std::string>& a_who,
-            const std::vector<std::string>& a_lines, bool a_answer)
+            const std::vector<std::string>& a_lines, bool a_answer, bool a_direct = false)
         {
             const auto now = Clock::now();
             if (!Flag("ptPace", true)) {
                 for (std::size_t i = 0; i < a_lines.size(); ++i) Show({ now, a_kind, a_g, a_faction, a_who[i], a_lines[i] });
+                return;
+            }
+            if (a_direct) {   // 2.8.7: direct reply to player @<name> in party/faction -> post immediately without random stagger
+                std::scoped_lock lock(g_mx);
+                const auto key = Channel(a_kind, a_g, a_faction);
+                auto t = now;
+                for (std::size_t i = 0; i < a_lines.size(); ++i) {
+                    Staged st{ t, a_kind, a_g, a_faction, a_who[i], a_lines[i] };
+                    st.quick = true;
+                    st.instant = true;
+                    const auto at = std::upper_bound(g_staged.begin(), g_staged.end(), t, [](const Clock::time_point& x, const Staged& y) { return x < y.at; });
+                    g_staged.insert(at, std::move(st));
+                    t += 250ms;
+                }
+                g_channelLast[key] = std::max(g_channelLast[key], t);
                 return;
             }
             const bool quick = a_kind == 0 && Flag("ptCombatQuick", true) && InAFight();
@@ -422,6 +449,11 @@ namespace Party
             }
             const bool physical = Slate::Physical();
             for (auto& d : due) {
+                if (d.instant) {   // 2.8.7: direct reply to player @<name> posts immediately
+                    if (!d.who.empty()) Sandbox::Touch(d.who);
+                    Show(d);
+                    continue;
+                }
                 std::optional<Clock::time_point> until;
                 if (physical && !d.who.empty() && Key(d.who) != Key(Util::PlayerName())) {   // 2.1.6: with the device in hand, or not at all
                     if (d.typed && Sandbox::HasOut(d.who)) {
@@ -633,10 +665,11 @@ namespace Party
             json ctx = { { "kind", "party" }, { "party", { { "name", name }, { "members", who }, { "mine", true } } }, { "chat", chat }, { "said", a_said },
                 { "where", player ? Eyes::Place(player) : std::string{} }, { "when", Eyes::When() }, { "away", away }, { "ties", Ties(members) } };
             const bool answer = !a_said.empty();
-            Ask(std::move(ctx), [members, answer](std::string a_text) {
+            const bool direct = HasAtMention(a_said);
+            Ask(std::move(ctx), [members, answer, direct](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, members, 3, who);
-                Stage(0, Group{}, {}, who, lines, answer);
+                Stage(0, Group{}, {}, who, lines, answer, direct);
             });
         }
         // An NPC party talks (only while the player can see other parties' chat). Game thread.
@@ -713,10 +746,11 @@ namespace Party
             json ctx = { { "kind", "faction" }, { "faction", { { "label", label }, { "members", who }, { "leader", leader } } }, { "chat", chat }, { "said", a_said },
                 { "ties", Ties(members, true) } };
             const bool answer = !a_said.empty();
-            Ask(std::move(ctx), [members, a_faction, answer](std::string a_text) {
+            const bool direct = HasAtMention(a_said);
+            Ask(std::move(ctx), [members, a_faction, answer, direct](std::string a_text) {
                 std::vector<std::string> who;
                 auto lines = ParseLines(a_text, members, 3, who);
-                Stage(2, Group{}, a_faction, who, lines, answer);
+                Stage(2, Group{}, a_faction, who, lines, answer, direct);
             });
         }
 

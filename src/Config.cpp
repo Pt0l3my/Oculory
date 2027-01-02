@@ -206,6 +206,7 @@ namespace
             { "wcSandboxShare", 100 },        // 2.1.6: how much of that time they are on it, in percent (less: breaks)
             { "wcSandboxAlways", false },     // 2.1.6: the old limits lifted once on the upgrade (Load)
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
+            { "wcLingerSeconds", 30 },        // 2.8.7: seconds an NPC keeps browsing their phone after finishing an action (resets on new stimulus)
             { "wcTalkAway", true },           // 2.1.7: someone may ask them to put it away for a talk (else a talk goes on with it in hand)
             { "wcShowPhone", true },          // 2.8.5: NPCs hold out their phone screen to show specific content to others
             { "wcShowMinSeconds", 10 },       // 2.8.5: minimum seconds holding the phone out toward the target (5..60)

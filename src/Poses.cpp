@@ -424,6 +424,9 @@ namespace
         float feetZ = 0.0f;
         bool reached = false;                          // 2.1.8: the arm's bones took the reach
         bool told = false;
+        // 2.8.7: preserve true previous-frame world transforms so multi-pass IK Refresh() never corrupts motion vectors (DLSS 5 NR)
+        std::array<RE::NiTransform, kChain> prevHeldWorld{}, prevOtherWorld{};
+        bool prevHeldValid = false, prevOtherValid = false;
         // 2.6.0: the meshes the arms' bones move (hands, gloves, sleeves): CarryBounds
         std::vector<RE::NiPointer<RE::BSGeometry>> skins;
         RE::NiAVObject* skinsOf = nullptr;
@@ -914,6 +917,11 @@ namespace Poses
             if (glow) {   // the picture as it is, at the brightness set
                 if (lighting->emissiveColor) *lighting->emissiveColor = RE::NiColor{ 1.0f, 1.0f, 1.0f };
                 lighting->emissiveMult = bright;
+                using Flag8 = RE::BSShaderProperty::EShaderPropertyFlag8;
+                lighting->SetFlags(Flag8::kSpecular, false);
+                lighting->SetFlags(Flag8::kReceiveShadows, false);
+                lighting->SetFlags(Flag8::kCastShadows, false);
+                lighting->SetFlags(Flag8::kTwoSided, false);
                 static bool logged = false;
                 if (!logged) {
                     logged = true;
@@ -1300,7 +1308,7 @@ namespace Poses
             return;
         }
         const bool casualRead = !h.angleSet && !a_grip && !h.lensSet && h.use == ArmUse::Read;
-        const bool badPosture = casualRead && ArmPose::PostureReason(*body, false, true) != nullptr;
+        const bool badPosture = casualRead && ArmPose::PostureReason(*body, false, true, Poses::Gazing(a_actor)) != nullptr;
         h.postureW = std::clamp(h.postureW + (badPosture ? -dt / 0.22f : dt / 0.35f), 0.0f, 1.0f);
         const float effW = h.weight * h.postureW;
         if (effW <= 0.001f) {
@@ -1414,17 +1422,16 @@ namespace Poses
             want.normal = Unit(nHoriz * std::cos(pitch) + up * std::sin(pitch));
             want.up = up;
         } else {
-            // Reading or writing: biomechanically natural IRL standing phone posture (NIH/ergonomics benchmarks):
-            //  - Phone held at solar-plexus height just below the bust (Spine2 +0.5..+2.0; shoulder is +11 above Spine2)
-            //  - Shoulder-to-wrist ~26..29 units -> crisp ~92..105 deg elbow flexion (never stretched straight)
-            //  - Screen tilted naturally ~55..60 deg upward toward downward gaze -> neutral ~10..22 deg holding wrist
-            //  - Both elbows relaxed beside the front ribs (+15..25 deg forward shoulder flexion, 5..15 deg abduction)
+            // Reading or writing: biomechanically natural IRL standing phone posture with holding elbow held back & clear of bust:
+            //  - Phone held at solar-plexus height cleanly below the bust (Spine2 +0.8..+2.4; shoulder is +11 above Spine2)
+            //  - Holding elbow pulled back & slightly outward beside the outer ribcage so the upper arm stays clear of the bust
+            //  - Shoulder-to-wrist distance yields ~90..108 deg elbow flexion and neutral ~12..25 deg holding wrist
             const float t = h.t + h.phase * 3.0f;
             const float bustU = h.bust / s;
             const float bustExtra = std::clamp(bustU - 11.5f, 0.0f, 10.0f);
-            const float ahead = std::clamp(26.2f + bustExtra * 0.42f, 26.2f, 30.2f);
-            const float upOff = std::clamp(3.2f - bustExtra * 0.12f, 1.8f, 3.2f);
-            const float sideOff = 1.6f - 0.8f * h.tapW;
+            const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+            const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
+            const float sideOff = 2.8f + bustPush * 1.8f - 0.6f * h.tapW;
             want.at = h.chest + (up * (upOff + 0.30f * std::sin(t * 0.9f)) + fwd * (ahead + 0.20f * std::sin(t * 0.53f)) + side * (sideOff + 0.20f * std::sin(t * 0.37f))) * s;
             // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at.
             const auto headPos = headBone->world.translate;
@@ -1438,8 +1445,8 @@ namespace Poses
                 want.normal = Unit(Unit(toFace) + up * 0.08f);
             }
             want.up = up;
-            // Natural IRL ribside elbow pole: down beside the front ribs (gentle forward flexion, zero flare/pull-back)
-            readPole = side * 0.38f - up * 0.92f + fwd * 0.10f;
+            // Holding elbow pulled firmly back & outward alongside the outer ribcage so the upper arm stays clear of the bust
+            readPole = side * (0.58f + 0.20f * bustPush) - up * 0.42f - fwd * 0.92f;
         }
         if (h.glideT < 1.0f && !h.angleSet && !a_grip) {
             h.glideT = std::min(1.0f, h.glideT + dt / 0.36f);
@@ -1574,6 +1581,19 @@ namespace Poses
         }
         otherMem.End(other);
         if (h.tapW > 0.0f && other.Top()) Refresh(other.Top());
+        // 2.8.7: restore true previous-frame world transforms on arm bones so DLSS 5 NR / TAA motion vectors stay rock-solid
+        for (std::size_t i = 0; i < kChain; ++i) {
+            if (auto* b = held.b[i]) {
+                b->previousWorld = h.prevHeldValid ? h.prevHeldWorld[i] : b->world;
+                h.prevHeldWorld[i] = b->world;
+            }
+            if (auto* b = other.b[i]) {
+                b->previousWorld = h.prevOtherValid ? h.prevOtherWorld[i] : b->world;
+                h.prevOtherWorld[i] = b->world;
+            }
+        }
+        h.prevHeldValid = true;
+        h.prevOtherValid = true;
         CarryBounds(h, root, held, other, s, now);   // 2.6.0
     }
 
@@ -1618,6 +1638,13 @@ namespace Poses
         it->at = it->w > 0.0f && it->at.GetDistance(a_at) < 30.0f ? it->at + (a_at - it->at) * 0.35f : a_at;
         it->dead = a_dead;
         it->until = now + std::chrono::milliseconds(150);
+    }
+    bool Gazing(RE::Actor* a_actor)
+    {
+        if (!a_actor || g_gazes.empty()) return false;
+        const auto fid = a_actor->GetFormID();
+        const auto now = std::chrono::steady_clock::now();
+        return std::any_of(g_gazes.begin(), g_gazes.end(), [&](const Gazing& g) { return g.fid == fid && (g.w > 0.05f || now < g.until); });
     }
     void GazeFrames(bool a_allowPaused)
     {

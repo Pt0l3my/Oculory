@@ -265,6 +265,7 @@ namespace Sandbox
     bool InTalk(RE::Actor* actor);                              // game thread: talking with someone now
     bool AskedAway(RE::Actor* actor);                           // game thread: put away for a talk that still goes on
     void RegisterTalk();                                        // SkyrimNet found: the two actions and their decorators
+    void Touch(const std::string& name);                        // 2.8.7: reset an NPC's post-activity browsing linger timer on new phone stimulus
     std::vector<RE::FormID> Lookers();                          // any thread: the loaded people with their device out
     std::string Status();
 }
@@ -1597,6 +1598,7 @@ namespace Poses
     // 2.8.0: their face stays on this for a moment more (call it each frame): the neck and head turned over the frame's
     // animation until it is within 'dead' radians of it, whatever the game has them look at. Not in a scene, not you.
     void GazeAt(RE::Actor* actor, const RE::NiPoint3& at, float dead = 0.35f);
+    bool Gazing(RE::Actor* actor);   // 2.8.7: true while Oculory is tilting their head down toward the device
     void GazeFrames(bool allowPaused = false);       // game thread, once a drawn frame, before ArmFrames
     void SetArmLens(RE::Actor* actor, const RE::NiPoint3& lens);
     struct ArmSnapshot
@@ -1702,6 +1704,7 @@ namespace Slate
     bool ShowPhoneStart(RE::Actor* actor, char hand);           // game thread: start/claim device for ShowPhone (Read posture while pulling up content)
     void ShowPhonePresent(RE::Actor* actor, bool presenting);   // game thread: toggle outward ArmUse::Show vs Read while keeping device out
     void ShowPhoneEnd(RE::Actor* actor, const char* why = nullptr);   // game thread: release ShowPhone hold
+    float LingerSeconds();                                            // 2.8.7: natural post-activity idle browsing linger (wcLingerSeconds +/- 15%)
     bool Showing(RE::Actor* actor);                             // game thread: device currently claimed by ShowPhone
     bool StudioHold(RE::Actor* actor, char hand);
     void StudioFrame(RE::Actor* actor);

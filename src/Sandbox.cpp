@@ -56,6 +56,7 @@ namespace
         bool once = false;     // out for one thing (Reach), not for the pastime
         Step step;             // what they do on it now
         Clock::time_point started{}, stepEnd{};
+        Clock::time_point lingerUntil{}; // 2.8.7: keep browsing/reading after activity until this passes with no new stimulus
         Clock::time_point softSince{};   // something that passes by itself has them since then
         std::string page;      // 2.1.7: whose SkyBook page they are on
         RE::FormID saw = 0;    // 2.1.7: they put it away for having seen this one told off
@@ -485,6 +486,7 @@ namespace
         s.name = a_p.name;
         s.member = a_p.member;
         s.started = Clock::now();
+        s.lingerUntil = s.started + Secs(Slate::LingerSeconds());
         if (!Slate::Sandbox(a_actor, Chance(15) ? 'l' : 'r')) return;
         // the first thing is never a picture: they have only just taken it out
         s.step = Next(a_p, Kind::World, a_actor);
@@ -554,6 +556,14 @@ namespace
             const auto now = Clock::now();
             p.freeSince = {};
             p.after = After();
+            // 2.8.7: anti-thrash cooldown after posture/animation/obstacle put-aways so NPCs never yo-yo the phone every 1-2s
+            if (a_why && a_rest <= 0.0f &&
+                (std::strncmp(a_why, "they are leaning", 16) == 0 || std::strcmp(a_why, "they are bent over") == 0 ||
+                 std::strcmp(a_why, "something is right in front of them") == 0 || std::strcmp(a_why, "an animation had them") == 0 ||
+                 std::strcmp(a_why, "they sat down or got up") == 0)) {
+                a_rest = Rand(8.0f, 14.0f);
+                a_restWhy = a_why;
+            }
             if (a_rest > 0.0f) p.notBefore = now + Secs(a_rest), p.rest = a_restWhy;
         }
         a_s.fid = 0;
@@ -1085,20 +1095,39 @@ namespace Sandbox
                 continue;
             }
             // what they do on it, one thing after another
-            if (now < s.stepEnd || Slate::Writing(actor)) continue;   // a post being written is finished first
+            if (Slate::Writing(actor)) {   // 2.8.7: active typing resets post-activity linger window
+                s.lingerUntil = std::max(s.lingerUntil, now + Secs(Slate::LingerSeconds()));
+                continue;
+            }
+            if (now < s.stepEnd) continue;
             EndStep(s, actor);
             const auto it = g_people.find(s.fid);
-            if (it == g_people.end() || s.once) {
+            if (it == g_people.end()) {
+                Finish(s, actor, "done");
+                continue;
+            }
+            if (s.once) {
+                // 2.8.7: keep browsing/reading naturally for wcLingerSeconds after finishing a task (resets on any new stimulus)
+                if (now < s.lingerUntil) {
+                    const float rem = std::max(3.0f, std::chrono::duration<float>(s.lingerUntil - now).count());
+                    s.step = { Kind::World, rem };
+                    BeginStep(s, actor);
+                    continue;
+                }
                 Finish(s, actor, "done");
                 continue;
             }
             const int share = Slate::Auto() ? 100 : Num("wcSandboxShare", 100, 10, 100);
-            if (share < 100 && Chance(35)) {   // breaks, so that over time they are on it about this much
+            if (share < 100 && now >= s.lingerUntil && Chance(35)) {   // breaks, only once idle linger has elapsed
                 const float spent = std::chrono::duration<float>(now - s.started).count();
                 Finish(s, actor, "a break", std::max(10.0f, spent * static_cast<float>(100 - share) / static_cast<float>(share)), "a break");
                 continue;
             }
+            const std::uint32_t prevRead = it->second.read;
             s.step = Next(it->second, s.step.kind, actor);
+            if (it->second.read > prevRead || s.step.kind == Kind::Flare || s.step.kind == Kind::Chat) {
+                s.lingerUntil = std::max(s.lingerUntil, now + Secs(Slate::LingerSeconds()));
+            }
             if ((s.step.kind == Kind::Short || s.step.kind == Kind::Upload) && Scenes::In(actor)) {   // 2.6.1: no walking off to pose: a scene's selfie, or they scroll on
                 std::string why;
                 if (s.step.kind == Kind::Upload && Scenes::SelfieNow(actor, &why)) {
@@ -1348,6 +1377,20 @@ namespace Sandbox
         const bool dull = why == "they sat down or got up" || why == "an animation had them" || why == "their hands are busy" || why == "a break" || why == "done";
         if (dull && (!smart.is_boolean() || smart.get<bool>())) return;
         OcEvents::Note(a_actor->GetFormID(), own ? "putaway" : "interrupted", text, with && with != a_actor ? with->GetFormID() : 0);
+    }
+
+    void Touch(const std::string& a_name)
+    {
+        if (a_name.empty()) return;
+        const auto key = Util::Lower(a_name);
+        const auto now = Clock::now();
+        const float linger = Slate::LingerSeconds();
+        if (linger <= 0.0f) return;
+        for (auto& s : g_sessions) {
+            if (Util::Lower(s.name) == key) {
+                s.lingerUntil = std::max(s.lingerUntil, now + Secs(linger));
+            }
+        }
     }
 
     std::vector<RE::FormID> Lookers()

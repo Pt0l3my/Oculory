@@ -77,12 +77,12 @@ for i in range(18):
 hmap = np.asarray(height, dtype=np.float32) / 255.0
 hmap = blur(hmap, 1.2)
 
-# brushed metal noise and wear
+# 2.8.7: smooth brushed finish without 1-px micro-grain or harsh scratches (prevents DLSS 5 Neural Rendering shimmer)
 noise = rng.random((BH, BW)).astype(np.float32)
-brushed = np.asarray(Image.fromarray((noise * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(1)), dtype=np.float32) / 255.0
+brushed = blur(noise, 2.5)
 streak = np.repeat(rng.random((BH, 1)).astype(np.float32), BW, axis=1)
-streak = blur(streak, 0.8)
-wear = blur(rng.random((BH, BW)).astype(np.float32), 12)
+streak = blur(streak, 2.0)
+wear = blur(rng.random((BH, BW)).astype(np.float32), 14)
 
 groove = np.clip((0.5 - hmap) * 4.0, 0, 1)   # sunken parts
 raised = np.clip((hmap - 0.5) * 4.0, 0, 1)
@@ -90,15 +90,7 @@ raised = np.clip((hmap - 0.5) * 4.0, 0, 1)
 base_dark = np.array([0.165, 0.155, 0.142])
 base_light = np.array([0.440, 0.410, 0.365])
 tarnish = blur(rng.random((BH, BW)).astype(np.float32), 40)
-scratch = Image.new('L', (BW, BH), 0)   # fine scratches catch the light
-sd = ImageDraw.Draw(scratch)
-for _ in range(140):
-    x0, y0 = rng.random() * BW, rng.random() * BH
-    a = rng.random() * math.pi
-    ln_ = 10 + rng.random() * 60
-    sd.line([x0, y0, x0 + math.cos(a) * ln_, y0 + math.sin(a) * ln_], fill=int(60 + rng.random() * 120), width=1)
-scratch = np.asarray(scratch, dtype=np.float32) / 255.0
-t = 0.42 + 0.05 * brushed + 0.05 * streak + 0.22 * wear - 0.25 * tarnish + 0.26 * raised - 0.50 * groove + 0.05 * scratch
+t = 0.44 + 0.03 * brushed + 0.03 * streak + 0.20 * wear - 0.22 * tarnish + 0.24 * raised - 0.48 * groove
 t = np.clip(t, 0, 1)[..., None]
 color = base_dark * (1 - t) + base_light * t
 patina = np.array([0.17, 0.27, 0.25])
@@ -110,11 +102,11 @@ gx = np.zeros_like(hmap)
 gy = np.zeros_like(hmap)
 gx[:, 1:-1] = hmap[:, 2:] - hmap[:, :-2]
 gy[1:-1, :] = hmap[2:, :] - hmap[:-2, :]
-strength = 3.5   # 2.6.0: 6 before
+strength = 1.6   # 2.8.7: gentler normal relief for clean DLSS 5 Neural Rendering
 nx, ny, nz = -gx * strength, gy * strength, np.ones_like(hmap)
 ln = np.sqrt(nx * nx + ny * ny + nz * nz)
 nx, ny, nz = nx / ln, ny / ln, nz / ln
-spec = np.clip(0.42 + 0.14 * raised - 0.30 * groove, 0, 1)   # 2.6.0: even: no grain in the shine
+spec = np.clip(0.28 + 0.08 * raised - 0.18 * groove, 0, 1)   # 2.8.7: even matte specular for NR stability
 normal = Image.fromarray(np.clip(np.dstack([(nx + 1) / 2, (ny + 1) / 2, (nz + 1) / 2, spec]) * 255, 0, 255).astype(np.uint8), 'RGBA')
 
 # ---------------------------------------------------------------- screen: dark glass and glowing rows

@@ -665,7 +665,9 @@ namespace ArmPose
     // Whether the actor's torso posture is unsuitable for casually holding/reading a device in front of the chest
     // (table/rail leaning, chair napping, praying, hunched over, laying down supine/sideways).
     // Upright standing, walking, jogging, upright chair sitting, and upright back-to-wall leaning all pass.
-    inline const char* PostureReason(const Body& a_b, bool a_furniture = false, bool a_grace = false)
+    // a_gazing: true while Oculory's own ArmPose::Look is actively tilting the head down toward the device (skip
+    // headFwd/headUp checks so looking down at the phone never triggers a false "they are bent over" put-away loop).
+    inline const char* PostureReason(const Body& a_b, bool a_furniture = false, bool a_grace = false, bool a_gazing = false)
     {
         const float maxSupine = a_furniture ? 52.0f : 55.0f;
         const float maxFwd = a_grace ? 27.0f : (a_furniture ? 20.0f : 25.0f);
@@ -678,12 +680,12 @@ namespace ArmPose
         if (a_b.hasSpine && a_b.pitchDeg > maxFwd) return "they are leaning forward";
         if (a_b.hasSpine && a_b.pitchDeg < maxBack) return "they are leaning back";
         if (a_b.rollDeg > maxRoll || (a_b.hasSpine && a_b.tiltDeg > maxTilt)) return "they are leaning sideways";
-        if (a_b.hasHead && (a_b.headFwd > maxHeadFwd || a_b.headUp < minHeadUp)) return "they are bent over";
+        if (!a_gazing && a_b.hasHead && (a_b.headFwd > maxHeadFwd || a_b.headUp < minHeadUp)) return "they are bent over";
         return nullptr;
     }
 
     // Game-thread posture check from the live skeleton; writes Body to a_outBody when valid.
-    inline const char* CheckPosture(RE::Actor* a_actor, bool a_furniture = false, Body* a_outBody = nullptr)
+    inline const char* CheckPosture(RE::Actor* a_actor, bool a_furniture = false, Body* a_outBody = nullptr, bool a_gazing = false)
     {
         auto* root = a_actor ? a_actor->Get3D(false) : nullptr;
         if (!root) return nullptr;
@@ -693,7 +695,7 @@ namespace ArmPose
         const auto body = BodyOf(root, r, l);
         if (!body) return "they are lying down";   // shoulders vertical (lying on a side)
         if (a_outBody) *a_outBody = *body;
-        return PostureReason(*body, a_furniture, false);
+        return PostureReason(*body, a_furniture, false, a_gazing);
     }
 
     // ---- the head (2.8.0) ---------------------------------------------------------------------------------------------------

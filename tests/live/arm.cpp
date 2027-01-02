@@ -249,12 +249,14 @@ static Frame Run(Skeleton& a_s, ArmMemory (&a_mem)[2], bool a_right, float a_bus
     f.fwd = body->fwd, f.side = a_right ? body->right : body->right * -1.0f, f.chest = body->chest;
     const auto face = head->world.translate + (up * 3.0f + f.fwd * 4.0f) * s;
     const float bustExtra = std::clamp(a_bust - 11.5f, 0.0f, 10.0f);
-    const float ahead = std::clamp(26.2f + bustExtra * 0.42f, 26.2f, 30.2f);
-    const float upOff = std::clamp(3.2f - bustExtra * 0.12f, 1.8f, 3.2f);
-    f.want.at = body->chest + (up * upOff + f.fwd * ahead + f.side * 0.8f) * s;
+    const float bustPush = std::clamp((a_bust - 10.0f) / 11.0f, 0.0f, 1.0f);
+    const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+    const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
+    const float sideOff = 2.8f + bustPush * 1.8f - 0.6f;   // tapping at tapW=1
+    f.want.at = body->chest + (up * upOff + f.fwd * ahead + f.side * sideOff) * s;
     f.want.normal = Unit(Unit(face - f.want.at) + up * 0.08f);
     f.want.up = up;
-    const auto readPole = f.side * 0.38f - up * 0.92f + f.fwd * 0.10f;
+    const auto readPole = f.side * (0.58f + 0.20f * bustPush) - up * 0.42f - f.fwd * 0.92f;
     f.in = Hold(held, mem.anim[kHand], f.want, f.side, f.fwd, s, 0.0f, readPole);
     mem.End(held);
     const auto& hand = held.b[kHand]->world;
@@ -333,7 +335,11 @@ int main(int argc, char** argv)
                     const float wristCone = hf ? Degrees(foreDir, hf->fingers) : 0.0f;
                     const float wristFlex = hf ? std::asin(std::clamp(Dot(foreDir, hf->palm), -1.0f, 1.0f)) * kRadToDeg : 0.0f;
                     const char* which = a == &hold ? "device" : "tapping";
-                    Check(elbowFlex >= 75.0f && elbowFlex <= 120.0f, label + std::format("{} elbow flexion {:.1f} deg (shoulder fwd {:.1f} deg)", which, elbowFlex, shFwd));
+                    Check(elbowFlex >= 75.0f && elbowFlex <= 122.0f, label + std::format("{} elbow flexion {:.1f} deg (shoulder fwd {:.1f} deg)", which, elbowFlex, shFwd));
+                    if (a == &hold) {
+                        const float elFwd = Dot(E - f.chest, f.fwd), elSide = Dot(E - f.chest, f.side);
+                        Check(elFwd <= 8.0f && elSide >= 14.0f, label + std::format("holding elbow held back & clear of bust (fwd {:.1f}, side {:.1f})", elFwd, elSide));
+                    }
                     Check(std::abs(wristFlex) <= 35.0f && wristCone <= 45.0f, label + std::format("{} wrist flex {:.1f} deg, cone {:.1f} deg", which, wristFlex, wristCone));
                     // how far the wrist is wrung: the hand's roll about the forearm against the last twist bone's
                     const auto axis = Unit(a->b[kHand]->world.translate - a->b[4]->world.translate);

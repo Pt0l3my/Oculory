@@ -105,6 +105,8 @@ namespace
         Clock::time_point glanceTo{}, glanceNext{}, restAt{};   // 2.8.0: looking up until then, not again before then; the finger's rest in a talk
         std::vector<RE::NiPointer<RE::NiAVObject>> tucked;   // 2.6.1: what was in their hands, out of sight meanwhile
         Clock::time_point tuckAt{};
+        // 2.8.7: true previous-frame world transforms per node/shape in u.slate so DLSS 5 NR motion vectors never jitter
+        std::unordered_map<const RE::NiAVObject*, RE::NiTransform> prevWorld;
     };
 
     // 2.1.8: one device, one sound at a time. Everything a person's device plays goes through their one voice (Say): while
@@ -255,8 +257,8 @@ namespace
     constexpr float kSlateRadius = 9.21f;
     // 2.1.3: its cameras' lights (tools/slate/make_slate.cpp): the front one beside the front camera in the island at the
     // top of the screen, the rear one on the camera island on the back, beside the lenses
-    constexpr RE::NiPoint3 kFlashFront{ 0.45f, 7.32f, 0.48f };
-    constexpr RE::NiPoint3 kFlashRear{ 3.0f, 6.95f, -0.66f };
+    constexpr RE::NiPoint3 kFlashFront{ 0.45f, 7.32f, 0.61f };
+    constexpr RE::NiPoint3 kFlashRear{ 3.0f, 6.95f, -0.70f };
     std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
     struct TestSound   // 2.1.7: the menu's "Hear them" (game thread)
     {
@@ -844,12 +846,15 @@ namespace
     {
         ArmPose::Body body{};
         body.scale = 0.0f;
-        if (const char* why = ArmPose::CheckPosture(a_actor, a_seated || a_leanOnlyFurniture, &body)) return why;
+        // 2.8.7: pass Poses::Gazing so Oculory's own head-down gaze never falsely triggers "they are bent over"
+        if (const char* why = ArmPose::CheckPosture(a_actor, a_seated || a_leanOnlyFurniture, &body, Poses::Gazing(a_actor))) return why;
         if (body.scale <= 0.0f) return nullptr;
         const RE::NiPoint3 up{ 0.0f, 0.0f, 1.0f };
         const float s = body.scale;
+        // 2.8.7: only block for a tight solid obstruction directly against the chest (15 u), or full 26 u + waist check on lean-only furniture
+        const float fwdReach = a_leanOnlyFurniture ? 26.0f : 15.0f;
         const auto phoneFrom = body.chest + (body.fwd * 6.0f + up * 1.0f) * s;
-        const auto phoneTo = body.chest + (body.fwd * 26.0f + up * 1.0f) * s;
+        const auto phoneTo = body.chest + (body.fwd * fwdReach + up * 1.0f) * s;
         if (WorldBetween(a_actor, phoneFrom, phoneTo)) return "something is right in front of them";
         if (a_leanOnlyFurniture) {
             const auto waistFrom = body.chest + (body.fwd * 4.0f - up * 13.0f) * s;
@@ -924,12 +929,30 @@ namespace
         return nullptr;
     }
 
+    // 2.8.7: stamp accurate previous-frame world transforms across the entire slate hierarchy so Skyrim's motion-vector
+    // G-buffer (used by TAA / DLSS / DLSS 5 Neural Rendering) receives clean per-frame velocities instead of intermediate IK poses.
+    void StampMotion(User& a_u)
+    {
+        if (!a_u.slate) return;
+        const std::function<void(RE::NiAVObject*)> walk = [&](RE::NiAVObject* a_o) {
+            if (!a_o) return;
+            if (const auto it = a_u.prevWorld.find(a_o); it != a_u.prevWorld.end()) a_o->previousWorld = it->second;
+            else a_o->previousWorld = a_o->world;   // first frame attached: zero velocity (no origin-teleport spike)
+            a_u.prevWorld[a_o] = a_o->world;
+            if (auto* node = a_o->AsNode()) {
+                for (auto& c : node->GetChildren()) walk(c.get());
+            }
+        };
+        walk(a_u.slate.get());
+    }
+
     void Detach(User& a_u)
     {
         LightOff(a_u);
         if (a_u.slate && a_u.parent && a_u.slate->parent == a_u.parent.get()) a_u.parent->DetachChild(a_u.slate.get());
         a_u.slate.reset();
         a_u.parent.reset();
+        a_u.prevWorld.clear();
     }
 
     // 2.1.3: the pose's own prop (EnaPoser's phone) stays hidden after the slate goes until the pose has let go of it: the
@@ -1021,6 +1044,8 @@ namespace
             a_u.onProp = true;
             a_u.slate = slate;
             a_u.parent.reset(parent);
+            a_u.prevWorld.clear();
+            StampMotion(a_u);
             logger::debug("Slate: {} holds the slate (on EnaPoser's {}, size {:.2f})", a_u.name, phone->mesh, scale);
             return true;
         }
@@ -1044,6 +1069,8 @@ namespace
         a_u.onProp = !props.empty();
         a_u.slate = slate;
         a_u.parent.reset(parent);
+        a_u.prevWorld.clear();
+        StampMotion(a_u);
         logger::debug("Slate: {} holds the slate ({}, size {:.2f})", a_u.name, a_u.how == How::Hand ? "in the hand" : "in place of the pose's prop", scale);
         return true;
     }
@@ -1106,6 +1133,8 @@ namespace
         a_u.slate = device;
         a_u.parent.reset(parent);
         a_u.phone = phone;
+        a_u.prevWorld.clear();
+        StampMotion(a_u);
         logger::debug("Slate: {}'s {} hovers in front of them", a_u.name, phone ? "phone" : "slate");
         return true;
     }
@@ -1405,6 +1434,14 @@ namespace Slate
         std::erase_if(g_plans, [&](const Plan& p) { return p.key == key && p.why == Why::Typing && p.start > now; });
     }
 
+    float LingerSeconds()
+    {
+        const int base = Num("wcLingerSeconds", 30, 0, 120);
+        if (base <= 0) return 0.0f;
+        static std::mt19937 rng{ std::random_device{}() };
+        return static_cast<float>(base) * std::uniform_real_distribution<float>(0.85f, 1.15f)(rng);
+    }
+
     // 2.0.3 (wcPostsWait): a post that is due, by a writer near the player and free to use the device: the slate comes
     // out now and the post waits until they finish typing. nullopt: post it now (the setting is off, the writer is not
     // in view or busy, two others hold theirs, or they used it less than a minute ago). Game thread.
@@ -1416,14 +1453,15 @@ namespace Slate
         WriteTimes(a_name, a_text, a_pics, a_answers, lead, after);
         const auto now = Clock::now();
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
-        // 2.0.9: on the device already (Oculory Sandbox): they write it there and then
+        // 2.0.9: on the device already (Oculory Sandbox or lingering after an earlier action): write it there and then
         for (auto& u : g_users) {
-            if (!u.sandbox || u.key != Util::Lower(a_name) || (u.why == Why::Typing && !u.sent)) continue;
+            if (u.key != Util::Lower(a_name) || u.external || (u.why == Why::Typing && !u.sent)) continue;
             u.why = Why::Typing;
             u.sent = false;
             u.after = after;
             u.until = std::max(u.until, now + secs(lead + after + 2.0f));
             if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 2);
+            Sandbox::Touch(a_name);
             Activity::Note(u.name, std::format("writes a post on the {} ({:.1f} s)", PhoneMode() ? "phone" : "slate", lead));
             LiveScreens::Writes(a_name, a_where, a_text, lead, a_picture);   // 2.1.5: typed key by key on its screen
             return Clock::ToWall(now + secs(lead));
@@ -1449,12 +1487,15 @@ namespace Slate
         const float total = ReadSeconds(a_name, a_text, a_pics, a_seen, react);
         const auto now = Clock::now();
         const auto secs = [](float s) { return std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(s)); };
-        for (auto& u : g_users) {   // 2.0.9: on the device already (Oculory Sandbox)
-            if (!u.sandbox || u.key != Util::Lower(a_name)) continue;
-            u.until = std::max(u.until, now + secs(total + 1.0f));
+        for (auto& u : g_users) {   // 2.0.9: on the device already (Oculory Sandbox or lingering)
+            if (u.key != Util::Lower(a_name) || u.external) continue;
+            const float linger = LingerSeconds();
+            u.until = std::max(u.until, now + secs(total + (u.sandbox ? 1.0f : linger)));
+            Sandbox::Touch(a_name);
             return Clock::ToWall(now + secs(std::max(1.0f, total - 0.6f - react * 0.5f)));
         }
-        if (!Start({ Util::Lower(a_name), now, now + secs(total), Why::Reading, 0.6f })) return std::nullopt;
+        const float linger = LingerSeconds();
+        if (!Start({ Util::Lower(a_name), now, now + secs(total + linger), Why::Reading, 0.6f })) return std::nullopt;
         return Clock::ToWall(now + secs(std::max(1.0f, total - 0.6f - react * 0.5f)));   // the reaction lands as they tap it, near the end
     }
 
@@ -1497,14 +1538,21 @@ namespace Slate
         if (!On()) return;
         const auto writer = Util::Lower(a_writer), text = Util::Lower(a_text);
         Util::RunOnGameThread([writer, text]() {
-            for (auto& u : g_users) {   // the writer's chime; they keep the slate out a moment longer
+            for (auto& u : g_users) {   // the writer's chime; 2.8.7: linger browsing naturally after posting instead of pocketing immediately
                 if (u.key != writer || u.why != Why::Typing || u.sent) continue;
                 u.sent = true;
+                u.why = Why::Reading;
+                const float linger = LingerSeconds();
                 if (u.sandbox) {   // 2.0.9: back to scrolling; the session goes on
-                    u.why = Why::Reading;
                     if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 1);
+                    Sandbox::Touch(u.name);
                 } else {
-                    u.until = std::min(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(u.after)));
+                    const float keepFor = std::max(u.after, linger);
+                    u.until = std::max(u.until, Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(keepFor)));
+                    if (u.arm) {
+                        if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid)) Poses::SetArmTap(actor, 1);
+                    }
+                    if (keepFor > 4.0f) LiveScreens::Scrolls(u.name, keepFor);
                 }
                 Hush(u, 100);
                 // 2.1.4: the chime only from a device they really hold out
@@ -1676,6 +1724,7 @@ namespace Slate
                         u.slate->local = hand->world.Invert() * HoverWorld(u.phone, dev->at, u.hoverLook, (u.phone ? 1.0f : 0.62f) * dev->scale, dev->up);
                         RE::NiUpdateData ud{};
                         u.slate->Update(ud);
+                        StampMotion(u);
                     }
                 } else if (!Poses::ArmHeld(actor)) {   // a pose's own hand (a posed selfie): on the palm, its screen to their face
                     if (auto* root = actor->Get3D(false)) {
@@ -1695,6 +1744,7 @@ namespace Slate
                         u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, u.hoverAt, u.hoverLook, u.phone ? 1.0f : 0.62f);
                         RE::NiUpdateData ud{};
                         u.slate->Update(ud);
+                        StampMotion(u);
                     }
                 }
                 if (u.slate) Gaze(u, actor, now);
@@ -1723,6 +1773,7 @@ namespace Slate
                     u.slate->local = u.parent->world.Invert() * HoverWorld(u.phone, at, u.hoverLook, u.phone ? 1.0f : 0.75f);
                     RE::NiUpdateData ud{};
                     u.slate->Update(ud);
+                    StampMotion(u);
                 }
                 Tend(u);
                 continue;
@@ -1800,6 +1851,7 @@ namespace Slate
                 Poses::HideProps(actor, true);   // the pose may bring its prop back (its shapes, which the game leaves alone)
             }
             Tend(u);
+            StampMotion(u);
             WantLive(u, actor);   // 2.1.4: the feed on its glass (a pose's own hand scrolls); 2.1.5: whatever they do on it
             // 2.8.0: a pose looks at its device by itself; the head stays near it when the game would have it look elsewhere
             if (!u.external && DeviceOut(u, actor)) if (const auto at = Where(actor)) Poses::GazeAt(actor, *at, 0.6f);
@@ -1981,8 +2033,22 @@ namespace Slate
     void ShowPhoneEnd(RE::Actor* a_actor, const char* a_why)
     {
         if (!a_actor) return;
+        const bool normalDone = !a_why || std::strcmp(a_why, "done showing") == 0;
+        const float linger = normalDone ? LingerSeconds() : 0.0f;
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID() || !u.showing) continue;
+            // 2.8.7: after finishing ShowPhone naturally, linger browsing/scrolling instead of pocketing abruptly
+            if (linger > 0.0f && a_actor->Is3DLoaded() && !a_actor->IsDead() && !ArmBlock(a_actor, 1.0e9f)) {
+                u.showing = false;
+                u.external = false;
+                u.why = Why::Reading;
+                u.tap = 1;
+                u.until = Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<float>(linger));
+                Poses::HoldArm(a_actor, Poses::ArmUse::Read, u.grip == 'l' ? 'l' : 'r');
+                Poses::SetArmTap(a_actor, 1);
+                LiveScreens::Scrolls(u.name, linger);
+                return;
+            }
             Finish(u, false, a_why ? a_why : "done showing");
             u.fid = 0;
         }
@@ -2047,6 +2113,7 @@ namespace Slate
                     u.slate->local = hand->world.Invert() * HoverWorld(u.phone, dev->at, u.hoverLook, (u.phone ? 1.0f : 0.62f) * dev->scale, dev->up);
                     RE::NiUpdateData ud{};
                     u.slate->Update(ud);
+                    StampMotion(u);
                 }
             }
             Tend(u);
