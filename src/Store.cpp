@@ -668,7 +668,9 @@ namespace Store
             const auto town = Util::JStr(f, "town", "Skyrim");
             const auto cat = Util::JStr(f, "category", "market");
             const auto tag = Util::JStr(f, "tagline", "Local Business");
+            const auto kind = Util::JStr(f, "kind");
             bool hasChest = !owner.empty() && WorldChat::ChestOf(owner) != nullptr;
+            bool hasSeller = (kind == "yours" || kind == "employer");
             int staffCnt = 0;
             if (f.contains("staff") && f["staff"].is_array()) {
                 staffCnt = static_cast<int>(f["staff"].size());
@@ -676,8 +678,19 @@ namespace Store
                     const auto sn = Util::JStr(st, "name");
                     businessWorkers.insert(Util::Lower(sn));
                     if (!hasChest && WorldChat::ChestOf(sn)) hasChest = true;
+                    const auto sr = Util::Lower(Util::JStr(st, "role"));
+                    if (sr.find("merchant") != std::string::npos || sr.find("shopkeeper") != std::string::npos ||
+                        sr.find("smith") != std::string::npos || sr.find("apothecary") != std::string::npos ||
+                        sr.find("alchem") != std::string::npos || sr.find("innkeep") != std::string::npos ||
+                        sr.find("spell") != std::string::npos || sr.find("trainer") != std::string::npos ||
+                        sr.find("enchanter") != std::string::npos || sr.find("tailor") != std::string::npos ||
+                        sr.find("clothier") != std::string::npos || sr.find("trader") != std::string::npos ||
+                        sr.find("mill") != std::string::npos || sr.find("brewer") != std::string::npos ||
+                        sr.find("pawn") != std::string::npos || sr.find("court wizard") != std::string::npos)
+                        hasSeller = true;
                 }
             }
+            if (!hasChest && !hasSeller) continue;   // 2.10.3: exclude non-commercial locations from Storefronts directory
             if (!owner.empty()) businessWorkers.insert(Util::Lower(owner));
             int rCount = 0, strikes = 0;
             {

@@ -754,31 +754,9 @@ namespace
             }
         }
         if (up) return;   // the game turns their head
-        auto at = a_u.slate->world.translate;
-        // 2.9.6: Feed vanilla headtracking a matched-pitch target (~maxDownDeg below eye level, 65 u ahead along the phone's
-        // bearing) so vanilla AI headtracking & TDM agree with ArmPose::Look within ~2 deg instead of pulling the head
-        // +50 deg sideways/up (v2.9.5) or -55 deg down (v2.9.4) and causing nodding!
-        auto ht = at;
-        if (a_u.arm) {
-            if (auto* root = a_actor->Get3D(false)) {
-                if (auto* head = root->GetObjectByName("NPC Head [Head]")) {
-                    const float s = std::clamp(head->world.scale, 0.3f, 3.0f);
-                    const RE::NiPoint3 eye{ head->world.translate.x, head->world.translate.y, head->world.translate.z + 3.0f * s };
-                    const float dx = at.x - eye.x, dy = at.y - eye.y;
-                    const float hDist = std::hypot(dx, dy);
-                    const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
-                    const float maxDownDeg = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f);
-                    const float targetDist = std::max(hDist, 65.0f * s);
-                    if (hDist > 1.0f) {
-                        ht.x = eye.x + (dx / hDist) * targetDist;
-                        ht.y = eye.y + (dy / hDist) * targetDist;
-                    }
-                    ht.z = eye.z - std::tan(maxDownDeg * 0.0174532925f) * targetDist;
-                }
-            }
-        }
-        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, ht);
-        Poses::GazeAt(a_actor, at);
+        // 2.10.3: Do NOT call SetHeadtrackTarget while Oculory's eye-first ArmPose::Look owns the head —
+        // vanilla BGSHeadTrack otherwise fights ArmPose::Look every frame and causes continuous head nodding!
+        Poses::GazeAt(a_actor, a_u.slate->world.translate);
     }
 
     // 2.6.1: what the game (or a mod) has put into their hands: a flagon, bread, a book, a broom. Wherever it hangs: anything

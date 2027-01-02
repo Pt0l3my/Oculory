@@ -36,6 +36,11 @@ namespace
         std::vector<Post> before;
         bool child = false, known = false;   // known: of the channel (the ledger counts their work)
         int raceSpan = 28;                   // 2.10.2: race-scaled plausible working lifespan (years)
+        bool hasVendorChest = false;         // 2.10.3: real Skyrim vendor faction with merchant chest
+        bool offersTraining = false;         // 2.10.3: teaches a skill or spells
+        bool isShopOwnerFaction = false;     // 2.10.3: JobMerchant/Innkeeper/Blacksmith/Apothecary/Lumberjack/etc.
+        std::string vendorPlace;             // 2.10.3: shop location from vendor chest/faction
+        std::string factionHub;              // 2.10.3: unified major faction HQ ("College of Winterhold", etc.)
         RE::FormID ref = 0;
         std::uint64_t uuid = 0;
         int asked = -1;                  // the day SeverActions was last asked about them
@@ -294,6 +299,83 @@ namespace
         return true;
     }
 
+    // 2.10.3: Faction-HQ unification, non-business / debug / dungeon exclusion, and private-residence filtering.
+    bool IsExcludedBusinessPlace(const std::string& a_place)
+    {
+        if (a_place.empty()) return true;
+        const auto l = Util::Lower(Util::Trim(a_place));
+        static constexpr const char* kBad[] = {
+            "for unique actors", "unique actors", "holding", "warehouse", "debug", "test ", "qa ", "dummy", "marker",
+            "forelhost", "frostmoon", "helgen", "high hrothgar", "honorhall", "orphanage", "hall of the dead",
+            "halls of order", "hall of heroes", "hall of valor", "hall of stories", "highreach",
+            "catacomb", "crypt", "barrow", "tomb", "ruin", "cavern", "cave", "lair", "camp", "crag", "peak",
+            "watchtower", "jail", "prison", "dungeon", "barracks", "guardhouse", "cemetery", "lighthouse",
+            "wreck", "cairn", "sovngarde", "apocrypha", "skuldafn", "labyrinthian", "blackreach", "sanctum"
+        };
+        for (const char* w : kBad) if (l.find(w) != std::string::npos) return true;
+        return false;
+    }
+    bool IsPrivateResidence(const std::string& a_place)
+    {
+        if (a_place.empty()) return false;
+        const auto l = Util::Lower(Util::Trim(a_place));
+        // Actual Skyrim businesses whose names happen to contain "House" or "Bunkhouse"
+        if (l.find("bunkhouse") != std::string::npos || l.find("longhouse") != std::string::npos ||
+            l.find("trading") != std::string::npos || l.find("goods") != std::string::npos ||
+            l.find("smithy") != std::string::npos || l.find("forge") != std::string::npos ||
+            l.find("inn") != std::string::npos || l.find("tavern") != std::string::npos ||
+            l.find("meadery") != std::string::npos || l.find("mill") != std::string::npos)
+            return false;
+        if (l.starts_with("house ") || l.find("'s house") != std::string::npos || l.ends_with(" house") ||
+            l.find("'s home") != std::string::npos || l.find("'s residence") != std::string::npos ||
+            l.find("'s quarters") != std::string::npos || l.find("'s manor") != std::string::npos ||
+            l.find("'s room") != std::string::npos || l.find("'s shack") != std::string::npos)
+            return true;
+        return false;
+    }
+    std::string UnifyFactionPlace(const std::string& a_place, const std::string& a_factionHub)
+    {
+        const auto l = Util::Lower(Util::Trim(a_place));
+        if (l.find("hall of attainment") != std::string::npos || l.find("hall of countenance") != std::string::npos ||
+            l.find("hall of the elements") != std::string::npos || l.find("hall of acumen") != std::string::npos ||
+            l.find("arcanaeum") != std::string::npos || l.find("arch-mage") != std::string::npos ||
+            l.find("the midden") != std::string::npos || l.find("college of winterhold") != std::string::npos)
+            return "College of Winterhold";
+        if (l.find("jorrvaskr") != std::string::npos) return "Jorrvaskr";
+        if (l.find("ragged flagon") != std::string::npos || l.find("the ratway") != std::string::npos) return "The Ragged Flagon";
+        if (l.find("fort dawnguard") != std::string::npos || l.find("dayspring canyon") != std::string::npos) return "Fort Dawnguard";
+        if (l.find("castle volkihar") != std::string::npos || l.find("volkihar") != std::string::npos) return "Castle Volkihar";
+        if (l.find("bards college") != std::string::npos) return "Bards College";
+        if (l.find("dark brotherhood") != std::string::npos || l.find("dawnstar sanctuary") != std::string::npos) return "Dark Brotherhood Sanctuary";
+        if (!a_factionHub.empty() && (l.empty() || IsPrivateResidence(a_place))) return a_factionHub;
+        return a_place;
+    }
+    bool IsFactionHubName(const std::string& a_name)
+    {
+        const auto l = Util::Lower(a_name);
+        return l == "college of winterhold" || l == "jorrvaskr" || l == "the ragged flagon" ||
+               l == "fort dawnguard" || l == "castle volkihar" || l == "bards college" || l == "dark brotherhood sanctuary";
+    }
+    // Canonical real workplace override for famous Skyrim artisans/owners whose CK EditorLocation is their private house
+    std::string CanonicalArtisanPlace(const std::string& a_npcName)
+    {
+        static const std::unordered_map<std::string, std::string> kMap = {
+            { "eorlund gray-mane", "The Skyforge" }, { "gilfre", "Mixwater Mill" }, { "filnjar", "Shor's Stone Smithy" },
+            { "glover mallory", "Glover Mallory's Smithy" }, { "alvor", "Alvor's Smithy" }, { "balimund", "The Scorched Hammer" },
+            { "ghorza gra-bagol", "Markarth Smithy" }, { "rustleif", "Dawnstar Smithy" }, { "beirand", "Solitude Smithy" },
+            { "oengul war-anvil", "Windhelm Smithy" }, { "lod", "Falkreath Smithy" }, { "hod", "Riverwood Mill" },
+            { "gerdur", "Riverwood Mill" }, { "hert", "Half-Moon Mill" }, { "hern", "Half-Moon Mill" },
+            { "grosta", "Heartwood Mill" }, { "bolund", "Falkreath Mill" }, { "solaf", "Gray Pine Goods" },
+            { "haelga", "Haelga's Bunkhouse" }, { "hulda", "The Bannered Mare" }, { "belethor", "Belethor's General Goods" },
+            { "arcadia", "Arcadia's Cauldron" }, { "adrianne avenicci", "Warmaiden's" }, { "ulfberth war-bear", "Warmaiden's" },
+            { "elrindir", "The Drunken Huntsman" }, { "anoriath", "" }, { "brand-shei", "" }, { "madesi", "" },
+            { "grelka", "" }, { "marise aravel", "" }, { "carlotta valentia", "" }, { "fralia gray-mane", "" },
+            { "ysolda", "" }, { "nura snow-shod", "" }
+        };
+        if (const auto it = kMap.find(Util::Lower(a_npcName)); it != kMap.end()) return it->second;
+        return "\x01";   // sentinel = no override
+    }
+
     // ---- who does what ------------------------------------------------------------------------------------------------
     // Everyone unique with a trade: their class, their part in the channel, the merchant's faction. Game thread.
     void Scan()
@@ -318,9 +400,10 @@ namespace
         }
         struct Seen
         {
-            std::string name, town, place, title;
+            std::string name, town, place, title, vendorPlace, factionHub;
             int raceSpan = 28;
             bool child = false, known = false;
+            bool hasVendorChest = false, offersTraining = false, isShopOwnerFaction = false;
             RE::FormID ref = 0;
         };
         std::vector<Seen> seen;
@@ -351,6 +434,60 @@ namespace
                 auto* town = Familiarity::TownOf(loc);
                 if (town && town->GetName()) s.town = Util::GameText(town->GetName());
                 if (loc && loc != town && loc->GetName() && *loc->GetName()) s.place = Util::GameText(loc->GetName());
+
+                // 2.10.3: Inspect Skyrim factions, merchant chests & training class for true shop/owner matching
+                if (base->npcClass && base->npcClass->data.maximumTrainingLevel > 0) s.offersTraining = true;
+                for (const auto& fr : base->factions) {
+                    if (!fr.faction || fr.rank < 0) continue;
+                    const auto feid = Util::Lower(fr.faction->GetFormEditorID() ? fr.faction->GetFormEditorID() : "");
+                    if (fr.faction->IsVendor() && fr.faction->vendorData.merchantContainer) {
+                        s.hasVendorChest = true;
+                        s.isShopOwnerFaction = true;
+                        if (auto* chest = fr.faction->vendorData.merchantContainer) {
+                            auto* cloc = chest->GetCurrentLocation();
+                            if (!cloc) if (auto* cell = chest->GetParentCell()) cloc = cell->GetLocation();
+                            if (cloc && cloc != town && cloc->GetName() && *cloc->GetName()) {
+                                const auto cname = Util::GameText(cloc->GetName());
+                                if (!IsExcludedBusinessPlace(cname) && !IsPrivateResidence(cname)) s.vendorPlace = cname;
+                            }
+                        }
+                    }
+                    if (feid.find("jobmerchant") != std::string::npos || feid.find("jobinnkeeper") != std::string::npos ||
+                        feid.find("jobblacksmith") != std::string::npos || feid.find("jobapothecary") != std::string::npos ||
+                        feid.find("jobfletcher") != std::string::npos || feid.find("joblumberjack") != std::string::npos ||
+                        feid.find("jobtailor") != std::string::npos || feid.find("jobstable") != std::string::npos ||
+                        feid.find("jobfarmer") != std::string::npos || feid.find("jobminer") != std::string::npos ||
+                        feid.find("jobbard") != std::string::npos || feid.find("services") != std::string::npos) {
+                        s.isShopOwnerFaction = true;
+                    }
+                    if (feid.find("jobtrainer") != std::string::npos || feid.find("jobspell") != std::string::npos) {
+                        s.offersTraining = true;
+                    }
+                    if (s.factionHub.empty()) {
+                        if (feid.find("collegeofwinterhold") != std::string::npos) s.factionHub = "College of Winterhold";
+                        else if (feid.find("companionsfaction") != std::string::npos) s.factionHub = "Jorrvaskr";
+                        else if (feid.find("thievesguild") != std::string::npos) s.factionHub = "The Ragged Flagon";
+                        else if (feid.find("dlc1dawnguard") != std::string::npos) s.factionHub = "Fort Dawnguard";
+                        else if (feid.find("dlc1vampire") != std::string::npos) s.factionHub = "Castle Volkihar";
+                        else if (feid.find("bardscollege") != std::string::npos) s.factionHub = "Bards College";
+                        else if (feid.find("darkbrotherhood") != std::string::npos) s.factionHub = "Dark Brotherhood Sanctuary";
+                    }
+                }
+                if (const auto txtLow = Util::Lower(text); txtLow.find("spell vendor") != std::string::npos || txtLow.find("trainer") != std::string::npos) {
+                    s.offersTraining = true;
+                }
+                // Resolve canonical business venue: artisan override -> unified faction HQ -> vendor chest location -> clean editor location
+                const auto ov = CanonicalArtisanPlace(s.name);
+                if (ov != "\x01") {
+                    s.place = ov;
+                } else {
+                    s.place = UnifyFactionPlace(s.place, s.factionHub);
+                    if (!s.vendorPlace.empty()) s.vendorPlace = UnifyFactionPlace(s.vendorPlace, s.factionHub);
+                    if ((s.place.empty() || IsPrivateResidence(s.place) || IsExcludedBusinessPlace(s.place)) && !s.vendorPlace.empty()) {
+                        s.place = s.vendorPlace;
+                    }
+                    if (IsExcludedBusinessPlace(s.place) || IsPrivateResidence(s.place)) s.place.clear();
+                }
                 s.raceSpan = RaceSpanOf(base->race);
                 s.known = person != people.end();
                 s.ref = actor->GetFormID();
@@ -367,9 +504,13 @@ namespace
                 auto [it, fresh] = g_lives.try_emplace(key);
                 auto& l = it->second;
                 l.name = s.name, l.child = s.child, l.known = s.known, l.ref = s.ref, l.raceSpan = s.raceSpan;
+                l.hasVendorChest = s.hasVendorChest, l.offersTraining = s.offersTraining, l.isShopOwnerFaction = s.isShopOwnerFaction;
+                l.vendorPlace = s.vendorPlace, l.factionHub = s.factionHub;
                 if (!s.town.empty()) l.town = s.town;
                 if (!s.title.empty() && l.own != s.title && l.kind.empty() && (l.own == "Courtesan" || s.title == "Courtesan")) l.role.clear(), l.own.clear();   // the switch was turned
                 if (l.own.empty()) l.own = s.title;
+                // Keep clean unified business venue synced on non-employer lives (migrates old saved "Hall of Attainment" / "House" places!)
+                if (l.kind.empty()) l.place = s.place;
                 if (l.role.empty() && !l.own.empty() && !s.child) {
                     const int years = YearsOf(key, s.raceSpan, l.own);
                     const auto kept = g_since.find(key);
@@ -485,13 +626,28 @@ namespace Economy
         std::map<std::string, Firm> firms;
         for (const auto& [k, l] : g_lives) {
             if (l.role.empty() || l.child) continue;
-            const auto id = l.kind == "retainer" ? std::string("e:you") : !l.employer.empty() ? "e:" + Util::Lower(l.employer) : !l.place.empty() && !LifeTrade(l).empty() ? "w:" + Util::Lower(l.place) : std::string{};
+            std::string placeClean = UnifyFactionPlace(l.place, l.factionHub);
+            if (IsExcludedBusinessPlace(placeClean) || IsPrivateResidence(placeClean)) placeClean.clear();
+            // On major faction HQs (College of Winterhold, Jorrvaskr, Fort Dawnguard, etc.), only list actual
+            // merchants, skill trainers, spell-sellers, or shop-faction service providers — never random residents/students!
+            if (l.kind.empty() && !placeClean.empty() && IsFactionHubName(placeClean) &&
+                !l.hasVendorChest && !l.offersTraining && !l.isShopOwnerFaction) {
+                continue;
+            }
+            const bool commercialPlace = !placeClean.empty() && (!LifeTrade(l).empty() || l.hasVendorChest || l.offersTraining || l.isShopOwnerFaction);
+            const auto id = l.kind == "retainer" ? std::string("e:you")
+                          : !l.employer.empty() ? "e:" + Util::Lower(l.employer)
+                          : commercialPlace ? "w:" + NormPlace(placeClean)
+                          : std::string{};
             if (id.empty()) continue;
             auto& f = firms[id];
             f.kind = id == "e:you" ? "yours" : id[0] == 'e' ? "employer" : "place";
             f.owner = id == "e:you" ? Util::PlayerName() : l.employer;
             if (f.kind != "yours" && !l.town.empty()) f.town = l.town;
-            if (f.kind == "place") f.name = l.place, f.named = true;
+            if (f.kind == "place") {
+                if (f.name.empty() || placeClean.size() > f.name.size()) f.name = placeClean;
+                f.named = true;
+            }
             f.staff.push_back(&l);
         }
         // 2.10.2: unify each NPC employer firm (e:<owner>) with the owner's own Life & their real establishment (w:<place>),
@@ -534,16 +690,42 @@ namespace Economy
         }
         for (const auto& wid : mergedPlaceIds) firms.erase(wid);
 
+        // Drop non-commercial w:<place> firms that have NO vendor, trainer, or shop-faction member (prevents random ruins/halls!)
+        std::erase_if(firms, [](const auto& kv) {
+            const auto& f = kv.second;
+            if (f.kind != "place") return false;
+            if (IsExcludedBusinessPlace(f.name) || IsPrivateResidence(f.name)) return true;
+            return std::none_of(f.staff.begin(), f.staff.end(), [](const Life* s) {
+                return s->hasVendorChest || s->offersTraining || s->isShopOwnerFaction;
+            });
+        });
+
         for (auto& [id, f] : firms) {
             std::sort(f.staff.begin(), f.staff.end(), [](const Life* a, const Life* b) { return a->since < b->since; });
-            // Identify the likely owner on pure vanilla place firms (e.g. Belethor in Belethor's General Goods, Arcadia in Arcadia's Cauldron)
+            // 2.10.3: Match true shop owner strictly by name match -> vendor chest+location match -> shop-owner faction -> senior role
             if (f.kind == "place" && f.owner.empty() && !f.staff.empty()) {
                 const auto fnLow = Util::Lower(f.name);
+                const auto fnNorm = NormPlace(f.name);
                 const Life* best = nullptr;
                 for (const auto* s : f.staff) {
                     auto first = Util::Lower(s->name);
                     if (const auto sp = first.find(' '); sp != std::string::npos) first.resize(sp);
                     if (first.size() >= 3 && fnLow.find(first) != std::string::npos) { best = s; break; }
+                }
+                if (!best) {
+                    for (const auto* s : f.staff) {
+                        if (s->hasVendorChest && !s->vendorPlace.empty() && NormPlace(s->vendorPlace) == fnNorm) { best = s; break; }
+                    }
+                }
+                if (!best) {
+                    for (const auto* s : f.staff) {
+                        if (s->hasVendorChest && s->isShopOwnerFaction) { best = s; break; }
+                    }
+                }
+                if (!best) {
+                    for (const auto* s : f.staff) {
+                        if (s->isShopOwnerFaction && IsSeniorRole(s->role)) { best = s; break; }
+                    }
                 }
                 if (!best) {
                     for (const auto* s : f.staff) {
@@ -850,6 +1032,11 @@ namespace Economy
             return { "yours", "Your own growing enterprise on the resonance network — manage staff, post job openings, and expand your holdings across " + where + ".", "Player Enterprise" };
         }
         // Curated lore descriptions for Skyrim's iconic establishments
+        if (l.find("college of winterhold") != std::string::npos) return { "arcane", "Skyrim's premier arcane academy — unified storefront for the College's spell merchants, enchanters, booksellers, and master tutors across all schools of magic.", "Guild Merchants & Tutors" };
+        if (l.find("jorrvaskr") != std::string::npos) return { "forge", "The ancient mead hall of the Companions in Whiterun — home to master combat trainers and warrior outfitters.", "Guild Hall & Trainers" };
+        if (l.find("fort dawnguard") != std::string::npos) return { "forge", "The Dawnguard fortress in Dayspring Canyon — supplying crossbows, rune weapons, restoration spells, and vampire-hunting training.", "Order Merchants & Trainers" };
+        if (l.find("castle volkihar") != std::string::npos) return { "arcane", "The island fortress of Clan Volkihar — dark arcane merchants, blood-magic tutors, and alchemical suppliers.", "Clan Merchants & Tutors" };
+        if (l.find("bards college") != std::string::npos) return { "inn", "Solitude's conservatory of music, rhetoric, and history — offering bardic training and lore services.", "Conservatory & Tutors" };
         if (l.find("bannered mare") != std::string::npos) return { "inn", "Whiterun's beloved central tavern and hearth. Warm spiced mead, live bard music, fresh stew, and the liveliest rumour mill in central Skyrim.", "Tavern & Hearth" };
         if (l.find("warmaiden") != std::string::npos) return { "forge", "Whiterun's front-gate smithy forged by Adrianne Avenicci and Ulfberth War-Bear. Dependable iron, steel, and custom battle arms straight off the anvil.", "Blacksmith & Armory" };
         if (l.find("skyforge") != std::string::npos) return { "forge", "Ancient Nord forge older than Whiterun itself, tended by Master Smith Eorlund Gray-Mane. Renowned across Tamriel for razor-keen Skyforge steel.", "Master Forge" };
@@ -932,6 +1119,8 @@ namespace Economy
         const auto l = Util::Lower(a_f.name);
         struct Landmark { const char* key; const char* label; int age; };
         static constexpr Landmark kLandmarks[] = {
+            { "college of winterhold", "1E · Ancient", 4400 }, { "jorrvaskr", "1E · Ancient", 4400 }, { "bards college", "2E 400", 1130 },
+            { "fort dawnguard", "2E 200", 1330 }, { "castle volkihar", "1E · Ancient", 3800 },
             { "skyforge", "1E · Ancient", 4400 }, { "palace of the kings", "1E · Ancient", 4400 }, { "understone", "1E · Ancient", 4200 },
             { "dragonsreach", "1E 420", 4000 }, { "blue palace", "2E 430", 1100 }, { "mistveil", "3E 260", 374 },
             { "candlehearth", "3E 410", 224 }, { "new gnisis", "4E 122", 79 }, { "frozen hearth", "4E 126", 75 },

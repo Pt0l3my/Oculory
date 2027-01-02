@@ -4390,7 +4390,7 @@ namespace
 
             const bool defaultOpen = (p.id == "skyrimnet" || p.id == "uihost" || p.id == "phantasm" || p.id == "severactions" || p.id == "ogaze" || p.light == PlugLight::Active);
             if (expandCmd != 0) SetNextItemOpen(expandCmd > 0, ImGuiCond_Always);
-            const std::string hdr = std::format("{}   [{}]  —  {}###hdr_{}", p.name, p.role, p.summary, p.id);
+            const std::string hdr = std::format("{}   [{}]  -  {}###hdr_{}", p.name, p.role, p.summary, p.id);
             PushStyleColor(ImGuiCol_Text, p.light == PlugLight::Active ? ImVec4(0.94f, 0.99f, 0.95f, 1.0f) : (p.light == PlugLight::Standby ? ImVec4(1.0f, 0.94f, 0.80f, 1.0f) : ImVec4(0.68f, 0.71f, 0.76f, 1.0f)));
             const bool open = CollapsingHeader(hdr.c_str(), defaultOpen ? ImGuiTreeNodeFlags_DefaultOpen : 0);
             PopStyleColor();

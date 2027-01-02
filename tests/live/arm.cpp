@@ -76,7 +76,7 @@ namespace RE   // just what ArmPose.h uses of the game's classes
     {
         std::string name;
         NiNode* parent = nullptr;
-        NiTransform local, world;
+        NiTransform local, world, previousWorld;
         std::vector<NiAVObject*> children;
         void Update(NiUpdateData&);
         NiAVObject* AsNode() { return this; }

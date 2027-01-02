@@ -1167,11 +1167,9 @@ namespace ShowPhone
                         }
                     }
 
-                    // Track target's face height & position every frame
+                    // Track target's face height & position every frame (GazeAt drives head/eyes cleanly without BGSHeadTrack fight)
                     Poses::SetArmShowTarget(actor, targetFace);
                     Poses::GazeAt(actor, targetFace, 0.18f);
-                    auto faceTrack = targetFace;
-                    if (auto* proc = actor->GetActorRuntimeData().currentProcess) proc->SetHeadtrackTarget(actor, faceTrack);
 
                     // Recipient NPC walks over to line up in front of the held-out screen, holds position, and watches it!
                     if (!target->IsPlayerRef()) {
@@ -1182,8 +1180,6 @@ namespace ShowPhone
                         } else {
                             if (const auto phonePos = Slate::Where(actor)) {
                                 Poses::GazeAt(target, *phonePos, 0.12f);
-                                auto phoneTrack = *phonePos;
-                                if (auto* tProc = target->GetActorRuntimeData().currentProcess) tProc->SetHeadtrackTarget(target, phoneTrack);
                             }
                             const bool targetSeated = IsSeated(target);
                             if (!targetSeated) {

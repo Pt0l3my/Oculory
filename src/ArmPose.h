@@ -800,19 +800,22 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.10.1: True IRL two-handed palm-seated portrait grip (self-calibrated to each hand's HandProfile):
-        // Both wrists sit symmetrically at the lower-left / lower-right corners so the lower casing rests directly INTO
-        // the cushioned heels of both palms (posN ~ -3.0u, posR ~ 4.9u, posU ~ -4.3/-5.05u), lifting thumb roots cleanly
-        // behind/around the side bezels so thumbs arch OVER the glass instead of slicing through the screen!
+        // 2.10.3: True IRL portrait two-handed phone cradle (matching real phone width 4.51u = +-2.25u):
+        //  - Wrists hug the lower-left / lower-right side bezels snugly (posR ~ 3.7u, NOT 5.8u floating in empty air!),
+        //    with palms cupping the side bezels facing inward & slightly toward the screen.
+        //  - All 4 fingers on each hand angle INWARD & UP behind the back casing (F = inward*0.66 + U*0.70 - N*0.28)
+        //    with gentle flat supporting bends so all 8 fingers lie cleanly behind the phone's back (zero fingers
+        //    curling below the bottom edge or forward in front of the screen!).
+        //  - Thumbs sit naturally on the side bezels and arch effortlessly onto the lower keyboard half.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const auto hp = MeasureHand(arm, a_scale, a_gloveThick);
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            const float posR = 3.45f + 2.35f * hp.palmRatio;
-            const float posU = -4.55f * hp.palmRatio;
-            const float posN = -(2.45f + 0.55f * hp.palmRatio + hp.palmThick);
-            auto F = Unit(inward * 0.08f + U * 0.96f - N * 0.25f);
-            auto palm = Unit(N * 0.72f + inward * 0.64f + U * 0.26f);
+            const float posR = 3.25f + 1.65f * hp.palmRatio;
+            const float posU = -(2.75f + 1.35f * hp.palmRatio);
+            const float posN = -(2.05f + 0.55f * hp.palmRatio + hp.palmThick);
+            auto F = Unit(inward * 0.10f + U * 0.90f - N * 0.42f);
+            auto palm = Unit(inward * 0.44f + N * 0.86f + U * 0.20f);
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows rest comfortably beside & slightly behind the outer ribcage, clear of any bust size
@@ -838,12 +841,12 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Natural back-casing support curl: fingers hug behind the back casing pointing inward (never sticking out below!)
+            // Gentle flat back-casing support: all 8 fingers lie cleanly behind the back of the phone (N < -0.5u)
             Fingers(arm, {
-                Bend{ 0.54f, 0.48f, 0.32f, 0.06f },
-                Bend{ 0.58f, 0.52f, 0.34f, 0.02f },
-                Bend{ 0.62f, 0.56f, 0.36f, -0.02f },
-                Bend{ 0.66f, 0.60f, 0.38f, -0.06f }
+                Bend{ 0.18f, 0.24f, 0.16f, 0.06f },
+                Bend{ 0.20f, 0.26f, 0.18f, 0.02f },
+                Bend{ 0.23f, 0.29f, 0.20f, -0.02f },
+                Bend{ 0.26f, 0.32f, 0.22f, -0.06f }
             }, a_scale);
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
@@ -996,10 +999,10 @@ namespace ArmPose
     inline const char* PostureReason(const Body& a_b, bool a_furniture = false, bool a_grace = false, bool a_gazing = false)
     {
         const float maxSupine = a_furniture ? 52.0f : 55.0f;
-        const float maxFwd = a_grace ? 27.0f : (a_furniture ? 20.0f : 25.0f);
-        const float maxBack = a_grace ? -30.0f : (a_furniture ? -24.0f : -28.0f);
-        const float maxRoll = a_grace ? 26.0f : (a_furniture ? 22.0f : 24.0f);
-        const float maxTilt = a_grace ? 32.0f : (a_furniture ? 27.0f : 30.0f);
+        const float maxFwd = a_grace ? 33.0f : (a_furniture ? 20.0f : 25.0f);
+        const float maxBack = a_grace ? -32.0f : (a_furniture ? -24.0f : -28.0f);
+        const float maxRoll = a_grace ? 28.0f : (a_furniture ? 22.0f : 24.0f);
+        const float maxTilt = a_grace ? 35.0f : (a_furniture ? 27.0f : 30.0f);
         const float maxHeadFwd = a_grace ? 15.5f : (a_furniture ? 12.5f : 14.5f);
         const float minHeadUp = a_grace ? 10.0f : (a_furniture ? 11.5f : 10.5f);
         if (a_b.hasSpine && a_b.tiltDeg > maxSupine) return "they are lying down";
@@ -1071,6 +1074,8 @@ namespace ArmPose
         bool smoothInit = false;
         P3 smoothFwd{ 0.0f, 1.0f, 0.0f };   // 2.9.9: smoothed horizontal body forward (immune to OAR idle Spine2 sway)
         bool smoothFwdInit = false;
+        RE::NiTransform prevNeckWorld{}, prevHeadWorld{};
+        bool prevValid = false;
     };
     // 2.8.8 / 2.9.6: Eye-first, head-limited, body-anchored object gaze (zero nodding, zero cloth/sleeve whip):
     // Computes desired (yaw, pitch) purely from the stable spine/chest frame (NPC Spine2) toward a_at, optionally
@@ -1110,7 +1115,12 @@ namespace ArmPose
                 if (a_eyeFirst) {
                     const P3 worldUp{ 0.0f, 0.0f, 1.0f };
                     P3 rawFwd = Unit(P3{ face0.x, face0.y, 0.0f }, P3{ 0.0f, 1.0f, 0.0f });
-                    if (auto* sp2 = Bone(a_root, "NPC Spine2 [Spn2]")) {
+                    // 2.10.3: Use real shoulder-line torso forward (same as BodyOf — immune to Skyrim Spine2 bone roll!)
+                    if (auto *shR = Bone(a_root, "NPC R UpperArm [RUar]"), *shL = Bone(a_root, "NPC L UpperArm [LUar]"); shR && shL) {
+                        P3 across = shR->world.translate - shL->world.translate;
+                        across.z = 0.0f;
+                        if (Len(across) > 2.0f) rawFwd = Unit(Cross(worldUp, Unit(across)), rawFwd);
+                    } else if (auto* sp2 = Bone(a_root, "NPC Spine2 [Spn2]")) {
                         const auto spF = sp2->world.rotate * P3{ 0.0f, 1.0f, 0.0f };
                         if (std::hypot(spF.x, spF.y) > 0.15f) rawFwd = Unit(P3{ spF.x, spF.y, 0.0f }, rawFwd);
                     }
@@ -1212,6 +1222,18 @@ namespace ArmPose
                 }
             }
             a_m.mem.End(a);
+            // 2.10.3: Preserve true previous-frame world transforms on Neck & Head so HDT-SMP hair & DLSS motion
+            // vectors never see 1-frame velocity impulses from animation overwrite + relock!
+            if (a_dt > 0.0f) {
+                neck->previousWorld = a_m.prevValid ? a_m.prevNeckWorld : neck->world;
+                head->previousWorld = a_m.prevValid ? a_m.prevHeadWorld : head->world;
+                a_m.prevNeckWorld = neck->world;
+                a_m.prevHeadWorld = head->world;
+                a_m.prevValid = true;
+            } else if (a_m.prevValid) {
+                neck->previousWorld = a_m.prevNeckWorld;
+                head->previousWorld = a_m.prevHeadWorld;
+            }
         }
         // 2.9.6 / 2.10.0: Only carry direct non-SMP head children (skip HDT-SMP hair bone chains so hair never shakes!)
         CarryBelow(head, head->world * headBefore.Invert(), nullptr, a_skipSmpHair);

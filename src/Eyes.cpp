@@ -559,8 +559,10 @@ namespace
     {
         static std::uintptr_t thunk(std::uintptr_t a1, std::uintptr_t a2, std::uintptr_t a3, std::uintptr_t a4)
         {
-            Util::Safely("Pre-physics arm & gaze lock", [] { Poses::LockBeforePhysics(); });
-            return func(a1, a2, a3, a4);
+            Util::Safely("Pre-physics arm & gaze lock", [] { Poses::LockBeforePhysics(0); });
+            const auto r = func(a1, a2, a3, a4);
+            Util::Safely("Post-main-update arm & gaze lock", [] { Poses::LockBeforePhysics(1); });
+            return r;
         }
         static inline REL::Relocation<decltype(thunk)> func;
     };

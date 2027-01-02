@@ -189,9 +189,9 @@ namespace
             return false;
         };
 
-        // OculoryNR.dll, beside the plugin (read through the game's view: a mod manager's virtual folder counts).
-        const auto own = OwnFolder() / L"Oculory" / L"OculoryNR.dll";
-        const auto realOwn = NS::RealPath(own);
+        // OculoryNR.dll, in SKSE/Plugins/Oculory (or fallback beside Oculory.dll in SKSE/Plugins).
+        auto realOwn = NS::RealPath(OwnFolder() / L"Oculory" / L"OculoryNR.dll");
+        if (realOwn.empty()) realOwn = NS::RealPath(OwnFolder() / L"OculoryNR.dll");
         if (realOwn.empty()) return fail("OculoryNR.dll is not installed (it belongs in SKSE/Plugins/Oculory)");
         std::string notLoaded;
         if (!NIP::Load(realOwn, &NrLog, notLoaded)) return fail("OculoryNR.dll could not be loaded: " + notLoaded);

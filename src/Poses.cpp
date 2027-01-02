@@ -432,7 +432,9 @@ namespace
         float feetZ = 0.0f;
         float lastDualU = 0.0f;
         bool otherFine = true;
-        std::uint32_t rescued = 0;                     // 2.9.4: times LockArmsBeforeDraw rescued an arm overwritten post-camera
+        std::uint32_t rescued = 0;                     // 2.9.4: total rescues across all hook sites
+        std::array<std::uint32_t, 4> rescueSite{};     // 2.10.3: 0=preMain, 1=postMain, 2=ogaze, 3=beforeDraw
+        std::uint32_t rescueLocal = 0, rescueWorld = 0;
         bool reached = false;                          // 2.1.8: the arm's bones took the reach
         bool told = false;
         // 2.8.7: preserve true previous-frame world transforms so multi-pass IK Refresh() never corrupts motion vectors (DLSS 5 NR)
@@ -1902,7 +1904,8 @@ namespace Poses
         h.putOther = other.b[kHand] ? other.b[kHand]->world.translate : RE::NiPoint3{};
         h.feetZ = a_actor->GetPosition().z;
         h.off = dev.at.GetDistance(want.at);
-        // 2.8.7: restore true previous-frame world transforms on arm bones so DLSS 5 NR / TAA motion vectors stay rock-solid
+        // 2.8.7 / 2.10.3: ALWAYS preserve true previous-frame world transforms on arm bones (including on a_relock!)
+        // so HDT-SMP cloth/sleeves and DLSS 5 NR motion vectors never see idle-snap velocity spikes!
         if (!a_relock) {
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (auto* b = held.b[i]) {
@@ -1916,6 +1919,11 @@ namespace Poses
             }
             h.prevHeldValid = true;
             h.prevOtherValid = true;
+        } else if (h.prevHeldValid) {
+            for (std::size_t i = 0; i < kChain; ++i) {
+                if (auto* b = held.b[i]) b->previousWorld = h.prevHeldWorld[i];
+                if (h.prevOtherValid) if (auto* b = other.b[i]) b->previousWorld = h.prevOtherWorld[i];
+            }
         }
         CarryBounds(h, root, held, other, s, now);   // 2.6.0
     }
@@ -1948,6 +1956,7 @@ namespace Poses
         float saccadeT = 0.0f;                    // subtle reading micro-saccade timer
         float blinkT = 0.0f;                      // soft blink timer on larger gaze shifts
         bool wroteEyes = false;
+        bool htPaused = false;                    // 2.10.3: true while Havok bHeadTrack is paused so Skyrim doesn't nod-fight ArmPose::Look
         std::chrono::steady_clock::time_point until{}, last{};
         ArmPose::HeadMemory mem;
     };
@@ -2004,6 +2013,12 @@ namespace Poses
             const bool on = !ogazeOwns && now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
             if (!a_relock) {
                 g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.70f : -dt / 0.80f), 0.0f, 1.0f);
+                // 2.10.3: Pause vanilla Havok bHeadTrack while Oculory drives the head so passersby/dialogue never nod-fight!
+                const bool wantPause = g.w > 0.01f && !ogazeOwns;
+                if (wantPause != g.htPaused) {
+                    actor->SetGraphVariableBool("bHeadTrack", !wantPause);
+                    g.htPaused = wantPause;
+                }
             } else {
                 // 2.10.1: Skip redundant head relock when Neck & Head locals already match mem.ours (zero SMP hair disturb!)
                 auto *neck = Bone(root, "NPC Neck [Neck]"), *head = Bone(root, "NPC Head [Head]");
@@ -2065,7 +2080,12 @@ namespace Poses
             static int s_told = 0;
             if (!a_relock && done && g.w >= 1.0f && s_told < 3) ++s_told, logger::info("Poses: eye-first gaze on device (body-anchored, head {:.0f} deg, eyes yaw {:.0f} / pitch {:.0f} deg)",
                 g.mem.turned * 57.2958f, g.eyeYaw * 57.2958f, g.eyePitch * 57.2958f);
-            return !a_relock && g.w <= 0.0f && !on;
+            const bool erase = !a_relock && g.w <= 0.0f && !on;
+            if (erase && g.htPaused) {
+                actor->SetGraphVariableBool("bHeadTrack", true);
+                g.htPaused = false;
+            }
+            return erase;
         });
     }
 
@@ -2089,12 +2109,12 @@ namespace Poses
     // 2.10.1: True Pre-Physics Lock (invoked from Main::Update+0xc26 BEFORE Faster HDT-SMP steps cloth/hair physics
     // and BEFORE OGaze!). Immediately puts any animation-overwritten phone arms & head gaze back onto the phone so
     // Faster HDT-SMP NEVER sees a 1-frame snap back to idle — eliminating Aranea's sleeve swing and Serana's hair shake!
-    void LockBeforePhysics()
+    void LockBeforePhysics(int a_site)
     {
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
         if (paused) return;
         LockGazeBeforeDraw();
-        if (LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
+        if (LockArmsBeforeDraw(a_site)) Slate::SyncBeforeDraw();
     }
 
     // 2.10.0: Invoked from OGaze's AddFrameCallback inside Main::Update+0xc26 (AFTER Faster HDT-SMP & OGaze):
@@ -2104,7 +2124,7 @@ namespace Poses
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
         if (paused) return;
         LockGazeBeforeDraw();
-        if (LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
+        if (LockArmsBeforeDraw(2)) Slate::SyncBeforeDraw();
         if (g_gazes.empty()) return;
         for (const auto& g : g_gazes) {
             if (!g.eyeActive) continue;
@@ -2206,11 +2226,12 @@ namespace Poses
     // 2.9.4: Pre-Draw Arm Lock Pass (called from Eyes::BeforeDraw right before Main::Draw):
     // Checks whether Skyrim's background animation batches or OGaze overwrote our held/tapping arms AFTER PlayerCamera::Update.
     // Zero cost when untouched; if any arm bone moved away from mem.ours, immediately re-solves with dt = 0 before rendering!
-    bool LockArmsBeforeDraw()
+    bool LockArmsBeforeDraw(int a_site)
     {
         if (g_armCount.load() == 0) return false;
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
         if (paused) return false;
+        const int si = std::clamp(a_site, 0, 3);
         std::vector<std::pair<RE::FormID, bool>> dirty;
         {
             std::scoped_lock armLock(g_armMx);
@@ -2231,8 +2252,12 @@ namespace Poses
                 const bool worldDrifted = (h.handNode && h.handNode->world.translate.GetDistance(h.put) > 1.25f) ||
                                           (h.otherNode && (h.tapW > 0.05f || h.lastDualU > 0.05f || h.freeRestW > 0.05f) &&
                                               h.otherNode->world.translate.GetDistance(h.putOther) > 1.25f);
-                if (worldDrifted || overwritten(held, mem) || (other.Whole() && overwritten(other, otherMem))) {
+                const bool locDirty = overwritten(held, mem) || (other.Whole() && overwritten(other, otherMem));
+                if (worldDrifted || locDirty) {
                     ++h.rescued;
+                    ++h.rescueSite[static_cast<std::size_t>(si)];
+                    if (locDirty) ++h.rescueLocal;
+                    if (worldDrifted) ++h.rescueWorld;
                     dirty.emplace_back(h.fid, h.use == ArmUse::Selfie);
                 }
             }
@@ -2260,7 +2285,8 @@ namespace Poses
             char hand = 'r';
             int tap = 0;
             float tapW = 0.0f, safeW = 0.0f, restW = 0.0f, dualU = 0.0f, weight = 0.0f, bust = 10.0f, off = 0.0f;
-            std::uint32_t rescued = 0;
+            std::uint32_t rescued = 0, rLocal = 0, rWorld = 0;
+            std::array<std::uint32_t, 4> rSite{};
             ArmSnapshot snap;
         };
         std::vector<SnapReq> reqs;
@@ -2268,7 +2294,8 @@ namespace Poses
             std::scoped_lock armLock(g_armMx);
             for (const auto& h : g_arms) {
                 if (h.leaving || !h.holds || h.weight < 0.95f || !h.snap.valid) continue;
-                reqs.push_back({ h.fid, h.use, h.hand, h.tap, h.tapW, h.tapSafeW, h.freeRestW, h.lastDualU, h.weight, h.snap.bust, h.off, h.rescued, h.snap });
+                if (h.lastDualU > 0.05f && h.lastDualU < 0.98f) continue;   // wait for Dual transition to settle before logging
+                reqs.push_back({ h.fid, h.use, h.hand, h.tap, h.tapW, h.tapSafeW, h.freeRestW, h.lastDualU, h.weight, h.snap.bust, h.off, h.rescued, h.rescueLocal, h.rescueWorld, h.rescueSite, h.snap });
             }
         }
         int wrote = 0;
@@ -2355,8 +2382,8 @@ namespace Poses
             std::string block;
             block += std::format("=== {} [{:08X}] | mode={} hand={} sit={} | sex={} race={} wt={:.0f} actSc={:.3f} rootSc={:.3f} spnSc={:.3f} 3BA={} XPMSSE={} hdtNodes={}\n",
                 name, rq.fid, mode, rq.hand, sitting ? 1 : 0, isFem ? "F" : "M", raceEdid, actorWt, actorSc, root->world.scale, rq.snap.scale, has3ba ? 1 : 0, hasXpmsse ? 1 : 0, hdtBones);
-            block += std::format("  state: dualU={:.2f} tap={} tapW={:.2f} safeW={:.2f} restW={:.2f} bust={:.1f} devOff={:.2f}u rescued={} ogaze={} hdtSmp={}\n",
-                rq.dualU, rq.tap, rq.tapW, rq.safeW, rq.restW, rq.bust, rq.off, rq.rescued, OGazeLink::IsDriving(actor) ? 1 : 0, HasHdtSmp() ? 1 : 0);
+            block += std::format("  state: dualU={:.2f} tap={} tapW={:.2f} safeW={:.2f} restW={:.2f} bust={:.1f} devOff={:.2f}u rescued={} (pre={} post={} ogz={} drw={} | loc={} wld={}) ogaze={} hdtSmp={}\n",
+                rq.dualU, rq.tap, rq.tapW, rq.safeW, rq.restW, rq.bust, rq.off, rq.rescued, rq.rSite[0], rq.rSite[1], rq.rSite[2], rq.rSite[3], rq.rLocal, rq.rWorld, OGazeLink::IsDriving(actor) ? 1 : 0, HasHdtSmp() ? 1 : 0);
             block += std::format("  worn: {}\n", wornDesc.empty() ? "bare" : wornDesc);
             block += dumpArm("L", armL, hpL);
             block += dumpArm("R", armR, hpR);
