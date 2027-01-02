@@ -440,7 +440,11 @@ namespace ArmPose
             }
         }
         auto F = Unit(Ag * 0.699f + Ug * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - Ag * 0.111f);
-        auto wrist = a_d.at - (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale;
+        // 2.9.2: Seat phone slightly further from the thumb base (+Ag +0.83u, +N +0.44u) so the side bezel clears the thumb pad cleanly
+        const auto holdOff = [&](const P3& a_ag, const P3& a_ug, const P3& a_n) {
+            return (a_ag * 4.65f + a_ug * 5.20f + a_n * 2.95f) * a_scale;
+        };
+        auto wrist = a_d.at - holdOff(Ag, Ug, N);
         const auto basePole = a_pole ? *a_pole : (topGrip ? (a_side * 0.65f - a_fwd * 0.55f + worldUp * 0.15f) : (a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f));
         const auto pole = SwingPole(a_arm, wrist, basePole, a_side, a_elbowRad);
         Straighten(a_arm);
@@ -470,7 +474,7 @@ namespace ArmPose
                 clamped = true;
             }
             if (clamped) {
-                wrist = a_d.at - (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale;
+                wrist = a_d.at - holdOff(Ag, Ug, N);
                 Reach(a_arm, wrist, SwingPole(a_arm, wrist, basePole, a_side, a_elbowRad));
             }
         }
@@ -486,9 +490,10 @@ namespace ArmPose
             Ag = Unit(twistFix * Ag);
         }
         const auto& hand = a_arm.b[kHand]->world;
-        const auto at = twistClamped ? (hand.translate + (Ag * 3.819f + Ug * 5.319f + N * 2.505f) * a_scale) : (a_d.at + (hand.translate - wrist));
+        const auto at = twistClamped ? (hand.translate + holdOff(Ag, Ug, N)) : (a_d.at + (hand.translate - wrist));
         Fingers(a_arm, { Bend{ 0.125f, 0.0f, 0.05f, 0.045f }, Bend{ 0.227f, 0.023f, 0.789f, 0.019f }, Bend{ 0.255f, 0.056f, 0.804f, -0.159f }, Bend{ 0.129f, 0.102f, 0.756f, -0.251f } }, a_scale);
-        Thumb(a_arm, { Ug * 0.967f - Ag * 0.19f + N * 0.168f, Ag * 0.347f + Ug * 0.706f + N * 0.618f, Ag * 0.69f + Ug * 0.051f + N * 0.722f });
+        // 2.9.2: Thumb rests cleanly along the near bezel edge without clipping inward into the phone side
+        Thumb(a_arm, { Ug * 0.90f - Ag * 0.34f + N * 0.28f, Ug * 0.76f + Ag * 0.04f + N * 0.65f, Ug * 0.36f + Ag * 0.38f + N * 0.85f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
@@ -630,16 +635,22 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
+        // 2.9.2: Real-world stacked Dual-Grip (mapped to reference photos):
+        // Left hand cradles slightly higher & closer to the phone back, while right hand stacks cleanly below & slightly
+        // behind left's fingers — zero finger/palm interpenetration! Palms hug the side edges instead of cupping flat like a bowl.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Fingers angle inward & gently up behind the lower back of the phone; palm faces +N and slightly inward
-            auto F = Unit(inward * 0.72f + U * 0.67f - N * 0.14f);
-            auto palm = Unit(N * 0.90f + inward * 0.40f + U * 0.14f);
-            const auto wristOff = (R * (4.15f * sx) - U * 5.05f - N * 2.45f) * a_scale;
+            // Stagger height & depth so left fingers sit neatly above/in-front-of right fingers behind the back casing
+            const float stackU = isRight ? -0.95f : 0.75f;
+            const float stackN = isRight ? -0.60f : 0.0f;
+            // Side-hugging grip: fingers wrap across the back shell, palms face inward & +N around the left/right edges
+            auto F = Unit(inward * 0.80f + U * (isRight ? 0.56f : 0.50f) - N * 0.18f);
+            auto palm = Unit(N * 0.72f + inward * 0.66f + U * 0.14f);
+            const auto wristOff = (R * (4.95f * sx) + U * (-4.55f + stackU) + N * (-2.60f + stackN)) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
-            const auto pole = R * (sx * (0.54f + 0.20f * a_bustPush)) - worldUp * 0.46f - a_fwd * 0.88f;
+            const auto pole = R * (sx * (0.56f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.84f;
             Straighten(arm);
             Reach(arm, wrist, pole);
             if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {
@@ -661,8 +672,12 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Curled fingers cradling behind the lower back shell + pinky supporting underneath the bottom edge
-            Fingers(arm, { Bend{ 0.30f, 0.42f, 0.48f, 0.06f }, Bend{ 0.34f, 0.46f, 0.52f, 0.0f }, Bend{ 0.42f, 0.52f, 0.55f, -0.06f }, Bend{ 0.58f, 0.62f, 0.60f, -0.14f } }, a_scale);
+            // Natural stacked fingers wrapping behind the phone shell (gentle curl along the back, pinky under bottom corner)
+            if (isRight) {
+                Fingers(arm, { Bend{ 0.34f, 0.44f, 0.36f, 0.05f }, Bend{ 0.38f, 0.48f, 0.40f, 0.0f }, Bend{ 0.44f, 0.54f, 0.44f, -0.05f }, Bend{ 0.54f, 0.62f, 0.50f, -0.10f } }, a_scale);
+            } else {
+                Fingers(arm, { Bend{ 0.28f, 0.38f, 0.32f, 0.06f }, Bend{ 0.32f, 0.42f, 0.36f, 0.0f }, Bend{ 0.38f, 0.48f, 0.40f, -0.05f }, Bend{ 0.48f, 0.56f, 0.44f, -0.10f } }, a_scale);
+            }
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
 
@@ -677,15 +692,15 @@ namespace ArmPose
         res.inHand = { (inv * (a_d.at - hand.translate)) / s, inv * N, inv * U };
         return res;
     }
-    // 2.9.1: Natural relaxed standing-at-side rest pose for the free arm during Single-Grip phone use whenever the
-    // underlying idle animation would otherwise twist or tuck the free hand behind the NPC's back.
+    // 2.9.1 / 2.9.2: Natural relaxed standing-at-side rest pose for the free arm during Single-Grip phone use
+    // whenever the underlying idle animation tucks the free hand behind the back, on the hip, or inside the torso.
     inline void RestFreeArm(const Arm& a_arm, const RE::NiTransform& a_animHand, const P3& a_chest, const P3& a_freeSide,
         const P3& a_fwd, const P3& a_up, float a_scale, float a_bustPush)
     {
-        const auto wrist = a_chest + (a_freeSide * (14.2f + 2.4f * a_bustPush) + a_fwd * 4.5f - a_up * 22.0f) * a_scale;
-        const auto pole = a_freeSide * 0.62f - a_up * 0.68f - a_fwd * 0.38f;
-        const auto F = Unit(a_up * -0.92f + a_fwd * 0.30f - a_freeSide * 0.20f);
-        const auto palm = Unit(a_freeSide * -0.88f + a_fwd * 0.32f + a_up * 0.22f);
+        const auto wrist = a_chest + (a_freeSide * (15.5f + 2.6f * a_bustPush) + a_fwd * 6.0f - a_up * 21.0f) * a_scale;
+        const auto pole = a_freeSide * 0.68f - a_up * 0.66f - a_fwd * 0.32f;
+        const auto F = Unit(a_up * -0.92f + a_fwd * 0.30f - a_freeSide * 0.16f);
+        const auto palm = Unit(a_freeSide * -0.88f + a_fwd * 0.34f + a_up * 0.22f);
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
         Orient(a_arm, F, palm);

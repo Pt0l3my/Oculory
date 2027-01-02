@@ -98,12 +98,13 @@ function pageHall(r) {
 // the front page: what is asked now and who moderates today, right under its head (2.6.0; further down, and only the quests, before)
 const kindOf = x => x.event ? 'Special event' : x.week ? 'This week' : 'Today';
 function askCard({ x, k }) {
-  const n = +x.n || 0, bar = k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1;
+  const n = +x.n || 0, doneMine = k === 'quest' && !!x.mine;
+  const bar = doneMine ? 100 : (k === 'quest' && n > 1 && x.only !== 'npc' ? Math.min(100, Math.round((+x.have || 0) / n * 100)) : -1);
   const lead = k === 'challenge' && (x.entries || []).length ? x.entries[0] : null;
   return `<article class="ask${x.event ? ' ev' : x.week ? ' wk' : ''}" data-key="ask:${esc(x.key || x.name || '')}" role="button" data-go="tab:games">
     <div class="ah">${av(x.host, 64)}<div><span class="k">${kindOf(x)} \u00b7 ${k}</span><h3>${esc(x.name)}${x.theme ? `: <em>${esc(x.theme)}</em>` : ''}</h3><span class="by">hosted by ${nt(x.host)}</span></div></div>
     ${x.said ? `<blockquote>\u201C${esc(x.said)}\u201D</blockquote>` : ''}<p>${esc(x.riddle || x.what || '')}</p>
-    ${bar >= 0 ? `<div class="gmbar"><i style="width:${bar}%"></i><span>${x.mine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
+    ${bar >= 0 ? `<div class="gmbar${doneMine ? ' full' : ''}"><i style="width:${bar}%"></i><span>${doneMine ? 'Done' : `You have ${x.have} of ${n}`}</span></div>` : ''}
     ${lead ? `<div class="ld">${av(lead.who, 26)}<span>${nt(lead.who, { badge: false })} leads, ${plural(x.entries.length, 'entry', 'entries')}</span></div>` : (x.done || []).length ? `<div class="ld">${x.done.slice(0, 5).map(w => av(w, 26)).join('')}<span>${plural(x.count || x.done.length, 'person', 'people')} did it</span></div>` : ''}
     <footer><span>${esc(upTo(x.until))}</span><b>+${x.points || 0} points${x.renown ? `, +${x.renown} renown` : ''}</b></footer></article>`;
 }

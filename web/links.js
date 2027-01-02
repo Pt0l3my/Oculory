@@ -6,10 +6,11 @@
 // - Wrapping a link in <...> hides the preview card while keeping the clickable hyperlink (just like Discord).
 // Both pages: OcLinks.init(openUrl, askPreview), OcLinks.set(preview), OcLinks.link(textEl, msgEl).
 var OcLinks = (function () {
-  var openFn = function () {}, askFn = function () {}, cache = {}, asked = {}, cardsByNorm = {};
-  var CSS = 'a.oclink{color:#6ec3ff!important;-webkit-text-fill-color:#6ec3ff;text-decoration:none;border-bottom:1px solid rgba(110,195,255,.45);cursor:pointer;pointer-events:auto;word-break:break-all}'
+  var openFn = function () {}, askFn = function () {}, cache = {}, asked = {}, cardsByNorm = {}, anchorsByNorm = {};
+  var CSS = 'a.oclink{color:#6ec3ff!important;-webkit-text-fill-color:#6ec3ff;text-decoration:none;border-bottom:1px solid rgba(110,195,255,.45);cursor:pointer;pointer-events:auto;word-break:normal;overflow-wrap:break-word;font-weight:600}'
     + 'a.oclink:hover{color:#a8dcff!important;-webkit-text-fill-color:#a8dcff;border-bottom-color:#a8dcff}'
-    + '.oclcard{display:flex;align-items:stretch;gap:10px;margin-top:5px;padding:7px 10px 7px 11px;max-width:28em;border-radius:6px;background:rgba(16,14,11,.92);border:1px solid rgba(201,168,76,.22);border-left:3.5px solid var(--oc-lc,#4ec9b0);cursor:pointer;pointer-events:auto;font:400 12.5px/1.38 var(--font-ui,var(--ui,sans-serif));color:#e6dcc8;text-shadow:none;box-shadow:0 2px 8px rgba(0,0,0,.38);transition:background 110ms linear,border-color 110ms linear}'
+    + '.oclrow{display:flex;flex-direction:column;align-items:flex-start;gap:5px;width:100%;margin-top:5px;box-sizing:border-box}'
+    + '.oclcard{display:flex;align-items:stretch;gap:10px;width:100%;max-width:28em;padding:7px 10px 7px 11px;border-radius:6px;background:rgba(16,14,11,.92);border:1px solid rgba(201,168,76,.22);border-left:3.5px solid var(--oc-lc,#4ec9b0);cursor:pointer;pointer-events:auto;box-sizing:border-box;font:400 12.5px/1.38 var(--font-ui,var(--ui,sans-serif));color:#e6dcc8;text-shadow:none;box-shadow:0 2px 8px rgba(0,0,0,.38);transition:background 110ms linear,border-color 110ms linear}'
     + '.oclcard:hover{background:rgba(28,24,18,.96);border-color:rgba(201,168,76,.48);border-left-color:var(--oc-lc,#4ec9b0)}'
     + '.oclcard .oclb{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:2px}'
     + '.oclcard .ocls{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--oc-lc,#4ec9b0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
@@ -20,6 +21,7 @@ var OcLinks = (function () {
     + '.oclcard.is-short .oclth{width:50px;height:78px}'
     + '.oclcard .oclth img{width:100%;height:100%;object-fit:cover;display:block}'
     + '.oclcard .oclplay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.34);color:#fff;font-size:18px;text-shadow:0 1px 4px #000}'
+    + '.msg.haslink > .oclrow{order:7;flex:0 0 100%;width:100%;box-sizing:border-box}'
     + '.msg.haslink > .oclcard{order:7;flex:0 0 100%;box-sizing:border-box}';
 
   function style() {
@@ -38,18 +40,46 @@ var OcLinks = (function () {
     return s;
   }
 
+  function titleCaseSlug(s) {
+    return String(s || '').replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, function (c) { return c.toUpperCase(); }).trim();
+  }
+
   function guessMeta(norm) {
-    var l = norm.toLowerCase();
-    if (l.indexOf('skyrim.net/skytube') === 0) return { url: 'http://' + norm, norm: l, site: 'SkyTube', color: '#ff4d4d', title: 'SkyTube', desc: 'Short video on SkyTube', kind: l.length > 19 ? 'short' : 'page' };
-    if (l.indexOf('skyrim.net/skybook') === 0) return { url: 'http://' + norm, norm: l, site: 'SkyBook', color: '#4a8ee8', title: 'SkyBook', desc: 'Page on SkyBook', kind: 'page' };
+    var l = norm.toLowerCase(), m;
+    if ((m = l.match(/^skyrim\.net\/cases\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Case #' + m[1], desc: 'Resolution Center case file.', kind: 'page' };
+    if (l.indexOf('skyrim.net/cases') === 0) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Resolution Center', desc: 'Moderation tribunal & case docket.', kind: 'page' };
+    if (l.indexOf('skyrim.net/skytube') === 0) {
+      var stTitle = 'SkyTube';
+      if ((m = l.match(/^skyrim\.net\/skytube\/@([^/?]+)/))) stTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyTube';
+      else if (l.length > 19) stTitle = 'SkyTube Short';
+      return { url: 'http://' + norm, norm: l, site: 'SkyTube', color: '#ff4d4d', title: stTitle, desc: 'Short video on SkyTube', kind: l.length > 19 ? 'short' : 'page' };
+    }
+    if (l.indexOf('skyrim.net/skybook') === 0) {
+      var sbTitle = 'SkyBook';
+      if ((m = l.match(/^skyrim\.net\/skybook\/post\/(\d+)/))) sbTitle = 'SkyBook Post #' + m[1];
+      else if ((m = l.match(/^skyrim\.net\/skybook\/([^/]+)\/photo\/(.+)/))) {
+        var who = m[1] === 'me' ? 'You' : titleCaseSlug(m[1]);
+        var kind = m[2].indexOf('selfie') >= 0 ? 'Selfie' : 'Photo';
+        sbTitle = who + ' \u00b7 ' + kind;
+      } else if ((m = l.match(/^skyrim\.net\/skybook\/group\/([^/]+)/))) sbTitle = titleCaseSlug(decodeURIComponent(m[1]));
+      else if ((m = l.match(/^skyrim\.net\/skybook\/([^/?]+)/)) && m[1] !== 'groups' && m[1] !== 'people' && m[1] !== 'businesses') sbTitle = titleCaseSlug(m[1]) + ' \u00b7 SkyBook';
+      return { url: 'http://' + norm, norm: l, site: 'SkyBook', color: '#4a8ee8', title: sbTitle, desc: 'Page on SkyBook', kind: 'page' };
+    }
     if (l.indexOf('skyrim.net/flare') === 0) return { url: 'http://' + norm, norm: l, site: 'Flare', color: '#b078ff', title: 'Flare Points Market', desc: 'Spend Flare points on name effects, frames, and badges.', kind: 'page' };
     if (l.indexOf('skyrim.net/hall') === 0) return { url: 'http://' + norm, norm: l, site: 'The Hall of Echoes', color: '#f0c674', title: 'The Hall of Echoes', desc: 'Challenge and contest winners.', kind: 'hall' };
     if (l.indexOf('skyrim.net/quests') === 0) return { url: 'http://' + norm, norm: l, site: 'Quests and challenges', color: '#f0c674', title: 'Quests and challenges', desc: 'Active quests, challenges, and events.', kind: 'page' };
     if (l.indexOf('skyrim.net/lexicon') === 0) return { url: 'http://' + norm, norm: l, site: 'The Lexicon', color: '#c9a35a', title: 'The Lexicon', desc: 'Guide to the resonance network.', kind: 'page' };
-    if (l.indexOf('skyrim.net/moderators') === 0) return { url: 'http://' + norm, norm: l, site: 'The Moderators', color: '#c39bf5', title: 'Today\'s Moderators', desc: 'The Divines and Daedric Princes on duty.', kind: 'page' };
+    if (l.indexOf('skyrim.net/moderators') === 0) return { url: 'http://' + norm, norm: l, site: 'The Moderators', color: '#c39bf5', title: 'Today\'s Hosts & Moderators', desc: 'The Divines and Daedric Princes on duty.', kind: 'page' };
     if (l.indexOf('skyrim.net/world') === 0) return { url: 'http://' + norm, norm: l, site: 'World chat', color: '#c9a35a', title: 'World chat', desc: 'Live resonance channel across Skyrim.', kind: 'page' };
     if (l.indexOf('oculory/') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory', color: '#6fd6ff', title: l.indexOf('about') >= 0 ? 'About Oculory' : 'Oculory Settings', desc: 'Oculory browser page.', kind: 'page' };
     return { url: 'http://' + norm, norm: l, site: 'Skyrim.net', color: '#4ec9b0', title: 'Skyrim.net', desc: 'Skyrim.net front page.', kind: 'page' };
+  }
+
+  function linkTitle(p, fallback) {
+    if (!p) return fallback;
+    if (p.title && p.title !== p.url) return p.title;
+    if (p.site) return p.site;
+    return fallback;
   }
 
   function fillCard(card, p) {
@@ -102,21 +132,39 @@ var OcLinks = (function () {
     var key = String(p.norm).toLowerCase();
     cache[key] = p;
     var list = cardsByNorm[key];
-    if (!list) return;
-    var live = [];
-    for (var i = 0; i < list.length; i++) {
-      if (list[i].isConnected) { fillCard(list[i], p); live.push(list[i]); }
+    if (list) {
+      var live = [];
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].isConnected) { fillCard(list[i], p); live.push(list[i]); }
+      }
+      cardsByNorm[key] = live;
     }
-    cardsByNorm[key] = live;
+    var alist = anchorsByNorm[key];
+    if (alist) {
+      var alive = [], lbl = linkTitle(p, p.url || ('http://' + key));
+      for (var j = 0; j < alist.length; j++) {
+        if (alist[j].isConnected) { alist[j].textContent = lbl; alive.push(alist[j]); }
+      }
+      anchorsByNorm[key] = alive;
+    }
   }
 
-  function anchor(url, label) {
+  function anchor(url, norm, fallback) {
+    var key = norm.toLowerCase();
+    var p = cache[key] || guessMeta(norm);
     var a = document.createElement('a');
     a.className = 'oclink';
-    a.textContent = label;
+    a.setAttribute('data-oclink', key);
+    a.textContent = linkTitle(p, fallback);
     a.title = 'Open ' + url + ' in Oculory';
     a.addEventListener('mousedown', function (e) { e.stopPropagation(); });
     a.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); openFn(url); });
+    if (!anchorsByNorm[key]) anchorsByNorm[key] = [];
+    anchorsByNorm[key].push(a);
+    if (!cache[key] && !asked[key]) {
+      asked[key] = true;
+      askFn('http://' + norm);
+    }
     return a;
   }
 
@@ -145,7 +193,7 @@ var OcLinks = (function () {
         var full = 'http://' + norm;
         f = f || document.createDocumentFragment();
         f.appendChild(document.createTextNode(s.slice(last, m.index + (suppressed ? 0 : (openBr ? 1 : 0)))));
-        f.appendChild(anchor(full, matched));
+        f.appendChild(anchor(full, norm, matched));
         if (trail) f.appendChild(document.createTextNode(trail));
         if (!suppressed && closeBr) f.appendChild(document.createTextNode('>'));
         last = m.index + m[0].length;
@@ -161,13 +209,20 @@ var OcLinks = (function () {
     });
     if (previews.length && target) {
       if (target.classList) target.classList.add('haslink');
-      var hasInlinePic = !!(target.querySelector && target.querySelector('.pic, .picset, .mimg'));
+      var row = null;
+      for (var ci = 0; target.children && ci < target.children.length; ci++) {
+        if (target.children[ci].classList && target.children[ci].classList.contains('oclrow')) { row = target.children[ci]; break; }
+      }
       for (var i = 0; i < previews.length && i < 3; i++) {
         var k = previews[i].toLowerCase();
-        // 2.8.9: avoid a duplicate thumbnail preview card when the exact SkyBook photo is already displayed inline
-        if (hasInlinePic && k.indexOf('skyrim.net/skybook/') === 0 && k.indexOf('/photo/') > 0) continue;
         if (target.querySelector && target.querySelector('.oclcard[data-oclink="' + k.replace(/"/g, '\\"') + '"]')) continue;
-        target.appendChild(makeCard(previews[i]));
+        if (!row) {
+          row = document.createElement('div');
+          row.className = 'oclrow';
+          row.setAttribute('data-oclrow', k);
+          target.appendChild(row);
+        }
+        row.appendChild(makeCard(previews[i]));
       }
     }
   }

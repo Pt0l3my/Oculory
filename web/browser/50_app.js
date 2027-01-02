@@ -118,15 +118,15 @@ function want(r) {
 // 2.6.0: a page drawn again changes only what is different in it. It was thrown away and built anew at every change (a picture
 // taken, a post, a reaction), its pictures with it, which the game's engine draws a moment later: the whole page blinked.
 // Links with a doing of their own and offer cards (live by themselves) are kept or replaced whole, never patched.
-const OWN = 'a.lexref,a.hcode,a.oclink,.oclcard,.ocd,.ocg';
-const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.classList.contains('oclcard') && n.dataset.oclink ? 'link:' + n.dataset.oclink : n.dataset.key ? 'k:' + n.dataset.key : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : n.nodeName === 'IMG' && n.getAttribute('src') ? 'img:' + n.getAttribute('src') : '';
+const OWN = 'a.lexref,a.hcode,a.oclink,.oclrow,.oclcard,.ocd,.ocg';
+const keyOf = n => n.nodeType !== 1 ? '' : n.dataset.root && n.matches('.ocd,.ocg') ? 'deal' + n.dataset.root : n.classList.contains('oclrow') && n.dataset.oclrow ? 'lrow:' + n.dataset.oclrow : n.classList.contains('oclcard') && n.dataset.oclink ? 'link:' + n.dataset.oclink : n.dataset.key ? 'k:' + n.dataset.key : n.dataset.post ? 'post' + n.dataset.post : n.id ? '#' + n.id : n.nodeName === 'IMG' && n.getAttribute('src') ? 'img:' + n.getAttribute('src') : '';
 function patch(a, b) {
   if (a.isEqualNode(b)) return a;
   if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return b; }
   if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return a; }
   if (a.matches(OWN) || b.matches(OWN)) {
     const ka = keyOf(a), kb = keyOf(b);
-    if ((ka.startsWith('deal') || ka.startsWith('link:')) && ka === kb) return a;
+    if ((ka.startsWith('deal') || ka.startsWith('link:') || ka.startsWith('lrow:')) && ka === kb) return a;
     a.replaceWith(b); return b;
   }
   for (const x of [...a.attributes]) if (!b.hasAttribute(x.name)) a.removeAttribute(x.name);
@@ -199,7 +199,7 @@ function homeFingerprint() {
     lead ? (lead.id + ':' + lead.pics[0].f) : '',
     top.slice(0, 5).map(p => p.id + ':' + reactRow(p.id).total + ':' + (S.comments.get(p.id) || []).length).join(','),
     S.mods ? (S.mods.on + ':' + S.mods.divine + ':' + S.mods.prince + ':' + ((S.mods.motd && S.mods.motd.divine) || '').length + ':' + (S.mods.cursed || []).length) : '',
-    S.games ? (S.games.on + ':' + (S.games.quests || []).length + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
+    S.games ? (S.games.on + ':' + (S.games.quests || []).map(q => (q.key || q.name) + ':' + (q.mine ? 1 : 0) + ':' + (q.have || 0) + ':' + (q.count || (q.done || []).length)).join(',') + ':' + (S.games.contests || []).length + ':' + (S.games.hall || []).length) : '',
     S.you.score || 0, S.you.flare || 0, (FL.state && FL.state.points) || 0,
   ].join('|');
 }

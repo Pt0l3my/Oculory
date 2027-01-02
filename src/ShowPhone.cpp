@@ -141,6 +141,27 @@ namespace
         }
     }
 
+    // 2.9.2: Native smooth backward stepping while keeping face toward target (no 180-deg spin away!)
+    void KeepOffset(RE::Actor* a_actor, RE::Actor* a_target, float a_dist)
+    {
+        if (!a_actor || !a_target || a_actor->IsPlayerRef()) return;
+        CallActor(a_actor, "KeepOffsetFromActor", static_cast<RE::Actor*>(a_target), 0.0f, static_cast<float>(a_dist), 0.0f, 0.0f, 0.0f, 180.0f, 28.0f, 10.0f);
+    }
+
+    void ClearKeepOffset(RE::Actor* a_actor)
+    {
+        if (!a_actor || a_actor->IsPlayerRef()) return;
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm) return;
+        RE::BSScript::Variable self;
+        RE::BSScript::PackValue(&self, a_actor);
+        if (!self.IsObject()) return;
+        auto obj = self.GetObject();
+        if (!obj) return;
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+        vm->DispatchMethodCall(obj, "ClearKeepOffsetFromActor", RE::MakeFunctionArguments(), none);
+    }
+
     void SetLook(RE::Actor* a_actor, RE::Actor* a_target)
     {
         if (!a_actor || !a_target || a_actor->IsPlayerRef()) return;
@@ -486,13 +507,15 @@ namespace
         ResolvedContent content;
         Step step = Step::Prepare;
         Clock::time_point started{}, stepAt{}, presentEnd{};
-        Clock::time_point nextMove{}, targetNextMove{}, turnBlockedSince{}, behindOrFarSince{};
-        RE::NiPoint3 lastTargetPos{};
+        Clock::time_point nextMove{}, targetNextMove{}, turnBlockedSince{}, behindOrFarSince{}, backStart{};
+        RE::NiPoint3 lastTargetPos{}, lastDest{};
         RE::ObjectRefHandle marker;
         RE::ObjectRefHandle targetMarker;
         float holdSeconds = 18.0f;
         bool stepping = false;
         bool closing = false;            // 2.9.1: hysteresis latch for 0.5m (35u) distance deadzone (prevents nonstop inching)
+        bool backingUp = false;          // 2.9.2: smooth backward step-back while facing target (no spin/chest-pull)
+        bool keepOffsetOn = false;
         int turnFlip = 1;
     };
 
@@ -596,6 +619,7 @@ namespace
         DropMarker(a_s.marker);
         DropMarker(a_s.targetMarker);
         if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid)) {
+            if (a_s.keepOffsetOn) ClearKeepOffset(actor);
             if (a_s.stepping) actor->StopMoving(0.0f);
             ClearLook(actor);
             if (!actor->IsDead() && actor->Is3DLoaded()) actor->EvaluatePackage(true, false);
@@ -958,13 +982,15 @@ namespace ShowPhone
             switch (s.step) {
             case Step::Prepare:
                 {
-                    // 2.9.1: Close distance immediately at running speed (1.0f) — no multi-second stall before moving!
+                    // 2.9.2: Close distance immediately at running speed (1.0f) — never restart locomotion every 500ms!
                     if (!seated && dist2D > kMaxApproach) {
-                        PathTo(actor, s.marker, IdealSpot(actor, target), 1.0f);
+                        const auto dest = IdealSpot(actor, target);
+                        PathTo(actor, s.marker, dest, 1.0f);
                         s.stepping = true;
                         s.closing = true;
                         s.lastTargetPos = tPos;
-                        s.nextMove = now + 500ms;
+                        s.lastDest = dest;
+                        s.nextMove = now + 1100ms;
                         s.step = Step::Approach;
                         s.stepAt = now;
                         break;
@@ -982,7 +1008,7 @@ namespace ShowPhone
                 }
             case Step::Approach:
                 {
-                    // Run over immediately to close distance to comfortable showing range
+                    // Run smoothly to viewing range without aborting/restarting PathToReference mid-stride
                     bool unusedLos = false;
                     const bool los = actor->HasLineOfSight(target, unusedLos);
                     if (dist2D <= kIdealDist + 16.0f && los) {
@@ -1015,12 +1041,16 @@ namespace ShowPhone
                         }
                         break;
                     }
-                    if (now >= s.nextMove || Dist2D(tPos, s.lastTargetPos) > 35.0f) {
-                        PathTo(actor, s.marker, IdealSpot(actor, target), 1.0f);
+                    const bool targetMovedFar = Dist2D(tPos, s.lastTargetPos) > 45.0f;
+                    const bool stalled = !actor->IsMoving() && now >= s.nextMove;
+                    if (targetMovedFar || stalled) {
+                        const auto dest = IdealSpot(actor, target);
+                        PathTo(actor, s.marker, dest, 1.0f);
                         s.stepping = true;
                         s.closing = true;
                         s.lastTargetPos = tPos;
-                        s.nextMove = now + 500ms;
+                        s.lastDest = dest;
+                        s.nextMove = now + 1200ms;
                     }
                     break;
                 }
@@ -1128,29 +1158,66 @@ namespace ShowPhone
                         const bool turnRight = relYaw > (right ? 0.88f : 0.52f);
                         const bool needTurn = turnLeft || turnRight;
 
-                        // 2.9.1: Hysteresis with 0.5 m (35 u) deadzone around kIdealDist (92 u):
-                        // Start running immediately when outside [57 u .. 127 u]; once settled inside [80 u .. 106 u],
-                        // stop cleanly and NEVER fidget/inch until target moves > 0.5 m outside ideal range again!
-                        if (!s.closing && (dist2D > kFollowDist || dist2D < kTooCloseDist)) {
+                        // 2.9.2: Hysteresis with 0.5 m (35 u) deadzone around kIdealDist (92 u):
+                        //  - Too close (< 57 u): back up smoothly facing target via KeepOffsetFromActor (never spin 180 deg!)
+                        //  - Too far (> 127 u): run smoothly to IdealSpot without 500ms locomotion restarts!
+                        //  - Inside [57 u .. 127 u]: stand still cleanly with zero inching.
+                        if (!s.backingUp && dist2D < kTooCloseDist) {
+                            s.backingUp = true;
+                            s.closing = false;
+                            s.backStart = now;
+                            if (s.stepping) {
+                                actor->StopMoving(0.0f);
+                                s.stepping = false;
+                            }
+                            KeepOffset(actor, target, kIdealDist + 6.0f);
+                            s.keepOffsetOn = true;
+                            s.turnBlockedSince = {};
+                        } else if (!s.backingUp && !s.closing && dist2D > kFollowDist) {
                             s.closing = true;
-                            s.nextMove = now;   // immediate response, zero stall
+                            const auto dest = IdealSpot(actor, target);
+                            PathTo(actor, s.marker, dest, 1.0f);
+                            s.stepping = true;
+                            s.lastTargetPos = tPos;
+                            s.lastDest = dest;
+                            s.nextMove = now + 1200ms;
                         }
-                        if (s.closing) {
-                            if (dist2D >= kIdealDist - 12.0f && dist2D <= kIdealDist + 14.0f) {
+
+                        if (s.backingUp) {
+                            // Hold backward offset until comfortably back at viewing range (or backed against a wall > 3.2s)
+                            if (dist2D >= kIdealDist - 4.0f || now - s.backStart > 3200ms) {
+                                s.backingUp = false;
+                                if (s.keepOffsetOn) {
+                                    ClearKeepOffset(actor);
+                                    s.keepOffsetOn = false;
+                                }
+                                actor->StopMoving(0.0f);
+                                s.stepping = false;
+                                s.lastTargetPos = tPos;
+                                s.nextMove = now + 900ms;
+                            }
+                            s.turnBlockedSince = {};
+                        } else if (s.closing) {
+                            if (dist2D <= kIdealDist + 14.0f) {
                                 s.closing = false;
                                 if (s.stepping) {
                                     actor->StopMoving(0.0f);
                                     s.stepping = false;
                                 }
                                 s.lastTargetPos = tPos;
-                            } else if (now >= s.nextMove || Dist2D(tPos, s.lastTargetPos) > 35.0f) {
-                                const RE::NiPoint3 dest = dist2D < kIdealDist
-                                    ? RE::NiPoint3{ tPos.x + Flat(aPos - tPos).x * kIdealDist, tPos.y + Flat(aPos - tPos).y * kIdealDist, aPos.z }
-                                    : IdealSpot(actor, target);
-                                PathTo(actor, s.marker, dest, dist2D > kIdealDist ? 1.0f : 0.85f);
-                                s.stepping = true;
-                                s.lastTargetPos = tPos;
-                                s.nextMove = now + 500ms;
+                                s.nextMove = now + 900ms;
+                            } else {
+                                // Only re-issue PathToReference if target moved substantially (> 45 u) or actor stalled
+                                const bool targetMovedFar = Dist2D(tPos, s.lastTargetPos) > 45.0f && now >= s.nextMove;
+                                const bool stalled = !actor->IsMoving() && now >= s.nextMove;
+                                if (targetMovedFar || stalled) {
+                                    const auto dest = IdealSpot(actor, target);
+                                    PathTo(actor, s.marker, dest, 1.0f);
+                                    s.stepping = true;
+                                    s.lastTargetPos = tPos;
+                                    s.lastDest = dest;
+                                    s.nextMove = now + 1200ms;
+                                }
                             }
                             s.turnBlockedSince = {};
                         } else if (needTurn) {
@@ -1162,7 +1229,7 @@ namespace ShowPhone
                                 PathTo(actor, s.marker, pivot, 0.55f);
                                 s.stepping = true;
                                 s.lastTargetPos = tPos;
-                                s.nextMove = now + 1100ms;
+                                s.nextMove = now + 1700ms;
                             }
                         } else {
                             s.turnBlockedSince = {};

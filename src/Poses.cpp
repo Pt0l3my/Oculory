@@ -1410,7 +1410,9 @@ namespace Poses
             const float maxYaw = right ? 0.90f : 0.44f;
             const float armYaw = std::clamp(relYaw, minYaw, maxYaw);
             const auto armDir = fwd * std::cos(armYaw) + rightV * std::sin(armYaw);
-            const float reach = std::clamp(dist2D - 42.0f * s, 21.5f * s, 30.5f * s);
+            // 2.9.2: Bust-safe minimum reach so crowding close NEVER pulls the phone into the NPC's chest/bust
+            const float minReach = std::max(24.5f * s, h.bust + 5.5f * s);
+            const float reach = std::clamp(dist2D - 40.0f * s, minReach, std::max(minReach + 2.0f * s, 31.5f * s));
             const float wantZ = std::clamp(viewer.z - 8.0f * s, h.chest.z - 4.0f * s, h.chest.z + 13.0f * s);
             want.at = { h.chest.x + armDir.x * reach + side.x * (5.5f * s), h.chest.y + armDir.y * reach + side.y * (5.5f * s), wantZ };
             // Cap reach from shoulder so elbow stays naturally bent (~85..115 deg, never locked rigid)
@@ -1528,19 +1530,19 @@ namespace Poses
             a_rightTgt = posR + nrm * ((liftR + 0.08f) * s);
         };
 
-        // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.1 relaxed free-arm guard against behind-back idles)
+        // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.2 relaxed free-arm guard for Read & Show)
         auto runSingleTap = [&](const Device& a_dev) {
             if (!other.Whole()) return;
-            // Check if the underlying idle animation tucks the free arm behind the back or across behind the spine
+            // Check if the underlying idle animation tucks the free arm behind the back, on the hip, or inside the torso
             Refresh(other.Top());
             bool freeBehind = false;
-            if (casualRead && !h.leaving && other.b[kHand]) {
+            if ((casualRead || h.use == ArmUse::Show) && !h.leaving && other.b[kHand]) {
                 const auto wr = other.b[kHand]->world.translate;
                 const auto el = other.b[4] ? other.b[4]->world.translate : wr;
                 const float wrFwd = Dot(wr - h.chest, fwd);
                 const float elFwd = Dot(el - h.chest, fwd);
-                const float wrAcross = Dot(wr - h.chest, side);   // positive = crossed onto holding hand's side
-                if (wrFwd < -2.5f * s || elFwd < -8.0f * s || (h.tapW <= 0.05f && wrAcross > 6.0f * s && wrFwd < 8.0f * s)) {
+                const float wrOut = Dot(wr - h.chest, side * -1.0f);   // positive = safely outside torso on free arm's side
+                if (wrFwd < 3.0f * s || elFwd < -4.5f * s || (h.tapW <= 0.05f && wrOut < 9.5f * s && wrFwd < 12.0f * s)) {
                     freeBehind = true;
                 }
             }
@@ -1838,18 +1840,13 @@ namespace Poses
             g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
             const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w, eyeGaze, maxDownRad);
-            // 2.8.8: Drive FaceGen eye look modifiers (LookDown 8, LookLeft 9, LookRight 10, LookUp 11) for the residual angle!
+            // 2.9.2: Drive BOTH modifierKeyFrame and final rendered modifier3 (LookDown 8, LookLeft 9, LookRight 10, LookUp 11)
+            // so eyeballs visibly track the phone screen even after OGaze/MFG KeyframesUpdate; NEVER write BlinkLeft/BlinkRight (0/1)!
             if (auto* fg = actor->GetFaceGenAnimationData(); fg && !ogazeOwns) {
                 if (eyeGaze && w > 0.01f) {
-                    const float prevY = g.eyeYaw, prevP = g.eyePitch;
                     const float alpha = g.fid == studioFid ? 1.0f : (1.0f - std::exp(-dt / 0.07f));
                     g.eyeYaw += (g.mem.eyeYawRad - g.eyeYaw) * alpha;
                     g.eyePitch += (g.mem.eyePitchRad - g.eyePitch) * alpha;
-                    // Trigger a soft natural blink on sudden larger gaze shifts (> 17 deg)
-                    if (g.blinkT <= 0.0f && std::hypot(g.mem.eyeYawRad - prevY, g.mem.eyePitchRad - prevP) > 0.30f) {
-                        g.blinkT = 0.14f;
-                    }
-                    if (g.blinkT > 0.0f) g.blinkT = std::max(0.0f, g.blinkT - dt);
                     // Subtle micro-saccades when reading/browsing so eyes feel alive (disabled in frozen studio)
                     g.saccadeT += dt;
                     const float phase = static_cast<float>(g.fid & 0xFFu) * 0.17f;
@@ -1858,26 +1855,34 @@ namespace Poses
                     // OGaze-calibrated full deflection: 36 deg yaw (0.628 rad), 30 deg pitch (0.524 rad)
                     const float normYaw = std::clamp((g.eyeYaw + microY) / 0.628f, -1.0f, 1.0f) * w;
                     const float normPitch = std::clamp((g.eyePitch + microP) / 0.524f, -1.0f, 1.0f) * w;
-                    const float blinkVal = g.blinkT > 0.0f ? (std::sin((g.blinkT / 0.14f) * 3.14159f) * 0.85f) : 0.0f;
                     g.normYaw = normYaw;
                     g.normPitch = normPitch;
-                    g.blinkVal = blinkVal;
+                    g.blinkVal = 0.0f;
                     g.eyeActive = true;
+                    const float vDown = normPitch < 0.0f ? -normPitch : 0.0f;
+                    const float vLeft = normYaw < 0.0f ? -normYaw : 0.0f;
+                    const float vRight = normYaw > 0.0f ? normYaw : 0.0f;
+                    const float vUp = normPitch > 0.0f ? normPitch : 0.0f;
                     RE::BSSpinLockGuard guard(fg->lock);
-                    fg->modifierKeyFrame.SetValue(8, normPitch < 0.0f ? -normPitch : 0.0f);   // LookDown
-                    fg->modifierKeyFrame.SetValue(9, normYaw < 0.0f ? -normYaw : 0.0f);       // LookLeft
-                    fg->modifierKeyFrame.SetValue(10, normYaw > 0.0f ? normYaw : 0.0f);       // LookRight
-                    fg->modifierKeyFrame.SetValue(11, normPitch > 0.0f ? normPitch : 0.0f);   // LookUp
-                    if (blinkVal > 0.0f) {
-                        fg->modifierKeyFrame.SetValue(0, blinkVal);
-                        fg->modifierKeyFrame.SetValue(1, blinkVal);
-                    }
+                    fg->eyesHeadingOffset = 0.0f;
+                    fg->eyesPitchOffset = 0.0f;
+                    fg->modifierKeyFrame.SetValue(8, vDown);
+                    fg->modifierKeyFrame.SetValue(9, vLeft);
+                    fg->modifierKeyFrame.SetValue(10, vRight);
+                    fg->modifierKeyFrame.SetValue(11, vUp);
+                    fg->modifier3.SetValue(8, vDown);
+                    fg->modifier3.SetValue(9, vLeft);
+                    fg->modifier3.SetValue(10, vRight);
+                    fg->modifier3.SetValue(11, vUp);
                     g.wroteEyes = true;
                 } else {
                     g.eyeActive = false;
                     if (g.wroteEyes) {
                         RE::BSSpinLockGuard guard(fg->lock);
-                        for (std::uint32_t idx : { 8u, 9u, 10u, 11u }) fg->modifierKeyFrame.SetValue(idx, 0.0f);
+                        for (std::uint32_t idx : { 8u, 9u, 10u, 11u }) {
+                            fg->modifierKeyFrame.SetValue(idx, 0.0f);
+                            fg->modifier3.SetValue(idx, 0.0f);
+                        }
                         g.wroteEyes = false;
                     }
                 }
@@ -1890,8 +1895,8 @@ namespace Poses
         });
     }
 
-    // 2.9.1: Invoked from OGaze's AddFrameCallback right AFTER OGaze's Main::Update+0xc26 pass so OGaze's
-    // natural-eyes/glances never overwrite Oculory's phone-screen/selfie/ShowPhone eye tracking.
+    // 2.9.2: Invoked from OGaze's AddFrameCallback right AFTER OGaze's Main::Update+0xc26 pass — writes directly to
+    // both modifierKeyFrame and final rendered modifier3 (never touching BlinkLeft/BlinkRight!).
     void ApplyEyeGaze(float)
     {
         if (g_gazes.empty()) return;
@@ -1901,15 +1906,21 @@ namespace Poses
             if (!actor || actor->IsDead() || !actor->Is3DLoaded() || OGazeLink::IsDriving(actor)) continue;
             auto* fg = actor->GetFaceGenAnimationData();
             if (!fg) continue;
+            const float vDown = g.normPitch < 0.0f ? -g.normPitch : 0.0f;
+            const float vLeft = g.normYaw < 0.0f ? -g.normYaw : 0.0f;
+            const float vRight = g.normYaw > 0.0f ? g.normYaw : 0.0f;
+            const float vUp = g.normPitch > 0.0f ? g.normPitch : 0.0f;
             RE::BSSpinLockGuard guard(fg->lock);
-            fg->modifierKeyFrame.SetValue(8, g.normPitch < 0.0f ? -g.normPitch : 0.0f);   // LookDown
-            fg->modifierKeyFrame.SetValue(9, g.normYaw < 0.0f ? -g.normYaw : 0.0f);       // LookLeft
-            fg->modifierKeyFrame.SetValue(10, g.normYaw > 0.0f ? g.normYaw : 0.0f);       // LookRight
-            fg->modifierKeyFrame.SetValue(11, g.normPitch > 0.0f ? g.normPitch : 0.0f);   // LookUp
-            if (g.blinkVal > 0.0f) {
-                fg->modifierKeyFrame.SetValue(0, g.blinkVal);
-                fg->modifierKeyFrame.SetValue(1, g.blinkVal);
-            }
+            fg->eyesHeadingOffset = 0.0f;
+            fg->eyesPitchOffset = 0.0f;
+            fg->modifierKeyFrame.SetValue(8, vDown);
+            fg->modifierKeyFrame.SetValue(9, vLeft);
+            fg->modifierKeyFrame.SetValue(10, vRight);
+            fg->modifierKeyFrame.SetValue(11, vUp);
+            fg->modifier3.SetValue(8, vDown);
+            fg->modifier3.SetValue(9, vLeft);
+            fg->modifier3.SetValue(10, vRight);
+            fg->modifier3.SetValue(11, vUp);
         }
     }
 
