@@ -594,13 +594,26 @@ namespace Moderators
     void ReportNude(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption, const std::string& why);   // 2.8.9: subject reports non-consensual nude image
     void AskNudeConsent(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption);                        // 2.8.9: moderator proactively checks consent
     void CaseSay(const std::string& text);            // 2.8.9: player speaks in active temporary case chat
+    void CaseSayId(std::uint32_t id, const std::string& text);   // 2.9.0: speak in specific Resolution Center case
+    std::string FileCase(const std::string& accused, const std::string& category, const std::string& why, const std::string& preferredGod = {});   // 2.9.0: file report / open dispute
+    std::string CaseWitness(std::uint32_t id, const std::string& witness);   // 2.9.0: summon an NPC witness into a case
+    std::string CaseOffer(std::uint32_t id, const std::string& kind, int gold = 0);   // 2.9.0: offer apology or settlement
+    std::string AppealCase(std::uint32_t id, const std::string& reason);     // 2.9.0: formally appeal a closed case
     void DismissCase();                               // 2.8.9: player dismisses closed case chat tab
     json CaseState();                                 // 2.8.9: active player-involved case room state (or {active:false})
-    void PushCase();                                  // 2.8.9: push window.cbModCase to UI views
+    json CasesPage();                                 // 2.9.0: full Resolution Center docket (active + resolved + sanctions)
+    json CaseDetail(std::uint32_t id);                // 2.9.0: single case view (enforcing participant privacy)
+    json CasePreview(std::uint32_t id);               // 2.9.0: brief public link preview for http://skyrim.net/cases/<id>
+    void PushCase();                                  // 2.8.9: push window.cbModCase & browser obCases to UI views
     bool Waiting();                                   // a case no god has yet
     std::optional<json> Next(const std::vector<std::string>& activeGods = {});   // the next case, for a god's turn
     void Decide(const json& ad, std::string& text);   // the god's answer: the verdict taken off it and done
     bool Silenced(const std::string& name);
+    std::string Restricted(const std::string& name, const std::string& scope);   // 2.9.0: "" if allowed, else reason ("trade"|"lfm"|"guild"|"media")
+    bool OnProbation(const std::string& name);        // 2.9.0: true while on 24h moderator probation
+    bool TruceBetween(const std::string& a, const std::string& b);   // 2.9.0: active moderator-brokered truce
+    void CheckApology(const std::string& name, const std::string& text);   // 2.9.0: detect fulfilled ordered public apology
+    json StandingOf(const std::string& name);         // 2.9.0: probation/restrictions/apology status for SkyBook profile
     void Pardoned(const std::string& name, const std::string& god, bool over);
     void Tick(bool godsSpeak);                        // game thread
     json Page();
@@ -709,6 +722,7 @@ namespace Browser
     bool IsOpen();
     void PushFirms();                                 // 2.3.0: SkyBook's businesses, again; any thread
     void ModsAgain();                                 // 2.6.0: the moderators' data, again; any thread
+    void CasesAgain();                                // 2.9.0: push updated Resolution Center docket to browser; any thread
     void ProfileAgain(const std::string& name);       // 2.5.0: somebody's page changed; any thread
     void RefreshPlayerPictures();                     // 2.8.4: player uploaded a picture to SkyBook; any thread
     void OnFocused();                                 // the host: the browser has input
@@ -1048,6 +1062,8 @@ namespace WorldChat
     void PlayerEdits(const std::string& json);       // 2.6.6: {id, text}: your own post changed
     void PlayerDeletes(const std::string& id);       // 2.6.6: your own post taken back
     void RemovePostImage(std::uint32_t postId, const std::string& file, const std::string& god, const std::string& reason);   // 2.8.9: redact non-consensual image
+    void RedactPost(std::uint32_t postId, const std::string& who, const std::string& god, const std::string& reason);         // 2.9.0: redact offending post in-place
+    void QueueApology(const std::string& who, const std::string& to, const std::string& god, const std::string& reason);      // 2.9.0: schedule an NPC's ordered public apology
     void NoteNudeUpload(const std::string& file, const std::string& caption);                                                 // 2.8.9: check player SkyBook upload for bare NPCs
     void PlayerReacts(const std::string& json);      // the page: {id, r: like | dislike | boost, b: boost kind}
     std::vector<std::string> Dead();

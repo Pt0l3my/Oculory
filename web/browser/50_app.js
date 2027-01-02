@@ -11,12 +11,13 @@ const SITES = {
   flare: { title: 'Flare', fav: `<span class="fav" style="background:#2a2036">${FL_SPARK}</span>`, start: { p: 'flare', v: 'featured' } },
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
   mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
+  cases: { title: 'Resolution Center', fav: '<span class="fav" style="background:#382616;color:#f6c36b;font:700 13px var(--lore)">\u2696</span>', start: { p: 'cases', id: 0 } },   // 2.9.0
   games: { title: 'Quests and challenges', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 13px var(--ui)">!</span>', start: { p: 'games' } },   // 2.5.0
   hall: { title: 'The Hall of Echoes', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 12px var(--lore)">H</span>', start: { p: 'hall', v: '' } },
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -25,6 +26,7 @@ function urlOf(r) {
   if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
+  if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
   if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
   if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
   if (r.p === 'lexicon') return 'http://skyrim.net/lexicon' + (r.v ? '/' + r.v : '');
@@ -35,6 +37,7 @@ function urlOf(r) {
   return 'http://oculory/' + r.p;
 }
 function titleOf(r) {
+  if (r.p === 'cases' && r.id) return 'Case #' + r.id + ' | Resolution Center';
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
   if (r.p === 'book' && r.v === 'firm') return ((S.firms || []).find(f => f.id === r.id) || { name: 'Business' }).name + ' | SkyBook';
@@ -98,7 +101,8 @@ function want(r) {
   if (r.p === 'flare') { send('flare', ''); return; }
   if (r.p === 'lexicon') { if (!LEX.entries) send('lexicon', ''); return; }
   if (r.p === 'mods') { send('mods', ''); return; }
-  if (r.p === 'home') { send('games', ''); send('mods', ''); return; }   // 2.6.0: fresh each time it opens
+  if (r.p === 'cases') { send('cases', ''); return; }
+  if (r.p === 'home') { send('games', ''); send('mods', ''); send('cases', ''); return; }   // 2.6.0 & 2.9.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
   if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); return; }
   if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
@@ -160,7 +164,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
@@ -206,7 +210,7 @@ function onData(d) {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
     if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.notices || d.you)) return;
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
@@ -235,6 +239,7 @@ function routeFrom(text) {
   if (/^(skyrim\.net\/)?skytube/.test(s)) return ['skytube', { p: 'tube' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
   if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
   if ((m = s.match(/^(?:skyrim\.net\/)?hall(?:\/h?(\d+))?\/?$/)) || (m = s.match(/^h(\d+)$/))) return ['hall', { p: 'hall', v: m[1] || '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?lexicon(?:\/([a-z-]+))?/))) return ['lexicon', { p: 'lexicon', v: m[1] || '' }];
@@ -409,6 +414,7 @@ function goTo(v) {
   if (k === 'games') { gameAt = v.slice(6); return openSite('games', { p: 'games' }); }   // 2.8.0: "games:<key>", from under a host's post
   if (k === 'who') return openSite('skybook', { p: 'book', v: 'profile', who: v.slice(4), sec: 'posts' });   // 2.8.0: "Who Is" on a name in the chatbox
   if (k === 'hall') return openSite('hall', { p: 'hall', v: a || '' });   // 2.5.0
+  if (k === 'case') return openSite('cases', { p: 'cases', id: +(a || 0) });   // 2.9.0
   if (k === 'lex') { LEX.q = ''; return openSite('lexicon', { p: 'lexicon', v: a || '' }); }   // 2.3.0
   if (k === 'firm') return openSite('skybook', { p: 'book', v: 'firm', id: decodeURIComponent(v.slice(5)) });
   if (k === 'group') return openSite('skybook', { p: 'book', v: 'group', id: decodeURIComponent(a || ''), sec: b || 'overview' });
@@ -536,6 +542,11 @@ page.addEventListener('click', e => {
     case 'hallvote': send('hallVote', { n: +d.n, v: +d.v }); break;
     case 'hallshare': send('draft', { text: 'H' + d.n + ' ' }); break;
     case 'modgod': modGod = d.g; paint(cur, true); break;   // 2.4.0
+    case 'rcTab': rcTab = d.t || 'docket'; if (rcTab !== 'file') rcPrefill = ''; paint(cur, true); break;   // 2.9.0
+    case 'rcFilter': rcFilter = d.f || 'all'; paint(cur, true); break;
+    case 'rcAppealToggle': rcAppealOpen = +(d.id || 0); paint(cur, true); break;
+    case 'caseOffer': send('caseOffer', { id: +(d.id || 0), kind: d.k || 'apology', gold: +(d.g || 0) }); break;
+    case 'reportFile': rcPrefill = d.n || ''; rcTab = 'file'; openSite('cases', { p: 'cases', id: 0 }); break;
     case 'report': send('report', { name: d.n, why: '' }); break;
     case 'place': send('place', d.v); break;   // 2.3.0: who sees where you are
     case 'firmsuggest': send('firmSuggest', ''); break;   // 2.3.0
@@ -649,6 +660,27 @@ page.addEventListener('submit', e => {
       if (f.elements.form) payload.form = parseInt(f.elements.form.value, 10) || 0;
       if (f.elements.cnt) payload.count = parseInt(f.elements.cnt.value, 10) || 1;
       send('guildAct', payload);
+      break;
+    }
+    case 'caseFile': {   // 2.9.0: file report / open dispute in Resolution Center
+      const accused = (f.elements.accused && f.elements.accused.value || '').trim();
+      const category = (f.elements.category && f.elements.category.value || 'dispute').trim();
+      const god = (f.elements.god && f.elements.god.value || '').trim();
+      const why = (f.elements.why && f.elements.why.value || '').trim();
+      if (accused && why) { send('caseFile', { accused, category, god, why }); if (f.elements.why) f.elements.why.value = ''; rcPrefill = ''; }
+      break;
+    }
+    case 'caseSay': {   // 2.9.0: speak in open Resolution Center case room
+      if (val && f.dataset.id) { send('caseSay', { id: +f.dataset.id, text: val }); f.elements.t.value = ''; }
+      break;
+    }
+    case 'caseWitness': {   // 2.9.0: summon witness into open Resolution Center case room
+      const witness = (f.elements.w && f.elements.w.value || '').trim();
+      if (witness && f.dataset.id) { send('caseWitness', { id: +f.dataset.id, witness }); f.elements.w.value = ''; }
+      break;
+    }
+    case 'caseAppeal': {   // 2.9.0: formally appeal a closed Resolution Center verdict
+      if (val && f.dataset.id) { send('caseAppeal', { id: +f.dataset.id, reason: val }); f.elements.t.value = ''; rcAppealOpen = 0; }
       break;
     }
     case 'search': case 'booksearch': bookQuery = (f.elements.q.value || '').trim(); openSite('skybook', { p: 'book', v: 'people' }); paint(cur); break;

@@ -145,6 +145,10 @@ namespace Browser
     {
         if (auto* host = Hosts::Get(); host && g_open.load()) host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
     }
+    void CasesAgain()
+    {
+        if (auto* host = Hosts::Get(); host && g_open.load()) host->CallBrowser("obCases", Util::Dump(Moderators::CasesPage()));
+    }
     void PushFirms()
     {
         if (auto* host = Hosts::Get()) host->CallBrowser("obFirms", Util::Dump(json{ { "firms", Economy::Businesses() } }));
@@ -298,6 +302,49 @@ namespace Browser
             } catch (...) {}
         } else if (a_command == "mods") {   // 2.4.0: the moderators' page
             host->CallBrowser("obMods", Util::Dump(Moderators::Page()));
+        } else if (a_command == "cases") {   // 2.9.0: Resolution Center full docket
+            host->CallBrowser("obCases", Util::Dump(Moderators::CasesPage()));
+        } else if (a_command == "caseFile") {   // 2.9.0: {accused, category, why, god?}
+            try {
+                const auto j = json::parse(a_arg);
+                const auto res = Moderators::FileCase(Util::JStr(j, "accused"), Util::JStr(j, "category", "dispute"), Util::JStr(j, "why"), Util::JStr(j, "god"));
+                if (res.starts_with("ok:")) {
+                    const auto cid = static_cast<std::uint32_t>(std::strtoul(res.c_str() + 3, nullptr, 10));
+                    host->CallBrowser("obCases", Util::Dump(Moderators::CasesPage()));
+                    host->CallBrowser("obCaseOpened", Util::Dump(json{ { "id", cid } }));
+                } else {
+                    host->CallBrowser("obTold", Util::Dump(json{ { "text", res } }));
+                }
+            } catch (...) {}
+        } else if (a_command == "caseSay") {   // 2.9.0: {id, text}
+            try {
+                const auto j = json::parse(a_arg);
+                Moderators::CaseSayId(j.value("id", 0u), Util::JStr(j, "text"));
+            } catch (...) {}
+        } else if (a_command == "caseWitness") {   // 2.9.0: {id, witness}
+            try {
+                const auto j = json::parse(a_arg);
+                const auto msg = Moderators::CaseWitness(j.value("id", 0u), Util::JStr(j, "witness"));
+                host->CallBrowser("obTold", Util::Dump(json{ { "text", msg } }));
+            } catch (...) {}
+        } else if (a_command == "caseOffer") {   // 2.9.0: {id, kind, gold?}
+            try {
+                const auto j = json::parse(a_arg);
+                const auto msg = Moderators::CaseOffer(j.value("id", 0u), Util::JStr(j, "kind", "apology"), j.value("gold", 0));
+                host->CallBrowser("obTold", Util::Dump(json{ { "text", msg } }));
+            } catch (...) {}
+        } else if (a_command == "caseAppeal") {   // 2.9.0: {id, reason}
+            try {
+                const auto j = json::parse(a_arg);
+                const auto res = Moderators::AppealCase(j.value("id", 0u), Util::JStr(j, "reason"));
+                if (res.starts_with("ok:")) {
+                    const auto cid = static_cast<std::uint32_t>(std::strtoul(res.c_str() + 3, nullptr, 10));
+                    host->CallBrowser("obCases", Util::Dump(Moderators::CasesPage()));
+                    host->CallBrowser("obCaseOpened", Util::Dump(json{ { "id", cid } }));
+                } else {
+                    host->CallBrowser("obTold", Util::Dump(json{ { "text", res } }));
+                }
+            } catch (...) {}
         } else if (a_command == "report") {
             try {
                 const auto j = json::parse(a_arg);

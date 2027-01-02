@@ -554,6 +554,37 @@ namespace Links
                 return out;
             }
 
+            // ---- Resolution Center (2.9.0) --------------------------------------------------------------------------
+            if (low == "skyrim.net/cases" || low.starts_with("skyrim.net/cases/")) {
+                out["site"] = "Resolution Center";
+                out["color"] = "#e8a856";
+                const std::string rest = low.size() > 17 ? low.substr(17) : std::string{};
+                if (!rest.empty()) {
+                    const auto cid = static_cast<std::uint32_t>(std::strtoul(rest.c_str(), nullptr, 10));
+                    if (cid) {
+                        if (const auto c = Moderators::CasePreview(cid); c.is_object() && !c.empty()) {
+                            const auto title = Util::JStr(c, "title", "Moderation Case");
+                            const auto god = Util::JStr(c, "god");
+                            const auto status = Util::JStr(c, "status");
+                            const auto verdict = Util::JStr(c, "verdict");
+                            const auto summary = Util::JStr(c, "summary");
+                            const bool sealed = c.value("sealed", false);
+                            out["kind"] = "case";
+                            out["id"] = std::to_string(cid);
+                            out["title"] = std::format("Case #{} · {}", cid, title);
+                            out["meta"] = std::format("Presiding: {} · {}", god, status == "closed" ? ("Closed — " + verdict) : (sealed ? "Private Session" : "Open Session"));
+                            out["desc"] = !summary.empty() ? TrimCut(summary, 170) : (sealed ? "Private Resolution Center session in progress (sealed until verdict)." : TrimCut(Util::JStr(c, "deed"), 170));
+                            out["summary"] = std::format("Resolution Center Case #{} ({}, presiding: {}): {}", cid, title, god, out["desc"].get<std::string>());
+                            return out;
+                        }
+                    }
+                }
+                out["title"] = "Resolution Center";
+                out["desc"] = "Report misconduct, open disputes, summon witnesses, and review moderator rulings across Skyrim.";
+                out["summary"] = "Oculory Resolution Center (skyrim.net/cases): active & resolved moderation disputes.";
+                return out;
+            }
+
             // ---- Moderators -----------------------------------------------------------------------------------------
             if (low == "skyrim.net/moderators" || low.starts_with("skyrim.net/moderators/")) {
                 out["site"] = "The Moderators";

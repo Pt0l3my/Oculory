@@ -128,9 +128,26 @@ namespace ModCore
         std::deque<Post> _posts;
     };
 
-    struct Verdict { std::string what; std::string curse; };   // what: nothing, warning, curse, silence
-    // The last line of a god's answer: "VERDICT: warning", "VERDICT: curse cheese-speech", "VERDICT: silence", "VERDICT:
-    // nothing". Taken off a_text. Without one, or with a curse not among those offered, the ladder decides.
+    struct Verdict
+    {
+        std::string what;       // nothing, warning, curse, silence, fine, renown, restrict, apology, redact, truce, probation
+        std::string curse;      // curse id when what == "curse"
+        std::string target;     // channel/media for restrict ("trade", "lfm", "guild", "media")
+        int amount = 0;         // gold for fine, points for renown, hours for restrict/probation
+    };
+    // Reads a god's verdict line: e.g. "VERDICT: warning", "VERDICT: curse cheese-speech", "VERDICT: fine 150",
+    // "VERDICT: renown 25", "VERDICT: restrict trade", "VERDICT: restrict media", "VERDICT: apology",
+    // "VERDICT: redact", "VERDICT: truce", "VERDICT: probation", "VERDICT: silence", "VERDICT: nothing".
+    inline int FirstNumber(const std::string& a_s, int a_def)
+    {
+        int val = 0;
+        bool in = false;
+        for (const unsigned char c : a_s) {
+            if (std::isdigit(c)) { val = val * 10 + (c - '0'); in = true; if (val > 10000) break; }
+            else if (in) break;
+        }
+        return in ? val : a_def;
+    }
     inline Verdict Read(std::string& a_text, const std::vector<std::string>& a_can)
     {
         Verdict v;
@@ -148,18 +165,41 @@ namespace ModCore
         }
         if (!v.what.empty()) return v;
         if (line.find("silence") != std::string::npos) v.what = "silence";
-        else if (line.find("warn") != std::string::npos) v.what = "warning";
-        else if (line.find("nothing") != std::string::npos || line.find("none") != std::string::npos || line.find("innocent") != std::string::npos) v.what = "nothing";
+        else if (line.find("fine") != std::string::npos || line.find("restitution") != std::string::npos) {
+            v.what = "fine";
+            v.amount = std::clamp(FirstNumber(line, 100), 25, 500);
+        } else if (line.find("restrict") != std::string::npos || line.find("suspend") != std::string::npos || line.find("ban") != std::string::npos) {
+            v.what = "restrict";
+            if (line.find("media") != std::string::npos || line.find("photo") != std::string::npos || line.find("picture") != std::string::npos || line.find("camera") != std::string::npos) v.target = "media";
+            else if (line.find("lfm") != std::string::npos) v.target = "lfm";
+            else if (line.find("recruit") != std::string::npos || line.find("guild") != std::string::npos) v.target = "guild";
+            else v.target = "trade";
+            v.amount = std::clamp(FirstNumber(line, 6), 2, 24);
+        } else if (line.find("renown") != std::string::npos || line.find("flare") != std::string::npos) {
+            v.what = "renown";
+            v.amount = std::clamp(FirstNumber(line, 20), 10, 50);
+        } else if (line.find("apolog") != std::string::npos) {
+            v.what = "apology";
+        } else if (line.find("redact") != std::string::npos || line.find("delete post") != std::string::npos || line.find("remove post") != std::string::npos) {
+            v.what = "redact";
+        } else if (line.find("truce") != std::string::npos || line.find("settle") != std::string::npos || line.find("mediat") != std::string::npos) {
+            v.what = "truce";
+        } else if (line.find("probation") != std::string::npos || line.find("watchlist") != std::string::npos) {
+            v.what = "probation";
+            v.amount = std::clamp(FirstNumber(line, 24), 6, 72);
+        } else if (line.find("warn") != std::string::npos) v.what = "warning";
+        else if (line.find("nothing") != std::string::npos || line.find("none") != std::string::npos || line.find("innocent") != std::string::npos || line.find("dismiss") != std::string::npos) v.what = "nothing";
         else if (line.find("curse") != std::string::npos) v.what = "curse";
         return v;
     }
-    // How far a god may go: a first time ends with a warning (being given away and the like: a curse), after that a curse;
-    // silence only from the third time within a week. a_v: what the god said, "" nothing readable.
-    inline std::string Ladder(const std::string& a_v, int a_before, bool a_grave, bool a_curses)
+    // How far a god may go: a first time ends with a warning or targeted sanction (fine/apology/redact/truce/restrict/renown/probation;
+    // grave cases allow curse immediately); silence only from the third time within a week. a_v: what the god said, "" nothing readable.
+    inline std::string Ladder(const std::string& a_v, int a_before, bool a_grave, bool a_curses, bool a_expanded = true)
     {
         const std::string by = a_before <= 0 && !a_grave ? "warning" : a_curses ? "curse" : a_before >= 2 ? "silence" : "warning";
         if (a_v.empty()) return by;
         if (a_v == "nothing" || a_v == "warning") return a_v;
+        if (a_expanded && (a_v == "fine" || a_v == "renown" || a_v == "restrict" || a_v == "apology" || a_v == "redact" || a_v == "truce" || a_v == "probation")) return a_v;
         if (a_v == "silence") return a_before >= 2 ? "silence" : by;
         return a_curses && (a_before >= 1 || a_grave) ? "curse" : by;
     }

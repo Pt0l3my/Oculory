@@ -9317,9 +9317,16 @@ var OcLinks = (function () {
       img.addEventListener('click', function (e) { e.stopPropagation(); if (typeof openPicture === 'function') openPicture(d.file, d.title || '', ''); });
       bar.appendChild(img);
     }
+    var openRc = document.createElement('button');
+    openRc.textContent = 'Resolution Center \u2197';
+    openRc.title = 'Open this case in Oculory Resolution Center (summon witnesses, offer settlement, view archive)';
+    openRc.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    openRc.addEventListener('click', function (e) { e.stopPropagation(); send('openCase', String(d.id || '')); });
+    bar.appendChild(openRc);
     if (d.status === 'closed') {
       var cls = document.createElement('button');
       cls.textContent = 'Close';
+      cls.style.marginLeft = '4px';
       cls.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
       cls.addEventListener('click', function (e) { e.stopPropagation(); send('modcaseDismiss', ''); });
       bar.appendChild(cls);

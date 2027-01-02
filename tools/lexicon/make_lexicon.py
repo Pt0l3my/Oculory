@@ -56,8 +56,8 @@ A plate of tuned brass with a face of glass, held in one hand and written on wit
 It is not to be used while walking down stairs.''',
   'A resonator is a Dwemer brass slate with a glass face; it shows the channels, whispers and Oculory\'s pages, and has a lens on each side.', [('Mara', 'Nor at table. Look at one another. And come to Riften when you have done so.')])
 entry('oculory', 'Oculory', W, ['oculory', 'browser', 'site', 'skyrim.net'], '''
-A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], and this [[lexicon|Lexicon]].''',
-  'Oculory is the window onto the network\'s pages: Skyrim.net (news), World chat, SkyBook, SkyTube, the Flare market and the Lexicon.')
+A window onto the pages the lattice keeps: Skyrim.net for the news, World chat, [[skybook|SkyBook]] for people, [[skytube|SkyTube]] for moving pictures, the [[flare-shop|Flare market]], the [[resolution-center|Resolution Center]] for disputes and rulings, and this [[lexicon|Lexicon]].''',
+  'Oculory is the window onto the network\'s pages: Skyrim.net (news), World chat, SkyBook, SkyTube, the Flare market, the Resolution Center and the Lexicon.')
 entry('news', 'The Network\'s news', W, ['news', 'herald', 'announcement'], '''
 Where something of weight happens, the lattice hears it and says so, in every glass at once: deeds, deaths, shortages, honours. Nobody writes these lines. Anybody may talk about them.
 
@@ -148,13 +148,23 @@ All of the [[keepers]]—every Divine and Daedric Prince—hold moderator rights
 
 Each morning both have a message of the day for everybody. The Princes' are read more often. The Divines have noticed.
 
-They read. When someone is plainly at [[spam]], at [[cruelty]], at telling where another hides, sharing non-consensual nude [[pictures]] of another person, or posting off-topic chatter in [[trade|Trade]], [[lfm|LFM]] or [[recruitment|Recruitment]], a moderator speaks. For disputes, consent inquiries and reports involving specific people, a moderator may pull the involved parties—and only them—into a temporary private case chat to hear both sides before closing the room and posting a brief public summary of the verdict and what was done. The first time it is a warning. Within the week, it is a [[curses|curse]]. After that it may be three hours of silence, which most have found to be the longest.
+They read. When someone is plainly at [[spam]], at [[cruelty]], at telling where another hides, sharing non-consensual nude [[pictures]] of another person, trade scams, faction impersonation, or posting off-topic chatter in [[trade|Trade]], [[lfm|LFM]] or [[recruitment|Recruitment]], a moderator speaks. For disputes, consent inquiries and reports involving specific people, a moderator pulls the involved parties—and only them—into a private session in the [[resolution-center|Resolution Center]] before closing the room with a brief public summary of the verdict and what was done.
 
-Anyone may report anyone, from the menu on a name. The god reads what that person wrote and finds something in it or nothing. A report made out of spite is read too, and remembered.
+Moderators command ten kinds of rulings: a formal warning, gold restitution fines paid to the injured party, [[flare|renown]] deductions, temporary restrictions from Trade, LFM, Recruitment, or picture posting, ordered public apologies in World chat, post redactions and image takedowns, binding truces that clear grudges, 24-hour moderator probation, a day-long [[curses|curse]], or three hours of silence for repeat offenders.
+
+Anyone may report anyone from their [[skybook|SkyBook]] page or open a formal dispute in the [[resolution-center|Resolution Center]]. The god reads the evidence and hears both sides. A report made out of spite is read too, and remembered.
 
 An apology in World is heard. It shortens a curse, or ends it. Nobody is ever sent away: the lattice was built to carry voices, not to choose them.''',
-  'All the gods and Daedric Princes moderate World chat; each day two of them, a Divine and a Prince, are the day\'s moderators (the hosts, who set quests, are something else). First a warning, then a curse for a day, then perhaps three hours of silence. Anyone can be reported from the menu on their name. An apology in World shortens or ends a curse; tell the god they were wrong and they look at it again. Nobody is banned.',
+  'All the gods and Daedric Princes moderate World chat; each day two serve as Today\'s Hosts. Beyond warnings, curses and 3-hour silence, moderators issue gold fines, renown deductions, channel or media restrictions, ordered public apologies, post redactions, binding truces and probation. Disputes are heard privately in the Resolution Center (skyrim.net/cases). Nobody is banned.',
   [('Molag Bal', 'I asked for longer hours. I was told it is a turn.'), ('Stendarr', 'He was told by me.'), ('Clavicus Vile', 'For the record, the turn could be bribed. Nobody asked nicely.')], ['mdOn'])
+entry('resolution-center', 'The Resolution Center', C, ['resolution center', 'tribunal', 'case', 'cases', 'dispute', 'appeal', 'witness', 'settlement', 'fine', 'probation', 'truce'], '''
+The province's moderation tribunal on [[oculory|Skyrim.net]] (skyrim.net/cases). When a report, trade scam, non-consensual picture inquiry, harassment claim, or two-party dispute is opened, the presiding keeper summons only the accused, the aggrieved party, and any called witnesses into a private chamber.
+
+While a session is open, nobody outside the chamber can read what is said inside—other cases appear on the docket only as sealed sessions. Participants may argue their side, summon witnesses to testify, offer an apology or gold settlement, or speak straight from the chatbox's temporary Case tab.
+
+When the presiding Divine or Daedric Prince delivers a ruling, the room closes cleanly and a brief public verdict summary is posted to World chat and archived on the docket. Any party who believes a ruling unjust may file a formal appeal directly from the closed case record.''',
+  'The Resolution Center (skyrim.net/cases) is Oculory\'s moderation tribunal: file reports or two-party disputes, join private case rooms, summon witnesses, offer apologies or settlements, review active sanctions, and appeal closed verdicts.',
+  [('Julianos', 'Hear both sides before you pass sentence. Then write the sentence down.'), ('Zenithar', 'Restitution in coin teaches faster than ten lectures.'), ('Mephala', 'The sealed rooms are the most interesting ones. Pity I have to preside to read them.')], ['mdOn'])
 entry('curses', 'Curses', C, ['curse', 'curses', 'cursed', 'cheese head', 'hex'], '''
 What a keeper lays on somebody who was warned and went on. It lasts a day. Each of them has at least three, and is vain about them.
 

@@ -453,6 +453,11 @@ namespace UIState
             Moderators::DismissCase();
             return;
         }
+        if (command == "openCase") {   // 2.9.0: jump from chatbox Case tab into Resolution Center in Oculory Browser
+            const auto target = arg.empty() ? std::string("url:http://skyrim.net/cases") : ("url:http://skyrim.net/cases/" + arg);
+            if (!Browser::Open(target)) Chat::System("Oculory can't open right now.");
+            return;
+        }
         if (command == "partycmd") {   // "/invite Name", "/kick Name", "/leave", "/pname ...", "/ppublic on|off"; 2.1.4: "/friend ..."
             if (!Friends::Command(arg) && !Minds::Command(arg) && !Party::Command(arg)) Chat::System("Unknown party command.");
             return;

@@ -1567,6 +1567,21 @@ namespace
             else logger::debug("World chat: {} is silenced: not posted", name);
             return false;
         }
+        // 2.9.0: enforce channel & media posting restrictions from expanded moderation actions
+        if (a_line.type == "trade" || a_line.type == "lfm" || a_line.type == "guild") {
+            if (const auto why = Moderators::Restricted(name, a_line.type); !why.empty()) {
+                if (a_line.player) Chat::System(why);
+                else logger::debug("World chat: {} restricted from {}: not posted", name, a_line.type);
+                return false;
+            }
+        }
+        if (!a_line.pic.empty()) {
+            if (const auto why = Moderators::Restricted(name, "media"); !why.empty()) {
+                if (a_line.player) Chat::System(why);
+                else logger::debug("World chat: {} restricted from posting pictures: not posted", name);
+                return false;
+            }
+        }
         std::string to;
         if (a_line.re) {
             std::scoped_lock lock(g_lock);
@@ -9228,6 +9243,65 @@ namespace WorldChat
     void NoteNudeUpload(const std::string& a_file, const std::string& a_caption)
     {
         if (!a_file.empty()) CheckNudePost(Util::PlayerName(), true, 0, a_file, a_caption);
+    }
+
+    void RedactPost(std::uint32_t a_postId, const std::string& a_who, const std::string& a_god, const std::string& a_reason)
+    {
+        Line now;
+        bool found = false;
+        const auto key = Util::Lower(a_who);
+        {
+            std::scoped_lock lock(g_lock);
+            Line* l = a_postId ? LineById(a_postId) : nullptr;
+            if (!l && !key.empty()) {
+                for (auto it = g_log.rbegin(); it != g_log.rend(); ++it) {
+                    const auto w = Util::Lower(it->player ? Util::PlayerName() : it->who);
+                    if (w == key && it->type != "system" && it->type != "news" && it->text.find("[Post redacted by ") == std::string::npos) {
+                        l = &(*it);
+                        break;
+                    }
+                }
+            }
+            if (l) {
+                l->pic.clear();
+                l->cap.clear();
+                l->more.clear();
+                l->text = "[Post redacted by " + (a_god.empty() ? std::string("a moderator") : a_god) + ": " +
+                          (a_reason.empty() ? std::string("rule violation") : Util::Utf8Prefix(a_reason, 120)) + "]";
+                l->edited = true;
+                now = *l;
+                found = true;
+            }
+        }
+        if (found) {
+            Chat::ChangePost(now.id, now.text, WorldTarget(now));
+            PushPage();
+            logger::info("World chat: redacted post #{} by {} (moderator: {})", now.id, a_who, a_god);
+        }
+    }
+
+    void QueueApology(const std::string& a_who, const std::string& a_to, const std::string& a_god, const std::string& a_reason)
+    {
+        if (a_who.empty()) return;
+        Util::Spawn("WorldChat: ordered public apology", [a_who, a_to, a_god, a_reason]() {
+            static thread_local std::mt19937 rng{ std::random_device{}() };
+            std::this_thread::sleep_for(std::chrono::seconds(std::uniform_int_distribution<int>(14, 28)(rng)));
+            if (!On()) return;
+            const auto postApology = [a_who, a_to](const std::string& a_line) {
+                if (a_line.empty()) return;
+                Util::RunOnGameThread([a_who, a_line]() {
+                    Line l;
+                    l.who = a_who;
+                    l.type = "chat";
+                    l.text = a_line;
+                    if (Ready(l, false)) PostNow(l);
+                });
+            };
+            const std::string fallback = a_to.empty()
+                ? ("@" + a_god + " Fine, I apologize to the channel for my conduct. It won't happen again.")
+                : ("@" + a_to + " I apologize for what I did. " + a_god + " has made the point clear — I was wrong.");
+            postApology(fallback);
+        });
     }
 
     std::string RowNote()

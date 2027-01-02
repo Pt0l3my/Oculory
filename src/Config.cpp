@@ -77,6 +77,8 @@ namespace
             { "mdStrict", false },            // sooner than usual
             { "mdNudeConsent", true },        // 2.8.9: nude images of others require consent; pictured NPCs may report & moderators may inquire
             { "mdCaseRooms", true },          // 2.8.9: moderators pull involved parties into temporary private case group chats
+            { "mdExpandedActions", true },    // 2.9.0: expanded moderation sanctions (fines, renown loss, channel/media restrictions, ordered apologies, redactions, truces, probation)
+            { "mdNpcDisputes", true },        // 2.9.0: NPCs autonomously file disputes in the Resolution Center over grudges & channel infractions
             { "mdCurses", "all" },            // off, looks (words, pages and looks) or all (they also happen to people)
             { "mdYou", false },               // you can be cursed and silenced too
             { "mdHours", 24 },                // how long a curse lasts, game hours
