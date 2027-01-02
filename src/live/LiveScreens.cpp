@@ -1187,9 +1187,10 @@ namespace
                         static const auto kMapHi = buildMap(kW * 2, kTexW * 2);
                         const auto& xMap = curHigh ? kMapHi : kMapStd;
                         const int srcW = img->w, srcH = img->h;
+                        if (srcW <= 0 || srcH <= 0 || img->px.size() < static_cast<std::size_t>(srcW) * srcH * 4) continue;
                         g.frameW = curTexW;
                         g.frameH = curTexH;
-                        g.frame.resize(static_cast<std::size_t>(curTexW) * curTexH * 4);
+                        g.frame.assign(static_cast<std::size_t>(curTexW) * curTexH * 4, 255);
                         const auto* src = img->px.data();
                         auto* dst = g.frame.data();
                         std::uint64_t sum = 0, n = 0;
@@ -1198,7 +1199,8 @@ namespace
                             const auto* srow = src + static_cast<std::size_t>(y) * srcW * 4;
                             auto* drow = dst + static_cast<std::size_t>(y) * curTexW * 4;
                             for (int x = 0; x < curTexW; ++x) {
-                                const auto [x0, w1] = xMap[static_cast<std::size_t>(x)];
+                                const auto [rawX0, w1] = xMap[static_cast<std::size_t>(x)];
+                                const int x0 = std::min(rawX0, srcW - 1);
                                 const int x1 = std::min(x0 + 1, srcW - 1);
                                 const std::uint32_t w0 = 256u - w1;
                                 const auto* p0 = srow + x0 * 4;
@@ -1232,17 +1234,17 @@ namespace
     }
 
     // Our texture for a slot (main thread): power-of-two 512x1024 or 1024x2048, with full GPU mip chain.
+    std::uint8_t MipCount(int a_w, int a_h)
+    {
+        int m = std::max(a_w, a_h), levels = 1;
+        while (m > 1) { m >>= 1; ++levels; }
+        return static_cast<std::uint8_t>(levels);
+    }
     bool MakeTexture(W::ID3D11Device* a_dev, Gpu& a_g, int a_w = 0, int a_h = 0)
     {
         const int wantW = a_w > 0 ? a_w : (HighResSetting() ? kTexW * 2 : kTexW);
         const int wantH = a_h > 0 ? a_h : (HighResSetting() ? kTexH * 2 : kTexH);
         if (a_g.tex && a_g.texW == wantW && a_g.texH == wantH) return true;
-        if (a_g.tex) {
-            if (a_g.srv) { a_g.srv->Release(); a_g.srv = nullptr; }
-            a_g.tex->Release();
-            a_g.tex = nullptr;
-            a_g.ready = false;
-        }
         if (a_g.failed) return false;
         W::D3D11_TEXTURE2D_DESC d{};
         d.width = static_cast<std::uint32_t>(wantW), d.height = static_cast<std::uint32_t>(wantH);
@@ -1253,8 +1255,8 @@ namespace
         d.usage = W::D3D11_USAGE_DEFAULT;
         d.bindFlags = W::D3D11_BIND_SHADER_RESOURCE | W::D3D11_BIND_RENDER_TARGET;
         d.miscFlags = W::D3D11_RESOURCE_MISC_GENERATE_MIPS;
-        if (a_dev->CreateTexture2D(&d, nullptr, &a_g.tex) < 0 || !a_g.tex) {
-            a_g.tex = nullptr;
+        W::ID3D11Texture2D* newTex = nullptr;
+        if (a_dev->CreateTexture2D(&d, nullptr, &newTex) < 0 || !newTex) {
             a_g.failed = true;
             logger::warn("Live screens: a screen's texture could not be made");
             return false;
@@ -1264,20 +1266,35 @@ namespace
         v.viewDimension = W::D3D11_SRV_DIMENSION_TEXTURE2D;
         v.texture2D.mostDetailedMip = 0;
         v.texture2D.mipLevels = static_cast<std::uint32_t>(-1);
-        if (a_dev->CreateShaderResourceView(a_g.tex, &v, &a_g.srv) < 0 || !a_g.srv) {
-            a_g.tex->Release();
-            a_g.tex = nullptr;
-            a_g.srv = nullptr;
+        W::ID3D11ShaderResourceView* newSrv = nullptr;
+        if (a_dev->CreateShaderResourceView(newTex, &v, &newSrv) < 0 || !newSrv) {
+            newTex->Release();
             a_g.failed = true;
             logger::warn("Live screens: a screen's texture view could not be made");
             return false;
         }
+        // Keep recently retired textures alive briefly so in-flight GPU frames never sample a freed resource on live resolution switch.
+        static std::vector<std::pair<W::ID3D11Texture2D*, W::ID3D11ShaderResourceView*>> s_retired;
+        if (a_g.tex || a_g.srv) {
+            s_retired.emplace_back(a_g.tex, a_g.srv);
+            while (s_retired.size() > 16) {
+                if (s_retired.front().second) s_retired.front().second->Release();
+                if (s_retired.front().first) s_retired.front().first->Release();
+                s_retired.erase(s_retired.begin());
+            }
+            a_g.ready = false;
+        }
+        a_g.tex = newTex;
+        a_g.srv = newSrv;
         a_g.texW = wantW;
         a_g.texH = wantH;
         a_g.own.texture = reinterpret_cast<::ID3D11Resource*>(a_g.tex);
         a_g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(a_g.srv);
         a_g.own.width = static_cast<std::uint16_t>(wantW);
         a_g.own.height = static_cast<std::uint16_t>(wantH);
+        a_g.own.mips = MipCount(wantW, wantH);
+        a_g.own.format = 28;        // DXGI_FORMAT_R8G8B8A8_UNORM
+        a_g.own.refCount = 1 << 20; // never the engine's to free
         return true;
     }
     // Main thread, before a slot's texture goes on a glass: made, and the dark of a screen just waking until the first frame.
@@ -1291,16 +1308,11 @@ namespace
         auto& g = g_gpu[a_i];
         if (g.own.resourceView) return true;
         if (!MakeTexture(dev, g)) return false;
-        std::vector<std::uint8_t> dark(static_cast<std::size_t>(kTexW) * kTexH * 4, 255);
+        const int tw = g.texW, th = g.texH;
+        std::vector<std::uint8_t> dark(static_cast<std::size_t>(tw) * th * 4, 255);
         for (std::size_t k = 0; k + 3 < dark.size(); k += 4) dark[k] = 14, dark[k + 1] = 24, dark[k + 2] = 32;
-        ctx->UpdateSubresource(g.tex, 0, nullptr, dark.data(), kTexW * 4, 0);
+        ctx->UpdateSubresource(g.tex, 0, nullptr, dark.data(), static_cast<std::uint32_t>(tw * 4), 0);
         ctx->GenerateMips(g.srv);
-        g.own = {};
-        g.own.texture = reinterpret_cast<::ID3D11Resource*>(g.tex);
-        g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g.srv);
-        g.own.width = static_cast<std::uint16_t>(kTexW), g.own.height = static_cast<std::uint16_t>(kTexH);
-        g.own.mips = 11, g.own.format = 28;   // DXGI_FORMAT_R8G8B8A8_UNORM
-        g.own.refCount = 1 << 20;             // never the engine's to free
         return true;
     }
     // 2.9.4: Main thread: create shared 1x1 solid white (255,255,255,255) texture for glowTexture.
@@ -1364,7 +1376,7 @@ namespace
                 g.fresh = false;
                 continue;
             }
-            if (g.frame.size() >= static_cast<std::size_t>(tw) * th * 4) {
+            if (g.tex && g.texW == tw && g.texH == th && g.frame.size() >= static_cast<std::size_t>(tw) * th * 4) {
                 const auto& lut = g.phone ? lutPhone : lutSlate;
                 g.scaled.resize(g.frame.size());
                 const std::uint8_t* src = g.frame.data();
