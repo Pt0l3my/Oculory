@@ -1634,6 +1634,26 @@ namespace Slate
         });
     }
 
+    // 2.9.4: Re-sync attached phone/slate local transform right before Main::Draw after LockArmsBeforeDraw() rescues an overwritten arm.
+    void SyncBeforeDraw()
+    {
+        if (!g_worldReady.load() || g_users.empty()) return;
+        for (auto& u : g_users) {
+            if (u.paused || !u.slate || u.how != How::Hover || !u.grip) continue;
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(u.fid);
+            if (!actor || !actor->Is3DLoaded() || actor->IsDead()) continue;
+            const auto dev = Poses::DeviceInHand(actor);
+            if (!dev || !dev->hand) continue;
+            auto* hand = dev->hand->AsNode();
+            if (!hand || u.parent.get() != hand) continue;
+            u.hoverAt = u.hoverCur = dev->at;
+            u.hoverLook = dev->at + dev->normal * 40.0f;
+            u.slate->local = hand->world.Invert() * HoverWorld(u.phone, dev->at, u.hoverLook, (u.phone ? 1.0f : 0.62f) * dev->scale, dev->up);
+            RE::NiUpdateData ud{};
+            u.slate->Update(ud);
+        }
+    }
+
     void Frame()
     {
         if (!g_worldReady.load()) return;

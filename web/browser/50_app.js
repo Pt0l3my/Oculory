@@ -580,6 +580,7 @@ page.addEventListener('click', e => {
       if (d.slug) payload.slug = d.slug;
       if (d.form !== undefined) payload.form = +d.form;
       if (d.n) payload.name = d.n;
+      if (d.hold) payload.hold = d.hold;
       send('jobAct', payload);
       break;
     }
@@ -699,6 +700,8 @@ page.addEventListener('submit', e => {
         town: (f.elements.town && f.elements.town.value || 'Whiterun').trim(),
         skills: (f.elements.skills && f.elements.skills.value || '').trim(),
         desc: (f.elements.desc && f.elements.desc.value || '').trim(),
+        severJob: f.elements.severJob ? f.elements.severJob.value : '',
+        severArrangement: f.elements.severArrangement ? f.elements.severArrangement.value : 'Employed',
         advertise: !!(f.elements.advertise && f.elements.advertise.checked)
       });
       jobPostOpen = false;

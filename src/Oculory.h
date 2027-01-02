@@ -1664,6 +1664,7 @@ namespace Poses
     void ClearArmAngle(RE::Actor* actor);
     std::optional<ArmSnapshot> GetArmSnapshot(RE::Actor* actor);
     void ArmFrames(bool allowPaused = false);        // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
+    bool LockArmsBeforeDraw();                       // 2.9.4: game thread, right before Main::Draw: re-locks any arm overwritten after PlayerCamera::Update
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
     // 2.2.0: the device in the hand of a held arm: the hand's node, and where it is in the world now (the way its screen
     // looks, its top). None while nobody holds an arm up here.
@@ -1708,6 +1709,7 @@ namespace Slate
     void Posted(const std::string& writer, const std::string& text);   // any thread: a post appeared
     void Pinged(const std::vector<std::string>& names);         // 2.6.6: any thread: you called or answered them: the devices of those near sound
     void Frame();                                               // game thread, every drawn frame
+    void SyncBeforeDraw();                                      // 2.9.4: game thread, right before Main::Draw after LockArmsBeforeDraw() rescues an arm
     bool Holds(RE::Actor* actor);                               // game thread
     bool Free(RE::Actor* actor, float range);                   // game thread: standing, idle, near enough
     void Swap(RE::Actor* actor);                                // game thread: a picture's pose prop becomes the slate

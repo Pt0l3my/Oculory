@@ -425,9 +425,14 @@ namespace
         bool up = false, falling = false;              // 2.6.0: it has been up since it last came down; it was on its way down last frame
         int touches = 0;                               // and the times it came down since TakeArmTouches
         RE::NiPointer<RE::NiAVObject> handNode;        // 2.1.6 (ArmDrawn): the device hand, where it was put, their feet
+        RE::NiPointer<RE::NiAVObject> otherNode;       // 2.9.4: the free/tapping hand for full both-arm drift telemetry
         RE::NiPoint3 put;
+        RE::NiPoint3 putOther;
         float off = 0.0f;                              // the device from where it should be (an arm is only so long)
         float feetZ = 0.0f;
+        float lastDualU = 0.0f;
+        bool otherFine = true;
+        std::uint32_t rescued = 0;                     // 2.9.4: times LockArmsBeforeDraw rescued an arm overwritten post-camera
         bool reached = false;                          // 2.1.8: the arm's bones took the reach
         bool told = false;
         // 2.8.7: preserve true previous-frame world transforms so multi-pass IK Refresh() never corrupts motion vectors (DLSS 5 NR)
@@ -914,7 +919,9 @@ namespace Poses
             }
             const bool glow = material->GetFeature() == RE::BSShaderMaterial::Feature::kGlowMap;
             if (auto* set = RE::BSShaderTextureSet::Create()) {
-                set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, glow ? "textures\\Oculory\\slate\\slate_screen_off.dds" : a_texture.c_str());
+                // 2.9.4: Keep a_texture on diffuse (never pure black slate_screen_off.dds, which multiplies to black under
+                // Community Shaders Linear Lighting) and pair with gentle emissiveColor scaling so photos never blow out.
+                set->SetTexturePath(RE::BSTextureSet::Texture::kDiffuse, a_texture.c_str());
                 set->SetTexturePath(RE::BSTextureSet::Texture::kNormal, "textures\\Oculory\\slate\\slate_screen_n.dds");
                 if (glow) set->SetTexturePath(RE::BSTextureSet::Texture::kGlowMap, a_texture.c_str());
                 fresh->OnLoadTextureSet(0, set);
@@ -924,7 +931,7 @@ namespace Poses
             lighting->SetupGeometry(a_geom);
             lighting->FinishSetupGeometry(a_geom);
             if (glow) {   // the picture as it is, at the brightness set
-                if (lighting->emissiveColor) *lighting->emissiveColor = RE::NiColor{ 1.0f, 1.0f, 1.0f };
+                if (lighting->emissiveColor) *lighting->emissiveColor = RE::NiColor{ 0.45f, 0.45f, 0.45f };
                 lighting->emissiveMult = bright;
                 using Flag8 = RE::BSShaderProperty::EShaderPropertyFlag8;
                 lighting->SetFlags(Flag8::kSpecular, false);
@@ -1248,7 +1255,8 @@ namespace Poses
     }
 
     // a_scene: they are in a scene (OStim) and may hold the device there; a_grip: where (none: no hand of theirs is free now)
-    static void ArmFrame(RE::Actor* a_actor, bool a_scene, const std::optional<Scenes::Grip>& a_grip)
+    // a_relock (2.9.4): pre-draw rescue pass (dt = 0) when Skyrim's background animation batch or OGaze overwrote our arm after PlayerCamera::Update.
+    static void ArmFrame(RE::Actor* a_actor, bool a_scene, const std::optional<Scenes::Grip>& a_grip, bool a_relock = false)
     {
         if (g_armCount.load() == 0 || !a_actor) return;
         const auto fid = a_actor->GetFormID();
@@ -1257,9 +1265,11 @@ namespace Poses
         if (it == g_arms.end()) return;
         auto& h = *it;
         const auto now = std::chrono::steady_clock::now();
-        const float dt = std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
-        h.last = now;
-        h.t += dt;
+        const float dt = a_relock ? 0.0f : std::clamp(std::chrono::duration<float>(now - h.last).count(), 0.0f, 0.1f);
+        if (!a_relock) {
+            h.last = now;
+            h.t += dt;
+        }
         if (a_grip && !h.angleSet && !h.leaving && h.hand != a_grip->hand) h.hand = a_grip->hand, h.weight = 0.0f;   // the other one is the freer now
         h.scene = a_scene;
         const bool rest = a_scene && !a_grip && !h.angleSet;
@@ -1284,7 +1294,9 @@ namespace Poses
         h.snap.valid = false;
         if (!held.Whole()) return;
         const bool fine = mem.Begin(held);
-        if (!otherMem.Begin(other) || !fine) {   // the animation's own arm is broken this frame: not touched
+        const bool otherFine = otherMem.Begin(other);
+        h.otherFine = otherFine;
+        if (!otherFine || !fine) {   // the animation's own arm is broken this frame: not touched
             mem.End(held);
             otherMem.End(other);
             return;
@@ -1440,7 +1452,7 @@ namespace Poses
             const float bustU = h.bust / s;
             const float bustExtra = std::clamp(bustU - 11.5f, 0.0f, 10.0f);
             const float dualU0 = h.dualW * h.dualW * (3.0f - 2.0f * h.dualW);
-            const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+            const float ahead = std::clamp(23.8f + bustExtra * 0.28f, 23.8f, 26.8f);
             const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
             const float singleSideOff = 2.8f + bustPush * 1.8f - 0.6f * h.tapW;
             const float sideOff = singleSideOff * (1.0f - dualU0);
@@ -1458,7 +1470,7 @@ namespace Poses
             }
             want.up = up;
             // Holding elbow pulled firmly back & outward alongside the outer ribcage so the upper arm stays clear of the bust
-            readPole = side * (0.58f + 0.20f * bustPush) - up * 0.42f - fwd * 0.92f;
+            readPole = side * (0.68f + 0.20f * bustPush) - up * 0.42f - fwd * 1.12f;
         }
         if (h.glideT < 1.0f && !h.angleSet && !a_grip) {
             h.glideT = std::min(1.0f, h.glideT + dt / 0.36f);
@@ -1480,6 +1492,19 @@ namespace Poses
         const bool wantDual = dualEnabled && casualRead && !h.leaving && other.Whole() && (rawWantDual || now < h.dualHoldUntil);
         h.dualW = std::clamp(h.dualW + (wantDual ? dt / 0.60f : -dt / 0.60f), 0.0f, 1.0f);
         const float dualU = h.dualW * h.dualW * (3.0f - 2.0f * h.dualW);
+        h.lastDualU = dualU;
+
+        // 2.9.4: Clamp any LiveScreens fingertip point strictly onto the phone's current local glass bounds
+        // so a stale previous-frame slate->world transform can never yank the tapping hand off the phone!
+        auto clampToGlass = [&](const Device& a_dev, const RE::NiPoint3& a_pt) -> RE::NiPoint3 {
+            const auto gUp = a_dev.up;
+            const auto gRight = Unit(Cross(a_dev.normal, gUp), rightV);
+            const auto d = a_pt - a_dev.at;
+            const float gx = std::clamp(Dot(d, gRight), -3.8f * s, 3.8f * s);
+            const float gy = std::clamp(Dot(d, gUp), -7.6f * s, 7.6f * s);
+            const float gz = std::clamp(Dot(d, a_dev.normal), 0.0f, 1.2f * s);
+            return a_dev.at + gRight * gx + gUp * gy + a_dev.normal * gz;
+        };
 
         // Helper: compute exact left & right thumb 3D screen targets + landing sound sync for Dual-Grip
         auto computeDualTargets = [&](const Device& a_dev, RE::NiPoint3& a_leftTgt, RE::NiPoint3& a_rightTgt) {
@@ -1506,14 +1531,16 @@ namespace Poses
             auto nrm = a_dev.normal;
             if (live && live->dual && h.liveW > 0.0f) {
                 const float lk = h.liveW;
-                posL = posL + (live->leftAt - posL) * lk;
-                posR = posR + (live->rightAt - posR) * lk;
+                const auto cL = clampToGlass(a_dev, live->leftAt);
+                const auto cR = clampToGlass(a_dev, live->rightAt);
+                posL = posL + (cL - posL) * lk;
+                posR = posR + (cR - posR) * lk;
                 liftL = liftL + (live->leftLift * 1.15f - liftL) * lk;
                 liftR = liftR + (live->rightLift * 1.15f - liftR) * lk;
                 nrm = Unit(a_dev.normal + (live->normal - a_dev.normal) * lk, a_dev.normal);
             }
-            // Synchronized per-thumb sound-landing detection (independent left & right thumb strikes)
-            if (dualU > 0.5f && h.weight > 0.6f && !h.leaving) {
+            // Synchronized per-thumb sound-landing detection (independent left & right thumb strikes; skipped on dt=0 relock)
+            if (!a_relock && dualU > 0.5f && h.weight > 0.6f && !h.leaving) {
                 auto checkLanding = [&](float curLift, float& lastL, bool& wasUp, bool& wasFalling) {
                     if (wasUp && (curLift < 0.22f || (wasFalling && curLift > lastL && lastL < 0.85f))) ++h.touches, wasUp = false;
                     else if (curLift >= 0.35f && curLift >= lastL) wasUp = true;
@@ -1592,11 +1619,12 @@ namespace Poses
             auto nrm = a_dev.normal;
             if (const auto* lt = h.lastTip ? &*h.lastTip : nullptr; lt && live && h.liveW > 0.0f) {
                 const float k = h.liveW;
-                touch = touch + (lt->at - touch) * k;
+                const auto cAt = clampToGlass(a_dev, lt->at);
+                touch = touch + (cAt - touch) * k;
                 lift = lift + (lt->lift * 1.5f - lift) * k;
                 nrm = Unit(a_dev.normal + (lt->normal - a_dev.normal) * k, a_dev.normal);
             }
-            if (dualU <= 0.5f && h.tapW * h.weight > 0.6f && !h.leaving) {
+            if (!a_relock && dualU <= 0.5f && h.tapW * h.weight > 0.6f && !h.leaving) {
                 if (h.up && (lift < 0.2f || (h.falling && lift > h.lastLift && h.lastLift < 0.95f))) ++h.touches, h.up = false;
                 else if (lift >= 0.35f && lift >= h.lastLift) h.up = true;
                 h.falling = lift < h.lastLift;
@@ -1742,23 +1770,27 @@ namespace Poses
         }
         if (!h.told) {
             h.handNode.reset(held.b[kHand]);
+            h.otherNode.reset(other.b[kHand]);
             h.put = hand.translate;
+            h.putOther = other.b[kHand] ? other.b[kHand]->world.translate : RE::NiPoint3{};
             h.feetZ = a_actor->GetPosition().z;
             h.off = dev.at.GetDistance(want.at);
         }
         // 2.8.7: restore true previous-frame world transforms on arm bones so DLSS 5 NR / TAA motion vectors stay rock-solid
-        for (std::size_t i = 0; i < kChain; ++i) {
-            if (auto* b = held.b[i]) {
-                b->previousWorld = h.prevHeldValid ? h.prevHeldWorld[i] : b->world;
-                h.prevHeldWorld[i] = b->world;
+        if (!a_relock) {
+            for (std::size_t i = 0; i < kChain; ++i) {
+                if (auto* b = held.b[i]) {
+                    b->previousWorld = h.prevHeldValid ? h.prevHeldWorld[i] : b->world;
+                    h.prevHeldWorld[i] = b->world;
+                }
+                if (auto* b = other.b[i]) {
+                    b->previousWorld = h.prevOtherValid ? h.prevOtherWorld[i] : b->world;
+                    h.prevOtherWorld[i] = b->world;
+                }
             }
-            if (auto* b = other.b[i]) {
-                b->previousWorld = h.prevOtherValid ? h.prevOtherWorld[i] : b->world;
-                h.prevOtherWorld[i] = b->world;
-            }
+            h.prevHeldValid = true;
+            h.prevOtherValid = true;
         }
-        h.prevHeldValid = true;
-        h.prevOtherValid = true;
         CarryBounds(h, root, held, other, s, now);   // 2.6.0
     }
 
@@ -1955,12 +1987,53 @@ namespace Poses
         }
     }
 
-    // 2.1.6: for a report of an arm that hangs: where the hand of the first few held arms is when the frame is shown,
-    // against where it was put. More than a few units apart: something moved it after us.
+    // 2.9.4: Pre-Draw Arm Lock Pass (called from Eyes::BeforeDraw right before Main::Draw):
+    // Checks whether Skyrim's background animation batches or OGaze overwrote our held/tapping arms AFTER PlayerCamera::Update.
+    // Zero cost when untouched; if any arm bone moved away from mem.ours, immediately re-solves with dt = 0 before rendering!
+    bool LockArmsBeforeDraw()
+    {
+        if (g_armCount.load() == 0) return false;
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        if (paused) return false;
+        std::vector<std::pair<RE::FormID, bool>> dirty;
+        {
+            std::scoped_lock armLock(g_armMx);
+            for (auto& h : g_arms) {
+                if (h.leaving || !h.holds) continue;
+                auto* actor = RE::TESForm::LookupByID<RE::Actor>(h.fid);
+                auto* root = actor && actor->Is3DLoaded() && !actor->IsDead() ? actor->Get3D(false) : nullptr;
+                if (!root) continue;
+                const bool right = h.hand != 'l';
+                const auto held = Find(root, right), other = Find(root, !right);
+                const auto &mem = h.mem[right ? 1 : 0], &otherMem = h.mem[right ? 0 : 1];
+                auto overwritten = [](const Arm& a, const ArmMemory& m) {
+                    for (std::size_t i : { std::size_t{ 1 }, std::size_t{ 4 }, kHand }) {
+                        if (a.b[i] && m.set[i] && !ArmMemory::Same(a.b[i]->local, m.ours[i])) return true;
+                    }
+                    return false;
+                };
+                if (overwritten(held, mem) || (other.Whole() && overwritten(other, otherMem))) {
+                    ++h.rescued;
+                    dirty.emplace_back(h.fid, h.use == ArmUse::Selfie);
+                }
+            }
+        }
+        for (const auto& [fid, selfie] : dirty) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(fid);
+            if (!actor || !actor->Is3DLoaded()) continue;
+            const bool scene = Scenes::MayHold(actor);
+            std::optional<Scenes::Grip> grip;
+            if (scene) grip = Scenes::Hold(actor, selfie);
+            ArmFrame(actor, scene, grip, true);
+        }
+        return !dirty.empty();
+    }
+
+    // 2.1.6 / 2.9.4: Full both-arm telemetry (held + tapping/free arm drift, weights, Dual-Grip, and pre-draw rescues).
     void ArmDrawn()
     {
         static std::atomic<int> s_told{ 0 };
-        if (g_armCount.load() == 0 || s_told.load() >= 6) return;
+        if (g_armCount.load() == 0 || s_told.load() >= 12) return;
         std::unique_lock armLock(g_armMx, std::try_to_lock);
         if (!armLock) return;
         for (auto& h : g_arms) {
@@ -1968,8 +2041,11 @@ namespace Poses
             h.told = true;
             ++s_told;
             const auto at = h.handNode->world.translate;
-            logger::info("Poses: {:08X}'s device arm is up: the hand is {:.0f} units above the feet, the device {:.1f} from where it should be; the hand {:.1f} from where it was put when the frame is shown", h.fid, at.z - h.feetZ,
-                h.off, at.GetDistance(h.put));
+            const float heldDrift = at.GetDistance(h.put);
+            const float otherDrift = h.otherNode ? h.otherNode->world.translate.GetDistance(h.putOther) : -1.0f;
+            const char* mode = h.use == ArmUse::Show ? "Show" : h.use == ArmUse::Selfie ? "Selfie" : h.use == ArmUse::Film ? "Film" : "Read";
+            logger::info("Poses: {:08X}'s device arm is up ({}, hand {}): held z+{:.0f}u devOff {:.1f}u heldDrift {:.1f}u | otherDrift {:.1f}u tap={} tapW={:.2f} safeW={:.2f} restW={:.2f} dualU={:.2f} otherFine={} rescued={}",
+                h.fid, mode, h.hand, at.z - h.feetZ, h.off, heldDrift, otherDrift, h.tap, h.tapW, h.tapSafeW, h.freeRestW, h.lastDualU, h.otherFine ? 1 : 0, h.rescued);
             return;
         }
     }

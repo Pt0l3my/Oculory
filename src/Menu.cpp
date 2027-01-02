@@ -1636,6 +1636,10 @@ namespace
             Toggle(v, "wcCraftOrders", "Custom smithing, alchemy & enchanting orders",
                 "Lets you commission real craftable weapons, armor, potions, poisons, and enchanted gear by quantity (1-20) "
                 "from Skyrim's smiths, alchemists, and court wizards — collected in person or delivered by Oculory Courier.");
+            Toggle(v, "wcJobsSeverBridge", "Sync with SeverActions Enterprises & Economy",
+                "When SeverActions 4.9.6+ is installed, hiring on your enterprise vacancies registers real SeverActions retainers, "
+                "Collect-in-Person craft orders sync bidirectionally with SeverActions' CommissionStore, Oculory Jobs gold flows are "
+                "recorded in the SeverActions Cash-Book Ledger, and you can collect escrow, pay arrears, or collect steward vaults from Oculory Jobs.");
             Dep f(!On(v, "wcFlare"), false);
             Slider(v, "wcAdFlare", "Blue broadcasts from flare", 0.0f, 10.0f, "%.0f", true,
                 "An ad rings out in the announcement blue only from someone whose flare is at least this (2 = Burnished); below "
@@ -3157,7 +3161,8 @@ namespace
                 }
             }
             if (!On(v, "wcPhysical", true)) Slider(v, "wcSlateRange", "Within", 300.0f, 6000.0f, "%.0f units", true, "How far from you NPCs take the slate out.");
-            Slider(v, "wcLiveBright", "Live screen brightness", 20.0f, 300.0f, "%.0f%%", true, "How bright a live screen glows (120% by default). Taken up when the device next comes out.");
+            Slider(v, "wcLiveBright", "Live screen brightness", 10.0f, 200.0f, "%.0f%%", true,
+                "How bright live phone screens glow (85% by default). Updates held screens immediately and uses a calibrated highlight curve so photos stay detailed and never wash out to white under Community Shaders or HDR.");
             Slider(v, "wcScreenBright", "Photo brightness", 10.0f, 150.0f, "%.0f%%", true,
                 "How bright the slate's screen glows: the picture just taken, and the live World feed. The screen shows them by its own "
                 "light, not the room's or the device's, so it looks the same anywhere; lower it if bloom makes it glare. Pictures taken "

@@ -23,15 +23,18 @@ const SVC_CATS = [
 ];
 const SVC_ICON = { smithing: '\u2692\uFE0F', alchemy: '\u2697\uFE0F', enchanting: '\u2728', spell: '\uD83D\uDCD6', training: '\uD83C\uDFAF', healing: '\u2764\uFE0F', escort: '\uD83D\uDEE1\uFE0F', general: '\uD83D\uDCBC' };
 const CTYPE_LBL = { permanent: 'Permanent', temporary: 'Temporary', apprentice: 'Apprenticeship', freelance: 'Freelance' };
+const SEVER_JOBS = ['Auto', 'Merchant', 'Blacksmith', 'Alchemist', 'Miner', 'Guard', 'Mercenary', 'Farmer', 'Lumberjack', 'Hunter', 'Brewer', 'Tanner', 'Fence', 'Courtesan', 'Custom'];
+const SEVER_ARRS = ['Employed', 'Partnership', 'Vassalage', 'Sworn'];
 
 function vacancyCardHtml(v, highlight) {
   const empGo = v.employerKind === 'guild' ? `data-go="group:${esc(v.employerSlug)}"` : v.employerKind === 'business' ? `data-go="firm:${esc(v.employerSlug)}"` : 'data-go="book:firms"';
   const term = v.days > 0 ? `${v.days} days` : 'Ongoing';
   const statusPill = v.completed ? '<span class="jpill done">Completed</span>' : v.playerFilled ? '<span class="jpill yours">Your Contract</span>' : !v.open ? `<span class="jpill filled">Filled by ${esc(v.filledBy)}</span>` : '<span class="jpill open">Open</span>';
+  const severPill = v.severRetainer ? `<span class="jpill yours">SeverActions \u00b7 ${esc(v.severJob || 'Retainer')}</span>` : (v.yours && v.severJob ? `<span class="jterm">SA: ${esc(v.severJob)} (${esc(v.severArrangement || 'Employed')})</span>` : '');
   return `<article class="card jcard${highlight ? ' jhi' : ''}" data-key="vac:${v.id}">
     <div class="jhead">
       <div class="jht">
-        <div class="jbadges"><span class="jpill ct-${esc(v.contractType)}">${esc(CTYPE_LBL[v.contractType] || v.contractType)}</span>${statusPill}<span class="jterm">${esc(term)}</span></div>
+        <div class="jbadges"><span class="jpill ct-${esc(v.contractType)}">${esc(CTYPE_LBL[v.contractType] || v.contractType)}</span>${statusPill}${severPill}<span class="jterm">${esc(term)}</span></div>
         <h3>${esc(v.title)}</h3>
         <div class="jemp"><a class="lk" ${empGo}>${esc(v.employer)}</a> \u00b7 ${esc(v.town || 'Skyrim')} \u00b7 posted by <a class="lk" ${goP(v.poster)}>${esc(v.poster)}</a></div>
       </div>
@@ -44,6 +47,7 @@ function vacancyCardHtml(v, highlight) {
       <div class="jacts">
         ${v.open && !v.yours ? `<button class="pri" data-act="jobAct" data-a="accept" data-id="${v.id}">Accept Contract</button>` : ''}
         ${v.playerFilled && !v.completed ? `<button class="sec" data-act="jobAct" data-a="resign" data-id="${v.id}">Resign</button>` : ''}
+        ${v.severRetainer && v.filledBy ? `<button class="pri sm" data-act="jobAct" data-a="sever_collect" data-n="${esc(v.filledBy)}">Collect Escrow</button><button class="sec sm" data-act="jobAct" data-a="sever_pay_arrears" data-n="${esc(v.filledBy)}">Pay Arrears</button><button class="sec sm" data-act="jobAct" data-a="dismissretainer" data-n="${esc(v.filledBy)}">Dismiss</button>` : ''}
         ${v.yours ? `<button class="sec" data-act="jobAct" data-a="closevacancy" data-id="${v.id}">Close Listing</button>` : ''}
         <button class="sec" ${empGo}>${v.employerKind === 'guild' ? 'Guild Hall' : 'Business Page'}</button>
         ${shareBtnHtml(v.url, v.title + ' \u2014 ' + v.employer, 'jobs')}
@@ -149,6 +153,8 @@ function pageJobs(r) {
         <label>Duration (days, if temp)<input name="days" type="number" min="1" max="60" value="7"></label>
         <label>Completion Bonus (gold)<input name="bonus" type="number" min="0" max="5000" value="150"></label>
         <label>Town / Hold<input name="town" maxlength="48" value="Whiterun"></label>
+        ${J.severOn ? `<label>SeverActions Venture Role<select name="severJob">${SEVER_JOBS.map(j => `<option value="${j === 'Auto' ? '' : j}">${j === 'Auto' ? 'Auto-detect from title' : j}</option>`).join('')}</select></label>
+        <label>SeverActions Arrangement<select name="severArrangement">${SEVER_ARRS.map(a => `<option value="${a}">${a}</option>`).join('')}</select></label>` : ''}
       </div>
       <label style="display:block;margin-top:8px">Skills Needed<input name="skills" maxlength="80" placeholder="e.g. Combat, Smithing, Speech"></label>
       <label style="display:block;margin-top:8px">Role Description<textarea name="desc" rows="2" maxlength="240" placeholder="Describe duties, shifts, and expectations..."></textarea></label>
@@ -168,18 +174,49 @@ function pageJobs(r) {
     <p class="jnote">Every item, potion, enchantment, spell, and trainer below is read directly from your loaded Skyrim world. Commission custom quantities (1\u201320) and pick <b>Oculory Courier Delivery</b> (delivered straight to your inventory when finished) or <b>Collect in Person</b>.</p>
     <div class="jgrid">${list.length ? list.map(s => serviceCardHtml(s, hiSvc && lower(s.slug) === hiSvc)).join('') : `<div class="card">${empty('No service providers match your search.')}</div>`}</div>`;
   } else if (jobTab === 'mine') {
-    body = `<div class="jcols">
+    const sRet = J.severRetainers || [];
+    const linkedCommIds = new Set(orders.filter(o => o.severCommId > 0).map(o => o.severCommId));
+    const extComms = (J.severComms || []).filter(c => !linkedCommIds.has(c.id));
+    body = `${J.severOn ? `<section class="card jsec" style="margin-bottom:14px">
+      <div class="jhead" style="align-items:center">
+        <div class="jht">
+          <div class="jbadges"><span class="jpill yours">SeverActions 4.9.6 Bridge</span><span class="jterm">${sRet.length} active retainer${sRet.length === 1 ? '' : 's'}</span></div>
+          <h3>Enterprises, Escrow &amp; Hold Stewards</h3>
+          <div class="jemp">Synced live with SeverActions Enterprises, CommissionStore, and Cash-Book Ledger.</div>
+        </div>
+        <div class="jacts">
+          <button class="pri sm" data-act="jobAct" data-a="sever_collect_all">Collect All Escrow</button>
+          <button class="sec sm" data-act="jobAct" data-a="sever_pay_all_arrears">Pay All Arrears</button>
+        </div>
+      </div>
+      ${sRet.length ? `<div class="jlist" style="margin-top:10px">${sRet.map(rt => `<div class="japp-r">
+        <span ${goP(rt.name)} class="lk">${esc(rt.name)}</span>
+        <small>${rt.stewardHold ? `Steward of ${esc(rt.stewardHold)}` : 'Enterprise Retainer'}</small>
+        <div class="jacts">
+          <button class="pri sm" data-act="jobAct" data-a="sever_collect" data-n="${esc(rt.name)}">Collect</button>
+          <button class="sec sm" data-act="jobAct" data-a="sever_pay_arrears" data-n="${esc(rt.name)}">Pay Arrears</button>
+          ${rt.stewardHold ? `<button class="pri sm" data-act="jobAct" data-a="sever_steward_collect" data-hold="${esc(rt.stewardHold)}">Vault (${esc(rt.stewardHold)})</button>` : ''}
+          <button class="sec sm" data-act="jobAct" data-a="dismissretainer" data-n="${esc(rt.name)}">Dismiss</button>
+        </div>
+      </div>`).join('')}</div>` : '<p class="jnote" style="margin-top:8px">No active SeverActions retainers yet. Hire applicants from your Job Board vacancies or recruit in dialogue to register them here.</p>'}
+    </section>` : ''}
+    <div class="jcols">
       <section class="card jsec">
         <h3>Active Employment &amp; Hired Staff <small>${myContracts.length}</small></h3>
         ${myContracts.length ? `<div class="jlist">${myContracts.map(v => vacancyCardHtml(v, false)).join('')}</div>` : empty('You hold no active contracts and have no open enterprise listings yet. Browse the Job Board to sign on or post a vacancy.')}
       </section>
       <section class="card jsec">
-        <h3>Craft, Alchemy &amp; Enchanting Orders <small>${orders.length} total \u00b7 ${activeOrders.length} active</small></h3>
-        ${orders.length ? `<div class="jlist">${orders.map(o => `<div class="jord st-${esc(o.status)}">
+        <h3>Craft, Alchemy &amp; Enchanting Orders <small>${orders.length + extComms.length} total \u00b7 ${activeOrders.length} active</small></h3>
+        ${orders.length || extComms.length ? `<div class="jlist">${orders.map(o => `<div class="jord st-${esc(o.status)}">
           <div class="jord-h"><b>#${o.id} \u00b7 ${o.qty}x ${esc(o.itemName)}</b><span class="jpill st-${esc(o.status)}">${o.status === 'crafting' ? `Crafting (~${o.hoursLeft}h)` : o.status === 'ready' ? 'Ready for Pickup' : o.status === 'delivered' ? 'Delivered' : 'Collected'}</span></div>
-          <div class="jemp">From <a class="lk" ${goP(o.provider)}>${esc(o.provider)}</a>${o.businessSlug ? ` at <a class="lk" data-go="firm:${esc(o.businessSlug)}">${esc(o.business)}</a>` : ''} \u00b7 ${esc(o.town)}</div>
+          <div class="jemp">From <a class="lk" ${goP(o.provider)}>${esc(o.provider)}</a>${o.businessSlug ? ` at <a class="lk" data-go="firm:${esc(o.businessSlug)}">${esc(o.business)}</a>` : ''} \u00b7 ${esc(o.town)}${o.severCommId ? ` \u00b7 <span class="jterm">SA Comm #${o.severCommId}</span>` : ''}</div>
           <div class="jord-f"><small>${o.totalGold.toLocaleString('en-GB')}g paid \u00b7 ${o.delivery === 'courier' ? 'Oculory Courier Delivery' : 'Collect in Person'}</small>
             ${o.status === 'ready' ? `<button class="pri sm" data-act="jobAct" data-a="collect" data-id="${o.id}">Collect Order</button>` : ''}</div>
+        </div>`).join('')}${extComms.map(c => `<div class="jord st-${esc(c.status || 'crafting')}">
+          <div class="jord-h"><b>SA #${c.id} \u00b7 ${c.count}x ${esc(c.itemName)}</b><span class="jpill yours">SeverActions \u00b7 ${esc(c.status || (c.hoursLeft <= 0 ? 'Ready' : `~${c.hoursLeft}h`))}</span></div>
+          <div class="jemp">Crafter: <a class="lk" ${goP(c.crafter)}>${esc(c.crafter)}</a> \u00b7 Total ${Number(c.priceTotal || 0).toLocaleString('en-GB')}g${c.balanceDue ? ` (${Number(c.balanceDue).toLocaleString('en-GB')}g due on pickup)` : ' (paid)'}</div>
+          <div class="jord-f"><small>${c.hoursLeft <= 0 ? 'Ready at crafter' : `~${c.hoursLeft}h remaining`}</small>
+            <button class="sec sm" data-act="jobAct" data-a="sever_comm_remove" data-id="${c.id}">Clear</button></div>
         </div>`).join('')}</div>` : empty('No custom crafting orders placed yet. Open Craft & Services to commission weapons, armor, potions, or enchanted gear!')}
       </section>
     </div>`;

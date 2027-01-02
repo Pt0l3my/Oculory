@@ -509,7 +509,12 @@ namespace
     bool g_ownFrame = false;
     void BeforeDraw()
     {
-        if (std::exchange(g_cameraRan, false)) return;
+        if (std::exchange(g_cameraRan, false)) {
+            Util::Safely("Lock arms before draw", [] {
+                if (Poses::LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
+            });
+            return;
+        }
         auto* camera = RE::PlayerCamera::GetSingleton();
         auto* ui = RE::UI::GetSingleton();
         if (!g_worldReady.load() || !camera || !ui || ui->IsMenuOpen(RE::LoadingMenu::MENU_NAME)) return;

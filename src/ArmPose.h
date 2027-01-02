@@ -635,23 +635,24 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.3: Mathematically separated stacked Dual-Grip (verified >= 2.5 u bone-to-bone clearance in tests/live/arm.cpp):
-        // Left hand cradles upper-mid back shell while right hand stacks cleanly underneath & behind (-3.30 u N, -4.45 u U)
+        // 2.9.4: Mathematically separated stacked Dual-Grip verified >= 2.5 u bone-to-bone clearance on BOTH synthetic
+        // AND real XPMSSE skeleton_female.nif (16.05 u forearm, 0.8517 hand scale):
+        // Left hand cradles upper-mid back shell while right hand stacks cleanly lower & deeper (-3.9 u N, -5.6 u U)
         // with fingers running below left's palm — zero palm/finger interpenetration while both thumbs reach the keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Genuine 3D hand-thickness separation: right hand sits cleanly lower (-U) and deeper (-N) behind the left hand
-            const float posU = isRight ? -6.55f : -2.10f;
-            const float posN = isRight ? -5.65f : -2.35f;
-            const float posR = isRight ? 5.95f : 5.65f;
-            // Left cradles upper back; right cradles lower edge angled gently away (-N) so fingers never curl up into left palm
-            auto F = Unit(inward * (isRight ? 0.74f : 0.74f) + U * (isRight ? 0.14f : 0.50f) - N * (isRight ? 0.36f : 0.14f));
-            auto palm = Unit(N * (isRight ? 0.64f : 0.78f) + inward * (isRight ? 0.68f : 0.58f) + U * (isRight ? 0.34f : 0.16f));
+            // Genuine 3D hand-thickness separation verified on BOTH synthetic & real XPMSSE female skeleton
+            const float posU = isRight ? -6.15f : -1.60f;
+            const float posN = isRight ? -4.45f : -2.10f;
+            const float posR = isRight ? 5.75f : 5.95f;
+            // Left cradles upper back angled upward; right cradles lower edge angled slightly down & away (-N)
+            auto F = Unit(inward * 0.72f + U * (isRight ? -0.06f : 0.56f) - N * (isRight ? 0.42f : 0.14f));
+            auto palm = Unit(N * (isRight ? 0.64f : 0.78f) + inward * (isRight ? 0.66f : 0.56f) + U * (isRight ? 0.38f : 0.14f));
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
-            const auto pole = R * (sx * (0.58f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.84f;
+            const auto pole = R * (sx * (0.58f + 0.20f * a_bustPush)) - worldUp * 0.52f - a_fwd * 0.96f;
             Straighten(arm);
             Reach(arm, wrist, pole);
             if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {

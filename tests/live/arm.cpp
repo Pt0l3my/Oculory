@@ -250,13 +250,13 @@ static Frame Run(Skeleton& a_s, ArmMemory (&a_mem)[2], bool a_right, float a_bus
     const auto face = head->world.translate + (up * 3.0f + f.fwd * 4.0f) * s;
     const float bustExtra = std::clamp(a_bust - 11.5f, 0.0f, 10.0f);
     const float bustPush = std::clamp((a_bust - 10.0f) / 11.0f, 0.0f, 1.0f);
-    const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+    const float ahead = std::clamp(23.8f + bustExtra * 0.28f, 23.8f, 26.8f);
     const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
     const float sideOff = 2.8f + bustPush * 1.8f - 0.6f;   // tapping at tapW=1
     f.want.at = body->chest + (up * upOff + f.fwd * ahead + f.side * sideOff) * s;
     f.want.normal = Unit(Unit(face - f.want.at) + up * 0.08f);
     f.want.up = up;
-    const auto readPole = f.side * (0.58f + 0.20f * bustPush) - up * 0.42f - f.fwd * 0.92f;
+    const auto readPole = f.side * (0.68f + 0.20f * bustPush) - up * 0.42f - f.fwd * 1.12f;
     f.in = Hold(held, mem.anim[kHand], f.want, f.side, f.fwd, s, 0.0f, readPole);
     mem.End(held);
     const auto& hand = held.b[kHand]->world;
@@ -581,7 +581,7 @@ int main(int argc, char** argv)
                     Refresh(armR.Top());
                     const float bustExtra = std::clamp(bust - 11.5f, 0.0f, 10.0f);
                     const float bustPush = std::clamp((bust - 10.0f) / 11.0f, 0.0f, 1.0f);
-                    const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+                    const float ahead = std::clamp(23.8f + bustExtra * 0.28f, 23.8f, 26.8f);
                     const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
                     Device wantDual;
                     wantDual.at = body->chest + (up * upOff + body->fwd * ahead) * body->scale;

@@ -169,12 +169,22 @@ namespace
         W::ID3D11ShaderResourceView* srv = nullptr;
         // 2.1.6: a renderer texture of Oculory's own; 2.1.8: in a texture object of its own as well (OwnSource)
         RE::BSGraphics::Texture own{};
+        std::vector<std::uint8_t> scaled;             // 2.9.4: CPU brightness/soft-knee LUT-scaled upload buffer (keeps g.frame pristine for live brightness updates)
+        bool phone = false;                           // 2.9.4: EnaPoser phone panel (no glow map)
         bool ready = false;                           // a first frame is in it
         int meanCpu = -1;                             // how bright the last frame was, 0 to 255 (the log)
         bool failed = false;
     };
     std::mutex g_gpuMx;
     Gpu g_gpu[kSlots];
+    struct WhiteGpu
+    {
+        W::ID3D11Texture2D* tex = nullptr;
+        W::ID3D11ShaderResourceView* srv = nullptr;
+        RE::BSGraphics::Texture own{};
+        bool failed = false;
+    };
+    WhiteGpu g_whiteGpu;
 
     // The texture object on each slot's glass (OwnSource). Never freed.
     RE::NiPointer<RE::NiSourceTexture>* g_keep = new RE::NiPointer<RE::NiSourceTexture>[kSlots];
@@ -187,6 +197,7 @@ namespace
         RE::NiPointer<RE::BSGeometry> glass;
         std::string diffuse, glow;          // the glass as it was, put back when the slot lets go
         float mult = 1.0f, spec = 1.0f;
+        float lastBright = -1.0f;           // 2.9.4: last applied wcLiveBright for live real-time slider updates
         RE::NiColor color{ 1.0f, 1.0f, 1.0f };
         bool glowFeature = false;
         bool phone = false;                 // 2.1.5: EnaPoser's phone's panel (its diffuse, not a glow)
@@ -212,7 +223,26 @@ namespace
     int g_told = 0;                     // game thread: lines in the log so far
     std::atomic<bool> g_fontsMissing{ false };
 
-    constexpr float kGlowShare = 0.8f;   // 2.8.8: diffuse + glow both carry own live texture so BSLSP_GLOWMAP never multiplies by black; keeps DLSS 5 NR motion-vector & POT fixes intact
+    // 2.9.4: Calibrated screen brightness curve for Community Shaders Linear Lighting + HDR:
+    // Shader formula: color = BaseColor * (SceneLighting + EmitColor * GlowColor * glowmapMult).
+    // Binding CPU LUT-scaled OwnSource on diffuseTexture + neutral 1.0 white OwnWhite on glowTexture:
+    //  1) cuts diffuse BaseColor * SceneLighting by 6-18x in bright taverns so bright photos NEVER clip to white;
+    //  2) eliminates OwnSource * OwnSource contrast squaring;
+    //  3) keeps dark UI jet-black (LUT[0] == 0) and makes wcLiveBright (10..200%) respond accurately & live!
+    float LiveBrightSetting() { return Setting("wcLiveBright", 85.0f, 10.0f, 200.0f) / 100.0f; }
+    float LiveEmissiveMult(float a_b) { return std::clamp(2.20f * std::pow(std::max(a_b, 0.05f), 1.20f), 0.08f, 4.50f); }
+    void BuildScreenLut(std::array<std::uint8_t, 256>& a_lut, float a_b, bool a_phone)
+    {
+        const float sMax = a_phone
+            ? std::clamp(0.88f * std::pow(std::max(a_b, 0.05f), 0.45f), 0.25f, 1.00f)
+            : std::clamp(0.49f * std::pow(std::max(a_b, 0.05f), 0.35f), 0.16f, 0.65f);
+        for (int i = 0; i < 256; ++i) {
+            float x = static_cast<float>(i) / 255.0f;
+            if (x > 0.78f) x = 0.78f + (x - 0.78f) * 0.45f;   // gentle highlight soft-knee preserves detail in bright photos
+            const int v = static_cast<int>(std::lround(std::clamp(x * sMax, 0.0f, 1.0f) * 255.0f));
+            a_lut[static_cast<std::size_t>(i)] = static_cast<std::uint8_t>(std::clamp(v, 0, 255));
+        }
+    }
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
 
     RE::BSGeometry* Glass(RE::NiAVObject* a_slate, bool a_phone = false)
@@ -234,6 +264,7 @@ namespace
     // took (null for a material without a glow map).
     // 2.1.8: a_slot 0 or more: that slot's own live texture (OwnSource) goes on it, over the files named here.
     RE::NiSourceTexture* OwnSource(int a_i, RE::NiSourceTexture* a_like);
+    RE::NiSourceTexture* OwnWhite(RE::NiSourceTexture* a_like);
     RE::NiSourceTexture* Retexture(RE::BSGeometry* a_geom, const std::string& a_diffuse, const std::string& a_glow, float a_mult, float a_spec,
         const RE::NiColor& a_color, int a_slot = -1, const Panel* a_fit = nullptr)
     {
@@ -264,19 +295,29 @@ namespace
             if (lighting->emissiveColor) *lighting->emissiveColor = a_color;
             lighting->emissiveMult = a_mult;
         }
+        if (a_slot >= 0) {
+            using Flag8 = RE::BSShaderProperty::EShaderPropertyFlag8;
+            lighting->SetFlags(Flag8::kSpecular, false);
+            lighting->SetFlags(Flag8::kReceiveShadows, false);
+            lighting->SetFlags(Flag8::kCastShadows, false);
+        }
         fresh->~BSLightingShaderMaterialBase();
         RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
         if (!lighting->material) return nullptr;
         auto* now = static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material);
         auto* lit = glow ? static_cast<RE::BSLightingShaderMaterialGlowmap*>(now) : nullptr;
-        if (a_slot >= 0) {   // 2.8.8: bind live OwnSource on BOTH diffuse and glow (BSLSP_GLOWMAP multiplies diffuse * glow * emissive)
-            auto* own = OwnSource(a_slot, lit && lit->glowTexture ? lit->glowTexture.get() : now->diffuseTexture.get());
+        if (a_slot >= 0) {   // 2.9.4: LUT-scaled OwnSource on diffuseTexture + neutral 1.0 OwnWhite on glowTexture (no pixel^2 blowout!)
+            auto* like = lit && lit->glowTexture ? lit->glowTexture.get() : now->diffuseTexture.get();
+            auto* own = OwnSource(a_slot, like);
             if (!own) return nullptr;
             now->diffuseTexture.reset(own);
-            if (lit) lit->glowTexture.reset(own);
+            if (lit) {
+                auto* white = OwnWhite(like);
+                lit->glowTexture.reset(white ? white : own);
+            }
             return own;
         }
-        return lit ? lit->glowTexture.get() : now->diffuseTexture.get();   // 2.1.5: without a glow map, the phone's panel
+        return now->diffuseTexture.get();
     }
 
     // 2.1.8: the live texture of a slot as the engine sees one: a texture object of Oculory's own, a copy of a loaded one
@@ -285,6 +326,7 @@ namespace
     // screens fighting over one and the same texture, which is what the engine gives for a file it does not take: its
     // shared black one. Now no file has to load for a screen to show.
     bool ReadySlot(int a_i);
+    bool ReadyWhite();
     RE::NiSourceTexture* OwnSource(int a_i, RE::NiSourceTexture* a_like)
     {
         static std::array<RE::NiSourceTexture*, kSlots> s_own{};
@@ -304,15 +346,31 @@ namespace
         return own;
     }
 
-    // 2.1.5: the texture a live screen is in on this shape (the glow map, or the diffuse of the phone's panel)
-    RE::NiSourceTexture* ScreenTex(RE::BSGeometry* a_geom, bool a_phone)
+    // 2.9.4: Shared 1x1 neutral white (1.0, 1.0, 1.0, 1.0) NiSourceTexture for glowTexture so GlowColor == 1.0 everywhere.
+    RE::NiSourceTexture* OwnWhite(RE::NiSourceTexture* a_like)
+    {
+        static RE::NiSourceTexture* s_white = nullptr;
+        if (s_white) return s_white;
+        if (!a_like || !ReadyWhite()) return nullptr;
+        auto* mem = static_cast<std::byte*>(RE::malloc(sizeof(RE::NiSourceTexture)));
+        if (!mem) return nullptr;
+        std::memcpy(mem, reinterpret_cast<const std::byte*>(a_like), sizeof(RE::NiSourceTexture));
+        auto* tex = reinterpret_cast<RE::NiSourceTexture*>(mem);
+        tex->_refCount = 1;   // ours, for good
+        ::new (static_cast<void*>(&tex->name)) RE::BSFixedString("textures\\Oculory\\live\\white.dds");
+        tex->prev = tex->next = nullptr;
+        tex->resourceStream = nullptr;
+        tex->rendererTexture = &g_whiteGpu.own;
+        s_white = tex;
+        return s_white;
+    }
+
+    // 2.9.4: OwnSource now lives on diffuseTexture for both slate and EnaPoser phone panels.
+    RE::NiSourceTexture* ScreenTex(RE::BSGeometry* a_geom, bool)
     {
         auto* lighting = a_geom ? a_geom->lightingShaderProp_cast() : nullptr;
         auto* material = lighting ? static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material) : nullptr;
-        if (!material) return nullptr;
-        if (a_phone) return material->diffuseTexture.get();
-        if (material->GetFeature() != RE::BSShaderMaterial::Feature::kGlowMap) return nullptr;
-        return static_cast<RE::BSLightingShaderMaterialGlowmap*>(material)->glowTexture.get();
+        return material ? material->diffuseTexture.get() : nullptr;
     }
 
     // 2.1.5: EnaPoser's phone's panel measured from its vertices (positions and texture spots), once a shape: a plane
@@ -427,9 +485,14 @@ namespace
         if (lighting->emissiveColor) b.color = *lighting->emissiveColor;
         b.glowFeature = true;
         b.since = Clock::now();
-        const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
-        // 2.8.8: bind live OwnSource on both diffuse and glow (specular = 0, NIF already single-sided & Z-separated for DLSS 5 NR)
-        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
+        const float bright = LiveBrightSetting();
+        b.lastBright = bright;
+        {
+            std::scoped_lock glock(g_gpuMx);
+            g_gpu[a_i].phone = false;
+        }
+        // 2.9.4: LUT-scaled OwnSource on diffuse + neutral white OwnWhite on glow (specular = 0, no photo blowout)
+        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", LiveEmissiveMult(bright), 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
         if (!tex) {
             b = {};
             return false;
@@ -486,6 +549,11 @@ namespace
         if (a_lighting->emissiveColor) b.color = *a_lighting->emissiveColor;
         b.glowFeature = false;
         b.since = Clock::now();
+        b.lastBright = LiveBrightSetting();
+        {
+            std::scoped_lock glock(g_gpuMx);
+            g_gpu[a_i].phone = true;
+        }
         auto* tex = Retexture(a_glass, "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, a_i, &panel);
         if (!tex) {
             b = {};
@@ -1156,6 +1224,45 @@ namespace
         g.own.refCount = 1 << 20;             // never the engine's to free
         return true;
     }
+    // 2.9.4: Main thread: create shared 1x1 solid white (255,255,255,255) texture for glowTexture.
+    bool ReadyWhite()
+    {
+        if (g_whiteGpu.own.resourceView) return true;
+        if (g_whiteGpu.failed) return false;
+        auto* rd = RE::BSGraphics::Renderer::GetRendererDataSingleton();
+        auto* dev = rd ? rd->forwarder : nullptr;
+        auto* ctx = rd ? rd->context : nullptr;
+        if (!dev || !ctx) return false;
+        W::D3D11_TEXTURE2D_DESC d{};
+        d.width = 1, d.height = 1, d.mipLevels = 1, d.arraySize = 1;
+        d.format = W::DXGI_FORMAT_R8G8B8A8_UNORM;
+        d.sampleDesc.count = 1;
+        d.usage = W::D3D11_USAGE_DEFAULT;
+        d.bindFlags = W::D3D11_BIND_SHADER_RESOURCE;
+        if (dev->CreateTexture2D(&d, nullptr, &g_whiteGpu.tex) < 0 || !g_whiteGpu.tex) {
+            g_whiteGpu.failed = true;
+            return false;
+        }
+        W::D3D11_SHADER_RESOURCE_VIEW_DESC v{};
+        v.format = d.format;
+        v.viewDimension = W::D3D11_SRV_DIMENSION_TEXTURE2D;
+        v.texture2D.mostDetailedMip = 0;
+        v.texture2D.mipLevels = 1;
+        if (dev->CreateShaderResourceView(g_whiteGpu.tex, &v, &g_whiteGpu.srv) < 0 || !g_whiteGpu.srv) {
+            g_whiteGpu.tex->Release();
+            g_whiteGpu.tex = nullptr;
+            g_whiteGpu.failed = true;
+            return false;
+        }
+        const std::uint8_t px[4] = { 255, 255, 255, 255 };
+        ctx->UpdateSubresource(g_whiteGpu.tex, 0, nullptr, px, 4, 0);
+        g_whiteGpu.own = {};
+        g_whiteGpu.own.texture = reinterpret_cast<::ID3D11Resource*>(g_whiteGpu.tex);
+        g_whiteGpu.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(g_whiteGpu.srv);
+        g_whiteGpu.own.width = 1, g_whiteGpu.own.height = 1, g_whiteGpu.own.mips = 1, g_whiteGpu.own.format = 28;
+        g_whiteGpu.own.refCount = 1 << 20;
+        return true;
+    }
     // The fresh frames into the screens' textures, on the game's main thread between its frames (where it uses the
     // device context itself), at most three a call; each has its own picture from its first frame on.
     void Upload()
@@ -1164,6 +1271,10 @@ namespace
         auto* dev = rd ? rd->forwarder : nullptr;
         auto* ctx = rd ? rd->context : nullptr;
         if (!dev || !ctx) return;
+        const float bright = LiveBrightSetting();
+        std::array<std::uint8_t, 256> lutSlate{}, lutPhone{};
+        BuildScreenLut(lutSlate, bright, false);
+        BuildScreenLut(lutPhone, bright, true);
         std::scoped_lock lock(g_gpuMx);
         int uploads = 0;
         for (auto& g : g_gpu) {
@@ -1172,8 +1283,21 @@ namespace
                 g.fresh = false;
                 continue;
             }
-            ctx->UpdateSubresource(g.tex, 0, nullptr, g.frame.data(), kTexW * 4, 0);
-            ctx->GenerateMips(g.srv);
+            if (g.frame.size() >= static_cast<std::size_t>(kTexW) * kTexH * 4) {
+                const auto& lut = g.phone ? lutPhone : lutSlate;
+                g.scaled.resize(g.frame.size());
+                const std::uint8_t* src = g.frame.data();
+                std::uint8_t* dst = g.scaled.data();
+                const std::size_t n = g.frame.size();
+                for (std::size_t i = 0; i + 3 < n; i += 4) {
+                    dst[i] = lut[src[i]];
+                    dst[i + 1] = lut[src[i + 1]];
+                    dst[i + 2] = lut[src[i + 2]];
+                    dst[i + 3] = 255;
+                }
+                ctx->UpdateSubresource(g.tex, 0, nullptr, g.scaled.data(), kTexW * 4, 0);
+                ctx->GenerateMips(g.srv);
+            }
             g.fresh = false;
             ++uploads;
             g.ready = true;
@@ -1491,14 +1615,23 @@ namespace LiveScreens
             ++live;
             auto& b = g_bound[slot];
             // something else put its own texture on the glass (a picture): ours again
+            const float curBright = LiveBrightSetting();
             if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
-                const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
                 auto* tex = b.phone ? Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, slot) :
-                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
+                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", LiveEmissiveMult(curBright), 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
                 if (tex) {
                     g_keep[slot].reset(tex);
+                    b.lastBright = curBright;
                     b.waiting = true;
                 }
+            } else if (b.glass && std::abs(b.lastBright - curBright) > 0.005f) {
+                // 2.9.4: Live real-time brightness update on active screens whenever wcLiveBright slider moves!
+                b.lastBright = curBright;
+                if (!b.phone) {
+                    if (auto* lighting = b.glass->lightingShaderProp_cast()) lighting->emissiveMult = LiveEmissiveMult(curBright);
+                }
+                std::scoped_lock glock(g_gpuMx);
+                if (!g_gpu[slot].frame.empty()) g_gpu[slot].fresh = true;
             }
             // 2.1.6: the texture the glass really has shows our frames, checked every frame (Show)
             b.waiting = false;

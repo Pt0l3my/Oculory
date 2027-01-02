@@ -1472,6 +1472,22 @@ namespace
             if (end - at < 14) p.crabs.push_back(a_line.text.substr(at + 1, end - at - 1));
             at = end + 1;
         }
+        // 2.9.4: also count :mudcrab:, crab emoji (🦀), and real mudcrab photos/selfies/memes toward mudcrab quests
+        for (std::size_t at = 0; (at = a_line.text.find(":mudcrab:", at)) != std::string::npos; at += 9) p.crabs.push_back("mudcrab");
+        for (std::size_t at = 0; (at = a_line.text.find("\xF0\x9F\xA6\x80", at)) != std::string::npos; at += 4) p.crabs.push_back("crab_emoji");
+        if (!pics.empty()) {
+            const auto txtLow = Util::Lower(p.text);
+            const auto hasCrabWord = [](const std::string& a_s) {
+                return a_s.find("mudcrab") != std::string::npos || a_s.find("mudrab") != std::string::npos || a_s.find("crab") != std::string::npos;
+            };
+            const bool textMentionsCrab = hasCrabWord(txtLow);
+            for (const auto& f : pics) {
+                const auto descLow = Util::Lower(PictureText(f));
+                if (hasCrabWord(descLow) || textMentionsCrab) {
+                    p.crabs.push_back("photo_mudcrab");
+                }
+            }
+        }
         Ledger::Posted(a_line.player ? std::string{} : a_line.who, p);
         // 2.6.4: you, answering somebody who asks for something (people's own answers count with the deal)
         if (a_line.player && p.reply && !p.self) if (const auto* asked = LineById(a_line.re); asked && !Requests::Wanted(asked->text).empty()) Ledger::Count({}, "answers");

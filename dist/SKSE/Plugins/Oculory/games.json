@@ -249,10 +249,10 @@
   {
    "id": "faces",
    "name": "Without Words",
-   "what": "answer {n} posts with nothing but emojis",
+   "what": "answer {n} post with nothing but emojis",
    "every": "day",
    "stat": "emojis",
-   "n": 2,
+   "n": 1,
    "points": 100,
    "renown": 2,
    "gods": [
@@ -268,10 +268,10 @@
   {
    "id": "crabs",
    "name": "Claws Out",
-   "what": "post {n} mudcrab emojis",
+   "what": "post a mudcrab photo or mudcrab emoji",
    "every": "day",
    "stat": "crabs",
-   "n": 2,
+   "n": 1,
    "points": 100,
    "renown": 2,
    "gods": [
@@ -345,7 +345,7 @@
    "what": "sell {n} things",
    "every": "day",
    "stat": "sold",
-   "n": 8,
+   "n": 3,
    "points": 150,
    "renown": 2,
    "gods": [
@@ -382,7 +382,7 @@
    "what": "write {n} lines in party chat",
    "every": "day",
    "stat": "party_lines",
-   "n": 4,
+   "n": 2,
    "points": 120,
    "renown": 2,
    "gods": [
@@ -477,7 +477,7 @@
    "what": "have your shorts watched {n} times",
    "every": "day",
    "stat": "views_all",
-   "n": 40,
+   "n": 15,
    "points": 150,
    "renown": 2,
    "gods": [
@@ -539,7 +539,7 @@
     "Namira"
    ],
    "needs": [],
-   "only": ""
+   "only": "you"
   },
   {
    "id": "forge",
@@ -547,7 +547,7 @@
    "what": "make {n} weapons or pieces of armour",
    "every": "day",
    "stat": "forged",
-   "n": 3,
+   "n": 2,
    "points": 140,
    "renown": 2,
    "gods": [
@@ -556,7 +556,7 @@
     "Mehrunes Dagon"
    ],
    "needs": [],
-   "only": ""
+   "only": "you"
   },
   {
    "id": "brew",
@@ -564,7 +564,7 @@
    "what": "brew {n} potions",
    "every": "day",
    "stat": "brewed",
-   "n": 4,
+   "n": 2,
    "points": 130,
    "renown": 2,
    "gods": [
@@ -573,7 +573,7 @@
     "Namira"
    ],
    "needs": [],
-   "only": ""
+   "only": "you"
   },
   {
    "id": "dungeon",
@@ -615,7 +615,7 @@
    "what": "put {n} undead back to rest",
    "every": "day",
    "stat": "undead",
-   "n": 6,
+   "n": 3,
    "points": 160,
    "renown": 2,
    "gods": [
@@ -683,7 +683,7 @@
    "what": "open {n} chests",
    "every": "day",
    "stat": "chests",
-   "n": 5,
+   "n": 3,
    "points": 130,
    "renown": 2,
    "gods": [
@@ -700,7 +700,7 @@
    "what": "eat {n} meals",
    "every": "day",
    "stat": "eaten",
-   "n": 4,
+   "n": 2,
    "points": 100,
    "renown": 2,
    "gods": [
@@ -751,7 +751,7 @@
    "what": "bring down {n} monsters",
    "every": "day",
    "stat": "creatures",
-   "n": 4,
+   "n": 2,
    "points": 150,
    "renown": 2,
    "gods": [
@@ -802,7 +802,7 @@
    "what": "shout {n} times",
    "every": "day",
    "stat": "shouted",
-   "n": 5,
+   "n": 3,
    "points": 120,
    "renown": 2,
    "gods": [
@@ -836,7 +836,7 @@
    "what": "pick {n} plants",
    "every": "day",
    "stat": "picked",
-   "n": 10,
+   "n": 5,
    "points": 110,
    "renown": 2,
    "gods": [
@@ -870,7 +870,7 @@
    "what": "catch {n} butterflies, moths or dragonflies",
    "every": "day",
    "stat": "wings",
-   "n": 4,
+   "n": 2,
    "points": 110,
    "renown": 2,
    "gods": [
@@ -1067,7 +1067,7 @@
    "only": "",
    "type": "two",
    "stat2": "sold",
-   "m": 5
+   "m": 2
   },
   {
    "id": "d_word_two",
@@ -1135,7 +1135,7 @@
    "what": "give {n} likes, all of Skyrim together",
    "every": "day",
    "stat": "likes_given",
-   "n": 60,
+   "n": 25,
    "points": 130,
    "renown": 2,
    "gods": [
@@ -1155,7 +1155,7 @@
    "what": "write {n} posts, all of Skyrim together",
    "every": "day",
    "stat": "posts",
-   "n": 70,
+   "n": 30,
    "points": 120,
    "renown": 2,
    "gods": [
@@ -1170,10 +1170,10 @@
   {
    "id": "d_all_crabs",
    "name": "The Great Crab Count",
-   "what": "post {n} mudcrabs, all of Skyrim together",
+   "what": "post {n} mudcrab photos or mudcrab emojis, all of Skyrim together",
    "every": "day",
    "stat": "crabs",
-   "n": 12,
+   "n": 3,
    "points": 130,
    "renown": 2,
    "gods": [
@@ -1193,7 +1193,7 @@
    "what": "sell {n} things, all of Skyrim together",
    "every": "day",
    "stat": "sold",
-   "n": 250,
+   "n": 40,
    "points": 140,
    "renown": 2,
    "gods": [
@@ -1213,7 +1213,7 @@
    "what": "take a side: write posts for {a}, or like other people's for {b}",
    "every": "day",
    "stat": "posts",
-   "n": 40,
+   "n": 15,
    "points": 180,
    "renown": 2,
    "gods": [
@@ -1227,7 +1227,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "likes_given",
-   "m": 50
+   "m": 20
   },
   {
    "id": "d_side_face",
@@ -1235,7 +1235,7 @@
    "what": "take a side: post selfies for {a}, or photos of anything else for {b}",
    "every": "day",
    "stat": "selfies",
-   "n": 6,
+   "n": 4,
    "points": 180,
    "renown": 2,
    "gods": [
@@ -1250,7 +1250,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "photos",
-   "m": 5
+   "m": 4
   },
   {
    "id": "d_side_say",
@@ -1258,7 +1258,7 @@
    "what": "take a side: answer posts for {a}, or whisper for {b}",
    "every": "day",
    "stat": "replies",
-   "n": 40,
+   "n": 15,
    "points": 170,
    "renown": 2,
    "gods": [
@@ -1270,7 +1270,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "whispers",
-   "m": 20
+   "m": 8
   },
   {
    "id": "d_side_trade",
@@ -1278,7 +1278,7 @@
    "what": "take a side: sell things for {a}, or ask the market for things for {b}",
    "every": "day",
    "stat": "sold",
-   "n": 200,
+   "n": 35,
    "points": 180,
    "renown": 2,
    "gods": [
@@ -1292,7 +1292,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "wanted",
-   "m": 12
+   "m": 5
   },
   {
    "id": "w_likes",
@@ -1300,7 +1300,7 @@
    "what": "collect {n} likes",
    "every": "week",
    "stat": "likes_got",
-   "n": 20,
+   "n": 10,
    "points": 800,
    "renown": 10,
    "gods": [
@@ -1319,7 +1319,7 @@
    "what": "be hyped {n} times",
    "every": "week",
    "stat": "boosts_got",
-   "n": 4,
+   "n": 2,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1339,7 +1339,7 @@
    "what": "write {n} posts",
    "every": "week",
    "stat": "posts",
-   "n": 15,
+   "n": 8,
    "points": 600,
    "renown": 10,
    "gods": [
@@ -1375,7 +1375,7 @@
    "what": "sell {n} things",
    "every": "week",
    "stat": "sold",
-   "n": 45,
+   "n": 12,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1413,7 +1413,7 @@
    "what": "post {n} selfies",
    "every": "week",
    "stat": "selfies",
-   "n": 5,
+   "n": 3,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1432,7 +1432,7 @@
    "what": "write {n} posts that get five reactions",
    "every": "week",
    "stat": "crowds",
-   "n": 3,
+   "n": 2,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1489,7 +1489,7 @@
    "what": "have your shorts watched {n} times",
    "every": "week",
    "stat": "views_all",
-   "n": 400,
+   "n": 100,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1527,7 +1527,7 @@
    "what": "clear {n} dungeons",
    "every": "week",
    "stat": "dungeons",
-   "n": 4,
+   "n": 2,
    "points": 1000,
    "renown": 10,
    "gods": [
@@ -1578,7 +1578,7 @@
    "what": "improve {n} weapons or pieces of armour",
    "every": "week",
    "stat": "improved",
-   "n": 12,
+   "n": 5,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1612,7 +1612,7 @@
    "what": "bring down {n} monsters",
    "every": "week",
    "stat": "creatures",
-   "n": 20,
+   "n": 8,
    "points": 850,
    "renown": 10,
    "gods": [
@@ -1629,7 +1629,7 @@
    "what": "put {n} undead back to rest",
    "every": "week",
    "stat": "undead",
-   "n": 35,
+   "n": 12,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1663,7 +1663,7 @@
    "what": "discover {n} places",
    "every": "week",
    "stat": "places",
-   "n": 10,
+   "n": 4,
    "points": 850,
    "renown": 10,
    "gods": [
@@ -1680,7 +1680,7 @@
    "what": "read {n} books",
    "every": "week",
    "stat": "books",
-   "n": 10,
+   "n": 5,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1716,7 +1716,7 @@
    "what": "finish {n} quests of the day",
    "every": "week",
    "stat": "d_quests",
-   "n": 6,
+   "n": 3,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1733,7 +1733,7 @@
    "what": "write {n} posts and collect {m} likes",
    "every": "week",
    "stat": "posts",
-   "n": 12,
+   "n": 6,
    "points": 850,
    "renown": 10,
    "gods": [
@@ -1747,7 +1747,7 @@
    "only": "",
    "type": "two",
    "stat2": "likes_got",
-   "m": 12
+   "m": 6
   },
   {
    "id": "w_studio_two",
@@ -1755,7 +1755,7 @@
    "what": "post {n} selfies and {m} photos of anything else",
    "every": "week",
    "stat": "selfies",
-   "n": 3,
+   "n": 2,
    "points": 850,
    "renown": 10,
    "gods": [
@@ -1770,7 +1770,7 @@
    "only": "",
    "type": "two",
    "stat2": "photos",
-   "m": 3
+   "m": 2
   },
   {
    "id": "w_all_likes",
@@ -1778,7 +1778,7 @@
    "what": "give {n} likes, all of Skyrim together",
    "every": "week",
    "stat": "likes_given",
-   "n": 450,
+   "n": 150,
    "points": 700,
    "renown": 10,
    "gods": [
@@ -1798,7 +1798,7 @@
    "what": "close {n} deals, all of Skyrim together",
    "every": "week",
    "stat": "deals",
-   "n": 60,
+   "n": 20,
    "points": 750,
    "renown": 10,
    "gods": [
@@ -1818,7 +1818,7 @@
    "what": "take a side: write posts for {a}, or put up memes, for {b}",
    "every": "week",
    "stat": "posts",
-   "n": 300,
+   "n": 80,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1832,7 +1832,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "memes",
-   "m": 25
+   "m": 10
   },
   {
    "id": "w_side_hype",
@@ -1840,7 +1840,7 @@
    "what": "take a side: hype posts for {a}, or earn gold for {b}",
    "every": "week",
    "stat": "hype_given",
-   "n": 40,
+   "n": 12,
    "points": 900,
    "renown": 10,
    "gods": [
@@ -1856,7 +1856,7 @@
    "only": "",
    "type": "rivals",
    "stat2": "gold",
-   "m": 9000
+   "m": 2500
   }
  ],
  "events": [
@@ -2050,7 +2050,7 @@
   {
    "id": "e_crabs",
    "name": "The Mudcrab Moon",
-   "what": "whoever posts the most mudcrabs by the end wins",
+   "what": "whoever posts the most mudcrab photos or mudcrab emojis by the end wins",
    "type": "most",
    "hours": 24,
    "points": 1000,

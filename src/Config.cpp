@@ -116,6 +116,7 @@ namespace
             { "wcAdsQuests", true },          // quest givers (SkyrimNet's quest leads)
             { "wcJobs", true },               // 2.9.3: Oculory Jobs, Contracts & Self-Employed Exchange
             { "wcCraftOrders", true },        // 2.9.3: custom smithing/alchemy/enchanting orders by quantity (Collect or Oculory Courier)
+            { "wcJobsSeverBridge", true },    // 2.9.4: bidirectional SeverActions 4.9.6 Enterprises, CommissionStore & Cash-Book Ledger bridge
             { "wcRowNoticeShown", false },    // 2.1.2: the one-time chatbox note about the oculory_network row
             { "wcVariant", "" },              // another SkyrimNet LLM row ("" = Oculory's own, oculory_network; 2.0.8)
             { "wcReactVariant", "" },         // 2.1.5: the reactions turn on a row of its own ("" = Oculory's row)
@@ -313,7 +314,7 @@ namespace
             { "wcLiveScreens", true },        // 2.1.4: the World feed live on the slate while an NPC scrolls it, with their finger
             { "wcLiveApps", true },           // 2.1.5: the screen follows what they do: writing, reacting, SkyBook, the Flare shop, the camera, SkyTube, banners
             { "wcLiveIntro", true },          // 2.1.5: a device just taken out opens from its lock screen and home screen
-            { "wcLiveBright", 120 },         // 2.1.6: how bright a live screen glows, in percent (a photo on the screen: wcScreenBright)
+            { "wcLiveBright", 85 },          // 2.9.4: calibrated live screen brightness (10 to 200%, live-updated with highlight soft-knee so photos never clip under Community Shaders)
             { "wcLivePhone", true },          // 2.1.5: EnaPoser's phone (wcDevicePhone) gets the live screen on its panel too
             { "wcLiveMax", 4 },               // 2.1.4: live screens at once at most (1 to 8), the nearest first
             { "wcLiveRange", 840 },           // 2.1.4: within this distance of the camera (game units; about 12 m)

@@ -52,6 +52,9 @@ namespace
         bool playerFilled = false;
         int hiredDay = 0;
         int paidDay = 0;
+        std::string severJob;           // 2.9.4: SeverActions Venture_Hire job tag (Miner, Merchant, Blacksmith, ...)
+        std::string severArrangement;   // 2.9.4: Employed, Partnership, Vassalage, Sworn
+        bool severRetainer = false;     // 2.9.4: registered as a SeverActions Enterprise retainer
         std::vector<Applicant> apps;
     };
 
@@ -74,6 +77,7 @@ namespace
         std::string status;        // "crafting" | "ready" | "delivered" | "collected" | "cancelled"
         std::string town;
         std::string notes;
+        int severCommId = 0;       // 2.9.4: linked SeverActions CommissionStore ID (when Collect in Person)
     };
 
     struct SelfEmployed
@@ -147,6 +151,364 @@ namespace
     int g_lastSeedDay = -999;
     int g_lastPayrollDay = -999;
     std::chrono::steady_clock::time_point g_lastTick{};
+    std::chrono::steady_clock::time_point g_lastSeverPoll{};
+
+    // 2.9.4: SeverActions 4.9.6+ Enterprise / CommissionStore / Cash-Book Ledger bridge cache
+    struct SeverRetainerInfo
+    {
+        RE::FormID fid = 0;
+        std::string name;
+        std::string stewardHold;
+    };
+    struct SeverCommInfo
+    {
+        int id = 0;
+        std::string crafter;
+        std::string itemName;
+        int count = 1;
+        int priceTotal = 0;
+        int balanceDue = 0;
+        float readyAtDays = 0.0f;
+        std::string status;
+    };
+    std::vector<SeverRetainerInfo> g_severRetainers;
+    std::unordered_set<std::string> g_severRetainerNames;
+    std::vector<SeverCommInfo> g_severComms;
+    std::vector<SeverRetainerInfo> g_severStagingRetainers;
+    std::unordered_map<int, SeverCommInfo> g_severStagingComms;
+    std::unordered_map<int, int> g_severCommPendingFields;
+
+    void PushBrowser();
+
+    bool SeverActive()
+    {
+        static const bool hasMod = [] {
+            auto* dh = RE::TESDataHandler::GetSingleton();
+            return dh && dh->LookupModByName("SeverActions.esp") != nullptr;
+        }();
+        return hasMod && Config::Get("ecEnterprises") != json(false) && Config::Get("wcJobsSeverBridge") != json(false);
+    }
+
+    RE::Actor* FindActorByName(const std::string& a_name)
+    {
+        if (a_name.empty()) return nullptr;
+        if (const auto tr = WorldChat::TraderOf(a_name); tr.ref) {
+            if (auto* a = RE::TESForm::LookupByID<RE::Actor>(tr.ref); a && !a->IsDead()) return a;
+        }
+        const auto low = Util::Lower(a_name);
+        if (auto* pl = RE::ProcessLists::GetSingleton()) {
+            const auto checkArr = [&](const RE::BSTArray<RE::ActorHandle>& arr) -> RE::Actor* {
+                for (const auto& h : arr) {
+                    if (auto a = h.get(); a && !a->IsDead()) {
+                        const char* n = a->GetDisplayFullName();
+                        if (n && *n && Util::Lower(Util::GameText(n)) == low) return a.get();
+                    }
+                }
+                return nullptr;
+            };
+            if (auto* a = checkArr(pl->highActorHandles)) return a;
+            if (auto* a = checkArr(pl->middleHighActorHandles)) return a;
+            if (auto* a = checkArr(pl->middleLowActorHandles)) return a;
+            if (auto* a = checkArr(pl->lowActorHandles)) return a;
+        }
+        return nullptr;
+    }
+
+    std::string ValidSeverJob(std::string_view a_raw, const std::string& a_title, const std::string& a_skills)
+    {
+        static constexpr const char* kJobs[] = { "Miner", "Merchant", "Alchemist", "Farmer", "Fence", "Mercenary",
+            "Courtesan", "Guard", "Lumberjack", "Custom", "Blacksmith", "Hunter", "Brewer", "Tanner" };
+        const auto rl = Util::Lower(a_raw);
+        for (const char* j : kJobs) {
+            if (rl == Util::Lower(j)) return j;
+        }
+        const auto ctx = Util::Lower(a_title + " " + a_skills);
+        if (ctx.find("smith") != std::string::npos || ctx.find("forge") != std::string::npos || ctx.find("armor") != std::string::npos) return "Blacksmith";
+        if (ctx.find("alchem") != std::string::npos || ctx.find("herb") != std::string::npos || ctx.find("potion") != std::string::npos) return "Alchemist";
+        if (ctx.find("mine") != std::string::npos || ctx.find("ore") != std::string::npos) return "Miner";
+        if (ctx.find("guard") != std::string::npos || ctx.find("patrol") != std::string::npos || ctx.find("watch") != std::string::npos) return "Guard";
+        if (ctx.find("merc") != std::string::npos || ctx.find("escort") != std::string::npos || ctx.find("scout") != std::string::npos || ctx.find("sellsword") != std::string::npos) return "Mercenary";
+        if (ctx.find("brew") != std::string::npos || ctx.find("tavern") != std::string::npos || ctx.find("mead") != std::string::npos || ctx.find("inn") != std::string::npos) return "Brewer";
+        if (ctx.find("lumber") != std::string::npos || ctx.find("mill") != std::string::npos || ctx.find("timber") != std::string::npos) return "Lumberjack";
+        if (ctx.find("farm") != std::string::npos || ctx.find("grain") != std::string::npos) return "Farmer";
+        if (ctx.find("hunt") != std::string::npos) return "Hunter";
+        if (ctx.find("tan") != std::string::npos || ctx.find("leather") != std::string::npos) return "Tanner";
+        if (ctx.find("fence") != std::string::npos) return "Fence";
+        if (ctx.find("courtesan") != std::string::npos) return "Courtesan";
+        if (ctx.find("merch") != std::string::npos || ctx.find("shop") != std::string::npos || ctx.find("clerk") != std::string::npos || ctx.find("trade") != std::string::npos) return "Merchant";
+        return "Custom";
+    }
+
+    std::string ValidSeverArrangement(std::string_view a_raw, const std::string& a_ctype)
+    {
+        static constexpr const char* kArrs[] = { "Employed", "Partnership", "Vassalage", "Sworn" };
+        const auto rl = Util::Lower(a_raw);
+        for (const char* a : kArrs) {
+            if (rl == Util::Lower(a)) return a;
+        }
+        return a_ctype == "freelance" ? "Partnership" : "Employed";
+    }
+
+    // Fire-and-forget Cash-Book entry (never call under g_mx)
+    void SeverRecordLedger(int a_amount, bool a_isOut, const std::string& a_source, const std::string& a_counterparty, const std::string& a_hold, const std::string& a_reason)
+    {
+        if (!SeverActive() || a_amount <= 0) return;
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm) return;
+        RE::Actor* cp = FindActorByName(a_counterparty);
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+        vm->DispatchStaticCall("SeverActionsNativeExt", "Native_Ledger_RecordEvent",
+            RE::MakeFunctionArguments(static_cast<std::int32_t>(a_amount), static_cast<bool>(a_isOut), RE::BSFixedString(a_source),
+                static_cast<RE::Actor*>(cp), RE::BSFixedString(a_hold.empty() ? "Skyrim" : a_hold),
+                RE::BSFixedString(a_reason), static_cast<std::int32_t>(0)),
+            none);
+    }
+
+    class SeverStewardCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        SeverStewardCb(RE::FormID a_fid, std::string a_name, int a_total) : _fid(a_fid), _name(std::move(a_name)), _total(a_total) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            std::string hold;
+            if (a_res.IsString()) hold = Util::GameText(a_res.GetString());
+            bool ready = false;
+            {
+                std::scoped_lock lock(g_mx);
+                g_severStagingRetainers.push_back({ _fid, _name, hold });
+                if (static_cast<int>(g_severStagingRetainers.size()) >= _total) {
+                    g_severRetainers.clear();
+                    g_severRetainerNames.clear();
+                    for (const auto& r : g_severStagingRetainers) {
+                        if (r.fid && !r.name.empty()) {
+                            g_severRetainers.push_back(r);
+                            g_severRetainerNames.insert(Util::Lower(r.name));
+                        }
+                    }
+                    g_severStagingRetainers.clear();
+                    ready = true;
+                }
+            }
+            if (ready) Util::RunOnGameThread([]() { PushBrowser(); });
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        RE::FormID _fid;
+        std::string _name;
+        int _total;
+    };
+
+    class SeverRosterCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        explicit SeverRosterCb(int a_total) : _total(a_total) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) return;
+            if (_total < 0) {
+                const int n = a_res.IsInt() ? std::clamp(static_cast<int>(a_res.GetSInt()), 0, 100) : 0;
+                {
+                    std::scoped_lock lock(g_mx);
+                    g_severStagingRetainers.clear();
+                    if (!n) { g_severRetainers.clear(); g_severRetainerNames.clear(); }
+                }
+                for (int i = 0; i < n; ++i) {
+                    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverRosterCb(n));
+                    vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_GetAssigneeAt", RE::MakeFunctionArguments(static_cast<std::int32_t>(i)), cb);
+                }
+                return;
+            }
+            RE::Actor* actor = nullptr;
+            if (a_res.IsObject()) actor = RE::BSScript::UnpackValue<RE::Actor*>(&a_res);
+            if (!actor) {
+                std::scoped_lock lock(g_mx);
+                g_severStagingRetainers.push_back({ 0, "", "" });
+                if (static_cast<int>(g_severStagingRetainers.size()) >= _total) {
+                    g_severRetainers.clear();
+                    g_severRetainerNames.clear();
+                    for (const auto& r : g_severStagingRetainers) {
+                        if (r.fid && !r.name.empty()) {
+                            g_severRetainers.push_back(r);
+                            g_severRetainerNames.insert(Util::Lower(r.name));
+                        }
+                    }
+                    g_severStagingRetainers.clear();
+                }
+                return;
+            }
+            const RE::FormID fid = actor->GetFormID();
+            const char* raw = actor->GetDisplayFullName();
+            const std::string nm = (raw && *raw) ? Util::GameText(raw) : std::string{};
+            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> scb(new SeverStewardCb(fid, nm, _total));
+            vm->DispatchStaticCall("SeverActionsNativeExt2", "Steward_HoldNameOf", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), scb);
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        int _total;
+    };
+
+    class SeverCommFieldCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        SeverCommFieldCb(int a_id, int a_field) : _id(a_id), _field(a_field) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            bool commit = false;
+            {
+                std::scoped_lock lock(g_mx);
+                auto& c = g_severStagingComms[_id];
+                c.id = _id;
+                switch (_field) {
+                case 0:
+                    if (a_res.IsObject()) {
+                        if (auto* a = RE::BSScript::UnpackValue<RE::Actor*>(&a_res)) {
+                            const char* n = a->GetDisplayFullName();
+                            if (n && *n) c.crafter = Util::GameText(n);
+                        }
+                    }
+                    break;
+                case 1: if (a_res.IsString()) c.itemName = Util::GameText(a_res.GetString()); break;
+                case 2: if (a_res.IsInt()) c.count = std::max(1, static_cast<int>(a_res.GetSInt())); break;
+                case 3: if (a_res.IsInt()) c.priceTotal = std::max(0, static_cast<int>(a_res.GetSInt())); break;
+                case 4: if (a_res.IsInt()) c.balanceDue = std::max(0, static_cast<int>(a_res.GetSInt())); break;
+                case 5: if (a_res.IsFloat()) c.readyAtDays = a_res.GetFloat(); break;
+                case 6: if (a_res.IsString()) c.status = Util::GameText(a_res.GetString()); break;
+                default: break;
+                }
+                if (auto it = g_severCommPendingFields.find(_id); it != g_severCommPendingFields.end()) {
+                    if (--it->second <= 0) g_severCommPendingFields.erase(it);
+                }
+                if (g_severCommPendingFields.empty()) {
+                    g_severComms.clear();
+                    for (const auto& [cid, info] : g_severStagingComms) {
+                        if (!info.itemName.empty()) g_severComms.push_back(info);
+                    }
+                    std::sort(g_severComms.begin(), g_severComms.end(), [](const SeverCommInfo& a, const SeverCommInfo& b) { return a.id > b.id; });
+                    g_severStagingComms.clear();
+                    commit = true;
+                }
+            }
+            if (commit) Util::RunOnGameThread([]() { PushBrowser(); });
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        int _id;
+        int _field;
+    };
+
+    class SeverCommIdsCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) return;
+            std::vector<int> ids;
+            if (a_res.IsArray()) {
+                if (auto arr = a_res.GetArray()) {
+                    for (std::uint32_t i = 0; i < arr->size() && i < 40; ++i) {
+                        if ((*arr)[i].IsInt()) ids.push_back(static_cast<int>((*arr)[i].GetSInt()));
+                    }
+                }
+            }
+            {
+                std::scoped_lock lock(g_mx);
+                g_severStagingComms.clear();
+                g_severCommPendingFields.clear();
+                if (ids.empty()) { g_severComms.clear(); return; }
+                for (int cid : ids) g_severCommPendingFields[cid] = 7;
+            }
+            static constexpr const char* kFns[] = {
+                "Native_Commission_GetCrafter", "Native_Commission_GetItemName", "Native_Commission_GetItemCount",
+                "Native_Commission_GetPriceTotal", "Native_Commission_GetBalanceDue", "Native_Commission_GetReadyAtDays",
+                "Native_Commission_GetStatus"
+            };
+            for (int cid : ids) {
+                for (int f = 0; f < 7; ++f) {
+                    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverCommFieldCb(cid, f));
+                    vm->DispatchStaticCall("SeverActionsNativeExt", kFns[f], RE::MakeFunctionArguments(static_cast<std::int32_t>(cid)), cb);
+                }
+            }
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    };
+
+    void PollSeverBridge()
+    {
+        if (!SeverActive()) return;
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm) return;
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> rcb(new SeverRosterCb(-1));
+        vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_Count", RE::MakeFunctionArguments(), rcb);
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> ccb(new SeverCommIdsCb());
+        vm->DispatchStaticCall("SeverActionsNativeExt", "Native_Commission_GetAllIDs", RE::MakeFunctionArguments(), ccb);
+    }
+
+    class SeverHireCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        SeverHireCb(std::uint32_t a_vid, std::string a_who, std::string a_job, std::string a_arr)
+            : _vid(a_vid), _who(std::move(a_who)), _job(std::move(a_job)), _arr(std::move(a_arr)) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            const bool ok = a_res.IsBool() && a_res.GetBool();
+            if (!ok) return;
+            {
+                std::scoped_lock lock(g_mx);
+                for (auto& v : g_vacancies) {
+                    if (v.id == _vid) { v.severRetainer = true; v.severJob = _job; v.severArrangement = _arr; break; }
+                }
+            }
+            Util::RunOnGameThread([who = _who, job = _job, arr = _arr]() {
+                Chat::System(std::format("{} registered as a SeverActions Enterprise retainer ({}, {}).", who, job, arr));
+                PollSeverBridge();
+                PushBrowser();
+            });
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        std::uint32_t _vid;
+        std::string _who, _job, _arr;
+    };
+
+    class SeverCommAddCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        explicit SeverCommAddCb(std::uint32_t a_oid) : _oid(a_oid) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            const int cid = a_res.IsInt() ? static_cast<int>(a_res.GetSInt()) : 0;
+            if (cid <= 0) return;
+            {
+                std::scoped_lock lock(g_mx);
+                for (auto& o : g_orders) {
+                    if (o.id == _oid) { o.severCommId = cid; break; }
+                }
+            }
+            Util::RunOnGameThread([]() { PollSeverBridge(); PushBrowser(); });
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        std::uint32_t _oid;
+    };
+
+    class SeverGoldResultCb : public RE::BSScript::IStackCallbackFunctor
+    {
+    public:
+        explicit SeverGoldResultCb(std::string a_label) : _label(std::move(a_label)) {}
+        void operator()(RE::BSScript::Variable a_res) override
+        {
+            const int amt = a_res.IsInt() ? static_cast<int>(a_res.GetSInt()) : 0;
+            Util::RunOnGameThread([label = _label, amt]() {
+                Chat::System(amt > 0 ? std::format("{}: collected {} gold.", label, amt) : std::format("{}: vault is currently empty.", label));
+                PushBrowser();
+            });
+        }
+        void SetObject(const RE::BSTSmartPointer<RE::BSScript::Object>&) override {}
+    private:
+        std::string _label;
+    };
 
     int Today()
     {
@@ -715,6 +1077,9 @@ namespace
             { "filledBy", v.playerFilled ? Util::PlayerName() : v.filledBy },
             { "playerFilled", v.playerFilled },
             { "playerApplied", playerApplied },
+            { "severJob", v.severJob },
+            { "severArrangement", v.severArrangement },
+            { "severRetainer", v.severRetainer },
             { "apps", apps },
             { "url", std::format("http://skyrim.net/jobs/{}", v.id) }
         };
@@ -739,7 +1104,8 @@ namespace
             { "hoursLeft", std::round(rem * 10.0f) / 10.0f },
             { "status", o.status },
             { "town", o.town },
-            { "notes", o.notes }
+            { "notes", o.notes },
+            { "severCommId", o.severCommId }
         };
     }
 
@@ -810,9 +1176,21 @@ namespace Jobs
         }
 
         auto* player = RE::PlayerCharacter::GetSingleton();
+        json sRet = json::array();
+        for (const auto& r : g_severRetainers) {
+            sRet.push_back({ { "fid", r.fid }, { "name", r.name }, { "stewardHold", r.stewardHold } });
+        }
+        const float nowDays = nowHr / 24.0f;
+        json sComms = json::array();
+        for (const auto& c : g_severComms) {
+            const float remH = std::max(0.0f, (c.readyAtDays - nowDays) * 24.0f);
+            sComms.push_back({ { "id", c.id }, { "crafter", c.crafter }, { "itemName", c.itemName }, { "count", c.count },
+                { "priceTotal", c.priceTotal }, { "balanceDue", c.balanceDue }, { "hoursLeft", std::round(remH * 10.0f) / 10.0f }, { "status", c.status } });
+        }
         return {
             { "on", Enabled() },
             { "craftOn", CraftOrdersEnabled() },
+            { "severOn", SeverActive() },
             { "player", Util::PlayerName() },
             { "playerGold", player ? player->GetGoldAmount() : 0 },
             { "vacancies", vacs },
@@ -820,7 +1198,9 @@ namespace Jobs
             { "orders", orders },
             { "freelancers", freeArr },
             { "myFreelance", myFree },
-            { "requests", reqs }
+            { "requests", reqs },
+            { "severRetainers", sRet },
+            { "severComms", sComms }
         };
     }
 
@@ -975,6 +1355,8 @@ namespace Jobs
             const auto desc = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "desc")), 240);
             const auto town = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "town", "Whiterun")), 48);
             const auto skills = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "skills", "General Trade")), 80);
+            const auto sJob = ValidSeverJob(Util::JStr(a_req, "severJob"), title, skills);
+            const auto sArr = ValidSeverArrangement(Util::JStr(a_req, "severArrangement"), ctype);
             if (title.empty()) return "Enter a job title first.";
             std::string empName = Util::PlayerName() + "'s Enterprise";
             for (const auto& f : Economy::Businesses()) {
@@ -999,6 +1381,8 @@ namespace Jobs
                 v.skills = skills;
                 v.postedDay = today;
                 v.open = true;
+                v.severJob = sJob;
+                v.severArrangement = sArr;
                 g_vacancies.insert(g_vacancies.begin(), std::move(v));
             }
             if (a_req.value("advertise", true)) {
@@ -1014,7 +1398,7 @@ namespace Jobs
             const auto vid = a_req.value("id", 0u);
             const auto who = Util::Trim(Util::JStr(a_req, "name"));
             if (who.empty()) return "Pick an applicant to hire.";
-            std::string title;
+            std::string title, sJob, sArr;
             {
                 std::scoped_lock lock(g_mx);
                 auto it = std::find_if(g_vacancies.begin(), g_vacancies.end(), [&](const Vacancy& v) { return v.id == vid; });
@@ -1026,6 +1410,19 @@ namespace Jobs
                 it->paidDay = today;
                 it->apps.clear();
                 title = it->title;
+                sJob = ValidSeverJob(it->severJob, it->title, it->skills);
+                sArr = ValidSeverArrangement(it->severArrangement, it->contractType);
+                it->severJob = sJob;
+                it->severArrangement = sArr;
+            }
+            if (SeverActive()) {
+                if (auto* actor = FindActorByName(who)) {
+                    if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
+                        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverHireCb(vid, who, sJob, sArr));
+                        vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_Hire",
+                            RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor), RE::BSFixedString(sJob), RE::BSFixedString(sArr)), cb);
+                    }
+                }
             }
             WorldChat::WhisperFromNpc(who, std::format("Glad to be on board as {}! I'll put in the hours.", title));
             PushBrowser();
@@ -1034,12 +1431,104 @@ namespace Jobs
 
         if (act == "closevacancy") {
             const auto vid = a_req.value("id", 0u);
+            std::string dismissName;
             {
                 std::scoped_lock lock(g_mx);
+                for (const auto& v : g_vacancies) {
+                    if (v.id == vid && v.employerKind == "player" && v.severRetainer && !v.filledBy.empty()) dismissName = v.filledBy;
+                }
                 g_vacancies.erase(std::remove_if(g_vacancies.begin(), g_vacancies.end(), [&](const Vacancy& v) { return v.id == vid && v.employerKind == "player"; }), g_vacancies.end());
+            }
+            if (!dismissName.empty() && SeverActive()) {
+                if (auto* actor = FindActorByName(dismissName)) {
+                    if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
+                        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+                        vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_Dismiss", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), none);
+                    }
+                }
+                PollSeverBridge();
             }
             PushBrowser();
             return "Closed your job listing.";
+        }
+
+        // ---- 2.9.4: SeverActions 4.9.6 Enterprise & Steward Controls ----
+        if (act == "sever_collect_all" || act == "sever_pay_all_arrears" || act == "sever_collect" ||
+            act == "sever_pay_arrears" || act == "dismissretainer" || act == "sever_steward_collect" || act == "sever_comm_remove") {
+            if (!SeverActive()) return "SeverActions Enterprises bridge is not active.";
+            auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+            if (!vm) return "Papyrus VM unavailable.";
+            RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+            if (act == "sever_collect_all") {
+                vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_CollectAll", RE::MakeFunctionArguments(), none);
+                Chat::System("Collecting escrow from all SeverActions enterprise retainers.");
+                PushBrowser();
+                return "Collected escrow from all retainers.";
+            }
+            if (act == "sever_pay_all_arrears") {
+                vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_PayAllArrears", RE::MakeFunctionArguments(), none);
+                Chat::System("Settled arrears for all SeverActions enterprise retainers.");
+                PushBrowser();
+                return "Settled arrears for all retainers.";
+            }
+            if (act == "sever_steward_collect") {
+                const auto hold = Util::Trim(Util::JStr(a_req, "hold"));
+                if (!hold.empty()) {
+                    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverGoldResultCb(hold + " Steward Vault"));
+                    vm->DispatchStaticCall("SeverActionsNativeExt2", "Steward_CollectHold", RE::MakeFunctionArguments(RE::BSFixedString(hold)), cb);
+                    return std::format("Collecting {} steward vault...", hold);
+                }
+                const auto who = Util::Trim(Util::JStr(a_req, "name"));
+                if (auto* actor = FindActorByName(who)) {
+                    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverGoldResultCb(who + "'s Steward Vault"));
+                    vm->DispatchStaticCall("SeverActionsNativeExt2", "Steward_Collect", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), cb);
+                    return std::format("Collecting steward vault from {}...", who);
+                }
+                return "Could not find that steward.";
+            }
+            if (act == "sever_comm_remove") {
+                const int cid = a_req.value("id", 0);
+                if (cid <= 0) return "Invalid commission ID.";
+                vm->DispatchStaticCall("SeverActionsNativeExt", "Native_Commission_Remove", RE::MakeFunctionArguments(static_cast<std::int32_t>(cid)), none);
+                {
+                    std::scoped_lock lock(g_mx);
+                    std::erase_if(g_severComms, [&](const SeverCommInfo& c) { return c.id == cid; });
+                }
+                PushBrowser();
+                return std::format("Cleared SeverActions commission #{}.", cid);
+            }
+            const auto who = Util::Trim(Util::JStr(a_req, "name"));
+            auto* actor = FindActorByName(who);
+            if (!actor) return std::format("{} is not currently loaded in Skyrim.", who);
+            if (act == "sever_collect") {
+                vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_Collect", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), none);
+                Chat::System(std::format("Collected SeverActions escrow from {}.", who));
+                return std::format("Collected escrow from {}.", who);
+            }
+            if (act == "sever_pay_arrears") {
+                vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_PayArrears", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), none);
+                Chat::System(std::format("Paid SeverActions wage arrears to {}.", who));
+                return std::format("Paid arrears to {}.", who);
+            }
+            if (act == "dismissretainer") {
+                vm->DispatchStaticCall("SeverActionsNativeExt2", "Venture_Dismiss", RE::MakeFunctionArguments(static_cast<RE::Actor*>(actor)), none);
+                {
+                    std::scoped_lock lock(g_mx);
+                    for (auto& v : g_vacancies) {
+                        if (v.employerKind == "player" && Util::Lower(v.filledBy) == Util::Lower(who)) {
+                            v.severRetainer = false;
+                            v.filledBy.clear();
+                            v.open = true;
+                        }
+                    }
+                    std::erase_if(g_severRetainers, [&](const SeverRetainerInfo& r) { return Util::Lower(r.name) == Util::Lower(who); });
+                    g_severRetainerNames.erase(Util::Lower(who));
+                }
+                Chat::System(std::format("Amicably dismissed {} from your SeverActions enterprise.", who));
+                PollSeverBridge();
+                PushBrowser();
+                return std::format("Dismissed {} from your enterprise.", who);
+            }
         }
 
         // ---- Craft & Service Orders (Smithing, Alchemy, Enchanting, Spell, Training, Healing, Escort) ----
@@ -1073,6 +1562,7 @@ namespace Jobs
                 player->RemoveItem(coin, price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
                 player->AddSpell(sp);
                 Economy::Pay({}, sv.provider, price);
+                SeverRecordLedger(price, true, "Oculory Jobs", sv.provider, sv.town, "Spell lesson: " + spName);
                 Ledger::Count(sv.provider, "deals");
                 Ledger::Count("", "deals");
                 Activity::Note(sv.provider, std::format("taught {} the spell {} for {} gold", Util::PlayerName(), spName, price));
@@ -1102,6 +1592,7 @@ namespace Jobs
                 if (player->GetGoldAmount() < price) return std::format("You need {} gold for temple healing.", GoldStr(price));
                 player->RemoveItem(coin, price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
                 Economy::Pay({}, sv.provider, price);
+                SeverRecordLedger(price, true, "Oculory Jobs", sv.provider, sv.town, "Temple healing & cure disease");
                 auto* avOwner = player->AsActorValueOwner();
                 if (avOwner) {
                     avOwner->RestoreActorValue(RE::ActorValue::kHealth, 9999.0f);
@@ -1128,6 +1619,7 @@ namespace Jobs
                 if (player->GetGoldAmount() < price) return std::format("You need {} gold to recharge your weapons.", GoldStr(price));
                 player->RemoveItem(coin, price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
                 Economy::Pay({}, sv.provider, price);
+                SeverRecordLedger(price, true, "Oculory Jobs", sv.provider, sv.town, "Soul-gem weapon recharge");
                 if (auto* avOwner = player->AsActorValueOwner()) {
                     avOwner->RestoreActorValue(RE::ActorValue::kRightItemCharge, 9999.0f);
                     avOwner->RestoreActorValue(RE::ActorValue::kLeftItemCharge, 9999.0f);
@@ -1143,6 +1635,7 @@ namespace Jobs
                 if (player->GetGoldAmount() < price) return std::format("You need {} gold to retain {}.", GoldStr(price), sv.provider);
                 player->RemoveItem(coin, price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
                 Economy::Pay({}, sv.provider, price);
+                SeverRecordLedger(price, true, "Oculory Jobs", sv.provider, sv.town, "Escort retainer: " + sv.provider);
                 const auto meetMsg = Meetings::Schedule(sv.provider, "outside", "now", true);
                 Chat::System(std::format("Retained {} for escort duty ({} gold). {}", sv.provider, GoldStr(price), meetMsg));
                 PushBrowser();
@@ -1166,6 +1659,7 @@ namespace Jobs
             }
             player->RemoveItem(coin, totalGold, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
             Economy::Pay({}, sv.provider, totalGold);
+            SeverRecordLedger(totalGold, true, "Oculory Craft Order", sv.provider, sv.town, std::format("{}x {}", qty, chosen->name));
             Ledger::Count(sv.provider, "deals");
             Ledger::Count("", "deals");
 
@@ -1193,6 +1687,20 @@ namespace Jobs
                 g_orders.push_back(ord);
                 if (g_orders.size() > 80) g_orders.erase(g_orders.begin());
             }
+            // 2.9.4: Mirror Collect-in-Person orders into SeverActions CommissionStore so crafters know about them in dialogue too
+            if (delivery == "collect" && SeverActive()) {
+                if (auto* crafter = FindActorByName(sv.provider)) {
+                    if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
+                        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> cb(new SeverCommAddCb(ord.id));
+                        vm->DispatchStaticCall("SeverActionsNativeExt", "Native_Commission_Add",
+                            RE::MakeFunctionArguments(static_cast<RE::Actor*>(crafter), static_cast<RE::Actor*>(player),
+                                static_cast<RE::TESForm*>(obj), static_cast<std::int32_t>(qty),
+                                RE::BSFixedString(chosen->name), RE::BSFixedString(sv.provider), RE::BSFixedString(Util::PlayerName()),
+                                static_cast<std::int32_t>(totalGold), static_cast<std::int32_t>(totalGold), craftHours / 24.0f),
+                            cb);
+                    }
+                }
+            }
             WorldChat::WhisperFromNpc(sv.provider, std::format("Order #{} received: {}x {} ({}g paid). I'll have {} ready in about {:.0f} hours{}.",
                 ord.id, qty, chosen->name, GoldStr(totalGold), qty == 1 ? "it" : "them", std::ceil(craftHours),
                 delivery == "courier" ? " and send via Oculory Courier straight to your pack" : (" for pickup at " + sv.business)));
@@ -1219,6 +1727,14 @@ namespace Jobs
             }
             if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(done.itemForm)) {
                 player->AddObjectToContainer(obj, nullptr, done.qty, nullptr);
+            }
+            if (done.severCommId > 0 && SeverActive()) {
+                if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
+                    RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> none;
+                    vm->DispatchStaticCall("SeverActionsNativeExt", "Native_Commission_Remove",
+                        RE::MakeFunctionArguments(static_cast<std::int32_t>(done.severCommId)), none);
+                }
+                PollSeverBridge();
             }
             Chat::System(std::format("Collected {}x {} from {} ({}).", done.qty, done.itemName, done.provider, done.business));
             PushBrowser();
@@ -1274,6 +1790,7 @@ namespace Jobs
             }
             player->AddObjectToContainer(coin, nullptr, cr.offerGold, nullptr);
             Economy::Pay(cr.client, "", cr.offerGold);
+            SeverRecordLedger(cr.offerGold, false, "Oculory Freelance", cr.client, cr.town, cr.title);
             {
                 std::scoped_lock lock(g_mx);
                 for (auto& r : g_requests) if (r.id == rid) r.status = "completed";
@@ -1308,6 +1825,10 @@ namespace Jobs
         g_lastTick = now;
 
         EnsureCatalog();
+        if (SeverActive() && (g_lastSeverPoll == std::chrono::steady_clock::time_point{} || now - g_lastSeverPoll >= std::chrono::seconds(25))) {
+            g_lastSeverPoll = now;
+            PollSeverBridge();
+        }
         const int today = Today();
         const float nowHr = NowHours();
         auto* player = RE::PlayerCharacter::GetSingleton();
@@ -1354,7 +1875,8 @@ namespace Jobs
 
         if (today > g_lastPayrollDay) {
             g_lastPayrollDay = today;
-            std::vector<std::tuple<std::string, std::string, int, bool>> payouts;   // employer, title, gold, finished
+            std::vector<std::tuple<std::string, std::string, std::string, int, bool>> payouts;   // employer, title, town, gold, finished
+            std::vector<std::tuple<std::string, std::string, std::string, int>> npcPayroll;      // employee, title, town, gold
             {
                 std::scoped_lock lock(g_mx);
                 for (auto& v : g_vacancies) {
@@ -1367,23 +1889,30 @@ namespace Jobs
                     int amount = v.pay * owedDays + (done ? v.bonus : 0);
                     if (done) v.completed = true;
                     if (v.playerFilled) {
-                        payouts.emplace_back(v.employer, v.title, amount, done);
+                        payouts.emplace_back(v.employer, v.title, v.town, amount, done);
                     } else if (!v.filledBy.empty() && v.employerKind == "player") {
-                        // Player's hired NPC employee earns wages
-                        Economy::Pay("", v.filledBy, amount);
+                        // SeverActions manages weekly retainer payroll natively; only run Oculory payroll for non-SeverActions hires
+                        if (!v.severRetainer) {
+                            Economy::Pay("", v.filledBy, amount);
+                            npcPayroll.emplace_back(v.filledBy, v.title, v.town, amount);
+                        }
                     } else if (!v.filledBy.empty()) {
                         Economy::Pay(v.poster, v.filledBy, amount);
                     }
                     dirty = true;
                 }
             }
-            for (const auto& [emp, title, gold, done] : payouts) {
+            for (const auto& [emp, title, town, gold, done] : payouts) {
                 if (player && coin && gold > 0) {
                     player->AddObjectToContainer(coin, nullptr, gold, nullptr);
+                    SeverRecordLedger(gold, false, "Oculory Wages", emp, town, std::format("{} ({})", title, emp));
                     Chat::System(done
                         ? std::format("Completed {} contract with {} — paid {} gold (incl. completion bonus)!", title, emp, GoldStr(gold))
                         : std::format("Daily wages from {} ({}): +{} gold.", emp, title, GoldStr(gold)));
                 }
+            }
+            for (const auto& [who, title, town, gold] : npcPayroll) {
+                SeverRecordLedger(gold, true, "Oculory Payroll", who, town, std::format("Payroll: {} ({})", who, title));
             }
 
             // Autonomous NPC applicants for player's open vacancies + client requests for self-employed player
@@ -1400,8 +1929,9 @@ namespace Jobs
                 for (auto& v : g_vacancies) {
                     if (v.employerKind == "player" && v.open && v.apps.size() < 4 && (g_rng() % 100) < 55) {
                         const auto& cand = npcs[g_rng() % npcs.size()];
-                        bool dup = false;
-                        for (const auto& a : v.apps) if (Util::Lower(a.name) == Util::Lower(cand)) dup = true;
+                        const auto clow = Util::Lower(cand);
+                        bool dup = g_severRetainerNames.contains(clow);   // 2.9.4: skip existing SeverActions retainers
+                        for (const auto& a : v.apps) if (Util::Lower(a.name) == clow) dup = true;
                         if (!dup) {
                             v.apps.push_back({ cand, "Saw your listing on Oculory Jobs — ready to start right away.", today });
                             dirty = true;
@@ -1476,13 +2006,15 @@ namespace Jobs
             vacs.push_back({ { "id", v.id }, { "t", v.title }, { "e", v.employer }, { "es", v.employerSlug }, { "ek", v.employerKind },
                 { "p", v.poster }, { "tw", v.town }, { "ct", v.contractType }, { "days", v.days }, { "pay", v.pay }, { "bon", v.bonus },
                 { "desc", v.desc }, { "sk", v.skills }, { "pd", v.postedDay }, { "op", v.open }, { "cmp", v.completed },
-                { "fb", v.filledBy }, { "pf", v.playerFilled }, { "hd", v.hiredDay }, { "paid", v.paidDay }, { "apps", apps } });
+                { "fb", v.filledBy }, { "pf", v.playerFilled }, { "hd", v.hiredDay }, { "paid", v.paidDay },
+                { "sj", v.severJob }, { "sa", v.severArrangement }, { "sr", v.severRetainer }, { "apps", apps } });
         }
         json ords = json::array();
         for (const auto& o : g_orders) {
             ords.push_back({ { "id", o.id }, { "pr", o.provider }, { "b", o.business }, { "bs", o.businessSlug }, { "st", o.serviceType },
                 { "f", o.itemForm }, { "in", o.itemName }, { "q", o.qty }, { "up", o.unitPrice }, { "cf", o.courierFee }, { "tg", o.totalGold },
-                { "dl", o.delivery }, { "oh", o.orderedHour }, { "rh", o.readyHour }, { "s", o.status }, { "tw", o.town }, { "nt", o.notes } });
+                { "dl", o.delivery }, { "oh", o.orderedHour }, { "rh", o.readyHour }, { "s", o.status }, { "tw", o.town }, { "nt", o.notes },
+                { "sc", o.severCommId } });
         }
         json fl = json::array();
         for (const auto& [k, f] : g_freelancers) {
@@ -1540,6 +2072,9 @@ namespace Jobs
                 v.playerFilled = x.value("pf", false);
                 v.hiredDay = x.value("hd", 0);
                 v.paidDay = x.value("paid", 0);
+                v.severJob = Util::JStr(x, "sj");
+                v.severArrangement = Util::JStr(x, "sa");
+                v.severRetainer = x.value("sr", false);
                 if (x.contains("apps") && x["apps"].is_array()) {
                     for (const auto& a : x["apps"]) v.apps.push_back({ Util::JStr(a, "n"), Util::JStr(a, "m"), a.value("d", 0) });
                 }
@@ -1566,6 +2101,7 @@ namespace Jobs
                 o.status = Util::JStr(x, "s", "crafting");
                 o.town = Util::JStr(x, "tw");
                 o.notes = Util::JStr(x, "nt");
+                o.severCommId = x.value("sc", 0);
                 g_orders.push_back(std::move(o));
             }
         }
@@ -1621,5 +2157,12 @@ namespace Jobs
         g_enchItems.clear();
         g_lastSeedDay = -999;
         g_lastPayrollDay = -999;
+        g_lastSeverPoll = {};
+        g_severRetainers.clear();
+        g_severRetainerNames.clear();
+        g_severComms.clear();
+        g_severStagingRetainers.clear();
+        g_severStagingComms.clear();
+        g_severCommPendingFields.clear();
     }
 }

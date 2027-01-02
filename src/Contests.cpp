@@ -1414,7 +1414,12 @@ namespace Contests
         for (const auto& [r, t] : runs) {
             json first = json::array();
             for (std::size_t i = 0; i < r.done.size() && i < 3; ++i) first.push_back(r.done[i].empty() ? Util::PlayerName() : Ledger::NameOf(r.done[i]));
-            json q = { { "name", t.name }, { "reward", RewardOf(t, false) }, { "host", r.host }, { "what", WhatOf(r, t) }, { "week", r.week }, { "until", When(r.until, now) }, { "first", first }, { "done", r.done.size() }, { "else_work", t.only == "you" } };
+            std::string whatStr = WhatOf(r, t);
+            if (t.stat == "crabs") whatStr += " (hint: include a mudcrab emoji like :crab: / :mudcrab: / \xF0\x9F\xA6\x80 or a mudcrab photo)";
+            else if (t.stat == "emojis") whatStr += " (hint: reply using only emojis, no words)";
+            else if (t.type == "all") whatStr += " (community goal — every post/action from any NPC counts toward the shared total)";
+            else if (t.type == "rivals") whatStr += " (pick either host's side and contribute)";
+            json q = { { "name", t.name }, { "reward", RewardOf(t, false) }, { "host", r.host }, { "what", whatStr }, { "week", r.week }, { "until", When(r.until, now) }, { "first", first }, { "done", r.done.size() }, { "else_work", t.only == "you" } };
             if (r.event) event = q;
             else quests.push_back(q);
             if (t.stat.empty() || t.only == "you" || (!t.type.empty() && t.type != "two")) continue;
