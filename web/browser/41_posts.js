@@ -165,7 +165,7 @@ $('#page').addEventListener('contextmenu', e => { if (e.target.closest('.wc')) e
 $('#page').addEventListener('mouseup', e => {   // on its release: not every engine tells of a context menu
   if (e.button !== 2) return;
   const el = e.target.closest('.wc .msg');
-  if (el && !el.querySelector('.pedit')) { e.preventDefault(); menuOn(el, e.clientX, e.clientY); }
+  if (el && !el.querySelector('.pedit') && !ctxOwn(e.target)) { e.preventDefault(); menuOn(el, e.clientX, e.clientY); }
 });
 document.addEventListener('mousedown', e => {
   const t = e.target;

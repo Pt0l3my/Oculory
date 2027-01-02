@@ -65,19 +65,22 @@ with sync_playwright() as p:
     call(pg, 'cbWorld', dict(world, mods=False)); pg.locator('#log .wname', has_text='Adrianne').first.click(button='right'); pg.wait_for_timeout(200); want(pg.get_by_text('Report to the Gods', exact=True).count() == 0, 'reports with the moderators off')
 
     pb = page('browser.html', {'width': 1500, 'height': 950})
-    call(pb, 'obInit', dict(player='Dragonborn', world=True, sn=True, backlog=LINES)); call(pb, 'obShow', dict(people=[], world=True)); call(pb, 'cbWorld', world)
+    call(pb, 'obInit', dict(player='Dragonborn', world=True, sn=True, backlog=LINES)); call(pb, 'obShow', dict(people=[dict(name=n, role='of the channel', group='notable') for n in ('Farkas', 'Nazeem')], world=True)); call(pb, 'cbWorld', world)
     call(pb, 'obGo', {'at': 'tab:world'}); shot(pb, 'world'); t = pb.inner_text('.view.on'); want('Citizen 4,417' in t, 'Oculory\'s chat: %r' % t[:300])
     for n, words in (('Hod', 'is engaged to'), ('Gerdur', 'In loving memory of Gerdur'), ('Mikael', 'is in a relationship with'), ('Alvor', 'None who would admit it'), ('Farkas', 'Cursed by Hermaeus Mora')):
         c = next(r for r in ROSTER if r['name'] == n)['curse']
         call(pb, 'obGo', {'at': 'p:' + n}); call(pb, 'obProfile', dict(name=n, posts=[], role='Townsfolk', curse=c, friends={'list': ['Adrianne']})); pb.wait_for_timeout(200)
         t = pb.inner_text('.view.on'); want(words in t and 'Cursed by ' + c['god'] in t, n + '\'s page: %r' % t[:500]); shot(pb, 'page_' + n)
-    pb.evaluate("() => { window.__sent.length = 0 }"); pb.locator('.view.on button', has_text='Report').first.click(); want([json.loads(x)['name'] for x in sent(pb, 'report')] == ['Farkas'], 'the page sent %s' % sent(pb, 'report'))
+    pb.evaluate("() => { window.__sent.length = 0 }"); pb.locator('.view.on .btns button', has_text='Report').first.click(); call(pb, 'obCases', dict(on=True, divine='Stendarr', prince='Clavicus Vile', active=[], resolved=[], sanctions={})); pb.wait_for_timeout(200)   # 2.9.0: a case in the Resolution Center, about them
+    want(pb.input_value('.rc-form select[name=accused]') == 'Farkas', 'the report is about %r' % pb.input_value('.rc-form select[name=accused]'))
+    pb.fill('.rc-form textarea[name=why]', 'keeps howling at night'); shot(pb, 'report'); pb.click('.rc-form button[type=submit]'); pb.wait_for_timeout(100)
+    want([(x['accused'], x['why']) for x in map(json.loads, sent(pb, 'caseFile'))] == [('Farkas', 'keeps howling at night')], 'the page sent %s' % sent(pb, 'caseFile'))
     call(pb, 'obTold', {'text': 'Stendarr and Clavicus Vile will look at what Farkas wrote.'}); want(pb.locator('.told').count() == 1, 'no answer shown'); shot(pb, 'told')
     call(pb, 'obGo', {'at': 'tab:mods'}); want(sent(pb, 'mods') == [''], 'the page asks for nothing')
     call(pb, 'obMods', dict(on=True, divine='Stendarr', prince='Clavicus Vile', silent=[{'who': 'nazeem', 'hours': 3}], book=BOOK, cursed=[dict(cu(c), who=n) for n, c in ON.items()],
         log=[dict(ago=0, god='Clavicus Vile', who='Nazeem', what='silence', why='keeps coming back to Ysolda only to hurt her'), dict(ago=0, god='Stendarr', who='Hod', what='warning', why='keeps posting the same thing over and over'), dict(ago=2, god='Clavicus Vile', who='Hulda', what='curse: Citizen 4,417', why='told where Lydia is'), dict(ago=3, god='Stendarr', who='Alvor', what='nothing', why='was reported')]))
     pb.wait_for_timeout(200); shot(pb, 'mods'); t = pb.inner_text('.view.on')
-    want('Clavicus Vile' in t and 'Nazeem, 3 hours' in t and pb.locator('.mdcurse').count() == 80, 'the moderators\' page: %r' % t[:400])
+    want('Clavicus Vile' in t and 'Nazeem \u00b7 3 hours' in t and pb.locator('.mdcurse').count() == 80, 'the moderators\' page: %r' % t[:400])
     pb.locator('.mdgods button', has_text='Sheogorath').click(); pb.wait_for_timeout(100); want(3 <= pb.locator('.mdcurse').count() < 12, 'one god\'s curses: %d' % pb.locator('.mdcurse').count()); pb.locator('.mdbook').scroll_into_view_if_needed(); shot(pb, 'mods_book')
     call(pb, 'obMods', dict(on=False, divine='', prince='', silent=[], book=[], cursed=[], log=[])); pb.wait_for_timeout(1700); want('switched off' in pb.inner_text('.view.on'), 'off is not said')
     b.close()

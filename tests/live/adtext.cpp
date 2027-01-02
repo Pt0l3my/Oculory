@@ -95,6 +95,9 @@ int main()
     ad("WTS garlic rolls and mammoth cheese, 5g each", 1, "");   // a garlic is no garlic roll
     ad("WTS flour and silver, 5g and 50g", 1, "sack flour@5, silver ingot@50");
     ad("WTS Horker Meat, 2 gold each, smoked this morning", 1, "horker meat@2");   // not the beef on the same shelf
+    ad("WTS Elixir of Invisibility, 200g", 1, "potion invisibility@200");   // 2.9.7: called by another name
+    ad("WTS Deathbell potions, 4g each", 1, "deathbell@4");                 // 2.9.7: by what it is made of
+    ad("WTS horse hides, 15g each", 1, "horse hide@15");
     ad("WTS an iron sword stand, 40g", 1, "iron sword stand@40");
     ad("WTS honed steel swords, 45 gold", 1, "steel sword@45");
     ad("WTS odds and ends, a box of corks, bits and pieces", 1, "");   // words for anything name nothing

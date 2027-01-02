@@ -15,6 +15,8 @@ subprocess.run([sys.executable, str(ROOT / 'tools' / 'browser' / 'build.py'), '-
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-browser-'))
 OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 (WORK / 'pictures').mkdir(); (WORK / 'avatars').mkdir()
+shutil.copytree(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'flare', WORK / 'flare')   # 2.9.9: the painted adornments
+for f in (ROOT / 'dist' / 'Magelight' / 'Oculory' / 'avatars').glob('emblem_*.png'): shutil.copy(f, WORK / 'avatars' / f.name)   # and the emblems
 shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'browser.html', WORK / 'browser.html')
 def sample(path, w, h, col):
     im = Image.new('RGB', (w, h), col); d = ImageDraw.Draw(im)
@@ -100,7 +102,7 @@ with sync_playwright() as p:
     pg.fill('#url', 'skyrim.net/skybook'); pg.press('#url', 'Enter'); pg.wait_for_timeout(300)
     shot(pg, '3_book.png')
     pg.click('.view.on [data-act="rxpick"][data-id="2"]'); pg.wait_for_timeout(100)
-    pg.click('.view.on .rxpick button[data-e="\u2764\ufe0f"]')
+    pg.click('#wcPick button >> text="\u2764\ufe0f"')   # 2.6.6: the chat's own
     pg.fill('.view.on .sc form[data-form="comment"][data-id="2"] input', 'Great shot'); pg.press('.view.on .sc form[data-form="comment"][data-id="2"] input', 'Enter')
     pg.click('.view.on img[data-go="lb:2:1"]'); pg.wait_for_timeout(200); shot(pg, '4_lightbox.png')
     pg.click('.view.on .lb [data-act="lbclose"]')

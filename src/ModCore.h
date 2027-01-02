@@ -4,6 +4,7 @@
 // (tests/live/moderators.cpp).
 #include "CurseCore.h"
 
+#include <cstring>
 #include <deque>
 #include <optional>
 

@@ -30,6 +30,7 @@ with sync_playwright() as p:
         pg.goto((WORK / 'index.html').as_uri())
         pg.wait_for_timeout(600)
         call = lambda f, d: (pg.evaluate("([f, a]) => window[f](a)", [f, json.dumps(d)]), pg.wait_for_timeout(80))
+        call('cbMediaPrefs', dict(editor=False, **{k: 'chat' for k in ('selfie', 'photo', 'snip', 'short', 'meme', 'upload')}))   # 2.8.3: without the studio, which asks first
         call('cbInit', {'settings': {'style': {'avatarSize': 300, 'yourAvatarSize': 100}}, 'messages': [], 'player': 'Dragonborn', 'world': True, 'host': 'test', 'sn': True, 'role': 'single'})
         call('cbWorld', {'enabled': True, 'roster': [{'name': n, 'flare': f} for n, f in (('Lydia', 4), ('Ysolda', 2), ('Belethor', 0))], 'panel': {'show': True, 'float': floats}})
         label = 'floating' if floats else 'in the box'
@@ -53,8 +54,9 @@ with sync_playwright() as p:
         check(pg.locator('#youPanel .ract').count() == 0, label + ': no buttons under the avatar')   # 2.7.1: the line you type in has them
         for title, cmd in (('quickBtn', 'snapquick'), ('selfieBtn', 'selfie')):
             pg.evaluate("() => { window.__sent.length = 0; }")
-            pg.evaluate("i => document.getElementById(i).click()", title)
+            pg.evaluate("i => document.getElementById(i).click()", title); pg.wait_for_timeout(40)
             check(any(x.startswith(cmd) for x in pg.evaluate("() => window.__sent")), label + ': %s asks for one' % title)
+            call('cbSnap', {'state': 'cancel'})   # 2.8.3: one at a time: the next waits until this one is there or given up
         pg.locator('.nbadge').click()
         pg.wait_for_timeout(120)
         on = lambda: pg.evaluate("() => { var c = document.getElementById('noteCard'); return !!(c && c.classList.contains('on')); }")
@@ -129,6 +131,15 @@ with sync_playwright() as p:
         pg.evaluate("() => { window.__sent = window.__sent.filter(x => x.indexOf('world') !== 0); }")
         pg.press('#emoGrid input', 'Enter'); pg.wait_for_timeout(60)
         check(said() == [{'type': 'trade', 'text': '', 'pic': 'nazeem_smug.jpg', 're': 903}] and not chip(), label + ': the meme goes out as the reply: %r' % said())
+        # 2.8.3: with the studio on (as it is from the start), it opens there first, and still goes out as the reply
+        call('cbMediaPrefs', dict(editor=True, selfie='ask', photo='ask', snip='ask', short='ask', meme='chat', upload='chat'))
+        pg.evaluate("() => { window.__sent.length = 0; }"); reply()
+        pg.evaluate("() => document.getElementById('memeBtn').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))"); pg.wait_for_timeout(60)
+        call('cbMemes', [{'f': 'nazeem_smug.jpg', 'd': 'Nazeem with a smug little grin', 'w': 'Nazeem', 'i': 'smug'}]); pg.evaluate("() => document.querySelector('#emoGrid .mm').click()"); pg.wait_for_timeout(60)
+        check(said() == [] and pg.is_visible('#msCaption'), label + ': the meme opens in the studio')
+        pg.evaluate("() => document.getElementById('msChatBtn').click()"); pg.wait_for_timeout(60)
+        check(said() == [{'type': 'trade', 'text': '', 'pic': 'nazeem_smug.jpg', 're': 903}] and not chip(), label + ': the meme goes out of the studio as the reply: %r' % said())
+        call('cbMediaPrefs', dict(editor=False, **{k: 'chat' for k in ('selfie', 'photo', 'snip', 'short', 'meme', 'upload')}))
         # 2.6.4: the Photos tab: your own pictures, small copies, newest first; a click answers the post with one
         pg.evaluate("() => { window.__sent.length = 0; }")
         reply()
@@ -146,7 +157,7 @@ with sync_playwright() as p:
         pg.evaluate("() => { window.__sent.length = 0; }")
         pg.evaluate("() => document.querySelector('#emoGrid .mm').click()"); pg.wait_for_timeout(60)
         check(said() == [{'type': 'trade', 'text': '', 'pic': 'player_snap_1766999999997.jpg', 're': 903}] and not chip(), label + ': the photo goes out as the reply: %r' % said())
-        check(pg.evaluate("() => document.getElementById('snapChip').style.display") == 'none', label + ': the same photo waiting by the input is gone with it')
+        check(not pg.is_visible('#snapTray'), label + ': the same photo waiting by the input is gone with it')
         # 2.2.1: a posted picture written over by NR: the page takes the new file
         call('cbAdd', {'id': 77, 'cat': 'world', 'speaker': 'Lydia', 'target': 'chat|id=77|pic=selfie_lydia_1.jpg|cap=sworn|pd=Lydia', 'text': 'look', 'time': 1767000000000})
         src = lambda: pg.evaluate("() => { var i = document.querySelector('.memepic img'); return i && i.getAttribute('src'); }")

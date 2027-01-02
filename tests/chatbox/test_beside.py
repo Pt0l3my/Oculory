@@ -29,7 +29,9 @@ with sync_playwright() as p:
     pg, call, sent = page('index.html')
     focus = lambda: pg.evaluate("() => document.activeElement && document.activeElement.id")
     has = lambda c: pg.evaluate("c => document.body.classList.contains(c)", c)
-    call('cbInit', dict(settings={'layout': {'x': .6, 'y': .3, 'w': .35, 'h': .5}}, messages=[], player='Dragonborn', world=True, host='test', sn=True, role='input'))
+    init = lambda **box: call('cbInit', dict(settings={'layout': {'x': .6, 'y': .3, 'w': .35, 'h': .5}, 'typeBox': box}, messages=[], player='Dragonborn', world=True, host='test', sn=True, role='input'))
+    init(); want(not has('open') and pg.locator('#inputRow').is_visible() and pg.evaluate("() => getComputedStyle(document.getElementById('inputRow')).pointerEvents") == 'none', 'closed, its line stays in sight and takes no click')   # 2.8.2: Always show, from the start
+    init(vis='auto')   # Auto hide: only while it is open
     call('cbWorld', dict(enabled=True, on=True, roster=[dict(name='Lydia', role='housecarl', group='follower')], reactions=True, panel=True, you={'name': 'Dragonborn', 'tier': 2, 'renown': 5, 'next': 10}))
     for i in range(8): call('cbAdd', dict(id=900 + i, cat='world', speaker='Lydia', target='chat|id=%d' % (900 + i), text='post number %d' % i, time=1700000000000 + i))
     want(not has('open') and pg.locator('#inputRow').is_hidden(), 'closed at first')

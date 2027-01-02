@@ -72,7 +72,7 @@ with sync_playwright() as p:
     go('lex:'); call('obLexicon', LEX); has('The Lexicon'); has('Conduct', 'lexicon'); shot('5_lexicon')
     go('lex:rules'); has('do not disturb the tone', 'lexicon'); has('Boethiah, in the margin', 'lexicon'); shot('6_rules')
     pg.click('#page .view.on .lxin .lxl >> nth=0'); pg.wait_for_timeout(150); has('The same tone struck without pause', 'a blue word')
-    if pg.evaluate("() => document.querySelector('#url').value") != 'skyrim.net/lexicon/spam': problems.append('the address is ' + pg.evaluate("() => document.querySelector('#url').value"))
+    if pg.evaluate("() => document.querySelector('#url').value") != 'http://skyrim.net/lexicon/spam': problems.append('the address is ' + pg.evaluate("() => document.querySelector('#url').value"))
     pg.fill('form[data-form=lexsearch] input', 'mudcrab'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150); has('on \u201Cmudcrab\u201D', 'search')
     for i, e in enumerate(LEX['entries']):
         go('lex:' + e['id'])

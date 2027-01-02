@@ -34,10 +34,11 @@ with sync_playwright() as p:
 
     box = lambda pg, s: pg.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, r.width, r.height]; }", s)
     size = lambda pg, s: pg.evaluate("s => parseFloat(getComputedStyle(document.querySelector(s)).fontSize)", s)
+    tabs = lambda pg: size(pg, '.tab') / (1.05 if pg.evaluate("() => document.getElementById('head').classList.contains('tight')") else 1)   # (a full header closes its tabs up, in letters of 10.5 for 10)
     apart = lambda pg: pg.evaluate("() => document.body.classList.contains('tbapart')")
 
     def slide(pg, i, v):
-        pg.evaluate("([i, v]) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }", [i, v]); pg.wait_for_timeout(150)
+        pg.evaluate("([i, v]) => { const e = document.getElementById(i); e.value = v; e.dispatchEvent(new Event('input')); e.dispatchEvent(new Event('change')); }", [i, v]); pg.wait_for_timeout(1150)   # (2.8.3: taken a second after the slider is let go)
 
     for res in ((1920, 1080), (3840, 2160), (1280, 720)):
         pg, call = page({'layout': {'x': .05, 'y': .3, 'w': .35, 'h': .5}}, res)
@@ -48,11 +49,11 @@ with sync_playwright() as p:
         want(last <= row[1] + 1, at + 'the newest post runs under the line: %r %r' % (last, row))
         want(res[1] < 1000 or abs(row[5] / (40 * res[1] / 1080) - .6) < .12,   # (its letters are never under 11 px)
              at + 'it does not begin at 60 %%: %r' % row[5])
-        text, tab, high = size(pg, '#log .msg .txt'), size(pg, '.tab'), row[5]
+        text, tab, high = size(pg, '#log .msg .txt'), tabs(pg), row[5]
         slide(pg, 'uiSize', 140)
-        want(abs(size(pg, '.tab') / tab - 1.4) < .03, at + 'UI size leaves the tabs: %r' % size(pg, '.tab')); want(abs(size(pg, '#log .msg .txt') - text) < .2, at + "UI size changes the posts' text"); want(abs(box(pg, '#inputRow')[5] - high) < 1.5, at + 'UI size changes the line')
+        want(abs(tabs(pg) / tab - 1.4) < .03, at + 'UI size leaves the tabs: %r' % tabs(pg)); want(abs(size(pg, '#log .msg .txt') - text) < .2, at + "UI size changes the posts' text"); want(abs(box(pg, '#inputRow')[5] - high) < 1.5, at + 'UI size changes the line')
         slide(pg, 'barSize', 100)
-        want(box(pg, '#inputRow')[5] > high * (1.2 if res[1] < 1000 else 1.5) and abs(size(pg, '.tab') / tab - 1.4) < .03 and abs(size(pg, '#log .msg .txt') - text) < .2, at + 'Input bar size: %r from %r' % (box(pg, '#inputRow')[5], high))
+        want(box(pg, '#inputRow')[5] > high * (1.2 if res[1] < 1000 else 1.5) and abs(tabs(pg) / tab - 1.4) < .03 and abs(size(pg, '#log .msg .txt') - text) < .2, at + 'Input bar size: %r from %r' % (box(pg, '#inputRow')[5], high))
         bx = box(pg, '#box'); row = box(pg, '#inputRow'); want(row[3] <= bx[3] + 1 and row[2] <= bx[2] + 1 and box(pg, '#log')[3] <= row[1] + 1, at + 'at 100 % the line leaves the window')
         pg.wait_for_timeout(500)
         saved = [json.loads(s.split('\x1f', 1)[1]) for s in pg.evaluate("() => window.__sent") if s.startswith('settings\x1f')]

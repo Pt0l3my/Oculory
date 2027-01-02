@@ -523,6 +523,7 @@ function ctxTargetFrom(el) {
   return null;
 }
 
+const ctxOwn = el => { const t = ctxTargetFrom(el); return !!t && t.kind !== 'post'; };   // something in a post with a menu of its own
 function openCtxMenu(e) {
   if (!cur) return;
   // Allow native menu only inside editable text fields if user wants native cut/paste, unless holding Shift
@@ -651,7 +652,10 @@ function openCtxMenu(e) {
   });
   ctxMenuEl = menu;
 }
-page.addEventListener('contextmenu', openCtxMenu);
+// On the release, as a post's own menu (41_posts.js): not every engine tells of a context menu. The words of a World post have
+// that menu, and only a name, a link or a card in them has this one; your emojis have their own.
+page.addEventListener('contextmenu', e => { if (!e.target.closest('input,textarea') || e.shiftKey) e.preventDefault(); });
+page.addEventListener('mouseup', e => { if (e.button === 2 && !(e.target.closest('.wc .msg') && !ctxOwn(e.target)) && !e.target.closest('.oce-c')) openCtxMenu(e); });
 function note(text) { $('#status').textContent = String(text); }
 
 // ---- clicks -------------------------------------------------------------------------------------------------------
