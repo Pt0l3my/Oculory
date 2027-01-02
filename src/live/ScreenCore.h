@@ -295,6 +295,7 @@ namespace Live
         bool selfie = true;       // Camera, Review
         std::string filter;       // Edit: the short's filter
         std::vector<std::string> tags;   // Edit
+        bool crispScroll = true;  // 2.10.0: NR/FG-friendly crisp scroll snaps (shorter coast, longer settled reading holds)
     };
 
     struct Notice   // a whisper or party line coming in: a banner sliding down

@@ -172,7 +172,21 @@ namespace
         std::vector<CommentRec> comments;        // 2.8.2: comments/posts directly on the SkyTube short
         std::map<std::string, int> reacts;       // 2.8.2: emoji -> count
         std::set<std::string> myReacts;          // 2.8.2: emojis toggled by the player
+        std::map<std::string, float> starRatings; // 2.10.0: 1.0-5.0 partial-decimal star ratings (player + NPCs)
     };
+    std::pair<float, int> ShortStars(const ShortRec& r)
+    {
+        if (r.starRatings.empty()) {
+            const int tot = r.likes + r.dislikes + (r.vote != 0 ? 1 : 0);
+            if (tot <= 0) return { 0.0f, 0 };
+            const float ratio = static_cast<float>(r.likes + (r.vote > 0 ? 1 : 0)) / static_cast<float>(tot);
+            const float est = std::clamp(1.6f + ratio * 3.2f, 1.0f, 5.0f);
+            return { static_cast<float>(std::round(est * 10.0f) / 10.0f), tot };
+        }
+        double sum = 0.0;
+        for (const auto& [k, v] : r.starRatings) sum += v;
+        return { static_cast<float>(std::round((sum / static_cast<double>(r.starRatings.size())) * 10.0) / 10.0), static_cast<int>(r.starRatings.size()) };
+    }
     int ViewsOf(const ShortRec& r, double a_minutes) { return r.baseViews + r.views + static_cast<int>(std::sqrt(a_minutes) * (2.0 + r.baseViews * 0.15)); }
     int Rating(const ShortRec& r) { return r.likes - r.dislikes + 2 * r.boosts + 3 * r.vote; }
     std::mutex g_idxMx;
@@ -187,11 +201,13 @@ namespace
         for (const auto& [k, v] : r.reacts) if (v > 0) rx[k] = v;
         json myRx = json::array();
         for (const auto& k : r.myReacts) myRx.push_back(k);
+        json sr = json::object();
+        for (const auto& [k, v] : r.starRatings) sr[k] = v;
         return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "say", r.say }, { "place", r.place }, { "when", r.when }, { "filter", r.filter },
             { "line", r.line }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "effects", r.effects }, { "frames", r.frames }, { "fps", r.fps },
             { "secs", r.secs }, { "audio", r.audio }, { "mp4", r.mp4 }, { "made", r.made }, { "baseViews", r.baseViews }, { "views", r.views },
             { "walk", r.walk }, { "vote", r.vote }, { "likes", r.likes }, { "dislikes", r.dislikes }, { "boosts", r.boosts }, { "post", r.post },
-            { "comments", cmts }, { "reacts", rx }, { "myReacts", myRx } };
+            { "comments", cmts }, { "reacts", rx }, { "myReacts", myRx }, { "starRatings", sr } };
     }
     ShortRec FromJson(const json& j)
     {
@@ -225,6 +241,11 @@ namespace
         }
         if (j.contains("myReacts") && j["myReacts"].is_array()) {
             for (const auto& e : j["myReacts"]) if (e.is_string() && !e.get<std::string>().empty()) r.myReacts.insert(e.get<std::string>());
+        }
+        if (j.contains("starRatings") && j["starRatings"].is_object()) {
+            for (const auto& [k, v] : j["starRatings"].items()) {
+                if (v.is_number()) r.starRatings[k] = std::clamp(static_cast<float>(std::round(v.get<double>() * 10.0) / 10.0), 1.0f, 5.0f);
+            }
         }
         return r;
     }
@@ -2445,10 +2466,14 @@ namespace Shorts
         for (const auto& [k, v] : r.reacts) if (v > 0) rx[k] = v;
         json myRx = json::array();
         for (const auto& k : r.myReacts) myRx.push_back(k);
+        const auto [avgStars, starCnt] = ShortStars(r);
+        float myStars = 0.0f;
+        if (auto it = r.starRatings.find("player"); it != r.starRatings.end()) myStars = it->second;
         return { { "id", r.id }, { "who", r.who }, { "title", r.title }, { "base", base }, { "thumb", base + "thumb.jpg" },
             { "frames", r.frames }, { "fps", r.fps }, { "secs", r.secs }, { "text", r.text }, { "caps", r.caps }, { "tags", r.tags }, { "audio", r.audio },
             { "views", views }, { "place", r.place }, { "when", r.when }, { "made", r.made }, { "line", r.line }, { "walk", r.walk },
             { "likes", r.likes + (r.vote > 0 ? 1 : 0) }, { "dislikes", r.dislikes + (r.vote < 0 ? 1 : 0) }, { "vote", r.vote }, { "rating", Rating(r) },
+            { "stars", avgStars }, { "starCount", starCnt }, { "myStars", myStars },
             { "comments", cmts }, { "reacts", rx }, { "myReacts", myRx } };
     }
 
@@ -2503,6 +2528,29 @@ namespace Shorts
         }
         if (changed) {
             Ledger::Count("", "tube_engage");
+            if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
+        }
+    }
+
+    void Rate(const std::string& a_id, float a_stars, const std::string& a_rater)
+    {
+        if (!Util::IsLeafName(a_id)) return;
+        const float clamped = std::clamp(static_cast<float>(std::round(a_stars * 10.0f) / 10.0f), 1.0f, 5.0f);
+        const std::string key = a_rater.empty() || Util::Lower(a_rater) == Util::Lower(Util::PlayerName()) ? std::string("player") : Util::Lower(a_rater);
+        bool changed = false;
+        {
+            std::scoped_lock lock(g_idxMx);
+            LoadIndex();
+            for (auto& r : g_shorts) {
+                if (r.id != a_id) continue;
+                r.starRatings[key] = clamped;
+                changed = true;
+                break;
+            }
+            if (changed) SaveIndex();
+        }
+        if (changed) {
+            if (key == "player") Ledger::Count("", "tube_engage");
             if (auto* host = Hosts::Get()) host->CallBrowser("obShorts", Util::Dump(json{ { "shorts", PageList() } }));
         }
     }

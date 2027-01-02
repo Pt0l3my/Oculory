@@ -8,7 +8,7 @@ if(NOT DEFINED VCPKG_TARGET_TRIPLET)
     set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "")
 endif()
 
-project(Oculory VERSION 2.9.9 LANGUAGES C CXX)
+project(Oculory VERSION 2.10.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -117,6 +117,7 @@ add_library(${PROJECT_NAME} SHARED
     src/OGazeLink.cpp
     src/Sandbox.cpp
     src/ShowPhone.cpp
+    src/Music.cpp
     src/Media.cpp
     src/Shorts.cpp
     # 2.1.4: live device screens (src/live): the screen core (no game in it) and the game's side

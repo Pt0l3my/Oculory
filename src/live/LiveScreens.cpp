@@ -52,6 +52,11 @@ namespace
         const int n = v.is_number() ? static_cast<int>(std::lround(v.get<double>())) : 60;
         return n >= 50 ? 60 : 30;
     }
+    bool CrispScrollSetting()
+    {
+        const auto v = Config::Get("wcLiveScrollStyle");
+        return !v.is_string() || Util::Lower(v.get<std::string>()) != "smooth";
+    }
     constexpr float kScriptSeconds = 30.0f;
     constexpr float kLead = 0.025f;   // frames are drawn this far ahead (they show a frame or two after they are drawn)
 
@@ -965,6 +970,7 @@ namespace
             }
             auto ep = std::make_shared<Episode>();
             ep->w = curW, ep->h = curH;
+            a_act.crispScroll = CrispScrollSetting();
             ep->program = Live::Program::Build(fonts, dev, feed, a_act, nextSeed(), hx, hy, scroll0, arrive);
             return ep;
         };

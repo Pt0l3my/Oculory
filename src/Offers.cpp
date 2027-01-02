@@ -402,6 +402,16 @@ namespace
             if (offered <= 0 && t.price > 0) offered = t.price;
             if (t.qty > 0) qty = std::clamp(t.qty, 1, 50);
         }
+        // 2.10.0: Never match "WTB Flare name effects / frames / cosmetics" to a physical Skyrim mod item literally named "Flare"!
+        const auto lowTxt = Util::Lower(a_text);
+        if (lowTxt.find("flare") != std::string::npos &&
+            (lowTxt.find("name") != std::string::npos || lowTxt.find("effect") != std::string::npos || lowTxt.find("frame") != std::string::npos ||
+             lowTxt.find("adorn") != std::string::npos || lowTxt.find("badge") != std::string::npos || lowTxt.find("tint") != std::string::npos ||
+             lowTxt.find("boost") != std::string::npos || lowTxt.find("cosmetic") != std::string::npos || lowTxt.find("shop") != std::string::npos ||
+             lowTxt.find("swap") != std::string::npos || lowTxt.find("point") != std::string::npos)) {
+            logger::info("Offers: skipped physical item match on {}'s Flare cosmetic post (belongs in Flare Market swaps/resale, not gold)", a_who);
+            return 0;
+        }
         // First try a relaxed single/multi-token normalized match in the real Skyrim item catalog
         const AdText::Good* best = nullptr;
         int bestScore = 0;
@@ -959,6 +969,17 @@ namespace Offers
         }
         const auto ad = AdText::Read(a_text, { &own.names, &index->names });
         if (!ad.mode) return 0;
+        {
+            const auto lowTxt = Util::Lower(a_text);
+            if (lowTxt.find("flare") != std::string::npos &&
+                (lowTxt.find("name") != std::string::npos || lowTxt.find("effect") != std::string::npos || lowTxt.find("frame") != std::string::npos ||
+                 lowTxt.find("adorn") != std::string::npos || lowTxt.find("badge") != std::string::npos || lowTxt.find("tint") != std::string::npos ||
+                 lowTxt.find("boost") != std::string::npos || lowTxt.find("cosmetic") != std::string::npos || lowTxt.find("shop") != std::string::npos ||
+                 lowTxt.find("swap") != std::string::npos || lowTxt.find("point") != std::string::npos)) {
+                logger::info("Offers: skipped physical item card on {}'s Flare cosmetic post (Flare Market only, no gold)", a_who);
+                return 0;
+            }
+        }
         if (!ad.service.empty()) return ServiceCard(a_who, ad, WorldChat::TraderOf(a_who));
         if (ad.mode != 1) chest = nullptr, own = {}, shelf.clear();   // what they ask for need not be what they have
         std::vector<Card> cards;

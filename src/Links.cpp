@@ -132,6 +132,33 @@ namespace Links
                     out["summary"] = out["title"].get<std::string>() + " (" + std::to_string(Shorts::Count()) + " short(s) posted).";
                     return out;
                 }
+                if (restLow == "music") {
+                    out["title"] = "SkyTube Music";
+                    out["desc"] = "Original bard songs recorded across Skyrim with vinyl covers and synced lyrics.";
+                    out["summary"] = std::format("SkyTube Music ({} song(s) released).", Music::Count());
+                    return out;
+                }
+                if (restLow.starts_with("song/")) {
+                    const auto sid = rest.substr(5);
+                    if (const auto s = Music::Find(sid); s.is_object() && !s.empty()) {
+                        const auto title = Util::JStr(s, "title");
+                        const auto who = Util::JStr(s, "who");
+                        const auto genre = Util::JStr(s, "genre");
+                        const auto place = Util::JStr(s, "place");
+                        const float rating = s.value("rating", 0.0f);
+                        const int plays = s.value("plays", 0);
+                        out["title"] = title + " — " + who;
+                        out["meta"] = genre + (rating > 0.0f ? std::format(" · ★ {:.1f}", rating) : std::string{});
+                        out["thumb"] = Util::JStr(s, "avatar");
+                        out["desc"] = std::format("{} · {} plays{}", genre, plays, place.empty() ? std::string{} : (" · Recorded at " + place));
+                        out["summary"] = std::format("SkyTube Music track \"{}\" by {} ({}, {} plays, ★ {:.1f}).", title, who, genre, plays, rating);
+                        return out;
+                    }
+                    out["title"] = "SkyTube Music Track";
+                    out["desc"] = "A SkyTube Music song.";
+                    out["summary"] = "A SkyTube Music song link.";
+                    return out;
+                }
                 if (restLow.starts_with("search?")) {
                     const auto q = DecodeQuery(rest.substr(7));
                     out["title"] = "SkyTube search: " + q;

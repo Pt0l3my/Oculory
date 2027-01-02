@@ -77,7 +77,7 @@ namespace Browser
             const auto openKey = Config::OpenKey();
             return { { "player", Util::PlayerName() }, { "version", std::format("{}.{}.{}", PLUGIN_VERSION_MAJOR, PLUGIN_VERSION_MINOR, PLUGIN_VERSION_PATCH) },
                 { "page", PageState() }, { "backlog", backlog }, { "emojis", Emojis::Catalog() }, { "world", WorldChat::Enabled() }, { "history", Config::HistoryLines() }, { "sn", SkyNet::Available() },
-                { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() },
+                { "people", WorldChat::People() }, { "pictures", Pictures() }, { "shorts", Shorts::PageList() }, { "songs", Music::PageList() },
                 { "key", { { "mod", KeyModifier() }, { "code", openKey }, { "own", Config::Get("obKey").is_number_integer() ? Config::Get("obKey").get<int>() : 0 } } }, { "pause", Config::Get("obPause").is_boolean() && Config::Get("obPause").get<bool>() },
                 { "quote", QuoteStyle() }, { "closed", !g_open.load() } };
         }
@@ -211,7 +211,7 @@ namespace Browser
         UIState::HoldIdle(true, "browser");
         if (auto* host = Hosts::Get()) {
             host->CallBrowser("obShow", Util::Dump(json{ { "world", WorldChat::Enabled() }, { "pictures", Pictures() }, { "people", WorldChat::People() },
-                { "shorts", Shorts::PageList() }, { "quote", QuoteStyle() }, { "outside", host->CanBeside() && !host->BesideClicks() }, { "chat", host->CanBeside() && Config::Get("obChat") != json(false) } }));
+                { "shorts", Shorts::PageList() }, { "songs", Music::PageList() }, { "quote", QuoteStyle() }, { "outside", host->CanBeside() && !host->BesideClicks() }, { "chat", host->CanBeside() && Config::Get("obChat") != json(false) } }));
             GoAt();
         }
         UIState::BesideStart();   // 2.7.2: the chatbox beside it
@@ -227,7 +227,7 @@ namespace Browser
         Probe::Start("the browser let go of the keyboard");
         g_lastClose = std::chrono::steady_clock::now();
         UIState::HoldIdle(false, "browser");
-        Util::RunOnGameThread([]() { Shorts::Stop(); });   // 2.1.0: a short's sound stops with the window
+        Util::RunOnGameThread([]() { Shorts::Stop(); Music::Stop(); });   // 2.1.0 / 2.10.0: sound stops with the window
         if (auto* host = Hosts::Get()) host->CallBrowser("obHide", "");
     }
 
@@ -522,6 +522,91 @@ namespace Browser
                 const auto j = json::parse(a_arg);
                 const auto id = Util::JStr(j, "id"), emoji = Util::JStr(j, "emoji");
                 if (!id.empty() && id.size() <= 120 && !emoji.empty() && emoji.size() <= 64) Shorts::React(id, emoji);
+            } catch (...) {}
+        } else if (a_command == "tubeRate") {   // 2.10.0: {id, stars}: 1.0-5.0 partial-decimal star rating on a short
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id");
+                const float stars = j.value("stars", 0.0f);
+                if (!id.empty() && id.size() <= 120 && stars >= 1.0f && stars <= 5.0f) {
+                    Util::RunOnGameThread([id, stars]() { Shorts::Rate(id, stars); });
+                }
+            } catch (...) {}
+        } else if (a_command == "musicPlay") {   // 2.10.0: SkyTube Music playback
+            if (!a_arg.empty() && a_arg.size() <= 120) Util::RunOnGameThread([id = a_arg]() { Shorts::Stop(); Music::Play(id); });
+        } else if (a_command == "musicStop") {
+            Util::RunOnGameThread([]() { Music::Stop(); });
+        } else if (a_command == "musicRate") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id");
+                const float stars = j.value("stars", 0.0f);
+                if (!id.empty() && id.size() <= 120 && stars >= 1.0f && stars <= 5.0f) {
+                    Util::RunOnGameThread([id, stars]() { Music::Rate(id, stars); });
+                }
+            } catch (...) {}
+        } else if (a_command == "musicComment") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id"), text = Util::JStr(j, "text");
+                if (!id.empty() && id.size() <= 120) {
+                    if (const auto why = Music::Comment(id, Util::PlayerName(), text); !why.empty()) host->CallBrowser("obTold", Util::Dump(json{ { "text", why } }));
+                }
+            } catch (...) {}
+        } else if (a_command == "musicReact") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = Util::JStr(j, "id"), emoji = Util::JStr(j, "emoji");
+                if (!id.empty() && id.size() <= 120 && !emoji.empty() && emoji.size() <= 64) Music::React(id, emoji);
+            } catch (...) {}
+        } else if (a_command == "musicDrop") {
+            Util::RunOnGameThread([host]() {
+                const auto msg = Music::DropNow();
+                if (host && g_open.load()) host->CallBrowser("obNote", Util::Dump(json(msg)));
+            });
+        } else if (a_command == "shopMarketList") {   // 2.10.0: list owned Flare cosmetic for swap or undercut Flare-point resale (NO gold!)
+            try {
+                const auto j = json::parse(a_arg);
+                const auto itemId = Util::JStr(j, "itemId"), mode = Util::JStr(j, "mode"), wantId = Util::JStr(j, "wantItemId");
+                const int ask = j.value("askPoints", 0);
+                Util::RunOnGameThread([itemId, mode, ask, wantId]() {
+                    std::string why;
+                    const bool ok = Shop::ListMarket({}, itemId, mode, ask, wantId, why);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) {
+                        h->CallBrowser("obNote", Util::Dump(json(ok ? ("Listed " + why + " on the Flare Market.") : why)));
+                    }
+                });
+            } catch (...) {}
+        } else if (a_command == "shopMarketCancel") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = j.value("id", 0u);
+                Util::RunOnGameThread([id]() {
+                    std::string why;
+                    const bool ok = Shop::CancelListing(id, {}, why);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obNote", Util::Dump(json(ok ? "Listing cancelled." : why)));
+                });
+            } catch (...) {}
+        } else if (a_command == "shopMarketBuy") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = j.value("id", 0u);
+                Util::RunOnGameThread([id]() {
+                    std::string why;
+                    const bool ok = Shop::BuyResale(id, {}, why);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obNote", Util::Dump(json(ok ? ("Bought " + why + " on the Flare Market!") : why)));
+                });
+            } catch (...) {}
+        } else if (a_command == "shopMarketSwap") {
+            try {
+                const auto j = json::parse(a_arg);
+                const auto id = j.value("id", 0u);
+                const auto offerId = Util::JStr(j, "offerItemId");
+                Util::RunOnGameThread([id, offerId]() {
+                    std::string why;
+                    const bool ok = Shop::AcceptSwap(id, {}, offerId, why);
+                    if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obNote", Util::Dump(json(ok ? ("Swapped! You received " + why + ".") : why)));
+                });
             } catch (...) {}
         } else if (a_command == "tubeShare") {   // 2.8.2: {id, type?, text?}: share a SkyTube short directly to chat
             try {

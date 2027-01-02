@@ -153,6 +153,7 @@ namespace Probe
     void Frame();                          // game thread: after the game's camera update
     void Start(const std::string& why);    // game thread: a moment to record (or to mark in the record running)
     void Note(const std::string& what);    // any thread (2.1.4): a line in the record running (Oculory's views, the hold)
+    void WritePose(const std::string& block);   // 2.10.0: append NPC body/mesh/pose snapshot to Oculory_pose_probe.log
 }
 
 // 2.0.8: Oculory's own DLSS NR (NVIDIA's neural rendering, "DLSS 5"), for the pictures it takes itself: eye pictures,
@@ -235,6 +236,7 @@ namespace Shorts
     void Vote(const std::string& id, int vote);      // your vote on SkyTube: 1, -1, 0
     std::string Comment(const std::string& id, const std::string& who, const std::string& text);   // 2.8.2: comment on a short; "" on success
     void React(const std::string& id, const std::string& emoji);   // 2.8.2: toggle an emoji reaction on a short
+    void Rate(const std::string& id, float stars, const std::string& rater = {});   // 2.10.0: 1.0-5.0 partial-decimal star rating
     json Find(const std::string& id);                // 2.8.2: full short info for link previews & prompts, or null
     std::filesystem::path Folder();                  // 2.2.0: the shorts' own
     std::string FilmNow();                           // game thread: the nearest free NPC of World chat films one (the menu)
@@ -251,6 +253,25 @@ namespace Shorts
     void Stop();
     int Count();
     void Forget();                                   // deletes every short
+    std::string Status();
+}
+
+// 2.10.0: SkyTube Music (Music.cpp): AI Bard Song generation via SkyrimNet, procedural Lute/Flute/Drum .wav playback,
+// synced karaoke lyrics, 50x50 auto vinyl cover studio, event-stack deduplication, and 1.0-5.0 partial star ratings.
+namespace Music
+{
+    void Init();
+    void SetWorldReady(bool ready);
+    void Tick();                                     // game thread: autonomous Skyrim bard cadence (default <=5/wk, <=2/day)
+    std::string DropNow();                           // game thread: immediately trigger a Skyrim bard song drop
+    json PageList();
+    json Find(const std::string& id);
+    void Play(const std::string& id);
+    void Stop();
+    void Rate(const std::string& id, float stars, const std::string& rater = {});
+    std::string Comment(const std::string& id, const std::string& who, const std::string& text);
+    void React(const std::string& id, const std::string& emoji);
+    int Count();
     std::string Status();
 }
 
@@ -699,6 +720,12 @@ namespace Shop
     void OnPost(const std::string& name);
     bool Buy(const std::string& id, std::string& why);   // the player; why: the item's name, or why not
     void Equip(const std::string& kind, const std::string& id);   // "" takes it off
+    // 2.10.0: Flare Cosmetic Swaps (same-category 1-for-1) & Undercut Flare-Point Resale Market (NO gold!)
+    bool ListMarket(const std::string& seller, const std::string& itemId, const std::string& mode, int askPoints, const std::string& wantItemId, std::string& why);
+    bool CancelListing(std::uint32_t listingId, const std::string& seller, std::string& why);
+    bool BuyResale(std::uint32_t listingId, const std::string& buyer, std::string& why);
+    bool AcceptSwap(std::uint32_t listingId, const std::string& buyer, const std::string& offeredItemId, std::string& why);
+    void TickMarket();                                   // game thread: NPCs list/buy/swap secondhand Flare cosmetics
     std::string Unlock(const std::string& name, const std::string& mark);   // 2.5.0: what can only be earned: the names of what is new
     void Special(int times, int off, double until);   // 2.5.0: an event: points count so often, so much % off, until this game day
     int Fame(const std::string& badge);
@@ -1674,6 +1701,7 @@ namespace Poses
     bool LockArmsBeforeDraw();                       // 2.9.4: game thread, right before Main::Draw: re-locks any arm overwritten after PlayerCamera::Update
     void LockGazeBeforeDraw();                       // 2.9.6: game thread, right before Main::Draw: applies temporally-smoothed body-anchored head gaze
     void LockActorPostAnim(RE::Actor* a_actor);      // 2.9.9: per-actor post-animation hook (runs BEFORE Faster HDT-SMP steps cloth physics)
+    int DumpNearbyPoses(bool all = true);            // 2.10.0: snapshot active phone-holding NPCs into Oculory_pose_probe.log
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
     // 2.2.0: the device in the hand of a held arm: the hand's node, and where it is in the world now (the way its screen
     // looks, its top). None while nobody holds an arm up here.

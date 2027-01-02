@@ -490,4 +490,22 @@ namespace Probe
         lines.push_back(std::format("  {:+6} ms  ** {} | now: {}", 0, a_why, Full(g_first)));
         g_lines = std::move(lines);
     }
+
+    void WritePose(const std::string& a_block)
+    {
+        if (a_block.empty()) return;
+        static std::mutex s_poseMx;
+        static bool s_started = false;
+        std::scoped_lock lock(s_poseMx);
+        const auto dir = SKSE::log::log_directory();
+        if (!dir) return;
+        const auto path = *dir / L"Oculory_pose_probe.log";
+        std::ofstream out(path, s_started ? (std::ios::app | std::ios::binary) : (std::ios::trunc | std::ios::binary));
+        if (!out) return;
+        if (!s_started) {
+            s_started = true;
+            out << "Oculory " << PLUGIN_VERSION << " pose & body probe (per-NPC skeleton, armor/gloves, hand scales, phone-local bone coordinates & physics audit)\n";
+        }
+        out << a_block << "\n";
+    }
 }

@@ -1754,6 +1754,20 @@ namespace Poses
         const auto& animL = h.mem[0].anim[kHand];
         const auto& animR = h.mem[1].anim[kHand];
 
+        // 2.10.0: Detect worn gloves/gauntlets so palm-normal clearance self-adjusts for bare hands vs cloth/light/heavy armor!
+        float gloveThick = 0.0f;
+        {
+            using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
+            const auto handMask = static_cast<std::uint32_t>(Slot::kHands) | static_cast<std::uint32_t>(Slot::kForearms);
+            for (auto& [obj, data] : a_actor->GetInventory([](RE::TESBoundObject& o) { return o.IsArmor(); })) {
+                const auto* arm = obj && data.second && data.second->IsWorn() ? obj->As<RE::TESObjectARMO>() : nullptr;
+                if (!arm || !(static_cast<std::uint32_t>(arm->GetSlotMask().underlying()) & handMask)) continue;
+                if (arm->IsHeavyArmor()) gloveThick = std::max(gloveThick, 0.36f);
+                else if (arm->IsLightArmor()) gloveThick = std::max(gloveThick, 0.24f);
+                else gloveThick = std::max(gloveThick, 0.14f);
+            }
+        }
+
         if (dualU <= 0.001f) {
             // Pure Single-Grip (or Show / Selfie / Film)
             // 2.9.6: Normalize Havok-inflated female hand scale before solving Hold/Tap so finger & palm geometry matches
@@ -1761,8 +1775,8 @@ namespace Poses
             if (other.Whole() && (h.tapW > 0.01f || h.freeRestW > 0.01f)) clampFemaleHandScale(other, effW);
             Refresh(held.Top());
             h.inHand = (h.use == ArmUse::Show && !h.angleSet && !a_grip)
-                           ? HoldShow(held, mem.anim[kHand], want, side, fwd, s)
-                           : Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
+                           ? HoldShow(held, mem.anim[kHand], want, side, fwd, s, gloveThick)
+                           : Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole, gloveThick);
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);
             }
@@ -1783,7 +1797,7 @@ namespace Poses
             RE::NiPoint3 leftTgt{}, rightTgt{};
             computeDualTargets(want, leftTgt, rightTgt);
             Refresh(other.Top());
-            const auto dr = HoldDual(leftArm, rightArm, animL, animR, want, rightV, fwd, s, bustPush, leftTgt, rightTgt, right);
+            const auto dr = HoldDual(leftArm, rightArm, animL, animR, want, rightV, fwd, s, bustPush, leftTgt, rightTgt, right, gloveThick);
             h.inHand = dr.inHand;
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);
@@ -1801,7 +1815,7 @@ namespace Poses
             clampFemaleHandScale(held, effW);
             clampFemaleHandScale(other, effW);
             Refresh(held.Top());
-            const InHand singleIn = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
+            const InHand singleIn = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole, gloveThick);
             std::array<RE::NiTransform, kChain> singleHeld{}, singleOther{};
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW), singleHeld[i] = held.b[i]->local;
@@ -1828,7 +1842,7 @@ namespace Poses
             if (other.Top()) Refresh(other.Top());
             RE::NiPoint3 leftTgt{}, rightTgt{};
             computeDualTargets(want, leftTgt, rightTgt);
-            const auto dr = HoldDual(leftArm, rightArm, animL, animR, want, rightV, fwd, s, bustPush, leftTgt, rightTgt, right);
+            const auto dr = HoldDual(leftArm, rightArm, animL, animR, want, rightV, fwd, s, bustPush, leftTgt, rightTgt, right, gloveThick);
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (held.b[i]) {
                     BlendLocal(held.b[i], mem.anim[i], effW);
@@ -1960,6 +1974,11 @@ namespace Poses
         const auto now = std::chrono::steady_clock::now();
         return std::any_of(g_gazes.begin(), g_gazes.end(), [&](const Gazing& g) { return g.fid == fid && (g.w > 0.05f || now < g.until); });
     }
+    static bool HasHdtSmp()
+    {
+        static const bool s_has = GetModuleHandleA("hdtsmp64.dll") != nullptr;
+        return s_has;
+    }
     static void StepGaze(bool a_allowPaused, bool a_relock)
     {
         if (g_gazes.empty()) return;
@@ -1967,6 +1986,7 @@ namespace Poses
         const auto studioFid = SelfieStudio::Open() ? SelfieStudio::EditingActor() : 0;
         if (paused && !a_allowPaused && !studioFid) return;
         const bool eyeGaze = Config::Get("wcEyeGaze") != json(false);
+        const bool skipSmpHair = HasHdtSmp();
         const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
         const float maxDownDeg = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f);
         const float maxDownRad = maxDownDeg * kDegToRad;
@@ -1982,11 +2002,17 @@ namespace Poses
             const bool on = !ogazeOwns && now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
             if (!a_relock) {
                 g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.70f : -dt / 0.80f), 0.0f, 1.0f);
+                // 2.10.0: Keep Skyrim's native headtrack aimed at the phone while gazing so BGSHeadTrack never fights us!
+                if (on && g.w > 0.25f) {
+                    if (auto* proc = actor->GetActorRuntimeData().currentProcess) {
+                        auto pt = g.at;
+                        proc->SetHeadtrackTarget(actor, pt);
+                    }
+                }
             }
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
-            // 2.9.6: Body-anchored temporally-smoothed head gaze (dt > 0 in GazeFrames, dt = 0 in LockGazeBeforeDraw)
-            // so external headtracking / OGaze / TDM overwrites NEVER cause nodding!
-            const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w, eyeGaze, maxDownRad, a_relock ? 0.0f : dt);
+            // 2.9.6 / 2.10.0: Body-anchored temporally-smoothed head gaze + skip CarryBelow on HDT-SMP hair bone chains!
+            const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w, eyeGaze, maxDownRad, a_relock ? 0.0f : dt, skipSmpHair);
             // Drive BOTH modifierKeyFrame and final rendered modifier3 (LookDown 8, LookLeft 9, LookRight 10, LookUp 11);
             // NEVER write BlinkLeft/BlinkRight (0/1)!
             if (auto* fg = actor->GetFaceGenAnimationData(); fg && !ogazeOwns) {
@@ -2058,13 +2084,16 @@ namespace Poses
         StepGaze(false, true);
     }
 
-    // 2.9.6: Invoked from OGaze's AddFrameCallback right AFTER OGaze's pass — re-writes ONLY FaceGen eye look modifiers
-    // (never snapping Neck/Head bones mid-Main::Update before HDT-SMP!).
+    // 2.10.0: Invoked from OGaze's AddFrameCallback inside Main::Update+0xc26 (AFTER Skyrim animation/headtrack & OGaze,
+    // BEFORE Faster HDT-SMP steps cloth/hair physics!). Re-locks held arms & head BEFORE HDT-SMP sees a 1-frame snap-back
+    // so sleeves & SMP hair stay completely calm and BeforeDraw rescues drop to 0, then writes FaceGen eye modifiers!
     void ApplyEyeGaze(float)
     {
-        if (g_gazes.empty()) return;
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
         if (paused) return;
+        LockGazeBeforeDraw();
+        if (LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
+        if (g_gazes.empty()) return;
         for (const auto& g : g_gazes) {
             if (!g.eyeActive) continue;
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
@@ -2117,6 +2146,7 @@ namespace Poses
             std::erase_if(g_arms, [&](const ArmHold& h) { return h.fid == fid; });
             g_armCount = static_cast<int>(g_arms.size());
         }
+        if (Config::Get("wcPoseProbe") != json(false)) DumpNearbyPoses(false);
     }
 
     // 2.9.9: Per-actor post-animation hook (called right after Character::UpdateAnimation, BEFORE Faster HDT-SMP steps
@@ -2137,7 +2167,7 @@ namespace Poses
                     const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
                     const float maxDownRad = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f) * kDegToRad;
                     const float w = it->w * it->w * (3.0f - 2.0f * it->w);
-                    ArmPose::Look(root, it->mem, { 0.0f, 1.0f, 0.0f }, it->at, it->dead, 1.3f, w, eyeGaze, maxDownRad, 0.0f);
+                    ArmPose::Look(root, it->mem, { 0.0f, 1.0f, 0.0f }, it->at, it->dead, 1.3f, w, eyeGaze, maxDownRad, 0.0f, HasHdtSmp());
                 }
             }
         }
@@ -2204,6 +2234,124 @@ namespace Poses
             ArmFrame(actor, scene, grip, true);
         }
         return !dirty.empty();
+    }
+
+    // 2.10.0: Comprehensive per-NPC body, armor, skeleton, hand-scale, animation & phone-local bone diagnostic probe!
+    int DumpNearbyPoses(bool a_all)
+    {
+        if (g_armCount.load() == 0) return 0;
+        static std::set<std::string> s_seen;
+        if (a_all) s_seen.clear();
+        struct SnapReq {
+            RE::FormID fid = 0;
+            ArmUse use = ArmUse::Read;
+            char hand = 'r';
+            int tap = 0;
+            float tapW = 0.0f, safeW = 0.0f, restW = 0.0f, dualU = 0.0f, weight = 0.0f, bust = 10.0f, off = 0.0f;
+            std::uint32_t rescued = 0;
+            ArmSnapshot snap;
+        };
+        std::vector<SnapReq> reqs;
+        {
+            std::scoped_lock armLock(g_armMx);
+            for (const auto& h : g_arms) {
+                if (h.leaving || !h.holds || h.weight < 0.95f || !h.snap.valid) continue;
+                reqs.push_back({ h.fid, h.use, h.hand, h.tap, h.tapW, h.tapSafeW, h.freeRestW, h.lastDualU, h.weight, h.snap.bust, h.off, h.rescued, h.snap });
+            }
+        }
+        int wrote = 0;
+        for (const auto& rq : reqs) {
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(rq.fid);
+            auto* root = actor && actor->Is3DLoaded() ? actor->Get3D(false) : nullptr;
+            if (!actor || !root) continue;
+            const char* mode = rq.use == ArmUse::Show ? "Show" : rq.use == ArmUse::Selfie ? "Selfie" : rq.use == ArmUse::Film ? "Film" : (rq.dualU > 0.5f ? "Dual" : "Single");
+            const auto sitState = actor->AsActorState() ? actor->AsActorState()->GetSitSleepState() : RE::SIT_SLEEP_STATE::kNormal;
+            const bool sitting = sitState == RE::SIT_SLEEP_STATE::kIsSitting;
+            const std::string key = std::format("{:08X}:{}:{}:{}", rq.fid, mode, rq.hand, sitting ? "sit" : "stand");
+            if (!a_all && s_seen.contains(key)) continue;
+            s_seen.insert(key);
+
+            const auto* base = actor->GetActorBase();
+            const auto* race = actor->GetRace();
+            const char* rawName = actor->GetDisplayFullName();
+            const std::string name = rawName && *rawName ? Util::GameText(rawName) : std::format("{:08X}", rq.fid);
+            const char* raceEdid = race && race->GetFormEditorID() ? race->GetFormEditorID() : "?";
+            const float actorWt = base ? base->GetWeight() : -1.0f;
+            const float actorSc = actor->GetScale();
+            const bool isFem = base && base->IsFemale();
+            const bool has3ba = Bone(root, "L Breast01") != nullptr || Bone(root, "R Breast01") != nullptr;
+            const bool hasXpmsse = Bone(root, "CME Body [Body]") != nullptr || Bone(root, "NPC L Finger10 [LF10]") != nullptr;
+            // Count HDT/SMP bones & inspect worn torso/hands/forearms/hair armor
+            int hdtBones = 0;
+            std::function<void(RE::NiAVObject*)> countSmp = [&](RE::NiAVObject* o) {
+                if (!o) return;
+                if (o->AsNode() && ArmPose::LooksLikeSmpChain(o)) ++hdtBones;
+                if (auto* n = o->AsNode()) for (auto& c : n->GetChildren()) if (c) countSmp(c.get());
+            };
+            countSmp(root);
+
+            std::string wornDesc;
+            float gloveThick = 0.0f;
+            {
+                using Slot = RE::BGSBipedObjectForm::BipedObjectSlot;
+                const auto interest = static_cast<std::uint32_t>(Slot::kBody) | static_cast<std::uint32_t>(Slot::kHands) |
+                                      static_cast<std::uint32_t>(Slot::kForearms) | static_cast<std::uint32_t>(Slot::kHair) | static_cast<std::uint32_t>(Slot::kLongHair);
+                for (auto& [obj, data] : actor->GetInventory([](RE::TESBoundObject& o) { return o.IsArmor(); })) {
+                    const auto* arm = obj && data.second && data.second->IsWorn() ? obj->As<RE::TESObjectARMO>() : nullptr;
+                    if (!arm) continue;
+                    const auto m = static_cast<std::uint32_t>(arm->GetSlotMask().underlying());
+                    if (!(m & interest)) continue;
+                    const char* an = arm->GetName();
+                    const char* ty = arm->IsHeavyArmor() ? "Heavy" : arm->IsLightArmor() ? "Light" : "Cloth";
+                    if (m & (static_cast<std::uint32_t>(Slot::kHands) | static_cast<std::uint32_t>(Slot::kForearms))) {
+                        gloveThick = std::max(gloveThick, arm->IsHeavyArmor() ? 0.36f : arm->IsLightArmor() ? 0.24f : 0.14f);
+                    }
+                    if (!wornDesc.empty()) wornDesc += "; ";
+                    wornDesc += std::format("{} [{}, mask=0x{:X}]", an && *an ? an : "?", ty, m);
+                }
+            }
+
+            // Phone basis (R, U, N)
+            const auto N = Unit(rq.snap.devNormal);
+            const auto U = Unit(rq.snap.devUp - N * Dot(rq.snap.devUp, N), rq.snap.up);
+            auto R = Unit(Cross(U, N), rq.snap.right);
+            if (Dot(R, rq.snap.right) < 0.0f) R = R * -1.0f;
+            auto toPhone = [&](const RE::NiPoint3& p) -> std::string {
+                const auto d = p - rq.snap.devAt;
+                const float pr = Dot(d, R), pu = Dot(d, U), pn = Dot(d, N);
+                const bool clip = std::abs(pr) < 2.55f && std::abs(pu) < 5.65f && pn > -0.30f && pn < 0.28f;
+                return std::format("({:+.2f},{:+.2f},{:+.2f}){}", pr, pu, pn, clip ? "[CLIP!]" : "");
+            };
+
+            const auto armL = Find(root, false), armR = Find(root, true);
+            const auto hpL = MeasureHand(armL, rq.snap.scale, gloveThick);
+            const auto hpR = MeasureHand(armR, rq.snap.scale, gloveThick);
+            auto dumpArm = [&](const char* lbl, const Arm& arm, const HandProfile& hp) -> std::string {
+                if (!arm.Whole()) return std::format("  {} hand: incomplete\n", lbl);
+                const auto wr = arm.b[kHand]->world.translate;
+                const auto el = arm.b[4]->world.translate;
+                const auto sh = arm.b[1]->world.translate;
+                const float elDeg = std::acos(std::clamp(Dot(Unit(sh - el), Unit(wr - el)), -1.0f, 1.0f)) * 57.29578f;
+                std::string tips;
+                for (int f = 0; f < 5; ++f) {
+                    if (auto* b = arm.Finger(f, 2)) tips += std::format(" F{}={}", f, toPhone(b->world.translate));
+                }
+                return std::format("  {} hand: locSc={:.3f} wldSc={:.3f} palmLen={:.2f}(r={:.2f}) palmW={:.2f} thick={:.2f} elbow={:.1f}deg | wrist={} elbow={} | tips:{}\n",
+                    lbl, arm.b[kHand]->local.scale, hp.handScale, hp.palmLen, hp.palmRatio, hp.palmWidth, hp.palmThick, elDeg, toPhone(wr), toPhone(el), tips);
+            };
+
+            std::string block;
+            block += std::format("=== {} [{:08X}] | mode={} hand={} sit={} | sex={} race={} wt={:.0f} actSc={:.3f} rootSc={:.3f} spnSc={:.3f} 3BA={} XPMSSE={} hdtNodes={}\n",
+                name, rq.fid, mode, rq.hand, sitting ? 1 : 0, isFem ? "F" : "M", raceEdid, actorWt, actorSc, root->world.scale, rq.snap.scale, has3ba ? 1 : 0, hasXpmsse ? 1 : 0, hdtBones);
+            block += std::format("  state: dualU={:.2f} tap={} tapW={:.2f} safeW={:.2f} restW={:.2f} bust={:.1f} devOff={:.2f}u rescued={} ogaze={} hdtSmp={}\n",
+                rq.dualU, rq.tap, rq.tapW, rq.safeW, rq.restW, rq.bust, rq.off, rq.rescued, OGazeLink::IsDriving(actor) ? 1 : 0, HasHdtSmp() ? 1 : 0);
+            block += std::format("  worn: {}\n", wornDesc.empty() ? "bare" : wornDesc);
+            block += dumpArm("L", armL, hpL);
+            block += dumpArm("R", armR, hpR);
+            Probe::WritePose(block);
+            ++wrote;
+        }
+        return wrote;
     }
 
     // 2.1.6 / 2.9.4: Full both-arm telemetry (held + tapping/free arm drift, weights, Dual-Grip, and pre-draw rescues).

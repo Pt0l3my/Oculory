@@ -20,6 +20,7 @@ const S = {
   profiles: {},                // name -> the last profile the plugin gave
   page: {},                    // the page's own saved state
   shorts: [],                  // SkyTube's shorts (none until NPCs film them)
+  songs: [],                   // 2.10.0: SkyTube Music bard tracks
   shops: {},                   // lower-case name -> a merchant's wares [{ id, n, price, count, f }]
   meetings: [],                // 2.8.5: active/scheduled NPC meetings [{ id, who, place, when, eta, clock, state, intel }]
 };
@@ -184,7 +185,7 @@ window.obInit = guard('obInit', a => {
   const d = parse(a) || {};
   S.player = d.player || S.player; S.version = d.version || ''; S.page = d.page || {}; S.world = d.world !== false; S.sn = d.sn !== false;
   S.key = d.key || S.key; S.pause = !!d.pause; S.quote = d.quote || { rows: 2, flare: true };
-  S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || [];
+  S.people = d.people || []; S.pictures = d.pictures || {}; S.shorts = d.shorts || []; S.songs = d.songs || [];
   S.lines = []; S.lids.clear(); S.counts = {}; S.posts.clear(); S.comments.clear();
   if (d.history) S.history = d.history;
   OcEmo.set(d.emojis || []);   // 2.7.1: emojis of your own, before the posts that have them
@@ -201,15 +202,18 @@ window.obShow = guard('obShow', a => {
   if (d.people) S.people = d.people;
   if (d.pictures) S.pictures = d.pictures;
   if (d.shorts) S.shorts = d.shorts;
+  if (d.songs) S.songs = d.songs;
   if ('world' in d) S.world = !!d.world;
   if (d.quote) S.quote = d.quote;
   S.outside = !!d.outside; S.chat = !!d.chat;   // 2.7.2: the chatbox beside this window
   if (typeof onShow === 'function') onShow();
   changed('people');
   changed('shorts');
+  changed('music');
 });
-window.obHide = guard('obHide', () => { S.open = false; S.closed = true; if (typeof stopShort === 'function') stopShort(); if (typeof onHide === 'function') onHide(); });
+window.obHide = guard('obHide', () => { S.open = false; S.closed = true; if (typeof stopShort === 'function') stopShort(); if (typeof stopMusic === 'function') stopMusic(); if (typeof onHide === 'function') onHide(); });
 window.obShorts = guard('obShorts', a => { const d = parse(a) || {}; S.shorts = d.shorts || []; changed('shorts'); });
+window.obMusic = guard('obMusic', a => { const d = parse(a) || {}; S.songs = d.songs || []; changed('music'); });
 // 2.1.4: your SkyBook friends and requests: {on, friends [{name, day}], incoming [{id, name, day}], outgoing, today}
 S.friends = { on: true, friends: [], incoming: [], outgoing: [], today: 0 };
 window.cbFriends = guard('cbFriends', a => { const d = parse(a); if (d && typeof d === 'object') { S.friends = d; changed('friends'); } });

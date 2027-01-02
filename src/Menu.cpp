@@ -3084,6 +3084,26 @@ namespace
                 "likes, dislikes and boosts, and your own vote on SkyTube), else the oldest.");
             Slider(v, "wcShortsPerNpc", "Each person at most", 1.0f, 20.0f, "%.0f", true,
                 "A person's own shorts kept. Their new one past it takes the place of their lowest rated, else their oldest.");
+            Section("SkyTube Music (Skyrim bards)");
+            {
+                Toggle(v, "wcMusic", "Skyrim bards release songs on SkyTube Music",
+                    "Known Skyrim Bard-faction NPCs (Bards College & tavern bards across Skyrim's 9 holds) compose original songs via SkyrimNet about fresh notable Skyrim & Oculory events (one song per event stack, zero player bias), complete with playable instrument audio, synced karaoke lyrics, 50x50 vinyl covers, and 1.0-5.0 star ratings.");
+                Dep m(!On(v, "wcMusic", true));
+                Slider(v, "wcMusicPerWeek", "Max bard songs per week", 1.0f, 20.0f, "%.0f", true,
+                    "Maximum autonomous bard songs dropped across Skyrim per in-game week (default 5).");
+                Slider(v, "wcMusicPerDay", "Max bard songs per day", 1.0f, 10.0f, "%.0f", true,
+                    "Maximum autonomous bard songs dropped across Skyrim per in-game day (default 2).");
+                Slider(v, "wcMusicKept", "Songs kept on SkyTube Music", 10.0f, 200.0f, "%.0f", true,
+                    "Total tracks kept on SkyTube Music before the oldest rolls off (default 80).");
+                Slider(v, "wcMusicVolume", "Music playback volume", 10.0f, 100.0f, "%.0f%%", true,
+                    "Playback volume for SkyTube Music songs.");
+                static std::string s_musicMsg;
+                if (Button("Have a bard drop a song now")) {
+                    Util::RunOnGameThread([]() { s_musicMsg = Music::DropNow(); });
+                }
+                SameLine();
+                Note(s_musicMsg.empty() ? Music::Status() : s_musicMsg);
+            }
             static std::mutex s_mx;
             static std::string s_said;
             std::string said;
@@ -3240,6 +3260,21 @@ namespace
                     }
                     RowEnd(row, "Max close-up refresh rate",
                         "Applies only within 2 metres (140 units) or when an NPC is actively showing their phone; static frames skip redundant GPU uploads.");
+                }
+                Choice(v, "wcLiveScrollStyle", "Screen scroll style",
+                    { { "crisp", "Crisp step (DLSS 5 NR / FG friendly)" }, { "smooth", "Smooth glide" } },
+                    "Crisp step uses shorter, snappier scroll flicks with longer settled reading pauses so DLSS 5 NR and Frame Generation keep phone text sharp instead of temporally smearing it.");
+                Toggle(v, "wcPoseProbe", "Log NPC body & phone-pose diagnostics",
+                    "Automatically logs one snapshot per NPC + grip mode (body weight, race, scale, worn gloves, hand scales, phone-local finger/palm coords & clip flags) to Oculory_pose_probe.log.");
+                {
+                    static std::string s_probeMsg;
+                    if (Button("Dump nearby phone poses now")) {
+                        Util::RunOnGameThread([]() {
+                            const int n = Poses::DumpNearbyPoses(true);
+                            s_probeMsg = n > 0 ? std::format("Wrote {} NPC phone pose snapshot(s) to Oculory_pose_probe.log.", n) : "No nearby NPCs are holding a phone right now.";
+                        });
+                    }
+                    if (!s_probeMsg.empty()) { SameLine(); Note(s_probeMsg); }
                 }
                 Toggle(v, "wcLiveApps", "The screen follows what they do",
                     "2.1.5: the screen shows what the NPC is doing on it, in time with their fingers: the post they write typed key by key "

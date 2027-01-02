@@ -61,6 +61,7 @@ namespace
             Neural::Init();   // 2.0.8: Oculory's own DLSS NR, started while the game loads to its menu when it is on
             Scenes::Init();   // 2.0.9: OStim's scenes, for the selfies people take in them
             Shorts::Init();   // 2.1.0: SkyTube shorts (Phantasm's live views)
+            Music::Init();    // 2.10.0: SkyTube Music (AI Skyrim bard songs & vinyl covers)
             Eyes::HiddenInit();   // 2.5.0: did the game go down in the hidden camera last time?
             Flare::Init();
             FMR::Init();
@@ -89,6 +90,8 @@ namespace
             Eyes::SetWorldReady(false);
             Selfies::SetWorldReady(false);
             Shorts::SetWorldReady(false);
+            Music::SetWorldReady(false);
+            Music::Stop();
             Undress::SetWorldReady(false);
             Slate::SetWorldReady(false);
             ShowPhone::Clear();
@@ -110,6 +113,7 @@ namespace
             Eyes::SetWorldReady(true);
             Selfies::SetWorldReady(true);
             Shorts::SetWorldReady(true);
+            Music::SetWorldReady(true);
             Undress::SetWorldReady(true);
             Slate::SetWorldReady(true);
             SelfieStudio::SetWorldReady(true);

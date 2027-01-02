@@ -25,7 +25,7 @@ const tabs = []; let cur = null;
 function urlOf(r) {
   if (r.p === 'home') return 'http://skyrim.net/';
   if (r.p === 'world') return 'http://skyrim.net/world';
-  if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
+  if (r.p === 'tube') return 'http://skyrim.net/skytube' + (r.v === 'song' ? '/song/' + r.id : r.v === 'music' ? '/music' : r.v === 'short' ? '/' + r.id : r.v === 'ch' ? '/@' + slug(r.who) : r.v === 'tag' ? '/tag/' + slug(r.tag) : r.v === 'search' ? '/search?' + encodeURIComponent(r.q).replace(/%20/g, '+') : r.v && r.v !== 'home' ? '/' + r.v : '');
   if (r.p === 'flare') return 'http://skyrim.net/flare' + (flOpen ? '/item/' + encodeURIComponent(flOpen) : (r.v && r.v !== 'featured' ? '/' + r.v : ''));
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
@@ -61,6 +61,8 @@ function titleOf(r) {
   if (r.p === 'book' && r.v === 'group') return ((S.guilds[r.id] || S.badges[r.id] || {}).label || r.id) + ' | SkyBook';
   if (r.p === 'book' && r.v === 'profile') return (isYou(r.who) ? S.player : r.who) + ' | SkyBook';
   if (r.p === 'tube' && r.v === 'short') { const s = S.shorts.find(x => x.id === r.id); if (s) return s.title + ' | SkyTube'; }
+  if (r.p === 'tube' && r.v === 'song') { const s = (S.songs || []).find(x => x.id === r.id); return (s ? s.title + ' | ' : '') + 'SkyTube Music'; }
+  if (r.p === 'tube' && r.v === 'music') return 'SkyTube Music';
   if (r.p === 'tube' && r.v === 'ch') return r.who + ' | SkyTube';
   return SITES[SITE_OF[r.p] || r.p].title;
 }
@@ -86,6 +88,7 @@ function focusTab(t) {
   if (t.dirty) paint(t);
   drawTabs();
   syncShort();
+  if (typeof syncMusic === 'function') syncMusic();
 }
 function closeTab(id) {
   const i = tabs.findIndex(t => t.id === id); if (i < 1) return;
@@ -203,7 +206,7 @@ function paint(t, keep) {
   }
   $('#status').textContent = (lbOn() && LB.url) ? LB.url : urlOf(r);
   if (!keep) want(r);
-  if (t === cur) { syncShort(); tryOpenPendingLb(); }
+  if (t === cur) { syncShort(); if (typeof syncMusic === 'function') syncMusic(); tryOpenPendingLb(); }
 }
 // 2.8.3: compact signature of Home's visible data so chat messages that don't change Home never trigger a redraw/flash
 let homeSig = '', homeTimer = 0;
@@ -229,7 +232,7 @@ function onData(d) {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
     if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.jobs || d.store || d.notices || d.you)) return;
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'store' && (d.store || d.firms || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.music || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'store' && (d.store || d.firms || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
@@ -250,6 +253,8 @@ function routeFrom(text) {
   const s = orig.toLowerCase();
   let m;
   if (/^(skyrim\.net\/?)?$/.test(s) || s === 'home') return ['home', { p: 'home' }];
+  if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/song\/([a-z0-9_]+)/))) return ['skytube', { p: 'tube', v: 'song', id: m[1] }];   // 2.10.0
+  if (/^(?:skyrim\.net\/)?skytube\/music\/?$/.test(s)) return ['skytube', { p: 'tube', v: 'music' }];   // 2.10.0
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/([a-z0-9_]+)/)) && S.shorts.some(x => x.id === m[1])) return ['skytube', { p: 'tube', v: 'short', id: m[1] }];   // 2.1.0
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/@(.+)/))) { const c = creators().find(x => slug(x.who) === m[1]); return ['skytube', c ? { p: 'tube', v: 'ch', who: c.who } : { p: 'tube' }]; }   // 2.2.1
   if ((m = s.match(/^(?:skyrim\.net\/)?skytube\/search\?(.+)/))) { let q = m[1].replace(/\+/g, ' '); try { q = decodeURIComponent(q); } catch (x) { /* as typed */ } return ['skytube', { p: 'tube', v: 'search', q }]; }
@@ -448,7 +453,13 @@ function ctxTargetFrom(el) {
     const cid = cas.dataset.go.slice(5);
     if (cid) return { kind: 'case', id: cid, label: 'Case #' + cid, url: 'http://skyrim.net/cases/' + cid };
   }
-  // 6. SkyTube short card / link
+  // 6. SkyTube short or music track card / link
+  const sg = el.closest('[data-go^="song:"]');
+  if (sg) {
+    const sid = sg.dataset.go.slice(5);
+    const sObj = (S.songs || []).find(x => x.id === sid);
+    return { kind: 'song', id: sid, label: (sObj && sObj.title) || 'SkyTube Music Track', url: 'http://skyrim.net/skytube/song/' + sid };
+  }
   const sh = el.closest('[data-go^="short:"]');
   if (sh) {
     const sid = sh.dataset.go.slice(6);
@@ -577,6 +588,9 @@ function openCtxMenu(e) {
     } else if (tgt.kind === 'short') {
       addSep();
       addAct('\uD83C\uDFAC', 'Watch on SkyTube', '', () => goTo('short:' + tgt.id));
+    } else if (tgt.kind === 'song') {
+      addSep();
+      addAct('\uD83C\uDFB5', 'Listen on SkyTube Music', '', () => goTo('song:' + tgt.id));
     } else if (tgt.kind === 'case') {
       addSep();
       addAct('\u2696', 'Open Case #' + tgt.id, '', () => goTo('case:' + tgt.id));
@@ -706,6 +720,7 @@ function goTo(v) {
     return openSite('skytube', a === 'ch' ? { p: 'tube', v: 'ch', who: x, sort: c || 'new' } : a === 'tag' ? { p: 'tube', v: 'tag', tag: x } : a === 'home' ? { p: 'tube' } : { p: 'tube', v: a });
   }
   if (k === 'short') return openSite('skytube', { p: 'tube', v: 'short', id: a });   // 2.1.0
+  if (k === 'song') return openSite('skytube', { p: 'tube', v: 'song', id: a });   // 2.10.0
   if (k === 'lb') {
     const p = S.posts.get(+a); if (!p || !p.pics[+b]) return;
     openLightbox(pic(p.pics[+b].f), p.who, (KINDS[p.type] || 'Chat') + (p.cap ? ' \u00b7 \u201C' + p.cap + '\u201D' : ''), p.pics[+b].d, p.id, { idx: +b, file: p.pics[+b].f });
@@ -783,6 +798,70 @@ page.addEventListener('click', e => {
       inp.selectionStart = inp.selectionEnd = st + ins.length;
       break;
     }
+    case 'starPick': {   // 2.10.0: click anywhere on 5-star bar to rate 1.0-5.0 at 0.1 precision
+      const rc = a.getBoundingClientRect();
+      const frac = Math.max(0.2, Math.min(1, (e.clientX - rc.left) / Math.max(1, rc.width)));
+      const val = Math.max(1.0, Math.min(5.0, Math.round(frac * 50) / 10));
+      const box = a.closest('.st-rater');
+      if (box) {
+        const sl = box.querySelector('.st-slider'), out = box.querySelector('.st-val');
+        if (sl) sl.value = val.toFixed(1);
+        if (out) out.textContent = val.toFixed(1);
+        a.innerHTML = starGlyphsHtml(val);
+      }
+      if (d.rateAct && d.id) { send(d.rateAct, { id: d.id, stars: val }); note('Rated ' + val.toFixed(1) + ' \u2605'); }
+      break;
+    }
+    case 'tubeRate':
+    case 'musicRate': {
+      const box = a.closest('.st-rater'), sl = box && box.querySelector('.st-slider');
+      const val = Math.max(1.0, Math.min(5.0, Math.round((sl ? parseFloat(sl.value) : 4.5) * 10) / 10));
+      if (d.id) { send(d.act, { id: d.id, stars: val }); note('Rated ' + val.toFixed(1) + ' \u2605'); }
+      break;
+    }
+    case 'musicPlayToggle': toggleMusicPlay(); break;
+    case 'musicSeek': {
+      const rc = a.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - rc.left) / Math.max(1, rc.width)));
+      seekMusic(frac * (parseFloat(d.secs) || 42));
+      break;
+    }
+    case 'musicSeekLine': seekMusic(parseFloat(d.t) || 0); break;
+    case 'musicLoop': musicLoop = !musicLoop; paint(cur, true); break;
+    case 'musicShuffle': musicShuffle = !musicShuffle; paint(cur, true); break;
+    case 'musicMute':
+      musicMuted = !musicMuted;
+      if (musicMuted) send('musicStop', '');
+      else if (musicPlayer.playing && musicPlayer.s) send('musicPlay', musicPlayer.s.id);
+      paint(cur, true);
+      break;
+    case 'musicLyricsMode': musicLyricsFull = !musicLyricsFull; paint(cur, true); break;
+    case 'musicFilter': musicFilter = d.f || 'all'; paint(cur, true); break;
+    case 'musicReact': if (d.id && d.e) send('musicReact', { id: d.id, emoji: d.e }); break;
+    case 'musicEmoIns': {
+      const inp = cur && cur.el && cur.el.querySelector('.tcmt-form[data-form="musicComment"] input[name="t"]');
+      if (!inp || !d.e) break;
+      const v = inp.value, st = inp.selectionStart == null ? v.length : inp.selectionStart, en = inp.selectionEnd == null ? st : inp.selectionEnd;
+      const ins = (st > 0 && !/\s/.test(v.charAt(st - 1)) ? ' ' : '') + d.e + ' ';
+      inp.value = v.slice(0, st) + ins + v.slice(en);
+      inp.focus(); inp.selectionStart = inp.selectionEnd = st + ins.length;
+      break;
+    }
+    case 'musicShare': {
+      const url = d.url || (d.id ? 'http://skyrim.net/skytube/song/' + d.id : '');
+      if (url) openShareMenu(a, { url, title: d.title || '', site: 'skytube' });
+      break;
+    }
+    case 'musicCopy': {
+      if (!d.id) break;
+      copyText('http://skyrim.net/skytube/song/' + d.id, 'Copied link');
+      break;
+    }
+    case 'musicDrop': send('musicDrop', ''); note('Asking a Skyrim bard to compose a new song...'); break;
+    case 'flMktFilter': flMktFilter = d.f || 'all'; paint(cur, true); break;
+    case 'flListMode': flListMode = d.m === 'swap' ? 'swap' : 'resale'; paint(cur, true); break;
+    case 'flMktCancel': send('shopMarketCancel', { id: +(d.id || 0) }); break;
+    case 'flMktBuy': send('shopMarketBuy', { id: +(d.id || 0) }); break;
     case 'tubemenu': if (cur.hist[cur.hi].v === 'short') tubeWide = !tubeWide; else { tubeMini = !tubeMini; saveState(); } paint(cur, true); break;
     case 'wcre': wcRe = +d.id; wcp.fwd = null; if (wcRe && (wcType === 'party' || wcType === 'faction')) wcType = 'chat'; wcAgain(true); break;   // 2.2.1: a reply (to a World post: it goes to World)
     case 'wcty': wcMenu = !wcMenu; wcAgain(false); break;   // 2.6.4
@@ -924,6 +1003,15 @@ page.addEventListener('change', e => {
 });
 page.addEventListener('input', e => {
   if (e.target.id === 'ocui') { setUi(+e.target.value / 100); const v = cur.el.querySelector('#ocuiv'); if (v) v.textContent = e.target.value + '%'; }
+  if (e.target.dataset && e.target.dataset.rateSlider) {
+    const val = Math.max(1.0, Math.min(5.0, Math.round(parseFloat(e.target.value) * 10) / 10));
+    const box = e.target.closest('.st-rater');
+    if (box) {
+      const out = box.querySelector('.st-val'), pk = box.querySelector('.st-pick');
+      if (out) out.textContent = val.toFixed(1);
+      if (pk) pk.innerHTML = starGlyphsHtml(val);
+    }
+  }
 });
 page.addEventListener('change', e => { const k = e.target.dataset && e.target.dataset.hallf; if (k) { hallQ[k] = e.target.value; paint(cur, true); } });   // 2.5.0
 page.addEventListener('submit', e => {
@@ -949,6 +1037,20 @@ page.addEventListener('submit', e => {
     case 'comment': if (val && !wcPrivate(val)) { send('world', { type: 'chat', text: val, re: +f.dataset.id }); f.elements.t.value = ''; } break;
     case 'tubesearch': { const q = (f.elements.q.value || '').trim(); if (q) { f.elements.q.blur(); go(cur, { p: 'tube', v: 'search', q }); } break; }
     case 'tubeComment': { if (val && f.dataset.id) { send('tubeComment', { id: f.dataset.id, text: val }); f.elements.t.value = ''; } break; }
+    case 'musicComment': { if (val && f.dataset.id) { send('musicComment', { id: f.dataset.id, text: val }); f.elements.t.value = ''; } break; }
+    case 'flMktList': {
+      const itemId = f.elements.itemId ? f.elements.itemId.value : '';
+      const mode = f.elements.mode ? f.elements.mode.value : 'resale';
+      const askPoints = f.elements.askPoints ? (parseInt(f.elements.askPoints.value, 10) || 0) : 0;
+      const wantItemId = f.elements.wantItemId ? f.elements.wantItemId.value : '';
+      if (itemId) send('shopMarketList', { itemId, mode, askPoints, wantItemId });
+      break;
+    }
+    case 'flMktSwap': {
+      const offerItemId = f.elements.offerItemId ? f.elements.offerItemId.value : '';
+      if (f.dataset.id && offerItemId) send('shopMarketSwap', { id: +f.dataset.id, offerItemId });
+      break;
+    }
     case 'mind': {   // 2.7.0: your status or about line, empty takes it off
       S.you[f.dataset.kind] = val; send('mind', { kind: f.dataset.kind, text: val }); f.elements.t.blur(); note(val ? 'On your page now' : 'Taken off your page'); setTimeout(() => paint(cur, true), 0); break;
     }
@@ -1088,7 +1190,60 @@ page.addEventListener('submit', e => {
   }
   if (cur.later) { cur.later = false; setTimeout(() => paint(cur, true), 30); }
 });
-page.addEventListener('wheel', e => { if (e.target.closest('.sp .stage') && Math.abs(e.deltaY) > 4) { e.preventDefault(); tubeStep(e.deltaY > 0 ? 1 : -1); } }, { passive: false });   // 2.2.1
+// ---- 2.10.0: Framerate-independent Smooth Wheel-Scroll Animation for Browser ----------------------------------------
+const smoothScrollMap = new WeakMap();
+const smoothActive = new Set();
+let smoothRaf = 0, smoothLastTs = 0;
+function findScrollTarget(start, deltaY) {
+  for (let el = start; el && el !== document.body && el.nodeType === 1; el = el.parentNode) {
+    const cs = getComputedStyle(el);
+    if (!/(auto|scroll)/.test(cs.overflowY)) continue;
+    const maxTop = el.scrollHeight - el.clientHeight;
+    if (maxTop <= 1) continue;
+    if ((deltaY < 0 && el.scrollTop > 0.5) || (deltaY > 0 && el.scrollTop < maxTop - 0.5)) return el;
+  }
+  return cur && cur.el ? cur.el.firstChild : null;
+}
+function smoothStep(ts) {
+  const dt = smoothLastTs ? Math.min(0.05, Math.max(0.004, (ts - smoothLastTs) / 1000)) : 0.016;
+  smoothLastTs = ts;
+  const k = 1 - Math.exp(-dt / 0.085);
+  for (const el of [...smoothActive]) {
+    const st = smoothScrollMap.get(el);
+    if (!st || !el.isConnected) { smoothActive.delete(el); continue; }
+    const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    st.target = Math.max(0, Math.min(maxTop, st.target));
+    const diff = st.target - st.pos;
+    if (Math.abs(diff) < 0.6) {
+      el.scrollTop = st.target;
+      smoothScrollMap.delete(el);
+      smoothActive.delete(el);
+    } else {
+      st.pos += diff * k;
+      el.scrollTop = st.pos;
+    }
+  }
+  if (smoothActive.size) smoothRaf = requestAnimationFrame(smoothStep);
+  else { smoothRaf = 0; smoothLastTs = 0; }
+}
+function stopSmoothScroll() { smoothActive.clear(); if (smoothRaf) { cancelAnimationFrame(smoothRaf); smoothRaf = 0; smoothLastTs = 0; } }
+page.addEventListener('mousedown', stopSmoothScroll, true);
+page.addEventListener('wheel', e => {
+  if (e.target.closest('.sp .stage') && Math.abs(e.deltaY) > 4) { e.preventDefault(); tubeStep(e.deltaY > 0 ? 1 : -1); return; }
+  if (e.ctrlKey || !e.deltaY || (e.target.closest && e.target.closest('.lb.on,input[type="number"],input[type="range"]'))) return;
+  const el = findScrollTarget(e.target, e.deltaY);
+  if (!el) return;
+  e.preventDefault();
+  const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaMode === 2 ? e.deltaY * el.clientHeight * 0.85 : e.deltaY;
+  const maxTop = Math.max(0, el.scrollHeight - el.clientHeight);
+  let st = smoothScrollMap.get(el);
+  if (!st) st = { pos: el.scrollTop, target: el.scrollTop };
+  else if (Math.abs(el.scrollTop - st.pos) > 36) st.pos = st.target = el.scrollTop;
+  st.target = Math.max(0, Math.min(maxTop, st.target + dy * 1.15));
+  smoothScrollMap.set(el, st);
+  smoothActive.add(el);
+  if (!smoothRaf) { smoothLastTs = 0; smoothRaf = requestAnimationFrame(smoothStep); }
+}, { passive: false });
 page.addEventListener('focusout', () => { if (cur && cur.later) { setTimeout(() => { const a = document.activeElement; if (!(a && a.value)) { cur.later = false; paint(cur, true); } }, 50); } });
 
 // ---- keys: Escape closes the picture first; the open key with its modifier closes the window ----------------------------
@@ -1227,7 +1382,7 @@ function drawHint() { $('#keyhint').innerHTML = `${S.chat ? `<b>${esc(KEYNAMES[S
 function onInit() { restore(S.page); fitWidth(); drawHint(); tabs.forEach(t => t.dirty = true); paint(cur); drawTabs(); }
 function onShow() { shownAt = Date.now(); homeSig = homeFingerprint(); fitWidth(); drawHint(); $('#me').innerHTML = av(S.player, 34) + nBadge(); if (cur) { const r = cur.hist[cur.hi]; want(r); paint(cur, true); } }
 addEventListener('mousedown', e => { if (S.outside && (e.target === document.documentElement || e.target === document.body)) send('chatbox', 'key'); });   // 2.7.2
-function onHide() { wcShut(); closeShareMenu(); closeCtxMenu(); closeLightbox(); }
+function onHide() { stopSmoothScroll(); if (typeof stopMusic === 'function') stopMusic(); wcShut(); closeShareMenu(); closeCtxMenu(); closeLightbox(); }
 
 openSite('home');
 drawHint();

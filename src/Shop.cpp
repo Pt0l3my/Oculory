@@ -35,6 +35,24 @@ namespace Shop
         int g_times = 1, g_off = 0;         // 2.5.0: a special event: points count so often, so much % off everything...
         double g_special = 0;               // ...until this game day
         int g_perRenown = 25, g_perPost = 5, g_start = 1000, g_discount = 20;
+        // 2.10.0: Secondary Flare Market (same-category swaps & undercut Flare-point resale; zero gold)
+        struct MarketListing
+        {
+            std::uint32_t id = 0;
+            std::string seller;      // "" = player, else NPC display name
+            std::string itemId;
+            std::string kind;
+            std::string mode;        // "resale" or "swap"
+            int retailPrice = 0;
+            int askPoints = 0;       // strictly < retailPrice for resale; 0 for swap
+            std::string wantItemId;  // optional specific same-category item id for swap ("" = any in same category)
+            std::int64_t at = 0;
+        };
+        std::vector<MarketListing> g_market;
+        std::uint32_t g_nextMarketId = 1;
+        std::chrono::steady_clock::time_point g_nextMarketTick{};
+        bool Transferable(const Item& a_i) { return a_i.unlock.empty() && !a_i.members && a_i.price > 0; }
+        std::int64_t UnixNow() { return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count(); }
         std::map<std::string, int> g_points;                                   // lower-case name ("" the player)
         std::map<std::string, std::set<std::string>> g_owned;                  // name -> item ids
         std::map<std::string, std::map<std::string, std::string>> g_worn;      // name -> kind -> item id
@@ -210,8 +228,29 @@ namespace Shop
             const auto s = g_catalog.value("seasons", json::object()).value(season, json::object());
             seasonInfo = { { "id", season }, { "name", s.value("name", season) } };
         }
+        json market = json::array();
+        for (const auto& m : g_market) {
+            const auto* it = Find(m.itemId);
+            if (!it) continue;
+            const auto* want = m.wantItemId.empty() ? nullptr : Find(m.wantItemId);
+            market.push_back({
+                { "id", m.id },
+                { "seller", m.seller.empty() ? Util::PlayerName() : m.seller },
+                { "mine", m.seller.empty() },
+                { "itemId", m.itemId },
+                { "itemName", it->name },
+                { "kind", m.kind },
+                { "mode", m.mode },
+                { "retail", m.retailPrice },
+                { "askPoints", m.askPoints },
+                { "wantItemId", m.wantItemId },
+                { "wantItemName", want ? want->name : std::string{} },
+                { "at", m.at }
+            });
+        }
         return { { "points", Points("") }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history }, { "season", seasonInfo },
-            { "perRenown", g_perRenown }, { "perPost", g_perPost }, { "discount", g_discount }, { "times", Special() ? g_times : 1 }, { "off", Special() ? g_off : 0 } };
+            { "perRenown", g_perRenown }, { "perPost", g_perPost }, { "discount", g_discount }, { "times", Special() ? g_times : 1 }, { "off", Special() ? g_off : 0 },
+            { "market", market } };
     }
 
     // The player buys: the price (less for a member of the item's faction), the tier, the season.
@@ -474,16 +513,259 @@ namespace Shop
         return it == g_points.end() ? 0 : it->second;
     }
 
+    // 2.10.0: Flare Cosmetic Swaps & Undercut Flare-Point Resale Market (NO gold conversion!)
+    bool ListMarket(const std::string& a_seller, const std::string& a_itemId, const std::string& a_mode, int a_askPoints, const std::string& a_wantItemId, std::string& a_why)
+    {
+        const auto sellerKey = Key(a_seller);
+        const std::string sellerDisp = sellerKey.empty() ? std::string{} : a_seller;
+        const std::string mode = Util::Lower(a_mode) == "swap" ? "swap" : "resale";
+        std::string itemName;
+        int finalAsk = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto* it = Find(a_itemId);
+            if (!it) { a_why = "Item not found."; return false; }
+            if (!Transferable(*it)) { a_why = "Earned or faction-locked items cannot be swapped or resold."; return false; }
+            if (!g_owned[sellerKey].contains(a_itemId)) { a_why = "You do not own this item."; return false; }
+            for (const auto& m : g_market) {
+                if (Key(m.seller) == sellerKey && m.itemId == a_itemId) { a_why = "This item is already listed."; return false; }
+            }
+            if (mode == "resale") {
+                const int maxAsk = std::max(1, static_cast<int>(std::floor(it->price * 0.95)));
+                const int minAsk = std::max(1, static_cast<int>(std::floor(it->price * 0.25)));
+                finalAsk = std::clamp(a_askPoints > 0 ? a_askPoints : static_cast<int>(std::lround(it->price * 0.75)), minAsk, maxAsk);
+                if (finalAsk >= it->price) { a_why = "Resale price must undercut the Flare shop price."; return false; }
+            } else {
+                if (!a_wantItemId.empty()) {
+                    const auto* w = Find(a_wantItemId);
+                    if (!w || !Transferable(*w) || w->kind != it->kind || w->id == it->id) {
+                        a_why = "Swap target must be a transferable item of the exact same category.";
+                        return false;
+                    }
+                }
+            }
+            MarketListing ml;
+            ml.id = g_nextMarketId++;
+            ml.seller = sellerDisp;
+            ml.itemId = it->id;
+            ml.kind = it->kind;
+            ml.mode = mode;
+            ml.retailPrice = it->price;
+            ml.askPoints = finalAsk;
+            ml.wantItemId = mode == "swap" ? a_wantItemId : std::string{};
+            ml.at = UnixNow();
+            g_market.push_back(std::move(ml));
+            while (g_market.size() > 60) g_market.erase(g_market.begin());
+            itemName = it->name;
+            a_why = itemName;
+        }
+        logger::info("Flare market: {} listed '{}' for {}", sellerDisp.empty() ? "player" : sellerDisp, itemName,
+            mode == "resale" ? std::format("{} Flare pts (undercut)", finalAsk) : "same-category swap");
+        PushPages();
+        return true;
+    }
+
+    bool CancelListing(std::uint32_t a_listingId, const std::string& a_seller, std::string& a_why)
+    {
+        const auto sellerKey = Key(a_seller);
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_market.begin(), g_market.end(), [&](const MarketListing& m) { return m.id == a_listingId; });
+            if (it == g_market.end()) { a_why = "Listing not found."; return false; }
+            if (Key(it->seller) != sellerKey) { a_why = "Only the seller can cancel this listing."; return false; }
+            a_why = it->itemId;
+            g_market.erase(it);
+        }
+        PushPages();
+        return true;
+    }
+
+    bool BuyResale(std::uint32_t a_listingId, const std::string& a_buyer, std::string& a_why)
+    {
+        const auto buyerKey = Key(a_buyer);
+        std::string sellerDisp, itemName;
+        int ask = 0;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_market.begin(), g_market.end(), [&](const MarketListing& m) { return m.id == a_listingId; });
+            if (it == g_market.end() || it->mode != "resale") { a_why = "Resale listing is no longer available."; return false; }
+            const auto sellerKey = Key(it->seller);
+            if (sellerKey == buyerKey) { a_why = "You cannot buy your own listing."; return false; }
+            const auto* item = Find(it->itemId);
+            if (!item || !g_owned[sellerKey].contains(it->itemId)) {
+                g_market.erase(it);
+                a_why = "Seller no longer owns this item.";
+                return false;
+            }
+            if (g_owned[buyerKey].contains(it->itemId)) { a_why = "You already own this item."; return false; }
+            const int bRenown = buyerKey.empty() ? 0 : Flare::Renown(a_buyer);
+            int& bPts = buyerKey.empty() ? Points("") : PointsNow(buyerKey, bRenown);
+            if (bPts < it->askPoints) {
+                a_why = std::format("Not enough Flare points ({} of {}).", bPts, it->askPoints);
+                return false;
+            }
+            ask = it->askPoints;
+            sellerDisp = it->seller.empty() ? Util::PlayerName() : it->seller;
+            itemName = item->name;
+            bPts -= ask;
+            if (sellerKey.empty()) {
+                Points("") += ask;
+                Note(ask, std::format("sold {} to {} (resale)", itemName, buyerKey.empty() ? Util::PlayerName() : a_buyer));
+            } else {
+                PointsNow(sellerKey, Flare::Renown(it->seller)) += ask;
+            }
+            if (buyerKey.empty()) Note(-ask, std::format("bought {} from {} (resale)", itemName, sellerDisp));
+            g_owned[sellerKey].erase(it->itemId);
+            if (auto w = g_worn[sellerKey].find(item->kind); w != g_worn[sellerKey].end() && w->second == it->itemId) g_worn[sellerKey].erase(w);
+            g_owned[buyerKey].insert(it->itemId);
+            g_worn[buyerKey][item->kind] = it->itemId;
+            g_market.erase(it);
+            a_why = itemName;
+        }
+        logger::info("Flare market: {} bought '{}' from {} for {} Flare pts", buyerKey.empty() ? "player" : a_buyer, itemName, sellerDisp, ask);
+        PushPages();
+        return true;
+    }
+
+    bool AcceptSwap(std::uint32_t a_listingId, const std::string& a_buyer, const std::string& a_offeredItemId, std::string& a_why)
+    {
+        const auto buyerKey = Key(a_buyer);
+        std::string sellerDisp, gotName, gaveName;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_market.begin(), g_market.end(), [&](const MarketListing& m) { return m.id == a_listingId; });
+            if (it == g_market.end() || it->mode != "swap") { a_why = "Swap listing is no longer available."; return false; }
+            const auto sellerKey = Key(it->seller);
+            if (sellerKey == buyerKey) { a_why = "You cannot swap with yourself."; return false; }
+            const auto* sellerItem = Find(it->itemId);
+            const auto* buyerItem = Find(a_offeredItemId);
+            if (!sellerItem || !g_owned[sellerKey].contains(it->itemId)) {
+                g_market.erase(it);
+                a_why = "Seller no longer owns that item.";
+                return false;
+            }
+            if (!buyerItem || !Transferable(*buyerItem) || !g_owned[buyerKey].contains(a_offeredItemId)) {
+                a_why = "You must offer a transferable Flare item you own.";
+                return false;
+            }
+            if (buyerItem->kind != sellerItem->kind) { a_why = "Swaps must be between items of the same category."; return false; }
+            if (!it->wantItemId.empty() && it->wantItemId != buyerItem->id) { a_why = "Seller requested a different item."; return false; }
+            if (g_owned[buyerKey].contains(sellerItem->id) || g_owned[sellerKey].contains(buyerItem->id)) {
+                a_why = "One side already owns the other item.";
+                return false;
+            }
+            sellerDisp = it->seller.empty() ? Util::PlayerName() : it->seller;
+            gotName = sellerItem->name;
+            gaveName = buyerItem->name;
+            g_owned[sellerKey].erase(sellerItem->id);
+            g_owned[buyerKey].erase(buyerItem->id);
+            if (auto w = g_worn[sellerKey].find(sellerItem->kind); w != g_worn[sellerKey].end() && w->second == sellerItem->id) g_worn[sellerKey].erase(w);
+            if (auto w = g_worn[buyerKey].find(buyerItem->kind); w != g_worn[buyerKey].end() && w->second == buyerItem->id) g_worn[buyerKey].erase(w);
+            g_owned[buyerKey].insert(sellerItem->id);
+            g_owned[sellerKey].insert(buyerItem->id);
+            g_worn[buyerKey][sellerItem->kind] = sellerItem->id;
+            g_worn[sellerKey][buyerItem->kind] = buyerItem->id;
+            if (buyerKey.empty()) Note(0, std::format("swapped {} for {} with {}", gaveName, gotName, sellerDisp));
+            else if (sellerKey.empty()) Note(0, std::format("swapped {} for {} with {}", gotName, gaveName, a_buyer));
+            std::erase_if(g_market, [&](const MarketListing& m) { return m.id == a_listingId || (Key(m.seller) == buyerKey && m.itemId == buyerItem->id); });
+            a_why = gotName;
+        }
+        logger::info("Flare market: {} swapped '{}' for {}'s '{}'", buyerKey.empty() ? "player" : a_buyer, gaveName, sellerDisp, gotName);
+        PushPages();
+        return true;
+    }
+
+    void TickMarket()
+    {
+        const auto now = std::chrono::steady_clock::now();
+        if (g_nextMarketTick != std::chrono::steady_clock::time_point{} && now < g_nextMarketTick) return;
+        g_nextMarketTick = now + std::chrono::seconds(95);
+        const auto roster = WorldChat::Roster();
+        if (roster.empty()) return;
+        static std::mt19937 rng{ std::random_device{}() };
+
+        std::vector<MarketListing> snap;
+        {
+            std::scoped_lock lock(g_mx);
+            snap = g_market;
+        }
+        for (const auto& m : snap) {
+            if (!m.seller.empty()) continue;
+            if (UnixNow() - m.at < 90) continue;
+            std::vector<WorldChat::RosterRow> buyers;
+            for (const auto& r : roster) {
+                if (r.group == "divine") continue;
+                buyers.push_back(r);
+            }
+            std::shuffle(buyers.begin(), buyers.end(), rng);
+            for (std::size_t k = 0; k < std::min<std::size_t>(buyers.size(), 12); ++k) {
+                const auto& b = buyers[k];
+                std::string why;
+                if (m.mode == "resale") {
+                    if (BuyResale(m.id, b.name, why)) return;
+                } else {
+                    std::string offerId;
+                    {
+                        std::scoped_lock lock(g_mx);
+                        const auto bKey = Key(b.name);
+                        for (const auto& oid : g_owned[bKey]) {
+                            const auto* oi = Find(oid);
+                            if (oi && Transferable(*oi) && oi->kind == m.kind && oid != m.itemId &&
+                                (m.wantItemId.empty() || m.wantItemId == oid) && !g_owned[""].contains(oid)) {
+                                offerId = oid;
+                                break;
+                            }
+                        }
+                    }
+                    if (!offerId.empty() && AcceptSwap(m.id, b.name, offerId, why)) return;
+                }
+            }
+        }
+
+        if (snap.size() < 8) {
+            std::vector<std::tuple<std::string, std::string, int, std::string>> cands;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& r : roster) {
+                    if (r.group == "divine") continue;
+                    const auto k = Key(r.name);
+                    auto it = g_owned.find(k);
+                    if (it == g_owned.end() || it->second.size() < 2) continue;
+                    for (const auto& iid : it->second) {
+                        const auto* item = Find(iid);
+                        if (!item || !Transferable(*item)) continue;
+                        if (auto w = g_worn[k].find(item->kind); w != g_worn[k].end() && w->second == iid) continue;
+                        bool dup = false;
+                        for (const auto& m : g_market) if (Key(m.seller) == k && m.itemId == iid) dup = true;
+                        if (!dup) cands.emplace_back(r.name, iid, item->price, item->kind);
+                    }
+                }
+            }
+            if (!cands.empty()) {
+                const auto& [who, iid, retail, kind] = cands[std::uniform_int_distribution<std::size_t>(0, cands.size() - 1)(rng)];
+                const bool doSwap = std::uniform_int_distribution<int>(0, 99)(rng) < 40;
+                const int pct = std::uniform_int_distribution<int>(60, 88)(rng);
+                std::string why;
+                ListMarket(who, iid, doSwap ? "swap" : "resale", std::max(1, retail * pct / 100), {}, why);
+            }
+        }
+    }
+
     json Save()
     {
         std::scoped_lock lock(g_mx);
-        json points = json::object(), owned = json::object(), worn = json::object(), fame = json::object(), history = json::array();
+        json points = json::object(), owned = json::object(), worn = json::object(), fame = json::object(), history = json::array(), market = json::array();
         for (const auto& [k, v] : g_points) points[k] = v;
         for (const auto& [k, v] : g_owned) owned[k] = json(v);
         for (const auto& [k, v] : g_worn) worn[k] = json(v);
         for (const auto& [k, v] : g_fame) fame[k] = v;
         for (const auto& h : g_history) history.push_back(h);
-        return { { "points", points }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history }, { "special", { g_times, g_off, g_special } } };
+        for (const auto& m : g_market) {
+            market.push_back({ { "id", m.id }, { "seller", m.seller }, { "itemId", m.itemId }, { "kind", m.kind },
+                { "mode", m.mode }, { "retail", m.retailPrice }, { "ask", m.askPoints }, { "want", m.wantItemId }, { "at", m.at } });
+        }
+        return { { "points", points }, { "owned", owned }, { "worn", worn }, { "fame", fame }, { "history", history },
+            { "special", { g_times, g_off, g_special } }, { "market", market }, { "nextMarketId", g_nextMarketId } };
     }
 
     void Load(const json& a_j)
@@ -494,6 +776,8 @@ namespace Shop
         g_worn.clear();
         g_fame.clear();
         g_history.clear();
+        g_market.clear();
+        g_nextMarketId = 1;
         g_times = 1, g_off = 0, g_special = 0;
         if (!a_j.is_object()) return;
         if (const auto s = a_j.value("special", json::array()); s.is_array() && s.size() == 3) g_times = std::clamp(s[0].get<int>(), 1, 5), g_off = std::clamp(s[1].get<int>(), 0, 90), g_special = s[2].get<double>();
@@ -514,6 +798,24 @@ namespace Shop
             if (v.is_number_integer()) g_fame[k] = v.get<int>();
         }
         for (const auto& h : a_j.value("history", json::array())) g_history.push_back(h);
+        g_nextMarketId = std::max(1u, a_j.value("nextMarketId", 1u));
+        for (const auto& mj : a_j.value("market", json::array())) {
+            if (!mj.is_object()) continue;
+            MarketListing m;
+            m.id = mj.value("id", 0u);
+            m.seller = Util::JStr(mj, "seller");
+            m.itemId = Util::JStr(mj, "itemId");
+            m.kind = Util::JStr(mj, "kind");
+            m.mode = Util::JStr(mj, "mode");
+            m.retailPrice = mj.value("retail", 0);
+            m.askPoints = mj.value("ask", 0);
+            m.wantItemId = Util::JStr(mj, "want");
+            m.at = mj.value("at", std::int64_t{ 0 });
+            if (m.id && Find(m.itemId) && g_owned[Key(m.seller)].contains(m.itemId)) {
+                g_market.push_back(std::move(m));
+                g_nextMarketId = std::max(g_nextMarketId, m.id + 1);
+            }
+        }
     }
 
     void Clear() { Load(json::object()); }

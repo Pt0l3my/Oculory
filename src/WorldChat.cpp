@@ -8338,7 +8338,7 @@ namespace
             { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
-            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); Jobs::Tick(); Store::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); Jobs::Tick(); Store::Tick(); Shop::TickMarket(); Music::Tick(); }
             { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
             { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }

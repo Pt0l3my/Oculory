@@ -3,8 +3,10 @@
 // the corner). Its catalogue, the player's points and items come from the plugin (obFlare, obFlareState); buying and
 // wearing go back (flareBuy, flareEquip). cosmetics.js draws every ware.
 // ===================================================================================================================
-const FL = { catalog: null, state: { points: 0, owned: [], worn: {}, fame: {}, history: [], season: null }, you: { tier: 0, badges: [] } };
+const FL = { catalog: null, state: { points: 0, owned: [], worn: {}, fame: {}, history: [], season: null, market: [] }, you: { tier: 0, badges: [] } };
 let flOpen = '';   // the ware whose card is open
+let flMktFilter = 'all';   // 2.10.0: 'all' | 'resale' | 'swap' | 'mine'
+let flListMode = 'resale'; // 2.10.0: mode inside modal / listing form ('resale' | 'swap')
 const FL_KINDS = { frame: 'Portrait frames', adorn: 'Adornments and gestures', filter: 'Portrait tints', bg: 'Backgrounds', badge: 'Badges',
   name: 'Name effects', chat: 'Chat effects', emoji: 'Emoji packs' };
 const FL_ONE = { frame: 'Portrait frame', adorn: 'Adornment', filter: 'Portrait tint', bg: 'Background', badge: 'Badge', name: 'Name effect', chat: 'Chat effect', emoji: 'Emoji pack' };
@@ -30,6 +32,7 @@ const flPrice = it => { const p = flMember(it) ? Math.floor(it.price * (100 - (F
 const flHow = it => { const [k, v] = String(it.unlock || '').split(':'); return k === 'ladder' ? 'The last step of an achievement: ' + (it.how || v) : k === 'steps' ? v + ' steps of achievements in all' : k === 'wins' ? (v === '1' ? 'Win a challenge' : 'Win ' + v + ' challenges') : k === 'favour' ? 'Become the champion of a ' + ({ divine: 'Divine', prince: 'Daedric Prince', dragon: 'dragon' }[v] || v) : k === 'event' ? 'Win the special event ' + (it.how || v) : ''; };
 const flSeasonNow = () => FL.state.season && FL.state.season.id;
 const flVisible = it => (!it.season || it.season === flSeasonNow()) && (!it.members || flMember(it));
+const flTransferable = it => !!it && !it.unlock && !it.faction && !it.members && (it.price || 0) > 0;
 const flFaction = f => (S.badges && S.badges[f]) || (FL.catalog && FL.catalog.factions && FL.catalog.factions[f]) || { label: f, color: '#c9a35a' };
 function flAvatar() {   // the player's own portrait for the previews, at 96 px
   const src = S.you.avatar || '';
@@ -48,8 +51,9 @@ function flCard(it) {
 function flGrid(list, none) { return list.length ? `<div class="flgrid">${list.map(flCard).join('')}</div>` : empty(none || 'Nothing here.'); }
 function flNav(v) {
   const s = flSeasonNow(), sn = s ? (FL.catalog.seasons[s] || {}).name : '';
+  const mktN = (FL.state.market || []).length;
   const it = (k, label, extra) => `<button class="${v === k ? 'on' : ''}" data-go="fl:${k}">${label}${extra || ''}</button>`;
-  return `<nav class="flnav">${it('featured', 'Featured')}${it('season', 'Seasonal', sn ? `<small class="live">${esc(sn)}</small>` : '')}${it('faction', 'Faction wares')}${it('earned', 'Only earned')}
+  return `<nav class="flnav">${it('featured', 'Featured')}${it('market', 'Swaps & Resale', mktN ? `<small class="live">${mktN}</small>` : '')}${it('season', 'Seasonal', sn ? `<small class="live">${esc(sn)}</small>` : '')}${it('faction', 'Faction wares')}${it('earned', 'Only earned')}
     <h6>Profile</h6>${['frame', 'adorn', 'filter', 'bg', 'badge'].map(k => it(k, FL_KINDS[k])).join('')}
     <h6>Chat</h6>${['name', 'chat', 'emoji'].map(k => it(k, FL_KINDS[k])).join('')}
     <h6>You</h6>${it('mine', 'My items')}${it('history', 'Points history')}${it('how', 'How Flare works')}</nav>`;
@@ -81,6 +85,57 @@ function flBody(v) {
     return `<h3>Faction wares <small>sold by the guilds and orders; members pay ${FL.state.discount || 20}% less, and every sale raises the faction's fame</small></h3>
       ${Object.keys(by).sort((a, b) => (fame[b] || 0) - (fame[a] || 0)).map(f => { const F = flFaction(f); return `<section class="flfacs" style="--fc:${esc(F.color)}"><div class="fh">${BADGE_ICON[f] || ''}<b>${esc(F.label)}</b><small>${fame[f] || 0} fame from Flare sales${(FL.you.badges || []).includes(f) ? ' \u00b7 you are a member' : ''}</small></div>${flGrid(by[f])}</section>`; }).join('') || empty('No faction wares.')}`;
   }
+  if (v === 'market') {
+    const market = (FL.state.market || []).slice().reverse();
+    const filtered = market.filter(m => flMktFilter === 'all' ? true : flMktFilter === 'mine' ? m.mine : m.mode === flMktFilter);
+    const myOwned = flItems().filter(x => flOwned(x.id) && flTransferable(x));
+    const listedMine = new Set(market.filter(m => m.mine).map(m => m.itemId));
+    const listable = myOwned.filter(x => !listedMine.has(x.id));
+    const fBtn = (k, lbl) => `<button class="${flMktFilter === k ? 'on' : ''}" data-act="flMktFilter" data-f="${k}">${lbl}</button>`;
+    const card = m => {
+      const it = flItems().find(x => x.id === m.itemId);
+      if (!it) return '';
+      const pct = m.retail > 0 ? Math.max(5, Math.round((1 - (m.askPoints / m.retail)) * 100)) : 0;
+      const already = flOwned(it.id);
+      let actionHtml = '';
+      if (m.mine) {
+        actionHtml = `<button class="flbtn ghost" data-act="flMktCancel" data-id="${m.id}">Cancel listing</button>`;
+      } else if (m.mode === 'resale') {
+        const can = !already && (FL.state.points || 0) >= m.askPoints;
+        actionHtml = already
+          ? `<button class="flbtn" disabled>Already owned</button>`
+          : `<button class="flbtn" data-act="flMktBuy" data-id="${m.id}" ${can ? '' : 'disabled'}>${can ? 'Buy for ' + m.askPoints + ' pts' : 'Need ' + m.askPoints + ' pts'}</button>`;
+      } else {
+        const eligible = myOwned.filter(x => x.kind === m.kind && x.id !== m.itemId && (!m.wantItemId || m.wantItemId === x.id));
+        if (already) actionHtml = `<button class="flbtn" disabled>Already owned</button>`;
+        else if (!eligible.length) actionHtml = `<span class="flmk-no">${m.wantItemName ? 'Needs ' + esc(m.wantItemName) : 'No owned ' + esc((FL_ONE[m.kind] || m.kind).toLowerCase()) + ' to swap'}</span>`;
+        else actionHtml = `<form class="flmk-swapf" data-form="flMktSwap" data-id="${m.id}"><select name="offerItemId">${eligible.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select><button class="flbtn" type="submit">Swap 1:1</button></form>`;
+      }
+      return `<div class="flmk-card">
+        <div class="flpv k-${it.kind}" data-act="flitem" data-id="${esc(it.id)}">${OcCos.preview(it, { name: m.seller || S.player, avatar: flAvatar() })}<span class="fltag ${m.mode === 'swap' ? 'swap' : 'on'}">${m.mode === 'swap' ? '1:1 Swap' : pct + '% off'}</span></div>
+        <div class="flmk-body">
+          <div class="flmk-top"><b>${esc(it.name)}</b><small>${esc(FL_ONE[it.kind] || it.kind)}</small></div>
+          <div class="flmk-who" ${goP(m.seller)}>${av(m.seller, 22)}<span>${m.mine ? 'Your listing' : esc(m.seller)}</span></div>
+          ${m.mode === 'resale'
+            ? `<div class="flprice">${flPts(m.askPoints)}<s>${m.retail}</s><small>undercut resale</small></div>`
+            : `<div class="flmk-want">Wants: <b>${m.wantItemName ? esc(m.wantItemName) : 'Any ' + esc(FL_ONE[m.kind] || m.kind)}</b></div>`}
+          <div class="flmk-act">${actionHtml}</div>
+        </div>
+      </div>`;
+    };
+    const quickList = listable.length ? `<section class="flmk-sell">
+      <h4>List one of your unwanted Flare items <small>Flare-for-Flare only — never Skyrim gold</small></h4>
+      <form class="flmk-form" data-form="flMktList">
+        <select name="itemId">${listable.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${esc(FL_ONE[x.kind] || x.kind)} \u00b7 retail ${x.price} pts)</option>`).join('')}</select>
+        <select name="mode"><option value="resale">Undercut Resale (Flare pts)</option><option value="swap">Same-Category 1:1 Swap</option></select>
+        <input name="askPoints" type="number" min="1" placeholder="Resale Flare pts (auto 75%)" title="Must be below retail Flare shop price (25%-95%)">
+        <button class="flbtn" type="submit">Post listing</button>
+      </form></section>` : '';
+    return `<h3>Swaps &amp; Undercut Resale <small>trade unwanted Flare cosmetics 1-for-1 in the same category, or resell below store price for Flare points (no gold)</small></h3>
+      <div class="flmk-bar">${fBtn('all', 'All (' + market.length + ')')}${fBtn('resale', 'Undercut Resales')}${fBtn('swap', '1:1 Swaps')}${fBtn('mine', 'My Listings')}</div>
+      ${quickList}
+      ${filtered.length ? `<div class="flmk-grid">${filtered.map(card).join('')}</div>` : empty('No listings match right now. List an unwanted item above or check back as people of Skyrim post theirs.')}`;
+  }
   if (v === 'earned') return `<h3>Only earned <small>not for sale at any price: achievements, challenges, special events and the favour of a god</small></h3>${flGrid(every.filter(x => x.unlock))}`;   // 2.5.0
   if (FL_KINDS[v]) return `<h3>${esc(FL_KINDS[v])}</h3>${flGrid(all.filter(x => x.kind === v))}`;
   if (v === 'mine') {
@@ -103,6 +158,12 @@ function flModal() {
   if (!it) return '';
   const own = flOwned(it.id), worn = own && flWorn(it), locked = (FL.you.tier || 0) < (it.tier || 0), price = flPrice(it), afford = (FL.state.points || 0) >= price;
   const memberOnly = it.members && !flMember(it);
+  const myListed = (FL.state.market || []).find(m => m.mine && m.itemId === it.id);
+  const canList = own && flTransferable(it) && !myListed;
+  const sameKind = canList ? flItems().filter(x => x.kind === it.kind && x.id !== it.id && flTransferable(x) && !flOwned(x.id)) : [];
+  const defaultAsk = Math.max(1, Math.round((it.price || 100) * 0.75));
+  const maxAsk = Math.max(1, Math.floor((it.price || 100) * 0.95));
+  const minAsk = Math.max(1, Math.floor((it.price || 100) * 0.25));
   let act;
   if (worn) act = `<button class="flbtn ghost" data-act="flequip" data-k="${it.kind}" data-id="">Take it off</button>`;
   else if (own) act = `<button class="flbtn" data-act="flequip" data-k="${it.kind}" data-id="${esc(it.id)}">Wear it</button>`;
@@ -110,6 +171,18 @@ function flModal() {
   else if (locked) act = `<button class="flbtn" disabled>Needs ${esc(FLARE_NAMES[it.tier])} flare</button>`;
   else if (memberOnly) act = '<button class="flbtn" disabled>Members only</button>';
   else act = `<button class="flbtn" data-act="flbuy" data-id="${esc(it.id)}" ${afford ? '' : 'disabled'}>${afford ? 'Buy for ' + price + ' points' : 'Not enough points'}</button>`;
+  const marketBox = myListed
+    ? `<div class="flm-mkt"><p>Currently listed on the Flare Market (${myListed.mode === 'swap' ? '1:1 Swap' : myListed.askPoints + ' Flare pts'}).</p><button class="flbtn ghost" data-act="flMktCancel" data-id="${myListed.id}">Cancel listing</button></div>`
+    : canList ? `<div class="flm-mkt">
+      <div class="flm-mkt-tabs"><button type="button" class="${flListMode === 'resale' ? 'on' : ''}" data-act="flListMode" data-m="resale">Resell for Flare pts</button><button type="button" class="${flListMode === 'swap' ? 'on' : ''}" data-act="flListMode" data-m="swap">Swap 1:1 (${esc(FL_ONE[it.kind] || it.kind)})</button></div>
+      <form class="flm-mkt-f" data-form="flMktList">
+        <input type="hidden" name="itemId" value="${esc(it.id)}">
+        <input type="hidden" name="mode" value="${flListMode}">
+        ${flListMode === 'resale'
+          ? `<label>Ask Flare pts (${minAsk}\u2013${maxAsk}, undercuts ${it.price})<input name="askPoints" type="number" min="${minAsk}" max="${maxAsk}" value="${defaultAsk}"></label>`
+          : `<label>Wanted ${esc(FL_ONE[it.kind] || it.kind)}<select name="wantItemId"><option value="">Any ${esc(FL_ONE[it.kind] || it.kind)}</option>${sameKind.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>`}
+        <button class="flbtn ghost" type="submit">${flListMode === 'resale' ? 'List for Resale' : 'List for Swap'}</button>
+      </form></div>` : '';
   return `<div class="flmodal" data-act="flclose"><div class="flm" role="dialog" aria-label="${esc(it.name)}"><button class="x" data-act="flclose" aria-label="Close">\u2715</button>
     <div class="flpv big k-${it.kind}">${OcCos.preview(it, { name: S.player, avatar: flAvatar() })}</div>
     <div class="flmi"><small>${esc(FL_ONE[it.kind] || it.kind)}</small><h2>${esc(it.name)}</h2><p>${esc(it.desc || '')}</p>
@@ -117,6 +190,7 @@ function flModal() {
       ${it.tier ? `<p class="req">Needs a ${esc(FLARE_NAMES[it.tier])} flare (tier ${it.tier}).</p>` : ''}
       ${it.faction ? `<p class="req">Sold by the ${esc(flFaction(it.faction).label)}${flMember(it) ? ': you pay the members\' price' : ''}.</p>` : ''}
       <div class="flbuy">${own ? '<span class="got">\u2713 Yours</span>' : it.unlock ? '' : `<span class="flprice">${flPts(price)}</span>`}${act}</div>
+      ${marketBox}
       <p class="bal">Your balance: ${flPts(FL.state.points)}</p></div></div></div>`;
 }
 function pageFlare(r) {

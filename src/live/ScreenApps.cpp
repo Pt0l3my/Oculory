@@ -260,14 +260,15 @@ namespace Live
         g.x1 = g.x0 + Range(-20, 20) * m_s + (down ? -12 : 12) * m_s;
         g.y1 = g.y0 + dy;
         g.touch0 = t + Range(0.20f, 0.28f);
-        g.touch1 = g.touch0 + Range(0.26f, 0.38f);
+        g.touch1 = g.touch0 + (m_act.crispScroll ? Range(0.16f, 0.24f) : Range(0.26f, 0.38f));
         g.t1 = g.touch1 + 0.16f;
         g.scroll0 = SpanScroll(sp, a_span, g.touch0);
         const float way = sp.up ? -1.0f : 1.0f;
         const float raw = g.scroll0 - dy * way;   // the page follows the fingertip
         g.scrollLift = std::clamp(raw, -40.0f * m_s, sp.max + 40.0f * m_s);
-        const float vel = -dy * way / (g.touch1 - g.touch0) * 0.85f;
-        g.scrollEnd = std::clamp(g.scrollLift + vel * kTau, 0.0f, sp.max);
+        const float tau = m_act.crispScroll ? 0.07f : kTau;
+        const float vel = -dy * way / (g.touch1 - g.touch0) * (m_act.crispScroll ? 0.32f : 0.85f);
+        g.scrollEnd = std::clamp(g.scrollLift + vel * tau, 0.0f, sp.max);
         m_beats.push_back(g);
         t = g.t1, hx = g.x1, hy = g.y1 + (down ? 1 : -1) * 20 * m_s;
     }
@@ -278,12 +279,12 @@ namespace Live
         const auto sp = m_spans[static_cast<std::size_t>(a_span)];
         bool back = false;
         while (t < a_until - 1.5f) {
-            Hover(std::min(Range(0.9f, 2.2f), a_until - t), sp.view);
+            Hover(std::min(m_act.crispScroll ? Range(1.7f, 3.1f) : Range(0.9f, 2.2f), a_until - t), sp.view);
             if (t >= a_until - 1.5f) break;
             const float now = SpanScroll(sp, a_span, t + 0.24f), ahead = sp.max - now, enough = 90 * m_s;
             if (back ? now < enough : ahead < enough) back = !back;       // that end: the other way, after a look
             else if (now > enough && Rnd() < 0.2f) back = !back;
-            if ((back ? now : ahead) >= enough) Swipe(a_span, back, Range(220, 340) * m_s);
+            if ((back ? now : ahead) >= enough) Swipe(a_span, back, (m_act.crispScroll ? Range(135, 210) : Range(220, 340)) * m_s);
         }
         if (t < a_until) Hover(a_until - t, sp.view);
     }
@@ -385,8 +386,11 @@ namespace Live
             if (raw > a_sp.max) raw = a_sp.max + (raw - a_sp.max) * 0.35f;
             return raw;
         }
-        const float k = 1.0f - std::exp(-(a_t - sw->touch1) / kTau);   // flung: glides on and slows
-        return Lerp(sw->scrollLift, sw->scrollEnd, k);
+        const float tau = m_act.crispScroll ? 0.07f : kTau;
+        const float k = 1.0f - std::exp(-(a_t - sw->touch1) / tau);   // flung: glides on and slows
+        const float val = Lerp(sw->scrollLift, sw->scrollEnd, k);
+        // In crisp mode, snap cleanly once within 1.5px of target so static-frame GPU upload skip locks immediately!
+        return (m_act.crispScroll && std::abs(val - sw->scrollEnd) < 1.5f * m_s) ? sw->scrollEnd : val;
     }
 
     bool Program::Quiet(float a_from, float a_seconds) const

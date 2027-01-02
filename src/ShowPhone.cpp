@@ -490,7 +490,7 @@ namespace
     }
 
     // ---- Session State Machine (game thread) ------------------------------------------------------------------------
-    enum class Step { Prepare, Approach, Notify, Present };
+    enum class Step { Seek, Prepare, Approach, Notify, Present };
 
     struct Session
     {
@@ -499,6 +499,7 @@ namespace
         std::string actorName, targetName;
         char hand = 'r';
         bool spontaneous = false;     // Scenario 2: NPC initiated -> verbally notify upon arrival
+        bool phoneDrawn = false;      // 2.10.0: Seek-First gate — phone is only drawn & verbal/hold begins upon arrival!
         bool notified = false;
         bool ocNoted = false;
         bool targetLookSet = false;
@@ -623,7 +624,7 @@ namespace
             if (a_s.stepping) actor->StopMoving(0.0f);
             ClearLook(actor);
             if (!actor->IsDead() && actor->Is3DLoaded()) actor->EvaluatePackage(true, false);
-            Slate::ShowPhoneEnd(actor, a_why);
+            if (a_s.phoneDrawn) Slate::ShowPhoneEnd(actor, a_why);
         }
         if (auto* target = RE::TESForm::LookupByID<RE::Actor>(a_s.targetFid); target && !target->IsPlayerRef()) {
             if (a_s.targetHeldStill) Slate::Still(target, false);
@@ -864,9 +865,11 @@ namespace ShowPhone
         if (const auto v = Config::Get("wcArmHold"); v.is_string() && Util::Lower(v.get<std::string>()) == "off") return "On the move arm hold is off.";
         if (!a_actor || !a_target || a_actor == a_target) return "No valid actor or target.";
         if (!Humanoid(a_actor)) return "Actor cannot hold a phone.";
+        if (IsSeated(a_actor)) return "Actor is seated.";
         if (const char* why = BusyReason(a_actor)) return std::string("Actor is busy: ") + why;
         if (!a_target->Is3DLoaded() || a_target->IsDead()) return "Target is unavailable.";
         if (a_actor->GetParentCell() != a_target->GetParentCell()) return "Target is in another cell.";
+        if (std::abs(a_actor->GetPosition().z - a_target->GetPosition().z) > 70.0f) return "Target is on another floor/elevation.";
         if (a_actor->GetPosition().GetDistance(a_target->GetPosition()) > kAbortDist) return "Target is too far away.";
 
         // 2.8.8: Suppress duplicate self-restarts when already actively showing to the exact same target within 10s
@@ -893,7 +896,8 @@ namespace ShowPhone
         const RE::NiPoint3 rightV{ fwd.y, -fwd.x, 0.0f };
         const char hand = (d.x * rightV.x + d.y * rightV.y) < -18.0f ? 'l' : 'r';
 
-        if (!Slate::ShowPhoneStart(a_actor, hand)) return "Could not take out the phone right now.";
+        const float dist2D = Dist2D(a_actor->GetPosition(), a_target->GetPosition());
+        const bool needSeek = dist2D > kMaxApproach;
 
         Session s;
         s.fid = a_actor->GetFormID();
@@ -906,21 +910,36 @@ namespace ShowPhone
         s.content = ResolveContent(actorName, targetName, a_content, a_kind, recentForTarget);
         s.holdSeconds = RollHoldSeconds();
         s.started = s.stepAt = Clock::now();
-        s.step = Step::Prepare;
         s.lastTargetPos = a_target->GetPosition();
 
-        // Record shown content key so autonomous shows stay fresh
-        auto& rec = g_shown[s.targetFid];
-        rec.insert(s.content.key);
-        if (rec.size() > 24) rec.erase(rec.begin());
-
-        ApplyScreen(s, a_actor);
-        SetLook(a_actor, a_target);
-        Ledger::Count(a_actor->IsPlayerRef() ? std::string{} : actorName, "show_phone");
-
-        logger::info("ShowPhone: {} starts {} to {} (content: {}, hold {:.0f}s)",
-            s.actorName, a_spontaneous ? "autonomously showing" : "showing", s.targetName, s.content.summary, s.holdSeconds);
-        Activity::Note(s.actorName, std::format("brings up {} to show {}", s.content.summary, s.targetName));
+        if (needSeek) {
+            // 2.10.0: Seek-First phase — walk/run to the target FIRST before taking out the phone,
+            // speaking verbally, or starting the presentation timer!
+            s.phoneDrawn = false;
+            s.step = Step::Seek;
+            const auto dest = IdealSpot(a_actor, a_target);
+            PathTo(a_actor, s.marker, dest, 1.0f);
+            s.stepping = true;
+            s.closing = true;
+            s.lastDest = dest;
+            s.nextMove = s.started + 1100ms;
+            SetLook(a_actor, a_target);
+            logger::info("ShowPhone: {} seeks {} first ({:.0f}u away; will show {} on arrival)",
+                s.actorName, s.targetName, dist2D, s.content.summary);
+        } else {
+            if (!Slate::ShowPhoneStart(a_actor, hand)) return "Could not take out the phone right now.";
+            s.phoneDrawn = true;
+            s.step = Step::Prepare;
+            auto& rec = g_shown[s.targetFid];
+            rec.insert(s.content.key);
+            if (rec.size() > 24) rec.erase(rec.begin());
+            ApplyScreen(s, a_actor);
+            SetLook(a_actor, a_target);
+            Ledger::Count(a_actor->IsPlayerRef() ? std::string{} : actorName, "show_phone");
+            logger::info("ShowPhone: {} starts {} to {} (content: {}, hold {:.0f}s)",
+                s.actorName, a_spontaneous ? "autonomously showing" : "showing", s.targetName, s.content.summary, s.holdSeconds);
+            Activity::Note(s.actorName, std::format("brings up {} to show {}", s.content.summary, s.targetName));
+        }
         g_sessions.push_back(std::move(s));
         return {};
     }
@@ -961,7 +980,7 @@ namespace ShowPhone
                 FinishSession(s, why);
                 continue;
             }
-            if (!Slate::Showing(actor)) {
+            if (s.phoneDrawn && !Slate::Showing(actor)) {
                 FinishSession(s, "device put away");
                 continue;
             }
@@ -979,8 +998,67 @@ namespace ShowPhone
 
             const auto targetFace = ViewerFace(target);
             const bool seated = IsSeated(actor);
+            if (seated) {
+                FinishSession(s, "presenter sat down");
+                continue;
+            }
 
             switch (s.step) {
+            case Step::Seek:
+                {
+                    // 2.10.0: Silent Seek-First arrival gate — no phone out, no verbal callout, no hold timer ticking yet!
+                    const float dz = std::abs(aPos.z - tPos.z);
+                    if (dz > 95.0f) {
+                        FinishSession(s, "target changed floor");
+                        break;
+                    }
+                    bool unusedLos = false;
+                    const bool los = actor->HasLineOfSight(target, unusedLos);
+                    if (dist2D <= kIdealDist + 26.0f && dz <= 70.0f && los) {
+                        if (s.stepping) {
+                            actor->StopMoving(0.0f);
+                            s.stepping = false;
+                        }
+                        s.closing = false;
+                        if (!Slate::ShowPhoneStart(actor, s.hand)) {
+                            FinishSession(s, "could not take out phone on arrival");
+                            break;
+                        }
+                        s.phoneDrawn = true;
+                        auto& rec = g_shown[s.targetFid];
+                        rec.insert(s.content.key);
+                        if (rec.size() > 24) rec.erase(rec.begin());
+                        ApplyScreen(s, actor);
+                        Ledger::Count(actor->IsPlayerRef() ? std::string{} : s.actorName, "show_phone");
+                        logger::info("ShowPhone: {} arrived at {} — starting show (content: {}, hold {:.0f}s)",
+                            s.actorName, s.targetName, s.content.summary, s.holdSeconds);
+                        Activity::Note(s.actorName, std::format("arrives at {} and brings up {}", s.targetName, s.content.summary));
+                        s.step = s.spontaneous ? Step::Notify : Step::Present;
+                        s.stepAt = now;
+                        if (s.step == Step::Present) {
+                            s.presentEnd = now + Secs(s.holdSeconds);
+                            Slate::ShowPhonePresent(actor, true);
+                            Poses::SetArmShowTarget(actor, targetFace);
+                        }
+                        break;
+                    }
+                    if (now - s.stepAt > 18s) {
+                        FinishSession(s, "seek timed out before arrival");
+                        break;
+                    }
+                    const bool targetMovedFar = Dist2D(tPos, s.lastTargetPos) > 45.0f;
+                    const bool stalled = !actor->IsMoving() && now >= s.nextMove;
+                    if (targetMovedFar || stalled) {
+                        const auto dest = IdealSpot(actor, target);
+                        PathTo(actor, s.marker, dest, 1.0f);
+                        s.stepping = true;
+                        s.closing = true;
+                        s.lastTargetPos = tPos;
+                        s.lastDest = dest;
+                        s.nextMove = now + 1200ms;
+                    }
+                    break;
+                }
             case Step::Prepare:
                 {
                     // 2.9.2: Close distance immediately at running speed (1.0f) — never restart locomotion every 500ms!
@@ -1269,17 +1347,17 @@ namespace ShowPhone
         if (!player || !lists || !player->Is3DLoaded() || player->IsInCombat() || player->IsSneaking()) return;
         if (auto* topics = RE::MenuTopicManager::GetSingleton(); topics && topics->speaker) return;   // don't interrupt active dialogue menu
 
-        // Collect free candidate NPCs near the player
+        // Collect free standing candidate NPCs near the player + all potential viewers (player & NPCs equally!)
         std::vector<RE::Actor*> candidates;
         std::vector<RE::Actor*> viewers;
-        viewers.push_back(player);
+        if (!player->IsSprinting()) viewers.push_back(player);
         for (auto& h : lists->highActorHandles) {
             auto a = h.get();
             if (!a || Util::Gone(a.get()) || !a->Is3DLoaded() || a->IsDead() || a->IsChild()) continue;
             if (a->GetParentCell() != player->GetParentCell()) continue;
             if (a->GetPosition().GetDistance(player->GetPosition()) > 840.0f) continue;   // within ~12 m
             if (!BusyReason(a.get())) viewers.push_back(a.get());
-            if (!Humanoid(a.get()) || BusyReason(a.get()) || Slate::Taken(a.get()) || Sandbox::InTalk(a.get())) continue;
+            if (!Humanoid(a.get()) || IsSeated(a.get()) || BusyReason(a.get()) || Slate::Taken(a.get()) || Sandbox::InTalk(a.get())) continue;
             const auto name = NameOf(a.get());
             if (name.empty() || !a_wanted.contains(Util::Lower(name))) continue;
             if (auto it = g_npcCool.find(a->GetFormID()); it != g_npcCool.end() && now < it->second) continue;
@@ -1287,31 +1365,54 @@ namespace ShowPhone
         }
         if (candidates.empty()) return;
 
+        // 2.10.0: Recent Oculory chat interactions lookup for history-driven target weighting (zero player bias!)
+        const auto recentPosts = WorldChat::Recent(40);
         std::shuffle(candidates.begin(), candidates.end(), g_rng);
         for (auto* npc : candidates) {
             const auto npcName = NameOf(npc);
-            // Must actually have interesting content (a recent selfie/photo, short, meme, or recent World chat post)
+            const auto npcLow = Util::Lower(npcName);
             const bool hasOwnPic = !Eyes::Of(npcName).empty();
-            const bool hasRecentPost = !WorldChat::Recent(12).empty();
+            const bool hasRecentPost = !recentPosts.empty();
             if (!hasOwnPic && !hasRecentPost) continue;
 
-            // Pick a viewer: ~65% player (if player isn't sprinting away), ~35% another nearby friendly NPC
-            RE::Actor* target = nullptr;
-            const bool preferPlayer = viewers.size() <= 1 || std::uniform_int_distribution<int>(0, 99)(g_rng) < 65;
-            if (preferPlayer && !player->IsSprinting() && npc->GetPosition().GetDistance(player->GetPosition()) < 680.0f) {
-                target = player;
-            } else {
-                std::vector<RE::Actor*> npcViewers;
-                for (auto* v : viewers) {
-                    if (v != npc && !v->IsPlayerRef() && npc->GetPosition().GetDistance(v->GetPosition()) < 560.0f) npcViewers.push_back(v);
+            // 2.10.0: Same-elevation (|dz| <= 70 u, ~1 m max) unified viewer pool weighted strictly by Oculory
+            // interaction history (Friends, Familiarity, recent chat exchanges, shared Party/Faction, proximity) —
+            // treating the player identically to every other citizen!
+            std::vector<RE::Actor*> pool;
+            std::vector<double> weights;
+            for (auto* v : viewers) {
+                if (!v || v == npc) continue;
+                const float dz = std::abs(npc->GetPosition().z - v->GetPosition().z);
+                if (dz > 70.0f) continue;
+                const float dist = Dist2D(npc->GetPosition(), v->GetPosition());
+                if (dist > 640.0f) continue;
+                const auto vName = NameOf(v);
+                if (vName.empty()) continue;
+                const auto vLow = Util::Lower(vName);
+                double w = 10.0;
+                const auto tie = Familiarity::Get(npcName, vName);
+                if (tie.friends) w += 48.0;
+                if (tie.level > 0) w += static_cast<double>(tie.level) * 14.0;
+                if (!tie.notes.empty()) w += std::min(36.0, static_cast<double>(tie.notes.size()) * 6.0);
+                // Recent World/Faction/Party chat exchanges or mentions between these two
+                for (const auto& fp : recentPosts) {
+                    const auto fw = Util::Lower(fp.who), ft = Util::Lower(fp.text);
+                    if ((fw == npcLow && ft.find(vLow) != std::string::npos) || (fw == vLow && ft.find(npcLow) != std::string::npos)) {
+                        w += 22.0;
+                        break;
+                    }
                 }
-                if (!npcViewers.empty()) {
-                    target = npcViewers[std::uniform_int_distribution<std::size_t>(0, npcViewers.size() - 1)(g_rng)];
-                } else if (!player->IsSprinting() && npc->GetPosition().GetDistance(player->GetPosition()) < 680.0f) {
-                    target = player;
-                }
+                const auto pTagN = Party::PublicTagOf(npcName);
+                const auto pTagV = Party::PublicTagOf(vName);
+                if (!pTagN.empty() && pTagN == pTagV) w += 26.0;
+                // Gentle proximity factor (closer people slightly easier to walk up to)
+                w *= std::clamp(1.15 - static_cast<double>(dist) / 1100.0, 0.55, 1.15);
+                pool.push_back(v);
+                weights.push_back(w);
             }
-            if (!target) continue;
+            if (pool.empty()) continue;
+            std::discrete_distribution<std::size_t> pick(weights.begin(), weights.end());
+            RE::Actor* target = pool[pick(g_rng)];
 
             const auto err = Start(npc, target, {}, "auto", true);
             if (err.empty()) {

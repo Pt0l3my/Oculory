@@ -233,6 +233,8 @@ namespace
             } },
             { "wcLiveRes", "high" },          // 2.9.9: live phone screen resolution: "standard" (512x1024) or "high" (1024x2048 POT)
             { "wcLiveMaxFps", 60 },           // 2.9.9: max live screen refresh rate (30 or 60 FPS; 60 only within 2m or when showing)
+            { "wcLiveScrollStyle", "crisp" }, // 2.10.0: live screen scrolling: "crisp" (NR/FG-friendly short snaps) or "smooth"
+            { "wcPoseProbe", true },          // 2.10.0: auto-log one-shot per-NPC+mode phone pose/body diagnostics to Oculory_pose_probe.log
             { "gcBuffsOn", true },            // 2.9.9: stacking faction-specific permanent guild tier buffs (+1..+15%)
             { "wcRelocCheating", true },      // 2.9.9: relocated NPCs with neglected family/spouse can drift & spark affairs (communicated to SkyrimNet)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
@@ -255,6 +257,11 @@ namespace
             { "wcShortsPerNpc", 5 },          // a person's at most (the lowest rated makes room, else the oldest)
             { "wcShortsWalking", true },      // walking shorts, near the player
             { "wcShortsWalkRange", 1500 },    // how near the player they must be to film walking
+            { "wcMusic", true },              // 2.10.0: SkyTube Music (autonomous Skyrim bard songs via SkyrimNet + vinyl covers)
+            { "wcMusicPerWeek", 5 },          // 2.10.0: max autonomous bard songs per in-game week (1..20)
+            { "wcMusicPerDay", 2 },           // 2.10.0: max autonomous bard songs per in-game day (1..10)
+            { "wcMusicKept", 80 },            // 2.10.0: max songs kept on SkyTube Music (10..200)
+            { "wcMusicVolume", 80 },          // 2.10.0: SkyTube Music playback volume % (10..100)
             { "wcShortsSoft", 2 },            // 2.2.0: how soft the background is (pixels of 720; 0 sharp)
             { "wcShortsBgEvery", 2.5 },       // seconds between background frames while they walk
             { "wcShortsGroups", json::object() },     // group -> ticked (Shorts.cpp's defaults where missing)

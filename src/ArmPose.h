@@ -524,6 +524,49 @@ namespace ArmPose
         return AxisAngle(sw, signedAngle) * Unit(perp, a_basePole);
     }
 
+    // 2.10.0: Per-NPC, per-hand live skeleton measurement so every phone grip self-calibrates across
+    // different hand scales (0.81..1.04+), OBody/RaceMenu morphs, and worn gloves/gauntlets!
+    struct HandProfile
+    {
+        float handScale = 1.0f;
+        float palmLen = 5.8f;      // Hand -> middle MCP (Finger20) in world units
+        float palmWidth = 4.2f;    // Index MCP (Finger10) -> pinky MCP (Finger40)
+        float fingerLen = 4.5f;    // Finger20 -> Finger21 -> Finger22
+        float thumbLen = 3.6f;     // Finger00 -> Finger01 -> Finger02
+        float upperLen = 22.0f;
+        float forearmLen = 21.0f;
+        float palmRatio = 1.0f;    // measured palmLen relative to canonical 5.8u * bodyScale
+        float palmThick = 0.0f;    // extra palm-normal (+N) clearance for larger hands / cuffed gauntlets
+    };
+    inline HandProfile MeasureHand(const Arm& a_arm, float a_bodyScale, float a_gloveThick = 0.0f)
+    {
+        HandProfile hp;
+        const float bs = std::max(0.3f, a_bodyScale);
+        if (a_arm.b[kHand]) hp.handScale = std::clamp(a_arm.b[kHand]->world.scale, 0.3f, 2.5f);
+        if (a_arm.b[1] && a_arm.b[4]) hp.upperLen = Len(a_arm.b[4]->world.translate - a_arm.b[1]->world.translate);
+        if (a_arm.b[4] && a_arm.b[kHand]) hp.forearmLen = Len(a_arm.b[kHand]->world.translate - a_arm.b[4]->world.translate);
+        if (a_arm.b[kHand] && a_arm.Finger(2, 0)) {
+            const float pl = Len(a_arm.Finger(2, 0)->world.translate - a_arm.b[kHand]->world.translate);
+            if (pl > 1.5f * bs && pl < 14.0f * bs) hp.palmLen = pl;
+        }
+        if (a_arm.Finger(1, 0) && a_arm.Finger(4, 0)) {
+            const float pw = Len(a_arm.Finger(1, 0)->world.translate - a_arm.Finger(4, 0)->world.translate);
+            if (pw > 1.0f * bs && pw < 10.0f * bs) hp.palmWidth = pw;
+        }
+        if (a_arm.Finger(2, 0) && a_arm.Finger(2, 1) && a_arm.Finger(2, 2)) {
+            hp.fingerLen = Len(a_arm.Finger(2, 1)->world.translate - a_arm.Finger(2, 0)->world.translate) +
+                           Len(a_arm.Finger(2, 2)->world.translate - a_arm.Finger(2, 1)->world.translate);
+        }
+        if (a_arm.Finger(0, 0) && a_arm.Finger(0, 1) && a_arm.Finger(0, 2)) {
+            hp.thumbLen = Len(a_arm.Finger(0, 1)->world.translate - a_arm.Finger(0, 0)->world.translate) +
+                          Len(a_arm.Finger(0, 2)->world.translate - a_arm.Finger(0, 1)->world.translate);
+        }
+        hp.palmRatio = std::clamp(hp.palmLen / (7.05f * bs), 0.72f, 1.32f);
+        const float relScale = hp.handScale / bs;
+        hp.palmThick = std::clamp(std::max(0.0f, (relScale - 0.90f) * 1.15f) + a_gloveThick, 0.0f, 0.85f);
+        return hp;
+    }
+
     // The device hand round it. The device may end up elsewhere (an arm is only so long, and wrist bend / twist are bounded):
     // what is given back is where it sits in the hand that holds it, in that hand's own axes.
     struct InHand
@@ -531,9 +574,11 @@ namespace ArmPose
         P3 at, normal, up;   // hand space
     };
     inline InHand Hold(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd,
-        float a_scale, float a_elbowRad = 0.0f, std::optional<P3> a_pole = std::nullopt)
+        float a_scale, float a_elbowRad = 0.0f, std::optional<P3> a_pole = std::nullopt, float a_gloveThick = 0.0f)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const auto hp = MeasureHand(a_arm, a_scale, a_gloveThick);
+        const float hS = hp.palmRatio * a_scale;
         auto N = Unit(a_d.normal), U = Unit(a_d.up - N * Dot(a_d.up, N));
         auto A = a_side * -1.0f;   // across it, to the far side
         A = A - N * Dot(A, N);
@@ -560,9 +605,10 @@ namespace ArmPose
         // to deflect N/U with the wrist clamp.
         const P3 wantedN = N, wantedU = U;
         auto F = Unit(Ag * 0.699f + Ug * 0.711f + N * 0.078f), palm = Unit(N * 0.994f - Ag * 0.111f);
-        // 2.9.2: Seat phone slightly further from the thumb base (+Ag +0.83u, +N +0.44u) so the side bezel clears the thumb pad cleanly
+        // 2.10.0: Self-calibrated by each NPC's measured palmLen & handScale + glove thickness so small hands, large
+        // male hands, and armored gloves all seat the phone cleanly above the palm with zero bottom-corner clipping!
         const auto holdOff = [&](const P3& a_ag, const P3& a_ug, const P3& a_n) {
-            return (a_ag * 4.65f + a_ug * 5.20f + a_n * 2.95f) * a_scale;
+            return a_ag * (4.65f * hS) + a_ug * (5.20f * hS) + a_n * ((3.25f * hp.palmRatio + hp.palmThick) * a_scale);
         };
         auto wrist = a_d.at - holdOff(Ag, Ug, N);
         const auto basePole = a_pole ? *a_pole : (topGrip ? (a_side * 0.65f - a_fwd * 0.55f + worldUp * 0.15f) : (a_side * 0.75f - worldUp * 0.75f - a_fwd * 0.1f));
@@ -677,21 +723,21 @@ namespace ArmPose
     //  - 4 fingers angle up & slightly outward (-A) behind the back casing and curl cleanly around the OUTER bezel edge (-A).
     //  - Thumb extends cleanly up & inward (+A) gripping the INNER bezel edge (+A) — pinching the phone naturally with
     //    zero glass obstruction and screen normal N / vertical U locked dead-on toward the viewer (0.0 deg yaw/roll!).
-    inline InHand HoldShow(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
+    inline InHand HoldShow(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale, float a_gloveThick = 0.0f)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const auto hp = MeasureHand(a_arm, a_scale, a_gloveThick);
         const auto N = Unit(a_d.normal);
         const auto U = Unit(a_d.up - N * Dot(a_d.up, N));
-        // 2.9.9: Centered palm-forward presentation grip (fixes floating side palm & screen-crossing fingers):
-        //  - Wrist enters behind the lower-center back casing (-A * 1.45, -U * 4.55, -N * 2.15) so the palm
-        //    cradles the back of the phone squarely instead of floating 4.45u off to the side.
-        //  - 4 fingers rise cleanly behind the back casing with gentle support curl hugging the back & inner rim
-        //    (maxFingerFwd <= +0.15u, zero screen occlusion!), while the thumb grips the outer bezel (-A).
+        // 2.9.9 / 2.10.0: Hand-calibrated centered palm-forward presentation grip:
+        //  - Wrist enters behind the lower-center back casing so the palm cradles the back of the phone squarely.
+        //  - 4 fingers rise cleanly behind the back casing hugging the back & inner rim (zero glass occlusion),
+        //    while the thumb grips the outer bezel (-A).
         const auto A = a_arm.right ? Unit(Cross(U, N)) : Unit(Cross(N, U));
         auto F = Unit(A * 0.26f + U * 0.96f - N * 0.12f);
         auto palm = Unit(N * 0.88f + U * 0.08f - A * 0.46f);
         const auto wristOff = [&](const P3& a_n, const P3& a_u, const P3& a_a) {
-            return (a_u * 4.55f + a_n * 2.15f + a_a * 1.45f) * a_scale;
+            return (a_u * (4.55f * hp.palmRatio) + a_n * (2.25f * hp.palmRatio + hp.palmThick) + a_a * (1.35f * hp.palmRatio)) * a_scale;
         };
         auto wrist = a_d.at - wristOff(N, U, A);
         const auto pole = a_side * 0.38f - worldUp * 0.90f + a_fwd * 0.18f;
@@ -739,7 +785,7 @@ namespace ArmPose
     };
     inline DualResult HoldDual(const Arm& a_left, const Arm& a_right, const RE::NiTransform& a_animL, const RE::NiTransform& a_animR,
         const Device& a_d, const P3& a_rightV, const P3& a_fwd, float a_scale, float a_bustPush,
-        const P3& a_leftThumbTarget, const P3& a_rightThumbTarget, bool a_primaryRight)
+        const P3& a_leftThumbTarget, const P3& a_rightThumbTarget, bool a_primaryRight, float a_gloveThick = 0.0f)
     {
         DualResult res;
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
@@ -750,18 +796,20 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.9: Natural two-handed portrait cradle (replaces clenched side-fists):
-        // Wrists sit below the lower-left and lower-right corners behind the back casing with palms facing forward/up
-        // into the phone back; all 8 fingers rest softly curved and flat behind the back casing (with slight L/R
-        // vertical stagger so fingertips never clip) while both thumbs arch cleanly over the lower front keyboard.
+        // 2.10.0: True IRL two-handed side-bezel portrait grip (self-calibrated to each hand's measured HandProfile!):
+        // Wrists enter along the lower-left and lower-right side edges; palms face INWARD toward the side bezels
+        // (NOT flat up toward the sky like an offering bowl!); all 8 fingers angle inward across the back casing with
+        // natural support curl (staggered vertically so L/R fingers nest cleanly behind the back without protruding
+        // below or in front of the phone) while both thumbs arch cleanly over the lower front keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
+            const auto hp = MeasureHand(arm, a_scale, a_gloveThick);
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            const float posR = 5.45f;
-            const float posU = isRight ? -4.35f : -6.15f;   // clean stagger so L/R back fingers nest without touching
-            const float posN = -2.25f;
-            auto F = Unit(inward * 0.22f + U * 0.96f - N * 0.18f);
-            auto palm = Unit(N * 0.88f + inward * 0.38f + U * 0.22f);
+            const float posR = 3.40f + 2.95f * hp.palmRatio;
+            const float posU = (isRight ? -1.80f : -5.15f) * hp.palmRatio;
+            const float posN = -(1.55f + hp.palmThick);
+            auto F = Unit(inward * 0.46f + U * 0.85f - N * 0.25f);
+            auto palm = Unit(inward * 0.76f + N * 0.58f + U * 0.26f);
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows rest comfortably beside & slightly behind the outer ribcage, clear of any bust size
@@ -787,12 +835,12 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Soft, relaxed open-cradle support behind the back casing (not clenched fists!)
+            // Natural back-casing support curl: fingers hug behind the back casing pointing inward (never sticking out below!)
             Fingers(arm, {
-                Bend{ 0.22f, 0.26f, 0.22f, 0.05f },
-                Bend{ 0.26f, 0.30f, 0.26f, 0.01f },
-                Bend{ 0.30f, 0.34f, 0.28f, -0.03f },
-                Bend{ 0.34f, 0.38f, 0.30f, -0.07f }
+                Bend{ 0.44f, 0.36f, 0.22f, 0.06f },
+                Bend{ 0.48f, 0.40f, 0.24f, 0.02f },
+                Bend{ 0.52f, 0.44f, 0.26f, -0.02f },
+                Bend{ 0.56f, 0.48f, 0.28f, -0.06f }
             }, a_scale);
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
@@ -976,15 +1024,37 @@ namespace ArmPose
     // ---- the head (2.8.0) ---------------------------------------------------------------------------------------------------
     // What hangs below a bone goes with it as one piece, from wherever it is in the world: hair and veils under physics have
     // their places there and nowhere else (see above), so they are carried, never worked out again from their locals.
-    inline void CarryBelow(RE::NiAVObject* a_node, const RE::NiTransform& a_by, const RE::NiAVObject* a_but)
+    // 2.10.0: When Faster HDT-SMP is active (a_skipSmpChains = true), skip multi-bone HDT-SMP hair/cloth NiNode chains
+    // under NPC Head so HDT-SMP simulates Serana's hair smoothly from NPC Head without per-frame teleport impulses!
+    inline bool LooksLikeSmpChain(RE::NiAVObject* a_obj)
+    {
+        auto* n = a_obj ? a_obj->AsNode() : nullptr;
+        if (!n) return false;
+        const char* nm = n->name.c_str();
+        if (nm && *nm) {
+            std::string lo(nm);
+            for (char& ch : lo) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+            if (lo.find("hair") != std::string::npos || lo.find("hdt") != std::string::npos || lo.find("smp") != std::string::npos ||
+                lo.find("ponytail") != std::string::npos || lo.find("braid") != std::string::npos || lo.find("bang") != std::string::npos ||
+                lo.find("strand") != std::string::npos || lo.find("tress") != std::string::npos || lo.find("cloth") != std::string::npos ||
+                lo.find("cape") != std::string::npos || lo.find("sleeve") != std::string::npos) return true;
+        }
+        // Any NiNode directly under NPC Head whose child is another NiNode (bone chain) is a physics rig, not a rigid mesh
+        for (auto& c : n->GetChildren()) {
+            if (auto* co = c.get(); co && co->AsNode()) return true;
+        }
+        return false;
+    }
+    inline void CarryBelow(RE::NiAVObject* a_node, const RE::NiTransform& a_by, const RE::NiAVObject* a_but, bool a_skipSmpChains = false)
     {
         auto* node = a_node ? a_node->AsNode() : nullptr;
         if (!node) return;
         for (auto& c : node->GetChildren()) {
             auto* o = c.get();
             if (!o || o == a_but) continue;
+            if (a_skipSmpChains && LooksLikeSmpChain(o)) continue;
             o->world = a_by * o->world;
-            CarryBelow(o, a_by, a_but);
+            CarryBelow(o, a_by, a_but, a_skipSmpChains);
         }
     }
     struct HeadMemory
@@ -1005,7 +1075,7 @@ namespace ArmPose
     // turns neck (35%) and head (65%) cleanly to the capped target, outputs residual eye angles, and only carries
     // direct head children (hair/ears — never neck's collar/cloak/sleeve physics siblings!).
     inline bool Look(RE::NiAVObject* a_root, HeadMemory& a_m, const P3& a_ahead, const P3& a_at, float a_dead, float a_most, float a_w,
-        bool a_eyeFirst = true, float a_maxDownRad = 0.45f, float a_dt = 0.0f)
+        bool a_eyeFirst = true, float a_maxDownRad = 0.45f, float a_dt = 0.0f, bool a_skipSmpHair = false)
     {
         auto *neck = Bone(a_root, "NPC Neck [Neck]"), *head = Bone(a_root, "NPC Head [Head]");
         if (!neck || !head || !neck->parent || !Below(head, neck)) return false;
@@ -1148,8 +1218,8 @@ namespace ArmPose
             }
             a_m.mem.End(a);
         }
-        // 2.9.6: Only carry direct head children (hair/ears), never neck's collar/cloak/sleeve physics siblings!
-        CarryBelow(head, head->world * headBefore.Invert(), nullptr);
+        // 2.9.6 / 2.10.0: Only carry direct non-SMP head children (skip HDT-SMP hair bone chains so hair never shakes!)
+        CarryBelow(head, head->world * headBefore.Invert(), nullptr, a_skipSmpHair);
         return true;
     }
 }
