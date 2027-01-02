@@ -510,7 +510,8 @@ namespace
     void BeforeDraw()
     {
         if (std::exchange(g_cameraRan, false)) {
-            Util::Safely("Lock arms before draw", [] {
+            Util::Safely("Lock arms & gaze before draw", [] {
+                Poses::LockGazeBeforeDraw();
                 if (Poses::LockArmsBeforeDraw()) Slate::SyncBeforeDraw();
             });
             return;
@@ -1273,24 +1274,47 @@ namespace
         try {
             std::error_code ec;
             std::filesystem::create_directories(folder, ec);
-            std::ofstream f(folder / std::filesystem::path(name), std::ios::binary | std::ios::trunc);
-            f.write("DDS ", 4);
-            f.write(reinterpret_cast<const char*>(header), sizeof(header) - 4);   // 124 bytes after the magic
-            f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
-            if (!f) return {};
-            f.close();
-            // 1.17.0: each NPC's last picture stays on their device until the next one, so each keeps their newest two
-            // (the one on the screen, and the one before while the new one goes on); 80 at most in all.
+            // 2.9.6: Atomic write (.tmp -> flush -> size verify -> rename to .dds) so Skyrim's texture loader can never
+            // read a half-written DDS file and trigger an Engine Fixes invalid-DDS warning.
+            const auto finalPath = folder / std::filesystem::path(name);
+            const auto tmpPath = folder / std::filesystem::path(name + ".tmp");
+            {
+                std::ofstream f(tmpPath, std::ios::binary | std::ios::trunc);
+                f.write("DDS ", 4);
+                f.write(reinterpret_cast<const char*>(header), sizeof(header) - 4);   // 124 bytes after the magic
+                f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
+                f.flush();
+                if (!f) {
+                    f.close();
+                    std::filesystem::remove(tmpPath, ec);
+                    return {};
+                }
+            }
+            const auto expectedBytes = static_cast<std::uintmax_t>(128 + out.size());
+            if (std::filesystem::file_size(tmpPath, ec) != expectedBytes || ec) {
+                std::filesystem::remove(tmpPath, ec);
+                return {};
+            }
+            std::filesystem::rename(tmpPath, finalPath, ec);
+            if (ec) {
+                std::filesystem::remove(tmpPath, ec);
+                return {};
+            }
+            // 1.17.0 / 2.9.6: each NPC's last picture stays on their device until the next one, so each keeps their newest two;
+            // never unlink a file still referenced by Slate::KeepShot() or created within the last 120s (protects Skyrim's async loader).
             struct Old
             {
                 std::string who;
+                std::string leaf;
                 long long stamp;
                 std::filesystem::path path;
             };
             std::vector<Old> old;
             for (const auto& e : std::filesystem::directory_iterator(folder, ec)) {
+                if (!e.is_regular_file(ec)) continue;
+                const auto ext = Util::Lower(e.path().extension().string());
                 const auto fn = e.path().stem().string();
-                if (!e.is_regular_file(ec) || !fn.starts_with("shot_")) continue;
+                if (ext != ".dds" || !fn.starts_with("shot_")) continue;
                 std::vector<std::string> parts;   // shot, who, stamp, serial (1.16.0: shot, stamp, serial)
                 for (std::size_t a = 0, b; a <= fn.size(); a = b + 1) {
                     b = fn.find('_', a);
@@ -1301,12 +1325,14 @@ namespace
                 try {
                     st = std::stoll(parts.size() >= 4 ? parts[2] : parts.size() >= 2 ? parts[1] : "0");
                 } catch (...) {}
-                old.push_back({ parts.size() >= 4 ? parts[1] : std::string{}, st, e.path() });
+                old.push_back({ parts.size() >= 4 ? parts[1] : std::string{}, e.path().filename().string(), st, e.path() });
             }
             std::sort(old.begin(), old.end(), [](const Old& a, const Old& b) { return a.stamp > b.stamp; });
             std::map<std::string, int> seen;
             for (std::size_t i = 0; i < old.size(); ++i) {
                 const int n = ++seen[old[i].who];
+                const bool recent = old[i].stamp > 0 && (stamp - old[i].stamp) < 120000;
+                if (recent || Slate::KeepShot(old[i].leaf)) continue;
                 if (i >= 80 || old[i].who.empty() || n > 2) std::filesystem::remove(old[i].path, ec);
             }
         } catch (...) {

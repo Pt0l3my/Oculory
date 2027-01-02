@@ -885,9 +885,27 @@ namespace Poses
     // phone's black panel ("Picture", made opaque; its camera overlay "disp" hidden so the photo shows clean). A new
     // material for that shape alone, the way Photo Mode puts a screenshot on a canvas, so other copies are untouched.
     // Game thread. How many shapes took it.
+    bool ValidShotTexture(const std::string& a_texture)
+    {
+        if (a_texture.empty()) return false;
+        const auto low = Util::Lower(a_texture);
+        constexpr std::string_view kShots = "textures\\oculory\\shots\\";
+        if (!low.starts_with(kShots)) return true;   // built-in/static texture path
+        const auto leaf = std::string_view(a_texture).substr(kShots.size());
+        if (!Util::IsLeafName(leaf)) return false;
+        std::error_code ec;
+        const auto path = Pictures::FolderFs().parent_path().parent_path().parent_path() / std::filesystem::path(a_texture);
+        const auto sz = std::filesystem::file_size(path, ec);
+        if (ec || sz < 128) return false;
+        std::ifstream f(path, std::ios::binary);
+        char magic[4]{};
+        f.read(magic, 4);
+        return f.gcount() == 4 && std::memcmp(magic, "DDS ", 4) == 0;
+    }
+
     int ShowOnScreen(RE::NiAVObject* a_device, const std::string& a_texture)
     {
-        if (!a_device || a_texture.empty()) return 0;
+        if (!a_device || a_texture.empty() || !ValidShotTexture(a_texture)) return 0;
         // 2.0.5: the slate's screen glows with the picture alone, at Screen brightness (wcScreenBright, 45%): 2.0.4 kept the
         // glass's own strong glow and its shine, and the picture was lit as well (the device's light is a hand away), so
         // it came out white and harsh. Now the lit layer is black, the glow is the picture, and the glass does not shine.
@@ -1495,24 +1513,42 @@ namespace Poses
         const float dualU = h.dualW * h.dualW * (3.0f - 2.0f * h.dualW);
         h.lastDualU = dualU;
 
-        // 2.9.5: Exact current-frame glass mapping (zero 1-frame stale slate->world lag!) + tight glass clamp
+        // 2.9.6: Prevent Havok AnimObject/tavern idles (SilverGoblet, SilverPlatter, 3DBread, ChairDrinking) from
+        // inflating female NPCs' NPC R/L Hand local.scale from XPMSSE's resting 0.8517 up to 1.000 (+62% hand volume!).
+        const bool isFemaleHuman = a_actor->GetActorBase() && a_actor->GetActorBase()->IsFemale() &&
+                                   a_actor->GetRace() && a_actor->GetRace()->HasKeywordString("ActorTypeNPC") && !a_actor->IsChild();
+        auto clampFemaleHandScale = [&](const Arm& a_arm, float a_blend) {
+            if (!isFemaleHuman || !a_arm.b[kHand] || !(a_blend > 0.001f)) return;
+            constexpr float kXpmsseFemaleHand = 0.8517f;
+            const float cur = a_arm.b[kHand]->local.scale;
+            if (cur > 0.90f && cur < 1.15f) {
+                a_arm.b[kHand]->local.scale = cur + (kXpmsseFemaleHand - cur) * a_blend;
+            }
+        };
+
+        // 2.9.5 / 2.9.6: Exact current-frame glass mapping + finger-pad surface clearance so the 3D fingertip mesh
+        // kisses the glass surface cleanly instead of pushing the bone centerline halfway through the screen!
         // Slate glass dimensions match tools/slate/make_slate.cpp (7.28 x 15.88, z=0.51) at Slate.cpp's 0.62f scale.
         constexpr float kGlassW = 7.28f * 0.62f, kGlassH = 15.88f * 0.62f, kGlassZ = 0.51f * 0.62f;
-        auto glassPoint = [&](const Device& a_dev, float a_gx, float a_gy) -> RE::NiPoint3 {
+        const float tapHandScale = (other.b[kHand] && other.b[kHand]->world.scale > 0.2f)
+                                       ? std::min(other.b[kHand]->world.scale, isFemaleHuman ? 0.86f * s : 1.5f * s)
+                                       : s;
+        const float padClear = 0.62f * tapHandScale;
+        auto glassPoint = [&](const Device& a_dev, float a_gx, float a_gy, float a_extraN = 0.0f) -> RE::NiPoint3 {
             const auto gUp = a_dev.up;
             auto gRight = Unit(Cross(gUp, a_dev.normal), rightV);
             if (Dot(gRight, rightV) < 0.0f) gRight = gRight * -1.0f;
             return a_dev.at + gRight * (std::clamp(a_gx, -0.49f, 0.49f) * kGlassW * s) +
-                   gUp * (std::clamp(a_gy, -0.49f, 0.49f) * kGlassH * s) + a_dev.normal * ((kGlassZ + 0.02f) * s);
+                   gUp * (std::clamp(a_gy, -0.49f, 0.49f) * kGlassH * s) + a_dev.normal * (kGlassZ * s + a_extraN);
         };
-        auto clampToGlass = [&](const Device& a_dev, const RE::NiPoint3& a_pt) -> RE::NiPoint3 {
+        auto clampToGlass = [&](const Device& a_dev, const RE::NiPoint3& a_pt, float a_extraN = 0.0f) -> RE::NiPoint3 {
             const auto gUp = a_dev.up;
             auto gRight = Unit(Cross(gUp, a_dev.normal), rightV);
             if (Dot(gRight, rightV) < 0.0f) gRight = gRight * -1.0f;
             const auto d = a_pt - a_dev.at;
             const float gx = std::clamp(Dot(d, gRight), -kGlassW * 0.5f * s, kGlassW * 0.5f * s);
             const float gy = std::clamp(Dot(d, gUp), -kGlassH * 0.5f * s, kGlassH * 0.5f * s);
-            const float gz = std::clamp(Dot(d, a_dev.normal), kGlassZ * s, (kGlassZ + 0.8f) * s);
+            const float gz = std::clamp(Dot(d, a_dev.normal), kGlassZ * s + a_extraN, (kGlassZ + 0.8f) * s + a_extraN);
             return a_dev.at + gRight * gx + gUp * gy + a_dev.normal * gz;
         };
 
@@ -1602,7 +1638,7 @@ namespace Poses
             const auto screenUp = a_dev.up;
             auto across = Unit(Cross(screenUp, a_dev.normal), rightV);
             if (Dot(across, rightV) < 0.0f) across = across * -1.0f;
-            const auto screen = a_dev.at + a_dev.normal * ((kGlassZ + 0.02f) * s);
+            const auto screen = a_dev.at + a_dev.normal * (kGlassZ * s + padClear);
             const float t = h.t + h.phase;
             RE::NiPoint3 touch;
             float lift;
@@ -1632,7 +1668,7 @@ namespace Poses
             auto nrm = a_dev.normal;
             if (const auto* lt = h.lastTip ? &*h.lastTip : nullptr; lt && live && h.liveW > 0.0f) {
                 const float k = h.liveW;
-                const auto cAt = lt->hasGlass ? glassPoint(a_dev, lt->gx, lt->gy) : clampToGlass(a_dev, lt->at);
+                const auto cAt = lt->hasGlass ? glassPoint(a_dev, lt->gx, lt->gy, padClear) : clampToGlass(a_dev, lt->at, padClear);
                 touch = touch + (cAt - touch) * k;
                 lift = lift + (lt->lift * 1.25f - lift) * k;
                 nrm = a_dev.normal;
@@ -1690,21 +1726,30 @@ namespace Poses
 
         if (dualU <= 0.001f) {
             // Pure Single-Grip (or Show / Selfie / Film)
+            // 2.9.6: Normalize Havok-inflated female hand scale before solving Hold/Tap so finger & palm geometry matches
+            clampFemaleHandScale(held, effW);
+            if (other.Whole() && (h.tapW > 0.01f || h.freeRestW > 0.01f)) clampFemaleHandScale(other, effW);
+            Refresh(held.Top());
             h.inHand = (h.use == ArmUse::Show && !h.angleSet && !a_grip)
                            ? HoldShow(held, mem.anim[kHand], want, side, fwd, s)
                            : Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
             for (std::size_t i = 0; i < kChain; ++i) {
                 if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);
             }
+            clampFemaleHandScale(held, effW);
             mem.End(held);
             Refresh(held.Top());
             const auto& hand0 = held.b[kHand]->world;
             const Device dev0{ hand0.translate + hand0.rotate * (h.inHand.at * hand0.scale), Unit(hand0.rotate * h.inHand.normal), Unit(hand0.rotate * h.inHand.up) };
             runSingleTap(dev0);
+            if (other.Whole() && (h.tapW > 0.01f || h.freeRestW > 0.01f)) clampFemaleHandScale(other, effW);
             otherMem.End(other);
             if ((h.tapW > 0.0f || h.freeRestW > 0.0f) && other.Top()) Refresh(other.Top());
         } else if (dualU >= 0.999f) {
             // Pure Dual-Grip two-thumb hold
+            clampFemaleHandScale(held, effW);
+            clampFemaleHandScale(other, effW);
+            Refresh(held.Top());
             RE::NiPoint3 leftTgt{}, rightTgt{};
             computeDualTargets(want, leftTgt, rightTgt);
             Refresh(other.Top());
@@ -1714,6 +1759,8 @@ namespace Poses
                 if (held.b[i]) BlendLocal(held.b[i], mem.anim[i], effW);
                 if (other.b[i]) BlendLocal(other.b[i], otherMem.anim[i], effW);
             }
+            clampFemaleHandScale(held, effW);
+            clampFemaleHandScale(other, effW);
             mem.End(held);
             otherMem.End(other);
             Refresh(held.Top());
@@ -1721,6 +1768,9 @@ namespace Poses
         } else {
             // Smooth 0.6s Single <-> Dual Grip transition: compute Single, snapshot both arms, restore anim,
             // compute Dual, and SLERP-blend every bone of both arms + phone hand-space offset cleanly!
+            clampFemaleHandScale(held, effW);
+            clampFemaleHandScale(other, effW);
+            Refresh(held.Top());
             const InHand singleIn = Hold(held, mem.anim[kHand], want, side, fwd, s, elbowRad, readPole);
             std::array<RE::NiTransform, kChain> singleHeld{}, singleOther{};
             for (std::size_t i = 0; i < kChain; ++i) {
@@ -1880,8 +1930,7 @@ namespace Poses
         const auto now = std::chrono::steady_clock::now();
         return std::any_of(g_gazes.begin(), g_gazes.end(), [&](const Gazing& g) { return g.fid == fid && (g.w > 0.05f || now < g.until); });
     }
-    static std::chrono::steady_clock::time_point g_lastOGazeCb{};
-    static void StepGaze(bool a_allowPaused, bool a_fromOGaze)
+    static void StepGaze(bool a_allowPaused, bool a_relock)
     {
         if (g_gazes.empty()) return;
         const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
@@ -1889,7 +1938,7 @@ namespace Poses
         if (paused && !a_allowPaused && !studioFid) return;
         const bool eyeGaze = Config::Get("wcEyeGaze") != json(false);
         const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
-        const float maxDownDeg = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 28.0f, 10.0f, 55.0f);
+        const float maxDownDeg = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f);
         const float maxDownRad = maxDownDeg * kDegToRad;
         const auto now = std::chrono::steady_clock::now();
         std::erase_if(g_gazes, [&](Gazing& g) {
@@ -1897,15 +1946,17 @@ namespace Poses
             auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
             auto* root = actor && actor->Is3DLoaded() ? actor->Get3D(false) : nullptr;
             if (!root || actor->IsDead()) return true;
-            const float dt = std::clamp(std::chrono::duration<float>(now - g.last).count(), 0.0f, 0.1f);
-            g.last = now;
+            const float dt = a_relock ? 0.0f : std::clamp(std::chrono::duration<float>(now - g.last).count(), 0.0f, 0.1f);
+            if (!a_relock) g.last = now;
             const bool ogazeOwns = OGazeLink::IsDriving(actor);
             const bool on = !ogazeOwns && now < g.until && !actor->IsInCombat() && !Scenes::In(actor) && !actor->IsInKillMove() && !actor->IsInRagdollState();
-            g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
+            if (!a_relock) {
+                g.w = g.fid == studioFid && on ? 1.0f : std::clamp(g.w + (on ? dt / 0.4f : -dt / 0.45f), 0.0f, 1.0f);
+            }
             const float w = g.w * g.w * (3.0f - 2.0f * g.w);
-            // 2.9.5: When running inside OGaze's post-frame callback, Oculory applies head+eyes ONCE AFTER OGaze's
-            // Main::Update+0xc26 pass — completely eliminating the before/after head-nodding tug-of-war!
-            const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w, eyeGaze, maxDownRad);
+            // 2.9.6: Body-anchored temporally-smoothed head gaze (dt > 0 in GazeFrames, dt = 0 in LockGazeBeforeDraw)
+            // so external headtracking / OGaze / TDM overwrites NEVER cause nodding!
+            const bool done = ArmPose::Look(root, g.mem, { 0.0f, 1.0f, 0.0f }, g.at, g.dead, 1.3f, w, eyeGaze, maxDownRad, a_relock ? 0.0f : dt);
             // Drive BOTH modifierKeyFrame and final rendered modifier3 (LookDown 8, LookLeft 9, LookRight 10, LookUp 11);
             // NEVER write BlinkLeft/BlinkRight (0/1)!
             if (auto* fg = actor->GetFaceGenAnimationData(); fg && !ogazeOwns) {
@@ -1954,31 +2005,58 @@ namespace Poses
                 g.eyeActive = false;
             }
             static int s_told = 0;
-            if (done && g.w >= 1.0f && s_told < 3) ++s_told, logger::info("Poses: eye-first gaze on device ({}, head {:.0f} deg, eyes yaw {:.0f} / pitch {:.0f} deg)",
-                a_fromOGaze ? "post-OGaze" : "native", g.mem.turned * 57.2958f, g.eyeYaw * 57.2958f, g.eyePitch * 57.2958f);
-            return g.w <= 0.0f && !on;
+            if (!a_relock && done && g.w >= 1.0f && s_told < 3) ++s_told, logger::info("Poses: eye-first gaze on device (body-anchored, head {:.0f} deg, eyes yaw {:.0f} / pitch {:.0f} deg)",
+                g.mem.turned * 57.2958f, g.eyeYaw * 57.2958f, g.eyePitch * 57.2958f);
+            return !a_relock && g.w <= 0.0f && !on;
         });
     }
 
     void GazeFrames(bool a_allowPaused)
     {
         if (g_gazes.empty()) return;
-        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
-        // 2.9.5: When OGaze's post-frame callback is actively firing (unpaused gameplay), defer head+eye gaze to
-        // ApplyEyeGaze so we run ONCE after OGaze's Main::Update+0xc26 pass instead of ping-ponging before vs after!
-        if (!paused && !a_allowPaused && OGazeLink::Available()) {
-            const auto since = std::chrono::steady_clock::now() - g_lastOGazeCb;
-            if (g_lastOGazeCb != std::chrono::steady_clock::time_point{} && since < std::chrono::milliseconds(150)) return;
-        }
         StepGaze(a_allowPaused, false);
     }
 
-    // 2.9.5: Invoked from OGaze's AddFrameCallback right AFTER OGaze's Main::Update+0xc26 pass — runs full head+eye
-    // phone gaze once per frame after OGaze so OGaze's close-camera/crosshair head hook can never cause nodding!
+    // 2.9.6: Pre-Draw Head Gaze Lock (called in Eyes::BeforeDraw right before Main::Draw alongside LockArmsBeforeDraw):
+    // Re-applies the exact smoothed body-anchored head orientation (dt=0) if Skyrim's post-camera animation/headtracking
+    // or OGaze overwrote Neck/Head after PlayerCamera::Update — completely eliminating frame-to-frame nodding!
+    void LockGazeBeforeDraw()
+    {
+        if (g_gazes.empty()) return;
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        if (paused) return;
+        StepGaze(false, true);
+    }
+
+    // 2.9.6: Invoked from OGaze's AddFrameCallback right AFTER OGaze's pass — re-writes ONLY FaceGen eye look modifiers
+    // (never snapping Neck/Head bones mid-Main::Update before HDT-SMP!).
     void ApplyEyeGaze(float)
     {
-        g_lastOGazeCb = std::chrono::steady_clock::now();
-        StepGaze(false, true);
+        if (g_gazes.empty()) return;
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        if (paused) return;
+        for (const auto& g : g_gazes) {
+            if (!g.eyeActive) continue;
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
+            if (!actor || !actor->Is3DLoaded() || actor->IsDead() || OGazeLink::IsDriving(actor)) continue;
+            if (auto* fg = actor->GetFaceGenAnimationData()) {
+                const float vDown = g.normPitch < 0.0f ? -g.normPitch : 0.0f;
+                const float vLeft = g.normYaw < 0.0f ? -g.normYaw : 0.0f;
+                const float vRight = g.normYaw > 0.0f ? g.normYaw : 0.0f;
+                const float vUp = g.normPitch > 0.0f ? g.normPitch : 0.0f;
+                RE::BSSpinLockGuard guard(fg->lock);
+                fg->eyesHeadingOffset = 0.0f;
+                fg->eyesPitchOffset = 0.0f;
+                fg->modifierKeyFrame.SetValue(8, vDown);
+                fg->modifierKeyFrame.SetValue(9, vLeft);
+                fg->modifierKeyFrame.SetValue(10, vRight);
+                fg->modifierKeyFrame.SetValue(11, vUp);
+                fg->modifier3.SetValue(8, vDown);
+                fg->modifier3.SetValue(9, vLeft);
+                fg->modifier3.SetValue(10, vRight);
+                fg->modifier3.SetValue(11, vUp);
+            }
+        }
     }
 
     void ArmFrames(bool a_allowPaused)

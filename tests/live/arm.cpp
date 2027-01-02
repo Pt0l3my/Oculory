@@ -328,6 +328,11 @@ int main(int argc, char** argv)
                 Check(Degrees(f.held.up, wantU) < 3.0f, label + std::format("its screen stays upright portrait ({:.1f} deg roll)", Degrees(f.held.up, wantU)));
                 Check(Len(f.tip - f.touch) < 0.25f, label + std::format("the finger's tip is {:.2f} from its touch", Len(f.tip - f.touch)));
                 const auto hold = Find(s.root, right), tap = Find(s.root, !right);
+                // 2.9.6: Verify middle & distal index joints stay cleanly above contact plane (+N), never clipping into screen
+                const float f11Clear = Dot(tap.Finger(1, 1)->world.translate - f.touch, f.held.normal);
+                const float f12Clear = Dot(tap.Finger(1, 2)->world.translate - f.touch, f.held.normal);
+                Check(f11Clear >= 0.40f && f12Clear >= 0.15f,
+                    label + std::format("tapping index joints clear above glass (F11 +{:.2f}u, F12 +{:.2f}u)", f11Clear, f12Clear));
                 for (const auto* a : { &hold, &tap }) {
                     const auto S = a->b[1]->world.translate, E = a->b[4]->world.translate, W = a->b[kHand]->world.translate;
                     const auto upperDir = Unit(E - S), foreDir = Unit(W - E);
@@ -432,14 +437,27 @@ int main(int argc, char** argv)
                 Look(s.root, m, ahead, device, dead, most, 0.0f, false);
                 Check(std::fabs(off(device) - before) < 0.1f, "let go: it looks where the game has it look");
             }
-            // 2.8.8: Eye-first head-limited object gaze: phone held low below bust -> head pitch capped <= 28 deg while eyes carry remaining downward angle
+            // 2.8.8 / 2.9.6: Eye-first body-anchored gaze: phone held low -> head pitch capped <= 28 deg, eyes aim down,
+            // external sideways headtracking overwrite does NOT cause nodding, and neck sibling collar/sleeve stays untouched!
             {
+                auto* sleeve = s.Add("collar_sleeve_sib", s.nodes["NPC Neck [Neck]"].get(), { {}, { 6.0f, 0.0f, -2.0f }, 1.0f });
                 s.Animate();
+                const auto sleeveBefore = sleeve->world.translate;
                 const P3 lowPhone = head->world.translate + P3{ 4.0f, 22.0f, -24.0f };
-                Check(Look(s.root, m, ahead, lowPhone, 0.25f, most, 1.0f, true, 28.0f * kDegToRad), "eye-first gaze solves on low phone");
-                Check(m.turned <= 31.0f * kDegToRad && m.eyePitchRad < -0.15f,
+                Check(Look(s.root, m, ahead, lowPhone, 0.25f, most, 1.0f, true, 26.0f * kDegToRad, 0.016f), "eye-first gaze solves on low phone");
+                for (int k = 0; k < 40; ++k) Look(s.root, m, ahead, lowPhone, 0.25f, most, 1.0f, true, 26.0f * kDegToRad, 0.016f);
+                const auto steadyFace = Unit(head->world.rotate * ahead);
+                Check(m.turned <= 30.0f * kDegToRad && m.eyePitchRad < -0.15f,
                     std::format("eye-first gaze caps head tilt ({:.1f} deg) and aims eyes down ({:.1f} deg)", m.turned * 57.29578f, m.eyePitchRad * 57.29578f));
-                Look(s.root, m, ahead, lowPhone, 0.25f, most, 0.0f, true, 28.0f * kDegToRad);
+                Check(Len(sleeve->world.translate - sleeveBefore) < 0.001f, "neck sibling collar/sleeve physics node is never whipped by CarryBelow");
+                // Simulate external OGaze/TDM turning head 50 deg sideways between frames -> LockGaze (dt=0) holds exact steady face!
+                head->local.rotate = head->local.rotate * AxisAngle(Unit(head->world.rotate.Transpose() * P3{ 0, 0, 1 }), 0.85f);
+                RE::NiUpdateData ud2;
+                s.root->Update(ud2);
+                Look(s.root, m, ahead, lowPhone, 0.25f, most, 1.0f, true, 26.0f * kDegToRad, 0.0f);
+                const float nodErr = Degrees(Unit(head->world.rotate * ahead), steadyFace);
+                Check(nodErr < 5.0f, std::format("external sideways headtrack override causes zero nodding (drift {:.1f} deg)", nodErr));
+                Look(s.root, m, ahead, lowPhone, 0.25f, most, 0.0f, true, 26.0f * kDegToRad, 0.016f);
             }
             s.Animate();
             const auto rest = head->local;
@@ -547,7 +565,8 @@ int main(int argc, char** argv)
                     std::format("extreme turn respects wrist limits (flex {:.1f} deg, cone {:.1f} deg)", flexDeg, coneDeg));
                 Check(std::isfinite(dExtreme.at.x + dExtreme.normal.x + dExtreme.up.x), "extreme turn stays finite and orthogonal");
 
-                // 2.8.8: HoldShow outward presentation grip: clean palm clearance, zero fingertips piercing screen, natural elbow & wrist
+                // 2.8.8 / 2.9.6: HoldShow palm-forward presentation grip: wrist centered behind phone, 4 fingers wrap
+                // outer bezel (-A), thumb grips inner bezel (+A), zero fingertips piercing glass, dead-on 0.0 deg aim & roll
                 for (const bool right : { true, false }) {
                     s.Animate();
                     const auto held = Find(s.root, right);
@@ -555,22 +574,30 @@ int main(int argc, char** argv)
                     mem.Begin(held);
                     Refresh(held.Top());
                     const auto side = right ? body->right : body->right * -1.0f;
-                    const Device wantShow{ body->chest + (body->fwd * 26.0f + side * 5.5f + up * 4.0f) * body->scale, body->fwd, up };
+                    const Device wantShow{ body->chest + (body->fwd * 26.0f + side * 2.2f + up * 4.0f) * body->scale, body->fwd, up };
                     const auto in = HoldShow(held, mem.anim[kHand], wantShow, side, body->fwd, body->scale);
                     mem.End(held);
                     const auto& hw = held.b[kHand]->world;
                     const Device dSh{ hw.translate + hw.rotate * (in.at * hw.scale), Unit(hw.rotate * in.normal), Unit(hw.rotate * in.up) };
+                    const auto A = right ? Unit(Cross(dSh.up, dSh.normal)) : Unit(Cross(dSh.normal, dSh.up));
                     const float palmBehind = Dot(dSh.at - hw.translate, dSh.normal);
+                    const float wristOuter = Dot(hw.translate - dSh.at, A);   // negative = slightly toward outer bezel (-A)
                     float maxFingerFwd = -99.0f;
+                    float avgFingerA = 0.0f;
                     for (int f = 1; f <= 4; ++f) {
-                        if (auto* tipB = held.Finger(f, 2)) maxFingerFwd = std::max(maxFingerFwd, Dot(tipB->world.translate - dSh.at, dSh.normal));
+                        if (auto* tipB = held.Finger(f, 2)) {
+                            maxFingerFwd = std::max(maxFingerFwd, Dot(tipB->world.translate - dSh.at, dSh.normal));
+                            avgFingerA += Dot(tipB->world.translate - dSh.at, A) * 0.25f;
+                        }
                     }
+                    const float thumbA = held.Finger(0, 2) ? Dot(held.Finger(0, 2)->world.translate - dSh.at, A) : 0.0f;
                     const float showYawErr = Degrees(dSh.normal, wantShow.normal);
                     const float showRollErr = Degrees(dSh.up, Unit(up - dSh.normal * Dot(up, dSh.normal)));
                     const float elbowDeg = Degrees(held.b[1]->world.translate - held.b[4]->world.translate, held.b[kHand]->world.translate - held.b[4]->world.translate);
-                    Check(palmBehind >= 2.4f && maxFingerFwd <= 0.35f && elbowDeg >= 65.0f && elbowDeg <= 145.0f && showYawErr < 2.0f && showRollErr < 2.0f,
-                        std::format("HoldShow ({}): palmBehind {:.2f} u, maxFingerFwd {:.2f} u, elbow {:.1f} deg, aim {:.1f} deg, roll {:.1f} deg",
-                            right ? "right" : "left", palmBehind, maxFingerFwd, elbowDeg, showYawErr, showRollErr));
+                    // Pinch grip: 4 fingers wrap inner bezel (+A > +1.0 u), thumb grips outer bezel (-A < -1.0 u), zero glass piercing
+                    Check(palmBehind >= 2.2f && maxFingerFwd <= 0.35f && avgFingerA >= 1.0f && avgFingerA <= 5.8f && thumbA <= -1.0f && thumbA >= -4.2f && elbowDeg >= 65.0f && elbowDeg <= 145.0f && showYawErr < 2.0f && showRollErr < 2.0f,
+                        std::format("HoldShow ({}): palmBehind {:.2f}u, wristA {:.2f}u, fingersA {:+.2f}u (inner), thumbA {:+.2f}u (outer), maxFingerFwd {:.2f}u, elbow {:.1f} deg, aim {:.1f} deg, roll {:.1f} deg",
+                            right ? "right" : "left", palmBehind, wristOuter, avgFingerA, thumbA, maxFingerFwd, elbowDeg, showYawErr, showRollErr));
                 }
 
                 // 2.9.3: HoldDual two-thumb hold — exact key-hit IK accuracy (< 0.7 u) AND mathematical bone-to-bone

@@ -9,6 +9,7 @@
 #include <cmath>
 #include <format>
 #include <random>
+#include <unordered_set>
 
 // The resonance slate (1.14.0): the Dwemer device people of the world chat write and read on. Nobody carries
 // it as an item: while an NPC near the player writes a post (from a few seconds before it appears) or reads one that
@@ -260,6 +261,20 @@ namespace
     constexpr RE::NiPoint3 kFlashFront{ 0.45f, 7.32f, 0.61f };
     constexpr RE::NiPoint3 kFlashRear{ 3.0f, 6.95f, -0.70f };
     std::map<RE::FormID, std::string> g_lastPhoto;   // game thread: each NPC's last picture, kept on their device's screen (1.17.0)
+    std::mutex g_photoKeepMx;
+    std::unordered_set<std::string> g_photoKeepLeaves;   // 2.9.6: lower-case leaf names of active g_lastPhoto entries
+    void SyncPhotoKeep()
+    {
+        std::unordered_set<std::string> next;
+        next.reserve(g_lastPhoto.size());
+        for (const auto& [fid, tex] : g_lastPhoto) {
+            const auto pos = tex.find_last_of("\\/");
+            const auto leaf = pos == std::string::npos ? tex : tex.substr(pos + 1);
+            if (!leaf.empty()) next.insert(Util::Lower(leaf));
+        }
+        std::scoped_lock lock(g_photoKeepMx);
+        g_photoKeepLeaves = std::move(next);
+    }
     struct TestSound   // 2.1.7: the menu's "Hear them" (game thread)
     {
         Clock::time_point at;
@@ -739,10 +754,29 @@ namespace
         }
         if (up) return;   // the game turns their head
         auto at = a_u.slate->world.translate;
-        // 2.9.5: Don't fight ArmPose::Look + OGaze with vanilla SetHeadtrackTarget while Oculory's arm & gaze drive the head
-        if (!a_u.arm) {
-            if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, at);
+        // 2.9.6: Feed vanilla headtracking a matched-pitch target (~maxDownDeg below eye level, 65 u ahead along the phone's
+        // bearing) so vanilla AI headtracking & TDM agree with ArmPose::Look within ~2 deg instead of pulling the head
+        // +50 deg sideways/up (v2.9.5) or -55 deg down (v2.9.4) and causing nodding!
+        auto ht = at;
+        if (a_u.arm) {
+            if (auto* root = a_actor->Get3D(false)) {
+                if (auto* head = root->GetObjectByName("NPC Head [Head]")) {
+                    const float s = std::clamp(head->world.scale, 0.3f, 3.0f);
+                    const RE::NiPoint3 eye{ head->world.translate.x, head->world.translate.y, head->world.translate.z + 3.0f * s };
+                    const float dx = at.x - eye.x, dy = at.y - eye.y;
+                    const float hDist = std::hypot(dx, dy);
+                    const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
+                    const float maxDownDeg = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f);
+                    const float targetDist = std::max(hDist, 65.0f * s);
+                    if (hDist > 1.0f) {
+                        ht.x = eye.x + (dx / hDist) * targetDist;
+                        ht.y = eye.y + (dy / hDist) * targetDist;
+                    }
+                    ht.z = eye.z - std::tan(maxDownDeg * 0.0174532925f) * targetDist;
+                }
+            }
         }
+        if (auto* process = a_actor->GetActorRuntimeData().currentProcess) process->SetHeadtrackTarget(a_actor, ht);
         Poses::GazeAt(a_actor, at);
     }
 
@@ -1598,10 +1632,17 @@ namespace Slate
     {
         if (!a_u.slate) return;
         if (a_u.photo.empty() && Flag("wcKeepPhoto", true)) {
-            if (const auto it = g_lastPhoto.find(a_u.fid); it != g_lastPhoto.end()) a_u.photo = it->second;
+            if (const auto it = g_lastPhoto.find(a_u.fid); it != g_lastPhoto.end()) {
+                if (Poses::ValidShotTexture(it->second)) {
+                    a_u.photo = it->second;
+                } else {
+                    g_lastPhoto.erase(it);
+                    SyncPhotoKeep();
+                }
+            }
         }
         if (!a_u.photo.empty() && a_u.photo != "-") {
-            Poses::ShowOnScreen(a_u.slate.get(), a_u.photo);
+            if (Poses::ValidShotTexture(a_u.photo)) Poses::ShowOnScreen(a_u.slate.get(), a_u.photo);
             a_u.photo = "-";   // shown; "-" keeps the last picture from being put on again each frame
         }
         if (a_u.lightWanted && !a_u.light) LightOn(a_u);
@@ -2302,10 +2343,19 @@ namespace Slate
 
     // The picture just taken, on the screen of the device they hold or that hovers (the pose's own phone when the
     // smartphone is everyone's device). Game thread.
+    bool KeepShot(std::string_view a_leafName)
+    {
+        if (a_leafName.empty()) return false;
+        const auto low = Util::Lower(std::string(a_leafName));
+        std::scoped_lock lock(g_photoKeepMx);
+        return g_photoKeepLeaves.contains(low);
+    }
+
     void ShowPhoto(RE::Actor* a_actor, const std::string& a_texture)
     {
-        if (!a_actor || a_texture.empty()) return;
+        if (!a_actor || a_texture.empty() || !Poses::ValidShotTexture(a_texture)) return;
         g_lastPhoto[a_actor->GetFormID()] = a_texture;   // kept on their device until the next one (1.17.0)
+        SyncPhotoKeep();
         for (auto& u : g_users) {
             if (u.fid != a_actor->GetFormID()) continue;
             if (u.slate) {
@@ -2522,8 +2572,9 @@ namespace Slate
             constexpr std::string_view kShots = "textures\\Oculory\\shots\\", kOldShots = "textures\\SNChatbox\\shots\\";
             if (tex.starts_with(kOldShots)) tex = std::string(kShots) + tex.substr(kOldShots.size());   // a save from before the rename
             if (!tex.starts_with(kShots) || !Util::IsLeafName(std::string_view(tex).substr(kShots.size()))) continue;   // only the plugin's own shots
-            if (std::filesystem::exists(Pictures::FolderFs().parent_path().parent_path().parent_path() / std::filesystem::path(tex), ec)) g_lastPhoto[resolved] = tex;
+            if (Poses::ValidShotTexture(tex)) g_lastPhoto[resolved] = tex;
         }
+        SyncPhotoKeep();
     }
 
     // 2.0.4: only the slate's shapes are hidden for a picture taken from it. 2.0.3 hid the slate's whole node, and the
