@@ -2814,6 +2814,16 @@ namespace
         }
         Slider(v, "wcLingerSeconds", "Keep out after activity", 0.0f, 120.0f, "%.0f s", true,
             "After finishing a post, reaction, selfie, or showing their phone, how long an NPC stays looking at and browsing their phone before putting it away (default 30 s, resets on any new phone activity).");
+        Toggle(v, "wcDualGrip", "Two-thumb dual grip when typing",
+            "NPCs smoothly switch between single-handed browsing/viewing and a two-handed dual-thumb grip when typing posts, whispers, bids, or editing titles.");
+        Toggle(v, "wcEyeGaze", "Eye-first object gaze (with OGaze sync)",
+            "NPCs look at their phone screen, selfie camera lens, and shown screens with their eyes first while capping head tilt so chins never bury into their chest. Automatically syncs held arms with OGaze when installed.");
+        {
+            Dep eg(!On(v, "wcEyeGaze", true));
+            Slider(v, "wcGazeHeadMaxDown", "Max head-down tilt", 10.0f, 55.0f, "%.0f deg", true,
+                "Maximum downward neck/head tilt when looking down at a phone; the eyes carry the remaining angle (default 28 deg).");
+        }
+        Note(OGazeLink::Status());
 
         Section("Showing the phone to others");
         {

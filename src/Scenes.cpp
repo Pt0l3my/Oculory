@@ -265,6 +265,7 @@ namespace Scenes
         std::scoped_lock lock(g_mx);
         g_scenes.clear();
         g_out.clear();
+        OGazeLink::Clear();
     }
 
     bool MayHold(RE::Actor* a_actor)
@@ -304,6 +305,10 @@ namespace Scenes
         }
         // Only a free hand: with another animation the arm goes back to it for a second, to see what the hand does in it now.
         if (o.keep && now - o.kept > 60s) o.keep = 0;   // (its picture ended unseen)
+        if (!force && !o.keep && OGazeLink::HandsBusy(a_actor)) {
+            o.hand = 0, o.look = now;
+            return std::nullopt;
+        }
         if (!force && !o.keep && now - changed < 1200ms) {
             o.hand = 0, o.look = now;
             return std::nullopt;

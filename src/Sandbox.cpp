@@ -433,8 +433,26 @@ namespace
         std::string note;
         switch (step.kind) {
         case Kind::World:
-            note = "scrolls World chat";
-            LiveScreens::Scrolls(a_s.name, step.secs);   // 2.1.5
+            {
+                // 2.8.8: occasionally watch a SkyTube short on the live screen instead of always scrolling World
+                bool watched = false;
+                if (static std::mt19937 s_wRng{ std::random_device{}() }; std::uniform_int_distribution<int>(0, 99)(s_wRng) < 18) {
+                    const auto list = Shorts::PageList();
+                    if (list.is_array() && !list.empty()) {
+                        const auto& sh = list[std::uniform_int_distribution<std::size_t>(0, list.size() - 1)(s_wRng)];
+                        const auto title = Util::JStr(sh, "title");
+                        const auto id = Util::JStr(sh, "id");
+                        const auto pic = !id.empty() ? ("short_" + id + ".jpg") : std::string{};
+                        note = title.empty() ? "watches a SkyTube short" : ("watches a SkyTube short (" + title + ")");
+                        LiveScreens::Watches(a_s.name, title.empty() ? "SkyTube Short" : title, step.secs, pic);
+                        watched = true;
+                    }
+                }
+                if (!watched) {
+                    note = "scrolls World chat";
+                    LiveScreens::Scrolls(a_s.name, step.secs);   // 2.1.5
+                }
+            }
             break;
         case Kind::Book:
             {

@@ -481,12 +481,15 @@ namespace
         bool notified = false;
         bool ocNoted = false;
         bool targetLookSet = false;
+        bool targetHeldStill = false;    // 2.8.8: target NPC held still facing the held-out screen so they don't wander away
+        bool targetStepping = false;
         ResolvedContent content;
         Step step = Step::Prepare;
         Clock::time_point started{}, stepAt{}, presentEnd{};
-        Clock::time_point nextMove{}, turnBlockedSince{};
+        Clock::time_point nextMove{}, targetNextMove{}, turnBlockedSince{}, behindOrFarSince{};
         RE::NiPoint3 lastTargetPos{};
         RE::ObjectRefHandle marker;
+        RE::ObjectRefHandle targetMarker;
         float holdSeconds = 18.0f;
         bool stepping = false;
         int turnFlip = 1;
@@ -563,19 +566,44 @@ namespace
         return nullptr;
     }
 
+    bool IsSeated(RE::Actor* a_actor)
+    {
+        if (!a_actor) return false;
+        if (a_actor->GetOccupiedFurniture().get()) return true;
+        if (const auto* st = a_actor->AsActorState()) {
+            const auto ss = st->GetSitSleepState();
+            return ss == RE::SIT_SLEEP_STATE::kIsSitting || ss == RE::SIT_SLEEP_STATE::kWantToSit;
+        }
+        return false;
+    }
+
+    // Spot ~86 u directly in front of the presenter's facing so the viewer NPC lines up squarely with the held-out screen.
+    RE::NiPoint3 ViewerLineupSpot(RE::Actor* a_presenter, RE::Actor* a_target)
+    {
+        const auto aPos = a_presenter->GetPosition();
+        const float ay = a_presenter->GetHeading(false);
+        const RE::NiPoint3 aFwd{ std::sin(ay), std::cos(ay), 0.0f };
+        const auto tPos = a_target->GetPosition();
+        // Bias ~80% directly in front of presenter's facing, 20% toward target's current approach side
+        const auto dir = Flat(aFwd * 0.80f + Flat(tPos - aPos) * 0.20f);
+        return { aPos.x + dir.x * 86.0f, aPos.y + dir.y * 86.0f, tPos.z };
+    }
+
     void FinishSession(Session& a_s, const char* a_why)
     {
         DropMarker(a_s.marker);
+        DropMarker(a_s.targetMarker);
         if (auto* actor = RE::TESForm::LookupByID<RE::Actor>(a_s.fid)) {
             if (a_s.stepping) actor->StopMoving(0.0f);
             ClearLook(actor);
             if (!actor->IsDead() && actor->Is3DLoaded()) actor->EvaluatePackage(true, false);
             Slate::ShowPhoneEnd(actor, a_why);
         }
-        if (a_s.targetLookSet) {
-            if (auto* target = RE::TESForm::LookupByID<RE::Actor>(a_s.targetFid); target && !target->IsPlayerRef()) {
-                ClearLook(target);
-            }
+        if (auto* target = RE::TESForm::LookupByID<RE::Actor>(a_s.targetFid); target && !target->IsPlayerRef()) {
+            if (a_s.targetHeldStill) Slate::Still(target, false);
+            if (a_s.targetStepping) target->StopMoving(0.0f);
+            if (a_s.targetLookSet) ClearLook(target);
+            if ((a_s.targetHeldStill || a_s.targetStepping) && !target->IsDead() && target->Is3DLoaded()) target->EvaluatePackage(true, false);
         }
         logger::info("ShowPhone: {} finished showing {} to {} ({})", a_s.actorName, a_s.content.summary, a_s.targetName, a_why ? a_why : "done");
         a_s.fid = 0;
@@ -815,6 +843,13 @@ namespace ShowPhone
         if (a_actor->GetParentCell() != a_target->GetParentCell()) return "Target is in another cell.";
         if (a_actor->GetPosition().GetDistance(a_target->GetPosition()) > kAbortDist) return "Target is too far away.";
 
+        // 2.8.8: Suppress duplicate self-restarts when already actively showing to the exact same target within 10s
+        const auto nowStart = Clock::now();
+        for (const auto& s : g_sessions) {
+            if (s.fid == a_actor->GetFormID() && s.targetFid == a_target->GetFormID() && nowStart - s.started < 10s) {
+                return {};
+            }
+        }
         // Replace any existing ShowPhone session for this actor cleanly
         for (auto& s : g_sessions) {
             if (s.fid == a_actor->GetFormID()) FinishSession(s, "showing something else");
@@ -916,12 +951,13 @@ namespace ShowPhone
             }
 
             const auto targetFace = ViewerFace(target);
+            const bool seated = IsSeated(actor);
 
             switch (s.step) {
             case Step::Prepare:
                 {
-                    // Pull up the specific content on the phone (~1.7s). If target is far, start walking over right away!
-                    if (dist2D > kMaxApproach && now >= s.nextMove) {
+                    // Pull up the specific content on the phone (~1.7s). Standing presenters walk over; seated presenters let target come over.
+                    if (!seated && dist2D > kMaxApproach && now >= s.nextMove) {
                         const float speed = dist2D > 300.0f ? 0.82f : 0.55f;
                         PathTo(actor, s.marker, IdealSpot(actor, target), speed);
                         s.stepping = true;
@@ -929,7 +965,7 @@ namespace ShowPhone
                         s.nextMove = now + 800ms;
                     }
                     if (now - s.stepAt >= 1700ms) {
-                        s.step = dist2D > kMaxApproach ? Step::Approach : (s.spontaneous ? Step::Notify : Step::Present);
+                        s.step = (!seated && dist2D > kMaxApproach) ? Step::Approach : (s.spontaneous ? Step::Notify : Step::Present);
                         s.stepAt = now;
                         if (s.step == Step::Present) {
                             s.presentEnd = now + Secs(s.holdSeconds);
@@ -1021,12 +1057,39 @@ namespace ShowPhone
                     auto faceTrack = targetFace;
                     if (auto* proc = actor->GetActorRuntimeData().currentProcess) proc->SetHeadtrackTarget(actor, faceTrack);
 
-                    // Recipient NPC looks right at the phone screen
-                    if (!target->IsPlayerRef() && !BusyReason(target)) {
-                        if (const auto phonePos = Slate::Where(actor)) {
-                            Poses::GazeAt(target, *phonePos, 0.18f);
-                            auto phoneTrack = *phonePos;
-                            if (auto* tProc = target->GetActorRuntimeData().currentProcess) tProc->SetHeadtrackTarget(target, phoneTrack);
+                    // Recipient NPC walks over to line up in front of the held-out screen, holds position, and watches it!
+                    if (!target->IsPlayerRef()) {
+                        const bool targetBusy = BusyReason(target) != nullptr;
+                        if (targetBusy) {
+                            if (s.targetHeldStill) Slate::Still(target, false), s.targetHeldStill = false;
+                            if (s.targetStepping) target->StopMoving(0.0f), s.targetStepping = false;
+                        } else {
+                            if (const auto phonePos = Slate::Where(actor)) {
+                                Poses::GazeAt(target, *phonePos, 0.12f);
+                                auto phoneTrack = *phonePos;
+                                if (auto* tProc = target->GetActorRuntimeData().currentProcess) tProc->SetHeadtrackTarget(target, phoneTrack);
+                            }
+                            const bool targetSeated = IsSeated(target);
+                            if (!targetSeated) {
+                                const auto viewSpot = ViewerLineupSpot(actor, target);
+                                const float offSpot = Dist2D(tPos, viewSpot);
+                                const bool needLineup = dist2D > 112.0f || (seated && offSpot > 48.0f);
+                                if (needLineup) {
+                                    if (s.targetHeldStill) Slate::Still(target, false), s.targetHeldStill = false;
+                                    if (now >= s.targetNextMove) {
+                                        const float tSpd = dist2D > 200.0f ? 0.68f : 0.45f;
+                                        PathTo(target, s.targetMarker, viewSpot, tSpd);
+                                        s.targetStepping = true;
+                                        s.targetNextMove = now + 850ms;
+                                    }
+                                } else {
+                                    if (s.targetStepping) target->StopMoving(0.0f), s.targetStepping = false;
+                                    if (!s.targetHeldStill) {
+                                        Slate::Still(target, true);
+                                        s.targetHeldStill = true;
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -1038,48 +1101,64 @@ namespace ShowPhone
                         const float toT = std::atan2(tPos.x - aPos.x, tPos.y - aPos.y);
                         relYaw = std::remainder(toT - actor->GetHeading(false), 6.2831853f);
                     }
-                    const bool right = s.hand != 'l';
-                    const bool turnLeft = relYaw < (right ? -0.44f : -0.82f);
-                    const bool turnRight = relYaw > (right ? 0.82f : 0.44f);
-                    const bool needTurn = turnLeft || turnRight;
 
-                    // Follow target closely to maintain showing distance & naturally turn body WITH LEGS
-                    const bool targetMoved = Dist2D(tPos, s.lastTargetPos) > 28.0f;
-                    if (dist2D > kFollowDist) {
-                        if (now >= s.nextMove || targetMoved) {
-                            const float speed = dist2D > 260.0f ? 0.85f : dist2D > 170.0f ? 0.58f : 0.38f;
-                            PathTo(actor, s.marker, IdealSpot(actor, target), speed);
-                            s.stepping = true;
-                            s.lastTargetPos = tPos;
-                            s.nextMove = now + 650ms;
-                        }
-                        s.turnBlockedSince = {};
-                    } else if (dist2D < kTooCloseDist) {
-                        if (now >= s.nextMove) {
-                            const auto away = Flat(aPos - tPos);
-                            const RE::NiPoint3 back{ tPos.x + away.x * 84.0f, tPos.y + away.y * 84.0f, aPos.z };
-                            PathTo(actor, s.marker, back, 0.30f);
-                            s.stepping = true;
-                            s.lastTargetPos = tPos;
-                            s.nextMove = now + 900ms;
-                        }
-                        s.turnBlockedSince = {};
-                    } else if (needTurn) {
-                        // Body needs to turn using natural leg footsteps (never swiveling around Z axis)
-                        if (now >= s.nextMove && !actor->IsMoving()) {
-                            if (s.turnBlockedSince == Clock::time_point{}) s.turnBlockedSince = now;
-                            else if (now - s.turnBlockedSince > 2200ms) s.turnFlip *= -1, s.turnBlockedSince = now;
-                            const auto pivot = PivotSpot(actor, target, turnRight, s.turnFlip);
-                            PathTo(actor, s.marker, pivot, 0.28f);
-                            s.stepping = true;
-                            s.lastTargetPos = tPos;
-                            s.nextMove = now + 1050ms;
+                    // 2.8.8: Seated presenter guard — don't try to path while seated; if target walks >200 u away or
+                    // stays behind them for >3.5 s, end the show cleanly instead of holding a phone at empty air!
+                    if (seated) {
+                        const bool abandoned = dist2D > 200.0f || std::abs(relYaw) > 1.75f;
+                        if (abandoned) {
+                            if (s.behindOrFarSince == Clock::time_point{}) s.behindOrFarSince = now;
+                            else if (now - s.behindOrFarSince > 3500ms) {
+                                FinishSession(s, "target walked away");
+                                break;
+                            }
+                        } else {
+                            s.behindOrFarSince = {};
                         }
                     } else {
-                        s.turnBlockedSince = {};
-                        if (s.stepping && dist2D <= 112.0f && std::abs(relYaw) < 0.42f) {
-                            actor->StopMoving(0.0f);
-                            s.stepping = false;
+                        const bool right = s.hand != 'l';
+                        const bool turnLeft = relYaw < (right ? -0.44f : -0.82f);
+                        const bool turnRight = relYaw > (right ? 0.82f : 0.44f);
+                        const bool needTurn = turnLeft || turnRight;
+
+                        // Follow target closely to maintain showing distance & naturally turn body WITH LEGS
+                        const bool targetMoved = Dist2D(tPos, s.lastTargetPos) > 28.0f;
+                        if (dist2D > kFollowDist) {
+                            if (now >= s.nextMove || targetMoved) {
+                                const float speed = dist2D > 260.0f ? 0.85f : dist2D > 170.0f ? 0.58f : 0.38f;
+                                PathTo(actor, s.marker, IdealSpot(actor, target), speed);
+                                s.stepping = true;
+                                s.lastTargetPos = tPos;
+                                s.nextMove = now + 650ms;
+                            }
+                            s.turnBlockedSince = {};
+                        } else if (dist2D < kTooCloseDist) {
+                            if (now >= s.nextMove) {
+                                const auto away = Flat(aPos - tPos);
+                                const RE::NiPoint3 back{ tPos.x + away.x * 84.0f, tPos.y + away.y * 84.0f, aPos.z };
+                                PathTo(actor, s.marker, back, 0.30f);
+                                s.stepping = true;
+                                s.lastTargetPos = tPos;
+                                s.nextMove = now + 900ms;
+                            }
+                            s.turnBlockedSince = {};
+                        } else if (needTurn) {
+                            // Body needs to turn using natural leg footsteps (never swiveling around Z axis)
+                            if (now >= s.nextMove && !actor->IsMoving()) {
+                                if (s.turnBlockedSince == Clock::time_point{}) s.turnBlockedSince = now;
+                                else if (now - s.turnBlockedSince > 2200ms) s.turnFlip *= -1, s.turnBlockedSince = now;
+                                const auto pivot = PivotSpot(actor, target, turnRight, s.turnFlip);
+                                PathTo(actor, s.marker, pivot, 0.28f);
+                                s.stepping = true;
+                                s.lastTargetPos = tPos;
+                                s.nextMove = now + 1050ms;
+                            }
+                        } else {
+                            s.turnBlockedSince = {};
+                            if (s.stepping && dist2D <= 112.0f && std::abs(relYaw) < 0.42f) {
+                                actor->StopMoving(0.0f);
+                                s.stepping = false;
+                            }
                         }
                     }
 
@@ -1185,7 +1264,13 @@ namespace ShowPhone
 
     void Clear()
     {
-        for (auto& s : g_sessions) DropMarker(s.marker);
+        for (auto& s : g_sessions) {
+            DropMarker(s.marker);
+            DropMarker(s.targetMarker);
+            if (s.targetHeldStill) {
+                if (auto* target = RE::TESForm::LookupByID<RE::Actor>(s.targetFid); target && !target->IsPlayerRef()) Slate::Still(target, false);
+            }
+        }
         g_sessions.clear();
         g_shown.clear();
         g_npcCool.clear();

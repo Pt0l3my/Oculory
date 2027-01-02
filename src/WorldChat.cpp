@@ -7761,6 +7761,118 @@ namespace
         return ad;
     }
 
+    // 2.8.8: Spell Teaching service & WTB Spell Learning ads in [Trade] (especially active during "learn a spell" quests).
+    // Returns true when posted directly with an interactive Learn / Teach card.
+    bool PostSpellAd()   // game thread, g_lock NOT held
+    {
+        if (!Offers::On() || !Flag("wcAdsServices")) return false;
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return false;
+        bool spellQuestOpen = false;
+        for (const auto& q : Contests::Open()) {
+            if (Util::JStr(q, "stat") == "spells") spellQuestOpen = true;
+        }
+        const auto goodSpell = [](const RE::SpellItem* a_sp) -> bool {
+            if (!a_sp || a_sp->GetSpellType() != RE::MagicSystem::SpellType::kSpell) return false;
+            const char* n = a_sp->GetName();
+            if (!n || !*n) return false;
+            const auto low = Util::Lower(n);
+            if (low.find("test") != std::string::npos || low.find("debug") != std::string::npos || low.find("dummy") != std::string::npos) return false;
+            return a_sp->CalculateMagickaCost(nullptr) >= 5.0f;
+        };
+        const auto spellPrice = [](const RE::SpellItem* a_sp) -> int {
+            const float mag = a_sp ? a_sp->CalculateMagickaCost(nullptr) : 25.0f;
+            const int raw = static_cast<int>(std::lround(mag * 3.2f));
+            return std::clamp(((raw + 2) / 5) * 5, 65, 750);
+        };
+
+        // Collect eligible roster snapshots under g_lock
+        struct Cand { std::string name, role; RE::FormID base = 0; };
+        std::vector<Cand> cands;
+        {
+            const auto removed = NameSet("wcRemoved");
+            std::scoped_lock lock(g_lock);
+            for (const auto& m : g_roster) {
+                const auto key = Util::Lower(m.name);
+                if (m.group == "divine" || g_dead.contains(key) || removed.contains(key) || AwayWhy(m)) continue;
+                if (std::find(g_recentAds.begin(), g_recentAds.end(), key) != g_recentAds.end()) continue;
+                cands.push_back({ m.name, m.role, m.base });
+            }
+        }
+        if (cands.empty()) return false;
+        thread_local std::mt19937 rng{ std::random_device{}() };
+        std::shuffle(cands.begin(), cands.end(), rng);
+
+        // 50% WTB spell request (70% when a "learn a spell" quest is open), else WTS Spell Lesson by a mage NPC
+        const bool wantMode = Rand(0.0f, 1.0f) < (spellQuestOpen ? 0.65f : 0.45f);
+        if (wantMode) {
+            std::vector<RE::SpellItem*> pool;
+            for (auto* sp : player->GetActorRuntimeData().addedSpells) {
+                if (goodSpell(sp)) pool.push_back(sp);
+            }
+            if (!pool.empty()) {
+                for (const auto& c : cands) {
+                    const auto ref = WorldChat::ActorRefOf(c.name);
+                    auto* actor = ref ? RE::TESForm::LookupByID<RE::Actor>(ref) : nullptr;
+                    if (actor && actor->IsDead()) continue;
+                    std::shuffle(pool.begin(), pool.end(), rng);
+                    RE::SpellItem* pickSp = nullptr;
+                    for (auto* sp : pool) {
+                        if (!actor || !actor->HasSpell(sp)) { pickSp = sp; break; }
+                    }
+                    if (!pickSp) continue;
+                    const std::string spName = Util::GameText(pickSp->GetName());
+                    const int price = spellPrice(pickSp);
+                    const auto cardId = Offers::WantSpell(c.name, pickSp->GetFormID(), spName, price);
+                    if (!cardId) return false;
+                    {
+                        std::scoped_lock lock(g_lock);
+                        g_recentAds.push_back(Util::Lower(c.name));
+                        while (g_recentAds.size() > 8) g_recentAds.pop_front();
+                    }
+                    const std::string text = spellQuestOpen
+                        ? std::format("WTB a spell lesson in {} — paying {} gold! Trying to finish today's spell challenge.", spName, price)
+                        : std::format("WTB someone to teach me {} for {} gold. Serious mages only.", spName, price);
+                    WorldChat::PostOffer(c.name, text, cardId, {}, 0);
+                    logger::info("World chat: {} posts [Trade] WTB spell lesson '{}' ({} g)", c.name, spName, price);
+                    return true;
+                }
+            }
+        }
+
+        // Spell Teaching service: find a mage/wizard/priest NPC whose base TESNPC knows castable spells
+        for (const auto& c : cands) {
+            auto* npc = c.base ? RE::TESForm::LookupByID<RE::TESNPC>(c.base) : nullptr;
+            if (!npc || !npc->actorEffects || npc->actorEffects->numSpells == 0) continue;
+            std::vector<RE::SpellItem*> teachable;
+            for (std::uint32_t i = 0; i < npc->actorEffects->numSpells; ++i) {
+                auto* sp = npc->actorEffects->spells[i];
+                if (goodSpell(sp)) teachable.push_back(sp);
+            }
+            if (teachable.empty()) continue;
+            // Prefer a spell the player does not yet know so the Learn button is exciting & actionable
+            std::shuffle(teachable.begin(), teachable.end(), rng);
+            RE::SpellItem* pickSp = teachable.front();
+            for (auto* sp : teachable) {
+                if (!player->HasSpell(sp)) { pickSp = sp; break; }
+            }
+            const std::string spName = Util::GameText(pickSp->GetName());
+            const int price = spellPrice(pickSp);
+            const auto cardId = Offers::SpellLesson(c.name, pickSp->GetFormID(), spName, price);
+            if (!cardId) return false;
+            {
+                std::scoped_lock lock(g_lock);
+                g_recentAds.push_back(Util::Lower(c.name));
+                while (g_recentAds.size() > 8) g_recentAds.pop_front();
+            }
+            const std::string text = std::format("Offering private spell instruction in {} for {} gold — step up if you have the magicka.", spName, price);
+            WorldChat::PostOffer(c.name, text, cardId, {}, 0);
+            logger::info("World chat: {} posts [Trade] spell teaching service '{}' ({} g)", c.name, spName, price);
+            return true;
+        }
+        return false;
+    }
+
     std::optional<json> PickAd()
     {
         if (auto answer = PickAnswer()) return answer;
@@ -8305,6 +8417,12 @@ namespace
             return;
         }
         if (kind == "ad") {
+            // 2.8.8: Spell-teaching service & WTB spell-learning cards in [Trade] (boosted when a "learn a spell" quest is active)
+            bool spellQuest = false;
+            for (const auto& q : Contests::Open()) {
+                if (Util::JStr(q, "stat") == "spells") spellQuest = true;
+            }
+            if (Rand(0.0f, 1.0f) < (spellQuest ? 0.34f : 0.14f) && PostSpellAd()) return;
             const auto ad = PickAd();
             if (!ad) {
                 logger::debug("World chat: no merchant or trainer to advertise right now");

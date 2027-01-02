@@ -207,6 +207,9 @@ namespace
             { "wcSandboxAlways", false },     // 2.1.6: the old limits lifted once on the upgrade (Load)
             { "wcSandboxUploads", true },     // a session may end in a quick selfie session (its best posted)
             { "wcLingerSeconds", 30 },        // 2.8.7: seconds an NPC keeps browsing their phone after finishing an action (resets on new stimulus)
+            { "wcDualGrip", true },           // 2.8.8: smooth dual-grip two-thumb hold for typing/whispers/editing vs single-grip for viewing
+            { "wcEyeGaze", true },            // 2.8.8: eye-first, head-limited object gaze (phone screen, selfie lens, ShowPhone) + OGaze API sync
+            { "wcGazeHeadMaxDown", 28 },      // 2.8.8: max downward head tilt (deg) when looking at phone so chin never buries into chest/bust
             { "wcTalkAway", true },           // 2.1.7: someone may ask them to put it away for a talk (else a talk goes on with it in hand)
             { "wcShowPhone", true },          // 2.8.5: NPCs hold out their phone screen to show specific content to others
             { "wcShowMinSeconds", 10 },       // 2.8.5: minimum seconds holding the phone out toward the target (5..60)

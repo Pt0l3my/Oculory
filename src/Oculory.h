@@ -159,6 +159,21 @@ namespace Probe
 // selfies, photos, your picture button and meme pictures. OculoryNR.dll (SKSE/Plugins/Oculory) is Phantasm's NR library
 // (PhantasmNRInProc.dll, MIT) built under Oculory's name, run from a worker thread of its own on a private copy of the
 // player's nvngx_dlssnr.dll: an NR of its own beside Phantasm's, which covers only the pictures Phantasm draws.
+// 2.8.8: Optional OGaze (Nexus #196580) SKSE Messaging API v2 bridge (zero hard dependency).
+namespace OGazeLink
+{
+    void Init();                                                      // SKSEPluginLoad: listen for "OGaze"
+    bool Available();                                                 // any thread
+    void SetHandHeld(RE::Actor* actor, bool rightHand, bool held);    // game thread: notify OGaze a hand is held by Oculory
+    void ReleaseHands(RE::Actor* actor);                              // game thread: release both hands
+    bool HandsBusy(RE::Actor* actor);                                 // game thread: OGaze scene hands-busy flag
+    bool Ignored(RE::Actor* actor);                                   // game thread: OGaze ignored-animation flag
+    void HoldPlayerGaze(RE::Actor* actor, bool on);                   // game thread: hold/release OGaze player gaze
+    bool IsDriving(RE::Actor* actor);                                 // game thread: true when OGaze owns actor's eyes
+    void Clear();                                                     // game thread: load/revert cleanup
+    std::string Status();                                             // any thread: for SKSE menu
+}
+
 // 2.0.9: OStim scenes (Scenes.cpp): who is in one, from OStim's mod events, and the selfies people take in them.
 namespace Scenes
 {
@@ -626,6 +641,8 @@ namespace Offers
     bool On();
     void Init();                                      // kDataLoaded: the game's things by name (2.6.0)
     std::uint32_t FromText(const std::string& who, const std::string& text);   // 2.6.0: a post in plain words; game thread
+    std::uint32_t SpellLesson(const std::string& who, std::uint32_t spellForm, const std::string& spellName, int price);   // 2.8.8: spell-teaching service card in [Trade]
+    std::uint32_t WantSpell(const std::string& who, std::uint32_t spellForm, const std::string& spellName, int price);     // 2.8.8: NPC WTB spell-learning card (Teach button)
     std::uint32_t WantItem(const std::string& who, std::uint32_t form, int qty, int price);   // 2.8.4: grounded [LFM] real non-quest item delivery card; game thread
     std::uint32_t FromAd(const std::string& who, const json& ad, const std::string& to, bool whisper);   // a card for it; 0: nothing to sell
     bool Post(const std::string& who, const json& ad, const std::string& to, bool whisper, std::uint32_t re = 0);   // with a few words, posted
@@ -1748,14 +1765,20 @@ namespace LiveScreens
         std::string whose;         // for "profile": whose SkyBook page; for "shop": item name
         std::uint32_t postId = 0;  // for "post": WorldChat post id
     };
+    void Watches(const std::string& name, const std::string& title, float seconds, const std::string& picture = {});   // 2.8.8: SkyTube short watching on live screen
     void ShowContent(const std::string& name, const ShowSpec& spec, float seconds);   // dedicated full-clarity display while showing phone to someone
     void Notify(const std::string& name, const std::string& from, const std::string& text, const std::string& kind);   // a whisper or party line comes in
     void Frame();                                          // game thread, every frame, after Slate::Frame (frames go up here)
     struct Tip
     {
-        RE::NiPoint3 at, normal, up;   // the fingertip's spot on the glass, the glass's face and its up (the world's)
+        RE::NiPoint3 at, normal, up;   // primary fingertip (or active thumb) spot on the glass, face normal & up
         float lift = 1.0f;             // 0 on the glass .. 1 hovering clear of it
         bool touching = false;
+        // 2.8.8: Dual-grip two-thumb targets (left half x < 236 -> left thumb, right half x >= 236 -> right thumb)
+        bool dual = false;
+        RE::NiPoint3 leftAt{}, rightAt{};
+        float leftLift = 1.0f, rightLift = 1.0f;
+        bool leftTouch = false, rightTouch = false;
     };
     std::optional<Tip> Fingertip(RE::Actor* actor);       // any thread: where their screen's script has the fingertip now
     int Count();                                           // screens live now

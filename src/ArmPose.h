@@ -493,20 +493,72 @@ namespace ArmPose
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
     }
-    // Holding the phone outward to show its screen to someone else: the back of the phone rests against the open palm
-    // and gently cradled fingers, thumb along the near bezel, screen facing perpendicularly toward the viewer's face.
+    // 2.8.8: 3-joint analytical thumb IK — aims the thumb pad tip directly at a_target on SlateScreen
+    // while arching gently outward along +a_normal so the thumb clears the bezel cleanly without clipping.
+    // Returns the resulting world thumb-tip position.
+    inline P3 ThumbTo(const Arm& a_arm, const P3& a_target, const P3& a_normal, const P3& a_up, float a_scale)
+    {
+        auto *b0 = a_arm.Finger(0, 0), *b1 = a_arm.Finger(0, 1), *b2 = a_arm.Finger(0, 2);
+        if (!b0 || !b1 || !b2) return a_target;
+        const auto N = Unit(a_normal);
+        const auto U = Unit(a_up - N * Dot(a_up, N));
+        const P3 p0 = b0->world.translate;
+        const float l0 = std::max(0.6f * a_scale, Len(b1->world.translate - p0));
+        const float l1 = std::max(0.5f * a_scale, Len(b2->world.translate - b1->world.translate));
+        const float l2 = 1.75f * a_scale;   // distal phalanx to thumb pad tip
+        const float lDist = l1 + l2;
+        const auto toT = a_target - p0;
+        const float rawD = Len(toT);
+        if (!(rawD > 1e-4f)) return b2->world.translate;
+        const float maxReach = (l0 + lDist) * 0.99f;
+        const float minReach = std::abs(l0 - lDist) + 0.25f * a_scale;
+        const float d = std::clamp(rawD, minReach, maxReach);
+        const auto dir = toT * (1.0f / rawD);
+        // Arch pole: mostly +N (out in front of glass) with slight +U so the thumb bows gracefully over the bezel
+        auto pole = N * 0.92f + U * 0.35f;
+        pole = pole - dir * Dot(pole, dir);
+        pole = Len(pole) > 1e-4f ? Unit(pole) : Unit(Cross(dir, U), N);
+        const float a = (l0 * l0 - lDist * lDist + d * d) / (2.0f * d);
+        const float h = std::sqrt(std::max(l0 * l0 - a * a, 0.0f));
+        const P3 mid = p0 + dir * a + pole * h;
+        const auto d0 = Unit(mid - p0);
+        const auto toEnd = Unit((p0 + dir * d) - mid);
+        // Slight distal pad press toward -N when very close to glass so pad meets the key naturally
+        const auto d1 = Unit(toEnd * 0.92f + pole * 0.14f);
+        const auto d2 = Unit(toEnd * 0.96f - N * 0.22f);
+        TurnWorld(b0, Between(Unit(b1->world.translate - b0->world.translate), d0));
+        const P3 j1 = b1->world.translate;
+        const auto cur1 = Unit(b2->world.translate - j1);
+        const auto want1 = Unit(a_target - j1);
+        // Blend analytical bend and exact target direction for tight distal accuracy
+        const auto final1 = Unit(d1 * 0.35f + want1 * 0.65f);
+        TurnWorld(b1, Between(cur1, final1));
+        const P3 j2 = b2->world.translate;
+        const auto final2 = Unit(a_target - j2, d2);
+        TurnWorld(b2, Between(final1, final2));
+        return j2 + final2 * l2;
+    }
+
+    // 2.8.8: Holding the phone outward to show its screen to someone else — redesigned IRL presentation cradle grip:
+    //  - Wrist sits 3.10 u behind screen center (2.6+ u past back casing) so even thick male hands/gloves never clip into the screen
+    //  - Fingers wrap behind the casing angled gently AWAY from the glass (-N * 0.14), curled around the back & far bezel
+    //  - Thumb rests cleanly along the near bezel rim, zero screen obstruction
+    //  - Relaxed downward ribside elbow pole keeps a natural ~85..115 deg elbow bend
     inline InHand HoldShow(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_side, const P3& a_fwd, float a_scale)
     {
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
         auto N = Unit(a_d.normal);
         auto U = Unit(a_d.up - N * Dot(a_d.up, N));
-        // Thumb-to-pinky axis across the phone for an outward-facing palm (right-handed on right hand, mirrored on left)
+        // Axis across the phone toward the far edge (opposite the holding arm's side when facing the viewer)
         auto A = a_arm.right ? Unit(Cross(N, U)) : Unit(Cross(U, N));
-        // Fingers run upright behind the back of the phone (slightly inward toward the forearm for a natural wrist angle)
-        auto F = Unit(U * 0.96f - A * 0.12f + N * 0.25f);
-        auto palm = Unit(N * 0.97f - U * 0.24f);
-        auto wrist = a_d.at - (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale;
-        const auto pole = a_side * 0.52f - worldUp * 0.85f - a_fwd * 0.10f;
+        // Fingers run upward & slightly across behind the back shell, angled slightly AWAY from screen (-N)
+        auto F = Unit(U * 0.88f + A * 0.34f - N * 0.14f);
+        auto palm = Unit(N * 0.96f + U * 0.12f - A * 0.22f);
+        const auto wristOff = [&](const P3& a_n, const P3& a_u, const P3& a_a) {
+            return (a_u * 5.85f + a_n * 3.15f + a_a * 1.15f) * a_scale;
+        };
+        auto wrist = a_d.at - wristOff(N, U, A);
+        const auto pole = a_side * 0.50f - worldUp * 0.86f - a_fwd * 0.18f;
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
         if (auto *fore = a_arm.b[4], *handNode = a_arm.b[kHand]; fore && handNode) {
@@ -531,7 +583,7 @@ namespace ArmPose
                 clamped = true;
             }
             if (clamped) {
-                wrist = a_d.at - (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale;
+                wrist = a_d.at - wristOff(N, U, A);
                 Reach(a_arm, wrist, pole);
             }
         }
@@ -545,13 +597,84 @@ namespace ArmPose
             A = Unit(twistFix * A);
         }
         const auto& hand = a_arm.b[kHand]->world;
-        const auto at = twistClamped ? (hand.translate + (U * 5.6f + N * 2.3f - A * 0.4f) * a_scale) : (a_d.at + (hand.translate - wrist));
-        // Gentle supporting cradle behind the phone so fingertips never clip through the screen
-        Fingers(a_arm, { Bend{ 0.10f, 0.14f, 0.18f, 0.03f }, Bend{ 0.08f, 0.12f, 0.16f, 0.01f }, Bend{ 0.10f, 0.14f, 0.18f, -0.02f }, Bend{ 0.12f, 0.18f, 0.22f, -0.05f } }, a_scale);
-        Thumb(a_arm, { U * 0.85f - A * 0.42f + N * 0.30f, U * 0.88f - A * 0.22f + N * 0.42f, U * 0.90f - A * 0.08f + N * 0.42f });
+        const auto at = twistClamped ? (hand.translate + wristOff(N, U, A)) : (a_d.at + (hand.translate - wrist));
+        // Gentle supporting cradle behind the back shell & wrapping around the far bezel without protruding through the glass
+        Fingers(a_arm, { Bend{ 0.16f, 0.22f, 0.34f, 0.04f }, Bend{ 0.14f, 0.20f, 0.32f, 0.01f }, Bend{ 0.16f, 0.22f, 0.34f, -0.04f }, Bend{ 0.20f, 0.26f, 0.38f, -0.09f } }, a_scale);
+        Thumb(a_arm, { U * 0.88f - A * 0.34f - N * 0.10f, U * 0.90f - A * 0.18f + N * 0.06f, U * 0.92f - A * 0.06f + N * 0.12f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
+    }
+
+    // 2.8.8: Symmetrical Dual-Grip two-thumb hold for typing / whispers / editing / bidding:
+    // Both hands cradle the lower-left & lower-right back casing cleanly while both thumbs use analytical 3-joint IK
+    // (ThumbTo) to strike their exact target keys on the glass. Returns the holding hand's InHand transform plus the
+    // actual left & right thumb tip positions in world space.
+    struct DualResult
+    {
+        InHand inHand{};
+        P3 leftTip{}, rightTip{};
+        Device device{};
+    };
+    inline DualResult HoldDual(const Arm& a_left, const Arm& a_right, const RE::NiTransform& a_animL, const RE::NiTransform& a_animR,
+        const Device& a_d, const P3& a_rightV, const P3& a_fwd, float a_scale, float a_bustPush,
+        const P3& a_leftThumbTarget, const P3& a_rightThumbTarget, bool a_primaryRight)
+    {
+        DualResult res;
+        const P3 worldUp{ 0.0f, 0.0f, 1.0f };
+        const auto N = Unit(a_d.normal);
+        const auto U = Unit(a_d.up - N * Dot(a_d.up, N));
+        // Screen horizontal axis pointing toward the viewer's right (+a_rightV projected into the screen plane)
+        auto R = a_rightV - N * Dot(a_rightV, N);
+        R = Unit(R - U * Dot(R, U), Cross(U, N));
+        if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
+
+        const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
+            const float sx = isRight ? 1.0f : -1.0f;
+            const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
+            // Fingers angle inward & gently up behind the lower back of the phone; palm faces +N and slightly inward
+            auto F = Unit(inward * 0.72f + U * 0.67f - N * 0.14f);
+            auto palm = Unit(N * 0.90f + inward * 0.40f + U * 0.14f);
+            const auto wristOff = (R * (4.15f * sx) - U * 5.05f - N * 2.45f) * a_scale;
+            auto wrist = a_d.at + wristOff;
+            // Elbows pulled comfortably back & outward beside the outer ribcage, clear of any bust size
+            const auto pole = R * (sx * (0.54f + 0.20f * a_bustPush)) - worldUp * 0.46f - a_fwd * 0.88f;
+            Straighten(arm);
+            Reach(arm, wrist, pole);
+            if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {
+                const auto foreAxis = Unit(handNode->world.translate - fore->world.translate, F);
+                const float flex = std::asin(std::clamp(Dot(foreAxis, palm), -1.0f, 1.0f));
+                if (std::abs(flex) > kMaxWristFlex) {
+                    const auto flexAxis = Cross(palm, foreAxis);
+                    if (Len(flexAxis) > 1e-5f) {
+                        const auto fix = AxisAngle(flexAxis, (flex > 0.0f ? 1.0f : -1.0f) * (std::abs(flex) - kMaxWristFlex));
+                        F = Unit(fix * F), palm = Unit(fix * palm);
+                    }
+                }
+                const float cone = std::acos(std::clamp(Dot(foreAxis, F), -1.0f, 1.0f));
+                if (cone > kMaxWristCone) {
+                    const auto coneAxis = Cross(F, foreAxis);
+                    const auto fix = AxisAngle(Len(coneAxis) > 1e-5f ? coneAxis : palm, cone - kMaxWristCone);
+                    F = Unit(fix * F), palm = Unit(fix * palm);
+                }
+            }
+            Orient(arm, F, palm);
+            Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
+            // Curled fingers cradling behind the lower back shell + pinky supporting underneath the bottom edge
+            Fingers(arm, { Bend{ 0.30f, 0.42f, 0.48f, 0.06f }, Bend{ 0.34f, 0.46f, 0.52f, 0.0f }, Bend{ 0.42f, 0.52f, 0.55f, -0.06f }, Bend{ 0.58f, 0.62f, 0.60f, -0.14f } }, a_scale);
+            return ThumbTo(arm, thumbTarget, N, U, a_scale);
+        };
+
+        res.leftTip = poseOne(a_left, a_animL, false, a_leftThumbTarget);
+        res.rightTip = poseOne(a_right, a_animR, true, a_rightThumbTarget);
+
+        const Arm& primary = a_primaryRight ? a_right : a_left;
+        const auto& hand = primary.b[kHand]->world;
+        const auto inv = hand.rotate.Transpose();
+        const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
+        res.device = { a_d.at, N, U };
+        res.inHand = { (inv * (a_d.at - hand.translate)) / s, inv * N, inv * U };
+        return res;
     }
     // The other hand at its screen: the index finger's tip at a_touch (a_lift off the glass already in it), the palm to it.
     inline bool Tap(const Arm& a_arm, const RE::NiTransform& a_animHand, const Device& a_d, const P3& a_touch, const P3& a_side,
@@ -716,18 +839,21 @@ namespace ArmPose
     {
         ArmMemory mem;   // the neck and the head in its first two places
         float turned = 0.0f;
+        float eyeYawRad = 0.0f;     // 2.8.8: residual horizontal eye angle (+right, -left) after capped head turn
+        float eyePitchRad = 0.0f;   // 2.8.8: residual vertical eye angle (+up, -down) after capped head turn
     };
-    // The face turned toward a_at until it is within a_dead of it, by a_most at the most (radians), a_w of it (0 to 1): the
-    // neck takes two fifths, the head the rest, and what is left the eyes do. Each frame from the animation's own head, so
-    // whatever the game had it look at meanwhile is made up for. a_ahead: the head bone's own axis out of the face. False:
-    // nothing done (no such bones, or a_at behind them). a_w 0: let go, back to the animation's.
-    inline bool Look(RE::NiAVObject* a_root, HeadMemory& a_m, const P3& a_ahead, const P3& a_at, float a_dead, float a_most, float a_w)
+    // 2.8.8: Eye-first, head-limited object gaze (modeled on OGaze's head limits & eye-first split):
+    // Turns the neck (40%) and head (60%) toward a_at within comfortable limits (max downward tilt a_maxDownRad so
+    // chins never bury into the chest/bust, max upward 35 deg, max yaw 60 deg, preserving ~25% of animation head pose
+    // when a_eyeFirst is true), and outputs the exact residual (eyeYawRad, eyePitchRad) in HeadMemory for the eyes!
+    inline bool Look(RE::NiAVObject* a_root, HeadMemory& a_m, const P3& a_ahead, const P3& a_at, float a_dead, float a_most, float a_w,
+        bool a_eyeFirst = true, float a_maxDownRad = 0.49f)
     {
         auto *neck = Bone(a_root, "NPC Neck [Neck]"), *head = Bone(a_root, "NPC Head [Head]");
         if (!neck || !head || !neck->parent || !Below(head, neck)) return false;
         Arm a;
         a.b[0] = neck, a.b[1] = head;
-        std::vector<std::pair<RE::NiAVObject*, RE::NiTransform>> way;   // the head down to the neck (a skeleton may have more between them), where each was
+        std::vector<std::pair<RE::NiAVObject*, RE::NiTransform>> way;
         for (RE::NiAVObject* n = head;; n = n->parent) {
             if (!Finite(n->world)) return false;
             way.emplace_back(n, n->world);
@@ -737,21 +863,66 @@ namespace ArmPose
         else if (!a_m.mem.Begin(a)) return false;
         FreshUpTo(a_root, head);
         a_m.turned = 0.0f;
+        a_m.eyeYawRad = 0.0f;
+        a_m.eyePitchRad = 0.0f;
         if (a_w > 0.0f) {
             const float s = std::clamp(head->world.scale, 0.3f, 3.0f);
-            const auto face = Unit(head->world.rotate * a_ahead), up = Unit(head->world.translate - neck->world.translate);
-            const auto to = Unit(a_at - (head->world.translate + (face * 5.0f + up * 3.0f) * s), face);
-            const float off = std::acos(std::clamp(Dot(face, to), -1.0f, 1.0f)), by = std::min(std::max(0.0f, off - a_dead), a_most) * a_w;
-            const auto axis = Cross(face, to);
-            if (by > 1e-3f && off < 2.4f && Len(axis) > 1e-4f) {
-                const auto turn = [&](RE::NiAVObject* a_node, float a_angle) {
-                    a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (AxisAngle(axis, a_angle) * a_node->world.rotate));
-                    a_node->world = a_node->parent->world * a_node->local;
-                };
-                turn(neck, by * 0.4f);
-                FreshUpTo(neck, head);
-                turn(head, by * 0.6f);
-                a_m.turned = by;
+            const auto face0 = Unit(head->world.rotate * a_ahead);
+            const auto up0 = Unit(head->world.translate - neck->world.translate, P3{ 0.0f, 0.0f, 1.0f });
+            const auto right0 = Unit(Cross(face0, up0), P3{ 1.0f, 0.0f, 0.0f });
+            const auto orthoUp0 = Unit(Cross(right0, face0), up0);
+            const auto eyePos0 = head->world.translate + (face0 * 5.0f + orthoUp0 * 3.0f) * s;
+            const auto to0 = Unit(a_at - eyePos0, face0);
+            const float off = std::acos(std::clamp(Dot(face0, to0), -1.0f, 1.0f));
+            if (off < 2.4f) {
+                if (a_eyeFirst) {
+                    // Decompose desired look into yaw (around up) and pitch (around right) relative to current animated head
+                    const float yaw = std::atan2(Dot(to0, right0), Dot(to0, face0));
+                    const float pitch = std::asin(std::clamp(Dot(to0, orthoUp0), -1.0f, 1.0f));
+                    const float deadYaw = std::min(a_dead, 0.24f);
+                    const float deadPitch = std::min(a_dead, 0.18f);
+                    const auto trimDead = [](float v, float d) { return std::abs(v) <= d ? 0.0f : (v > 0.0f ? v - d : v + d); };
+                    // Preserve ~25% of animation head posture; cap downward head tilt strictly at a_maxDownRad (~28 deg)
+                    constexpr float kMaxYaw = 1.05f;    // ~60 deg
+                    constexpr float kMaxUp = 0.61f;     // ~35 deg
+                    const float headYaw = std::clamp(trimDead(yaw, deadYaw) * 0.75f, -kMaxYaw, kMaxYaw) * a_w;
+                    const float headPitch = std::clamp(trimDead(pitch, deadPitch) * 0.75f, -std::max(0.15f, a_maxDownRad), kMaxUp) * a_w;
+                    const auto rotHead = [&](RE::NiAVObject* a_node, float a_frac) {
+                        const auto rYaw = AxisAngle(orthoUp0, -headYaw * a_frac);
+                        const auto rAxis = rYaw * right0;
+                        const auto rAll = AxisAngle(rAxis, headPitch * a_frac) * rYaw;
+                        a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (rAll * a_node->world.rotate));
+                        a_node->world = a_node->parent->world * a_node->local;
+                    };
+                    if (std::abs(headYaw) > 1e-3f || std::abs(headPitch) > 1e-3f) {
+                        rotHead(neck, 0.4f);
+                        FreshUpTo(neck, head);
+                        rotHead(head, 0.6f);
+                        a_m.turned = std::hypot(headYaw, headPitch);
+                    }
+                    // Measure exact residual angle from the turned head's eyes to a_at for FaceGen eye tracking!
+                    const auto face1 = Unit(head->world.rotate * a_ahead);
+                    const auto up1 = Unit(head->world.translate - neck->world.translate, P3{ 0.0f, 0.0f, 1.0f });
+                    const auto right1 = Unit(Cross(face1, up1), right0);
+                    const auto orthoUp1 = Unit(Cross(right1, face1), up1);
+                    const auto eyePos1 = head->world.translate + (face1 * 5.0f + orthoUp1 * 3.0f) * s;
+                    const auto to1 = Unit(a_at - eyePos1, face1);
+                    a_m.eyeYawRad = std::atan2(Dot(to1, right1), std::max(0.05f, Dot(to1, face1))) * a_w;
+                    a_m.eyePitchRad = std::asin(std::clamp(Dot(to1, orthoUp1), -1.0f, 1.0f)) * a_w;
+                } else {
+                    const float by = std::min(std::max(0.0f, off - a_dead), a_most) * a_w;
+                    const auto axis = Cross(face0, to0);
+                    if (by > 1e-3f && Len(axis) > 1e-4f) {
+                        const auto turn = [&](RE::NiAVObject* a_node, float a_angle) {
+                            a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (AxisAngle(axis, a_angle) * a_node->world.rotate));
+                            a_node->world = a_node->parent->world * a_node->local;
+                        };
+                        turn(neck, by * 0.4f);
+                        FreshUpTo(neck, head);
+                        turn(head, by * 0.6f);
+                        a_m.turned = by;
+                    }
+                }
             }
             a_m.mem.End(a);
         }

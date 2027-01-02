@@ -71,7 +71,7 @@ Nobody else writes.
 What they actually need done: {{ trigger.ad.summary }}.
 How whoever takes it completes it: {{ trigger.ad.how }}.
 Write exactly one message, as
-[LFM] {{ trigger.to }}: <their real request in their own voice, under 28 words, naming "{{ trigger.ad.target }}"{% if default(trigger.ad.count, 1) > 1 %}{{ " (" }}{{ trigger.ad.count }}{{ ")" }}{% endif %}{{ " and the " }}{{ trigger.ad.reward }}{{ " gold reward clearly>
+[LFM] {{ trigger.to }}: <their real request in their own voice, under 28 words, naming "{{ trigger.ad.target }}"{% if default(trigger.ad.count, 1) > 1 %}{{ " (" }}{{ trigger.ad.count }}{{ ")" }}{% endif %}{{ " and the " }}{{ trigger.ad.reward }}{{ " gold reward clearly>" }}
 Keep the exact target name, count and gold reward as given. Never invent fake items, keys, or extra steps.
 Nobody else writes.
 {% else if trigger.kind == "ad" and trigger.ad.type == "recruit" %}{{ trigger.to }}{% if default(trigger.ad.rank, "") != "" %}{{ " (" }}{{ trigger.ad.rank }}{{ ")" }}{% endif %}{{ " posts a WoW-style guild recruitment message in [Recruit] for " }}{{ trigger.ad.faction }}{{ ". " }}{{ trigger.to }} may not be in the list above; write as them all the same.

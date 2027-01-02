@@ -479,32 +479,94 @@ namespace Live
     {
         Finger f;
         f.x = hx, f.y = hy, f.lift = 1.0f;
+        const float midX = 236.0f * m_s;
+        const float defLX = 128.0f * m_s, defLY = 790.0f * m_s;
+        const float defRX = 344.0f * m_s, defRY = 790.0f * m_s;
+        f.lx = defLX, f.ly = defLY, f.lLift = 1.0f, f.lTouch = false;
+        f.rx = defRX, f.ry = defRY, f.rLift = 1.0f, f.rTouch = false;
+        // 2.8.8: Dual-grip two-thumb mode for active keyboard/typing/editing (Compose/Editor), and optionally long Scroll
+        const int curSpan = SpanAt(a_t);
+        const Page curPage = (!m_spans.empty() && curSpan >= 0 && curSpan < static_cast<int>(m_spans.size()))
+                                 ? m_spans[static_cast<std::size_t>(curSpan)].page
+                                 : Page::Feed;
+        const bool isKeyboardPage = curPage == Page::Compose || curPage == Page::Editor;
+        f.dual = isKeyboardPage || m_act.kind == Activity::Kind::Write || m_act.kind == Activity::Kind::Edit;
         if (m_beats.empty()) return f;
-        const Beat* s = &m_beats.back();
-        for (const auto& b : m_beats) {
-            if (a_t < b.t1) {
-                s = &b;
+        std::size_t curIdx = m_beats.size() - 1;
+        for (std::size_t i = 0; i < m_beats.size(); ++i) {
+            if (a_t < m_beats[i].t1) {
+                curIdx = i;
                 break;
             }
         }
+        const Beat* s = &m_beats[curIdx];
         if (s->kind == Beat::Kind::Hover) {
             const float u = Smooth((a_t - s->t0) / std::max(s->t1 - s->t0, 1e-3f));
             f.x = Lerp(s->x0, s->x1, u), f.y = Lerp(s->y0, s->y1, u), f.lift = 1.0f;
-            return f;
-        }
-        if (a_t < s->touch0) {   // coming down onto the glass
+        } else if (a_t < s->touch0) {   // coming down onto the glass
             const float u = Smooth((a_t - s->t0) / std::max(s->touch0 - s->t0, 1e-3f));
             f.x = Lerp(s->hx, s->x0, u), f.y = Lerp(s->hy, s->y0, u), f.lift = 1.0f - u;
-            return f;
-        }
-        if (a_t <= s->touch1) {   // on it
+        } else if (a_t <= s->touch1) {   // on it
             const float u = Smooth((a_t - s->touch0) / std::max(s->touch1 - s->touch0, 1e-3f));
             f.x = Lerp(s->x0, s->x1, u), f.y = Lerp(s->y0, s->y1, u), f.lift = 0.0f, f.touching = true;
-            return f;
+        } else {
+            const float u = Smooth((a_t - s->touch1) / std::max(s->t1 - s->touch1, 1e-3f));   // lifting off
+            const float dx = (s->x1 - s->x0) * 0.12f, dy = s->kind == Beat::Kind::Swipe ? (s->y1 - s->y0) * 0.12f : -8.0f * m_s;
+            f.x = s->x1 + dx * u, f.y = s->y1 + dy * u, f.lift = u;
         }
-        const float u = Smooth((a_t - s->touch1) / std::max(s->t1 - s->touch1, 1e-3f));   // lifting off
-        const float dx = (s->x1 - s->x0) * 0.12f, dy = s->kind == Beat::Kind::Swipe ? (s->y1 - s->y0) * 0.12f : -8.0f * m_s;
-        f.x = s->x1 + dx * u, f.y = s->y1 + dy * u, f.lift = u;
+        if (f.dual) {
+            // Split each tap/keystroke strictly by screen half (x < 236*s -> left thumb, x >= 236*s -> right thumb)
+            // and pre-position the resting thumb smoothly toward the next upcoming key on its own half.
+            auto findSide = [&](bool wantLeft) -> std::pair<const Beat*, const Beat*> {
+                const Beat* prev = nullptr;
+                const Beat* next = nullptr;
+                for (std::size_t i = 0; i < m_beats.size(); ++i) {
+                    const auto& b = m_beats[i];
+                    if (b.kind == Beat::Kind::Hover) continue;
+                    const bool bLeft = b.x0 < midX;
+                    if (bLeft != wantLeft) continue;
+                    if (b.t1 <= a_t) prev = &b;
+                    else if (!next) next = &b;
+                }
+                return { prev, next };
+            };
+            auto evalThumb = [&](bool wantLeft, float& ox, float& oy, float& olift, bool& otouch) {
+                const float homeX = wantLeft ? defLX : defRX;
+                const float homeY = wantLeft ? defLY : defRY;
+                const auto [prev, next] = findSide(wantLeft);
+                if (next && a_t >= next->t0 && a_t <= next->t1) {
+                    // This thumb owns the active beat!
+                    const float prevX = prev ? prev->x1 : homeX;
+                    const float prevY = prev ? prev->y1 : homeY;
+                    if (a_t < next->touch0) {
+                        const float u = Smooth((a_t - next->t0) / std::max(next->touch0 - next->t0, 1e-3f));
+                        ox = Lerp(prevX, next->x0, u), oy = Lerp(prevY, next->y0, u), olift = 1.0f - u, otouch = false;
+                    } else if (a_t <= next->touch1) {
+                        const float u = Smooth((a_t - next->touch0) / std::max(next->touch1 - next->touch0, 1e-3f));
+                        ox = Lerp(next->x0, next->x1, u), oy = Lerp(next->y0, next->y1, u), olift = 0.0f, otouch = true;
+                    } else {
+                        const float u = Smooth((a_t - next->touch1) / std::max(next->t1 - next->touch1, 1e-3f));
+                        ox = next->x1, oy = next->y1 - 6.0f * m_s * u, olift = u, otouch = false;
+                    }
+                    return;
+                }
+                // Resting thumb: smoothly glide from previous key on this half toward next upcoming key (lookahead)
+                const float fromX = prev ? prev->x1 : homeX;
+                const float fromY = prev ? prev->y1 : homeY;
+                if (next && (next->t0 - a_t) < 1.25f) {
+                    const float span = std::max(0.18f, next->t0 - (prev ? prev->t1 : std::max(0.0f, next->t0 - 0.6f)));
+                    const float u = Smooth(1.0f - (next->t0 - a_t) / span);
+                    ox = Lerp(fromX, next->x0, u), oy = Lerp(fromY, next->y0, u);
+                    olift = 0.72f + 0.28f * (1.0f - u);
+                } else {
+                    ox = Lerp(fromX, homeX, 0.35f), oy = Lerp(fromY, homeY, 0.35f);
+                    olift = 1.0f;
+                }
+                otouch = false;
+            };
+            evalThumb(true, f.lx, f.ly, f.lLift, f.lTouch);
+            evalThumb(false, f.rx, f.ry, f.rLift, f.rTouch);
+        }
         return f;
     }
 
@@ -906,6 +968,20 @@ namespace Live
                 p.Add(Mark::Press, kt, keep, "keep");
                 p.Add(Mark::Toast, kt + 0.15f, {}, a_act.selfie ? "Selfie kept" : "Photo kept");
                 p.Hover(std::max(0.6f, end - p.t), l.Full());
+                break;
+            }
+        case Activity::Kind::Watch:
+            {
+                // 2.8.8: Watching a SkyTube Short on the phone (Single-Grip: mostly watching, occasional like tap)
+                p.Show(Page::Show, 0, l.Full(), 0, 0.24f, 2);
+                const Rect watchArea{ l.W * 0.2f, l.H * 0.35f, l.W * 0.6f, l.H * 0.45f };
+                p.Hover(std::max(1.5f, end * 0.55f), watchArea);
+                if (end > 4.5f && p.Rnd() < 0.65f) {
+                    const float ht = p.Tap(l.W - 56 * s, l.H * 0.64f, 0.10f);
+                    p.Add(Mark::Pop, ht, { l.W - 96 * s, l.H * 0.60f, 80 * s, 80 * s }, "\u2764\uFE0F");
+                    p.Add(Mark::Toast, ht + 0.15f, {}, "Liked short");
+                }
+                p.Hover(std::max(0.8f, end - p.t), watchArea);
                 break;
             }
         case Activity::Kind::Show:

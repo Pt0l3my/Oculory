@@ -181,9 +181,15 @@ namespace Live
 
     struct Finger
     {
-        float x = 0, y = 0;   // screen pixels
+        float x = 0, y = 0;   // screen pixels (primary / active finger)
         bool touching = false;
         float lift = 1.0f;     // 0 on the glass .. 1 hovering clear of it
+        // 2.8.8: Dual-grip two-thumb targets (screen pixels; left handles x < 236*s, right handles x >= 236*s)
+        bool dual = false;
+        float lx = 118, ly = 780, lLift = 1.0f;
+        bool lTouch = false;
+        float rx = 354, ry = 780, rLift = 1.0f;
+        bool rTouch = false;
     };
 
     // ---- a device's screen ----------------------------------------------------------------------------------------------
@@ -270,7 +276,7 @@ namespace Live
 
     struct Activity
     {
-        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit, Rest, Show };   // Rest (2.8.0): finger off; Show: holding screen up to show someone
+        enum class Kind : std::uint8_t { Scroll, Write, React, Shop, Profile, Camera, Review, Edit, Rest, Show, Watch };   // Rest (2.8.0): finger off; Show (2.8.5): outward; Watch (2.8.8): SkyTube short watching
         Kind kind = Kind::Scroll;
         float seconds = 30.0f;    // how long: Write until the post is out, React until it lands, Camera until the shutter
         float pace = 1.0f;        // 2.6.6: Write, Edit: how fast the finger may go from key to key (0.5 to 2)

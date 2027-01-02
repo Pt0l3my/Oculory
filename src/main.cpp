@@ -418,6 +418,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
     if (auto* messaging = SKSE::GetMessagingInterface()) {
         messaging->RegisterListener(OnMessage);
         messaging->RegisterListener("SNSextras", OnSNSextras);   // hide while the SNSextras page is open
+        OGazeLink::Init();                                       // 2.8.8: optional OGaze v2 API bridge
     }
     return true;
 }

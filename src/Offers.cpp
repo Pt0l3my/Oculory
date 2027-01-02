@@ -206,7 +206,12 @@ namespace
         json out = { { "want", a_c.want }, { "service", a_c.service }, { "with", a_c.with }, { "id", a_c.id }, { "seller", shown(a_c.seller) }, { "to", a_c.toYou ? Util::PlayerName() : a_c.to }, { "byYou", a_c.byYou }, { "toYou", a_c.toYou }, { "whisper", a_c.whisper }, { "item", a_c.item },
             { "kind", a_c.kind }, { "pic", a_c.form ? Pictures::ItemPicture(a_c.form) : std::string{} }, { "qty", a_c.qty }, { "left", a_c.left }, { "price", a_c.price }, { "state", a_c.state }, { "passed", a_c.passed },
             { "bought", a_c.bought }, { "log", log }, { "ms", a_c.ms }, { "forYou", ForYou(a_c) } };
-        if (a_c.want && a_c.state == "open") out["have"] = YouHave(a_c.form);
+        if (a_c.service == "spell_lesson" || a_c.service == "spell_want") {
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* spell = a_c.form ? RE::TESForm::LookupByID<RE::SpellItem>(a_c.form) : nullptr;
+            out["knows"] = (player && spell) ? player->HasSpell(spell) : false;
+        }
+        if (a_c.want && a_c.service.empty() && a_c.state == "open") out["have"] = YouHave(a_c.form);
         if (!a_c.byYou && mine != a_c.talks.end() && mine->second.stands > 0) out["yours"] = mine->second.stands, out["last"] = mine->second.closed, out["bid"] = mine->second.bid;
         if (a_c.byYou && !a_c.bidder.empty()) {
             const auto t = a_c.talks.find(Util::Lower(a_c.bidder));
@@ -438,6 +443,59 @@ namespace
     {
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        // 2.8.8: Spell Teaching & Spell Learning services in [Trade] (work remotely through Oculory trade cards!)
+        if (a_c.service == "spell_lesson") {
+            auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+            auto* spell = a_c.form ? RE::TESForm::LookupByID<RE::SpellItem>(a_c.form) : nullptr;
+            if (!player || !coin || !spell) return "That spell lesson is no longer available.";
+            if (player->IsInCombat()) return "Not in the middle of a fight.";
+            const std::string spName = Util::GameText(spell->GetName());
+            if (player->HasSpell(spell)) return "You already know " + spName + ".";
+            if (player->GetGoldAmount() < a_c.price) return std::format("You have {} gold; the lesson costs {}.", GoldText(player->GetGoldAmount()), GoldText(a_c.price));
+            player->RemoveItem(coin, a_c.price, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            player->AddSpell(spell);
+            Economy::Pay({}, a_c.seller, a_c.price);
+            Ledger::Count(a_c.seller, "deals");
+            Ledger::Count("", "deals");
+            const std::string customer = Util::PlayerName();
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_cards.find(a_c.id); it != g_cards.end()) {
+                    Log(it->second, customer, std::format("Learned {} for {} gold.", spName, GoldText(a_c.price)));
+                }
+            }
+            Activity::Note(a_c.seller, std::format("taught {} the spell {} for {} gold", customer, spName, a_c.price));
+            Chat::System(std::format("You learned {} from {} for {} gold.", spName, a_c.seller, GoldText(a_c.price)));
+            logger::info("Offers: {} learned spell '{}' from {} for {} gold", customer, spName, a_c.seller, a_c.price);
+            return {};
+        }
+        if (a_c.service == "spell_want") {
+            auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+            auto* spell = a_c.form ? RE::TESForm::LookupByID<RE::SpellItem>(a_c.form) : nullptr;
+            if (!player || !coin || !spell) return "That spell request is no longer available.";
+            const std::string spName = Util::GameText(spell->GetName());
+            if (!player->HasSpell(spell)) return "You don't know " + spName + " yet.";
+            if (const auto npcRef = WorldChat::ActorRefOf(a_c.seller)) {
+                if (auto* pupil = RE::TESForm::LookupByID<RE::Actor>(npcRef); pupil && !pupil->IsDead()) pupil->AddSpell(spell);
+            }
+            player->AddObjectToContainer(coin, nullptr, a_c.price, nullptr);
+            Economy::Pay(a_c.seller, {}, a_c.price);
+            Ledger::Count(a_c.seller, "spells", 1);
+            Ledger::Count("", "deals");
+            Ledger::Count(a_c.seller, "deals");
+            const std::string teacher = Util::PlayerName();
+            {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_cards.find(a_c.id); it != g_cards.end()) {
+                    it->second.left = 0, it->second.state = "sold", it->second.bought = 1;
+                    Log(it->second, teacher, std::format("Taught {} for {} gold.", spName, GoldText(a_c.price)));
+                }
+            }
+            Activity::Note(a_c.seller, std::format("learned {} from {} for {} gold", spName, teacher, a_c.price));
+            Chat::System(std::format("You taught {} to {} for {} gold.", spName, a_c.seller, GoldText(a_c.price)));
+            logger::info("Offers: {} taught spell '{}' to {} for {} gold", teacher, spName, a_c.seller, a_c.price);
+            return {};
+        }
         const auto t = WorldChat::TraderOf(a_c.seller);
         auto* actor = t.ref ? RE::TESForm::LookupByID<RE::Actor>(t.ref) : nullptr;
         if (!player || !vm || !actor || actor->IsDead()) return a_c.seller + " can't do that from here. Whisper to them, or go and see them.";
@@ -826,6 +884,30 @@ namespace Offers
         return ids.front();
     }
 
+    std::uint32_t SpellLesson(const std::string& a_who, std::uint32_t a_spellForm, const std::string& a_spellName, int a_price)
+    {
+        if (!On() || a_who.empty() || !a_spellForm || a_spellName.empty() || a_price <= 0) return 0;
+        auto c = Blank(a_who);
+        c.service = "spell_lesson", c.kind = "spell", c.form = a_spellForm;
+        c.item = "Spell Lesson: " + a_spellName;
+        c.price = c.floor = c.worth = std::max(15, a_price);
+        c.qty = c.left = 1;
+        c.until = Clock::now() + 90min;
+        return Keep(std::move(c));
+    }
+
+    std::uint32_t WantSpell(const std::string& a_who, std::uint32_t a_spellForm, const std::string& a_spellName, int a_price)
+    {
+        if (!On() || a_who.empty() || !a_spellForm || a_spellName.empty() || a_price <= 0) return 0;
+        auto c = Blank(a_who);
+        c.service = "spell_want", c.want = true, c.kind = "spell", c.form = a_spellForm;
+        c.item = "Learn Spell: " + a_spellName;
+        c.price = c.floor = c.worth = std::max(15, a_price);
+        c.qty = c.left = 1;
+        c.until = Clock::now() + 70min;
+        return Keep(std::move(c));
+    }
+
     std::uint32_t WantItem(const std::string& a_who, std::uint32_t a_form, int a_qty, int a_price)
     {
         if (!On() || a_who.empty() || !a_form || a_qty <= 0 || a_price <= 0) return 0;
@@ -1148,9 +1230,10 @@ namespace Offers
                     g_dirty.insert(id);
                     continue;
                 }
-                if (c.toYou || (!c.service.empty() && c.service != "training") || now < c.next || !c.bidder.empty()) continue;
+                if (c.toYou || (!c.service.empty() && c.service != "training" && c.service != "spell_lesson" && c.service != "spell_want") || now < c.next || !c.bidder.empty()) continue;
                 if (std::any_of(g_events.begin(), g_events.end(), [&](const Event& e) { return e.card == id; })) continue;   // somebody is at it
-                c.next = now + Secs(Rand(c.service == "training" ? 55.0f : 35.0f, c.service == "training" ? 160.0f : 110.0f));
+                const bool svc = !c.service.empty();
+                c.next = now + Secs(Rand(svc ? 55.0f : 35.0f, svc ? 160.0f : 110.0f));
                 looks.push_back(id);
             }
         }
@@ -1180,6 +1263,66 @@ namespace Offers
                 }
                 if (shoppers.empty()) break;
                 const auto& who = shoppers[static_cast<std::size_t>(Rand(0, static_cast<float>(shoppers.size()) - 0.01f))];
+                if (c.service == "spell_lesson") {   // 2.8.8: shopper NPCs can learn spells from Trade spell-teaching cards
+                    const auto whoKey = Util::Lower(who);
+                    if (whoKey == Util::Lower(c.seller) || c.talks.contains(whoKey) || Rand(0, 1) > 0.24f) continue;
+                    const std::string seller = c.seller;
+                    const auto spellForm = c.form;
+                    const int price = c.price;
+                    c.talks.try_emplace(whoKey);
+                    lock.unlock();
+                    auto* spell = spellForm ? RE::TESForm::LookupByID<RE::SpellItem>(spellForm) : nullptr;
+                    const int purse = Economy::GoldOf(who);
+                    if (spell && (purse < 0 || purse >= price)) {
+                        const auto npcRef = WorldChat::ActorRefOf(who);
+                        auto* pupil = npcRef ? RE::TESForm::LookupByID<RE::Actor>(npcRef) : nullptr;
+                        if (!pupil || (!pupil->IsDead() && !pupil->HasSpell(spell))) {
+                            if (pupil) pupil->AddSpell(spell);
+                            const std::string spName = Util::GameText(spell->GetName());
+                            Economy::Pay(who, seller, price);
+                            Ledger::Count(who, "spells", 1);
+                            Ledger::Count(seller, "deals");
+                            Activity::Note(seller, std::format("taught {} the spell {} for {} gold", who, spName, price));
+                            Activity::Note(who, std::format("learned {} from {} for {} gold", spName, seller, price));
+                            logger::info("Offers: {} learns spell '{}' from {} for {} gold", who, spName, seller, price);
+                            std::scoped_lock lk2(g_mx);
+                            if (const auto it2 = g_cards.find(id); it2 != g_cards.end() && it2->second.state == "open") {
+                                Log(it2->second, who, std::format("Learned {} for {} gold.", spName, GoldText(price)));
+                            }
+                        }
+                    }
+                    continue;
+                }
+                if (c.service == "spell_want") {   // 2.8.8: mage shopper NPCs can fulfill another NPC's WTB spell request
+                    const auto whoKey = Util::Lower(who);
+                    if (whoKey == Util::Lower(c.seller) || c.talks.contains(whoKey) || Rand(0, 1) > 0.14f) continue;
+                    const std::string asker = c.seller;
+                    const auto spellForm = c.form;
+                    const int price = c.price;
+                    c.talks.try_emplace(whoKey);
+                    lock.unlock();
+                    auto* spell = spellForm ? RE::TESForm::LookupByID<RE::SpellItem>(spellForm) : nullptr;
+                    const auto teacherRef = WorldChat::ActorRefOf(who);
+                    auto* teacher = teacherRef ? RE::TESForm::LookupByID<RE::Actor>(teacherRef) : nullptr;
+                    if (spell && teacher && !teacher->IsDead() && teacher->HasSpell(spell)) {
+                        if (const auto pupilRef = WorldChat::ActorRefOf(asker)) {
+                            if (auto* pupil = RE::TESForm::LookupByID<RE::Actor>(pupilRef); pupil && !pupil->IsDead()) pupil->AddSpell(spell);
+                        }
+                        const std::string spName = Util::GameText(spell->GetName());
+                        Economy::Pay(asker, who, price);
+                        Ledger::Count(asker, "spells", 1);
+                        Ledger::Count(who, "deals");
+                        Activity::Note(who, std::format("taught {} the spell {} for {} gold", asker, spName, price));
+                        Activity::Note(asker, std::format("learned {} from {} for {} gold", spName, who, price));
+                        logger::info("Offers: {} teaches spell '{}' to {} for {} gold", who, spName, asker, price);
+                        std::scoped_lock lk2(g_mx);
+                        if (const auto it2 = g_cards.find(id); it2 != g_cards.end() && it2->second.state == "open") {
+                            it2->second.left = 0, it2->second.state = "sold";
+                            Log(it2->second, who, std::format("Taught {} for {} gold.", spName, GoldText(price)));
+                        }
+                    }
+                    continue;
+                }
                 if (c.service == "training") {   // 2.8.3: NPCs can train their real in-game skills on training cards too
                     const auto whoKey = Util::Lower(who);
                     if (whoKey == Util::Lower(c.seller) || c.talks.contains(whoKey) || Rand(0, 1) > 0.28f) continue;

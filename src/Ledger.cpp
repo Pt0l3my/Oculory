@@ -53,6 +53,58 @@ namespace
     int g_pointsDay = -1;
     Clock::time_point g_nextNews{}, g_nextLook{};
     std::atomic<bool> g_dirty{ false };
+    // 2.8.8: Universal spell-learning detector (tracks SeverActions, SkyrimNet, Oculory Trade lessons, and any AddSpell mod)
+    std::unordered_set<RE::FormID> g_knownSpells;
+    bool g_spellsSeeded = false;
+    int g_vanillaSpellCredits = 0;   // credits already accounted for by TESTrackedStatsEvent("Spells Learned")
+    long g_lastVanillaSpells = -1;
+    Clock::time_point g_nextSpellCheck{};
+
+    bool IsLearnableSpell(const RE::SpellItem* a_sp)
+    {
+        if (!a_sp || a_sp->GetSpellType() != RE::MagicSystem::SpellType::kSpell) return false;
+        const char* n = a_sp->GetName();
+        return n && *n;
+    }
+
+    void ScanPlayerSpells()   // game thread
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        if (!player) return;
+        std::vector<std::pair<RE::FormID, std::string>> newlyLearned;
+        const auto inspect = [&](RE::SpellItem* a_sp) {
+            if (!IsLearnableSpell(a_sp)) return;
+            const auto fid = a_sp->GetFormID();
+            if (!g_spellsSeeded) {
+                g_knownSpells.insert(fid);
+            } else if (g_knownSpells.insert(fid).second) {
+                newlyLearned.emplace_back(fid, Util::GameText(a_sp->GetName()));
+            }
+        };
+        for (auto* sp : player->GetActorRuntimeData().addedSpells) inspect(sp);
+        if (const auto* base = player->GetActorBase(); base && base->actorEffects) {
+            const auto* list = base->actorEffects;
+            for (std::uint32_t i = 0; i < list->numSpells; ++i) inspect(list->spells[i]);
+        }
+        if (!g_spellsSeeded) {
+            g_spellsSeeded = true;
+            return;
+        }
+        for (const auto& [fid, name] : newlyLearned) {
+            bool coveredByVanilla = false;
+            {
+                std::scoped_lock lock(g_mx);
+                if (g_vanillaSpellCredits > 0) {
+                    --g_vanillaSpellCredits;
+                    coveredByVanilla = true;
+                }
+            }
+            if (!coveredByVanilla) {
+                logger::info("Ledger: detected spell learned '{}' ({:08X}) via non-tome source", name, fid);
+                Ledger::Count("", "spells", 1);
+            }
+        }
+    }
 
     bool Flag(const char* a_key)
     {
@@ -301,6 +353,19 @@ namespace Ledger
         for (const auto& s : kStats) {
             if (Util::Lower(s.name) != low) continue;
             if (std::string_view(s.stat) == "gold") return Take(g_book.Reach({}, "gold", a_value, true));   // 2.6.4: only what was there before: Gold counts it as it comes
+            if (std::string_view(s.stat) == "spells") {   // 2.8.8: delta-based + credit so vanilla tomes and SeverActions/AddSpell never double-count or mask each other
+                if (g_lastVanillaSpells < 0) {
+                    g_lastVanillaSpells = a_value;
+                    return put("spells", a_value);
+                }
+                if (a_value > g_lastVanillaSpells) {
+                    const long delta = a_value - g_lastVanillaSpells;
+                    g_lastVanillaSpells = a_value;
+                    g_vanillaSpellCredits += static_cast<int>(delta);
+                    Take(g_book.Add({}, "spells", delta));
+                }
+                return;
+            }
             if (!s.sum) return put(s.stat, a_value);
             const auto part = "part:" + low;   // its share of ours
             const long had = g_book.Get({}, part);
@@ -438,6 +503,10 @@ namespace Ledger
     {
         const auto now = Clock::now();
         if (!On()) return;
+        if (now >= g_nextSpellCheck) {   // 2.8.8: universal spell-learning check (SeverActions / SkyrimNet / Trade lessons)
+            g_nextSpellCheck = now + 1s;
+            ScanPlayerSpells();
+        }
         if (now >= g_nextLook) {   // who is a god; everyone's friends, flare and wares as they are
             g_nextLook = now + 60s;
             const auto people = WorldChat::Roster();
@@ -600,5 +669,10 @@ namespace Ledger
         g_names.clear(), g_streak.clear(), g_slots.clear(), g_grants.clear(), g_unlocked.clear(), g_news.clear(), g_brags.clear(), g_todayPoints.clear();
         g_pointsDay = -1;
         g_nextNews = {}, g_nextLook = {};
+        g_knownSpells.clear();
+        g_spellsSeeded = false;
+        g_vanillaSpellCredits = 0;
+        g_lastVanillaSpells = -1;
+        g_nextSpellCheck = {};
     }
 }

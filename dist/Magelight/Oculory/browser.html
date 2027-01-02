@@ -1545,6 +1545,7 @@ var OcDeals = (function () {
     food: '<path d="M5 13c0-5 3-8 8-8s6 4 5 7-4 6-8 6-5-2-5-5zM9 18l-3 3"/>', potion: '<path d="M10 3h4v5l4 8c1 3-1 5-3 5H9c-2 0-4-2-3-5l4-8zM7.5 15h9"/>', herb: '<path d="M12 21V9M12 13c-5 0-7-3-7-7 5 0 7 3 7 7zM12 11c0-4 2-6 6-6 0 4-2 6-6 6z"/>',
     room: '<path d="M3 19V7M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/>', training: '<path d="M5 20L19 6M15 5l4 1-1 4M19 20L5 6M9 5L5 6l1 4M4 16l4 4M20 16l-4 4"/>',
     ride: '<path d="M3 14h13V8H5zM16 11h3l2 3M7 19a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM15 19a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"/>', hire: '<path d="M12 3l7 3v6c0 5-3 7.500-7 9-4-1.500-7-4-7-9V6zM12 8v8M9 11h6"/>',
+    spell: '<path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2zM5 19l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/>',
     book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>', gem: '<path d="M8 4h8l4 5-8 11L4 9zM4 9h16M8 4l4 16 4-16"/>', thing: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'
   };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -1603,7 +1604,7 @@ var OcDeals = (function () {
     var u = ui[id] || (ui[id] = { step: '', n: 0, price: 0 });
     var mine = c.byYou, open = c.state === 'open', bidOn = mine && !!c.bidder, stands = c.yours || c.price, each = bidOn ? c.bid : stands;
     host.classList.toggle('off', !open);
-    host.classList.toggle('sv-train', c.service === 'training');
+    host.classList.toggle('sv-train', c.service === 'training' || c.service === 'spell_lesson' || c.service === 'spell_want');
     // the thing
     var top = el('div', 'top'), im = el('div', 'im'), tx = el('div', 'tx');
     icon(c, im);
@@ -1618,8 +1619,9 @@ var OcDeals = (function () {
     tx.appendChild(pr);
     if ((c.log && c.log.length) || c.bought) {   // the last words of it in one line; the pointer on it shows all
       var lg = el('div', 'lg');
-      if (c.bought && c.service !== 'training') lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
-      (c.log || []).slice(c.service === 'training' ? -3 : -2).forEach(function (s, idx, arr) {
+      var multiLog = c.service === 'training' || c.service === 'spell_lesson' || c.service === 'spell_want';
+      if (c.bought && !multiLog) lg.appendChild(el('span', 'you', (c.service ? 'It is yours for a day.' : (c.want ? 'You sold ' : 'You bought ') + (c.qty > 1 ? c.bought : 'it') + '.') + ' '));
+      (c.log || []).slice(multiLog ? -3 : -2).forEach(function (s, idx, arr) {
         lg.appendChild(el('b', '', s[0] + ': '));
         lg.appendChild(document.createTextNode(s[1] + (idx + 1 < arr.length ? '  ' : '')));
       });
@@ -1629,7 +1631,7 @@ var OcDeals = (function () {
     top.appendChild(im); top.appendChild(tx); host.appendChild(top);
     if (!open) {
       var st = el('div', 'stamp' + (c.state === 'sold' || c.state === 'yours' ? '' : ' dull'));
-      st.appendChild(el('i', '', c.state === 'yours' ? 'YOURS TONIGHT' : c.state === 'sold' ? (c.want ? 'GOT IT' : 'SOLD OUT') : c.state === 'refused' ? 'REFUSED' : 'OFFER OVER'));
+      st.appendChild(el('i', '', c.state === 'yours' ? 'YOURS TONIGHT' : c.state === 'sold' ? (c.service === 'spell_want' ? 'TAUGHT' : c.want ? 'GOT IT' : 'SOLD OUT') : c.state === 'refused' ? 'REFUSED' : 'OFFER OVER'));
       host.appendChild(st);
       return;
     }
@@ -1639,10 +1641,19 @@ var OcDeals = (function () {
     function again() { draw(host, id); }
     var ct = el('div', 'ct'), bt = el('div', 'bt'), sum = el('span', 'sum'), most = bidOn ? c.bidQty : c.want ? Math.min(c.left, c.have || 0) : c.left, word = c.want ? 'Sell' : c.toYou || mine ? 'Deal' : 'Buy';
     host.appendChild(ct);
-    if (c.service) {   // the game's own renting and training; anything else is talked over
+    if (c.service) {   // the game's own renting, training, and spell lessons; anything else is talked over
       if (c.service === 'room') bt.appendChild(btn('Rent', 'go', function () { act('take'); }, gold(c.price) + ' gold, the bed is yours for a day'));
       if (c.service === 'training') bt.appendChild(btn('Train', 'go', function () { act('take'); }, 'Opens the training menu: its price, its limit for each level'));
-      if (whisper) bt.appendChild(btn('Whisper', c.service === 'room' || c.service === 'training' ? '' : 'go', function () { whisper(c.seller); }, 'Talk it over with ' + c.seller));
+      if (c.service === 'spell_lesson') {
+        if (c.knows) bt.appendChild(el('span', 'lf', 'Already learned.'));
+        else bt.appendChild(btn('Learn', 'go', function () { act('take'); }, 'Learn this spell from ' + c.seller + ' for ' + gold(c.price) + ' gold'));
+      }
+      if (c.service === 'spell_want') {
+        if (c.knows) bt.appendChild(btn('Teach', 'go', function () { act('take'); }, 'Teach this spell to ' + c.seller + ' and earn ' + gold(c.price) + ' gold'));
+        else bt.appendChild(el('span', 'lf', 'You don\'t know this spell.'));
+      }
+      var hasPrimary = c.service === 'room' || c.service === 'training' || c.service === 'spell_lesson' || c.service === 'spell_want';
+      if (whisper) bt.appendChild(btn('Whisper', hasPrimary ? '' : 'go', function () { whisper(c.seller); }, 'Talk it over with ' + c.seller));
       ct.appendChild(bt); return;
     }
     if (c.want && most < 1) { bt.appendChild(el('span', 'lf', 'You have none to spare.')); ct.appendChild(bt); return; }

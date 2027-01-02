@@ -212,7 +212,7 @@ namespace
     int g_told = 0;                     // game thread: lines in the log so far
     std::atomic<bool> g_fontsMissing{ false };
 
-    constexpr float kGlowShare = 1.0f;   // 2.8.7: pure emissive screen (unlit black diffuse) so lighting/NR never grains the UI
+    constexpr float kGlowShare = 0.8f;   // 2.8.8: diffuse + glow both carry own live texture so BSLSP_GLOWMAP never multiplies by black; keeps DLSS 5 NR motion-vector & POT fixes intact
     std::string SlotPath(int a_i) { return std::format("textures\\Oculory\\live\\screen{}.dds", a_i); }
 
     RE::BSGeometry* Glass(RE::NiAVObject* a_slate, bool a_phone = false)
@@ -263,25 +263,17 @@ namespace
         if (glow) {
             if (lighting->emissiveColor) *lighting->emissiveColor = a_color;
             lighting->emissiveMult = a_mult;
-            // 2.8.7: pure-emissive single-sided glass with zero specular/shadowing for crisp DLSS 5 Neural Rendering
-            if (a_slot >= 0) {
-                using Flag8 = RE::BSShaderProperty::EShaderPropertyFlag8;
-                lighting->SetFlags(Flag8::kSpecular, false);
-                lighting->SetFlags(Flag8::kReceiveShadows, false);
-                lighting->SetFlags(Flag8::kCastShadows, false);
-                lighting->SetFlags(Flag8::kTwoSided, false);
-            }
         }
         fresh->~BSLightingShaderMaterialBase();
         RE::MemoryManager::GetSingleton()->GetThreadScrapHeap()->Deallocate(fresh);
         if (!lighting->material) return nullptr;
         auto* now = static_cast<RE::BSLightingShaderMaterialBase*>(lighting->material);
         auto* lit = glow ? static_cast<RE::BSLightingShaderMaterialGlowmap*>(now) : nullptr;
-        if (a_slot >= 0) {   // 2.8.7: on SlateScreen (glow), keep diffuse black & drive screen purely via emissive glow map
+        if (a_slot >= 0) {   // 2.8.8: bind live OwnSource on BOTH diffuse and glow (BSLSP_GLOWMAP multiplies diffuse * glow * emissive)
             auto* own = OwnSource(a_slot, lit && lit->glowTexture ? lit->glowTexture.get() : now->diffuseTexture.get());
             if (!own) return nullptr;
+            now->diffuseTexture.reset(own);
             if (lit) lit->glowTexture.reset(own);
-            else now->diffuseTexture.reset(own);
             return own;
         }
         return lit ? lit->glowTexture.get() : now->diffuseTexture.get();   // 2.1.5: without a glow map, the phone's panel
@@ -436,8 +428,8 @@ namespace
         b.glowFeature = true;
         b.since = Clock::now();
         const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
-        // 2.8.7: black unlit diffuse + pure emissive live glow map so scene lights / shadows / DLSS 5 NR never grain the screen
-        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_off.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
+        // 2.8.8: bind live OwnSource on both diffuse and glow (specular = 0, NIF already single-sided & Z-separated for DLSS 5 NR)
+        auto* tex = Retexture(glass, "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, a_i);
         if (!tex) {
             b = {};
             return false;
@@ -951,6 +943,7 @@ namespace
                             break;
                         case Live::Activity::Kind::Shop: FillShop(act, name, pend->bought); break;
                         case Live::Activity::Kind::Profile: FillPerson(act, pend->whose.empty() ? name : pend->whose, images); break;
+                        case Live::Activity::Kind::Watch:
                         case Live::Activity::Kind::Show:
                             if (!pend->picture.empty()) {
                                 std::filesystem::path fp(pend->picture);
@@ -1404,6 +1397,18 @@ namespace LiveScreens
         Queue(a_name, std::move(a));
     }
 
+    void Watches(const std::string& a_name, const std::string& a_title, float a_seconds, const std::string& a_picture)
+    {
+        Live::Activity a;
+        a.kind = Live::Activity::Kind::Watch;
+        a.showKind = "short";
+        a.showTitle = "SkyTube Short";
+        a.showSub = a_title;
+        a.text = Shown(a_title);
+        a.seconds = std::max(6.0f, a_seconds);
+        Queue(a_name, std::move(a), a_picture);
+    }
+
     void ShowContent(const std::string& a_name, const ShowSpec& a_spec, float a_seconds)
     {
         Live::Activity a;
@@ -1489,7 +1494,7 @@ namespace LiveScreens
             if (!b.waiting && b.glass && ScreenTex(b.glass.get(), b.phone) != g_keep[slot].get()) {
                 const float bright = Setting("wcLiveBright", 120.0f, 20.0f, 300.0f) / 100.0f;
                 auto* tex = b.phone ? Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", {}, b.mult, 0.0f, b.color, slot) :
-                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_off.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
+                                      Retexture(b.glass.get(), "textures\\Oculory\\slate\\slate_screen_g.dds", "textures\\Oculory\\slate\\slate_screen_g.dds", bright * kGlowShare, 0.0f, { 1.0f, 1.0f, 1.0f }, slot);
                 if (tex) {
                     g_keep[slot].reset(tex);
                     b.waiting = true;
@@ -1545,19 +1550,25 @@ namespace LiveScreens
             const auto f = ep->program.FingerAt(local);
             Tip t;
             RE::NiPoint3 n, u;
+            auto toWorld = [&](float a_px, float a_py) -> RE::NiPoint3 {
+                if (s.phone) {
+                    const auto& p = s.panel;
+                    const float tu = p.u0 + (a_px / kW) * (p.u1 - p.u0), tv = p.v0 + (a_py / kH) * (p.v1 - p.v0);
+                    return s.glass->world * (p.a + p.b * tu + p.c * tv + p.normal * 0.05f);
+                }
+                const float x = (a_px / kW - 0.5f) * Live::kGlassW, y = (0.5f - a_py / kH) * Live::kGlassH;
+                return s.slate->world * RE::NiPoint3{ x, y, Live::kGlassZ + 0.05f };
+            };
             if (s.phone) {   // 2.1.5: EnaPoser's phone: screen pixels to the panel's texture spot, then by its measure
                 if (!s.panel.ok || !s.glass) return std::nullopt;
                 const auto& p = s.panel;
-                const float tu = p.u0 + (f.x / kW) * (p.u1 - p.u0), tv = p.v0 + (f.y / kH) * (p.v1 - p.v0);
                 const auto& wt = s.glass->world;
-                t.at = wt * (p.a + p.b * tu + p.c * tv + p.normal * 0.05f);
+                t.at = toWorld(f.x, f.y);
                 n = wt.rotate * p.normal;
                 u = wt.rotate * (p.c * -1.0f);   // up the screen: against the texture's v
             } else {
-                // screen pixels to the glass in the slate's model (tools/slate: u = 0.5 + x / W, v = 0.5 - y / H), then the world
-                const float x = (f.x / kW - 0.5f) * Live::kGlassW, y = (0.5f - f.y / kH) * Live::kGlassH;
                 const auto& wt = s.slate->world;
-                t.at = wt * RE::NiPoint3{ x, y, Live::kGlassZ + 0.05f };
+                t.at = toWorld(f.x, f.y);
                 n = wt.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
                 u = wt.rotate * RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
             }
@@ -1566,6 +1577,15 @@ namespace LiveScreens
             t.normal = n / nl, t.up = u / ul;
             t.lift = std::clamp(f.lift, 0.0f, 1.0f);
             t.touching = f.touching;
+            t.dual = f.dual;
+            if (f.dual) {
+                t.leftAt = toWorld(f.lx, f.ly);
+                t.rightAt = toWorld(f.rx, f.ry);
+                t.leftLift = std::clamp(f.lLift, 0.0f, 1.0f);
+                t.rightLift = std::clamp(f.rLift, 0.0f, 1.0f);
+                t.leftTouch = f.lTouch;
+                t.rightTouch = f.rTouch;
+            }
             return t;
         }
         return std::nullopt;

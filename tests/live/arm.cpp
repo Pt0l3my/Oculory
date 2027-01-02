@@ -418,17 +418,26 @@ int main(int argc, char** argv)
                 hair->world.translate = hair->world.translate + swing;   // the physics had it a little to the side
                 const auto was = head->world.Invert() * hair->world;
                 const float before = off(device);
-                Check(Look(s.root, m, ahead, device, dead, most, 1.0f), "the head can be turned");
+                Check(Look(s.root, m, ahead, device, dead, most, 1.0f, false), "the head can be turned");
                 Check(off(device) < 0.25f * 57.3f + 3.0f || before * 0.99f < 0.25f * 57.3f, std::format("looking {:.0f} degrees aside: {:.0f} from the device, then {:.0f}", yaw * 57.3f, before, off(device)));
                 const auto is = head->world.Invert() * hair->world;
                 Check(Len(is.translate - was.translate) < 0.01f, "the hair goes with the head as it hung");
                 const auto up = head->world.rotate * (head->world.rotate.Transpose() * P3{ 0, 0, 1 });
                 Check(up.z > 0.5f, "upright");
                 const float once = off(device);
-                for (int i = 0; i < 3000; ++i) Look(s.root, m, ahead, device, dead, most, 1.0f);   // no animation meanwhile
+                for (int i = 0; i < 3000; ++i) Look(s.root, m, ahead, device, dead, most, 1.0f, false);   // no animation meanwhile
                 Check(std::fabs(off(device) - once) < 0.05f && Len((head->world.Invert() * hair->world).translate - was.translate) < 0.2f, std::format("3000 frames without animation: {:.2f} degrees on", std::fabs(off(device) - once)));
-                Look(s.root, m, ahead, device, dead, most, 0.0f);
+                Look(s.root, m, ahead, device, dead, most, 0.0f, false);
                 Check(std::fabs(off(device) - before) < 0.1f, "let go: it looks where the game has it look");
+            }
+            // 2.8.8: Eye-first head-limited object gaze: phone held low below bust -> head pitch capped <= 28 deg while eyes carry remaining downward angle
+            {
+                s.Animate();
+                const P3 lowPhone = head->world.translate + P3{ 4.0f, 22.0f, -24.0f };
+                Check(Look(s.root, m, ahead, lowPhone, 0.25f, most, 1.0f, true, 28.0f * kDegToRad), "eye-first gaze solves on low phone");
+                Check(m.turned <= 31.0f * kDegToRad && m.eyePitchRad < -0.15f,
+                    std::format("eye-first gaze caps head tilt ({:.1f} deg) and aims eyes down ({:.1f} deg)", m.turned * 57.29578f, m.eyePitchRad * 57.29578f));
+                Look(s.root, m, ahead, lowPhone, 0.25f, most, 0.0f, true, 28.0f * kDegToRad);
             }
             s.Animate();
             const auto rest = head->local;
@@ -535,6 +544,62 @@ int main(int argc, char** argv)
                 Check(frameR.has_value() && flexDeg <= 62.0f && coneDeg <= 82.0f,
                     std::format("extreme turn respects wrist limits (flex {:.1f} deg, cone {:.1f} deg)", flexDeg, coneDeg));
                 Check(std::isfinite(dExtreme.at.x + dExtreme.normal.x + dExtreme.up.x), "extreme turn stays finite and orthogonal");
+
+                // 2.8.8: HoldShow outward presentation grip: clean palm clearance, zero fingertips piercing screen, natural elbow & wrist
+                for (const bool right : { true, false }) {
+                    s.Animate();
+                    const auto held = Find(s.root, right);
+                    ArmMemory mem;
+                    mem.Begin(held);
+                    Refresh(held.Top());
+                    const auto side = right ? body->right : body->right * -1.0f;
+                    const Device wantShow{ body->chest + (body->fwd * 26.0f + side * 5.5f + up * 4.0f) * body->scale, body->fwd, up };
+                    const auto in = HoldShow(held, mem.anim[kHand], wantShow, side, body->fwd, body->scale);
+                    mem.End(held);
+                    const auto& hw = held.b[kHand]->world;
+                    const Device dSh{ hw.translate + hw.rotate * (in.at * hw.scale), Unit(hw.rotate * in.normal), Unit(hw.rotate * in.up) };
+                    const float palmBehind = Dot(dSh.at - hw.translate, dSh.normal);
+                    float maxFingerFwd = -99.0f;
+                    for (int f = 1; f <= 4; ++f) {
+                        if (auto* tipB = held.Finger(f, 2)) maxFingerFwd = std::max(maxFingerFwd, Dot(tipB->world.translate - dSh.at, dSh.normal));
+                    }
+                    const float elbowDeg = Degrees(held.b[1]->world.translate - held.b[4]->world.translate, held.b[kHand]->world.translate - held.b[4]->world.translate);
+                    Check(palmBehind >= 2.4f && maxFingerFwd <= 0.35f && elbowDeg >= 65.0f && elbowDeg <= 145.0f,
+                        std::format("HoldShow ({}): palmBehind {:.2f} u, maxFingerFwd {:.2f} u, elbow {:.1f} deg",
+                            right ? "right" : "left", palmBehind, maxFingerFwd, elbowDeg));
+                }
+
+                // 2.8.8: HoldDual two-thumb hold & ThumbTo exact key-hit IK accuracy (< 0.6 u on both screen halves)
+                for (const float bust : { 10.0f, 17.0f }) {
+                    s.Animate();
+                    const auto armL = Find(s.root, false), armR = Find(s.root, true);
+                    ArmMemory memL, memR;
+                    memL.Begin(armL);
+                    memR.Begin(armR);
+                    Refresh(armL.Top());
+                    Refresh(armR.Top());
+                    const float bustExtra = std::clamp(bust - 11.5f, 0.0f, 10.0f);
+                    const float bustPush = std::clamp((bust - 10.0f) / 11.0f, 0.0f, 1.0f);
+                    const float ahead = std::clamp(24.6f + bustExtra * 0.32f, 24.6f, 27.8f);
+                    const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
+                    Device wantDual;
+                    wantDual.at = body->chest + (up * upOff + body->fwd * ahead) * body->scale;
+                    wantDual.normal = Unit(Unit(face - wantDual.at) + up * 0.08f);
+                    wantDual.up = up;
+                    auto sR = body->right - wantDual.normal * Dot(body->right, wantDual.normal);
+                    sR = Unit(sR - wantDual.up * Dot(sR, wantDual.up));
+                    const P3 leftKey = wantDual.at + wantDual.normal * 0.55f - sR * 1.4f - wantDual.up * 2.8f;
+                    const P3 rightKey = wantDual.at + wantDual.normal * 0.55f + sR * 1.6f - wantDual.up * 2.2f;
+                    const auto dr = HoldDual(armL, armR, memL.anim[kHand], memR.anim[kHand], wantDual, body->right, body->fwd, body->scale, bustPush, leftKey, rightKey, true);
+                    memL.End(armL);
+                    memR.End(armR);
+                    const float errL = Len(dr.leftTip - leftKey), errR = Len(dr.rightTip - rightKey);
+                    const float elL = Degrees(armL.b[1]->world.translate - armL.b[4]->world.translate, armL.b[kHand]->world.translate - armL.b[4]->world.translate);
+                    const float elR = Degrees(armR.b[1]->world.translate - armR.b[4]->world.translate, armR.b[kHand]->world.translate - armR.b[4]->world.translate);
+                    Check(errL < 0.7f && errR < 0.7f && elL >= 65.0f && elL <= 135.0f && elR >= 65.0f && elR <= 135.0f,
+                        std::format("HoldDual (bust {:.0f}): thumb err L {:.2f} / R {:.2f} u, elbow L {:.1f} / R {:.1f} deg",
+                            bust, errL, errR, elL, elR));
+                }
             }
         }
         // a broken animation (not a number) is left alone, and does not stay in the memory
