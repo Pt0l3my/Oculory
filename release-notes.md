@@ -29,6 +29,129 @@ Drag `Oculory-v*.zip` into Mod Organizer 2 (or install it with any mod manager) 
 - Click a picture in World to see it large and comment on it; rest the pointer on it to read what it shows
 - React to World posts with emojis (👍 ❤️ 😂 🔥 🫡 👏 like, 👎 😡 🤡 🧢 dislike, 😮 😢 🤔 neither)
 
+### New in 2.10.3
+
+- **True Skyrim faction & location business matching:** `Economy` and **Live Storefronts** now inspect real Skyrim vendor factions (`IsVendor()`, `merchantContainer` cell/location, `Job*` shop factions, and trainer classes) to match real shop owners, unify major faction HQs (**College of Winterhold**, **Jorrvaskr**, **The Ragged Flagon**, **Fort Dawnguard**, **Castle Volkihar**, **Bards College**, **Dark Brotherhood Sanctuary**) to their actual merchants, spell-sellers, and trainers instead of splitting sub-halls, and filter out debug cells, dungeons, orphanages, crypts, monasteries, and private sleeping houses
+- **`OculoryNR.dll` install path & Plugins tab polish:** packaged `OculoryNR.dll` in `SKSE/Plugins/Oculory/OculoryNR.dll` (with fallback lookup beside `Oculory.dll`) and replaced non-ASCII dashes in the `Plugins` tab headers
+- **Head gaze, SMP cloth/hair stability & Dual-Grip cradle:** removed remaining competing `SetHeadtrackTarget` calls, paused Havok `bHeadTrack` while Oculory drives phone gaze, anchored `ArmPose::Look` to the real shoulder line, preserved `previousWorld` on arm relocks and `Neck`/`Head`, locked both before and after `Main::Update+0xc26`, tightened `HoldDual` into a flat back-support cradle, relaxed seated forward-lean grace, and added per-hook rescue breakdown to `Oculory_pose_probe.log`
+
+### New in 2.10.2
+
+- **Unified business ownership, establishment years & race-scaled tenures:** merged NPC employer rosters with their real Skyrim venues (always listing the owner in **People at Work** with an **Owner** badge), added curated & predicted business establishment years (`Est. 4E ...`), scaled pre-existing staff tenures by Skyrim race lifespan and establishment age, and added category-themed SVG business cover banners
+- **Strict mod-dragon filter & opt-in toggle:** added `Dragons::IsTrueDragon()` (requiring a real dragon skeleton/race + `IsUnique()`), filtered modded boss/creature/placeholder NPCs out of World Chat, and added **World chat > People > Named dragons from mods** (`wcModDragons`, off by default)
+- **Trade off-topic moderation fix:** expanded Trade commerce phrases and Skyrim materials/gear/services vocabulary so valid price checks and gear inquiries are no longer falsely flagged
+
+### New in 2.10.1
+
+- **Dedicated `Plugins` main tab in SKSE Menu:** live glowing status indicators (**Active**, **Detected / Standby**, **Not detected**) for SkyrimNet and 14 supported plugins/integrations with per-module status, summary counts, Refresh, Expand/Collapse All, and Only Detected filter
+- **Pose-probe fixes:** removed inverted head roll-fix in `ArmPose::Look`, added lazily-bound pre-physics hook at `Main::Update+0xc26`, improved single-hand thumb clearance, and recalibrated symmetrical Dual-Grip palm seating
+
+### New in 2.10.0
+
+- **SkyTube Music (`skyrim.net/skytube/music`):** AI bard songs generated via SkyrimNet from fresh, deduplicated Skyrim & Oculory events (with zero player bias, configurable daily/weekly caps), playable audio playback with synced karaoke lyrics, **50×50** procedural auto vinyl cover studio (Phantasm cutout + 50 backgrounds × 50 typography styles), and **1.0–5.0 partial-decimal star ratings** on both Music and Shorts
+- **Smooth scroll animation:** framerate-independent `requestAnimationFrame` smooth wheel scrolling for both the Chatbox and Oculory Browser
+- **Flare Swap & Resale Market:** NPCs and players can swap same-type Flare items or resell unwanted cosmetics under store price (no gold exchange)
+- **ShowPhone overhaul:** same-elevation filtering, skips seated presenters, Seek-First arrival before presenting, and Oculory interaction-history viewer selection (fair NPC-to-NPC showcases)
+- **Self-calibrating hands & Pose Probe:** `MeasureHand` per-NPC hand/glove sizing, `Oculory_pose_probe.log` diagnostics, NR/FG crisp live scroll, and SMP hair/sleeve shake guards
+
+### New in 2.9.9
+
+- **Skyrim faction phone ownership filter (`wcPhoneFactions`):** whitelist which Skyrim factions carry slates/phones (with future tier foundation for luxury slates and Jarl tablets)
+- **6-Tier Guild Progression & stacking permanent buffs:** expanded faction ladders with lore-aligned perks/buffs and private member-only Guild Banks with visible donation logs
+- **Verified Dossier / CV, criminal background checks, social-media history review, panel interviews, relocation & faction meetings:** full recruitment pipeline with auto-generated verified skills/perks, optional guarantors, SkyrimNet relocation/family notifications, and scheduled faction meetings
+- **HD 60 FPS live phone screens:** upgraded live screen resolution (`1024×2048`) at 60 FPS within 2 m or during ShowPhone (hotfixed `ReadySlot` D3D11 buffer sizing)
+- **Sealed Resolution Center evidence vault & clear verdicts:** deleted chat/browser images remain preserved as case evidence, with explicit verdict & sanction summaries
+- **First 10 painterly Flare adornments** (`adorn_antlers`, `adorn_crown`, `adorn_ears_cat`, `adorn_ears_fox`, `adorn_flowers`, `adorn_halo`, `adorn_thumb`, `adorn_wave`, `s_planting_crown`, `s_witches_hat`)
+- **Sitting knee-up compensation** and post-animation arm lock hook
+
+### New in 2.9.8
+
+- **100% shared Player + NPC Quest & Challenge overhaul:** replaced player-only quests with 17 new lore-matched archetypes doable by both NPCs and the player (celebrity/Jarl memes, spell teaching, scenic landmarks, workout/training photos, craft/cook/brew showcases) plus split Daily & Weekly Mudcrab quests
+- **Browser right-click context menus:** right-click quests, profiles, Flare items, businesses, or media to copy links or open actions directly
+- **Realistic merchant delivery discrepancies:** courier deliveries can experience partial/full loss, shortages, or wrong/swapped orders based on hold distance & route risk, with automatic arrival notices
+- **HDT-safe skeleton `Refresh()`, shorter non-clipping tap strokes, and symmetrical Dual-Grip**
+
+### New in 2.9.7
+
+- **Merchant Storefronts & Official Receipts (`skyrim.net/store`):** live Skyrim merchant chest inventories linked from merchant posts, 1–3 day distance-based courier deliveries, automatic receipt ledgers (1,000 per business, 100 per NPC), lost-parcel refunds, and Resolution Center trade disputes with receipt evidence
+- **Painterly Announcer Mudcrab avatar** and guaranteed interactive WTB/storefront tabs
+
+### New in 2.9.6
+
+- **Atomic screenshot DDS writes & pre-load validation** (eliminating corrupt-save / half-written texture issues)
+- **Body-anchored pre-draw head gaze**, fingertip pad glass clearance, ShowPhone bezel pinch grip, and female Havok hand-scale normalization
+
+### New in 2.9.5
+
+- **Full-width media staging bar above the chat input bar** and new posts arriving directly above the input bar
+- **Hover/click rich reference tooltips** with fade-shadow styling across profiles, factions, emblems, and links
+- **Pinpoint tapping IK**, upright portrait & ShowPhone aim fixes, native hand scale, and Dual-Grip corner fit
+
+### New in 2.9.4
+
+- **SeverActions 4.9.6 Enterprises / CommissionStore / Ledger integration** across recruitment, jobs, and services
+- **Rebalanced quests & mudcrab photo counts**, pre-draw arm lock, XPMSSE Dual-Grip fixes, and calibrated live phone screen brightness
+
+### New in 2.9.3
+
+- **Jobs, Vacancies & Craft/Service Exchange (`skyrim.net/jobs`):** temporary/permanent/self-employed contracts, spell teaching, training, alchemy, enchanting, healing, and smithing custom orders with in-person pickup or Oculory courier delivery
+- **Fleshed-out SkyBook Businesses & Guild Halls:** illustrated shop signs, descriptions, and clickable faction/group/business links in chat
+- **Full quest & challenge progress details on Skyrim.net Home** and restored v2.8.7 tapping IK + verified Dual-Grip separation
+
+### New in 2.9.2
+
+- **Remaining 8 painterly lesser dragon avatars**, ShowPhone running follow + step-back distance guard, stacked Dual-Grip, `modifier3` eye-gaze, inline link titles, and Home quest completion state
+
+### New in 2.9.1
+
+- **Real-evidence Resolution Center:** raised archive limit to 1,000 cases, added dedicated Evidence section, fixed duplicate case numbers & "Back to Resolution Center" navigation, and stopped hallucinated/non-Oculory cases
+- **OGaze API v2 callback integration**, stricter dragon race filtering, and phone grip/ShowPhone fixes
+
+### New in 2.9.0
+
+- **Oculory Resolution Center (`skyrim.net/cases`):** full dispute & moderation hub where NPCs and the player file reports, moderators open case threads with affected parties, and closed cases publish formal verdicts and sanctions, plus **10 expanded moderation actions**
+
+### New in 2.8.9
+
+- **Auto-attached SkyTube & SkyBook share hyperlinks** when NPCs share uploaded shorts or photos
+- **Consensual-only nude image moderation:** subject NPCs can report non-consensual uploads and moderators can question posters in private temporary case chats with published verdicts
+
+### New in 2.8.8
+
+- **OGaze API v2 & eye-first gaze support:** NPCs look at their phone primarily with their eyes while limiting head pitch, coordinating held hands with OGaze
+- **Dual-Grip two-thumb typing IK** and redesigned **ShowPhone** grip + recipient NPC lineup/watching
+- **Universal spell-learning quest tracking** (works with SeverActions, SkyrimNet, and any `AddSpell` source) + NPC spell requests & spell-teaching trade service
+- Fixed `1400_task.prompt` JSON control-character parse error and live screen display
+
+### New in 2.8.7
+
+- **DLSS 5 Neural Rendering phone compatibility:** preserved true `previousWorld` motion vectors on phone & arm bones, rebuilt `resonanceslate.nif` without depth Z-fighting, and switched live screen to unlit emissive POT texture
+- **Natural 30s browsing linger (`wcLingerSeconds`)** and fixed 1-second phone take-out/put-away posture loop
+- **Instant NPC replies** to player whispers, quote-replies, and `@Name` mentions across all channels
+- **Pulled holding elbow clear of fuller busts**
+
+### New in 2.8.6
+
+- **Biomechanically accurate IRL phone-hold pose** (90–105° elbow bend, neutral wrist, natural ribside elbows)
+- **Final 7 Daedric Prince medallions (26/26 complete)** and **5 painterly dragon portraits**
+
+### New in 2.8.5
+
+- **NPC ShowPhone action (`Oculory.ShowPhone` / `AskToShowPhone`):** NPCs walk over and hold out their live phone screen to show photos, memes, posts, shorts, or profiles with viewer face tracking and natural leg-turning
+- **NPC Meetings & Scheduling (`Meetings.cpp` + optional IntelEngine bridge):** arrange meetings via whispers, chat, `/meet`, or SkyBook profiles with real in-world arrival
+- **Scam bid reporting** on lowball trade bids, multi-item trade popup bid headers & pill indicators, LFM/Recruit tab persistence, and Ultralight Review & Edit Studio canvas fixes
+
+### New in 2.8.4
+
+- **WoW-style Faction Guild System & SkyBook Guild Halls** with Recruitment & LFM chatbox tabs, grounded Skyrim quest LFM listings, off-topic moderation, and Lexicon guides
+- **SkyrimNet Event Types SKSE Menu tab** reading live schemas from `config/Events.yaml` with per-event NPC photo/selfie/short/meme/chat triggers & cooldowns
+- **Post-Capture Review & Edit Studio** with direct SkyBook / SkyTube upload and cross-site Share menu
+- **14 remade Divine & Daedric Prince medallion avatars**, closer NPC photo approach with line-of-sight checks, and posture safety for leaning/lying NPCs
+
+### New in 2.8.3
+
+- **Today's Hosts & all-gods moderation**, angle-aware selfie vision descriptions, training card logs & NPC training, input spinner/glow/multi-file staging, WorldChat/Links deadlock fix, browser hotkey & Home flash fixes, and SkyTube shorts fixes
+
 ### New in 2.8.2
 
 - **Chatbox improvements:** separate **Top bar opacity** slider (defaults to 100%), **Input box visibility** toggle (**Always show** default vs. **Auto hide**), and **Sans** as the default chatbox font

@@ -105,6 +105,103 @@ Phantasm can only draw someone whose body is loaded, so before 2.0.0 only the pe
 - **Depth of field.** A ReShade preset with depth of field focuses on the screen's centre over a few frames, so pictures taken through an NPC's lens could come out blurred. With ReShade's add-on version, Oculory loads as a ReShade add-on (listed as Oculory on ReShade's Add-ons tab) and switches off the techniques whose names say depth of field (DOF, DepthOfField, Bokeh) for those frames only. **ReShade while a picture is taken**: depth of field off (the default), every effect off, or leave it. Without ReShade's add-on support, **Frames before the picture** (3 to 30) gives the focus time to settle.
 - **The picture viewer** puts its words and comment box under the picture when the box is too narrow for a column beside it. A click outside the picture closes only the picture; you keep typing in the box.
 
+## 2.10.3
+
+- **Skyrim faction + location business & storefront matching** (`src/Economy.cpp`, `src/Store.cpp`): Uses real Skyrim vendor factions, merchant-chest locations, and trainer classes to match shop owners; unifies major faction HQs (**College of Winterhold**, **Jorrvaskr**, **The Ragged Flagon**, **Fort Dawnguard**, **Castle Volkihar**, **Bards College**, **Dark Brotherhood Sanctuary**) to their actual merchants, spell-sellers, and trainers; filters out debug cells, dungeons, orphanages, crypts, monasteries, and private sleeping houses.
+- **`OculoryNR.dll` path & Plugins tab** (`src/Neural.cpp`, `src/Menu.cpp`): Packaged `OculoryNR.dll` in `SKSE/Plugins/Oculory/OculoryNR.dll` (plus fallback lookup beside `Oculory.dll`) and switched `Plugins` tab header separators to ASCII `-`.
+- **Head gaze, SMP cloth/hair stability & Dual-Grip cradle** (`src/ArmPose.h`, `src/Poses.cpp`, `src/Slate.cpp`, `src/ShowPhone.cpp`, `src/Eyes.cpp`): Removed remaining competing `SetHeadtrackTarget` calls, paused Havok `bHeadTrack` while gazing, anchored `ArmPose::Look` to the shoulder line, preserved `previousWorld` on arm relocks and `Neck`/`Head`, locked both before and after `Main::Update+0xc26`, tightened `HoldDual` into a flat back-support cradle, relaxed seated forward-lean grace, and added per-hook rescue telemetry to `Oculory_pose_probe.log`.
+
+## 2.10.2
+
+- **Unified business ownership, establishment years & race-scaled tenures** (`src/Economy.cpp`, `web/browser/43_work.js`, `20_art.js`, `10_style.html`): Unifies NPC employer rosters with their real Skyrim venues, always includes the owner in **People at Work** with an **Owner** badge, adds curated & predicted establishment years (`Est. 4E ...`), scales pre-existing staff tenures by Skyrim race lifespan and establishment age, and adds category-themed SVG cover banners.
+- **Strict mod-dragon filter & `wcModDragons` toggle** (`src/Dragons.cpp`, `src/WorldChat.cpp`, `src/Config.cpp`, `src/Menu.cpp`): Added `Dragons::IsTrueDragon()` (real dragon skeleton/race + `IsUnique()`), filtered modded bosses/creatures/placeholders out of World Chat, and added **World chat > People > Named dragons from mods** (off by default).
+- **Trade off-topic moderation fix** (`src/ModCore.h`): Expanded Trade commerce phrases and Skyrim materials/gear/services vocabulary; raised normal-mode single-post off-topic threshold from 14 to 24 words.
+
+## 2.10.1
+
+- **Dedicated `Plugins` main tab in SKSE Menu** (`src/Menu.cpp`): Live glowing status lights (**Active**, **Detected / Standby**, **Not detected**) for SkyrimNet and 14 supported plugins/integrations with per-module feature rows, Refresh, Expand/Collapse All, and Only Detected filter.
+- **Pose-probe fixes** (`src/ArmPose.h`, `src/Poses.cpp`, `src/Eyes.cpp`): Removed broken head roll-fix in `ArmPose::Look`, added lazily-bound pre-physics hook at `Main::Update+0xc26`, improved single-hand thumb clearance, and recalibrated symmetrical Dual-Grip palm seating.
+
+## 2.10.0
+
+- **SkyTube Music (`skyrim.net/skytube/music`)** (`src/Music.cpp`, `web/browser/42_tube.js`, `oculory_song.prompt`): AI bard songs generated via SkyrimNet from fresh, deduplicated Skyrim & Oculory events (zero player bias, configurable weekly/daily limits), playable `.wav` audio with synced karaoke lyrics, **50×50** procedural auto vinyl cover studio, and **1.0–5.0 partial-decimal star ratings** on both Music and Shorts.
+- **Smooth scroll animation** (`index.html`, `web/browser/50_app.js`): `requestAnimationFrame` smooth wheel scrolling for Chatbox and Oculory Browser.
+- **Flare Swap & Resale Market** (`src/Shop.cpp`, `web/browser/45_flare.js`): Same-type cosmetic swaps and undercut store resales without gold.
+- **ShowPhone & Pose Probe upgrades** (`src/ShowPhone.cpp`, `src/ArmPose.h`, `src/Poses.cpp`, `src/Probe.cpp`): Same-elevation filtering, no seated presenters, Seek-First arrival, interaction-history viewer selection, `MeasureHand` per-NPC calibration, `Oculory_pose_probe.log`, and NR/FG crisp live scrolling.
+
+## 2.9.9
+
+- **Faction phone filter** (`src/Slate.cpp`, `src/Menu.cpp`): Whitelist which Skyrim factions carry phones/slates (plus device-tier foundation).
+- **6-Tier Guild Progression, buffs & private Guild Banks** (`src/Factions.cpp`, `src/Hall.cpp`, `web/browser/40_pages.js`): Stacking permanent lore buffs and member-only guild banks with visible donation logs.
+- **Verified Dossier / CV, background checks, social-media review, panel interviews, relocation & meetings** (`src/Jobs.cpp`, `src/Meetings.cpp`, `oculory_cover_letter.prompt`, `oculory_interview.prompt`).
+- **HD 60 FPS live screens** (`1024×2048` within 2 m or ShowPhone, plus `ReadySlot` D3D11 buffer hotfix), **sealed Resolution Center evidence vault & explicit verdicts**, **10 painterly Flare adornments**, and sitting knee-up compensation.
+
+## 2.9.8
+
+- **100% shared Player + NPC Quest & Challenge overhaul** (`src/Contests.cpp`, `games.json`): 17 new lore-matched archetypes doable by both NPCs and the player (celebrity/Jarl memes, spell teaching, scenic landmarks, training photos, craft/cook/brew showcases) plus Daily & Weekly Mudcrab quests.
+- **Browser right-click menus** (`web/browser/50_app.js`), **realistic merchant delivery discrepancies** (`src/Store.cpp`), HDT-safe skeleton `Refresh()`, shorter non-clipping tap strokes, and symmetrical Dual-Grip.
+
+## 2.9.7
+
+- **Merchant Storefronts & Official Receipts (`skyrim.net/store`)** (`src/Store.cpp`, `web/browser/49_store.js`): Live Skyrim merchant chest inventories, 1–3 day courier deliveries, automatic receipt ledgers (1,000/business, 100/NPC), lost-parcel refunds, and Resolution Center trade disputes.
+- **Painterly Announcer Mudcrab avatar** and guaranteed interactive WTB/storefront tabs.
+
+## 2.9.6
+
+- Atomic screenshot DDS writes & pre-load validation, body-anchored pre-draw head gaze, fingertip pad glass clearance, ShowPhone bezel pinch grip, and female Havok hand-scale clamp.
+
+## 2.9.5
+
+- Full-width media staging bar above the chat input bar, hover/click fade-shadow reference tooltips across profiles/factions/links, pinpoint tapping IK, upright portrait & ShowPhone aim fixes, and native hand scale.
+
+## 2.9.4
+
+- **SeverActions 4.9.6 Enterprises / CommissionStore / Ledger bridge** (`src/Jobs.cpp`, `src/Economy.cpp`), rebalanced quests & mudcrab photos, pre-draw arm lock, XPMSSE Dual-Grip fixes, and calibrated live phone screen brightness.
+
+## 2.9.3
+
+- **Jobs, Vacancies & Craft/Service Exchange (`skyrim.net/jobs`)** (`src/Jobs.cpp`, `web/browser/49_jobs.js`), fleshed-out SkyBook Businesses & Guild Halls with signs/descriptions/links, full Home quest details, and restored v2.8.7 tapping IK.
+
+## 2.9.2
+
+- Remaining 8 painterly lesser dragon avatars, ShowPhone running follow + backup distance guard, stacked Dual-Grip, `modifier3` eye-gaze, inline link titles, and Home quest completion state.
+
+## 2.9.1
+
+- **Real-evidence Resolution Center** (1,000-case archive, Evidence section, unified case numbers, working navigation, zero hallucinated cases), OGaze callback integration, stricter dragon filtering, and ShowPhone/pose fixes.
+
+## 2.9.0
+
+- **Oculory Resolution Center (`skyrim.net/cases`)** (`src/Moderators.cpp`, `web/browser/47_mods.js`) and **10 expanded moderation actions**.
+
+## 2.8.9
+
+- Auto-attached SkyTube/SkyBook share hyperlinks and consensual-only nude image moderation with private case chats & verdicts.
+
+## 2.8.8
+
+- **OGaze API v2 & eye-first gaze**, Dual-Grip two-thumb typing IK, ShowPhone grip & target lineup, universal spell-learning quest tracking & spell-teaching trades, and `1400_task.prompt` parse fix.
+
+## 2.8.7
+
+- DLSS 5 Neural Rendering phone/screen compatibility (`previousWorld`, rebuilt `resonanceslate.nif`, unlit emissive POT screen), 30s phone linger & posture-loop fix, instant replies to player whispers/quotes/`@Name`, and bust-clear holding elbow.
+
+## 2.8.6
+
+- Biomechanical IRL phone-hold pose (90–105° elbow, neutral wrist), final 7 Daedric Prince medallions (26/26), and 5 painterly dragon portraits.
+
+## 2.8.5
+
+- **NPC ShowPhone action**, **NPC Meetings & Scheduling** (with optional IntelEngine bridge), scam bid reporting, multi-item trade popup bid headers/pills, LFM/Recruit tab persistence, and Review & Edit Studio canvas fixes.
+
+## 2.8.4
+
+- **WoW-style Faction Guild System & SkyBook Guild Halls**, Recruitment & LFM tabs, **SkyrimNet Event Types** SKSE Menu tab (`Events.yaml`), **Post-Capture Review & Edit Studio**, 14 remade Divine/Daedric medallions, and closer NPC photo approach.
+
+## 2.8.3
+
+- Today's Hosts & all-gods moderation, angle-aware selfie vision, training card logs & NPC training, input spinner/glow/multi-file stack, WorldChat/Links deadlock fix, browser hotkey & Home flash fixes, and SkyTube shorts fixes.
+
 ## 2.8.2
 
 **Chatbox & usability** (`dist/Magelight/Oculory/index.html`, `src/Config.cpp`)
