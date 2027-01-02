@@ -492,6 +492,7 @@ namespace
         RE::ObjectRefHandle targetMarker;
         float holdSeconds = 18.0f;
         bool stepping = false;
+        bool closing = false;            // 2.9.1: hysteresis latch for 0.5m (35u) distance deadzone (prevents nonstop inching)
         int turnFlip = 1;
     };
 
@@ -539,9 +540,10 @@ namespace
     int g_askSerial = 1;
 
     constexpr float kIdealDist = 92.0f;       // ~1.3 m comfortable viewing distance
-    constexpr float kMaxApproach = 132.0f;    // close distance if further than this
-    constexpr float kFollowDist = 128.0f;     // follow closely if target walks beyond this
-    constexpr float kTooCloseDist = 52.0f;    // step back gently if target crowds inside this
+    constexpr float kDeadzone = 35.0f;        // 2.9.1: ~0.5 m (35 u) gap allowance before repositioning legs
+    constexpr float kMaxApproach = kIdealDist + kDeadzone;   // 127 u (~1.8 m)
+    constexpr float kFollowDist = kIdealDist + kDeadzone;    // 127 u: only begin running to close gap past +0.5 m
+    constexpr float kTooCloseDist = kIdealDist - kDeadzone;  // 57 u: only back up if target crowds inside -0.5 m
     constexpr float kAbortDist = 1200.0f;     // give up if target runs far away (~17 m)
 
     float RollHoldSeconds()
@@ -956,16 +958,19 @@ namespace ShowPhone
             switch (s.step) {
             case Step::Prepare:
                 {
-                    // Pull up the specific content on the phone (~1.7s). Standing presenters walk over; seated presenters let target come over.
-                    if (!seated && dist2D > kMaxApproach && now >= s.nextMove) {
-                        const float speed = dist2D > 300.0f ? 0.82f : 0.55f;
-                        PathTo(actor, s.marker, IdealSpot(actor, target), speed);
+                    // 2.9.1: Close distance immediately at running speed (1.0f) — no multi-second stall before moving!
+                    if (!seated && dist2D > kMaxApproach) {
+                        PathTo(actor, s.marker, IdealSpot(actor, target), 1.0f);
                         s.stepping = true;
+                        s.closing = true;
                         s.lastTargetPos = tPos;
-                        s.nextMove = now + 800ms;
+                        s.nextMove = now + 500ms;
+                        s.step = Step::Approach;
+                        s.stepAt = now;
+                        break;
                     }
-                    if (now - s.stepAt >= 1700ms) {
-                        s.step = (!seated && dist2D > kMaxApproach) ? Step::Approach : (s.spontaneous ? Step::Notify : Step::Present);
+                    if (now - s.stepAt >= 550ms) {
+                        s.step = s.spontaneous ? Step::Notify : Step::Present;
                         s.stepAt = now;
                         if (s.step == Step::Present) {
                             s.presentEnd = now + Secs(s.holdSeconds);
@@ -977,14 +982,15 @@ namespace ShowPhone
                 }
             case Step::Approach:
                 {
-                    // Walk over to close distance to comfortable showing range
+                    // Run over immediately to close distance to comfortable showing range
                     bool unusedLos = false;
                     const bool los = actor->HasLineOfSight(target, unusedLos);
-                    if (dist2D <= kMaxApproach && los) {
+                    if (dist2D <= kIdealDist + 16.0f && los) {
                         if (s.stepping) {
                             actor->StopMoving(0.0f);
                             s.stepping = false;
                         }
+                        s.closing = false;
                         s.step = s.spontaneous ? Step::Notify : Step::Present;
                         s.stepAt = now;
                         if (s.step == Step::Present) {
@@ -996,6 +1002,7 @@ namespace ShowPhone
                     }
                     if (now - s.stepAt > 16s) {
                         if (dist2D <= 240.0f) {
+                            s.closing = false;
                             s.step = s.spontaneous ? Step::Notify : Step::Present;
                             s.stepAt = now;
                             if (s.step == Step::Present) {
@@ -1008,12 +1015,12 @@ namespace ShowPhone
                         }
                         break;
                     }
-                    if (now >= s.nextMove || Dist2D(tPos, s.lastTargetPos) > 45.0f) {
-                        const float speed = dist2D > 300.0f ? 0.85f : 0.58f;
-                        PathTo(actor, s.marker, IdealSpot(actor, target), speed);
+                    if (now >= s.nextMove || Dist2D(tPos, s.lastTargetPos) > 35.0f) {
+                        PathTo(actor, s.marker, IdealSpot(actor, target), 1.0f);
                         s.stepping = true;
+                        s.closing = true;
                         s.lastTargetPos = tPos;
-                        s.nextMove = now + 750ms;
+                        s.nextMove = now + 500ms;
                     }
                     break;
                 }
@@ -1023,14 +1030,14 @@ namespace ShowPhone
                     if (!s.notified) {
                         s.notified = true;
                         if (PublicRegisterEvent && SkyNet::Available()) {
-                            const auto text = std::format("{} walks up to {} holding their resonator open and wants to show them {} — they speak up to get {}'s attention to look at the screen.",
+                            const auto text = std::format("{} runs over to {} holding their resonator open and wants to show them {} — they speak up to get {}'s attention to look at the screen.",
                                 s.actorName, s.targetName, s.content.summary, s.targetName);
                             PublicRegisterEvent("direct_narration", text.c_str(), s.fid, s.targetFid, nullptr, 0);
                         }
                         Activity::Note(s.actorName, std::format("verbally gets {}'s attention to show {}", s.targetName, s.content.summary));
                     }
                     Poses::GazeAt(actor, targetFace, 0.18f);
-                    if (now - s.stepAt >= 750ms) {
+                    if (now - s.stepAt >= 400ms) {
                         s.step = Step::Present;
                         s.stepAt = now;
                         s.presentEnd = now + Secs(s.holdSeconds);
@@ -1117,29 +1124,33 @@ namespace ShowPhone
                         }
                     } else {
                         const bool right = s.hand != 'l';
-                        const bool turnLeft = relYaw < (right ? -0.44f : -0.82f);
-                        const bool turnRight = relYaw > (right ? 0.82f : 0.44f);
+                        const bool turnLeft = relYaw < (right ? -0.52f : -0.88f);
+                        const bool turnRight = relYaw > (right ? 0.88f : 0.52f);
                         const bool needTurn = turnLeft || turnRight;
 
-                        // Follow target closely to maintain showing distance & naturally turn body WITH LEGS
-                        const bool targetMoved = Dist2D(tPos, s.lastTargetPos) > 28.0f;
-                        if (dist2D > kFollowDist) {
-                            if (now >= s.nextMove || targetMoved) {
-                                const float speed = dist2D > 260.0f ? 0.85f : dist2D > 170.0f ? 0.58f : 0.38f;
-                                PathTo(actor, s.marker, IdealSpot(actor, target), speed);
+                        // 2.9.1: Hysteresis with 0.5 m (35 u) deadzone around kIdealDist (92 u):
+                        // Start running immediately when outside [57 u .. 127 u]; once settled inside [80 u .. 106 u],
+                        // stop cleanly and NEVER fidget/inch until target moves > 0.5 m outside ideal range again!
+                        if (!s.closing && (dist2D > kFollowDist || dist2D < kTooCloseDist)) {
+                            s.closing = true;
+                            s.nextMove = now;   // immediate response, zero stall
+                        }
+                        if (s.closing) {
+                            if (dist2D >= kIdealDist - 12.0f && dist2D <= kIdealDist + 14.0f) {
+                                s.closing = false;
+                                if (s.stepping) {
+                                    actor->StopMoving(0.0f);
+                                    s.stepping = false;
+                                }
+                                s.lastTargetPos = tPos;
+                            } else if (now >= s.nextMove || Dist2D(tPos, s.lastTargetPos) > 35.0f) {
+                                const RE::NiPoint3 dest = dist2D < kIdealDist
+                                    ? RE::NiPoint3{ tPos.x + Flat(aPos - tPos).x * kIdealDist, tPos.y + Flat(aPos - tPos).y * kIdealDist, aPos.z }
+                                    : IdealSpot(actor, target);
+                                PathTo(actor, s.marker, dest, dist2D > kIdealDist ? 1.0f : 0.85f);
                                 s.stepping = true;
                                 s.lastTargetPos = tPos;
-                                s.nextMove = now + 650ms;
-                            }
-                            s.turnBlockedSince = {};
-                        } else if (dist2D < kTooCloseDist) {
-                            if (now >= s.nextMove) {
-                                const auto away = Flat(aPos - tPos);
-                                const RE::NiPoint3 back{ tPos.x + away.x * 84.0f, tPos.y + away.y * 84.0f, aPos.z };
-                                PathTo(actor, s.marker, back, 0.30f);
-                                s.stepping = true;
-                                s.lastTargetPos = tPos;
-                                s.nextMove = now + 900ms;
+                                s.nextMove = now + 500ms;
                             }
                             s.turnBlockedSince = {};
                         } else if (needTurn) {
@@ -1148,14 +1159,14 @@ namespace ShowPhone
                                 if (s.turnBlockedSince == Clock::time_point{}) s.turnBlockedSince = now;
                                 else if (now - s.turnBlockedSince > 2200ms) s.turnFlip *= -1, s.turnBlockedSince = now;
                                 const auto pivot = PivotSpot(actor, target, turnRight, s.turnFlip);
-                                PathTo(actor, s.marker, pivot, 0.28f);
+                                PathTo(actor, s.marker, pivot, 0.55f);
                                 s.stepping = true;
                                 s.lastTargetPos = tPos;
-                                s.nextMove = now + 1050ms;
+                                s.nextMove = now + 1100ms;
                             }
                         } else {
                             s.turnBlockedSince = {};
-                            if (s.stepping && dist2D <= 112.0f && std::abs(relYaw) < 0.42f) {
+                            if (s.stepping && std::abs(relYaw) < 0.48f) {
                                 actor->StopMoving(0.0f);
                                 s.stepping = false;
                             }

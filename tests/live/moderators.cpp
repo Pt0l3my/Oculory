@@ -51,7 +51,7 @@ int main()
     // 2.7.2: objections, and the second look
     for (const char* s : { "what do you mean, she just said we are here", "But it's her own location, not somebody else's. It\xE2\x80\x99s not doxxing", "Unfair!", "Stendarr you are wrong about this", "come on, lift it" }) check(Objects(s) && Minds(s), std::string("objects: ") + s);
     for (const char* s : { "I don't mind, leave her", "it's fine by me", "I told her to" }) check(Objects(s) && !Minds(s), std::string("does not mind: ") + s);
-    for (const char* s : { "thank you, lord of mercy", "praise be", "good morning Stendarr" }) check(!Objects(s), std::string("no objection: ") + s);
+    for (const char* s : { "thank you, lord of mercy", "praise be", "good morning Stendarr", "sitting Cow I apologize for what I did. Boethiah has made the point clear - I was wrong.", "I was wrong, my fault, I am sorry." }) check(!Objects(s), std::string("no objection: ") + s);
     const auto again = [&](std::string s) { const auto v = ReadAgain(s); return v + "/" + s; };
     check(again("[Chat] Stendarr: I was too quick.\nVERDICT: lifted") == "lifted/[Chat] Stendarr: I was too quick.", again("[Chat] Stendarr: I was too quick.\nVERDICT: lifted"));
     check(again("[Chat] S: No.\n**VERDICT:** stands") == "stands/[Chat] S: No.", again("[Chat] S: No.\n**VERDICT:** stands"));

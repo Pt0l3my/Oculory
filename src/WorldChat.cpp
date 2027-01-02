@@ -1494,11 +1494,11 @@ namespace
         const auto by = a_line.player ? Util::PlayerName() : a_line.who;
         if (!a_plain) {   // 2.7.2: it can be read either way: one of the day's moderators reads it, and it costs nothing so far
             logger::info("World chat: {} may have told everyone where {} is", by, a_whom);
-            Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, false);
+            Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, false, a_line.id);
             return;
         }
         const bool you = Util::Lower(a_whom) == Util::Lower(Util::PlayerName());
-        Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, true);   // 2.4.0
+        Moderators::GaveAway(a_line.player ? std::string{} : a_line.who, a_whom, Whereabouts::ShareOf(a_whom), a_line.text, true, a_line.id);   // 2.4.0
         logger::info("World chat: {} told everyone where {} is, who shows it to {}", by, a_whom, Whereabouts::ShareOf(a_whom) == "friends" ? "friends only" : "nobody");
         Whereabouts::Hide(a_whom, 10);
         Deals::Wronged(a_whom, by, "told all of World where they were hiding their head");
@@ -1606,7 +1606,7 @@ namespace
                 }
             }
         }
-        if (!a_changed) Moderators::Read(name, a_line.text, to, a_line.type, a_line.re != 0);
+        if (!a_changed) Moderators::Read(name, a_line.text, to, a_line.type, a_line.re != 0, a_line.id);
         if (!Curses::On()) return true;
         const auto id = Curses::Id(name);
         if (const auto mercy = id.empty() ? std::string{} : Curses::Sorry(name, a_line.text); !mercy.empty()) {   // an apology
@@ -8927,8 +8927,11 @@ namespace WorldChat
                 const auto eid = Util::Lower(npc->GetFormEditorID() ? npc->GetFormEditorID() : "");
                 if (key.find("dragon") != std::string::npos || key.find("wyrm") != std::string::npos || key.find("drake") != std::string::npos ||
                     key.find("corpse") != std::string::npos || key.find("skeleton") != std::string::npos || key.find("test") != std::string::npos ||
+                    key.find("cow") != std::string::npos || key.find("horse") != std::string::npos || key.find("goat") != std::string::npos ||
+                    key.find("chicken") != std::string::npos || key.find("dog") != std::string::npos || key.find("sitting ") != std::string::npos ||
                     eid.find("dead") != std::string::npos || eid.find("corpse") != std::string::npos || eid.find("skel") != std::string::npos ||
-                    eid.find("mound") != std::string::npos || eid.find("dummy") != std::string::npos || eid.find("lod") != std::string::npos) continue;
+                    eid.find("mound") != std::string::npos || eid.find("dummy") != std::string::npos || eid.find("lod") != std::string::npos ||
+                    eid.find("cow") != std::string::npos || eid.find("livestock") != std::string::npos) continue;
                 std::string modLabel = origin->fileName;
                 if (const auto dot = modLabel.rfind('.'); dot != std::string::npos) modLabel.resize(dot);
                 Member m{ name, "a dragon (" + modLabel + ")", "legend" };

@@ -170,6 +170,7 @@ namespace OGazeLink
     bool Ignored(RE::Actor* actor);                                   // game thread: OGaze ignored-animation flag
     void HoldPlayerGaze(RE::Actor* actor, bool on);                   // game thread: hold/release OGaze player gaze
     bool IsDriving(RE::Actor* actor);                                 // game thread: true when OGaze owns actor's eyes
+    void RegisterEyeCallback(void (*cb)(float));                      // 2.9.1: register post-OGaze frame callback so phone eye gaze is never overwritten
     void Clear();                                                     // game thread: load/revert cleanup
     std::string Status();                                             // any thread: for SKSE menu
 }
@@ -586,8 +587,8 @@ namespace Moderators
 {
     bool On();
     std::pair<std::string, std::string> Duty();       // the day's Divine and Prince
-    void Read(const std::string& name, const std::string& text, const std::string& to, const std::string& chan = "chat", bool reply = false);   // a post, as written; to: whom it answers or calls, ""
-    void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line, bool plain);
+    void Read(const std::string& name, const std::string& text, const std::string& to, const std::string& chan = "chat", bool reply = false, std::uint32_t postId = 0);   // a post, as written; to: whom it answers or calls, ""
+    void GaveAway(const std::string& name, const std::string& whom, const std::string& share, const std::string& line, bool plain, std::uint32_t postId = 0);
     bool LooksAgain(const std::string& god);          // 2.7.2: a verdict of theirs is about to be looked at again
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
     std::string ReportScam(const std::string& name, const std::string& item, int bid, int asked);   // 2.8.5: insulting 1g / lowball trade bid
@@ -612,7 +613,7 @@ namespace Moderators
     std::string Restricted(const std::string& name, const std::string& scope);   // 2.9.0: "" if allowed, else reason ("trade"|"lfm"|"guild"|"media")
     bool OnProbation(const std::string& name);        // 2.9.0: true while on 24h moderator probation
     bool TruceBetween(const std::string& a, const std::string& b);   // 2.9.0: active moderator-brokered truce
-    void CheckApology(const std::string& name, const std::string& text);   // 2.9.0: detect fulfilled ordered public apology
+    bool CheckApology(const std::string& name, const std::string& text);   // 2.9.0: detect fulfilled ordered public apology (returns true if fulfilled)
     json StandingOf(const std::string& name);         // 2.9.0: probation/restrictions/apology status for SkyBook profile
     void Pardoned(const std::string& name, const std::string& god, bool over);
     void Tick(bool godsSpeak);                        // game thread
@@ -1573,6 +1574,7 @@ namespace Poses
     // has why). Any thread.
     void RestFace(RE::FormID actor, float seconds);
     void FaceFrames();                                          // game thread, each camera frame
+    void ApplyEyeGaze(float dt);                                // 2.9.1: post-OGaze frame callback re-applying phone/selfie eye look modifiers
     bool EnaPoser();                                            // any thread: EnaPoser and its pose list found
     std::vector<std::string> EnaPoses(Use use, bool all = false);   // any thread: its poses for that use, in the install (2.2.0: not those that show the screen to others, unless all)
     // 2.2.0: which way a phone pose's screen looked once settled (1 at their own face, 0 past it, -1 away): true when it

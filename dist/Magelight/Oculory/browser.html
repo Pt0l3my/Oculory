@@ -361,7 +361,23 @@ img{display:block;max-width:100%}
 .rc-box{background:#1f172b;border:1px solid #35284a;border-radius:10px;padding:15px 16px;margin-bottom:14px}.rc-box h3{margin-top:0}
 .rc-evpic{display:flex;align-items:center;gap:12px;margin:8px 0;cursor:pointer}.rc-evpic img{width:88px;height:88px;object-fit:cover;border-radius:7px;border:1px solid #59447a}.rc-evpic span{color:#f2c374;font-size:13.5px}
 .rc-evlist{margin:6px 0 0;padding-left:18px;color:#cfc2de;font-size:14px}
-.rc-verdict-banner{background:linear-gradient(180deg,#2f2414,#221a2d);border:1px solid #a87b35;border-radius:10px;padding:13px 16px;margin-bottom:14px}.rc-verdict-banner small{display:block;color:#f2c374;font-weight:700;letter-spacing:.06em;margin-bottom:4px}.rc-verdict-banner p{margin:0;color:#fff;font-size:15.5px}
+.rc-evcards{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rc-evcard{background:#181222;border:1px solid #3c2d54;border-left:3px solid #7f5fb3;border-radius:8px;padding:10px 12px}
+.rc-evcard.k-image{border-left-color:#e87ea1}.rc-evcard.k-trade{border-left-color:#f0c05a}.rc-evcard.k-doxx{border-left-color:#ff7e6b}.rc-evcard.k-statement{border-left-color:#74b9ff}
+.rc-evh{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}.rc-evh b{color:#fff;font-size:13.5px}
+.rc-evkind{font:700 10.5px var(--ui);padding:2px 6px;border-radius:4px;background:#2c2140;color:#e6d5fb;letter-spacing:.04em}
+.rc-evcard p{margin:4px 0 0;color:#dfd4ed;font-size:14px;line-height:1.45;white-space:pre-wrap}
+.rc-evnote{margin:8px 0 0;font-size:13px}
+.rc-verdict-banner{background:linear-gradient(180deg,#2f2414,#221a2d);border:1px solid #a87b35;border-radius:10px;padding:13px 16px;margin-bottom:14px}.rc-verdict-banner small{display:block;color:#f2c374;font-weight:700;letter-spacing:.06em;margin-bottom:8px}.rc-verdict-banner p{margin:10px 0 0;color:#fff;font-size:15px;line-height:1.45}
+.rc-ruling-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:9px 11px;border-radius:8px;background:rgba(0,0,0,.25);border:1px solid rgba(242,195,116,.22)}
+.rc-ruling-grid>div{display:flex;flex-direction:column;gap:3px}.rc-ruling-grid span{font:700 10.5px var(--ui);text-transform:uppercase;letter-spacing:.05em;color:#bca9d4}.rc-ruling-grid b{font-size:14px;color:#fff}
+.rc-pstat{display:inline-block;padding:2px 9px;border-radius:12px;font:600 12px var(--ui);background:#1b2c25;border:1px solid #357056;color:#93e8bd}
+.rc-pstat-val{color:#93e8bd!important}
+.rc-timeline{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.rc-upd{display:flex;gap:10px;align-items:flex-start;padding:8px 11px;border-radius:8px;background:#191224;border-left:3px solid #6a5291}
+.rc-upd.k-ruling{border-left-color:#f0c05a}.rc-upd.k-fulfillment{border-left-color:#68d69a}.rc-upd.k-appeal{border-left-color:#c98aff}.rc-upd.k-witness{border-left-color:#66d9b8}.rc-upd.k-offer{border-left-color:#6cbcff}
+.rc-ukind{flex:none;font:700 10px var(--ui);padding:2px 6px;border-radius:4px;background:#2b203d;color:#e6d5fb;letter-spacing:.05em;margin-top:2px}
+.rc-upd>div{flex:1;min-width:0}.rc-uhead{display:flex;align-items:center;gap:8px}.rc-uhead b{cursor:pointer;color:#fff;font-size:13.5px}.rc-uhead small{color:#9a89b0;font-size:12px}.rc-upd p{margin:3px 0 0;color:#ded2ec;font-size:13.5px;line-height:1.45}
 .rc-log{display:flex;flex-direction:column;gap:8px;max-height:420px;overflow-y:auto;padding-right:4px}
 .rc-msg{display:flex;gap:10px;padding:9px 11px;border-radius:8px;background:#261d34;border-left:3px solid #5c467e;align-items:flex-start}
 .rc-msg.r-mod{background:#2d2217;border-left-color:#f0c05a}.rc-msg.r-player{background:#1b2838;border-left-color:#6cbcff}.rc-msg.r-affected{background:#311c26;border-left-color:#ff8a8a}.rc-msg.r-witness{background:#192b29;border-left-color:#66d9b8}.rc-msg.r-system{background:#1a1424;border-left-color:#4b3d63;color:#9d8cb3;font-size:13.5px;display:block}
@@ -5146,12 +5162,12 @@ function pageCases(r) {
     const cid = +r.id;
     const item = allActive.find(x => x.id === cid) || allResolved.find(x => x.id === cid);
     if (!item) {
-      return `<div class="md rc"><div class="mdin"><button class="rc-back" data-go="tab:cases">\u2190 Back to Resolution Center</button><h1>Case #${cid} not found</h1><p class="mdnone">This case may have expired from the archive or belongs to another save.</p></div></div>`;
+      return `<div class="md rc"><div class="mdin"><button class="rc-back" data-go="case:0">\u2190 Back to Resolution Center</button><h1>Case #${cid} not found</h1><p class="mdnone">This case may have expired from the archive or belongs to another save.</p></div></div>`;
     }
     const shareUrl = 'http://skyrim.net/cases/' + item.id;
     if (item.sealed) {
       return `<div class="md rc"><div class="mdin">
-        <div class="rc-toprow"><button class="rc-back" data-go="tab:cases">\u2190 Back to Resolution Center</button></div>
+        <div class="rc-toprow"><button class="rc-back" data-go="case:0">\u2190 Back to Resolution Center</button></div>
         <div class="rc-sealed-box">
           <div class="rc-lock">\uD83D\uDD12</div>
           <h1>Case #${item.id} \u00b7 Private Session in Progress</h1>
@@ -5163,17 +5179,47 @@ function pageCases(r) {
     const mortals = S.people.filter(p => p.group !== 'divine' && !isYou(p.name) && !(item.members || []).some(m => lower(m) === lower(p.name))).map(p => p.name).sort();
     const msgs = item.msgs || [];
     const roleTag = role => role === 'mod' ? 'MODERATOR' : role === 'witness' ? 'WITNESS' : role === 'player' ? 'YOU' : role === 'accused' ? 'ACCUSED' : role === 'affected' ? 'COMPLAINANT' : '';
+    const evList = item.evidence || [];
+    const hasDocEv = evList.some(ev => ev.kind !== 'statement') || !!item.file || (item.lines && item.lines.length > 0);
+    const evKindInfo = k => ({
+      post: ['\uD83D\uDCAC', 'CHAT POST'],
+      image: ['\uD83D\uDDBC\uFE0F', 'MEDIA'],
+      trade: ['\uD83D\uDCB0', 'TRADE'],
+      doxx: ['\uD83D\uDCCD', 'DOXXING'],
+      statement: ['\uD83D\uDCDD', 'STATEMENT']
+    }[k] || ['\uD83D\uDCCE', 'EVIDENCE']);
+    const evidenceHtml = evList.length
+      ? `<div class="rc-evcards">${evList.map(ev => {
+          const [ico, tag] = evKindInfo(ev.kind);
+          return `<div class="rc-evcard k-${esc(ev.kind || 'post')}">
+            <div class="rc-evh">
+              <span class="rc-evkind">${ico} ${tag}</span>
+              <b>${esc(ev.label || 'Evidence')}</b>
+              ${ev.postId ? `<a class="rc-link" data-go="url:http://skyrim.net/skybook/post/${ev.postId}">Jump to Post #${ev.postId}</a>` : ''}
+            </div>
+            ${ev.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(ev.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(ev.label || item.title || '')}"><img src="${picS(ev.file)}" alt=""><span>Click to inspect flagged picture</span></div>` : ''}
+            ${ev.text ? `<p>${esc(ev.text)}</p>` : ''}
+          </div>`;
+        }).join('')}</div>${!hasDocEv ? '<p class="mdnone rc-evnote">No documentary posts or media attached \u2014 based on complainant testimony.</p>' : ''}`
+      : (item.file || (item.lines && item.lines.length)
+        ? `${item.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(item.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(item.title || '')}"><img src="${picS(item.file)}" alt=""><span>Click to inspect flagged picture</span></div>` : ''}
+           ${(item.lines || []).length ? `<ul class="rc-evlist">${item.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}`
+        : '<p class="mdnone">No documentary posts or media attached \u2014 based on complainant testimony.</p>');
+    const updates = item.updates || [];
+    const updKindLabel = k => ({ ruling: 'RULING', fulfillment: 'FULFILLED', appeal: 'APPEAL', witness: 'WITNESS', offer: 'OFFER' }[k] || 'UPDATE');
+    const sancList = item.sanctions || [];
     return `<div class="md rc"><div class="mdin">
       <div class="rc-toprow">
-        <button class="rc-back" data-go="tab:cases">\u2190 Back to Resolution Center</button>
+        <button class="rc-back" data-go="case:0">\u2190 Back to Resolution Center</button>
         <button class="rc-btn" data-act="shareMenu" data-url="${esc(shareUrl)}" data-title="${esc('Case #' + item.id + ' \u00b7 ' + item.title)}" data-site="mods">\uD83D\uDD17 Share case</button>
       </div>
       <div class="rc-room-head">
         <div>
           <div class="rc-badges">
-            <span class="rc-st ${item.status === 'open' ? 'open' : 'closed'}">${item.status === 'open' ? 'OPEN SESSION' : 'CLOSED'}</span>
+            <span class="rc-st ${item.status === 'open' ? 'open' : 'closed'}">${item.status === 'open' ? (item.inAppeal ? 'REOPENED \u00b7 APPEAL' : 'OPEN SESSION') : 'CLOSED'}</span>
             <span class="rc-cat">${esc(item.title)}</span>
-            ${(item.sanctions || []).map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join('')}
+            ${sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join('')}
+            ${item.punishmentStatus ? `<span class="rc-pstat">${esc(item.punishmentStatus)}</span>` : ''}
           </div>
           <h1>Case #${item.id}: ${esc(item.accused || '')}${item.affected ? ' &amp; ' + esc(item.affected) : ''}</h1>
           <p class="rc-sub">${esc(item.deed || '')}</p>
@@ -5181,20 +5227,31 @@ function pageCases(r) {
       </div>
       <div class="rc-room-grid">
         <div class="rc-main">
-          ${item.file || (item.lines && item.lines.length) ? `<section class="rc-box">
-            <h3>Submitted Evidence</h3>
-            ${item.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(item.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(item.title || '')}"><img src="${picS(item.file)}" alt=""><span>Click to inspect flagged picture</span></div>` : ''}
-            ${(item.lines || []).length ? `<ul class="rc-evlist">${item.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
-          </section>` : ''}
-          ${item.status === 'closed' && item.summary ? `<section class="rc-verdict-banner">
+          ${(item.status === 'closed' || item.verdict) ? `<section class="rc-verdict-banner">
             <small>OFFICIAL RULING BY ${esc(item.god).toUpperCase()}</small>
-            <p>${esc(item.summary)}</p>
+            <div class="rc-ruling-grid">
+              <div><span>Verdict</span><b class="${rcSanctionClass(item.verdict)}">${esc(item.verdict || (item.status === 'open' ? 'Under review' : 'Ruled'))}</b></div>
+              <div><span>Punishment / Sanction</span><b>${sancList.length ? sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join(' ') : '<span class="mdnone">None</span>'}</b></div>
+              <div><span>Status</span><b class="rc-pstat-val">${esc(item.punishmentStatus || (item.status === 'open' ? 'Session active' : 'Enforced'))}</b></div>
+            </div>
+            ${item.summary ? `<p>${esc(item.summary)}</p>` : ''}
+          </section>` : ''}
+          <section class="rc-box">
+            <h3>Evidence <small>${evList.length ? plural(evList.length, 'item') : (item.file || (item.lines && item.lines.length) ? 'attached' : 'testimony only')}</small></h3>
+            ${evidenceHtml}
+          </section>
+          ${updates.length ? `<section class="rc-box">
+            <h3>Case Updates &amp; Timeline <small>${plural(updates.length, 'entry', 'entries')}</small></h3>
+            <div class="rc-timeline">${updates.map(u => `<div class="rc-upd k-${esc(u.kind || 'ruling')}">
+              <span class="rc-ukind">${updKindLabel(u.kind)}</span>
+              <div><div class="rc-uhead"><b ${goP(u.by)}>${esc(u.by)}</b><small>${rcWhen(u.ago)}</small></div><p>${esc(u.text)}</p></div>
+            </div>`).join('')}</div>
           </section>` : ''}
           <section class="rc-box">
             <h3>Session Transcript ${item.involvesPlayer ? '<small>private to participants</small>' : '<small>private room sealed</small>'}</h3>
             ${msgs.length ? `<div class="rc-log">${msgs.map(m => `<div class="rc-msg r-${esc(m.role || 'other')}">
               ${m.role === 'system' ? `<em>${esc(m.text)}</em>` : `${av(m.who, 34)}<div><div class="rc-mhead"><b ${goP(m.who)}>${esc(m.who)}</b>${roleTag(m.role) ? `<span class="rc-rtag">${roleTag(m.role)}</span>` : ''}</div><p>${esc(m.text)}</p></div>`}
-            </div>`).join('')}</div>` : '<p class="mdnone">The private discussion between the moderator and the involved NPCs remains sealed. Only the public ruling above is published.</p>'}
+            </div>`).join('')}</div>` : '<p class="mdnone">The private discussion between the moderator and the involved NPCs remains sealed. Only the public ruling and evidence record above are published.</p>'}
             ${item.canReply ? `<form class="rc-reply" data-form="caseSay" data-id="${item.id}">
               <input name="t" maxlength="400" placeholder="Speak to ${esc(item.god)} and the room..." autocomplete="off">
               <button type="submit" class="rc-cta">Send</button>
@@ -5272,11 +5329,12 @@ function pageCases(r) {
     <div class="rc-c-top">
       <span class="rc-st closed">CLOSED</span>
       <span class="rc-sanc ${rcSanctionClass(c.verdict)}">${esc(c.verdict || 'ruled')}</span>
+      ${c.punishmentStatus ? `<span class="rc-pstat">${esc(c.punishmentStatus)}</span>` : ''}
       <small>Case #${c.id} \u00b7 ${rcWhen(c.closedAgo)}</small>
     </div>
     <b>${esc(c.title)}${c.accused ? ' \u2014 ' + esc(c.accused) : ''}</b>
     <p>${esc(c.summary || c.deed || '')}</p>
-    <div class="rc-c-foot"><span>${av(c.god, 22)} ${esc(c.god)}</span><span class="rc-enter">View Ruling \u2192</span></div>
+    <div class="rc-c-foot"><span>${av(c.god, 22)} ${esc(c.god)}${(c.evidence || []).length ? ` \u00b7 ${plural(c.evidence.length, 'evidence')}` : ''}${(c.updates || []).length > 1 ? ` \u00b7 ${plural(c.updates.length, 'update')}` : ''}</span><span class="rc-enter">View Ruling \u2192</span></div>
   </div>`;
 
   let body = '';
@@ -5875,7 +5933,7 @@ function goTo(v) {
     return;
   }
   const [k, a, b, c] = v.split(':');
-  if (k === 'tab') return openSite(a);
+  if (k === 'tab') return a === 'cases' ? openSite('cases', { p: 'cases', id: 0 }) : openSite(a);
   if (k === 'book') {
     if (a === 'firms') { bookQuery = ''; return openSite('skybook', { p: 'book', v: a }); }
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });

@@ -224,6 +224,10 @@ namespace ModCore
     inline bool Objects(const std::string& a_text)
     {
         const auto low = Plain(a_text);
+        // 2.9.1: Never treat an apology or self-admission ("I apologize... I was wrong") as a verdict appeal/objection!
+        if (HasAny(low, { "i apologize", "i'm sorry", "im sorry", "i am sorry", "i was wrong", "my fault", "my mistake", "point clear", "won't happen again", "wont happen again" })) {
+            return false;
+        }
         return !Minds(a_text) || HasAny(low, { "unfair", "not fair", "wrong", "mistake", "mistaken", "innocent", "nonsense", "ridiculous", "overreact", "didn't", "didnt", "did not", "wasn't", "wasnt", "was not", "isn't", "isnt", "it's not", "its not", "that's not", "thats not", "is not", "she only", "he only", "they only",
                                                  "only said", "just said", "never said", "own location", "own place", "what do you mean", "take it back", "lift it", "lift the", "let her", "let him", "look again", "read it again", "appeal", "how is that", "since when", "come on", "harsh", "too much", "undeserved", "not doxxing", "no doxxing" });
     }

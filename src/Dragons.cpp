@@ -32,19 +32,39 @@ namespace
     std::atomic<bool> g_busy{ false };
     Clock::time_point g_next{};         // game thread
 
+    bool IsNonDragonPropOrAnimal(const std::string& a_low)
+    {
+        if (a_low.empty()) return false;
+        static constexpr const char* kBad[] = {
+            "cow", "horse", "dog", "hound", "cat", "goat", "chicken", "hen", "rooster", "deer", "elk", "fox", "rabbit", "hare",
+            "pig", "boar", "sheep", "wolf", "bear", "troll", "spider", "skeever", "horker", "mammoth", "mudcrab", "slaughterfish",
+            "sabrecat", "chaurus", "spriggan", "wisp", "athenaeum", "dummy", "marker", "sitting ", "standing ", "laying ", "sleeping ",
+            "statue", "mannequin", "dragonpriest", "dragon priest"
+        };
+        for (const char* w : kBad) if (a_low.find(w) != std::string::npos) return true;
+        return false;
+    }
+
     bool DirectDragonRace(const RE::TESRace* a_race)
     {
         if (!a_race) return false;
-        if (a_race->HasKeywordString("ActorTypeDragon")) return true;
         const char* id = a_race->GetFormEditorID();
         const auto low = Util::Lower(id ? id : "");
-        return (low.find("dragon") != std::string::npos || low.find("alduin") != std::string::npos) && low.find("dragonpriest") == std::string::npos;
+        if (IsNonDragonPropOrAnimal(low)) return false;
+        if (a_race->HasKeywordString("ActorTypeDragon")) return true;
+        // Require race skeleton/behavior or classic DragonRace/AlduinRace editor ID (never match "DragonBridgeCowRace")
+        if (low == "dragonrace" || low == "alduinrace" || low == "undeadragonrace" || low == "undeaddragonrace" || low == "dlc1undeaddragonrace") return true;
+        const auto skel = Util::Lower(a_race->skeletonModels[RE::SEXES::kMale].model.c_str() ? a_race->skeletonModels[RE::SEXES::kMale].model.c_str() : "");
+        return skel.find("actors\\dragon\\") != std::string::npos || skel.find("actors/dragon/") != std::string::npos;
     }
 
     bool DirectDragon(const RE::TESNPC* a_npc)
     {
         if (!a_npc) return false;
-        if (a_npc->HasKeywordString("ActorTypeDragon")) return true;
+        const auto nm = Util::Lower(a_npc->GetName() ? a_npc->GetName() : "");
+        const auto eid = Util::Lower(a_npc->GetFormEditorID() ? a_npc->GetFormEditorID() : "");
+        if (IsNonDragonPropOrAnimal(nm) || IsNonDragonPropOrAnimal(eid)) return false;
+        if (a_npc->HasKeywordString("ActorTypeDragon")) return DirectDragonRace(a_npc->race) || !a_npc->race || Util::Lower(a_npc->race->GetFormEditorID() ? a_npc->race->GetFormEditorID() : "") == "foxrace";
         return DirectDragonRace(a_npc->race);
     }
 
@@ -101,6 +121,9 @@ namespace
     bool Dragon(const RE::TESNPC* a_npc)
     {
         if (!a_npc) return false;
+        const auto nm = Util::Lower(a_npc->GetName() ? a_npc->GetName() : "");
+        const auto eid = Util::Lower(a_npc->GetFormEditorID() ? a_npc->GetFormEditorID() : "");
+        if (IsNonDragonPropOrAnimal(nm) || IsNonDragonPropOrAnimal(eid)) return false;
         if (DirectDragon(a_npc)) return true;
         return ResolveDragon(a_npc) != nullptr;
     }

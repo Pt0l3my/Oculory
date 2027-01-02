@@ -419,6 +419,7 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
         messaging->RegisterListener(OnMessage);
         messaging->RegisterListener("SNSextras", OnSNSextras);   // hide while the SNSextras page is open
         OGazeLink::Init();                                       // 2.8.8: optional OGaze v2 API bridge
+        OGazeLink::RegisterEyeCallback(Poses::ApplyEyeGaze);     // 2.9.1: re-apply eye-first phone gaze after OGaze's frame pass
     }
     return true;
 }

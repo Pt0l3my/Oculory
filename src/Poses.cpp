@@ -384,6 +384,7 @@ namespace
         float weight = 0.0f;
         float postureW = 1.0f;                   // smooth fade-out if an idle/furniture bends the torso awkwardly
         float tapSafeW = 1.0f;                   // smooth fade-out for the tapping hand alone if it would clip the head/flare awkwardly
+        float freeRestW = 0.0f;                  // 2.9.1: smooth rest pose for free arm when underlying idle tucks it behind the back
         bool leaving = false;
         // 2.2.0: from the bones that are drawn (ArmPose::BodyOf): the way the chest faces and where it is, smoothed by a
         // hair (never more than 3 degrees and a centimetre behind), and how far ahead the body reaches there
@@ -1527,9 +1528,37 @@ namespace Poses
             a_rightTgt = posR + nrm * ((liftR + 0.08f) * s);
         };
 
-        // Helper: run Single-Grip other-hand tap & sound sync
+        // Helper: run Single-Grip other-hand tap & sound sync (plus 2.9.1 relaxed free-arm guard against behind-back idles)
         auto runSingleTap = [&](const Device& a_dev) {
-            if (!(h.tapW > 0.0f && other.Whole())) return;
+            if (!other.Whole()) return;
+            // Check if the underlying idle animation tucks the free arm behind the back or across behind the spine
+            Refresh(other.Top());
+            bool freeBehind = false;
+            if (casualRead && !h.leaving && other.b[kHand]) {
+                const auto wr = other.b[kHand]->world.translate;
+                const auto el = other.b[4] ? other.b[4]->world.translate : wr;
+                const float wrFwd = Dot(wr - h.chest, fwd);
+                const float elFwd = Dot(el - h.chest, fwd);
+                const float wrAcross = Dot(wr - h.chest, side);   // positive = crossed onto holding hand's side
+                if (wrFwd < -2.5f * s || elFwd < -8.0f * s || (h.tapW <= 0.05f && wrAcross > 6.0f * s && wrFwd < 8.0f * s)) {
+                    freeBehind = true;
+                }
+            }
+            h.freeRestW = std::clamp(h.freeRestW + (freeBehind ? dt / 0.32f : -dt / 0.42f), 0.0f, 1.0f);
+            const float freeRestU = h.freeRestW * h.freeRestW * (3.0f - 2.0f * h.freeRestW);
+            std::array<RE::NiTransform, kChain> baseOther = otherMem.anim;
+            if (freeRestU > 0.005f) {
+                RestFreeArm(other, otherMem.anim[kHand], h.chest, side * -1.0f, fwd, up, s, bustPush);
+                const float rw = effW * freeRestU;
+                for (std::size_t i = 0; i < kChain; ++i) {
+                    if (other.b[i]) {
+                        BlendLocal(other.b[i], otherMem.anim[i], rw);
+                        baseOther[i] = other.b[i]->local;
+                    }
+                }
+                Refresh(other.Top());
+            }
+            if (!(h.tapW > 0.0f)) return;
             const auto screenUp = a_dev.up, across = Unit(Cross(a_dev.normal, a_dev.up), rightV);
             const auto screen = a_dev.at + a_dev.normal * (0.35f * s);
             const float t = h.t + h.phase;
@@ -1572,6 +1601,8 @@ namespace Poses
             } else {
                 h.lastLift = 9.0f, h.up = h.falling = false;
             }
+            // Reset other arm to animation baseline before solving Tap IK, then blend against baseOther (relaxed rest if idle was behind back!)
+            for (std::size_t i = 0; i < kChain; ++i) if (other.b[i]) other.b[i]->local = otherMem.anim[i];
             Refresh(other.Top());
             if (Tap(other, otherMem.anim[kHand], a_dev, touch + nrm * ((lift + 0.15f) * s), side, s, fwd, bustPush)) {
                 bool tapUnsafe = false;
@@ -1589,8 +1620,10 @@ namespace Poses
                 h.tapSafeW = std::clamp(h.tapSafeW + (tapUnsafe ? -dt / 0.18f : dt / 0.3f), 0.0f, 1.0f);
                 const float w = h.tapW * effW * h.tapSafeW;
                 for (std::size_t i = 0; i < kChain; ++i) {
-                    if (other.b[i]) BlendLocal(other.b[i], otherMem.anim[i], w);
+                    if (other.b[i]) BlendLocal(other.b[i], baseOther[i], w);
                 }
+            } else if (freeRestU > 0.005f) {
+                for (std::size_t i = 0; i < kChain; ++i) if (other.b[i]) other.b[i]->local = baseOther[i];
             }
         };
 
@@ -1613,7 +1646,7 @@ namespace Poses
             const Device dev0{ hand0.translate + hand0.rotate * (h.inHand.at * hand0.scale), Unit(hand0.rotate * h.inHand.normal), Unit(hand0.rotate * h.inHand.up) };
             runSingleTap(dev0);
             otherMem.End(other);
-            if (h.tapW > 0.0f && other.Top()) Refresh(other.Top());
+            if ((h.tapW > 0.0f || h.freeRestW > 0.0f) && other.Top()) Refresh(other.Top());
         } else if (dualU >= 0.999f) {
             // Pure Dual-Grip two-thumb hold
             RE::NiPoint3 leftTgt{}, rightTgt{};
@@ -1675,7 +1708,7 @@ namespace Poses
 
         // Notify OGaze which arms Oculory is currently holding so OGaze disables shoulder twist on them
         OGazeLink::SetHandHeld(a_actor, right, effW > 0.1f && !h.leaving);
-        OGazeLink::SetHandHeld(a_actor, !right, effW > 0.1f && !h.leaving && (dualU > 0.05f || h.tapW > 0.1f));
+        OGazeLink::SetHandHeld(a_actor, !right, effW > 0.1f && !h.leaving && (dualU > 0.05f || h.tapW > 0.1f || h.freeRestW > 0.1f));
 
         h.holds = true;
         const auto& hand = held.b[kHand]->world;
@@ -1748,6 +1781,9 @@ namespace Poses
         RE::NiPoint3 at;
         float dead = 0.35f, w = 0.0f;
         float eyeYaw = 0.0f, eyePitch = 0.0f;     // smoothed residual eye angles (rad)
+        float normYaw = 0.0f, normPitch = 0.0f;   // 2.9.1: cached normalized modifiers for post-OGaze frame callback
+        float blinkVal = 0.0f;
+        bool eyeActive = false;
         float saccadeT = 0.0f;                    // subtle reading micro-saccade timer
         float blinkT = 0.0f;                      // soft blink timer on larger gaze shifts
         bool wroteEyes = false;
@@ -1822,27 +1858,59 @@ namespace Poses
                     // OGaze-calibrated full deflection: 36 deg yaw (0.628 rad), 30 deg pitch (0.524 rad)
                     const float normYaw = std::clamp((g.eyeYaw + microY) / 0.628f, -1.0f, 1.0f) * w;
                     const float normPitch = std::clamp((g.eyePitch + microP) / 0.524f, -1.0f, 1.0f) * w;
+                    const float blinkVal = g.blinkT > 0.0f ? (std::sin((g.blinkT / 0.14f) * 3.14159f) * 0.85f) : 0.0f;
+                    g.normYaw = normYaw;
+                    g.normPitch = normPitch;
+                    g.blinkVal = blinkVal;
+                    g.eyeActive = true;
                     RE::BSSpinLockGuard guard(fg->lock);
                     fg->modifierKeyFrame.SetValue(8, normPitch < 0.0f ? -normPitch : 0.0f);   // LookDown
                     fg->modifierKeyFrame.SetValue(9, normYaw < 0.0f ? -normYaw : 0.0f);       // LookLeft
                     fg->modifierKeyFrame.SetValue(10, normYaw > 0.0f ? normYaw : 0.0f);       // LookRight
                     fg->modifierKeyFrame.SetValue(11, normPitch > 0.0f ? normPitch : 0.0f);   // LookUp
-                    if (g.blinkT > 0.0f) {
-                        const float b = std::sin((g.blinkT / 0.14f) * 3.14159f) * 0.85f;
-                        fg->modifierKeyFrame.SetValue(0, b);
-                        fg->modifierKeyFrame.SetValue(1, b);
+                    if (blinkVal > 0.0f) {
+                        fg->modifierKeyFrame.SetValue(0, blinkVal);
+                        fg->modifierKeyFrame.SetValue(1, blinkVal);
                     }
                     g.wroteEyes = true;
-                } else if (g.wroteEyes) {
-                    RE::BSSpinLockGuard guard(fg->lock);
-                    for (std::uint32_t idx : { 8u, 9u, 10u, 11u }) fg->modifierKeyFrame.SetValue(idx, 0.0f);
-                    g.wroteEyes = false;
+                } else {
+                    g.eyeActive = false;
+                    if (g.wroteEyes) {
+                        RE::BSSpinLockGuard guard(fg->lock);
+                        for (std::uint32_t idx : { 8u, 9u, 10u, 11u }) fg->modifierKeyFrame.SetValue(idx, 0.0f);
+                        g.wroteEyes = false;
+                    }
                 }
+            } else {
+                g.eyeActive = false;
             }
             static int s_told = 0;
             if (done && g.w >= 1.0f && s_told < 3) ++s_told, logger::info("Poses: eye-first gaze on device (head {:.0f} deg, eyes yaw {:.0f} / pitch {:.0f} deg)", g.mem.turned * 57.2958f, g.eyeYaw * 57.2958f, g.eyePitch * 57.2958f);
             return g.w <= 0.0f && !on;
         });
+    }
+
+    // 2.9.1: Invoked from OGaze's AddFrameCallback right AFTER OGaze's Main::Update+0xc26 pass so OGaze's
+    // natural-eyes/glances never overwrite Oculory's phone-screen/selfie/ShowPhone eye tracking.
+    void ApplyEyeGaze(float)
+    {
+        if (g_gazes.empty()) return;
+        for (const auto& g : g_gazes) {
+            if (!g.eyeActive) continue;
+            auto* actor = RE::TESForm::LookupByID<RE::Actor>(g.fid);
+            if (!actor || actor->IsDead() || !actor->Is3DLoaded() || OGazeLink::IsDriving(actor)) continue;
+            auto* fg = actor->GetFaceGenAnimationData();
+            if (!fg) continue;
+            RE::BSSpinLockGuard guard(fg->lock);
+            fg->modifierKeyFrame.SetValue(8, g.normPitch < 0.0f ? -g.normPitch : 0.0f);   // LookDown
+            fg->modifierKeyFrame.SetValue(9, g.normYaw < 0.0f ? -g.normYaw : 0.0f);       // LookLeft
+            fg->modifierKeyFrame.SetValue(10, g.normYaw > 0.0f ? g.normYaw : 0.0f);       // LookRight
+            fg->modifierKeyFrame.SetValue(11, g.normPitch > 0.0f ? g.normPitch : 0.0f);   // LookUp
+            if (g.blinkVal > 0.0f) {
+                fg->modifierKeyFrame.SetValue(0, g.blinkVal);
+                fg->modifierKeyFrame.SetValue(1, g.blinkVal);
+            }
+        }
     }
 
     void ArmFrames(bool a_allowPaused)

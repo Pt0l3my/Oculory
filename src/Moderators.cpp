@@ -3,15 +3,20 @@
 #include "ModCore.h"
 #include "PublicAPI.h"
 
-// The moderators & Resolution Center (2.4.0 – 2.9.0):
+// The moderators & Resolution Center (2.4.0 – 2.9.1):
 // Every Divine and Daedric Prince holds moderator rights across Oculory; each game day a Divine and a Prince serve as
 // Today's Hosts. Beyond warnings, curses and 3-hour silence, moderators can issue targeted sanctions (gold restitution
 // fines, renown deductions, channel/media posting restrictions, ordered public apologies, post/image redactions,
 // binding truces, and 24-hour probation).
 //
 // Cases and disputes are handled in Oculory's Resolution Center (http://skyrim.net/cases) and synced to a temporary
-// private Case tab in the chatbox whenever the player is a participant. NPC-only sessions remain strictly sealed while
-// open; once resolved, a brief public verdict summary is announced in World chat and archived on the docket.
+// private Case tab in the chatbox whenever the player is a participant.
+// 2.9.1:
+//  - ZERO fabricated/synthetic NPC cases: every case originates strictly from a real committed Oculory infraction or a
+//    real player/NPC report, with a dedicated structured Evidence section.
+//  - No artificial 4-case cap on active sessions; resolved archive holds up to 1000 cases.
+//  - Updates, apology fulfillments, and appeals stay attached to the SAME Case # (timeline updates + reopened review),
+//    never spawning duplicate case numbers, and apologies never false-trigger verdict appeals.
 //
 // Lock discipline: g_mx protects only this module's containers; it is NEVER held while calling into other modules.
 
@@ -19,10 +24,28 @@ namespace
 {
     using Clock = std::chrono::steady_clock;
 
+    struct EvidenceItem
+    {
+        std::string kind;       // "post" | "image" | "trade" | "doxx" | "statement"
+        std::string label;      // e.g. "[Trade] Post #142", "Trade Offer Bid", "Flagged Picture"
+        std::string text;       // exact quote / bid / statement
+        std::string file;       // optional picture filename
+        std::uint32_t postId = 0;
+    };
+
+    struct CaseUpdate
+    {
+        int day = 0;
+        std::string kind;       // "ruling" | "fulfillment" | "appeal" | "witness" | "offer"
+        std::string by;
+        std::string text;
+    };
+
     struct Case
     {
         std::string kind, who, about, by;       // kind: spam|cruelty|doxxing|offtopic|scam|nude_nc|nude_ask|impersonation|contest|wall_abuse|dispute|report|appeal
         std::vector<std::string> lines;
+        std::vector<EvidenceItem> evidence;
         std::string text;
         Clock::time_point at = Clock::now();
         std::string god;
@@ -47,19 +70,22 @@ namespace
     {
         std::uint32_t id = 0;
         Case c;
+        std::string origKind;                   // preserved across appeals so case title stays coherent
         std::string god;
         std::vector<std::string> members;
         std::vector<std::string> witnesses;
         bool involvesPlayer = false;
         bool playerSpoke = false;
         bool dismissed = false;                 // chatbox HUD tab dismissed (still visible in Resolution Center)
+        bool inAppeal = false;                  // currently reopened under appeal (same Case #)
         int openedDay = 0;
         int closedDay = 0;
         int appealCount = 0;
         int offeredGold = 0;
         std::vector<CaseMsg> msgs;
+        std::vector<CaseUpdate> updates;
         std::string status = "open";            // "open" or "closed"
-        std::string verdict, summary;
+        std::string verdict, punishmentStatus, summary;
         std::vector<std::string> sanctions;
         int round = 0;                          // 0: open, 1: reply, 2: verdict
         bool busy = false;
@@ -75,24 +101,26 @@ namespace
         double day = 0;
         bool doubt = false;
         int again = 0;
+        std::uint32_t caseId = 0;
     };
 
     struct Entry { int day = 0; std::string god, who, what, why; std::uint32_t caseId = 0; };
 
-    // 2.9.0: expanded moderation sanctions
-    struct Restriction { std::string scope, god, why; double until = 0; };   // scope: trade | lfm | guild | media
-    struct Probation { std::string god, why; double until = 0; };
-    struct ApologyOrder { std::string who, to, god, why; double until = 0; };
-    struct Truce { std::string a, b, god; double until = 0; };
+    struct Restriction { std::string scope, god, why; double until = 0; std::uint32_t caseId = 0; };
+    struct Probation { std::string god, why; double until = 0; std::uint32_t caseId = 0; };
+    struct ApologyOrder { std::string who, to, god, why; double until = 0; std::uint32_t caseId = 0; };
+    struct Truce { std::string a, b, god; double until = 0; std::uint32_t caseId = 0; };
 
     struct Motd { int day = -1; std::string divine, prince; };
+
+    constexpr std::size_t kMaxResolvedCases = 1000;
 
     std::mutex g_mx;
     ModCore::Watch g_watch;
     std::deque<Case> g_cases;                           // fast direct reprimands (spam, simple offtopic, or mdCaseRooms off)
-    std::deque<Case> g_roomQueue;                       // waiting for a Resolution Center room slot
-    std::deque<CaseRoom> g_activeRooms;                 // up to 4 concurrent open Resolution Center cases
-    std::deque<CaseRoom> g_resolvedRooms;               // up to 30 archived resolved cases (saved in co-save)
+    std::deque<Case> g_roomQueue;                       // cases waiting to open on game thread
+    std::deque<CaseRoom> g_activeRooms;                 // unlimited concurrent open Resolution Center cases
+    std::deque<CaseRoom> g_resolvedRooms;               // up to 1000 archived resolved cases (saved in co-save)
     std::uint32_t g_nextRoomId = 1;
     std::deque<Entry> g_log;
     std::deque<Judged> g_judged;
@@ -103,7 +131,6 @@ namespace
     std::map<std::string, ApologyOrder> g_apologies;
     std::vector<Truce> g_truces;
     std::map<std::string, Clock::time_point> g_last;
-    Clock::time_point g_nextNpcDispute{};
     std::mt19937 g_rng{ std::random_device{}() };
 
     Motd g_motd;
@@ -183,6 +210,14 @@ namespace
         const auto l = Util::Lower(Util::Trim(a_s));
         return l.empty() || l == "trade" || l == "lfm" || l == "guild" || l == "chat" || l == "world";
     }
+    std::string ChanTagLabel(const std::string& a_c)
+    {
+        const auto l = Util::Lower(a_c);
+        if (l == "trade") return "[Trade]";
+        if (l == "lfm") return "[LFM]";
+        if (l == "guild") return "[Recruit]";
+        return "[World]";
+    }
     int Before(const std::string& a_key)   // g_mx held: offenses in past week (+1 if currently on probation)
     {
         const double now = Days();
@@ -197,7 +232,7 @@ namespace
     {
         std::scoped_lock lock(g_mx);
         g_log.push_back(a_e);
-        while (g_log.size() > 80) g_log.pop_front();
+        while (g_log.size() > 120) g_log.pop_front();
     }
     std::string ScopeLabel(const std::string& a_scope)
     {
@@ -206,22 +241,29 @@ namespace
         if (a_scope == "guild") return "Recruitment channel";
         return "Trade channel";
     }
-    std::string CaseTitle(const Case& a_c)
+    std::string TitleForKind(const std::string& a_kind, const std::string& a_about)
     {
-        if (a_c.kind == "nude_ask") return "Consent Inquiry: " + Spelt(a_c.about);
-        if (a_c.kind == "nude_nc") return "Non-Consensual Image Report";
-        if (a_c.kind == "cruelty") return "Harassment Dispute";
-        if (a_c.kind == "doxxing") return "Whereabouts / Doxxing Review";
-        if (a_c.kind == "scam") return "Trade Fraud & Scam Dispute";
-        if (a_c.kind == "impersonation") return "Faction Impersonation Claim";
-        if (a_c.kind == "contest") return "Challenge & Contest Dispute";
-        if (a_c.kind == "wall_abuse") return "SkyBook Wall Conduct Case";
-        if (a_c.kind == "offtopic") return "Channel Conduct Review";
-        if (a_c.kind == "appeal") return "Verdict Appeal";
-        if (a_c.kind == "dispute") return "Two-Party Dispute";
-        if (a_c.kind == "report") return "Moderation Report";
+        if (a_kind == "nude_ask") return "Consent Inquiry: " + Spelt(a_about);
+        if (a_kind == "nude_nc") return "Non-Consensual Image Report";
+        if (a_kind == "cruelty") return "Harassment Dispute";
+        if (a_kind == "doxxing") return "Whereabouts / Doxxing Review";
+        if (a_kind == "scam") return "Trade Fraud & Scam Dispute";
+        if (a_kind == "impersonation") return "Faction Impersonation Claim";
+        if (a_kind == "contest") return "Challenge & Contest Dispute";
+        if (a_kind == "wall_abuse") return "SkyBook Wall Conduct Case";
+        if (a_kind == "offtopic") return "Channel Conduct Review";
+        if (a_kind == "spam") return "Spam & Flooding Review";
+        if (a_kind == "appeal") return "Verdict Appeal";
+        if (a_kind == "dispute") return "Two-Party Dispute";
+        if (a_kind == "report") return "Moderation Report";
         return "Moderation Case";
     }
+    std::string CaseTitle(const CaseRoom& a_r)
+    {
+        const auto& k = a_r.origKind.empty() ? a_r.c.kind : a_r.origKind;
+        return TitleForKind(k, a_r.c.about) + (a_r.inAppeal ? " (Under Appeal)" : "");
+    }
+    std::string CaseTitle(const Case& a_c) { return TitleForKind(a_c.kind, a_c.about); }
     std::string Because(const Case& a_c)
     {
         if (!a_c.text.empty()) return a_c.text;
@@ -245,8 +287,8 @@ namespace
                a_c.kind == "contest" || a_c.kind == "wall_abuse" || (a_c.kind == "doxxing" && (a_c.doubt || !IsChannelTag(a_c.about)));
     }
 
-    // Apply a moderation verdict on the game thread. Returns human-readable sanction label.
-    std::string Do(const std::string& a_god, const Case& a_c, ModCore::Verdict a_v, std::uint32_t a_caseId = 0)
+    // Apply a moderation verdict on the game thread. Returns {doneLabel, punishmentStatus}.
+    std::pair<std::string, std::string> Do(const std::string& a_god, const Case& a_c, ModCore::Verdict a_v, std::uint32_t a_caseId = 0)
     {
         const auto key = Key(a_c.who);
         const bool mdYou = Flag("mdYou", false);
@@ -259,20 +301,23 @@ namespace
         const std::string affected = IsChannelTag(a_c.about) ? std::string{} : a_c.about;
         const auto affKey = affected.empty() ? std::string{} : Key(affected);
         std::string done = what;
+        std::string pStatus = what == "nothing" ? "Dismissed (no penalty)" : "Enforced";
 
         if (what == "curse") {
             auto can = Curses::ForGod(a_god, a_c.who);
             auto id = std::find(can.begin(), can.end(), a_v.curse) != can.end() ? a_v.curse : (can.empty() ? std::string{} : can[g_rng() % can.size()]);
-            if (id.empty() || !Curses::Lay(a_c.who, id, a_c.text).empty()) done = "warning";
-            else done = "curse: " + Curses::What(id).substr(0, Curses::What(id).find(':'));
+            if (id.empty() || !Curses::Lay(a_c.who, id, a_c.text).empty()) done = "warning", pStatus = "Warning issued";
+            else done = "curse: " + Curses::What(id).substr(0, Curses::What(id).find(':')), pStatus = "Active curse";
         } else if (what == "silence") {
             std::scoped_lock lock(g_mx);
             g_silent[key] = Days() + 3.0 / 24.0;
+            done = "silence (3h)";
+            pStatus = "Active (3 hours)";
         } else if (what == "fine") {
             const int amt = std::clamp(a_v.amount > 0 ? a_v.amount : 100, 25, 500);
             done = std::format("fine: {} gold{}", amt, affected.empty() ? "" : " to " + affected);
+            pStatus = std::format("Paid ({} gold)", amt);
             if (key.empty()) {
-                // Player pays real septims
                 auto* pl = RE::PlayerCharacter::GetSingleton();
                 auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
                 const int have = pl ? pl->GetGoldAmount() : 0;
@@ -283,7 +328,6 @@ namespace
             } else {
                 Economy::Pay(a_c.who, affected, amt);
                 if (!affected.empty() && affKey.empty()) {
-                    // Player receives real gold restitution!
                     auto* pl = RE::PlayerCharacter::GetSingleton();
                     auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
                     if (pl && coin) pl->AddObjectToContainer(coin, nullptr, amt, nullptr);
@@ -293,24 +337,27 @@ namespace
         } else if (what == "renown") {
             const int amt = std::clamp(a_v.amount > 0 ? a_v.amount : 20, 10, 50);
             done = std::format("renown: -{}", amt);
+            pStatus = std::format("Deducted (-{} renown)", amt);
             WorldChat::Give(key.empty() ? std::string{} : a_c.who, -amt);
             if (key.empty()) Chat::System(std::format("{} stripped {} renown from your standing.", a_god, amt));
         } else if (what == "restrict") {
             const std::string scope = a_v.target.empty() ? (a_c.kind == "nude_nc" || a_c.kind == "nude_ask" ? "media" : a_c.kind == "offtopic" && !a_c.about.empty() ? a_c.about : "trade") : a_v.target;
             const int hrs = std::clamp(a_v.amount > 0 ? a_v.amount : 6, 2, 24);
             done = std::format("restrict: {} ({}h)", ScopeLabel(scope), hrs);
+            pStatus = std::format("Active ({}h restriction)", hrs);
             {
                 std::scoped_lock lock(g_mx);
                 auto& vec = g_restrict[key];
                 std::erase_if(vec, [&](const Restriction& r) { return r.scope == scope; });
-                vec.push_back({ scope, a_god, a_c.text, Days() + hrs / 24.0 });
+                vec.push_back({ scope, a_god, a_c.text, Days() + hrs / 24.0, a_caseId });
             }
             if (key.empty()) Chat::System(std::format("{} restricted you from {} for {} hours.", a_god, ScopeLabel(scope), hrs));
         } else if (what == "apology") {
             done = "apology ordered" + (affected.empty() ? std::string{} : " to " + affected);
+            pStatus = "Pending public apology";
             {
                 std::scoped_lock lock(g_mx);
-                g_apologies[key] = { Spelt(a_c.who), affected, a_god, a_c.text, Days() + 12.0 / 24.0 };
+                g_apologies[key] = { Spelt(a_c.who), affected, a_god, a_c.text, Days() + 12.0 / 24.0, a_caseId };
             }
             if (key.empty()) {
                 Chat::System(std::format("{} ordered you to post a public apology in World chat{} within 12 hours.", a_god, affected.empty() ? "" : " to " + affected));
@@ -319,24 +366,29 @@ namespace
             }
         } else if (what == "redact") {
             done = "post redacted";
+            pStatus = "Post redacted";
             WorldChat::RedactPost(a_c.postId, a_c.who, a_god, a_c.text);
         } else if (what == "truce") {
             done = affected.empty() ? "mediated settlement" : ("binding truce with " + affected);
+            pStatus = "Active truce (12h)";
             if (!affected.empty()) {
                 Deals::Forgiven(a_c.who, affected);
                 Deals::Forgiven(affected, a_c.who);
                 std::scoped_lock lock(g_mx);
-                g_truces.push_back({ Spelt(a_c.who), affected, a_god, Days() + 12.0 / 24.0 });
-                while (g_truces.size() > 24) g_truces.erase(g_truces.begin());
+                g_truces.push_back({ Spelt(a_c.who), affected, a_god, Days() + 12.0 / 24.0, a_caseId });
+                while (g_truces.size() > 48) g_truces.erase(g_truces.begin());
             }
         } else if (what == "probation") {
             const int hrs = std::clamp(a_v.amount > 0 ? a_v.amount : 24, 6, 72);
             done = std::format("probation ({}h)", hrs);
+            pStatus = std::format("Active ({}h probation)", hrs);
             {
                 std::scoped_lock lock(g_mx);
-                g_probation[key] = { a_god, a_c.text, Days() + hrs / 24.0 };
+                g_probation[key] = { a_god, a_c.text, Days() + hrs / 24.0, a_caseId };
             }
             if (key.empty()) Chat::System(std::format("{} placed you on moderator probation for {} hours.", a_god, hrs));
+        } else if (what == "warning") {
+            pStatus = "Warning on record";
         }
 
         if (what != "nothing" && what != "truce") {
@@ -346,8 +398,8 @@ namespace
         logger::info("Moderators: {} on {} ({}): {}", a_god, a_c.who, a_c.kind, done);
         if (done != "nothing") {
             std::scoped_lock lock(g_mx);
-            g_judged.push_back({ a_god, a_c.who, a_c.about, a_c.kind, done, a_c.text, a_c.lines, Days(), a_c.doubt });
-            while (g_judged.size() > 12) g_judged.pop_front();
+            g_judged.push_back({ a_god, a_c.who, a_c.about, a_c.kind, done, a_c.text, a_c.lines, Days(), a_c.doubt, 0, a_caseId });
+            while (g_judged.size() > 16) g_judged.pop_front();
             g_last[key] = Clock::now();
         }
         Write({ static_cast<int>(Days()), a_god, a_c.who, done, a_c.text, a_caseId });
@@ -355,20 +407,19 @@ namespace
             const auto noteText = a_god + " ruled on " + Spelt(a_c.who) + " on the resonance network (" + done + "): " + a_c.text;
             OcEvents::NoteNamed(key.empty() ? std::string{} : a_c.who, "curse", noteText);
         }
-        if (key.empty() && done == "silence") Chat::System(a_god + " has silenced you in World for three hours.");
+        if (key.empty() && what == "silence") Chat::System(a_god + " has silenced you in World for three hours.");
         WorldChat::PushPage();
         Browser::ModsAgain();
-        return done;
+        return { done, pStatus };
     }
 
-    // 2.7.2: appeal completed on game thread.
     void Again(const std::string& a_god, const Case& a_c, bool a_lifted, std::uint32_t a_caseId = 0)
     {
         const auto key = Key(a_c.who);
         std::optional<Judged> was;
         {
             std::scoped_lock lock(g_mx);
-            const auto it = std::find_if(g_judged.rbegin(), g_judged.rend(), [&](const Judged& j) { return Key(j.who) == key && (j.god == a_god || a_c.appealOf != 0); });
+            const auto it = std::find_if(g_judged.rbegin(), g_judged.rend(), [&](const Judged& j) { return Key(j.who) == key && (j.god == a_god || (a_caseId && j.caseId == a_caseId)); });
             if (it != g_judged.rend()) {
                 was = *it;
                 if (a_lifted) g_judged.erase(std::next(it).base());
@@ -381,7 +432,7 @@ namespace
                 if (auto& days = g_before[key]; !days.empty()) days.pop_back();
             }
         }
-        logger::info("Moderators: {} reviewed appeal for {}: {}", a_god, a_c.who, a_lifted ? "lifted" : "stands");
+        logger::info("Moderators: {} reviewed appeal for {} (case #{}): {}", a_god, a_c.who, a_caseId, a_lifted ? "lifted" : "stands");
         Write({ static_cast<int>(Days()), a_god, a_c.who, a_lifted ? "taken back" : "stands", a_c.text, a_caseId });
         if (a_lifted) {
             if (!was || was->what.starts_with("curse")) Curses::Lift(a_c.who, a_god + " reviewed the appeal and lifted it");
@@ -397,10 +448,19 @@ namespace
     {
         const bool canSeeMsgs = r.involvesPlayer;
         const bool sealed = (r.status == "open") && !r.involvesPlayer;
+        json evArr = json::array();
+        for (const auto& ev : r.c.evidence) {
+            evArr.push_back({ { "kind", ev.kind }, { "label", ev.label }, { "text", ev.text }, { "file", ev.file }, { "postId", ev.postId } });
+        }
+        json updArr = json::array();
+        for (const auto& u : r.updates) {
+            updArr.push_back({ { "ago", std::max(0, today - u.day) }, { "kind", u.kind }, { "by", u.by }, { "text", u.text } });
+        }
         json j = {
             { "id", r.id },
-            { "title", CaseTitle(r.c) },
-            { "kind", r.c.kind },
+            { "title", CaseTitle(r) },
+            { "kind", r.origKind.empty() ? r.c.kind : r.origKind },
+            { "inAppeal", r.inAppeal },
             { "god", r.god },
             { "status", r.status },
             { "sealed", sealed },
@@ -409,9 +469,11 @@ namespace
             { "closedAgo", r.status == "closed" ? std::max(0, today - r.closedDay) : 0 },
             { "membersCount", static_cast<int>(r.members.size()) },
             { "verdict", r.verdict },
+            { "punishmentStatus", r.punishmentStatus },
             { "sanctions", r.sanctions },
             { "summary", r.summary },
-            { "canAppeal", r.status == "closed" && r.c.kind != "appeal" && r.appealCount < 2 && r.verdict != "dismissed (no action)" && r.verdict != "dismissed (consensual)" && r.verdict != "nothing" }
+            { "updates", updArr },
+            { "canAppeal", r.status == "closed" && r.appealCount < 2 && r.verdict != "dismissed (no action)" && r.verdict != "dismissed (consensual)" && r.verdict != "nothing" && r.punishmentStatus != "Lifted on appeal" }
         };
         if (!sealed) {
             j["accused"] = r.c.who;
@@ -422,6 +484,7 @@ namespace
             j["deed"] = r.c.text;
             j["file"] = r.c.file;
             j["lines"] = r.c.lines;
+            j["evidence"] = evArr;
             j["canReply"] = r.status == "open" && r.involvesPlayer;
             j["canWitness"] = r.status == "open" && r.involvesPlayer && r.witnesses.size() < 2;
             j["canOffer"] = r.status == "open" && r.involvesPlayer && r.offeredGold == 0;
@@ -436,7 +499,6 @@ namespace
         return j;
     }
 
-    // Chatbox HUD Case tab payload (shows active or un-dismissed closed player-involved room). g_mx held.
     json ChatboxCaseUnlocked()
     {
         for (const auto& r : g_activeRooms) {
@@ -529,6 +591,7 @@ namespace
         const std::string pref = CanonicalGod(a_c.must);
         const std::string god = !pref.empty() ? pref : ((g_rng() % 2) ? divine : prince);
         CaseRoom room;
+        room.origKind = a_c.kind;
         room.c = std::move(a_c);
         room.c.text = Because(room.c);
         room.god = god;
@@ -553,7 +616,7 @@ namespace
         }
         room.msgs.push_back({ "System", "system", "Resolution Center case opened (" + membersText + "). Only participants and moderators can read this session.", NowMs() });
         const bool notifyPlayer = room.involvesPlayer;
-        const std::string title = CaseTitle(room.c);
+        const std::string title = CaseTitle(room);
         std::uint32_t id = 0;
         json cbPush;
         {
@@ -572,6 +635,58 @@ namespace
         return id;
     }
 
+    // 2.9.1: Reopen an EXISTING resolved Case # under the same Case ID for an appeal (never spawn a duplicate Case #).
+    std::uint32_t ReopenCaseForAppeal(std::uint32_t a_caseId, const std::string& a_by, const std::string& a_reason, bool a_waived = false)
+    {
+        const int today = static_cast<int>(Days());
+        json cbPush;
+        std::string god, title;
+        bool involvesPlayer = false;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto it = std::find_if(g_resolvedRooms.begin(), g_resolvedRooms.end(), [&](const CaseRoom& r) { return r.id == a_caseId; });
+            if (it == g_resolvedRooms.end()) return 0;
+            if (it->appealCount >= 2 && !a_waived) return 0;
+            CaseRoom room = std::move(*it);
+            g_resolvedRooms.erase(it);
+            ++room.appealCount;
+            room.inAppeal = true;
+            room.status = "open";
+            room.dismissed = false;
+            room.round = 0;
+            room.busy = false;
+            room.playerSpoke = false;
+            room.nextStep = Clock::now();
+            room.lastStep = Clock::now();
+            room.c.kind = "appeal";
+            room.c.by = Spelt(a_by);
+            room.c.said = Util::Utf8Prefix(a_reason, 260);
+            room.c.was = room.verdict;
+            room.c.waived = a_waived;
+            room.c.appealOf = room.id;
+            const auto pl = Util::Lower(Util::PlayerName());
+            if (!a_by.empty()) {
+                bool has = false;
+                for (const auto& m : room.members) if (Util::Lower(m) == Util::Lower(a_by)) has = true;
+                if (!has) room.members.push_back(Spelt(a_by));
+            }
+            room.involvesPlayer = std::any_of(room.members.begin(), room.members.end(), [&](const std::string& m) { return Util::Lower(m) == pl; });
+            room.updates.push_back({ today, "appeal", Spelt(a_by), "Appeal opened: \"" + Util::Utf8Prefix(a_reason, 200) + "\"" });
+            room.msgs.push_back({ "System", "system", Spelt(a_by) + " reopened Case #" + std::to_string(room.id) + " for appeal: \"" + Util::Utf8Prefix(a_reason, 200) + "\"", NowMs() });
+            god = room.god;
+            title = CaseTitle(room);
+            involvesPlayer = room.involvesPlayer;
+            g_activeRooms.push_back(std::move(room));
+            cbPush = ChatboxCaseUnlocked();
+        }
+        logger::info("Moderators: reopened Case #{} for appeal by {} (presiding: {})", a_caseId, a_by, god);
+        PushAllCaseViews(cbPush);
+        if (involvesPlayer) {
+            Chat::System(std::format("Case #{} ({}) reopened for appeal before {}. http://skyrim.net/cases/{}", a_caseId, title, god, a_caseId));
+        }
+        return a_caseId;
+    }
+
     void Open(Case a_c)
     {
         if (!Moderators::On() || God(a_c.who)) return;
@@ -582,16 +697,15 @@ namespace
         const int cdMin = (a_c.kind == "report" || a_c.kind == "scam" || a_c.kind == "nude_nc" || a_c.kind == "nude_ask" || a_c.kind == "dispute") ? 1 : 6;
         if (const auto it = g_last.find(key); it != g_last.end() && now - it->second < std::chrono::minutes(cdMin)) return;
         if (toRoom) {
-            if (g_roomQueue.size() >= 6) return;
             if (std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return Key(r.c.who) == key && r.c.kind == a_c.kind; })) return;
-            if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
+            if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return Key(c.who) == key && c.kind == a_c.kind; })) return;
             g_last[key] = now;
             a_c.text = Because(a_c);
             logger::info("Moderators: queued Resolution Center case ({}): {}", a_c.kind, a_c.text);
             g_roomQueue.push_back(std::move(a_c));
             return;
         }
-        if (g_cases.size() >= 5 || std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
+        if (g_cases.size() >= 12 || std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return Key(c.who) == key; })) return;
         g_last[key] = now;
         a_c.text = Because(a_c);
         logger::info("Moderators: taken up: {}", a_c.text);
@@ -601,9 +715,9 @@ namespace
     void FinishRoomVerdict(std::uint32_t a_roomId, std::string a_godLine, std::string a_verdictRaw, bool a_removeImage, std::string a_summaryRaw)
     {
         Case c;
-        std::string god, affected;
+        std::string god, affected, origKind, prevVerdict;
         int before = 0;
-        bool involvesPlayer = false;
+        bool isAppeal = false;
         {
             std::scoped_lock lock(g_mx);
             const auto it = std::find_if(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.id == a_roomId; });
@@ -611,13 +725,15 @@ namespace
             it->busy = false;
             c = it->c;
             god = it->god;
+            origKind = it->origKind.empty() ? c.kind : it->origKind;
+            prevVerdict = it->verdict;
+            isAppeal = it->inAppeal || c.kind == "appeal";
             affected = IsChannelTag(c.about) ? std::string{} : c.about;
             before = Before(Key(c.who));
-            involvesPlayer = it->involvesPlayer;
         }
-        const bool isAppeal = c.kind == "appeal";
         const bool expanded = Flag("mdExpandedActions", true);
-        std::string doneLabel = "nothing";
+        std::string doneLabel = prevVerdict.empty() ? "nothing" : prevVerdict;
+        std::string pStatus = "Enforced";
         std::vector<std::string> sanctions;
         bool didRemoveImage = false;
 
@@ -626,8 +742,9 @@ namespace
             const auto second = ModCore::ReadAgain(tmp);
             const bool lifted = c.waived || second == "lifted" || (second.empty() && c.doubt);
             Again(god, c, lifted, a_roomId);
-            doneLabel = lifted ? "verdict lifted" : "verdict stands";
-            sanctions.push_back(doneLabel);
+            pStatus = lifted ? "Lifted on appeal" : "Upheld on appeal";
+            if (lifted) doneLabel = "verdict lifted";
+            sanctions.push_back(lifted ? "verdict lifted" : ("upheld: " + (prevVerdict.empty() ? "original ruling" : prevVerdict)));
         } else {
             auto can = Curses::ForGod(god, c.who);
             std::string tmp = "VERDICT: " + a_verdictRaw;
@@ -638,10 +755,12 @@ namespace
             if (v.what == "nothing" && c.kind == "nude_ask" && !shouldRemove) {
                 Write({ static_cast<int>(Days()), god, c.who, "nothing", c.text, a_roomId });
                 doneLabel = "dismissed (consensual)";
+                pStatus = "Dismissed (consent confirmed)";
                 sanctions.push_back("dismissed");
             } else {
-                doneLabel = Do(god, c, v, a_roomId);
-                if (doneLabel == "nothing") doneLabel = "dismissed (no action)";
+                auto [dl, ps] = Do(god, c, v, a_roomId);
+                doneLabel = (dl == "nothing") ? "dismissed (no action)" : dl;
+                pStatus = ps;
                 sanctions.push_back(doneLabel);
             }
             if (shouldRemove) {
@@ -652,48 +771,61 @@ namespace
         }
         std::string summary = WorldChat::CleanText(a_summaryRaw);
         if (summary.size() < 12) {
-            summary = std::format("Case #{} closed by {} — {}{} ({}): {}{}.", a_roomId, god, Spelt(c.who),
-                affected.empty() ? "" : " & " + affected, CaseTitle(c), doneLabel, didRemoveImage ? "; offending image removed" : "");
+            summary = std::format("Case #{} ({}) — {} {}: {}{}.", a_roomId, god, Spelt(c.who),
+                affected.empty() ? "" : "& " + affected, doneLabel, didRemoveImage ? "; offending image removed" : "");
         } else if (summary.find('#') == std::string::npos) {
             summary = std::format("Case #{} ({}): {}", a_roomId, god, summary);
         }
         if (a_godLine.empty()) {
-            a_godLine = "This case is closed. Verdict: " + doneLabel + (didRemoveImage ? ". The picture has been removed." : ".");
+            a_godLine = isAppeal
+                ? (pStatus == "Lifted on appeal" ? "I have reviewed the appeal. The sanction is lifted." : "I have reviewed the appeal. The original verdict stands.")
+                : ("This case is closed. Verdict: " + doneLabel + (didRemoveImage ? ". The picture has been removed." : "."));
         }
+        const int today = static_cast<int>(Days());
         json cbPush;
         {
             std::scoped_lock lock(g_mx);
             const auto it = std::find_if(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.id == a_roomId; });
             if (it != g_activeRooms.end()) {
                 it->msgs.push_back({ god, "mod", a_godLine, NowMs() });
-                it->msgs.push_back({ "System", "system", "Case closed — " + summary, NowMs() });
+                it->msgs.push_back({ "System", "system", (isAppeal ? "Appeal resolved — " : "Case closed — ") + summary, NowMs() });
+                it->updates.push_back({ today, "ruling", god, (isAppeal ? "Appeal ruling (" + pStatus + "): " : "Verdict (" + doneLabel + "): ") + summary });
                 it->status = "closed";
-                it->closedDay = static_cast<int>(Days());
+                it->inAppeal = false;
+                it->c.kind = origKind;
+                it->closedDay = today;
                 it->verdict = doneLabel;
-                it->sanctions = sanctions;
+                it->punishmentStatus = pStatus;
+                if (!sanctions.empty()) {
+                    if (isAppeal) {
+                        for (const auto& s : sanctions) it->sanctions.push_back(s);
+                    } else {
+                        it->sanctions = sanctions;
+                    }
+                }
                 it->summary = summary;
                 it->closedAt = Clock::now();
                 g_resolvedRooms.push_front(std::move(*it));
                 g_activeRooms.erase(it);
-                while (g_resolvedRooms.size() > 30) g_resolvedRooms.pop_back();
+                while (g_resolvedRooms.size() > kMaxResolvedCases) g_resolvedRooms.pop_back();
                 cbPush = ChatboxCaseUnlocked();
             }
         }
         PushAllCaseViews(cbPush);
-        WorldChat::Notice(std::format("{} http://skyrim.net/cases/{}", summary, a_roomId));
+        WorldChat::Notice(std::format("{} [{}] http://skyrim.net/cases/{}", summary, doneLabel, a_roomId));
         Browser::ModsAgain();
-        logger::info("Moderators: closed Resolution Center case #{}: {}", a_roomId, summary);
+        logger::info("Moderators: closed Resolution Center case #{}: {} [{}]", a_roomId, summary, doneLabel);
     }
 
     void StepRoom()   // game thread
     {
         if (!Moderators::On()) return;
-        // 1. Promote queued cases into active slots (up to 4 concurrent)
+        // 1. Promote queued cases into active sessions immediately (no artificial concurrency cap)
         {
             std::optional<Case> nextCase;
             {
                 std::scoped_lock lock(g_mx);
-                if (g_activeRooms.size() < 4 && !g_roomQueue.empty()) {
+                if (!g_roomQueue.empty()) {
                     nextCase = std::move(g_roomQueue.front());
                     g_roomQueue.pop_front();
                 }
@@ -751,7 +883,7 @@ namespace
                 accused = r.c.who;
                 affected = IsChannelTag(r.c.about) ? std::string{} : r.c.about;
                 reporter = r.c.by;
-                kind = r.c.kind;
+                kind = r.inAppeal ? std::string("appeal") : r.c.kind;
                 deed = r.c.text;
                 caption = r.c.caption;
                 wasVerdict = r.c.was;
@@ -787,8 +919,8 @@ namespace
                 std::string msg;
                 if (kind == "nude_ask") msg = accused + ", did " + affected + " consent to you posting that naked picture of them? " + affected + ", speak plainly.";
                 else if (kind == "nude_nc") msg = accused + ", " + affected + " has reported you for sharing a naked picture of them without consent. Explain yourself.";
-                else if (kind == "scam") msg = accused + ", you have been brought before the Resolution Center over a trade dispute. State your side.";
-                else if (kind == "appeal") msg = "I have reopened this matter to hear your appeal, " + reporter + ". Speak briefly.";
+                else if (kind == "scam") msg = accused + ", you have been brought before the Resolution Center over a trade scam. State your side.";
+                else if (kind == "appeal") msg = "I have reopened Case #" + std::to_string(roomId) + " to hear your appeal, " + reporter + ". Speak briefly.";
                 else msg = accused + ", this dispute is before me: " + deed + ". Both sides may speak.";
                 json cbPush;
                 {
@@ -913,7 +1045,6 @@ namespace
                         PushAllCaseViews(cbPush);
                         return;
                     }
-                    // phase == "verdict"
                     std::string godLine, verdictRaw, summaryRaw;
                     bool removeImg = false;
                     std::istringstream iss(raw);
@@ -940,72 +1071,43 @@ namespace
         if (!queued) runFallback();
     }
 
-    // 2.9.0: Organic NPC-initiated Resolution Center disputes (runs every ~14–22 min when idle)
-    void MaybeNpcDispute()
-    {
-        if (!Moderators::On() || !Flag("mdCaseRooms", true) || !Flag("mdNpcDisputes", true)) return;
-        const auto now = Clock::now();
-        {
-            std::scoped_lock lock(g_mx);
-            if (g_nextNpcDispute == Clock::time_point{}) {
-                g_nextNpcDispute = now + std::chrono::minutes(4 + (g_rng() % 5));
-                return;
-            }
-            if (now < g_nextNpcDispute || g_activeRooms.size() >= 2 || !g_roomQueue.empty()) return;
-            g_nextNpcDispute = now + std::chrono::minutes(14 + (g_rng() % 9));
-        }
-        const auto roster = WorldChat::Roster();
-        std::vector<std::string> mortals;
-        for (const auto& r : roster) {
-            if (r.group != "divine" && !r.name.empty() && !God(r.name)) mortals.push_back(r.name);
-        }
-        if (mortals.size() < 4) return;
-        const auto a = mortals[g_rng() % mortals.size()];
-        std::string b;
-        for (int tries = 0; tries < 10; ++tries) {
-            const auto cand = mortals[g_rng() % mortals.size()];
-            if (Util::Lower(cand) != Util::Lower(a) && !Moderators::TruceBetween(a, cand)) { b = cand; break; }
-        }
-        if (b.empty()) return;
-        static constexpr std::array<std::pair<const char*, const char*>, 5> kKinds = { {
-            { "scam", "filed a trade dispute claiming %a shorted them on a resonator deal" },
-            { "wall_abuse", "reported %a for leaving insulting messages on their SkyBook wall" },
-            { "dispute", "opened a formal dispute against %a over a public feud in World chat" },
-            { "impersonation", "accused %a of falsely claiming rank and speaking for their order" },
-            { "contest", "disputed %a's conduct in a recent host challenge" }
-        } };
-        const auto& [k, tpl] = kKinds[g_rng() % kKinds.size()];
-        std::string desc = tpl;
-        if (const auto pos = desc.find("%a"); pos != std::string::npos) desc.replace(pos, 2, a);
-        Case c{ k, a, b, b, {} };
-        c.text = b + " " + desc;
-        Open(std::move(c));
-    }
-
     void Objection(const std::string& a_name, const std::string& a_text, const std::string& a_to)
     {
         if (!ModCore::Objects(a_text)) return;
         const bool useRoom = Flag("mdCaseRooms", true);
         const auto by = Key(a_name), low = Util::Lower(a_text), to = Util::Lower(a_to);
-        std::scoped_lock lock(g_mx);
-        for (auto it = g_judged.rbegin(); it != g_judged.rend(); ++it) {
-            auto& j = *it;
-            const auto god = Util::Lower(j.god);
-            if (Days() - j.day > 1.05 || j.day > Days() || (to != god && low.find(god) == std::string::npos)) continue;
-            const bool owner = !j.about.empty() && Key(j.about) == by;
-            if (!owner && by != Key(j.who) && !by.empty()) continue;
-            const bool waived = owner && j.kind == "doxxing" && !ModCore::Minds(a_text);
-            if (j.again >= 2 && !waived) return;
-            if (std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
-            if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
-            if (std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.c.kind == "appeal" && r.god == j.god && Key(r.c.who) == Key(j.who); })) return;
-            ++j.again;
-            Case c{ "appeal", j.who, j.about, Spelt(a_name), j.lines };
-            c.text = j.text, c.doubt = j.doubt, c.must = j.god, c.said = Util::Utf8Prefix(a_text, 300), c.was = j.what, c.waived = waived;
-            logger::info("Moderators: {} objects to {}'s verdict on {}: {} looks again", c.by, j.god, j.who, j.god);
-            if (useRoom) g_roomQueue.push_front(std::move(c));
-            else g_cases.push_front(std::move(c));
-            return;
+        std::uint32_t reopenId = 0;
+        bool reopenWaived = false;
+        {
+            std::scoped_lock lock(g_mx);
+            for (auto it = g_judged.rbegin(); it != g_judged.rend(); ++it) {
+                auto& j = *it;
+                const auto god = Util::Lower(j.god);
+                if (Days() - j.day > 1.05 || j.day > Days() || (to != god && low.find(god) == std::string::npos)) continue;
+                const bool owner = !j.about.empty() && Key(j.about) == by;
+                if (!owner && by != Key(j.who) && !by.empty()) continue;
+                const bool waived = owner && j.kind == "doxxing" && !ModCore::Minds(a_text);
+                if (j.again >= 2 && !waived) return;
+                if (std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == j.god && Key(c.who) == Key(j.who); })) return;
+                if (std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.inAppeal && r.god == j.god && Key(r.c.who) == Key(j.who); })) return;
+                ++j.again;
+                if (useRoom && j.caseId != 0) {
+                    reopenId = j.caseId;
+                    reopenWaived = waived;
+                    break;
+                }
+                Case c{ "appeal", j.who, j.about, Spelt(a_name), j.lines };
+                c.text = j.text, c.doubt = j.doubt, c.must = j.god, c.said = Util::Utf8Prefix(a_text, 300), c.was = j.what, c.waived = waived;
+                logger::info("Moderators: {} objects to {}'s verdict on {}: {} looks again", c.by, j.god, j.who, j.god);
+                g_cases.push_front(std::move(c));
+                return;
+            }
+        }
+        if (reopenId) {
+            // Reopen the SAME Case # on game thread rather than spawning a duplicate case number
+            Util::RunOnGameThread([reopenId, byName = Spelt(a_name), a_text, reopenWaived]() {
+                ReopenCaseForAppeal(reopenId, byName, a_text, reopenWaived);
+            });
         }
     }
 }
@@ -1018,16 +1120,16 @@ namespace Moderators
     {
         std::scoped_lock lock(g_mx);
         return std::any_of(g_cases.begin(), g_cases.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; }) ||
-               std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return c.kind == "appeal" && c.must == a_god; }) ||
-               std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.status == "open" && r.c.kind == "appeal" && r.god == a_god; });
+               std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return r.status == "open" && r.inAppeal && r.god == a_god; });
     }
 
     std::pair<std::string, std::string> Duty() { return ModCore::Duty(static_cast<int>(Days())); }
 
-    void Read(const std::string& a_name, const std::string& a_text, const std::string& a_to, const std::string& a_chan, bool a_reply)
+    void Read(const std::string& a_name, const std::string& a_text, const std::string& a_to, const std::string& a_chan, bool a_reply, std::uint32_t a_postId)
     {
         if (!On() || a_text.empty() || God(a_name)) return;
-        CheckApology(a_name, a_text);
+        // 2.9.1: If this post fulfills an ordered public apology, NEVER treat it as a verdict appeal/objection!
+        if (CheckApology(a_name, a_text)) return;
         Objection(a_name, a_text, a_to);
         std::optional<ModCore::Found> f;
         {
@@ -1035,8 +1137,18 @@ namespace Moderators
             f = g_watch.Read({ Key(a_name), a_text, a_to.empty() ? std::string("-") : Key(a_to), std::chrono::duration<double>(Clock::now().time_since_epoch()).count(), a_chan.empty() ? std::string("chat") : a_chan, a_reply }, Flag("mdStrict", false));
         }
         if (!f) return;
+        const std::string chanLbl = ChanTagLabel(a_chan);
+        auto makePostEv = [&](const std::vector<std::string>& lns) {
+            std::vector<EvidenceItem> ev;
+            for (std::size_t i = 0; i < lns.size(); ++i) {
+                const bool last = (i + 1 == lns.size());
+                ev.push_back({ "post", chanLbl + (last && a_postId ? (" Post #" + std::to_string(a_postId)) : " Chat Post"), Util::Utf8Prefix(lns[i], 240), "", last ? a_postId : 0u });
+            }
+            return ev;
+        };
         if (f->kind == "offtopic") {
-            Case c{ "offtopic", Spelt(a_name), f->about, "", f->lines };
+            Case c{ "offtopic", Spelt(a_name), f->about, "", f->lines, makePostEv(f->lines) };
+            c.postId = a_postId;
             c.doubt = f->lines.size() < 2;
             Open(std::move(c));
             return;
@@ -1045,13 +1157,16 @@ namespace Moderators
             f->about.clear();
             if (f->kind == "cruelty") return;
         }
-        Case c{ f->kind, Spelt(a_name), a_to, f->kind == "cruelty" ? Spelt(a_to) : std::string{}, f->lines };
+        Case c{ f->kind, Spelt(a_name), a_to, f->kind == "cruelty" ? Spelt(a_to) : std::string{}, f->lines, makePostEv(f->lines) };
+        c.postId = a_postId;
         Open(std::move(c));
     }
 
-    void GaveAway(const std::string& a_name, const std::string& a_whom, const std::string& a_share, const std::string& a_line, bool a_plain)
+    void GaveAway(const std::string& a_name, const std::string& a_whom, const std::string& a_share, const std::string& a_line, bool a_plain, std::uint32_t a_postId)
     {
-        Case c{ "doxxing", Spelt(a_name), a_whom, "", { a_line } };
+        std::vector<EvidenceItem> ev{ { "doxx", a_postId ? ("World Post #" + std::to_string(a_postId)) : "World Chat Post", Util::Utf8Prefix(a_line, 240), "", a_postId } };
+        Case c{ "doxxing", Spelt(a_name), a_whom, "", { a_line }, std::move(ev) };
+        c.postId = a_postId;
         c.doubt = !a_plain;
         const auto keeps = a_whom + " shows where they are to " + (a_share == "friends" ? "friends only" : "nobody");
         c.text = a_plain ? c.who + " told the whole channel where " + a_whom + " is. " + keeps + ". That is doxxing" : c.who + " wrote something with " + a_whom + " and a place in it, and " + keeps;
@@ -1070,6 +1185,8 @@ namespace Moderators
             if (const auto it = g_last.find(Key(a_name)); it != g_last.end() && Clock::now() - it->second < std::chrono::minutes(1)) return a_name + " has only just been looked at.";
         }
         if (c.lines.empty() && a_why.empty()) return a_name + " has written nothing lately that anyone could look at. Add a reason or open a dispute in the Resolution Center.";
+        if (!a_why.empty()) c.evidence.push_back({ "statement", "Complainant Statement (" + Util::PlayerName() + ")", Util::Utf8Prefix(a_why, 240), "", 0 });
+        for (const auto& ln : c.lines) c.evidence.push_back({ "post", "Recent Chat Post by " + a_name, Util::Utf8Prefix(ln, 240), "", 0 });
         c.text = Util::PlayerName() + " reported " + a_name + (a_why.empty() ? std::string{} : ": " + Util::Utf8Prefix(a_why, 200));
         Open(std::move(c));
         return "Case opened in the Resolution Center. A moderator will summon " + a_name + " shortly.";
@@ -1086,8 +1203,9 @@ namespace Moderators
                 return a_name + " has only just been looked at.";
             }
         }
-        const auto evidence = std::format("Bid {} gold on {} (seller asked {} gold)", a_bid, a_item, a_asked);
-        Case c{ "scam", Spelt(a_name), Util::PlayerName(), Util::PlayerName(), { evidence } };
+        const auto evidenceText = std::format("Bid {} gold on {} (seller asked {} gold)", a_bid, a_item, a_asked);
+        Case c{ "scam", Spelt(a_name), Util::PlayerName(), Util::PlayerName(), { evidenceText },
+            { { "trade", "Trade Offer Card Bid", evidenceText, "", 0 } } };
         c.text = std::format("{} reported {} for a trade scam: bidding {} gold on {} when {} gold was asked", Util::PlayerName(), c.who, a_bid, a_item, a_asked);
         Open(std::move(c));
         return std::format("Opened a trade scam case against {} ({}g bid) in the Resolution Center.", c.who, a_bid);
@@ -1107,11 +1225,12 @@ namespace Moderators
         Case c{ cat, who, Util::PlayerName(), Util::PlayerName(), {} };
         {
             std::scoped_lock lock(g_mx);
-            if (g_activeRooms.size() >= 4) return "Four cases are already in session. Wait for one to conclude.";
             c.lines = g_watch.Lately(Key(who), 5);
         }
         c.must = CanonicalGod(a_preferredGod);
         c.text = std::format("{} filed a {} case against {}: {}", Util::PlayerName(), CaseTitle(c), who, Util::Utf8Prefix(why, 240));
+        c.evidence.push_back({ "statement", "Complainant Statement (" + Util::PlayerName() + ")", Util::Utf8Prefix(why, 240), "", 0 });
+        for (const auto& ln : c.lines) c.evidence.push_back({ "post", "Recent Chat Post by " + who, Util::Utf8Prefix(ln, 240), "", 0 });
         c.lines.insert(c.lines.begin(), "Complainant statement: \"" + Util::Utf8Prefix(why, 240) + "\"");
         const auto id = StartRoomNow(std::move(c));
         return std::format("ok:{}", id);
@@ -1120,7 +1239,11 @@ namespace Moderators
     void ReportNude(const std::string& a_poster, const std::string& a_subject, const std::string& a_file, std::uint32_t a_postId, const std::string& a_caption, const std::string& a_why)
     {
         if (!On() || a_poster.empty() || a_subject.empty() || God(a_poster)) return;
-        Case c{ "nude_nc", Spelt(a_poster), Spelt(a_subject), Spelt(a_subject), {} };
+        std::vector<EvidenceItem> ev;
+        ev.push_back({ "image", a_postId ? ("Flagged Picture (Post #" + std::to_string(a_postId) + ")") : "Flagged SkyBook Upload",
+            a_caption.empty() ? ("Naked picture of " + Spelt(a_subject) + " posted by " + Spelt(a_poster)) : ("Caption: \"" + Util::Utf8Prefix(a_caption, 200) + "\""), a_file, a_postId });
+        if (!a_why.empty()) ev.push_back({ "statement", Spelt(a_subject) + "'s Report", Util::Utf8Prefix(a_why, 200), "", 0 });
+        Case c{ "nude_nc", Spelt(a_poster), Spelt(a_subject), Spelt(a_subject), {}, std::move(ev) };
         if (!a_caption.empty()) c.lines.push_back("Post caption: \"" + Util::Utf8Prefix(a_caption, 180) + "\"");
         if (!a_why.empty()) c.lines.push_back(Spelt(a_subject) + " says: \"" + Util::Utf8Prefix(a_why, 180) + "\"");
         c.file = a_file;
@@ -1133,7 +1256,11 @@ namespace Moderators
     void AskNudeConsent(const std::string& a_poster, const std::string& a_subject, const std::string& a_file, std::uint32_t a_postId, const std::string& a_caption)
     {
         if (!On() || a_poster.empty() || a_subject.empty() || God(a_poster)) return;
-        Case c{ "nude_ask", Spelt(a_poster), Spelt(a_subject), "", {} };
+        std::vector<EvidenceItem> ev{
+            { "image", a_postId ? ("Flagged Picture (Post #" + std::to_string(a_postId) + ")") : "Flagged SkyBook Upload",
+              a_caption.empty() ? ("Naked picture of " + Spelt(a_subject) + " posted by " + Spelt(a_poster)) : ("Caption: \"" + Util::Utf8Prefix(a_caption, 200) + "\""), a_file, a_postId }
+        };
+        Case c{ "nude_ask", Spelt(a_poster), Spelt(a_subject), "", {}, std::move(ev) };
         if (!a_caption.empty()) c.lines.push_back("Post caption: \"" + Util::Utf8Prefix(a_caption, 180) + "\"");
         c.file = a_file;
         c.postId = a_postId;
@@ -1171,6 +1298,7 @@ namespace Moderators
     {
         const auto wit = Util::Trim(a_witness);
         if (wit.empty() || God(wit) || Key(wit).empty()) return "Choose an NPC witness to summon.";
+        const int today = static_cast<int>(Days());
         json cbPush;
         {
             std::scoped_lock lock(g_mx);
@@ -1180,6 +1308,7 @@ namespace Moderators
             for (const auto& m : it->members) if (Util::Lower(m) == Util::Lower(wit)) return wit + " is already in this case.";
             it->members.push_back(wit);
             it->witnesses.push_back(wit);
+            it->updates.push_back({ today, "witness", Util::PlayerName(), "Summoned " + wit + " as witness." });
             it->msgs.push_back({ "System", "system", Util::PlayerName() + " summoned " + wit + " as a witness.", NowMs() });
             it->round = std::min(it->round, 1);
             if (!it->busy) it->nextStep = Clock::now() + std::chrono::seconds(2);
@@ -1192,6 +1321,7 @@ namespace Moderators
     std::string CaseOffer(std::uint32_t a_id, const std::string& a_kind, int a_gold)
     {
         const int gold = std::clamp(a_gold, 0, 500);
+        const int today = static_cast<int>(Days());
         json cbPush;
         {
             std::scoped_lock lock(g_mx);
@@ -1204,6 +1334,7 @@ namespace Moderators
             } else {
                 line = "I apologize for my part in this and ask for a peaceful truce so we can close this case.";
             }
+            it->updates.push_back({ today, "offer", Util::PlayerName(), line });
             it->msgs.push_back({ Util::PlayerName(), "player", line, NowMs() });
             it->playerSpoke = true;
             if (!it->busy) it->nextStep = Clock::now() + std::chrono::milliseconds(1500);
@@ -1218,29 +1349,15 @@ namespace Moderators
         if (!On()) return "Moderation is turned off.";
         const auto why = Util::Trim(a_reason);
         if (why.size() < 4) return "Explain briefly why you are appealing this verdict.";
-        Case c;
         {
             std::scoped_lock lock(g_mx);
-            if (g_activeRooms.size() >= 4) return "Four cases are already open. Wait a moment before appealing.";
             const auto it = std::find_if(g_resolvedRooms.begin(), g_resolvedRooms.end(), [&](const CaseRoom& r) { return r.id == a_id; });
             if (it == g_resolvedRooms.end()) return "That resolved case could not be found.";
-            if (it->c.kind == "appeal") return "An appeal verdict is final.";
             if (it->appealCount >= 2) return "This case has already reached its appeal limit.";
-            ++it->appealCount;
-            c.kind = "appeal";
-            c.who = it->c.who;
-            c.about = it->c.about;
-            c.by = Util::PlayerName();
-            c.lines = it->c.lines;
-            c.text = std::format("Appeal of Case #{} ({}): {}", a_id, it->verdict, Util::Utf8Prefix(why, 200));
-            c.must = it->god;
-            c.was = it->verdict;
-            c.said = Util::Utf8Prefix(why, 240);
-            c.appealOf = a_id;
-            c.doubt = it->c.doubt;
         }
-        const auto newId = StartRoomNow(std::move(c));
-        return std::format("ok:{}", newId);
+        const auto reopened = ReopenCaseForAppeal(a_id, Util::PlayerName(), why, false);
+        if (!reopened) return "Could not reopen that case for appeal.";
+        return std::format("ok:{}", reopened);
     }
 
     void DismissCase()
@@ -1446,28 +1563,40 @@ namespace Moderators
         return false;
     }
 
-    void CheckApology(const std::string& a_name, const std::string& a_text)
+    bool CheckApology(const std::string& a_name, const std::string& a_text)
     {
         const auto key = Key(a_name);
         ApologyOrder ord;
         bool had = false;
+        const int today = static_cast<int>(Days());
         {
             std::scoped_lock lock(g_mx);
             const auto it = g_apologies.find(key);
-            if (it == g_apologies.end() || it->second.until <= Days()) return;
+            if (it == g_apologies.end() || it->second.until <= Days()) return false;
             const auto low = ModCore::Plain(a_text);
-            if (!ModCore::HasAny(low, { "sorry", "apolog", "forgive", "regret", "my fault", "i was wrong", "won't happen again", "wont happen again" })) return;
+            if (!ModCore::HasAny(low, { "sorry", "apolog", "forgive", "regret", "my fault", "i was wrong", "won't happen again", "wont happen again" })) return false;
             ord = it->second;
             g_apologies.erase(it);
             had = true;
+            // Attach apology fulfillment update onto the SAME Case #
+            if (ord.caseId) {
+                for (auto& r : g_resolvedRooms) {
+                    if (r.id == ord.caseId) {
+                        r.punishmentStatus = "Fulfilled (public apology posted)";
+                        r.updates.push_back({ today, "fulfillment", ord.who, ord.who + " posted the ordered public apology in World chat: \"" + Util::Utf8Prefix(a_text, 160) + "\"" });
+                        break;
+                    }
+                }
+            }
         }
         if (had) {
-            logger::info("Moderators: {} fulfilled ordered public apology (from {})", ord.who, ord.god);
-            Write({ static_cast<int>(Days()), ord.god, ord.who, "apology", "Fulfilled ordered public apology" + (ord.to.empty() ? "" : " to " + ord.to) + "." });
+            logger::info("Moderators: {} fulfilled ordered public apology for Case #{} (from {})", ord.who, ord.caseId, ord.god);
+            Write({ today, ord.god, ord.who, "apology", "Fulfilled ordered public apology" + (ord.to.empty() ? "" : " to " + ord.to) + ".", ord.caseId });
             if (key.empty()) Chat::System(ord.god + " acknowledges your public apology. The order is fulfilled.");
             Browser::ModsAgain();
             Browser::CasesAgain();
         }
+        return had;
     }
 
     json StandingOf(const std::string& a_name)
@@ -1502,7 +1631,7 @@ namespace Moderators
     {
         if (On() && Flag("mdMotd", true)) Morning();
         StepRoom();
-        MaybeNpcDispute();
+        // 2.9.1: Zero synthetic/fabricated NPC disputes — every case must originate from a real committed Oculory event!
         std::optional<Case> c;
         {
             std::scoped_lock lock(g_mx);
@@ -1602,32 +1731,35 @@ namespace Moderators
         json log = json::array();
         for (const auto& e : g_log) log.push_back({ { "d", e.day }, { "g", e.god }, { "w", e.who }, { "v", e.what }, { "y", e.why }, { "c", e.caseId } });
         json judged = json::array();
-        for (const auto& x : g_judged) judged.push_back({ { "g", x.god }, { "w", x.who }, { "a", x.about }, { "k", x.kind }, { "v", x.what }, { "t", x.text }, { "l", x.lines }, { "d", x.day }, { "u", x.doubt }, { "n", x.again } });
+        for (const auto& x : g_judged) judged.push_back({ { "g", x.god }, { "w", x.who }, { "a", x.about }, { "k", x.kind }, { "v", x.what }, { "t", x.text }, { "l", x.lines }, { "d", x.day }, { "u", x.doubt }, { "n", x.again }, { "c", x.caseId } });
         json resolved = json::array();
         for (const auto& r : g_resolvedRooms) {
-            json msgs = json::array();
+            json msgs = json::array(), evs = json::array(), upds = json::array();
             if (r.involvesPlayer) {
                 for (const auto& m : r.msgs) msgs.push_back({ { "w", m.who }, { "r", m.role }, { "t", m.text }, { "m", m.ms } });
             }
+            for (const auto& e : r.c.evidence) evs.push_back({ { "k", e.kind }, { "l", e.label }, { "t", e.text }, { "f", e.file }, { "p", e.postId } });
+            for (const auto& u : r.updates) upds.push_back({ { "d", u.day }, { "k", u.kind }, { "b", u.by }, { "t", u.text } });
             resolved.push_back({
-                { "id", r.id }, { "k", r.c.kind }, { "w", r.c.who }, { "a", r.c.about }, { "b", r.c.by },
+                { "id", r.id }, { "k", r.origKind.empty() ? r.c.kind : r.origKind }, { "w", r.c.who }, { "a", r.c.about }, { "b", r.c.by },
                 { "t", r.c.text }, { "f", r.c.file }, { "g", r.god }, { "mem", r.members }, { "wit", r.witnesses },
                 { "ip", r.involvesPlayer }, { "od", r.openedDay }, { "cd", r.closedDay }, { "ac", r.appealCount },
-                { "v", r.verdict }, { "s", r.summary }, { "sn", r.sanctions }, { "msgs", msgs }
+                { "v", r.verdict }, { "ps", r.punishmentStatus }, { "s", r.summary }, { "sn", r.sanctions },
+                { "ev", evs }, { "up", upds }, { "msgs", msgs }
             });
         }
         json restr = json::object();
         for (const auto& [k, vec] : g_restrict) {
             json arr = json::array();
-            for (const auto& r : vec) arr.push_back({ { "s", r.scope }, { "g", r.god }, { "y", r.why }, { "u", r.until } });
+            for (const auto& r : vec) arr.push_back({ { "s", r.scope }, { "g", r.god }, { "y", r.why }, { "u", r.until }, { "c", r.caseId } });
             if (!arr.empty()) restr[k] = arr;
         }
         json prob = json::object();
-        for (const auto& [k, p] : g_probation) prob[k] = { { "g", p.god }, { "y", p.why }, { "u", p.until } };
+        for (const auto& [k, p] : g_probation) prob[k] = { { "g", p.god }, { "y", p.why }, { "u", p.until }, { "c", p.caseId } };
         json apol = json::object();
-        for (const auto& [k, a] : g_apologies) apol[k] = { { "w", a.who }, { "t", a.to }, { "g", a.god }, { "y", a.why }, { "u", a.until } };
+        for (const auto& [k, a] : g_apologies) apol[k] = { { "w", a.who }, { "t", a.to }, { "g", a.god }, { "y", a.why }, { "u", a.until }, { "c", a.caseId } };
         json tru = json::array();
-        for (const auto& t : g_truces) tru.push_back({ { "a", t.a }, { "b", t.b }, { "g", t.god }, { "u", t.until } });
+        for (const auto& t : g_truces) tru.push_back({ { "a", t.a }, { "b", t.b }, { "g", t.god }, { "u", t.until }, { "c", t.caseId } });
         return {
             { "judged", judged }, { "log", log }, { "before", g_before }, { "silent", g_silent },
             { "restrict", restr }, { "probation", prob }, { "apologies", apol }, { "truces", tru },
@@ -1646,7 +1778,6 @@ namespace Moderators
             g_log.clear(), g_before.clear(), g_silent.clear(), g_restrict.clear(), g_probation.clear(), g_apologies.clear(), g_truces.clear();
             g_last.clear(), g_judged.clear();
             g_nextRoomId = 1;
-            g_nextNpcDispute = {};
             g_motd = {}, g_motdBefore.clear();
         }
         if (hadPlayerRoom) PushAllCaseViews({ { "active", false } });
@@ -1662,31 +1793,32 @@ namespace Moderators
         }
         try {
             for (const auto& x : a_j.value("judged", json::array())) {
-                g_judged.push_back({ x.value("g", std::string{}), x.value("w", std::string{}), x.value("a", std::string{}), x.value("k", std::string{}), x.value("v", std::string{}), x.value("t", std::string{}), x.value("l", std::vector<std::string>{}), x.value("d", 0.0), x.value("u", false), x.value("n", 0) });
+                g_judged.push_back({ x.value("g", std::string{}), x.value("w", std::string{}), x.value("a", std::string{}), x.value("k", std::string{}), x.value("v", std::string{}), x.value("t", std::string{}), x.value("l", std::vector<std::string>{}), x.value("d", 0.0), x.value("u", false), x.value("n", 0), x.value("c", 0u) });
             }
             g_before = a_j.value("before", json::object()).get<std::map<std::string, std::vector<int>>>();
             g_silent = a_j.value("silent", json::object()).get<std::map<std::string, double>>();
             if (a_j.contains("restrict") && a_j["restrict"].is_object()) {
                 for (const auto& [k, arr] : a_j["restrict"].items()) {
                     if (!arr.is_array()) continue;
-                    for (const auto& r : arr) g_restrict[k].push_back({ r.value("s", std::string{}), r.value("g", std::string{}), r.value("y", std::string{}), r.value("u", 0.0) });
+                    for (const auto& r : arr) g_restrict[k].push_back({ r.value("s", std::string{}), r.value("g", std::string{}), r.value("y", std::string{}), r.value("u", 0.0), r.value("c", 0u) });
                 }
             }
             if (a_j.contains("probation") && a_j["probation"].is_object()) {
-                for (const auto& [k, p] : a_j["probation"].items()) g_probation[k] = { p.value("g", std::string{}), p.value("y", std::string{}), p.value("u", 0.0) };
+                for (const auto& [k, p] : a_j["probation"].items()) g_probation[k] = { p.value("g", std::string{}), p.value("y", std::string{}), p.value("u", 0.0), p.value("c", 0u) };
             }
             if (a_j.contains("apologies") && a_j["apologies"].is_object()) {
-                for (const auto& [k, a] : a_j["apologies"].items()) g_apologies[k] = { a.value("w", std::string{}), a.value("t", std::string{}), a.value("g", std::string{}), a.value("y", std::string{}), a.value("u", 0.0) };
+                for (const auto& [k, a] : a_j["apologies"].items()) g_apologies[k] = { a.value("w", std::string{}), a.value("t", std::string{}), a.value("g", std::string{}), a.value("y", std::string{}), a.value("u", 0.0), a.value("c", 0u) };
             }
             for (const auto& t : a_j.value("truces", json::array())) {
-                g_truces.push_back({ t.value("a", std::string{}), t.value("b", std::string{}), t.value("g", std::string{}), t.value("u", 0.0) });
+                g_truces.push_back({ t.value("a", std::string{}), t.value("b", std::string{}), t.value("g", std::string{}), t.value("u", 0.0), t.value("c", 0u) });
             }
             g_nextRoomId = std::max(1u, a_j.value("nextRoomId", 1u));
             for (const auto& rx : a_j.value("resolved", json::array())) {
                 CaseRoom r;
                 r.id = rx.value("id", 0u);
                 if (!r.id) continue;
-                r.c.kind = rx.value("k", std::string("dispute"));
+                r.origKind = rx.value("k", std::string("dispute"));
+                r.c.kind = r.origKind;
                 r.c.who = rx.value("w", std::string{});
                 r.c.about = rx.value("a", std::string{});
                 r.c.by = rx.value("b", std::string{});
@@ -1702,8 +1834,15 @@ namespace Moderators
                 r.appealCount = rx.value("ac", 0);
                 r.status = "closed";
                 r.verdict = rx.value("v", std::string{});
+                r.punishmentStatus = rx.value("ps", std::string{});
                 r.summary = rx.value("s", std::string{});
                 r.sanctions = rx.value("sn", std::vector<std::string>{});
+                for (const auto& ex : rx.value("ev", json::array())) {
+                    r.c.evidence.push_back({ ex.value("k", std::string{}), ex.value("l", std::string{}), ex.value("t", std::string{}), ex.value("f", std::string{}), ex.value("p", 0u) });
+                }
+                for (const auto& ux : rx.value("up", json::array())) {
+                    r.updates.push_back({ ux.value("d", 0), ux.value("k", std::string{}), ux.value("b", std::string{}), ux.value("t", std::string{}) });
+                }
                 for (const auto& mx : rx.value("msgs", json::array())) {
                     r.msgs.push_back({ mx.value("w", std::string{}), mx.value("r", std::string{}), mx.value("t", std::string{}), mx.value("m", std::int64_t{ 0 }) });
                 }

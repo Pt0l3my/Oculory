@@ -33,10 +33,23 @@ namespace
     }
 
     std::atomic<const OGazeAPI::Interface*> g_api{ nullptr };
+    std::atomic<void (*)(float)> g_eyeCb{ nullptr };
+    std::atomic<bool> g_eyeCbRegistered{ false };
     std::mutex g_mx;
     // Per-actor held hand bitmask (bit 0 = left, bit 1 = right) so SetHandHeld is called only on transitions
     std::map<RE::FormID, std::uint8_t> g_hands;
     std::map<RE::FormID, bool> g_heldGaze;
+
+    void TryBindEyeCallback(const OGazeAPI::Interface* a_iface)
+    {
+        if (!a_iface || !a_iface->AddFrameCallback) return;
+        auto* cb = g_eyeCb.load(std::memory_order_acquire);
+        if (!cb) return;
+        if (!g_eyeCbRegistered.exchange(true)) {
+            const bool ok = a_iface->AddFrameCallback(cb);
+            logger::info("OGazeLink: post-OGaze eye frame callback {}", ok ? "registered" : "declined");
+        }
+    }
 
     void OnOGazeMessage(SKSE::MessagingInterface::Message* a_msg)
     {
@@ -45,6 +58,7 @@ namespace
         if (!iface || iface->version < OGazeAPI::kVersion) return;
         g_api.store(iface, std::memory_order_release);
         logger::info("OGazeLink: connected to OGaze API v{}", iface->version);
+        TryBindEyeCallback(iface);
     }
 }
 
@@ -130,6 +144,12 @@ namespace OGazeLink
         }
         if (Scenes::In(a_actor) && !(api->Ignored && api->Ignored(a_actor))) return true;
         return false;
+    }
+
+    void RegisterEyeCallback(void (*a_cb)(float))
+    {
+        g_eyeCb.store(a_cb, std::memory_order_release);
+        TryBindEyeCallback(g_api.load(std::memory_order_acquire));
     }
 
     void Clear()

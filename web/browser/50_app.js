@@ -404,7 +404,7 @@ function goTo(v) {
     return;
   }
   const [k, a, b, c] = v.split(':');
-  if (k === 'tab') return openSite(a);
+  if (k === 'tab') return a === 'cases' ? openSite('cases', { p: 'cases', id: 0 }) : openSite(a);
   if (k === 'book') {
     if (a === 'firms') { bookQuery = ''; return openSite('skybook', { p: 'book', v: a }); }
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
