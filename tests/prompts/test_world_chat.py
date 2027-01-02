@@ -134,10 +134,10 @@ def judge(**kw):   # 2.4.0: a god on duty looks at a case
     ad.update(kw); return ctx(trigger={"kind": "divine", "text": "", "to": "Hermaeus Mora", "ad": ad}, lexicon_god={"who": "Hermaeus Mora", "entries": [{"id": "whereabouts", "title": "Whereabouts", "brief": "People show where they are."}]})
 check("a god judges", judge(),
       want=["Hermaeus Mora is one of the day's two moderators in World chat, and looks at this: Nazeem has just told the whole channel where Lydia is.\nWhat Nazeem wrote:\n- Lydia is asleep at Breezehome\n",
-            "How often Nazeem was told off in the week before this: 1. Quarrels", "Write exactly two lines, as\n[Chat] Hermaeus Mora: <to Nazeem by name", "VERDICT: <nothing, or warning, or curse and the name of one below>", "- footnotes (Every claim gets three footnotes)\n- overdue (A book floats behind them)\n",
+            "How often Nazeem was told off in the week before this: 1. Quarrels", "Write exactly two lines, as\n[Chat] Hermaeus Mora: <to Nazeem by name", "VERDICT: <nothing, or warning, or fine <25-500>, or renown <10-50>, or restrict <trade|lfm|guild|media> <2-24>, or apology, or redact, or probation <6-72>, or curse and the name of one below>", "- footnotes (Every claim gets three footnotes)\n- overdue (A book floats behind them)\n",
             "never repeats a place that was given away", "as [[whereabouts|"], absent=["speaks into the hum", "{{", "{%", "A report can be nonsense"])
-check("a god judges, no curses", judge(can=[], lines=[], kind="report"), want=["VERDICT: <nothing, or warning>", "There is no curse yet this time; Hermaeus Mora may say", "A report can be nonsense"], absent=["The curses Hermaeus Mora can lay", "What Nazeem wrote", "{{", "{%"])
-check("a god judges, the third time", judge(before=2), want=["VERDICT: <nothing, or warning, or curse and the name of one below, or silence>", "silence, for three hours, is for the worst"], absent=["{{", "no curse yet"])
+check("a god judges, no curses", judge(can=[], lines=[], kind="report"), want=["VERDICT: <nothing, or warning, or fine <25-500>, or renown <10-50>, or restrict <trade|lfm|guild|media> <2-24>, or apology, or redact, or probation <6-72>>", "There is no curse yet this time; Hermaeus Mora may say", "A report can be nonsense"], absent=["The curses Hermaeus Mora can lay", "What Nazeem wrote", "{{", "{%"])
+check("a god judges, the third time", judge(before=2), want=["VERDICT: <nothing, or warning, or fine <25-500>, or renown <10-50>, or restrict <trade|lfm|guild|media> <2-24>, or apology, or redact, or probation <6-72>, or curse and the name of one below, or silence>", "silence, for three hours, is for the worst"], absent=["{{", "no curse yet"])
 check("a god in doubt", judge(doubt=True, can=[], before=0), want=["This one can be read two ways.", "the verdict is nothing"], absent=["{{", "{%"])
 check("a god without a doubt", judge(), want=["VERDICT"], absent=["This one can be read two ways."])
 def second(**kw):   # 2.7.2: a verdict of theirs looked at again
@@ -174,7 +174,7 @@ check("quest ad", ctx(trigger={"kind": "ad", "text": "", "to": "Lucan Valerius",
       pitch="We had a break-in. They only took the golden claw.", line="Maybe I can help.", reply="Bleak Falls Barrow, they went.", place="Riverwood", where="Riverwood")}),
       want=["Lucan Valerius of Riverwood posts in World looking for help", 'what the journal calls "The Golden Claw"',
             '"We had a break-in. They only took the golden claw." The offer of help: "Maybe I can help." Their answer: "Bleak Falls Barrow, they went."',
-            "find them in Riverwood>", "no quest names", "\n[LFM] Lucan Valerius: <their request", "Use [Defense] instead"], absent=["They sell", "advertises in World"])
+            "find them in Riverwood>", "No quest names", "never invent extra missing items", "\n[LFM] Lucan Valerius: <their request", "Use [Defense] instead"], absent=["They sell", "advertises in World"])
 check("misc quest ad", ctx(trigger={"kind": "ad", "text": "", "to": "Ysolda", "ad": ad(type="quest", name="Ysolda", misc=True, pitch="I want a mammoth tusk.")}),
       want=['they would say: "I want a mammoth tusk."\n', "[LFM] Ysolda: <their request"], absent=["journal calls", "The offer of help", " in >"])
 check("first whisper", ctx(trigger={"kind": "whisper", "text": "hi", "to": "Sheogorath"}), want=["Only Sheogorath answers"],
@@ -279,7 +279,7 @@ check("pictures offered", ctx(pictures=[{"who": "Nazeem", "items": [{"id": "smug
             "never a poetic title for it"],
       absent=["Nazeem (travels with"])
 check("whisper closing line", ctx(trigger={"kind": "whisper", "text": "hi", "to": "Ulfric Stormcloak"}),
-      want=["Write Ulfric Stormcloak's whispered answer now: 1 or 2 lines, each as Ulfric Stormcloak: message. This replaces the output format above"],
+      want=["Write Ulfric Stormcloak's whispered answer now: 1 or 2 lines, each as Ulfric Stormcloak: message (plus a single trailing MEET: <place> | <when> line ONLY if you just agreed to meet Dragonborn). This replaces the output format above"],
       absent=["Write the next messages now."])
 check("news closing line", ctx(trigger={"kind": "news", "text": "", "to": ""}, speakers=["Hulda"]),
       want=["Write the one [News] line now. This replaces the output format above: one line only."], absent=["Write the next messages now."])
@@ -330,7 +330,7 @@ check("talk with riders", ctx(**dict(talk, riders=rides)), want=["## Going out b
       "Write the next 4 to 5 messages now, and after them A| and B| and C|, each on its own line.\n"], absent=["Adult scandal"])
 for kind, ad, want in (("ad", {"type": "answer", "why": "Hulda asked for a cook.", "asker": "Hulda", "low": 10, "high": 40}, "B| [Trade] Belethor: <their answer to Hulda in their own voice, under 25 words>\nHulda asked for a cook. Belethor does that work: takes it on and names a price between 10 and 40 gold"),
                        ("ad", {"type": "answer", "why": "Hulda asked for one.", "asker": "Hulda", "item": "Iron Pot", "price": 9, "where": "Whiterun"}, "Belethor has it: Iron Pot for 9 gold, at Whiterun. The item and the price exactly as given.\n"),
-                       ("ad", {"type": "quest", "where": "Riverwood", "quest": "", "pitch": "Wolves again.", "line": "", "reply": ""}, "that whoever helps should find them in Riverwood>\nBelethor of Riverwood looks for help. Asked in person, they would say: \"Wolves again.\" Only what"),
+                       ("ad", {"type": "quest", "where": "Riverwood", "quest": "", "pitch": "Wolves again.", "line": "", "reply": ""}, "strictly what is described below, and that whoever helps should find them in Riverwood>\nBelethor of Riverwood looks for help. Asked in person, they would say: \"Wolves again.\" Stick strictly to those facts; never invent missing items, keys, or extra details. No quest names"),
                        ("ad", {"type": "service", "service": "hireling", "facts": "fights for 500 gold"}, "B| [LFG] Belethor: <a short, catchy ad in their own voice>\nBelethor fights for 500 gold. Every price"),
                        ("ad", {"type": "sell", "item": "Iron Pot", "price": 9, "place": "Belethor's General Goods", "area": "Whiterun", "role": ""}, "WTS Iron Pot for 9 gold! <a short, catchy extra in their own voice to draw buyers>\nTo be had at Belethor's General Goods, Whiterun. The item name"),
                        ("ad", {"type": "train", "skill": "Speech", "tier": "Expert", "where": "Whiterun"}, "B| [Trade] Belethor: Expert level Speech for reasonable fees in Whiterun! <a short extra"),

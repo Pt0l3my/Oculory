@@ -459,6 +459,8 @@ namespace AdText
                 if (!nw.empty() && std::find(normAsked.begin(), normAsked.end(), nw) == normAsked.end()) normAsked.push_back(nw);
             }
             const bool book = std::any_of(normAsked.begin(), normAsked.end(), Requests::Written);
+            const auto head = NormToken(a_t.head);
+            const bool brewed = head == "potion" || head == "poison";
             std::unordered_set<std::uint32_t> seen;
             for (const auto& tok : normAsked) {
                 for (const auto& q : { tok, Called(tok) }) {
@@ -473,7 +475,9 @@ namespace AdText
                             if (match) ++hits;
                         }
                         if (hits == 0) return;
-                        // Require >= 2 matching words when >= 2 asked, OR exact 1-word head match
+                        // One word in common is enough only when that word is what the thing is ("horse" is no horse hide, a garlic no
+                        // garlic roll), or when it names what a potion or poison is made of ("deathbell potions": Deathbell).
+                        if (hits < 2 && !(brewed && g.words.size() == 1) && std::none_of(g.kinds.begin(), g.kinds.end(), [&](const std::string& k) { return k == head || NormToken(k) == head; })) return;
                         if (normAsked.size() >= 2 && hits < 2 && g.words.size() > 1) return;
                         const int extra = std::max(0, static_cast<int>(g.words.size()) - hits);
                         double s = 12.0 * hits - 1.2 * extra + (g.have ? 2.0 : 0.0);

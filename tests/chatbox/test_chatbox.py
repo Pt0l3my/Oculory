@@ -16,6 +16,7 @@ OUT = sys.argv[sys.argv.index('--shots') + 1] if '--shots' in sys.argv else None
 WORK = pathlib.Path(tempfile.mkdtemp(prefix='oculory-chatbox-'))
 shutil.copy(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'index.html', WORK / 'index.html')
 (WORK / 'avatars').mkdir(); (WORK / 'pictures').mkdir()
+shutil.copytree(ROOT / 'dist' / 'Magelight' / 'Oculory' / 'flare', WORK / 'flare')   # 2.9.9: the painted adornments
 for f in (ROOT / 'dist' / 'Magelight' / 'Oculory' / 'avatars').glob('emblem_*.png'): shutil.copy(f, WORK / 'avatars' / f.name)   # the painted emblems the page names (2.1.1: News)
 Image.new('RGB', (819, 1024), (110, 80, 60)).save(WORK / 'pictures' / 'demo.jpg')
 for n, c in [('lydia', (120, 90, 70)), ('tolfdir', (90, 80, 110)), ('dragonborn', (70, 90, 80))]:

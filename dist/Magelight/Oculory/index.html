@@ -7284,6 +7284,15 @@ var OcLinks = (function () {
     clearTimeout(snap.activeTimer);
     snap.activeTimer = 0;
   }
+  // What was sent with a picture still on its way: with the rest of the pictures once they are ready, or, when there are none
+  // left, back in the line, never lost.
+  function takeWant() { var w = snap.want ? snap.wantText : ''; snap.want = false; snap.wantText = ''; snap.wantType = ''; return w; }
+  function wordsBack(words) { if (words && !OcTags.raw(input).trim()) { OcTags.load(input, words, nameAt); updateMode(); } }
+  function settleWant() {
+    if (!snap.want || snapBusy()) return;
+    if (snap.items.length) postSnap();
+    else wordsBack(takeWant());
+  }
   function startSavingGuard(btn) {
     snap.active = 'saving';
     snap.activeBtn = btn || snap.activeBtn;
@@ -7293,6 +7302,7 @@ var OcLinks = (function () {
         var b = snap.activeBtn;
         clearActiveSnap();
         flashBtn(b, false);
+        settleWant();
         renderSnap();
       }
     }, 25000);
@@ -7362,7 +7372,7 @@ var OcLinks = (function () {
           e.preventDefault(); e.stopPropagation();
           clearActiveSnap();
           send('snapcancel', '');
-          if (!snap.items.length) snap.want = false;
+          settleWant();
           renderSnap();
           input.focus();
         });
@@ -7382,24 +7392,24 @@ var OcLinks = (function () {
     if (idx < 0 || idx >= snap.items.length) return;
     var removed = snap.items.splice(idx, 1)[0];
     if (removed && removed.file) send('snapdrop', removed.file);
-    if (!snapAttached()) snap.want = false;
+    settleWant();
     renderSnap();
   }
-  function removeSnapFile(file, silent) {
+  function removeSnapFile(file, silent, swap) {   // swap: another takes its place, so what was sent goes on waiting
     for (var i = snap.items.length - 1; i >= 0; i--) {
       if (snap.items[i].file === file) {
         snap.items.splice(i, 1);
         if (!silent && file) send('snapdrop', file);
       }
     }
-    if (!snapAttached()) snap.want = false;
+    if (!swap) settleWant();
     renderSnap();
   }
   function removeLastSnap() {
     if (snap.active === 'saving') {
       clearActiveSnap();
       send('snapcancel', '');
-      if (!snap.items.length) snap.want = false;
+      settleWant();
       renderSnap();
       return;
     }
@@ -7991,7 +8001,7 @@ var OcLinks = (function () {
     ms.shortTitle = info.title || '';
     ms.frameIdx = 0;
     ms.playing = true;
-    $('msCaption').value = info.caption || '';
+    $('msCaption').value = ms.words = info.caption || '';
     $('msShortTitle').value = ms.shortTitle;
     var titles = { selfie: 'Selfie Review & Edit', photo: 'Photo Review & Edit', snip: 'Snip Review & Edit', short: 'SkyTube Short Review & Edit', meme: 'Meme Review & Edit', upload: 'Image Review & Edit' };
     $('msTitle').textContent = titles[ms.kind] || 'Review & Edit';
@@ -8054,6 +8064,7 @@ var OcLinks = (function () {
   function msDiscard(forRetake) {
     var f = ms.file, k = ms.kind, sid = ms.shortId, isM = ms.isMeme;
     closeMediaStudio();
+    wordsBack(ms.words);   // what was sent with it waits in the line again
     if (k === 'short' && sid) {
       send('shortdiscard', sid);
       if (f) removeSnapFile(f, false);
@@ -8106,6 +8117,13 @@ var OcLinks = (function () {
     send('snapedit', JSON.stringify(payload));
   }
 
+  // A picture with its description, for the studio or straight to SkyBook: what was sent with it already is its caption.
+  function described(w) {
+    w.caption = takeWant();
+    if (w.showStudio && w.kind === 'short') { wordsBack(w.caption); w.caption = ''; }   // (a short has a title, no caption)
+    if (w.showStudio) openMediaStudio(w);
+    else if (w.capDest === 'upload') send('snapedit', JSON.stringify({ file: w.file, kind: w.kind, dest: 'upload', edited: false, caption: w.caption, shortId: w.shortId || '', title: w.title || '' }));
+  }
   function findSnapItem(file) {
     for (var i = 0; i < snap.items.length; i++) if (snap.items[i].file === file) return snap.items[i];
     return null;
@@ -8119,7 +8137,7 @@ var OcLinks = (function () {
       return;
     }
     if (d.state === 'accepted') {
-      if (d.oldFile && d.oldFile !== d.file) removeSnapFile(d.oldFile, true);
+      if (d.oldFile && d.oldFile !== d.file) removeSnapFile(d.oldFile, true, true);
       if (d.file && !findSnapItem(d.file)) {
         if (snap.items.length >= SNAP_MAX && state.role !== 'feed') {
           var droppedA = snap.items.shift();
@@ -8174,8 +8192,7 @@ var OcLinks = (function () {
           var w = msWait[d.file];
           if (!w) return;
           delete msWait[d.file];
-          if (w.showStudio) openMediaStudio(w);
-          else if (w.capDest === 'upload') send('snapedit', JSON.stringify({ file: w.file, kind: w.kind, dest: 'upload', edited: false, caption: '', shortId: w.shortId || '', title: w.title || '' }));
+          described(w);
         }, 25000);
         msWait[d.file] = pendingInfo;
       }
@@ -8187,8 +8204,7 @@ var OcLinks = (function () {
         var wR = msWait[d.file];
         clearTimeout(wR.t);
         delete msWait[d.file];
-        if (wR.showStudio) openMediaStudio(wR);
-        else if (wR.capDest === 'upload') send('snapedit', JSON.stringify({ file: wR.file, kind: wR.kind, dest: 'upload', edited: false, caption: '', shortId: wR.shortId || '', title: wR.title || '' }));
+        described(wR);
       } else if (itR && snap.want && !snapBusy()) { postSnap(); return; }
     }
     else if (d.state === 'failed') {
@@ -8198,6 +8214,7 @@ var OcLinks = (function () {
           clearActiveSnap();
           flashBtn(fb, false);
           localSystem('Couldn\'t keep the picture: ' + (d.why || 'unknown') + '.');
+          settleWant();
         }
       } else {
         var itF = findSnapItem(d.file);
@@ -8206,8 +8223,7 @@ var OcLinks = (function () {
           var wF = msWait[d.file];
           clearTimeout(wF.t);
           delete msWait[d.file];
-          if (wF.showStudio) openMediaStudio(wF);
-          else if (wF.capDest === 'upload') send('snapedit', JSON.stringify({ file: wF.file, kind: wF.kind, dest: 'upload', edited: false, caption: '', shortId: wF.shortId || '', title: wF.title || '' }));
+          described(wF);
         } else if (itF && snap.want && !snapBusy()) { postSnap(); return; }
       }
     }
@@ -8216,6 +8232,7 @@ var OcLinks = (function () {
         var cb = snap.activeBtn;
         clearActiveSnap();
         flashBtn(cb, false);
+        settleWant();
       }
     }
     renderSnap();

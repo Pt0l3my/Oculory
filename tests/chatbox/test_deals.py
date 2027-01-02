@@ -98,7 +98,7 @@ with sync_playwright() as p:
     rect = lambda q: pg.evaluate("q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom, r.width]; }", q)
     w, a = rect('#dealWin'), rect('#youPanel'); shot('5_window')
     want(w[4] > 100 and w[2] <= a[0] and abs(w[1] - a[1]) < 3, 'the window is not left of the avatar: %s %s' % (w, a))
-    want('Hulda offers you this' in pg.inner_text('#dealWin') and 'Deal' in text(3, '#dealWin'), 'the window: ' + pg.inner_text('#dealWin'))
+    want('Hulda offers you Iron Ore' in pg.inner_text('#dealWin') and 'Deal' in text(3, '#dealWin'), 'the window: ' + pg.inner_text('#dealWin'))
     def panel(x, y): call('cbWorld', dict(base, enabled=True, roster=[], you={'name': 'Dragonborn'}, panel={'show': True, 'float': True, 'pos': {'x': x, 'y': y}}))
     def side(s, pos=None): base['deals'] = {'on': True, 'sell': True, 'side': s, 'pos': pos or {'x': -1, 'y': -1}}
     panel(0.01, 0.3); pg.wait_for_timeout(80); pg.evaluate("() => window.dispatchEvent(new Event('resize'))"); pg.wait_for_timeout(80)
@@ -158,7 +158,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); want(pg.locator(S + '.sr').count() > 0, 'Escape goes back to the list'); pg.keyboard.press('Escape'); want(pg.locator('#sellBox').count() == 0, 'Escape closes it')
     pg.click('#ptBar button'); pack(); row('Iron Dagger').dblclick(); pg.wait_for_timeout(60); want(pg.locator(L).count() == 1, 'a double click'); pg.keyboard.press('Escape'); pg.keyboard.press('Escape')
     call('cbDeals', {'cards': [card(5, seller='Dragonborn', byYou=True, item='Steel Sword', kind='weapon', pic='', qty=2, left=2, price=45, bidder='Ysolda', bid=31, bidQty=1, forYou=True, log=[['Ysolda', '31?']])]})
-    want('Ysolda bids for this' in pg.inner_text('#dealWin') and '31 gold' in text(5, '#dealWin'), 'a bid for yours: ' + pg.inner_text('#dealWin'))
+    want('Ysolda bids 31g for Steel Sword' in pg.inner_text('#dealWin') and '31 gold' in text(5, '#dealWin'), 'a bid for yours: ' + pg.inner_text('#dealWin'))
     click(5, 'Haggle', '#dealWin'); click(5, 'Ask', '#dealWin'); got = sent('deal')[-1]
     want(got['act'] == 'haggle' and 31 <= got['price'] <= 45, 'your price: %s' % got); shot('8_bid')
     # 2.8.0: its own line: there with the box closed and open, Shift+Enter goes to it and back, and it stays when another comes
@@ -194,7 +194,7 @@ with sync_playwright() as p:
     want('Pays 7 gold' in text(24) and '6 wanted' in text(24), 'a request: ' + text(24))
     click(24, 'Sell'); want('How many' in text(24), 'Sell asks how many: ' + text(24))
     pg.locator(C(24) + ' .ct input').first.evaluate("e => { e.value = 9; e.dispatchEvent(new Event('input')); }"); click(24, 'Sell'); want(sent('deal')[-1:] == [{'id': 24, 'act': 'take', 'n': 4}], 'no more than you have: %s' % sent('deal')[-1:])
-    want('none to spare' in text(25) and pg.locator(C(25) + ' button').count() == 0, 'nothing to sell: ' + text(25))
+    want('none to spare' in text(25) and pg.locator(C(25) + ' button').all_inner_texts() == ['Whisper'], 'nothing to sell: ' + text(25))
     click(26, 'Rent'); want(sent('deal')[-1:] == [{'id': 26, 'act': 'take'}], 'Rent sent %s' % sent('deal')[-1:])
     want('Train' in text(27) and 'Ask for the price' in text(27), 'lessons: ' + text(27)); click(27, 'Whisper'); want('Ysolda' in (pg.get_attribute('#input', 'placeholder') or ''), 'Whisper: ' + str(pg.get_attribute('#input', 'placeholder')))
     call('cbDeals', {'cards': [card(26, service='room', kind='room', seller='Hulda', item='A room for the night', pic='', price=10, state='yours', bought=1)]}); want('YOURS TONIGHT' in text(26), 'rented: ' + text(26)); shot('12_work')
