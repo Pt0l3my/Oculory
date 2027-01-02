@@ -215,6 +215,39 @@ namespace Links
                 return out;
             }
 
+            // ---- Oculory Storefronts (2.9.7) ------------------------------------------------------------------------
+            if (low == "skyrim.net/store" || low.starts_with("skyrim.net/store/")) {
+                out["site"] = "Oculory Store";
+                out["color"] = "#e3bd63";
+                const std::string restOrig = a_norm.size() > 17 ? a_norm.substr(17) : std::string{};
+                const std::string rest = Util::Lower(restOrig);
+                if (rest.empty()) {
+                    out["kind"] = "store_dir";
+                    out["title"] = "Skyrim Storefronts & Delivery";
+                    out["desc"] = "Browse real merchant & business inventories across Skyrim, place courier orders (1–3 day delivery), and track official Oculory receipts.";
+                    out["summary"] = "Oculory Storefronts directory & order tracker.";
+                    return out;
+                }
+                const auto p = Store::LookupStorePreview(restOrig);
+                const auto title = Util::JStr(p, "title", restOrig + " · Store");
+                const auto seller = Util::JStr(p, "seller");
+                const auto town = Util::JStr(p, "town", "Skyrim");
+                const auto role = Util::JStr(p, "sellerRole", "personal");
+                const bool isBiz = p.value("isBusiness", false);
+                const int eta = p.value("etaDays", 2);
+                const int orders = p.value("orders", 0);
+                out["kind"] = "store";
+                out["id"] = Util::JStr(p, "slug", rest);
+                out["cat"] = Util::JStr(p, "category", "market");
+                out["town"] = town;
+                out["title"] = title;
+                out["meta"] = std::format("{} · {} · Delivery {}d{}", isBiz ? "Business Store" : "Personal / Self-Employed", town, eta, orders ? std::format(" · {} orders", orders) : "");
+                out["desc"] = std::format("{} — operated by {} ({}). Order directly from live Skyrim stock with automatic Oculory receipts.",
+                    Util::JStr(p, "tagline", "Merchant Storefront"), seller, isBiz ? (role == "owner" ? "Owner" : "Employee") : "Self-Employed");
+                out["summary"] = std::format("Oculory Storefront '{}' in {} (by {}, {}, ETA {} day(s)).", title, town, seller, isBiz ? "business" : "personal", eta);
+                return out;
+            }
+
             // ---- SkyBook --------------------------------------------------------------------------------------------
             if (low == "skyrim.net/skybook" || low.starts_with("skyrim.net/skybook/")) {
                 out["site"] = "SkyBook";

@@ -8307,7 +8307,7 @@ namespace
             { Util::Took t("What people decide"); Minds::Tick(); }   // 2.7.0 (it buys in the Flare shop as well)
             { Util::Took t("The economy"); Economy::Tick(); }   // 2.3.0
             { Util::Took t("The ledger"); Ledger::Tick(); }
-            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); Jobs::Tick(); }
+            { Util::Took t("Deals"); Deals::Tick(); Offers::Tick(); Factions::Tick(); Meetings::Tick(); Jobs::Tick(); Store::Tick(); }
             { Util::Took t("Quests and challenges"); Contests::Tick(); }   // 2.5.0
             Hall::Tick();
             { Util::Took t("Whereabouts"); if (Whereabouts::Tick()) PushPageNow(); }
@@ -10572,6 +10572,7 @@ namespace WorldChat
         j["factions"] = Factions::Save();         // 2.8.4
         j["meetings"] = Meetings::Save();         // 2.8.5
         j["jobs"] = Jobs::Save();                 // 2.9.3
+        j["store"] = Store::Save();               // 2.9.7
         j["box"] = Chat::Save();                  // 2.6.4
         return j;
     }
@@ -10943,6 +10944,7 @@ namespace WorldChat
                 Factions::Load(j.value("factions", json::object()), a_intfc);   // 2.8.4
                 Meetings::Load(j.value("meetings", json::object()), a_intfc);   // 2.8.5
                 Jobs::Load(j.value("jobs", json::object()), a_intfc);           // 2.9.3
+                Store::Load(j.value("store", json::object()), a_intfc);         // 2.9.7
                 Chat::Load(j.value("box", json::array()));                  // 2.6.4
                 g_questAds.clear();
                 g_lfmTasks.clear();
@@ -10987,6 +10989,7 @@ namespace WorldChat
         clear("Clearing: factions", [] { Factions::Clear(); });
         clear("Clearing: meetings", [] { Meetings::Clear(); });
         clear("Clearing: jobs", [] { Jobs::Clear(); });
+        clear("Clearing: store", [] { Store::Clear(); });
         {
             std::scoped_lock held(g_lock);
             g_heldPosts.clear();

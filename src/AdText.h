@@ -362,11 +362,34 @@ namespace AdText
     // What people call a thing the game knows by another name.
     inline std::string Called(const std::string& a_word)
     {
-        static const std::unordered_map<std::string, std::string> kCalled = { { "blade", "sword" }, { "meat", "beef" }, { "jewelry", "necklace" }, { "jewellery", "necklace" }, { "trinket", "ring" }, { "pie", "pie" }, { "cake", "sweetroll" }, { "pastry", "sweetroll" }, { "tart", "crostata" }, { "treat", "treat" },
-            { "vegetable", "cabbage" }, { "veg", "cabbage" }, { "veggie", "cabbage" }, { "grain", "wheat" }, { "flour", "flour" }, { "fur", "pelt" }, { "hide", "hide" }, { "booze", "mead" }, { "brew", "ale" }, { "liquor", "mead" }, { "salve", "potion" }, { "remedy", "potion" }, { "medicine", "potion" }, { "cure", "potion" },
-            { "salts", "salt" }, { "log", "firewood" }, { "wood", "firewood" }, { "lumber", "firewood" }, { "helm", "helmet" }, { "glove", "gauntlet" }, { "tome", "tome" }, { "lamp", "lantern" }, { "roll", "sweetroll" }, { "bun", "sweetroll" }, { "chop", "chop" }, { "veil", "robe" }, { "gown", "clothe" }, { "dress", "clothe" }, { "garment", "clothe" }, { "silk", "clothe" } };
+        static const std::unordered_map<std::string, std::string> kCalled = {
+            { "blade", "sword" }, { "meat", "beef" }, { "jewelry", "necklace" }, { "jewellery", "necklace" }, { "trinket", "ring" },
+            { "pie", "pie" }, { "cake", "sweetroll" }, { "pastry", "sweetroll" }, { "tart", "crostata" }, { "treat", "treat" },
+            { "vegetable", "cabbage" }, { "veg", "cabbage" }, { "veggie", "cabbage" }, { "grain", "wheat" }, { "flour", "flour" },
+            { "fur", "pelt" }, { "hide", "hide" }, { "booze", "mead" }, { "brew", "ale" }, { "liquor", "mead" },
+            { "salve", "potion" }, { "remedy", "potion" }, { "medicine", "potion" }, { "cure", "potion" }, { "elixir", "potion" },
+            { "draught", "potion" }, { "philter", "potion" }, { "tonic", "potion" }, { "solution", "potion" }, { "vial", "potion" },
+            { "salts", "salt" }, { "spice", "salt" }, { "seasoning", "salt" },
+            { "log", "firewood" }, { "wood", "firewood" }, { "lumber", "firewood" }, { "helm", "helmet" }, { "glove", "gauntlet" },
+            { "tome", "tome" }, { "lamp", "lantern" }, { "roll", "sweetroll" }, { "bun", "sweetroll" }, { "chop", "chop" },
+            { "veil", "robe" }, { "gown", "clothe" }, { "dress", "clothe" }, { "garment", "clothe" }, { "silk", "clothe" },
+            { "attire", "clothe" }, { "apparel", "clothe" }, { "outfit", "clothe" },
+            { "resistance", "resist" }, { "resisting", "resist" }, { "resistant", "resist" }, { "magicka", "magic" },
+            { "healing", "health" }, { "heal", "health" }, { "vitality", "health" }, { "mana", "magicka" }
+        };
         const auto it = kCalled.find(a_word);
         return it == kCalled.end() ? std::string{} : it->second;
+    }
+    // 2.9.7: Normalize common Skyrim item/effect phrasing ("Magic Resistance" -> "magic resist", "Elixir" -> "potion")
+    inline std::string NormToken(const std::string& a_w)
+    {
+        if (a_w == "resistance" || a_w == "resisting" || a_w == "resistant") return "resist";
+        if (a_w == "healing" || a_w == "heal" || a_w == "vitality") return "health";
+        if (a_w == "elixir" || a_w == "draught" || a_w == "philter" || a_w == "tonic" || a_w == "solution" || a_w == "salve" || a_w == "remedy") return "potion";
+        if (a_w == "garment" || a_w == "gown" || a_w == "dress" || a_w == "attire" || a_w == "apparel" || a_w == "outfit") return "clothe";
+        if (a_w == "spice" || a_w == "seasoning") return "salt";
+        if (a_w == "blade") return "sword";
+        return a_w;
     }
     // "odds and ends", "bits and pieces", "stuff from the marshes": words for anything, which name nothing.
     inline bool Vague(const Thing& a_t)
@@ -392,7 +415,8 @@ namespace AdText
         int hit = 0, miss = 0;
         for (const auto& w : a_t.words) {
             if (w == a_t.head) continue;
-            if (in(w)) ++hit;
+            const auto nw = NormToken(w);
+            if (in(w) || (nw != w && in(nw))) ++hit;
             else if (a_known(w)) return 0;
             else ++miss;
         }
@@ -425,6 +449,42 @@ namespace AdText
                 if (!best.good || s > best.score + 0.01 || (s > best.score - 0.01 && (o < off - 0.001 || (o < off + 0.001 && g.form < best.good->form)))) best = { &g, s }, off = o;
             });
             if (best.good) break;
+        }
+        // 2.9.7: Normalized synonym & partial-overlap fallback (e.g. "Potion of Magic Resistance" -> "Potion of Resist Magic",
+        // "Deathbell potions" -> Deathbell / poison) so real Skyrim items aren't dropped by wording order or synonyms!
+        if (!best.good && !a_t.words.empty()) {
+            std::vector<std::string> normAsked;
+            for (const auto& w : a_t.words) {
+                const auto nw = NormToken(w);
+                if (!nw.empty() && std::find(normAsked.begin(), normAsked.end(), nw) == normAsked.end()) normAsked.push_back(nw);
+            }
+            const bool book = std::any_of(normAsked.begin(), normAsked.end(), Requests::Written);
+            std::unordered_set<std::uint32_t> seen;
+            for (const auto& tok : normAsked) {
+                for (const auto& q : { tok, Called(tok) }) {
+                    if (q.empty()) continue;
+                    a_each(q, [&](const Good& g) {
+                        if ((g.written && !book) || !seen.insert(g.form).second) return;
+                        int hits = 0;
+                        for (const auto& aw : normAsked) {
+                            const bool match = std::any_of(g.words.begin(), g.words.end(), [&](const std::string& gw) {
+                                return gw == aw || NormToken(gw) == aw;
+                            });
+                            if (match) ++hits;
+                        }
+                        if (hits == 0) return;
+                        // Require >= 2 matching words when >= 2 asked, OR exact 1-word head match
+                        if (normAsked.size() >= 2 && hits < 2 && g.words.size() > 1) return;
+                        const int extra = std::max(0, static_cast<int>(g.words.size()) - hits);
+                        double s = 12.0 * hits - 1.2 * extra + (g.have ? 2.0 : 0.0);
+                        const double o = away(g);
+                        s -= std::max(0.0, o - 1.2) * 2.0;
+                        if (s > 0.1 && (!best.good || s > best.score + 0.01 || (s > best.score - 0.01 && o < off))) {
+                            best = { &g, s }, off = o;
+                        }
+                    });
+                }
+            }
         }
         return best;
     }

@@ -26,6 +26,7 @@ var OcDeals = (function () {
     room: '<path d="M3 19V7M3 15h18v4M21 15v-2a3 3 0 0 0-3-3h-7v5M7 12.5a1.8 1.8 0 1 0 0-3.6 1.8 1.8 0 0 0 0 3.6z"/>', training: '<path d="M5 20L19 6M15 5l4 1-1 4M19 20L5 6M9 5L5 6l1 4M4 16l4 4M20 16l-4 4"/>',
     ride: '<path d="M3 14h13V8H5zM16 11h3l2 3M7 19a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM15 19a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"/>', hire: '<path d="M12 3l7 3v6c0 5-3 7.500-7 9-4-1.500-7-4-7-9V6zM12 8v8M9 11h6"/>',
     spell: '<path d="M12 2l2.2 5.8L20 10l-5.8 2.2L12 18l-2.2-5.8L4 10l5.8-2.2zM5 19l1-2 1 2 2 1-2 1-1 2-1-2-2-1z"/>',
+    store: '<path d="M3 9l2-5h14l2 5M4 9v11h16V9M9 20v-6h6v6M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/>',
     book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11"/>', gem: '<path d="M8 4h8l4 5-8 11L4 9zM4 9h16M8 4l4 16 4-16"/>', thing: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/>'
   };
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
@@ -93,9 +94,17 @@ var OcDeals = (function () {
     nm.appendChild(el('span', 'lf', c.want ? (c.left > 1 ? c.left + ' wanted' : 'wanted') : c.qty > 1 ? c.left + ' of ' + c.qty + ' left' : ''));
     tx.appendChild(nm);
     var pr = el('div', 'pr');
-    if (each !== c.price) pr.appendChild(el('s', '', gold(c.price)));
-    pr.appendChild(document.createTextNode(c.service && !c.price ? 'Ask for the price ' : (c.want ? 'Pays ' : '') + gold(each) + ' gold '));
-    pr.appendChild(el('small', '', c.service ? (c.service === 'room' ? 'a night' : '') : bidOn ? (c.bidQty > 1 ? 'each, ' + c.bidder + ' wants ' + c.bidQty : 'bid by ' + c.bidder) : (c.qty > 1 ? 'each' : '') + (c.yours && open ? (c.qty > 1 ? ', ' : '') + (c.last ? 'last word' : 'to you') : '')));
+    if (c.service === 'store') {
+      pr.appendChild(document.createTextNode((c.isBusiness ? 'Business Store' : 'Personal Stall') + (c.storeTown ? ' \u00b7 ' + c.storeTown : '') + ' '));
+      pr.appendChild(el('small', '', (c.storeEta ? 'Delivery ' + c.storeEta + 'd' : 'Courier delivery') + ' \u00b7 Official receipts'));
+    } else if (c.service === 'wtb_any') {
+      pr.appendChild(document.createTextNode(c.price ? 'Pays ~' + gold(c.price) + ' gold ' : 'Open WTB request '));
+      pr.appendChild(el('small', '', 'Whisper or offer matching item'));
+    } else {
+      if (each !== c.price) pr.appendChild(el('s', '', gold(c.price)));
+      pr.appendChild(document.createTextNode(c.service && !c.price ? 'Ask for the price ' : (c.want ? 'Pays ' : '') + gold(each) + ' gold '));
+      pr.appendChild(el('small', '', c.service ? (c.service === 'room' ? 'a night' : '') : bidOn ? (c.bidQty > 1 ? 'each, ' + c.bidder + ' wants ' + c.bidQty : 'bid by ' + c.bidder) : (c.qty > 1 ? 'each' : '') + (c.yours && open ? (c.qty > 1 ? ', ' : '') + (c.last ? 'last word' : 'to you') : '')));
+    }
     tx.appendChild(pr);
     if ((c.log && c.log.length) || c.bought) {   // the last words of it in one line; the pointer on it shows all
       var lg = el('div', 'lg');
@@ -121,7 +130,17 @@ var OcDeals = (function () {
     function again() { draw(host, id); }
     var ct = el('div', 'ct'), bt = el('div', 'bt'), sum = el('span', 'sum'), most = bidOn ? c.bidQty : c.want ? Math.min(c.left, c.have || 0) : c.left, word = c.want ? 'Sell' : c.toYou || mine ? 'Deal' : 'Buy';
     host.appendChild(ct);
-    if (c.service) {   // the game's own renting, training, and spell lessons; anything else is talked over
+    if (c.service) {   // the game's own renting, training, spell lessons, storefronts, and open WTB requests
+      if (c.service === 'store') {
+        bt.appendChild(btn('Browse Store', 'go', function () { act('open_store', { slug: c.storeSlug || '' }); }, 'Open ' + (c.storeName || c.seller) + ' live Skyrim inventory & place courier orders'));
+        if (whisper) bt.appendChild(btn('Whisper', '', function () { whisper(c.seller); }, 'Talk it over with ' + c.seller));
+        ct.appendChild(bt); return;
+      }
+      if (c.service === 'wtb_any') {
+        if (whisper) bt.appendChild(btn('Offer / Whisper', 'go', function () { whisper(c.seller); }, 'Offer this item to ' + c.seller));
+        if (c.storeSlug) bt.appendChild(btn('Store', '', function () { act('open_store', { slug: c.storeSlug }); }, 'View ' + c.seller + '\'s store'));
+        ct.appendChild(bt); return;
+      }
       if (c.service === 'room') bt.appendChild(btn('Rent', 'go', function () { act('take'); }, gold(c.price) + ' gold, the bed is yours for a day'));
       if (c.service === 'training') bt.appendChild(btn('Train', 'go', function () { act('take'); }, 'Opens the training menu: its price, its limit for each level'));
       if (c.service === 'spell_lesson') {
@@ -136,7 +155,11 @@ var OcDeals = (function () {
       if (whisper) bt.appendChild(btn('Whisper', hasPrimary ? '' : 'go', function () { whisper(c.seller); }, 'Talk it over with ' + c.seller));
       ct.appendChild(bt); return;
     }
-    if (c.want && most < 1) { bt.appendChild(el('span', 'lf', 'You have none to spare.')); ct.appendChild(bt); return; }
+    if (c.want && most < 1) {
+      bt.appendChild(el('span', 'lf', 'You have none to spare.'));
+      if (whisper) bt.appendChild(btn('Whisper', '', function () { whisper(c.seller); }, 'Message ' + c.seller + ' about ' + c.item));
+      ct.appendChild(bt); return;
+    }
     if (mine && !bidOn) { bt.appendChild(btn('Take it back', 'no', function () { act('withdraw'); })); ct.appendChild(bt); return; }
     if (!u.n || u.n > most) u.n = mine || c.toYou ? most : 1;
     if (u.step === 'price') {   // haggling: a price first
@@ -165,6 +188,7 @@ var OcDeals = (function () {
     if (c.last || (!mine && stands <= 1)) hg.disabled = true;
     bt.appendChild(hg);
     if (!c.passed) bt.appendChild(btn('Refuse', 'no', function () { act('refuse'); }));
+    if (!mine && c.storeSlug) bt.appendChild(btn('Store', '', function () { act('open_store', { slug: c.storeSlug }); }, 'Browse ' + (c.storeName || c.seller) + ' full inventory'));
     if (bidOn && c.scamBid) bt.appendChild(btn('Report scam', 'no', function () { act('report_scam'); }, 'Report ' + c.bidder + ' to the moderators for a scam bid'));
     ct.appendChild(bt);
   }

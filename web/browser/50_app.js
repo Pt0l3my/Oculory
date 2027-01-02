@@ -12,13 +12,14 @@ const SITES = {
   lexicon: { title: 'The Lexicon', fav: `<span class="fav lxfav">${LEX_CUBE}</span>`, start: { p: 'lexicon', v: '' } },   // 2.3.0
   mods: { title: 'The moderators', fav: '<span class="fav" style="background:#2b1f38;color:#d79bff">' + OcCurse.icon + '</span>', start: { p: 'mods' } },   // 2.4.0
   cases: { title: 'Resolution Center', fav: '<span class="fav" style="background:#382616;color:#f6c36b;font:700 13px var(--lore)">\u2696</span>', start: { p: 'cases', id: 0 } },   // 2.9.0
+  store: { title: 'Storefronts', fav: '<span class="fav" style="background:#3a2b14;color:#ffd578;font:700 12px var(--ui)">\uD83C\uDFEA</span>', start: { p: 'store', slug: '' } },   // 2.9.7
   jobs: { title: 'Jobs & Services', fav: '<span class="fav" style="background:#183623;color:#7fe38a;font:700 12px var(--ui)">\u2692</span>', start: { p: 'jobs', id: 0, svc: '' } },   // 2.9.3
   games: { title: 'Quests and challenges', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 13px var(--ui)">!</span>', start: { p: 'games' } },   // 2.5.0
   hall: { title: 'The Hall of Echoes', fav: '<span class="fav" style="background:#33260f;color:#f0c674;font:700 12px var(--lore)">H</span>', start: { p: 'hall', v: '' } },
   settings: { title: 'Oculory settings', fav: '<span class="fav" style="color:#c9a35a">\u2699</span>', start: { p: 'settings' } },
   about: { title: 'About Oculory', fav: '<span class="fav" style="color:#6fd6ff">\u25C9</span>', start: { p: 'about' } },
 };
-const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', jobs: 'jobs', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
+const SITE_OF = { home: 'home', world: 'world', book: 'skybook', tube: 'skytube', flare: 'flare', lexicon: 'lexicon', mods: 'mods', cases: 'cases', store: 'store', jobs: 'jobs', games: 'games', hall: 'hall', settings: 'settings', about: 'about' };
 const slug = n => lower(n).replace(/[^a-z0-9']+/g, '-').replace(/^-|-$/g, '');
 const tabs = []; let cur = null;
 function urlOf(r) {
@@ -28,6 +29,7 @@ function urlOf(r) {
   if (r.p === 'flare') return 'http://skyrim.net/flare' + (r.v && r.v !== 'featured' ? '/' + r.v : '');
   if (r.p === 'mods') return 'http://skyrim.net/moderators';
   if (r.p === 'cases') return 'http://skyrim.net/cases' + (r.id ? '/' + r.id : '');
+  if (r.p === 'store') return 'http://skyrim.net/store' + (r.slug ? '/' + encodeURIComponent(r.slug) : '');
   if (r.p === 'jobs') return 'http://skyrim.net/jobs' + (r.svc ? '/service/' + encodeURIComponent(r.svc) : r.id ? '/' + r.id : '');
   if (r.p === 'games') return 'http://skyrim.net/quests' + (r.key ? '/' + encodeURIComponent(r.key) : '');
   if (r.p === 'hall') return 'http://skyrim.net/hall' + (r.v ? '/h' + r.v : '');
@@ -44,6 +46,11 @@ function urlOf(r) {
 }
 function titleOf(r) {
   if (r.p === 'cases' && r.id) return 'Case #' + r.id + ' | Resolution Center';
+  if (r.p === 'store') {
+    if (!r.slug) return 'Storefronts & Receipts';
+    const d = S.storeDetails[lower(r.slug)];
+    return (d && d.title ? d.title : r.slug.replace(/^npc-/, '')) + ' | Storefront';
+  }
   if (r.p === 'jobs') return r.id ? ('Job #' + r.id + ' | Oculory Jobs') : r.svc ? ('Service | Oculory Jobs') : 'Jobs & Services';
   if (r.p === 'hall' && r.v) return 'H' + r.v + ' | The Hall of Echoes';
   if (r.p === 'lexicon' && lexOf(r.v)) return lexOf(r.v).title + ' | The Lexicon';
@@ -115,7 +122,8 @@ function want(r) {
   if (r.p === 'home') { send('games', ''); send('mods', ''); send('cases', ''); return; }   // 2.6.0 & 2.9.0: fresh each time it opens
   if (r.p === 'games' || (r.p === 'hall' && !S.games)) { send('games', ''); return; }
   if (r.p === 'jobs') { send('jobs', ''); return; }
-  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); if (!S.jobs) send('jobs', ''); return; }
+  if (r.p === 'store') { send('store', ''); if (r.slug) send('storeDetail', r.slug); return; }
+  if (r.p === 'book' && (r.v === 'firms' || r.v === 'firm')) { send('firms', ''); if (!S.jobs) send('jobs', ''); if (!S.store) send('store', ''); return; }
   if (r.p === 'book' && r.v === 'groups') { send('groups', ''); return; }
   if (r.p === 'book' && r.v === 'group') { send('guild', r.id); if (!S.jobs) send('jobs', ''); return; }
   if (r.p === 'book' && r.v === 'profile') {
@@ -175,7 +183,7 @@ function paint(t, keep) {
   const sc0 = t.el.firstChild, top = keep && sc0 ? sc0.scrollTop : 0;
   const log0 = keep ? t.el.querySelector('.log') : null, stick = log0 ? log0.scrollHeight - log0.scrollTop - log0.clientHeight < 60 : true, logTop = log0 ? log0.scrollTop : 0;
   const lb0 = keep ? t.el.querySelector('.lb.on') : null;
-  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
+  const html = r.p === 'home' ? pageHome() : r.p === 'tube' ? pageTube(r) : r.p === 'book' ? pageBook(r) : r.p === 'world' ? pageWorld() : r.p === 'flare' ? pageFlare(r) : r.p === 'lexicon' ? pageLexicon(r) : r.p === 'mods' ? pageMods() : r.p === 'cases' ? pageCases(r) : r.p === 'store' ? pageStore(r) : r.p === 'jobs' ? pageJobs(r) : r.p === 'games' ? pageGames() : r.p === 'hall' ? pageHall(r) : r.p === 'settings' ? pageSettings() : pageAbout();
   if (!keep) { wcShut(); closeShareMenu(); LB.src = ''; LB.url = ''; LB.postId = 0; LB.opts = null; }   // 2.6.6 & 2.8.4: another page: its floating pieces go
   const live = keep && sc0 && t.drawn === JSON.stringify(r), into = live ? document.createElement(t.el.nodeName) : t.el;   // 2.6.0: the same page again: patched
   t.drawn = JSON.stringify(r);
@@ -220,8 +228,8 @@ function onData(d) {
   tabs.forEach(t => {
     const r = t.hist[t.hi];
     // 2.6.1: the directory and the groups have nothing to do with a post or a reaction
-    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.jobs || d.notices || d.you)) return;
-    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
+    if (r.p === 'book' && /^(people|groups|group|firms|firm)$/.test(r.v) && !(d.all || d.people || d.profile || d.friends || d.firms || d.groups || d.jobs || d.store || d.notices || d.you)) return;
+    const shows = d.all || (r.p === 'world' && (d.lines || d.reacts || d.people)) || (r.p === 'home') || (r.p === 'book') || (r.p === 'tube' && (d.shorts || d.friends)) || (r.p === 'mods' && d.mods) || (r.p === 'cases' && (d.cases || d.mods || d.people)) || (r.p === 'store' && (d.store || d.firms || d.people)) || (r.p === 'jobs' && (d.jobs || d.firms || d.people)) || ((r.p === 'games' || r.p === 'hall') && d.games) || (r.p === 'flare' && (d.flare || d.people || d.you));
     if (!shows) return;
     if (t !== cur) { t.dirty = true; return; }
     const a = document.activeElement;   // 2.6.4: World's lines come in while you write (patch leaves its box alone)
@@ -251,6 +259,7 @@ function routeFrom(text) {
   if ((m = s.match(/^(?:skyrim\.net\/)?flare(?:\/(\w+))?/))) return ['flare', { p: 'flare', v: m[1] || 'featured' }];
   if (/^(?:skyrim\.net\/)?moderators?\/?$/.test(s)) return ['mods', { p: 'mods' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?cases?(?:\/(\d+))?\/?$/))) return ['cases', { p: 'cases', id: m[1] ? +m[1] : 0 }];
+  if ((m = orig.match(/^(?:skyrim\.net\/)?store(?:\/([^/?#]+))?\/?$/i))) return ['store', { p: 'store', slug: m[1] ? decodeURIComponent(m[1]) : '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?jobs?\/service\/([^/?#]+)\/?$/))) return ['jobs', { p: 'jobs', id: 0, svc: decodeURIComponent(m[1]) }];
   if ((m = s.match(/^(?:skyrim\.net\/)?jobs?(?:\/(\d+))?\/?$/))) return ['jobs', { p: 'jobs', id: m[1] ? +m[1] : 0, svc: '' }];
   if ((m = s.match(/^(?:skyrim\.net\/)?(?:quests?|challenges?|games)(?:\/([^/?#]+))?\/?$/))) { if (m[1]) gameAt = decodeURIComponent(m[1]); return ['games', { p: 'games', key: m[1] ? decodeURIComponent(m[1]) : '' }]; }
@@ -426,7 +435,8 @@ function goTo(v) {
     return;
   }
   const [k, a, b, c] = v.split(':');
-  if (k === 'tab') return a === 'cases' ? openSite('cases', { p: 'cases', id: 0 }) : openSite(a);
+  if (k === 'tab') return a === 'cases' ? openSite('cases', { p: 'cases', id: 0 }) : a === 'store' ? openSite('store', { p: 'store', slug: '' }) : openSite(a);
+  if (k === 'store') { storeInvQuery = ''; storeInvCat = 'all'; return openSite('store', { p: 'store', slug: decodeURIComponent(v.slice(6)) }); }   // 2.9.7
   if (k === 'book') {
     if (a === 'firms') { bookQuery = ''; return openSite('skybook', { p: 'book', v: a }); }
     if (a === 'feed' || a === 'groups' || a === 'people') return openSite('skybook', { p: 'book', v: a });
@@ -577,6 +587,14 @@ page.addEventListener('click', e => {
     case 'jobType': jobTypeF = d.v || 'all'; paint(cur, true); break;
     case 'jobCat': jobSvcCat = d.v || 'all'; paint(cur, true); break;
     case 'jobPostToggle': jobPostOpen = !jobPostOpen; paint(cur, true); break;
+    case 'storeTab': storeTab = d.v || 'stores'; paint(cur, true); break;   // 2.9.7: Storefronts tabs & actions
+    case 'storeType': storeTypeF = d.v || 'all'; paint(cur, true); break;
+    case 'storeInvCat': storeInvCat = d.v || 'all'; paint(cur, true); break;
+    case 'storeRefundToggle': storeRefundOpen = +(d.id || 0); paint(cur, true); break;
+    case 'storeAct': {
+      send('storeAct', { act: d.a, receiptId: +(d.id || 0), slug: d.slug || '' });
+      break;
+    }
     case 'jobAct': {
       const payload = { act: d.a };
       if (d.id !== undefined) payload.id = +d.id;
@@ -681,6 +699,31 @@ page.addEventListener('submit', e => {
     case 'lexsearch': LEX.q = (f.elements.q.value || '').trim(); f.elements.q.blur(); paint(cur, true); break;   // 2.3.0
     case 'firmname': { const n = (f.elements.q.value || '').trim(); if (n) { f.elements.q.value = ''; send('firmName', n); } break; }
     case 'jobSearch': jobQuery = (f.elements.q && f.elements.q.value || '').trim(); if (f.elements.q) f.elements.q.blur(); paint(cur, true); break;
+    case 'storeSearch': storeQuery = (f.elements.q && f.elements.q.value || '').trim(); if (f.elements.q) f.elements.q.blur(); paint(cur, true); break;
+    case 'storeInvSearch': storeInvQuery = (f.elements.q && f.elements.q.value || '').trim(); if (f.elements.q) f.elements.q.blur(); paint(cur, true); break;
+    case 'storeOrder': {
+      send('storeAct', {
+        act: 'order',
+        slug: f.dataset.slug || '',
+        form: parseInt(f.dataset.formid, 10) || 0,
+        qty: parseInt(f.elements.qty && f.elements.qty.value, 10) || 1
+      });
+      break;
+    }
+    case 'storeRefund': {
+      const reason = (f.elements.reason && f.elements.reason.value || '').trim();
+      send('storeAct', { act: 'refund_request', receiptId: +(f.dataset.id || 0), slug: f.dataset.slug || '', reason });
+      storeRefundOpen = 0;
+      paint(cur, true);
+      break;
+    }
+    case 'storeDispute': {
+      const statement = (f.elements.statement && f.elements.statement.value || '').trim();
+      send('storeAct', { act: 'dispute', receiptId: +(f.dataset.id || 0), slug: f.dataset.slug || '', statement });
+      storeRefundOpen = 0;
+      paint(cur, true);
+      break;
+    }
     case 'jobOrder': {
       const payload = {
         act: 'order',

@@ -597,6 +597,8 @@ namespace Moderators
     void CaseSay(const std::string& text);            // 2.8.9: player speaks in active temporary case chat
     void CaseSayId(std::uint32_t id, const std::string& text);   // 2.9.0: speak in specific Resolution Center case
     std::string FileCase(const std::string& accused, const std::string& category, const std::string& why, const std::string& preferredGod = {});   // 2.9.0: file report / open dispute
+    std::uint32_t OpenTradeDispute(std::uint32_t receiptId, const std::string& seller, const std::string& buyer, const std::string& businessName,
+        const std::string& item, int qty, int totalGold, const std::string& receiptEvidence, const std::string& transitEvidence, const std::string& buyerStatement);   // 2.9.7: store/order dispute with receipt evidence
     std::string CaseWitness(std::uint32_t id, const std::string& witness);   // 2.9.0: summon an NPC witness into a case
     std::string CaseOffer(std::uint32_t id, const std::string& kind, int gold = 0);   // 2.9.0: offer apology or settlement
     std::string AppealCase(std::uint32_t id, const std::string& reason);     // 2.9.0: formally appeal a closed case
@@ -2082,6 +2084,46 @@ namespace Jobs
     std::optional<json> PickRecruitVacancy();                    // game thread: pick an open job to advertise in [Recruit]
     std::string Act(const json& req);                            // game thread: accept/resign/post/order/collect/freelance
     void Tick();                                                 // game thread: courier deliveries, daily payroll, seeding
+    json Save();
+    void Load(const json& j, SKSE::SerializationInterface* intfc);
+    void Clear();
+}
+
+// 2.9.7: Merchant Storefronts, Real Skyrim Vendor Inventories, 1-3 Day Distance Delivery, Automatic Receipt Ledger,
+// Lost-in-Transit Refunds & Resolution Center Trade Disputes (src/Store.cpp).
+namespace Store
+{
+    struct SellerInfo
+    {
+        std::string sellerName;
+        std::string sellerRole = "personal";   // "owner" | "employee" | "personal"
+        std::string businessName;
+        std::string businessSlug;
+        std::string storeSlug;
+        std::string town;
+        std::string hold;
+        std::string category = "market";
+        std::string tagline;
+        bool isBusiness = false;
+        bool hasChest = false;
+    };
+    bool On();
+    SellerInfo SellerOf(const std::string& nameOrSlug);
+    int EtaDaysFor(const std::string& originPlace, const std::string& destPlace = {});
+    json DirectoryPage();
+    json StoreDetail(const std::string& slugOrName);
+    json LookupStorePreview(const std::string& slugOrName);
+    json ReceiptsForBusiness(const std::string& businessSlug);
+    json ReceiptsForNpc(const std::string& name);
+    std::uint32_t RecordDirectSale(const std::string& seller, const std::string& buyer, std::uint32_t form,
+        const std::string& item, int qty, int unitPrice, bool buyerIsPlayer, bool sellerIsPlayer);
+    std::string PlaceOrder(const std::string& storeSlug, std::uint32_t form, int qty, const std::string& buyer, bool buyerIsPlayer);
+    std::string RequestRefund(std::uint32_t receiptId, const std::string& reason);
+    std::string RespondRefund(std::uint32_t receiptId, bool approve, const std::string& reply);
+    std::string OpenDispute(std::uint32_t receiptId, const std::string& statement);
+    void OnDisputeVerdict(std::uint32_t receiptId, const std::string& winner, const std::string& verdictText, int refundPct);
+    std::string Act(const json& req);
+    void Tick();
     json Save();
     void Load(const json& j, SKSE::SerializationInterface* intfc);
     void Clear();

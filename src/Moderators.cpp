@@ -58,6 +58,7 @@ namespace
         std::uint32_t postId = 0;               // World post id for redaction / image removal
         std::string caption;
         std::uint32_t appealOf = 0;             // resolved case id being appealed (0 none)
+        std::uint32_t receiptId = 0;            // 2.9.7: Store receipt id for trade_dispute cases
     };
 
     struct CaseMsg
@@ -248,6 +249,7 @@ namespace
         if (a_kind == "cruelty") return "Harassment Dispute";
         if (a_kind == "doxxing") return "Whereabouts / Doxxing Review";
         if (a_kind == "scam") return "Trade Fraud & Scam Dispute";
+        if (a_kind == "trade_dispute") return "Store Order & Refund Dispute";
         if (a_kind == "impersonation") return "Faction Impersonation Claim";
         if (a_kind == "contest") return "Challenge & Contest Dispute";
         if (a_kind == "wall_abuse") return "SkyBook Wall Conduct Case";
@@ -812,6 +814,21 @@ namespace
             }
         }
         PushAllCaseViews(cbPush);
+        // 2.9.7: Enforce binding Resolution Center verdict back onto the Store receipt & refund ledger
+        if (c.receiptId != 0 && !isAppeal) {
+            const auto vLow = Util::Lower(a_verdictRaw + " " + doneLabel + " " + summary);
+            std::string winner = "buyer";
+            int refundPct = 100;
+            if (vLow.find("split") != std::string::npos || vLow.find("partial") != std::string::npos || vLow.find("half") != std::string::npos) {
+                winner = "split";
+                refundPct = 50;
+            } else if (doneLabel.find("dismissed") != std::string::npos || doneLabel == "nothing" ||
+                       vLow.find("seller upheld") != std::string::npos || vLow.find("in favor of seller") != std::string::npos) {
+                winner = "seller";
+                refundPct = 0;
+            }
+            Store::OnDisputeVerdict(c.receiptId, winner, summary, refundPct);
+        }
         WorldChat::Notice(std::format("{} [{}] http://skyrim.net/cases/{}", summary, doneLabel, a_roomId));
         Browser::ModsAgain();
         logger::info("Moderators: closed Resolution Center case #{}: {} [{}]", a_roomId, summary, doneLabel);
@@ -1234,6 +1251,32 @@ namespace Moderators
         c.lines.insert(c.lines.begin(), "Complainant statement: \"" + Util::Utf8Prefix(why, 240) + "\"");
         const auto id = StartRoomNow(std::move(c));
         return std::format("ok:{}", id);
+    }
+
+    std::uint32_t OpenTradeDispute(std::uint32_t a_receiptId, const std::string& a_seller, const std::string& a_buyer, const std::string& a_businessName,
+        const std::string& a_item, int a_qty, int a_totalGold, const std::string& a_receiptEvidence, const std::string& a_transitEvidence, const std::string& a_buyerStatement)
+    {
+        if (!On() || a_seller.empty() || God(a_seller)) return 0;
+        Case c;
+        c.kind = "trade_dispute";
+        c.who = Spelt(a_seller);
+        c.about = Spelt(a_buyer);
+        c.by = Spelt(a_buyer);
+        c.receiptId = a_receiptId;
+        c.evidence.push_back({ "receipt", std::format("Official Oculory Receipt RCP-{:04d}", a_receiptId), Util::Utf8Prefix(a_receiptEvidence, 300), "", 0 });
+        if (!a_transitEvidence.empty()) {
+            c.evidence.push_back({ "transit", "Courier Transit & Refund Log", Util::Utf8Prefix(a_transitEvidence, 300), "", 0 });
+        }
+        if (!a_buyerStatement.empty()) {
+            c.evidence.push_back({ "statement", "Buyer Dispute Statement (" + Spelt(a_buyer) + ")", Util::Utf8Prefix(a_buyerStatement, 260), "", 0 });
+        }
+        c.lines.push_back("Official Receipt: " + Util::Utf8Prefix(a_receiptEvidence, 220));
+        if (!a_transitEvidence.empty()) c.lines.push_back("Transit Log: " + Util::Utf8Prefix(a_transitEvidence, 220));
+        if (!a_buyerStatement.empty()) c.lines.push_back(Spelt(a_buyer) + " says: \"" + Util::Utf8Prefix(a_buyerStatement, 220) + "\"");
+        const auto shopLbl = a_businessName.empty() ? c.who : (c.who + " (" + a_businessName + ")");
+        c.text = std::format("{} opened a Store Order & Refund Dispute against {} over Receipt RCP-{:04d} ({} x{}, {} gold). Both parties must answer moderator questions; the moderator will rule on winner, reasoning, and refund resolution.",
+            Spelt(a_buyer), shopLbl, a_receiptId, a_item, a_qty, a_totalGold);
+        return StartRoomNow(std::move(c));
     }
 
     void ReportNude(const std::string& a_poster, const std::string& a_subject, const std::string& a_file, std::uint32_t a_postId, const std::string& a_caption, const std::string& a_why)

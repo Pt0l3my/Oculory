@@ -142,6 +142,8 @@ var OcLinks = (function () {
     var l = norm.toLowerCase(), m;
     if ((m = l.match(/^skyrim\.net\/cases\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Case #' + m[1], desc: 'Resolution Center case file.', kind: 'case' };
     if (l.indexOf('skyrim.net/cases') === 0) return { url: 'http://' + norm, norm: l, site: 'Resolution Center', color: '#f6c36b', title: 'Resolution Center', desc: 'Moderation tribunal & case docket.', kind: 'case' };
+    if ((m = l.match(/^skyrim\.net\/store\/([^/?#]+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Storefront', color: '#e8b95a', title: titleCaseSlug(decodeURIComponent(m[1]).replace(/^npc-/, '')) + ' \u00b7 Store', desc: 'Live Skyrim inventory, 1\u20133 day courier delivery & official receipts.', kind: 'store', slug: m[1] };
+    if (l.indexOf('skyrim.net/store') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory Storefronts', color: '#e8b95a', title: 'Oculory Storefronts & Receipts', desc: 'Browse Skyrim merchant inventories, courier deliveries & receipt ledgers.', kind: 'store' };
     if ((m = l.match(/^skyrim\.net\/jobs\/service\/([^/?#]+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: titleCaseSlug(decodeURIComponent(m[1])), desc: 'Skyrim craft or specialist service on Oculory Jobs.', kind: 'service' };
     if ((m = l.match(/^skyrim\.net\/jobs\/(\d+)/))) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Job Vacancy #' + m[1], desc: 'Employment contract listing on Oculory Jobs.', kind: 'job' };
     if (l.indexOf('skyrim.net/jobs') === 0) return { url: 'http://' + norm, norm: l, site: 'Oculory Jobs & Services', color: '#7fe38a', title: 'Oculory Jobs & Services', desc: 'Employment contracts, freelancers, and custom craft orders.', kind: 'job' };
@@ -315,6 +317,44 @@ var OcLinks = (function () {
       bft.appendChild(bfl); bft.appendChild(bfg);
       bbody.appendChild(bft);
       box.appendChild(bbody);
+      return box;
+    }
+
+    // ---- 2b. Merchant Storefront Reference Box (Live Skyrim Inventory + ETA) ----
+    if (p.kind === 'store') {
+      var sban = document.createElement('div'); sban.className = 'oclt-ban sm';
+      sban.innerHTML = businessScene(p.cat || p.category) + '<div class="oclt-bfade"></div>';
+      var sbtop = document.createElement('div'); sbtop.className = 'oclt-btop';
+      var ssp = document.createElement('span'); ssp.className = 'oclt-pill'; ssp.textContent = p.isBusiness ? 'Business Store' : (p.slug ? 'Personal Stall' : 'Storefronts');
+      sbtop.appendChild(ssp);
+      if (p.etaDays) {
+        var sep = document.createElement('span'); sep.className = 'oclt-pill rec'; sep.textContent = 'ETA ' + p.etaDays + 'd';
+        sbtop.appendChild(sep);
+      }
+      sban.appendChild(sbtop);
+      box.appendChild(sban);
+
+      var sbody = document.createElement('div'); sbody.className = 'oclt-body over';
+      var shead = document.createElement('div'); shead.className = 'oclt-head';
+      var semb = document.createElement('div'); semb.className = 'oclt-emb';
+      semb.innerHTML = FIRM_SVG[p.cat || p.category] || FIRM_SVG.market;
+      shead.appendChild(semb);
+      var scol = document.createElement('div'); scol.className = 'oclt-col';
+      var sttl = document.createElement('div'); sttl.className = 'oclt-t';
+      sttl.textContent = String(p.title || 'Oculory Storefront');
+      scol.appendChild(sttl);
+      var ssub = document.createElement('div'); ssub.className = 'oclt-sub';
+      ssub.textContent = '\uD83D\uDCCD ' + (p.town || 'Skyrim') + (p.seller ? ' \u00b7 ' + p.seller : '');
+      scol.appendChild(ssub);
+      shead.appendChild(scol);
+      sbody.appendChild(shead);
+      if (p.desc) { var sd = document.createElement('div'); sd.className = 'oclt-d'; sd.textContent = p.desc; sbody.appendChild(sd); }
+      var sft = document.createElement('div'); sft.className = 'oclt-foot';
+      var sfl = document.createElement('span'); sfl.textContent = p.meta || 'Official Oculory Receipts';
+      var sfg = document.createElement('span'); sfg.className = 'oclt-go'; sfg.textContent = 'Browse Store \u2197';
+      sft.appendChild(sfl); sft.appendChild(sfg);
+      sbody.appendChild(sft);
+      box.appendChild(sbody);
       return box;
     }
 

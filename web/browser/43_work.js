@@ -87,6 +87,7 @@ function firmHtml(idOrSlug) {
         <div class="fr">${plural(f.staff.length, 'person', 'people')} at work${f.sells.length ? ' \u00b7 Trades in ' + esc(f.sells.join(', ')) : ''}</div>
       </div>
       <div class="btns">
+        <button class="pri" data-go="store:${esc(f.slug || slug(f.name))}">\uD83C\uDFEA Live Store</button>
         ${shareBtnHtml(fUrl, f.name + ' | SkyBook', 'skybook')}
         <button class="sec" data-go="tab:jobs">\uD83D\uDCBC Jobs &amp; Orders</button>
         ${f.kind === 'yours' && f.sever ? '<small title="SeverActions, Enterprises page: Name your enterprise">Named in SeverActions</small>' : f.kind === 'yours' ? `<form class="btns" data-form="firmname"><input name="q" maxlength="48" aria-label="Name of your business" placeholder="Give it a name"><button class="pri">Rename</button>${f.suggest ? `<button type="button" class="sec" data-act="firmsuggest"${f.naming ? ' disabled' : ''}>${f.naming ? 'Thinking...' : 'Suggest a name'}</button>` : ''}</form>` : ''}
@@ -109,6 +110,7 @@ function firmHtml(idOrSlug) {
         </section>
       </div>
       <div>
+        ${firmStoreHtml(f)}
         ${firmJobsHtml(f)}
         ${offers.length ? offers.map(postHtml).join('') : `<div class="card">${empty('No recent Trade or Recruitment posts from this business.')}</div>`}
       </div>

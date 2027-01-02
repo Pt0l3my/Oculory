@@ -381,6 +381,53 @@ namespace Browser
             Util::RunOnGameThread([]() {
                 if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obJobs", Util::Dump(Jobs::Page()));
             });
+        } else if (a_command == "store") {   // 2.9.7: Oculory Storefronts directory, orders & official receipts
+            Util::RunOnGameThread([]() {
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obStore", Util::Dump(Store::DirectoryPage()));
+            });
+        } else if (a_command == "storeDetail") {   // 2.9.7: Single merchant storefront live Skyrim inventory & receipts
+            if (a_arg.empty() || a_arg.size() > 140) return;
+            Util::RunOnGameThread([slug = a_arg]() {
+                const auto detail = Store::StoreDetail(slug);
+                if (auto* h = Hosts::Get(); h && g_open.load()) h->CallBrowser("obStoreDetail", Util::Dump(detail));
+                if (detail.contains("items") && detail["items"].is_array()) {
+                    for (const auto& it : detail["items"]) {
+                        const auto fid = it.value("form", 0u);
+                        if (fid && Pictures::ItemPicture(fid).empty()) {
+                            Pictures::Item(fid, [slug]() {
+                                if (!g_open.load()) return;
+                                Util::RunOnGameThread([slug]() {
+                                    if (auto* h2 = Hosts::Get(); h2 && g_open.load()) h2->CallBrowser("obStoreDetail", Util::Dump(Store::StoreDetail(slug)));
+                                });
+                            });
+                        }
+                    }
+                }
+            });
+        } else if (a_command == "storeAct") {   // 2.9.7: order / refund_request / refund_approve / refund_reject / dispute
+            try {
+                const auto j = json::parse(a_arg);
+                Util::RunOnGameThread([j]() {
+                    const auto res = Store::Act(j);
+                    const auto slug = Util::JStr(j, "slug");
+                    const auto act = Util::JStr(j, "act");
+                    if (auto* h = Hosts::Get(); h && g_open.load()) {
+                        if (act == "dispute" && res.starts_with("ok:")) {
+                            const auto cid = static_cast<std::uint32_t>(std::strtoul(res.c_str() + 3, nullptr, 10));
+                            h->CallBrowser("obCases", Util::Dump(Moderators::CasesPage()));
+                            h->CallBrowser("obCaseOpened", Util::Dump(json{ { "id", cid } }));
+                        } else if (res.starts_with("ok:")) {
+                            h->CallBrowser("obTold", Util::Dump(json{ { "text", "Order placed! Track delivery & receipt under My Orders." } }));
+                        } else if (res == "ok") {
+                            h->CallBrowser("obTold", Util::Dump(json{ { "text", "Updated successfully." } }));
+                        } else if (!res.empty()) {
+                            h->CallBrowser("obTold", Util::Dump(json{ { "text", res } }));
+                        }
+                        h->CallBrowser("obStore", Util::Dump(Store::DirectoryPage()));
+                        if (!slug.empty()) h->CallBrowser("obStoreDetail", Util::Dump(Store::StoreDetail(slug)));
+                    }
+                });
+            } catch (...) {}
         } else if (a_command == "jobAct") {   // 2.9.3: accept/resign/postvacancy/hireapp/order/collect/savefreelance/fulfillreq
             try {
                 const auto j = json::parse(a_arg);

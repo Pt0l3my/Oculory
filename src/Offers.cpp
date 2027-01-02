@@ -42,6 +42,9 @@ namespace
         std::vector<std::uint32_t> with;   // 2.6.0: the cards of the same post, this one first (on the first only)
         std::uint32_t form = 0;
         std::string item, kind;      // kind: for a drawn picture when there is no other
+        std::string storeSlug, storeName, storeTown, sellerRole;   // 2.9.7: Storefront tab link metadata
+        bool isBusiness = false;
+        int storeEta = 0;
         int qty = 1, left = 1, price = 1, floor = 1, worth = 1;   // each
         std::string state = "open";  // open, sold, refused, over
         bool passed = false;         // you said no to one that is open to all
@@ -211,6 +214,14 @@ namespace
             auto* spell = a_c.form ? RE::TESForm::LookupByID<RE::SpellItem>(a_c.form) : nullptr;
             out["knows"] = (player && spell) ? player->HasSpell(spell) : false;
         }
+        if (!a_c.storeSlug.empty()) {
+            out["storeSlug"] = a_c.storeSlug;
+            out["storeName"] = a_c.storeName;
+            out["storeTown"] = a_c.storeTown;
+            out["sellerRole"] = a_c.sellerRole;
+            out["isBusiness"] = a_c.isBusiness;
+            out["storeEta"] = a_c.storeEta;
+        }
         if (a_c.want && a_c.service.empty() && a_c.state == "open") out["have"] = YouHave(a_c.form);
         if (!a_c.byYou && mine != a_c.talks.end() && mine->second.stands > 0) out["yours"] = mine->second.stands, out["last"] = mine->second.closed, out["bid"] = mine->second.bid;
         if (a_c.byYou && !a_c.bidder.empty()) {
@@ -333,6 +344,109 @@ namespace
         c.until = now + 50min, c.next = now + Secs(Rand(15, 60));
         return c;
     }
+    void AttachStore(Card& a_c, bool a_always = false)   // 2.9.7: never called under g_mx
+    {
+        if (!Store::On() || a_c.byYou || a_c.seller.empty()) return;
+        const auto info = Store::SellerOf(a_c.seller);
+        if (info.storeSlug.empty()) return;
+        if (!a_always && !info.isBusiness && !info.hasChest && Economy::TradeOf(a_c.seller).empty()) return;
+        a_c.storeSlug = info.storeSlug;
+        a_c.storeName = info.isBusiness ? info.businessName : (info.sellerName + "'s Stall");
+        a_c.storeTown = info.town;
+        a_c.sellerRole = info.sellerRole;
+        a_c.isBusiness = info.isBusiness;
+        a_c.storeEta = Store::EtaDaysFor(info.town);
+    }
+    std::uint32_t StoreCard(const std::string& a_who)   // 2.9.7: interactive Storefront tab for general merchandise WTS posts
+    {
+        auto c = Blank(a_who);
+        c.service = "store", c.kind = "store";
+        c.qty = c.left = 1, c.price = c.worth = c.floor = 0;
+        c.until = Clock::now() + 90min;
+        AttachStore(c, true);
+        c.item = c.storeName.empty() ? (a_who + "'s Store") : c.storeName;
+        logger::info("Offers: {}'s general WTS post linked to Storefront '{}' ({})", a_who, c.item, c.storeSlug);
+        return Keep(std::move(c));
+    }
+    std::string ExtractWtbLabel(const std::string& a_text, const AdText::Ad& a_ad)
+    {
+        std::string label;
+        for (const auto& t : a_ad.things) {
+            if (t.words.empty()) continue;
+            for (const auto& w : t.words) {
+                if (w.empty()) continue;
+                if (!label.empty()) label += ' ';
+                label += static_cast<char>(std::toupper(static_cast<unsigned char>(w[0])));
+                if (w.size() > 1) label += w.substr(1);
+                if (label.size() >= 42) break;
+            }
+            if (!label.empty()) break;
+        }
+        if (!label.empty()) return label;
+        // Fallback: strip leading WTB / LF / Buying prefix up to punctuation
+        std::string s = Util::Trim(a_text);
+        const auto low = Util::Lower(s);
+        for (const char* pfx : { "wtb:", "wtb ", "buying ", "looking for ", "lf ", "need ", "seeking ", "want to buy " }) {
+            if (low.starts_with(pfx)) { s = Util::Trim(s.substr(std::strlen(pfx))); break; }
+        }
+        const auto cut = s.find_first_of(".,!?;:\n");
+        if (cut != std::string::npos && cut >= 3) s = Util::Trim(s.substr(0, cut));
+        if (s.size() > 48) s = Util::Utf8Prefix(s, 48);
+        return s.empty() ? std::string("Requested Item") : s;
+    }
+    std::uint32_t WantFallbackCard(const std::string& a_who, const std::string& a_text, const AdText::Ad& a_ad, const Index& a_index)
+    {
+        int offered = a_ad.total > 0 ? a_ad.total : a_ad.price;
+        int qty = 1;
+        for (const auto& t : a_ad.things) {
+            if (offered <= 0 && t.price > 0) offered = t.price;
+            if (t.qty > 0) qty = std::clamp(t.qty, 1, 50);
+        }
+        // First try a relaxed single/multi-token normalized match in the real Skyrim item catalog
+        const AdText::Good* best = nullptr;
+        int bestScore = 0;
+        for (const auto& t : a_ad.things) {
+            if (t.words.empty()) continue;
+            std::set<std::string> qNorm;
+            for (const auto& w : t.words) {
+                const auto nw = AdText::NormToken(w);
+                if (nw.size() >= 3) qNorm.insert(nw);
+            }
+            if (qNorm.empty()) continue;
+            for (const auto& g : a_index.goods) {
+                if (g.written) continue;
+                int hits = 0;
+                for (const auto& gw : g.words) {
+                    if (qNorm.contains(AdText::NormToken(gw))) ++hits;
+                }
+                if (hits <= 0) continue;
+                const int score = hits * 100 - static_cast<int>(g.words.size()) * 12;
+                if (score > bestScore) { bestScore = score; best = &g; }
+            }
+        }
+        if (best && bestScore >= 70) {
+            if (auto* obj = RE::TESForm::LookupByID<RE::TESBoundObject>(best->form)) {
+                auto c = Blank(a_who);
+                c.want = true, c.form = best->form, c.item = Util::GameText(obj->GetName()), c.kind = KindOf(obj);
+                c.worth = std::max(1, obj->GetGoldValue());
+                c.price = offered > 0 ? offered : std::max(1, static_cast<int>(std::lround(c.worth * Rand(1.0f, 1.25f))));
+                c.qty = c.left = qty;
+                c.floor = c.price;
+                logger::info("Offers: {}'s WTB fuzzy-matched to '{}' ({}g)", a_who, c.item, c.price);
+                return Keep(std::move(c));
+            }
+        }
+        // Guaranteed interactive WTB tab even for open/unmatched item requests
+        auto c = Blank(a_who);
+        c.want = true, c.service = "wtb_any", c.kind = "thing";
+        c.item = ExtractWtbLabel(a_text, a_ad);
+        c.price = c.worth = c.floor = std::max(0, offered);
+        c.qty = c.left = qty;
+        c.until = Clock::now() + 60min;
+        AttachStore(c, false);
+        logger::info("Offers: {}'s WTB post given guaranteed interactive card '{}' ({}g)", a_who, c.item, c.price);
+        return Keep(std::move(c));
+    }
     Card ThingCard(const std::string& a_who, RE::TESBoundObject* a_obj, const std::string& a_name, int a_have, int a_qty, int a_price)
     {
         auto c = Blank(a_who);
@@ -384,6 +498,7 @@ namespace
         else if (a_ad.service == "ride") c.item = "A ride";
         else c.item = "A sword for hire";
         c.until = Clock::now() + 90min;
+        AttachStore(c, false);
         return Keep(std::move(c));
     }
 
@@ -625,6 +740,7 @@ namespace
                 for (const auto& p : AdText::Prices(why.substr(at + 2))) if (!p.all && !c.named) c.named = p.gold;
             }
         }
+        AttachStore(c, false);
         return Keep(std::move(c));
     }
 
@@ -660,6 +776,7 @@ namespace
             Economy::Traded(a_c.form, a_n);
         }
         Economy::Pay(a_c.seller, a_seller, a_n * a_each);
+        Store::RecordDirectSale(a_seller, a_c.seller, a_c.form, a_c.item, a_n, a_each, false, a_seller.empty());
         Ledger::Count(a_seller, "sold", a_n), Ledger::Count(a_seller, "answers");
         if (Ledger::Once(a_seller, std::format("card:{}", a_c.id))) Ledger::Count(a_c.seller, "deals"), Ledger::Count(a_seller, "deals");
         const auto who = a_seller.empty() ? Util::PlayerName() : a_seller;
@@ -735,6 +852,7 @@ namespace
             Economy::Traded(c.form, a_n);
         }
         Economy::Pay(a_buyer, c.seller, a_n * a_each);
+        Store::RecordDirectSale(c.seller, a_buyer, c.form, c.item, a_n, a_each, a_buyer.empty(), c.byYou);
         Ledger::Count(c.seller, "sold", a_n);
         if (Ledger::Once(a_buyer, std::format("card:{}", a_id))) Ledger::Count(c.seller, "deals"), Ledger::Count(a_buyer, "deals");
         if (!c.to.empty() || c.toYou) Ledger::Count(c.seller, "answers");
@@ -866,7 +984,13 @@ namespace Offers
             c.left = c.qty, c.floor = c.price;
             cards.push_back(std::move(c));
         }
-        if (cards.empty() && ad.mode == 1 && AdText::Vague(ad)) cards = Shelf(a_who, chest, 4, {});   // "decent stuff, DM for a list": some of what is on it
+        if (cards.empty() && ad.mode == 1) {
+            if (Store::On()) return StoreCard(a_who);
+            if (AdText::Vague(ad)) cards = Shelf(a_who, chest, 4, {});
+        }
+        if (cards.empty() && ad.mode == 2) {
+            return WantFallbackCard(a_who, a_text, ad, *index);
+        }
         if (cards.empty()) {
             logger::debug("Offers: nothing the game has in {}'s post: {}", a_who, a_text.substr(0, 120));
             return 0;
@@ -878,7 +1002,10 @@ namespace Offers
             for (std::size_t i = 0; i < cards.size(); ++i) cards[i].price = shares[i], cards[i].floor = Core::Floor(shares[i], a_who, static_cast<double>(shares[i]) / cards[i].worth, false);
         }
         std::vector<std::uint32_t> ids;
-        for (auto& c : cards) ids.push_back(Keep(std::move(c)));
+        for (auto& c : cards) {
+            if (ad.mode == 1) AttachStore(c, false);
+            ids.push_back(Keep(std::move(c)));
+        }
         Together(ids);
         logger::info("Offers: {}'s post {} {} thing(s) with a card", a_who, ad.mode == 1 ? "sells" : "asks for", ids.size());
         return ids.front();
@@ -893,6 +1020,7 @@ namespace Offers
         c.price = c.floor = c.worth = std::max(15, a_price);
         c.qty = c.left = 1;
         c.until = Clock::now() + 90min;
+        AttachStore(c, false);
         return Keep(std::move(c));
     }
 
@@ -905,6 +1033,7 @@ namespace Offers
         c.price = c.floor = c.worth = std::max(15, a_price);
         c.qty = c.left = 1;
         c.until = Clock::now() + 70min;
+        AttachStore(c, false);
         return Keep(std::move(c));
     }
 
@@ -920,6 +1049,7 @@ namespace Offers
         c.worth = std::max(1, obj->GetGoldValue());
         c.qty = c.left = std::clamp(a_qty, 1, 20);
         c.price = c.floor = std::max(1, a_price);
+        AttachStore(c, false);
         return Keep(std::move(c));
     }
 
@@ -962,6 +1092,15 @@ namespace Offers
     {
         const auto id = a_j.value("id", 0u);
         const auto act = Util::JStr(a_j, "act");
+        if (act == "open_store") {   // 2.9.7: open the merchant's live storefront tab in Oculory Browser
+            std::string slug = Util::JStr(a_j, "slug");
+            if (slug.empty() && id) {
+                std::scoped_lock lock(g_mx);
+                if (const auto it = g_cards.find(id); it != g_cards.end()) slug = it->second.storeSlug;
+            }
+            Browser::Open(slug.empty() ? std::string("store:") : ("store:" + slug));
+            return;
+        }
         const int n = std::max(1, a_j.value("n", 1)), price = std::max(1, a_j.value("price", 1));
         const auto said = Util::Utf8Prefix(Util::JStr(a_j, "said"), 160);   // 2.8.0: in your own words (the trade window's line)
         std::string buyer, why, scamBidder, scamItem;
@@ -1177,6 +1316,7 @@ namespace Offers
         const auto it = g_cards.find(a_id);
         if (it == g_cards.end()) return {};
         const auto& c = it->second;
+        if (c.service == "store") return std::format(" [storefront: {}{}]", c.storeName.empty() ? c.item : c.storeName, c.storeTown.empty() ? std::string{} : (", " + c.storeTown));
         if (!c.service.empty()) return std::format(" [offer: {}{}]", c.item, c.price > 0 ? std::format(", {} gold", c.price) : std::string{});
         if (c.want) return std::format(" [asks for: {}, pays {} gold{}, {}]", c.item, c.price, c.qty > 1 ? " each" : "", c.state != "open" ? std::string("has it now") : std::format("{} still wanted", c.left));
         if (c.with.size() > 1) {
@@ -1383,8 +1523,8 @@ namespace Offers
             json log = json::array();
             for (const auto& s : c.log) log.push_back({ s.who, s.text });
             const auto you = c.talks.find("");
-            cards.push_back({ { "id", id }, { "seller", c.seller }, { "to", c.to }, { "f", (c.byYou ? 1 : 0) | (c.toYou ? 2 : 0) | (c.whisper ? 4 : 0) | (c.chest ? 8 : 0) | (c.passed ? 16 : 0) | (c.want ? 32 : 0) }, { "sv", c.service }, { "with", c.with }, { "form", c.form }, { "item", c.item },
-                { "kind", c.kind }, { "n", { c.qty, c.left, c.price, c.floor, c.worth, c.bought } }, { "state", c.state }, { "log", log }, { "ms", c.ms },
+            cards.push_back({ { "id", id }, { "seller", c.seller }, { "to", c.to }, { "f", (c.byYou ? 1 : 0) | (c.toYou ? 2 : 0) | (c.whisper ? 4 : 0) | (c.chest ? 8 : 0) | (c.passed ? 16 : 0) | (c.want ? 32 : 0) | (c.isBusiness ? 64 : 0) }, { "sv", c.service }, { "with", c.with }, { "form", c.form }, { "item", c.item },
+                { "kind", c.kind }, { "stSlug", c.storeSlug }, { "stName", c.storeName }, { "stTown", c.storeTown }, { "stRole", c.sellerRole }, { "stEta", c.storeEta }, { "n", { c.qty, c.left, c.price, c.floor, c.worth, c.bought } }, { "state", c.state }, { "log", log }, { "ms", c.ms },
                 { "you", you == c.talks.end() ? json::array() : json{ you->second.stands, you->second.bid, you->second.patience, you->second.closed ? 1 : 0 } } });
         }
         return { { "next", g_nextId }, { "cards", cards } };
@@ -1401,7 +1541,8 @@ namespace Offers
             Card c;
             c.id = j.value("id", 0u), c.seller = j.value("seller", ""), c.to = j.value("to", "");
             const int f = j.value("f", 0);
-            c.byYou = f & 1, c.toYou = f & 2, c.whisper = f & 4, c.chest = f & 8, c.passed = f & 16, c.want = f & 32, c.service = j.value("sv", "");
+            c.byYou = f & 1, c.toYou = f & 2, c.whisper = f & 4, c.chest = f & 8, c.passed = f & 16, c.want = f & 32, c.isBusiness = f & 64, c.service = j.value("sv", "");
+            c.storeSlug = j.value("stSlug", ""), c.storeName = j.value("stName", ""), c.storeTown = j.value("stTown", ""), c.sellerRole = j.value("stRole", ""), c.storeEta = j.value("stEta", 0);
             for (const auto& w : j.value("with", json::array())) {
                 if (w.is_number_unsigned()) c.with.push_back(w.get<std::uint32_t>());
             }

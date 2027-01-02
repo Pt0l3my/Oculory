@@ -147,6 +147,8 @@ function pageCases(r) {
       post: ['\uD83D\uDCAC', 'CHAT POST'],
       image: ['\uD83D\uDDBC\uFE0F', 'MEDIA'],
       trade: ['\uD83D\uDCB0', 'TRADE'],
+      receipt: ['\uD83E\uDDFE', 'OFFICIAL RECEIPT'],
+      transit: ['\uD83D\uDE9A', 'COURIER LOG'],
       doxx: ['\uD83D\uDCCD', 'DOXXING'],
       statement: ['\uD83D\uDCDD', 'STATEMENT']
     }[k] || ['\uD83D\uDCCE', 'EVIDENCE']);

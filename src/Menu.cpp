@@ -1931,6 +1931,19 @@ namespace
                 Util::Task("Offer window", []() { WorldChat::PushPage(); });
             }
         }
+        Section("Storefronts, delivery & receipts");
+        Toggle(v, "stOn", "Merchant storefronts & courier delivery",
+            "Merchants and businesses link their live Skyrim store tab (http://skyrim.net/store) on Trade ads and SkyBook pages. "
+            "Browse real vendor chests & inventories, order items with 1-3 day hold-distance courier delivery, track official receipts "
+            "(1,000 per business, 100 per NPC), request refunds on lost parcels, and escalate rejected refunds to the Resolution Center.");
+        {
+            Dep d(!On(v, "stOn"));
+            Slider(v, "stLostChance", "Lost-in-transit parcel chance (%)", 0.0f, 35.0f, "%.0f%%", true,
+                "Base percentage chance a courier shipment is lost on the road (scaled by delivery distance: lower within the same hold, "
+                "higher across Skyrim). Lost orders can be refunded by the seller or disputed in the Resolution Center with your official receipt.");
+            Toggle(v, "stNpcOrders", "NPCs place store orders too",
+                "NPCs occasionally order supplies from Skyrim's storefronts, building real receipt histories and occasionally filing lost-package disputes.");
+        }
         Section("Deals");
         Toggle(v, "dlOn", "Requests end in deals",
             "Whoever asks for a thing or for work, and whoever answers, settle it in a whisper: they haggle, agree or not, and the gold changes "
