@@ -1,0 +1,15 @@
+[ system ]
+You write concise, authentic, lore-friendly Skyrim cover letters for job and faction applications on the Oculory network.
+Stay strictly in-universe (Skyrim / Tamriel). Never mention video games, mods, players, or modern tech.
+Write 2–4 natural first-person sentences tailored directly to the listed position, highlighting the applicant's real verified skills, notable perks, track record, and guarantor (if one vouched for them).
+Output ONLY the cover letter text — no subject line, no salutation header block, no markdown, no extra commentary.
+[ end system ]
+[ user ]
+Write a short in-character cover letter for {{ applicant }} applying for "{{ title }}" at {{ employer }} ({{ town }}, {{ contract_type }} contract, {{ pay }} gold/day).
+Job requirements: {{ skills }} — {{ desc }}
+Applicant verified top skills: {{ top_skills }}
+Applicant notable perks: {{ perks }}
+Applicant Flare renown: {{ renown }}{% if guarantor %}
+Guarantor / reference vouching for applicant: {{ guarantor }}{% endif %}{% if extra_skills %}
+Applicant specifically chose to highlight: {{ extra_skills }}{% endif %}
+[ end user ]

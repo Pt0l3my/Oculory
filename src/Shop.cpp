@@ -142,7 +142,7 @@ namespace Shop
                 j.value("season", std::string{}), j.value("unlock", std::string{}), j.value("price", 0), j.value("tier", 0), j.value("members", false) };
             if (i.id.empty() || i.kind.empty() || (i.price <= 0 && i.unlock.empty())) continue;
             const auto colors = j.value("colors", json::array());
-            g_look[i.id] = json::array({ j.value("style", std::string{}), colors.size() > 0 ? colors[0] : json(""), colors.size() > 1 ? colors[1] : json(""), i.name });
+            g_look[i.id] = json::array({ j.value("style", std::string{}), colors.size() > 0 ? colors[0] : json(""), colors.size() > 1 ? colors[1] : json(""), i.name, i.id });
             g_items.push_back(std::move(i));
         }
         g_perRenown = g_catalog.value("pointsPerRenown", 25);

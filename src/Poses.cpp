@@ -1471,9 +1471,37 @@ namespace Poses
             const float bustU = h.bust / s;
             const float bustExtra = std::clamp(bustU - 11.5f, 0.0f, 10.0f);
             const float dualU0 = h.dualW * h.dualW * (3.0f - 2.0f * h.dualW);
-            const float ahead = std::clamp(23.8f + bustExtra * 0.28f, 23.8f, 26.8f);
-            const float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
-            const float singleSideOff = 2.8f + bustPush * 1.8f - 0.6f * h.tapW;
+            float ahead = std::clamp(23.8f + bustExtra * 0.28f, 23.8f, 26.8f);
+            float upOff = std::clamp(2.2f - bustExtra * 0.16f, 0.6f, 2.2f);
+            float singleSideOff = 2.8f + bustPush * 1.8f - 0.6f * h.tapW;
+            float kneeOutBias = 0.0f;
+            // 2.9.9: Sitting raised-leg / knee-up compensation (detects OAR chair idles with one knee pulled up onto
+            // the seat via NPC L/R Calf relative to Spine2 and lifts/shifts phone & arms clear of the raised thigh!)
+            if (auto* st = a_actor->AsActorState(); st && st->GetSitSleepState() == RE::SIT_SLEEP_STATE::kIsSitting) {
+                float bestLift = 0.0f;
+                float bestSideSign = 0.0f;
+                for (const auto& [bname, bsign] : { std::pair{ "NPC L Calf [LClf]", -1.0f }, std::pair{ "NPC R Calf [RClf]", 1.0f } }) {
+                    if (auto* calf = Bone(root, bname)) {
+                        const auto relK = calf->world.translate - h.chest;
+                        const float kUp = relK.z / s;
+                        const float kFwd = Dot(relK, fwd) / s;
+                        if (kUp > -18.5f && kFwd > 3.5f) {
+                            const float lift = std::clamp((kUp + 18.5f) / 14.0f, 0.0f, 1.0f);
+                            if (lift > bestLift) {
+                                bestLift = lift;
+                                bestSideSign = Dot(relK, rightV) >= 0.0f ? 1.0f : -1.0f;
+                            }
+                        }
+                    }
+                }
+                if (bestLift > 0.01f) {
+                    upOff += bestLift * 7.8f;
+                    ahead += bestLift * 1.6f;
+                    const float holdSign = right ? 1.0f : -1.0f;
+                    singleSideOff += (bestSideSign * holdSign > 0.0f ? -3.4f : 2.2f) * bestLift;
+                    kneeOutBias = bestLift * 0.22f;
+                }
+            }
             const float sideOff = singleSideOff * (1.0f - dualU0);
             want.at = h.chest + (up * (upOff + 0.30f * std::sin(t * 0.9f)) + fwd * (ahead + 0.20f * std::sin(t * 0.53f)) + side * (sideOff + 0.20f * std::sin(t * 0.37f))) * s;
             // Head-clearance guard: never let a bowed head sit ahead of or on top of want.at.
@@ -1489,7 +1517,7 @@ namespace Poses
             }
             want.up = up;
             // Holding elbow pulled firmly back & outward alongside the outer ribcage so the upper arm stays clear of the bust
-            readPole = side * (0.68f + 0.20f * bustPush) - up * 0.42f - fwd * 1.12f;
+            readPole = side * (0.68f + 0.20f * bustPush + kneeOutBias) - up * 0.42f - fwd * 1.12f;
         }
         if (h.glideT < 1.0f && !h.angleSet && !a_grip) {
             h.glideT = std::min(1.0f, h.glideT + dt / 0.36f);
@@ -2089,6 +2117,48 @@ namespace Poses
             std::erase_if(g_arms, [&](const ArmHold& h) { return h.fid == fid; });
             g_armCount = static_cast<int>(g_arms.size());
         }
+    }
+
+    // 2.9.9: Per-actor post-animation hook (called right after Character::UpdateAnimation, BEFORE Faster HDT-SMP steps
+    // cloth physics!). Re-applies this actor's held arms + gaze immediately with dt=0 so HDT-SMP sleeves/capes NEVER see
+    // a 1-frame snap-back to idle and LockArmsBeforeDraw rescues drop to 0!
+    void LockActorPostAnim(RE::Actor* a_actor)
+    {
+        if (!a_actor || (g_armCount.load() == 0 && g_gazes.empty())) return;
+        const bool paused = RE::UI::GetSingleton() && RE::UI::GetSingleton()->GameIsPaused();
+        if (paused || a_actor->IsDead() || !a_actor->Is3DLoaded()) return;
+        const auto fid = a_actor->GetFormID();
+        // Gaze relock (dt = 0) for this actor alone
+        if (!g_gazes.empty()) {
+            const auto it = std::find_if(g_gazes.begin(), g_gazes.end(), [&](const Gazing& g) { return g.fid == fid; });
+            if (it != g_gazes.end() && it->w > 0.001f && !OGazeLink::IsDriving(a_actor)) {
+                if (auto* root = a_actor->Get3D(false)) {
+                    const bool eyeGaze = Config::Get("wcEyeGaze") != json(false);
+                    const auto maxDownV = Config::Get("wcGazeHeadMaxDown");
+                    const float maxDownRad = std::clamp(maxDownV.is_number() ? static_cast<float>(maxDownV.get<double>()) : 26.0f, 10.0f, 45.0f) * kDegToRad;
+                    const float w = it->w * it->w * (3.0f - 2.0f * it->w);
+                    ArmPose::Look(root, it->mem, { 0.0f, 1.0f, 0.0f }, it->at, it->dead, 1.3f, w, eyeGaze, maxDownRad, 0.0f);
+                }
+            }
+        }
+        // Arm relock (dt = 0) for this actor alone
+        if (g_armCount.load() == 0) return;
+        bool hasArm = false, isSelfie = false;
+        {
+            std::scoped_lock armLock(g_armMx);
+            for (const auto& h : g_arms) {
+                if (h.fid == fid && !h.leaving && h.holds) {
+                    hasArm = true;
+                    isSelfie = (h.use == ArmUse::Selfie);
+                    break;
+                }
+            }
+        }
+        if (!hasArm) return;
+        const bool scene = Scenes::MayHold(a_actor);
+        std::optional<Scenes::Grip> grip;
+        if (scene) grip = Scenes::Hold(a_actor, isSelfie);
+        ArmFrame(a_actor, scene, grip, true);
     }
 
     // 2.9.4: Pre-Draw Arm Lock Pass (called from Eyes::BeforeDraw right before Main::Draw):

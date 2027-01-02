@@ -1,4 +1,9 @@
 #include "Oculory.h"
+#include "PublicAPI.h"
+
+#ifdef GetObject
+#    undef GetObject
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -28,6 +33,64 @@ namespace
         std::string name;   // "" = player
         std::string note;
         int day = 0;
+        std::string guarantor;
+        std::string extraSkills;
+        std::string bgFlag;
+        std::string socialOpinion;
+    };
+
+    struct InterviewMsg
+    {
+        std::string who;
+        std::string role;   // "panel" | "applicant" | "system"
+        std::string text;
+    };
+
+    struct InterviewRoom
+    {
+        std::uint32_t id = 0;
+        std::uint32_t vacancyId = 0;
+        std::string title;
+        std::string employer;
+        std::string employerKind;
+        std::string employerSlug;
+        std::string town;
+        std::string contractType;
+        int pay = 50;
+        std::string applicant;          // "" = player
+        std::vector<std::string> panel; // >=2 high-rank officers for guild, >=1 owner/senior for business
+        std::string guarantor;
+        std::string extraSkills;
+        std::string coverLetter;
+        json dossier = json::object();
+        json bgCheck = json::object();
+        json socialAudit = json::object();
+        std::vector<InterviewMsg> msgs;
+        std::string status = "open";    // "open" | "hired" | "rejected" | "withdrawn"
+        int round = 0;
+        int openedDay = 0;
+        bool busy = false;
+    };
+
+    struct EmployeeLife
+    {
+        std::uint32_t vacancyId = 0;
+        std::string npc;
+        std::string employer;
+        std::string workTown;
+        std::string homeTown;
+        bool relocated = false;
+        std::vector<std::string> family;   // spouse/lovers/family from BGSRelationship
+        std::string spouseOrLover;
+        std::string assignedTask;
+        int hiredDay = 0;
+        int lastTaskDay = 0;
+        int lastHolidayDay = 0;
+        int lastContactDay = 0;
+        int familyDrift = 0;
+        bool driftNoted = false;
+        bool affairNoted = false;
+        std::string affairPartner;
     };
 
     struct Vacancy
@@ -136,10 +199,15 @@ namespace
     std::uint32_t g_nextVacId = 1;
     std::uint32_t g_nextOrderId = 1;
     std::uint32_t g_nextReqId = 1;
+    std::uint32_t g_nextInterviewId = 1;
     std::vector<Vacancy> g_vacancies;
     std::vector<CraftOrder> g_orders;
     std::map<std::string, SelfEmployed> g_freelancers;   // key = "" (player) or lower(name)
     std::vector<ClientRequest> g_requests;
+    std::vector<InterviewRoom> g_interviews;             // 2.9.9: dedicated panel interview rooms
+    std::map<std::uint32_t, std::string> g_coverDrafts;  // vacancyId -> LLM-drafted cover letter
+    std::set<std::uint32_t> g_coverPending;              // vacancyIds currently awaiting SkyrimNet LLM draft
+    std::vector<EmployeeLife> g_workforce;               // 2.9.9: post-hire NPC tasks, relocation, holidays & family drift
 
     // Cached real-Skyrim craftables & service providers (rebuilt lazily on game thread)
     bool g_catalogBuilt = false;
@@ -1143,12 +1211,468 @@ namespace
 
 namespace Jobs
 {
+    // ---- 2.9.9: Semi-Auto Verified Dossier (18 skills, real perks, guarantor), Criminal Background Check, Social Audit & Panel Interviews ----
+    struct SkillEntry { const char* name; RE::ActorValue av; };
+    static constexpr SkillEntry kAllSkills[18] = {
+        { "One-Handed", RE::ActorValue::kOneHanded }, { "Two-Handed", RE::ActorValue::kTwoHanded },
+        { "Archery", RE::ActorValue::kArchery }, { "Block", RE::ActorValue::kBlock },
+        { "Smithing", RE::ActorValue::kSmithing }, { "Heavy Armor", RE::ActorValue::kHeavyArmor },
+        { "Light Armor", RE::ActorValue::kLightArmor }, { "Pickpocket", RE::ActorValue::kPickpocket },
+        { "Lockpicking", RE::ActorValue::kLockpicking }, { "Sneak", RE::ActorValue::kSneak },
+        { "Alchemy", RE::ActorValue::kAlchemy }, { "Speech", RE::ActorValue::kSpeech },
+        { "Alteration", RE::ActorValue::kAlteration }, { "Conjuration", RE::ActorValue::kConjuration },
+        { "Destruction", RE::ActorValue::kDestruction }, { "Illusion", RE::ActorValue::kIllusion },
+        { "Restoration", RE::ActorValue::kRestoration }, { "Enchanting", RE::ActorValue::kEnchanting }
+    };
+
+    bool IsUnderworldEmployer(const std::string& a_slug, const std::string& a_name)
+    {
+        const auto s = Util::Lower(a_slug + " " + a_name);
+        return s.find("thieves") != std::string::npos || s.find("brotherhood") != std::string::npos ||
+               s.find("volkihar") != std::string::npos || s.find("flagon") != std::string::npos ||
+               s.find("fence") != std::string::npos;
+    }
+
+    json BuildDossier(const std::string& a_who)
+    {
+        const bool isPlayer = a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName());
+        RE::Actor* actor = isPlayer ? static_cast<RE::Actor*>(RE::PlayerCharacter::GetSingleton()) : FindActorByName(a_who);
+        json skillsArr = json::array();
+        std::vector<std::pair<int, std::string>> rankedSkills;
+        for (const auto& sk : kAllSkills) {
+            int val = 15;
+            if (actor) {
+                if (auto* avo = actor->AsActorValueOwner()) val = std::clamp(static_cast<int>(std::lround(avo->GetActorValue(sk.av))), 1, 100);
+            }
+            skillsArr.push_back({ { "name", sk.name }, { "level", val } });
+            rankedSkills.emplace_back(val, sk.name);
+        }
+        std::sort(rankedSkills.begin(), rankedSkills.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::string topSummary;
+        for (std::size_t i = 0; i < rankedSkills.size() && i < 5; ++i) {
+            if (i) topSummary += ", ";
+            topSummary += std::format("{} {}", rankedSkills[i].second, rankedSkills[i].first);
+        }
+
+        json perksArr = json::array();
+        std::set<std::string> seenPerk;
+        auto pushPerk = [&](RE::BGSPerk* p) {
+            if (!p || !p->data.playable) return;
+            const char* n = p->GetName();
+            if (!n || !*n) return;
+            const auto pn = Util::GameText(n);
+            if (pn.empty() || seenPerk.contains(pn)) return;
+            seenPerk.insert(pn);
+            perksArr.push_back(pn);
+        };
+        if (isPlayer) {
+            if (auto* pc = RE::PlayerCharacter::GetSingleton(); auto* dh = RE::TESDataHandler::GetSingleton()) {
+                for (auto* p : dh->GetFormArray<RE::BGSPerk>()) {
+                    if (perksArr.size() >= 36) break;
+                    if (p && pc->HasPerk(p)) pushPerk(p);
+                }
+            }
+        } else if (actor) {
+            if (auto* npc = actor->GetActorBase(); npc && npc->perks && npc->perkCount > 0) {
+                for (std::uint32_t i = 0; i < npc->perkCount && perksArr.size() < 36; ++i) pushPerk(npc->perks[i].perk);
+            }
+        }
+
+        std::string race = "Nord", home = "Skyrim";
+        if (actor && actor->GetRace() && actor->GetRace()->GetName()) race = Util::GameText(actor->GetRace()->GetName());
+        if (actor && actor->GetCurrentLocation() && actor->GetCurrentLocation()->GetName()) home = Util::GameText(actor->GetCurrentLocation()->GetName());
+        const int renown = Flare::Renown(isPlayer ? "" : a_who);
+        return {
+            { "name", isPlayer ? Util::PlayerName() : a_who },
+            { "race", race },
+            { "location", home },
+            { "renown", renown },
+            { "skills", skillsArr },
+            { "topSummary", topSummary },
+            { "perks", perksArr }
+        };
+    }
+
+    json BuildBackgroundCheck(const std::string& a_who, const std::string& a_empSlug, const std::string& a_empName)
+    {
+        const bool isPlayer = a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName());
+        const bool underworld = IsUnderworldEmployer(a_empSlug, a_empName);
+        int totalBounty = 0, violentBounty = 0, nonViolentBounty = 0;
+        json bounties = json::array();
+        if (isPlayer) {
+            if (auto* dh = RE::TESDataHandler::GetSingleton()) {
+                for (auto* fac : dh->GetFormArray<RE::TESFaction>()) {
+                    if (!fac || !fac->TracksCrimes()) continue;
+                    const int gold = static_cast<int>(fac->GetCrimeGold());
+                    const int vg = static_cast<int>(fac->GetCrimeGoldViolent());
+                    const int nvg = static_cast<int>(fac->GetCrimeGoldNonViolent());
+                    if (gold <= 0) continue;
+                    const char* fn = fac->GetName();
+                    std::string hname = (fn && *fn) ? Util::GameText(fn) : Util::GameText(fac->GetFormEditorID());
+                    if (hname.empty()) hname = "Skyrim Hold";
+                    bounties.push_back({ { "hold", hname }, { "gold", gold }, { "violent", vg }, { "nonViolent", nvg } });
+                    totalBounty += gold;
+                    violentBounty += vg;
+                    nonViolentBounty += nvg;
+                }
+            }
+        }
+        int murders = violentBounty >= 1000 ? (violentBounty / 1000) : 0;
+        int assaults = (violentBounty % 1000) >= 40 ? ((violentBounty % 1000) / 40) : 0;
+        int thefts = nonViolentBounty >= 25 ? (nonViolentBounty / 25) : 0;
+        int pickpockets = 0, trespasses = 0, jails = 0;
+        if (auto* pc = isPlayer ? RE::PlayerCharacter::GetSingleton() : nullptr) {
+            if (auto* avo = pc->AsActorValueOwner()) {
+                if (avo->GetActorValue(RE::ActorValue::kPickpocket) >= 35.0f) pickpockets = static_cast<int>(avo->GetActorValue(RE::ActorValue::kPickpocket) / 10.0f);
+                if (avo->GetActorValue(RE::ActorValue::kLockpicking) >= 35.0f) thefts = std::max(thefts, static_cast<int>(avo->GetActorValue(RE::ActorValue::kLockpicking) / 5.0f));
+            }
+        }
+        const auto standing = Moderators::StandingOf(isPlayer ? "" : a_who);
+        const bool onProb = standing.is_object() && standing.value("probation", false);
+        const bool restricted = standing.is_object() && standing.contains("restrictions") && standing["restrictions"].is_array() && !standing["restrictions"].empty();
+        const bool owesApology = standing.is_object() && standing.contains("apology") && standing["apology"].is_object();
+
+        std::string status = "Clean Record";
+        std::string summary;
+        if (underworld) {
+            if (thefts >= 10 || pickpockets >= 5 || murders >= 1) {
+                status = "Underworld Credentials Verified";
+                summary = std::format("Underworld check: {} thefts, {} pickpockets, {} murders, {} active bounty. {} {}",
+                    thefts, pickpockets, murders, totalBounty,
+                    jails > 2 ? std::format("Caught {} times (sloppy).", jails) : "Clean operational discretion.",
+                    onProb ? "Currently under moderator scrutiny." : "");
+            } else {
+                status = "Untested / Clean Hands";
+                summary = "Underworld check: No notable criminal record on file yet — unproven in the shadows.";
+            }
+        } else {
+            if (totalBounty > 0 || murders > 0 || onProb || restricted) {
+                status = "Red Flags Found";
+                summary = std::format("Lawful check flagged: {}g active hold bounties, {} murders, {} assaults, {} thefts.{}{}",
+                    totalBounty, murders, assaults, thefts,
+                    onProb ? " Active Resolution Center probation." : "",
+                    restricted ? " Channel sanctions on record." : "");
+            } else if (assaults > 2 || thefts > 15 || owesApology) {
+                status = "Minor Concerns";
+                summary = std::format("No active bounties, but records note {} assaults, {} thefts{}.", assaults, thefts, owesApology ? ", pending public apology" : "");
+            } else {
+                status = "Clean Record";
+                summary = "No unpaid hold bounties and good standing in the Oculory Resolution Center.";
+            }
+        }
+        return {
+            { "status", status },
+            { "underworld", underworld },
+            { "totalBounty", totalBounty },
+            { "bounties", bounties },
+            { "murders", murders },
+            { "assaults", assaults },
+            { "thefts", thefts },
+            { "pickpockets", pickpockets },
+            { "trespasses", trespasses },
+            { "jails", jails },
+            { "probation", onProb },
+            { "restricted", restricted },
+            { "summary", summary }
+        };
+    }
+
+    json BuildSocialAudit(const std::string& a_who, const std::string& a_empSlug, const std::string& a_empName)
+    {
+        const bool isPlayer = a_who.empty() || Util::Lower(a_who) == Util::Lower(Util::PlayerName());
+        const std::string disp = isPlayer ? Util::PlayerName() : a_who;
+        const std::string low = Util::Lower(disp);
+        const int renown = Flare::Renown(isPlayer ? "" : a_who);
+
+        // Scan SkyTube Shorts authored by applicant
+        int shortCount = 0, shortViews = 0;
+        std::vector<std::string> shortTitles;
+        const auto shorts = Shorts::PageList();
+        if (shorts.is_array()) {
+            for (const auto& s : shorts) {
+                if (Util::Lower(Util::JStr(s, "who")) == low) {
+                    ++shortCount;
+                    shortViews += s.value("views", 0);
+                    const auto t = Util::JStr(s, "title");
+                    if (!t.empty() && shortTitles.size() < 3) shortTitles.push_back(t);
+                }
+            }
+        }
+        // Scan recent World Chat history mentioning/by applicant
+        int postHits = 0;
+        std::vector<std::string> snippets;
+        const auto earlier = WorldChat::Earlier(disp);
+        if (earlier.is_array()) {
+            for (const auto& e : earlier) {
+                if (Util::Lower(Util::JStr(e, "who")) == low) {
+                    ++postHits;
+                    const auto txt = Util::JStr(e, "text");
+                    if (!txt.empty() && snippets.size() < 3) snippets.push_back(Util::Utf8Prefix(txt, 90));
+                }
+            }
+        }
+        const auto standing = Moderators::StandingOf(isPlayer ? "" : a_who);
+        const bool badStanding = standing.is_object() && (standing.value("probation", false) || (standing.contains("restrictions") && !standing["restrictions"].empty()));
+        const bool underworld = IsUnderworldEmployer(a_empSlug, a_empName);
+
+        std::string opinion;
+        if (badStanding && !underworld) {
+            opinion = std::format("Cautious — recent Resolution Center sanctions cast doubt on {}'s public conduct ({} renown, {} SkyTube shorts).", disp, renown, shortCount);
+        } else if (renown >= 150 || shortCount >= 2) {
+            opinion = std::format("Strong public profile — {} carries {} Flare renown with {} SkyTube short(s) ({} views) and active World chat presence.", disp, renown, shortCount, shortViews);
+        } else if (postHits > 0 || renown >= 30) {
+            opinion = std::format("Steady reputation — {} is known on SkyBook & World chat ({} renown, {} recent posts, {} shorts).", disp, renown, postHits, shortCount);
+        } else {
+            opinion = std::format("Low public footprint — {} rarely posts on SkyBook or SkyTube ({} renown); panel will gauge character directly in interview.", disp, renown);
+        }
+        std::string shortSummary;
+        for (std::size_t i = 0; i < shortTitles.size(); ++i) {
+            if (i) shortSummary += "; ";
+            shortSummary += "\"" + shortTitles[i] + "\"";
+        }
+        return {
+            { "renown", renown },
+            { "shortCount", shortCount },
+            { "shortViews", shortViews },
+            { "shortTitles", shortTitles },
+            { "recentPosts", snippets },
+            { "opinion", opinion },
+            { "summary", opinion + (shortSummary.empty() ? "" : (" Notable Shorts: " + shortSummary + ".")) }
+        };
+    }
+
+    json EligibleGuarantors()
+    {
+        json out = json::array();
+        const auto people = WorldChat::People();
+        if (!people.is_array()) return out;
+        std::set<std::string> seen;
+        for (const auto& p : people) {
+            if (out.size() >= 30) break;
+            if (p.value("dead", false) || Util::JStr(p, "group") == "divine") continue;
+            const auto nm = Util::JStr(p, "name");
+            if (nm.empty() || seen.contains(Util::Lower(nm))) continue;
+            const int ren = p.value("renown", 0);
+            const auto role = Util::JStr(p, "role");
+            if (ren >= 20 || !role.empty()) {
+                seen.insert(Util::Lower(nm));
+                out.push_back({ { "name", nm }, { "role", role.empty() ? "Respected Citizen" : role }, { "renown", ren } });
+            }
+        }
+        return out;
+    }
+
+    std::vector<std::string> PickInterviewPanel(const Vacancy& v)
+    {
+        std::vector<std::string> panel;
+        if (v.employerKind == "guild" && !v.employerSlug.empty()) {
+            panel = Factions::HighRankOfficers(v.employerSlug, 2);
+        }
+        if (panel.empty() && !v.poster.empty()) panel.push_back(v.poster);
+        if (v.employerKind == "guild" && panel.size() < 2) {
+            const auto people = WorldChat::People();
+            for (const auto& p : people) {
+                if (panel.size() >= 2) break;
+                const auto nm = Util::JStr(p, "name");
+                if (nm.empty() || p.value("dead", false) || Util::JStr(p, "group") == "divine") continue;
+                if (Util::JStr(p, "badge") == v.employerSlug && std::find(panel.begin(), panel.end(), nm) == panel.end()) panel.push_back(nm);
+            }
+        }
+        if (panel.empty()) panel.push_back(v.employer.empty() ? "Hiring Officer" : (v.employer + " Representative"));
+        return panel;
+    }
+
+    void RunInterviewTurn(std::uint32_t a_iid)
+    {
+        InterviewRoom snap;
+        {
+            std::scoped_lock lock(g_mx);
+            auto it = std::find_if(g_interviews.begin(), g_interviews.end(), [&](const InterviewRoom& r) { return r.id == a_iid; });
+            if (it == g_interviews.end() || it->status != "open" || it->busy) return;
+            it->busy = true;
+            snap = *it;
+        }
+        if (!SkyNet::Available() || !PublicSendCustomPromptToLLM) {
+            {
+                std::scoped_lock lock(g_mx);
+                for (auto& r : g_interviews) {
+                    if (r.id == a_iid) {
+                        r.busy = false;
+                        r.msgs.push_back({ "System", "system", "SkyrimNet LLM is required to conduct live panel interviews. Connect SkyrimNet and try again." });
+                    }
+                }
+            }
+            PushBrowser();
+            return;
+        }
+        std::string panelNames;
+        for (std::size_t i = 0; i < snap.panel.size(); ++i) {
+            if (i) panelNames += ", ";
+            panelNames += snap.panel[i];
+        }
+        std::string perksStr;
+        if (snap.dossier.contains("perks") && snap.dossier["perks"].is_array()) {
+            for (std::size_t i = 0; i < snap.dossier["perks"].size() && i < 12; ++i) {
+                if (i) perksStr += ", ";
+                perksStr += snap.dossier["perks"][i].get<std::string>();
+            }
+        }
+        std::string transcript;
+        for (const auto& m : snap.msgs) {
+            transcript += std::format("{}: {}\n", m.who, m.text);
+        }
+        json ctx = {
+            { "title", snap.title },
+            { "employer", snap.employer },
+            { "employer_kind", snap.employerKind },
+            { "town", snap.town },
+            { "contract_type", snap.contractType },
+            { "pay", snap.pay },
+            { "req_skills", snap.extraSkills.empty() ? "General" : snap.extraSkills },
+            { "applicant", DisplayName(snap.applicant) },
+            { "top_skills", Util::JStr(snap.dossier, "topSummary", "Skilled citizen") },
+            { "perks", perksStr.empty() ? "None listed" : perksStr },
+            { "guarantor", snap.guarantor.empty() ? "None" : snap.guarantor },
+            { "bg_summary", Util::JStr(snap.bgCheck, "summary", "Clean record") },
+            { "social_summary", Util::JStr(snap.socialAudit, "summary", "Standard public profile") },
+            { "cover_letter", snap.coverLetter.empty() ? "Requesting consideration for the position." : snap.coverLetter },
+            { "panel_count", static_cast<int>(snap.panel.size()) },
+            { "panel_names", panelNames },
+            { "round", snap.round },
+            { "transcript", transcript }
+        };
+        const bool queued = PublicSendCustomPromptToLLM("oculory_interview", SnLink::Row().c_str(), Util::Dump(ctx).c_str(),
+            [a_iid](const char* a_resp, int a_ok) {
+                const std::string raw = (a_ok != 0 && a_resp) ? std::string(a_resp) : std::string{};
+                Util::RunOnGameThread([a_iid, raw]() {
+                    std::string hireEmployer, hireTitle, hireType;
+                    int hirePay = 0;
+                    std::uint32_t hireVid = 0;
+                    bool didHire = false;
+                    {
+                        std::scoped_lock lock(g_mx);
+                        auto it = std::find_if(g_interviews.begin(), g_interviews.end(), [&](const InterviewRoom& r) { return r.id == a_iid; });
+                        if (it == g_interviews.end()) return;
+                        it->busy = false;
+                        if (raw.empty()) {
+                            it->msgs.push_back({ "System", "system", "The interviewing panel did not respond (SkyrimNet LLM timeout)." });
+                        } else {
+                            std::string clean = raw;
+                            bool verdictHire = false, verdictReject = false;
+                            const auto up = Util::Lower(clean);
+                            if (up.find("verdict: hire") != std::string::npos) verdictHire = true;
+                            else if (up.find("verdict: reject") != std::string::npos) verdictReject = true;
+                            if (auto pos = Util::Lower(clean).find("verdict:"); pos != std::string::npos) {
+                                clean = Util::Trim(clean.substr(0, pos));
+                            }
+                            std::string speaker = it->panel.empty() ? it->employer : it->panel[static_cast<std::size_t>(it->round) % it->panel.size()];
+                            if (clean.starts_with("[")) {
+                                if (const auto rb = clean.find("]:"); rb != std::string::npos && rb < 48) {
+                                    speaker = Util::Trim(clean.substr(1, rb - 1));
+                                    clean = Util::Trim(clean.substr(rb + 2));
+                                }
+                            }
+                            if (!clean.empty()) it->msgs.push_back({ speaker, "panel", WorldChat::CleanText(clean) });
+                            ++it->round;
+                            if (verdictHire) {
+                                it->status = "hired";
+                                it->msgs.push_back({ "System", "system", std::format("Interview passed! {} offered you the position of {} ({}g/day).", it->employer, it->title, it->pay) });
+                                hireVid = it->vacancyId;
+                                hireEmployer = it->employer;
+                                hireTitle = it->title;
+                                hireType = it->contractType;
+                                hirePay = it->pay;
+                                const int today = Today();
+                                for (auto& v : g_vacancies) {
+                                    if (v.id == hireVid && v.open) {
+                                        v.open = false;
+                                        v.playerFilled = true;
+                                        v.filledBy.clear();
+                                        v.hiredDay = today;
+                                        v.paidDay = today;
+                                        didHire = true;
+                                        break;
+                                    }
+                                }
+                            } else if (verdictReject) {
+                                it->status = "rejected";
+                                it->msgs.push_back({ "System", "system", std::format("{} declined the application after review.", it->employer) });
+                            }
+                        }
+                    }
+                    if (didHire) {
+                        Chat::System(std::format("Interview passed! Signed {} contract as {} with {} ({}g/day).", hireType, hireTitle, hireEmployer, hirePay));
+                        Activity::Note(hireEmployer, std::format("interviewed and hired {} as {} ({}g/day)", Util::PlayerName(), hireTitle, hirePay));
+                        Ledger::Count("", "job_work");
+                    }
+                    PushBrowser();
+                });
+            });
+        if (!queued) {
+            std::scoped_lock lock(g_mx);
+            for (auto& r : g_interviews) if (r.id == a_iid) r.busy = false;
+        }
+    }
+
+    // 2.9.9: Register real post-hire NPC work life, relocation, family discovery (BGSRelationship) & holiday schedule!
+    void RegisterEmployeeLife(std::uint32_t a_vid, const std::string& a_npc, const std::string& a_employer, const std::string& a_workTown, int a_today)
+    {
+        if (a_npc.empty()) return;
+        EmployeeLife el;
+        el.vacancyId = a_vid;
+        el.npc = a_npc;
+        el.employer = a_employer;
+        el.workTown = a_workTown.empty() ? "Skyrim" : a_workTown;
+        el.homeTown = "Skyrim";
+        el.hiredDay = el.lastTaskDay = el.lastHolidayDay = el.lastContactDay = a_today;
+
+        RE::TESNPC* baseNpc = nullptr;
+        if (auto* actor = FindActorByName(a_npc)) {
+            baseNpc = actor->GetActorBase();
+            if (auto* loc = actor->GetCurrentLocation(); loc && loc->GetName()) el.homeTown = Util::GameText(loc->GetName());
+        }
+        if (baseNpc) {
+            if (auto* dh = RE::TESDataHandler::GetSingleton()) {
+                for (auto* rel : dh->GetFormArray<RE::BGSRelationship>()) {
+                    if (!rel || !rel->npc1 || !rel->npc2) continue;
+                    RE::TESNPC* other = rel->npc1 == baseNpc ? rel->npc2 : (rel->npc2 == baseNpc ? rel->npc1 : nullptr);
+                    if (!other || !other->GetName() || !*other->GetName()) continue;
+                    const auto t = rel->assocType;
+                    const std::string tEdid = t ? Util::Lower(t->GetFormEditorID()) : std::string{};
+                    const bool isSpouse = tEdid.find("spouse") != std::string::npos || tEdid.find("lover") != std::string::npos || tEdid.find("courting") != std::string::npos;
+                    const bool isFam = isSpouse || tEdid.find("parent") != std::string::npos || tEdid.find("child") != std::string::npos || tEdid.find("sibling") != std::string::npos || tEdid.find("family") != std::string::npos;
+                    if (!isFam) continue;
+                    const std::string oname = Util::GameText(other->GetName());
+                    if (std::find(el.family.begin(), el.family.end(), oname) == el.family.end()) el.family.push_back(oname);
+                    if (isSpouse && el.spouseOrLover.empty()) el.spouseOrLover = oname;
+                }
+            }
+        }
+        el.relocated = !el.workTown.empty() && !el.homeTown.empty() && Util::Lower(el.workTown) != Util::Lower(el.homeTown) && el.homeTown != "Skyrim";
+        static constexpr const char* kFirstTasks[] = {
+            "Inventory stock check & counter shift", "Road patrol & perimeter watch", "Supply ledger & forge prep", "Client intake & reagent sorting"
+        };
+        el.assignedTask = kFirstTasks[g_rng() % std::size(kFirstTasks)];
+        {
+            std::scoped_lock lock(g_mx);
+            std::erase_if(g_workforce, [&](const EmployeeLife& x) { return Util::Lower(x.npc) == Util::Lower(a_npc); });
+            g_workforce.push_back(el);
+        }
+        if (el.relocated && !el.family.empty()) {
+            const std::string famNote = std::format("{} relocated from {} to {} for a new job at {}. Their family ({}) was notified and holiday leave has been scheduled.",
+                el.npc, el.homeTown, el.workTown, el.employer, el.family.front());
+            Activity::Note(el.npc, famNote);
+            OcEvents::NoteNamed(el.npc, "relocation", famNote);
+            for (const auto& fm : el.family) OcEvents::NoteNamed(fm, "relocation", famNote);
+        }
+    }
+
     json Page()
     {
         EnsureCatalog();
         const int today = Today();
         const float nowHr = NowHours();
-        std::scoped_lock lock(g_mx);
+        std::unique_lock lock(g_mx);
         if (g_vacancies.empty() && Enabled()) SeedVacanciesLocked(today);
 
         json vacs = json::array();
@@ -1187,7 +1711,33 @@ namespace Jobs
             sComms.push_back({ { "id", c.id }, { "crafter", c.crafter }, { "itemName", c.itemName }, { "count", c.count },
                 { "priceTotal", c.priceTotal }, { "balanceDue", c.balanceDue }, { "hoursLeft", std::round(remH * 10.0f) / 10.0f }, { "status", c.status } });
         }
-        return {
+        json interviewsArr = json::array();
+        for (auto it = g_interviews.rbegin(); it != g_interviews.rend(); ++it) {
+            json msgs = json::array();
+            for (const auto& m : it->msgs) msgs.push_back({ { "who", m.who }, { "role", m.role }, { "text", m.text } });
+            interviewsArr.push_back({
+                { "id", it->id }, { "vacancyId", it->vacancyId }, { "title", it->title }, { "employer", it->employer },
+                { "employerKind", it->employerKind }, { "town", it->town }, { "contractType", it->contractType }, { "pay", it->pay },
+                { "panel", it->panel }, { "guarantor", it->guarantor }, { "extraSkills", it->extraSkills },
+                { "coverLetter", it->coverLetter }, { "bgCheck", it->bgCheck }, { "socialAudit", it->socialAudit },
+                { "msgs", msgs }, { "status", it->status }, { "round", it->round }, { "busy", it->busy },
+                { "ago", std::max(0, today - it->openedDay) }
+            });
+        }
+        json draftsObj = json::object();
+        for (const auto& [vid, txt] : g_coverDrafts) draftsObj[std::to_string(vid)] = txt;
+        json draftPending = json::array();
+        for (const auto vid : g_coverPending) draftPending.push_back(vid);
+        json workArr = json::array();
+        for (const auto& w : g_workforce) {
+            workArr.push_back({
+                { "vacancyId", w.vacancyId }, { "npc", w.npc }, { "employer", w.employer }, { "workTown", w.workTown },
+                { "homeTown", w.homeTown }, { "relocated", w.relocated }, { "family", w.family },
+                { "assignedTask", w.assignedTask }, { "familyDrift", w.familyDrift }, { "affairNoted", w.affairNoted }
+            });
+        }
+        // Build live dossier & guarantors OUTSIDE g_mx? Note: lock is currently held, so build after releasing!
+        json out = {
             { "on", Enabled() },
             { "craftOn", CraftOrdersEnabled() },
             { "severOn", SeverActive() },
@@ -1199,9 +1749,17 @@ namespace Jobs
             { "freelancers", freeArr },
             { "myFreelance", myFree },
             { "requests", reqs },
+            { "interviews", interviewsArr },
+            { "coverDrafts", draftsObj },
+            { "coverPending", draftPending },
+            { "workforce", workArr },
             { "severRetainers", sRet },
             { "severComms", sComms }
         };
+        lock.unlock();
+        out["myDossier"] = BuildDossier("");
+        out["guarantors"] = EligibleGuarantors();
+        return out;
     }
 
     json ForBusiness(const std::string& a_businessName)
@@ -1300,8 +1858,159 @@ namespace Jobs
         auto* player = RE::PlayerCharacter::GetSingleton();
         auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
 
+        // ---- 2.9.9: LLM-Only Auto-Draft Cover Letter (zero offline fallback) ----
+        if (act == "draftcover") {
+            const auto vid = a_req.value("id", 0u);
+            if (!SkyNet::Available() || !PublicSendCustomPromptToLLM) {
+                return "SkyrimNet LLM is required to auto-draft a cover letter.";
+            }
+            Vacancy vac;
+            bool found = false;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& v : g_vacancies) if (v.id == vid) { vac = v; found = true; break; }
+                if (found) g_coverPending.insert(vid);
+            }
+            if (!found) return "Vacancy not found.";
+            const auto dossier = BuildDossier("");
+            const auto guarantor = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "guarantor")), 64);
+            const auto extraSkills = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "extraSkills")), 120);
+            std::string perksStr;
+            if (dossier.contains("perks") && dossier["perks"].is_array()) {
+                for (std::size_t i = 0; i < dossier["perks"].size() && i < 10; ++i) {
+                    if (i) perksStr += ", ";
+                    perksStr += dossier["perks"][i].get<std::string>();
+                }
+            }
+            json ctx = {
+                { "applicant", Util::PlayerName() },
+                { "title", vac.title },
+                { "employer", vac.employer },
+                { "town", vac.town },
+                { "contract_type", vac.contractType },
+                { "pay", vac.pay },
+                { "skills", vac.skills },
+                { "desc", vac.desc },
+                { "top_skills", Util::JStr(dossier, "topSummary") },
+                { "perks", perksStr.empty() ? "None" : perksStr },
+                { "renown", dossier.value("renown", 0) },
+                { "guarantor", guarantor },
+                { "extra_skills", extraSkills }
+            };
+            PushBrowser();
+            const bool queued = PublicSendCustomPromptToLLM("oculory_cover_letter", SnLink::Row().c_str(), Util::Dump(ctx).c_str(),
+                [vid](const char* a_resp, int a_ok) {
+                    const std::string text = (a_ok != 0 && a_resp) ? WorldChat::CleanText(a_resp) : std::string{};
+                    Util::RunOnGameThread([vid, text]() {
+                        {
+                            std::scoped_lock lock(g_mx);
+                            g_coverPending.erase(vid);
+                            if (!text.empty()) g_coverDrafts[vid] = text;
+                        }
+                        PushBrowser();
+                    });
+                });
+            if (!queued) {
+                std::scoped_lock lock(g_mx);
+                g_coverPending.erase(vid);
+                return "Could not reach SkyrimNet LLM to draft cover letter.";
+            }
+            return "Drafting cover letter via SkyrimNet LLM...";
+        }
+
+        // ---- 2.9.9: Apply with Semi-Auto CV -> Opens Dedicated Panel Interview Room ----
+        if (act == "apply") {
+            const auto vid = a_req.value("id", 0u);
+            Vacancy vac;
+            bool found = false;
+            {
+                std::scoped_lock lock(g_mx);
+                for (const auto& v : g_vacancies) if (v.id == vid && v.open && v.employerKind != "player") { vac = v; found = true; break; }
+            }
+            if (!found) return "That vacancy is no longer open.";
+            const auto guarantor = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "guarantor")), 64);
+            const auto extraSkills = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "extraSkills")), 120);
+            const auto cover = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "coverLetter")), 400);
+            const auto dossier = BuildDossier("");
+            const auto bg = BuildBackgroundCheck("", vac.employerSlug, vac.employer);
+            const auto soc = BuildSocialAudit("", vac.employerSlug, vac.employer);
+            const auto panel = PickInterviewPanel(vac);
+            std::uint32_t iid = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                // Reopen existing open interview for same vacancy if already started
+                for (const auto& r : g_interviews) {
+                    if (r.vacancyId == vid && r.status == "open") { iid = r.id; break; }
+                }
+                if (!iid) {
+                    InterviewRoom ir;
+                    ir.id = iid = g_nextInterviewId++;
+                    ir.vacancyId = vid;
+                    ir.title = vac.title;
+                    ir.employer = vac.employer;
+                    ir.employerKind = vac.employerKind;
+                    ir.employerSlug = vac.employerSlug;
+                    ir.town = vac.town;
+                    ir.contractType = vac.contractType;
+                    ir.pay = vac.pay;
+                    ir.applicant = "";
+                    ir.panel = panel;
+                    ir.guarantor = guarantor;
+                    ir.extraSkills = extraSkills;
+                    ir.coverLetter = cover;
+                    ir.dossier = dossier;
+                    ir.bgCheck = bg;
+                    ir.socialAudit = soc;
+                    ir.openedDay = today;
+                    ir.round = 1;
+                    ir.msgs.push_back({ "System", "system", std::format("Private Panel Interview opened with {} ({} interviewer(s)). Verified dossier, criminal background check ({}), and social media audit attached.",
+                        vac.employer, panel.size(), Util::JStr(bg, "status", "Checked")) });
+                    if (!guarantor.empty()) {
+                        ir.msgs.push_back({ "System", "system", std::format("Guarantor vouch attached from {}.", guarantor) });
+                    }
+                    if (!cover.empty()) ir.msgs.push_back({ Util::PlayerName(), "applicant", cover });
+                    g_interviews.push_back(std::move(ir));
+                    if (g_interviews.size() > 24) g_interviews.erase(g_interviews.begin());
+                }
+            }
+            RunInterviewTurn(iid);
+            PushBrowser();
+            return std::format("Opened Panel Interview #{} with {}!", iid, vac.employer);
+        }
+
+        if (act == "interviewsay") {
+            const auto iid = a_req.value("id", 0u);
+            const auto txt = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "text")), 400);
+            if (txt.empty()) return "Write a reply first.";
+            bool ok = false;
+            {
+                std::scoped_lock lock(g_mx);
+                for (auto& r : g_interviews) {
+                    if (r.id == iid && r.status == "open" && !r.busy) {
+                        r.msgs.push_back({ Util::PlayerName(), "applicant", txt });
+                        ok = true;
+                        break;
+                    }
+                }
+            }
+            if (!ok) return "That interview is not accepting replies right now.";
+            RunInterviewTurn(iid);
+            PushBrowser();
+            return "Reply sent to the interviewing panel.";
+        }
+
+        if (act == "interviewwithdraw") {
+            const auto iid = a_req.value("id", 0u);
+            {
+                std::scoped_lock lock(g_mx);
+                for (auto& r : g_interviews) if (r.id == iid && r.status == "open") r.status = "withdrawn";
+            }
+            PushBrowser();
+            return "Withdrew from the interview.";
+        }
+
         // ---- Employment Vacancy Actions ----
-        if (act == "accept" || act == "apply") {
+        if (act == "accept") {
             const auto vid = a_req.value("id", 0u);
             std::string employer, title, contractType;
             int pay = 0;
@@ -1398,7 +2107,7 @@ namespace Jobs
             const auto vid = a_req.value("id", 0u);
             const auto who = Util::Trim(Util::JStr(a_req, "name"));
             if (who.empty()) return "Pick an applicant to hire.";
-            std::string title, sJob, sArr;
+            std::string title, sJob, sArr, emp, wTown;
             {
                 std::scoped_lock lock(g_mx);
                 auto it = std::find_if(g_vacancies.begin(), g_vacancies.end(), [&](const Vacancy& v) { return v.id == vid; });
@@ -1410,11 +2119,14 @@ namespace Jobs
                 it->paidDay = today;
                 it->apps.clear();
                 title = it->title;
+                emp = it->employer;
+                wTown = it->town;
                 sJob = ValidSeverJob(it->severJob, it->title, it->skills);
                 sArr = ValidSeverArrangement(it->severArrangement, it->contractType);
                 it->severJob = sJob;
                 it->severArrangement = sArr;
             }
+            RegisterEmployeeLife(vid, who, emp, wTown, today);
             if (SeverActive()) {
                 if (auto* actor = FindActorByName(who)) {
                     if (auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton()) {
@@ -1919,6 +2631,55 @@ namespace Jobs
                 SeverRecordLedger(gold, true, "Oculory Payroll", who, town, std::format("Payroll: {} ({})", who, title));
             }
 
+            // 2.9.9: Post-hire real NPC work tasks, holiday leave, family relationship drift & optional affair events (SkyrimNet)
+            struct LifeNote { std::string npc, partner, kind, text; bool scheduleHoliday = false; std::string homeTown; };
+            std::vector<LifeNote> lifeNotes;
+            const bool allowAffairs = Config::Get("wcRelocCheating") != json(false);
+            {
+                std::scoped_lock lock(g_mx);
+                static constexpr const char* kWorkTasks[] = {
+                    "Fulfilled customer forge/stock orders", "Completed town perimeter patrol shift",
+                    "Organized guild/shop supply inventory", "Handled courier dispatches and ledger tally",
+                    "Prepared wares and tended the counter"
+                };
+                for (auto& w : g_workforce) {
+                    if (today - w.lastTaskDay >= 2) {
+                        w.lastTaskDay = today;
+                        w.assignedTask = kWorkTasks[g_rng() % std::size(kWorkTasks)];
+                        lifeNotes.push_back({ w.npc, "", "work_task", std::format("{} completed work task at {}: {}.", w.npc, w.employer, w.assignedTask), false, "" });
+                    }
+                    if (w.relocated && !w.family.empty()) {
+                        if (today - w.lastHolidayDay >= 10) {
+                            w.lastHolidayDay = today;
+                            w.lastContactDay = today;
+                            w.familyDrift = std::max(0, w.familyDrift - 2);
+                            lifeNotes.push_back({ w.npc, w.family.front(), "holiday",
+                                std::format("{} was granted holiday leave from {} to visit family ({}) back in {}.", w.npc, w.employer, w.family.front(), w.homeTown), true, w.homeTown });
+                        } else if (today - w.lastContactDay >= 4) {
+                            w.lastContactDay = today;
+                            ++w.familyDrift;
+                            if (w.familyDrift >= 3 && !w.driftNoted) {
+                                w.driftNoted = true;
+                                lifeNotes.push_back({ w.npc, w.family.front(), "family_drift",
+                                    std::format("{} has been working far away in {} at {} with little contact home; distance is growing between {} and {}.",
+                                        w.npc, w.workTown, w.employer, w.npc, w.family.front()), false, "" });
+                            } else if (allowAffairs && w.familyDrift >= 5 && !w.affairNoted && !w.spouseOrLover.empty()) {
+                                w.affairNoted = true;
+                                lifeNotes.push_back({ w.npc, w.spouseOrLover, "affair",
+                                    std::format("After weeks away from {} in {}, whispers say {} has grown romantically close to someone local near {} — straining ties with {}.",
+                                        w.homeTown, w.workTown, w.npc, w.employer, w.spouseOrLover), false, "" });
+                            }
+                        }
+                    }
+                }
+            }
+            for (const auto& ln : lifeNotes) {
+                Activity::Note(ln.npc, ln.text);
+                OcEvents::NoteNamed(ln.npc, ln.kind, ln.text);
+                if (!ln.partner.empty()) OcEvents::NoteNamed(ln.partner, ln.kind, ln.text);
+                if (ln.scheduleHoliday && !ln.homeTown.empty()) Meetings::Schedule(ln.npc, ln.homeTown, "in 2 hours", false);
+            }
+
             // Autonomous NPC applicants for player's open vacancies + client requests for self-employed player
             const auto people = WorldChat::People();
             std::vector<std::string> npcs;
@@ -2030,7 +2791,15 @@ namespace Jobs
             rqs.push_back({ { "id", r.id }, { "cl", r.client }, { "tw", r.town }, { "t", r.title }, { "c", r.category },
                 { "f", r.itemForm }, { "in", r.itemName }, { "q", r.qty }, { "g", r.offerGold }, { "pd", r.postedDay }, { "s", r.status } });
         }
-        return { { "nv", g_nextVacId }, { "no", g_nextOrderId }, { "nr", g_nextReqId }, { "v", vacs }, { "o", ords }, { "f", fl }, { "r", rqs } };
+        json wf = json::array();
+        for (const auto& w : g_workforce) {
+            wf.push_back({ { "vid", w.vacancyId }, { "npc", w.npc }, { "emp", w.employer }, { "wt", w.workTown }, { "ht", w.homeTown },
+                { "rel", w.relocated }, { "fam", w.family }, { "sp", w.spouseOrLover }, { "tsk", w.assignedTask },
+                { "hd", w.hiredDay }, { "td", w.lastTaskDay }, { "hl", w.lastHolidayDay }, { "cd", w.lastContactDay },
+                { "dr", w.familyDrift }, { "dn", w.driftNoted }, { "an", w.affairNoted } });
+        }
+        return { { "nv", g_nextVacId }, { "no", g_nextOrderId }, { "nr", g_nextReqId }, { "ni", g_nextInterviewId },
+            { "v", vacs }, { "o", ords }, { "f", fl }, { "r", rqs }, { "wf", wf } };
     }
 
     void Load(const json& a_j, SKSE::SerializationInterface* a_intfc)
@@ -2040,12 +2809,17 @@ namespace Jobs
         g_orders.clear();
         g_freelancers.clear();
         g_requests.clear();
+        g_interviews.clear();
+        g_coverDrafts.clear();
+        g_coverPending.clear();
+        g_workforce.clear();
         g_lastSeedDay = -999;
         g_lastPayrollDay = -999;
         if (!a_j.is_object()) return;
         g_nextVacId = std::max(1u, a_j.value("nv", 1u));
         g_nextOrderId = std::max(1u, a_j.value("no", 1u));
         g_nextReqId = std::max(1u, a_j.value("nr", 1u));
+        g_nextInterviewId = std::max(1u, a_j.value("ni", 1u));
 
         const auto resolveForm = [&](RE::FormID raw) -> RE::FormID {
             if (!raw || !a_intfc) return raw;
@@ -2142,6 +2916,28 @@ namespace Jobs
                 g_requests.push_back(std::move(r));
             }
         }
+        if (a_j.contains("wf") && a_j["wf"].is_array()) {
+            for (const auto& x : a_j["wf"]) {
+                EmployeeLife w;
+                w.vacancyId = x.value("vid", 0u);
+                w.npc = Util::JStr(x, "npc");
+                w.employer = Util::JStr(x, "emp");
+                w.workTown = Util::JStr(x, "wt");
+                w.homeTown = Util::JStr(x, "ht");
+                w.relocated = x.value("rel", false);
+                w.family = x.value("fam", std::vector<std::string>{});
+                w.spouseOrLover = Util::JStr(x, "sp");
+                w.assignedTask = Util::JStr(x, "tsk");
+                w.hiredDay = x.value("hd", 0);
+                w.lastTaskDay = x.value("td", 0);
+                w.lastHolidayDay = x.value("hl", 0);
+                w.lastContactDay = x.value("cd", 0);
+                w.familyDrift = x.value("dr", 0);
+                w.driftNoted = x.value("dn", false);
+                w.affairNoted = x.value("an", false);
+                if (!w.npc.empty()) g_workforce.push_back(std::move(w));
+            }
+        }
     }
 
     void Clear()
@@ -2151,9 +2947,14 @@ namespace Jobs
         g_orders.clear();
         g_freelancers.clear();
         g_requests.clear();
+        g_interviews.clear();
+        g_coverDrafts.clear();
+        g_coverPending.clear();
+        g_workforce.clear();
         g_nextVacId = 1;
         g_nextOrderId = 1;
         g_nextReqId = 1;
+        g_nextInterviewId = 1;
         g_catalogBuilt = false;
         g_services.clear();
         g_smithItems.clear();

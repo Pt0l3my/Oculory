@@ -371,6 +371,16 @@ img{display:block;max-width:100%}
 .rc-verdict-banner{background:linear-gradient(180deg,#2f2414,#221a2d);border:1px solid #a87b35;border-radius:10px;padding:13px 16px;margin-bottom:14px}.rc-verdict-banner small{display:block;color:#f2c374;font-weight:700;letter-spacing:.06em;margin-bottom:8px}.rc-verdict-banner p{margin:10px 0 0;color:#fff;font-size:15px;line-height:1.45}
 .rc-ruling-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;padding:9px 11px;border-radius:8px;background:rgba(0,0,0,.25);border:1px solid rgba(242,195,116,.22)}
 .rc-ruling-grid>div{display:flex;flex-direction:column;gap:3px}.rc-ruling-grid span{font:700 10.5px var(--ui);text-transform:uppercase;letter-spacing:.05em;color:#bca9d4}.rc-ruling-grid b{font-size:14px;color:#fff}
+.rc-outcome.guilty{color:#ff8a7a!important}.rc-outcome.clear{color:#7ee6ad!important}
+.rc-party{font-style:normal;font-size:12px;color:#cfc2de}.rc-party b{font-size:12px;color:#f6e9ff}
+.rc-reason{margin:10px 0 0;padding:8px 11px;border-radius:7px;background:rgba(0,0,0,.22);color:#f3ebff;font-size:14px;line-height:1.45}.rc-reason span{color:#f2c374;font-weight:700;margin-right:4px}
+.rc-evarch{display:block;font-size:11.5px;color:#a999c4;margin-top:2px}
+.gtier-bar{display:flex;flex-direction:column;gap:8px}.gtier-buff{display:flex;align-items:center;gap:10px;padding:8px 11px;border-radius:8px;background:rgba(201,163,90,.12);border:1px solid rgba(201,163,90,.35)}.gtier-buff b{font-size:16px;color:#f5d07a;white-space:nowrap}.gtier-buff span{font-size:13px;color:#e6dff0}
+.gtier-reqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.gtier-reqs .bar{height:7px;background:rgba(255,255,255,.1);border-radius:4px;overflow:hidden;margin-top:4px}.gtier-reqs .bar i{display:block;height:100%;background:linear-gradient(90deg,#c9a35a,#f3cf6a)}
+.jcv-box{margin-top:12px;padding:12px 14px;border-radius:9px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.12)}.jcv-box h5{margin:0 0 8px}.jcv-meta{font-size:13px;margin:4px 0;line-height:1.45}.jcv-perk{display:inline-block;padding:1px 7px;margin:2px 3px 2px 0;border-radius:10px;background:rgba(120,160,255,.16);border:1px solid rgba(120,160,255,.32);font-size:11.5px}
+.jcv-det{margin-top:6px;font-size:12.5px}.jcv-skgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(135px,1fr));gap:4px 8px;margin-top:6px}
+.jiv-audits{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px;margin:10px 0}.jiv-aud{padding:8px 10px;border-radius:7px;background:rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.1);font-size:12.5px;line-height:1.45}
+.jiv-log{display:flex;flex-direction:column;gap:8px;max-height:320px;overflow:auto;padding:8px;border-radius:8px;background:rgba(0,0,0,.18)}.jiv-m{padding:7px 10px;border-radius:7px;background:rgba(255,255,255,.04)}.jiv-m.r-applicant{background:rgba(90,145,255,.12);border-left:3px solid #6ba6ff}.jiv-m.r-panel{border-left:3px solid #c9a35a}.jiv-m.r-system{font-style:italic;opacity:.85;font-size:12.5px}.jiv-m p{margin:3px 0 0;font-size:13.5px}
 .rc-pstat{display:inline-block;padding:2px 9px;border-radius:12px;font:600 12px var(--ui);background:#1b2c25;border:1px solid #357056;color:#93e8bd}
 .rc-pstat-val{color:#93e8bd!important}
 .rc-timeline{display:flex;flex-direction:column;gap:8px;margin-top:8px}
@@ -1403,7 +1413,7 @@ img{display:block;max-width:100%}
     '.cos-fr,.cos-ad,.cos-ft{position:absolute!important;display:block!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;pointer-events:none}',
     '.cos-fr{left:-14%;top:-14%;width:128%;height:128%;z-index:4}',
     '.cos-ad{left:-14%;top:-14%;width:128%;height:128%;z-index:5}',
-    '.cos-fr svg,.cos-ad svg{display:block;width:100%;height:100%;overflow:visible}',
+    '.cos-fr svg,.cos-ad svg,.cos-fr img.cos-img,.cos-ad img.cos-img{display:block;width:100%;height:100%;overflow:visible;object-fit:contain;border-radius:0!important}',
     '.cos-ft{left:0;top:0;width:100%;height:100%;border-radius:50%;z-index:3}',
     '.cos-fx-spin{transform-origin:50px 50px;animation:cosSpin 24s linear infinite}',
     '.cos-fx-flick{animation:cosFlick 1.3s ease-in-out infinite;transform-origin:50px 50px}',
@@ -1617,12 +1627,47 @@ img{display:block;max-width:100%}
     fireworks: 'radial-gradient(circle at 25% 30%,rgba(255,90,90,.55),rgba(0,0,0,0) 18%),radial-gradient(circle at 70% 25%,rgba(255,220,90,.55),rgba(0,0,0,0) 16%),radial-gradient(circle at 55% 65%,rgba(110,200,255,.45),rgba(0,0,0,0) 18%),linear-gradient(180deg,#0a0c24,#05060e)'
   };
 
+  // ---- painterly PNG artwork overrides (2.9.9: high-detail Skyrim transparent PNG overlays with automatic SVG fallback) ----
+  var ADORN_PNG_BY_ID = {
+    adorn_ears_cat: 'flare/adorn/adorn_ears_cat.png',
+    adorn_ears_fox: 'flare/adorn/adorn_ears_fox.png',
+    adorn_antlers: 'flare/adorn/adorn_antlers.png',
+    adorn_halo: 'flare/adorn/adorn_halo.png',
+    adorn_crown: 'flare/adorn/adorn_crown.png',
+    adorn_flowers: 'flare/adorn/adorn_flowers.png',
+    s_planting_crown: 'flare/adorn/s_planting_crown.png',
+    s_witches_hat: 'flare/adorn/s_witches_hat.png',
+    adorn_thumb: 'flare/adorn/adorn_thumb.png',
+    adorn_wave: 'flare/adorn/adorn_wave.png'
+  };
+  var ADORN_PNG_BY_STYLE = {
+    ears_cat: 'flare/adorn/adorn_ears_cat.png',
+    ears_fox: 'flare/adorn/adorn_ears_fox.png',
+    antlers: 'flare/adorn/adorn_antlers.png',
+    halo: 'flare/adorn/adorn_halo.png',
+    crown: 'flare/adorn/adorn_crown.png',
+    flowers: 'flare/adorn/adorn_flowers.png',
+    hat: 'flare/adorn/s_witches_hat.png',
+    gesture_thumb: 'flare/adorn/adorn_thumb.png',
+    gesture_wave: 'flare/adorn/adorn_wave.png'
+  };
+  function adornPng(ad) {
+    if (!ad) return '';
+    if (ad[4] && ADORN_PNG_BY_ID[ad[4]]) return ADORN_PNG_BY_ID[ad[4]];
+    if (ad[3] === 'First Planting Garland') return ADORN_PNG_BY_ID.s_planting_crown;
+    return ADORN_PNG_BY_STYLE[ad[0]] || '';
+  }
+
   // ---- the pieces ---------------------------------------------------------------------------------------------------------
   function overlays(cos) {
     var fr = get(cos, 'frame'), ad = get(cos, 'adorn'), ft = get(cos, 'filter'), out = '';
     if (ft && TINTS[ft[0]]) out += '<span class="cos-ft" style="background:' + TINTS[ft[0]] + '"></span>';
     if (fr && FRAMES[fr[0]]) out += '<span class="cos-fr"><svg viewBox="0 0 100 100" aria-hidden="true">' + FRAMES[fr[0]](col(fr[1], '#c9a35a'), col(fr[2], '#5a4428')) + '</svg></span>';
-    if (ad && ADORNS[ad[0]]) out += '<span class="cos-ad"><svg viewBox="0 0 100 100" aria-hidden="true">' + ADORNS[ad[0]](col(ad[1], '#c9965a'), col(ad[2], '#f2c9a0')) + '</svg></span>';
+    if (ad) {
+      var png = adornPng(ad);
+      if (png) out += '<span class="cos-ad"><img class="cos-img" src="' + png + '" alt=""></span>';
+      else if (ADORNS[ad[0]]) out += '<span class="cos-ad"><svg viewBox="0 0 100 100" aria-hidden="true">' + ADORNS[ad[0]](col(ad[1], '#c9965a'), col(ad[2], '#f2c9a0')) + '</svg></span>';
+    }
     return out;
   }
   function avatarClass(cos) {
@@ -1710,7 +1755,7 @@ img{display:block;max-width:100%}
     preview: function (item, opts) {
       opts = opts || {};
       var c = item.colors || [], cos = {};
-      cos[item.kind] = [item.style, c[0] || '', c[1] || '', item.name];
+      cos[item.kind] = [item.style, c[0] || '', c[1] || '', item.name, item.id || ''];
       var k = item.kind, body = '';
       if (k === 'name') body = '<span class="pn ' + O.nameClass(cos) + '" style="' + O.nameStyle(cos) + '">' + esc(opts.name || 'Your name') + '</span>';
       else if (k === 'chat') body = '<span class="pc"><span class="' + O.msgClass(cos) + '">Well met, traveller!</span></span>';
@@ -4312,19 +4357,39 @@ function guildHallHtml(id, sec) {
   const g = S.guilds[id];
   if (!g) return `<div class="groups"><div class="card" style="padding:28px;text-align:center"><b>Loading Guild Hall\u2026</b><p style="color:#8a8d91">Reading roster, ranks, and bank ledger from Skyrim.</p><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div></div>`;
   const agoD = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
-  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')], ['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)'], ['log', 'Activity Log']];
+  if (sec === 'bank' && !g.isMember) sec = 'overview';
+  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')]]
+    .concat(g.isMember ? [['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)']] : [])
+    .concat([['log', 'Activity Log']]);
   const url = 'http://skyrim.net/skybook/group/' + encodeURIComponent(id);
   const heroBtns = g.isMember
-    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
+    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button><button class="sec" data-act="gact" data-a="boost" data-id="${esc(id)}" title="Boost Guild Hall (200g; half goes into Guild Bank)">\u26A1 Boost (200g)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
     : `${g.playerApplied ? '<span class="gpill apps" style="padding:7px 12px">Application pending</span>' : `<button class="pri" data-act="gact" data-a="${g.openRecruit ? 'join' : 'apply'}" data-id="${esc(id)}">${g.openRecruit ? '\uFF0B Join Guild' : '\u2709 Apply to Join'}</button>`}${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}`;
+  const tier = g.tier || 0;
+  const gPct = g.nextTierGold ? Math.min(100, Math.round(100 * (g.gold || 0) / g.nextTierGold)) : 100;
+  const bPct = g.nextTierBoosts ? Math.min(100, Math.round(100 * (g.boosts || 0) / g.nextTierBoosts)) : 100;
   let body = '';
   if (sec === 'overview') {
     body = `<div class="gh-grid">
       <div class="gh-main">
         ${g.desc ? `<section class="card gsec"><h5>About ${esc(g.label)}${g.creed ? ` <small>\u201C${esc(g.creed)}\u201D</small>` : ''}</h5><p class="fabout">${esc(g.desc)}</p>
-          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
+          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}${g.patron ? `<div><i>\u2728</i>Lore Patron: <b>${esc(g.patron)}</b>${g.patronTitle ? ` <small>(${esc(g.patronTitle)})</small>` : ''}</div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
+        <section class="card gsec">
+          <h5>Guild Progression &amp; Blessing <small>Tier ${tier} / 5 \u00b7 ${esc(g.tierName || 'Fledgling Circle')}</small></h5>
+          <div class="gtier-bar">
+            <div class="gtier-buff"><b>${g.buffPct > 0 ? `+${g.buffPct}%` : 'Tier 0'}</b><span>${g.buffPct > 0 ? (g.buffsOn ? 'Active Member Buff: ' : 'Buffs Paused: ') + esc(g.buffDesc || '') : 'Advance to Tier 1 for +1% (up to +15% at Tier 5): ' + esc(g.buffDesc || '')}</span></div>
+            ${tier < 5 ? `<div class="gtier-reqs">
+              <div><small>Member Boosts: <b>${g.boosts || 0} / ${g.nextTierBoosts}</b></small><div class="bar"><i style="width:${bPct}%"></i></div></div>
+              ${g.isMember ? `<div><small>Guild Bank Gold: <b>${(g.gold || 0).toLocaleString('en-GB')} / ${(g.nextTierGold || 0).toLocaleString('en-GB')}g</b></small><div class="bar"><i style="width:${gPct}%"></i></div></div>` : ''}
+            </div>
+            ${g.isMember ? `<div class="grec-bar" style="margin-top:10px"><button class="sec" data-act="gact" data-a="boost" data-id="${esc(id)}">\u26A1 Boost Guild Hall (200g)</button>${g.canUpgrade ? `<button class="pri" data-act="gact" data-a="upgrade" data-id="${esc(id)}">\u2B06 Advance to Tier ${tier + 1}</button>` : ''}</div>` : ''}` : '<p class="gmotd" style="margin-top:8px">\uD83D\uDC51 Maximum Sovereign Order achieved (+15% stacking member blessing &amp; unlimited Guild Vault).</p>'}
+          </div>
+        </section>
         <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        ${g.isMember ? `<section class="card gsec"><h5>Faction Meetings <small>${(g.meetings || []).length} scheduled</small></h5>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="callmeeting" data-id="${esc(id)}" style="flex-wrap:wrap;gap:6px"><input name="where" maxlength="120" value="${esc(g.hq || '')}" placeholder="Venue (Guild HQ)" style="flex:1;min-width:140px"><input name="when" maxlength="60" value="in 2 hours" placeholder="When (e.g. at dusk)" style="max-width:130px"><input name="agenda" maxlength="220" placeholder="Meeting agenda..." style="flex:2;min-width:180px"><button class="pri">Call Meeting</button></form>` : ''}
+          <div class="glist">${(g.meetings || []).length ? g.meetings.map(m => `<div class="gnotice"><div class="gnh"><b>\uD83D\uDCC5 ${esc(m.where)} (${esc(m.when)})</b><small>called by ${esc(m.by)} \u00b7 ${esc(agoD(m.ago))}</small></div><p>${esc(m.agenda)}</p></div>`).join('') : '<p class="gnone">No faction meetings scheduled yet.</p>'}</div></section>` : ''}
         ${guildJobsHtml(id)}
         <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
@@ -4333,11 +4398,10 @@ function guildHallHtml(id, sec) {
       <aside class="gh-side">
         <section class="card gsec"><h5>Guild Summary</h5><div class="gstats">
           <div><b>${g.memberCount}</b><span>Members</span></div>
-          <div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div>
-          <div><b>${g.vault.length}</b><span>Vault Items</span></div>
-          <div><b>${g.apps.length}</b><span>Pending Apps</span></div>
+          <div><b>Tier ${tier}</b><span>Guild Rank</span></div>
+          ${g.isMember ? `<div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div><div><b>${g.vault.length}/${g.vaultCap || 12}</b><span>Vault Slots</span></div>` : `<div><b>${g.boosts || 0}</b><span>Boosts</span></div><div><b>${g.apps.length}</b><span>Pending Apps</span></div>`}
         </div>
-        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div></div></section>
+        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div>${g.patron ? `<div>Patron: <b>${esc(g.patron)}</b></div>` : ''}</div></section>
         <section class="card gsec"><h5>Recent Activity</h5><div class="glog">${g.log.slice(0, 8).map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">Quiet so far.</p>'}</div></section>
       </aside>
     </div>`;
@@ -4405,7 +4469,7 @@ function guildHallHtml(id, sec) {
     <header class="card ghero" style="--bc:${esc(g.color)}">
       <div class="gh-id">${BADGE_ICON[id] || ''}<div>
         <div class="gtrow"><h1>${esc(g.label)}</h1>${g.tag ? `<span class="gbadge-pill big" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}<span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret Order' : g.openRecruit ? 'Recruiting' : 'Invite Only'}</span></div>
-        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b>${g.isMember ? ` \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
+        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 <b>Tier ${tier} (${esc(g.tierName || 'Fledgling Circle')})</b>${g.isMember ? ` \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b> \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
       </div></div>
       <div class="gh-acts">${heroBtns}</div>
     </header>
@@ -4422,7 +4486,9 @@ function profileHtml(name, sec) {
   const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
   const score = you ? S.you.score || 0 : (prof.renown || P.renown || 0) + (prof.standing || 0);
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
-  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
+  const role = you
+    ? ([(S.you.ranks && S.you.ranks[0] && S.you.ranks[0].title) || '', (S.jobs && S.jobs.myFreelance && S.jobs.myFreelance.active ? S.jobs.myFreelance.title : ''), prof.title || P.title, prof.role || P.role].filter(Boolean)[0] || 'Traveller of Skyrim')
+    : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const curse = prof.curse !== undefined ? prof.curse : (you ? S.you.curse : P.curse) || null;   // 2.4.0
   const foe = (() => { const n = {}; S.lines.forEach(l => { if (lower(l.who) === key && l.reWho) n[l.reWho] = (n[l.reWho] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; })();
@@ -5858,7 +5924,7 @@ function pageCases(r) {
     }
     const mortals = S.people.filter(p => p.group !== 'divine' && !isYou(p.name) && !(item.members || []).some(m => lower(m) === lower(p.name))).map(p => p.name).sort();
     const msgs = item.msgs || [];
-    const roleTag = role => role === 'mod' ? 'MODERATOR' : role === 'witness' ? 'WITNESS' : role === 'player' ? 'YOU' : role === 'accused' ? 'ACCUSED' : role === 'affected' ? 'COMPLAINANT' : '';
+    const roleTag = (role, who) => role === 'mod' ? 'MODERATOR' : role === 'witness' ? 'WITNESS' : role === 'accused' ? 'ACCUSED' : role === 'affected' ? 'COMPLAINANT' : (role === 'player' ? (who && lower(who) === lower(item.accused || '') ? 'ACCUSED' : who && lower(who) === lower(item.affected || '') ? 'COMPLAINANT' : 'PARTICIPANT') : '');
     const evList = item.evidence || [];
     const hasDocEv = evList.some(ev => ev.kind !== 'statement') || !!item.file || (item.lines && item.lines.length > 0);
     const evKindInfo = k => ({
@@ -5879,7 +5945,7 @@ function pageCases(r) {
               <b>${esc(ev.label || 'Evidence')}</b>
               ${ev.postId ? `<a class="rc-link" data-go="url:http://skyrim.net/skybook/post/${ev.postId}">Jump to Post #${ev.postId}</a>` : ''}
             </div>
-            ${ev.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(ev.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(ev.label || item.title || '')}"><img src="${picS(ev.file)}" alt=""><span>Click to inspect flagged picture</span></div>` : ''}
+            ${ev.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(ev.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(ev.label || item.title || '')}"><img src="${picS(ev.file)}" alt="" onerror="this.style.opacity='.25'"><span>Click to inspect flagged picture${String(ev.file).startsWith('evidence/') ? '<small class="rc-evarch">Preserved in sealed case archive</small>' : ''}</span></div>` : ''}
             ${ev.text ? `<p>${esc(ev.text)}</p>` : ''}
           </div>`;
         }).join('')}</div>${!hasDocEv ? '<p class="mdnone rc-evnote">No documentary posts or media attached \u2014 based on complainant testimony.</p>' : ''}`
@@ -5909,14 +5975,14 @@ function pageCases(r) {
       </div>
       <div class="rc-room-grid">
         <div class="rc-main">
-          ${(item.status === 'closed' || item.verdict) ? `<section class="rc-verdict-banner">
+          ${(item.status === 'closed' || item.verdict || item.outcome) ? `<section class="rc-verdict-banner">
             <small>OFFICIAL RULING BY ${esc(item.god).toUpperCase()}</small>
             <div class="rc-ruling-grid">
-              <div><span>Verdict</span><b class="${rcSanctionClass(item.verdict)}">${esc(item.verdict || (item.status === 'open' ? 'Under review' : 'Ruled'))}</b></div>
-              <div><span>Punishment / Sanction</span><b>${sancList.length ? sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join(' ') : '<span class="mdnone">None</span>'}</b></div>
-              <div><span>Status</span><b class="rc-pstat-val">${esc(item.punishmentStatus || (item.status === 'open' ? 'Session active' : 'Enforced'))}</b></div>
+              <div><span>Verdict / Outcome</span><b class="rc-outcome ${/guilty|upheld/i.test(item.outcome || '') ? 'guilty' : /dismiss|overturn/i.test(item.outcome || '') ? 'clear' : ''}">${esc(item.outcome || item.verdict || (item.status === 'open' ? 'Under review' : 'Ruled'))}</b>${item.liable ? `<em class="rc-party">Liable: <b>${esc(item.liable)}</b></em>` : ''}${item.winner ? `<em class="rc-party">Prevailing: <b>${esc(item.winner)}</b></em>` : ''}</div>
+              <div><span>Punishment Imposed${item.liable ? ' on ' + esc(item.liable) : ''}</span><b>${sancList.length ? sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join(' ') : '<span class="mdnone">None</span>'}</b></div>
+              <div><span>Compliance Status</span><b class="rc-pstat-val">${esc(item.punishmentStatus || (item.status === 'open' ? 'Session active' : 'Enforced'))}</b></div>
             </div>
-            ${item.summary ? `<p>${esc(item.summary)}</p>` : ''}
+            ${item.reason ? `<div class="rc-reason"><span>Finding / Reason:</span> ${esc(item.reason)}</div>` : (item.summary ? `<p>${esc(item.summary)}</p>` : '')}
           </section>` : ''}
           <section class="rc-box">
             <h3>Evidence <small>${evList.length ? plural(evList.length, 'item') : (item.file || (item.lines && item.lines.length) ? 'attached' : 'testimony only')}</small></h3>
@@ -5932,7 +5998,7 @@ function pageCases(r) {
           <section class="rc-box">
             <h3>Session Transcript ${item.involvesPlayer ? '<small>private to participants</small>' : '<small>private room sealed</small>'}</h3>
             ${msgs.length ? `<div class="rc-log">${msgs.map(m => `<div class="rc-msg r-${esc(m.role || 'other')}">
-              ${m.role === 'system' ? `<em>${esc(m.text)}</em>` : `${av(m.who, 34)}<div><div class="rc-mhead"><b ${goP(m.who)}>${esc(m.who)}</b>${roleTag(m.role) ? `<span class="rc-rtag">${roleTag(m.role)}</span>` : ''}</div><p>${esc(m.text)}</p></div>`}
+              ${m.role === 'system' ? `<em>${esc(m.text)}</em>` : `${av(m.who, 34)}<div><div class="rc-mhead"><b ${goP(m.who)}>${esc(m.who)}</b>${roleTag(m.role, m.who) ? `<span class="rc-rtag">${roleTag(m.role, m.who)}</span>` : ''}</div><p>${esc(m.text)}</p></div>`}
             </div>`).join('')}</div>` : '<p class="mdnone">The private discussion between the moderator and the involved NPCs remains sealed. Only the public ruling and evidence record above are published.</p>'}
             ${item.canReply ? `<form class="rc-reply" data-form="caseSay" data-id="${item.id}">
               <input name="t" maxlength="400" placeholder="Speak to ${esc(item.god)} and the room..." autocomplete="off">
@@ -6282,7 +6348,7 @@ function gamesBox() {
 S.jobs = null;
 window.obJobs = guard('obJobs', a => { S.jobs = parse(a); changed('jobs'); });
 
-let jobTab = 'board', jobTypeF = 'all', jobSvcCat = 'all', jobQuery = '', jobPostOpen = false;
+let jobTab = 'board', jobTypeF = 'all', jobSvcCat = 'all', jobQuery = '', jobPostOpen = false, jobApplyId = 0;
 const JOB_TYPES = [['all', 'All contracts'], ['permanent', 'Permanent'], ['temporary', 'Temporary'], ['apprentice', 'Apprenticeship'], ['freelance', 'Freelance']];
 const SVC_CATS = [
   ['all', 'All services'],
@@ -6318,7 +6384,7 @@ function vacancyCardHtml(v, highlight) {
     ${v.yours && v.open && (v.apps || []).length ? `<div class="japps"><b>Applicants (${v.apps.length}):</b>${v.apps.map(a => `<div class="japp-r"><span ${goP(a.name)} class="lk">${esc(a.name)}</span><small>\u201C${esc(a.note)}\u201D</small><button class="pri sm" data-act="jobAct" data-a="hireapp" data-id="${v.id}" data-n="${esc(a.name)}">Hire</button></div>`).join('')}</div>` : ''}
     <div class="jfoot">
       <div class="jacts">
-        ${v.open && !v.yours ? `<button class="pri" data-act="jobAct" data-a="accept" data-id="${v.id}">Accept Contract</button>` : ''}
+        ${v.open && !v.yours ? `<button class="pri" data-act="jobApplyToggle" data-id="${v.id}">${jobApplyId === v.id ? '\u2715 Cancel CV' : '\uD83D\uDCCB Apply &amp; Interview'}</button><button class="sec" data-act="jobAct" data-a="accept" data-id="${v.id}" title="Sign contract directly without panel interview">Quick Sign</button>` : ''}
         ${v.playerFilled && !v.completed ? `<button class="sec" data-act="jobAct" data-a="resign" data-id="${v.id}">Resign</button>` : ''}
         ${v.severRetainer && v.filledBy ? `<button class="pri sm" data-act="jobAct" data-a="sever_collect" data-n="${esc(v.filledBy)}">Collect Escrow</button><button class="sec sm" data-act="jobAct" data-a="sever_pay_arrears" data-n="${esc(v.filledBy)}">Pay Arrears</button><button class="sec sm" data-act="jobAct" data-a="dismissretainer" data-n="${esc(v.filledBy)}">Dismiss</button>` : ''}
         ${v.yours ? `<button class="sec" data-act="jobAct" data-a="closevacancy" data-id="${v.id}">Close Listing</button>` : ''}
@@ -6327,7 +6393,37 @@ function vacancyCardHtml(v, highlight) {
       </div>
       <small>${v.ago === 0 ? 'Posted today' : v.ago === 1 ? 'Posted yesterday' : 'Posted ' + v.ago + 'd ago'}</small>
     </div>
+    ${v.open && !v.yours && jobApplyId === v.id ? applyCvHtml(v) : ''}
   </article>`;
+}
+
+function applyCvHtml(v) {
+  const J = S.jobs || {};
+  const d = J.myDossier || {};
+  const skills = d.skills || [];
+  const perks = d.perks || [];
+  const guars = J.guarantors || [];
+  const draft = (J.coverDrafts || {})[String(v.id)] || '';
+  const drafting = (J.coverPending || []).includes(v.id);
+  return `<form class="jcv-box" data-form="jobApply" data-id="${v.id}">
+    <h5>Verified Semi-Auto Dossier for ${esc(d.name || S.player)} <small>${esc(d.race || '')} \u00b7 Renown ${d.renown || 0}</small></h5>
+    <div class="jcv-meta"><b>Top Verified Skills:</b> ${esc(d.topSummary || 'Loaded from Skyrim')}</div>
+    ${perks.length ? `<div class="jcv-meta"><b>Verified Perks (${perks.length}):</b> ${perks.slice(0, 12).map(p => `<span class="jcv-perk">${esc(p)}</span>`).join('')}${perks.length > 12 ? ` <small>+${perks.length - 12} more</small>` : ''}</div>` : ''}
+    <details class="jcv-det"><summary>Showcase additional skills from all 18 Skyrim skills</summary>
+      <div class="jcv-skgrid">${skills.map(sk => `<label><input type="checkbox" name="extraSkill" value="${esc(sk.name)} (${sk.level})"> ${esc(sk.name)} <b>${sk.level}</b></label>`).join('')}</div>
+    </details>
+    <div class="jfgrid" style="margin-top:8px">
+      <label>Optional Guarantor / Reference<select name="guarantor"><option value="">None (apply on own record)</option>${guars.map(g => `<option value="${esc(g.name)}">${esc(g.name)} \u2014 ${esc(g.role)} (Renown ${g.renown})</option>`).join('')}</select></label>
+      <div style="display:flex;align-items:flex-end"><button type="button" class="sec" data-act="jobDraftCover" data-id="${v.id}"${drafting ? ' disabled' : ''}>${drafting ? '\u23F3 Drafting via SkyrimNet LLM...' : '\u2728 Auto-Draft Cover Letter (LLM)'}</button></div>
+    </div>
+    <label style="display:block;margin-top:8px">Cover Letter <small>(reviewed by the panel alongside your criminal background check &amp; SkyBook/SkyTube history)</small>
+      <textarea name="coverLetter" rows="3" maxlength="400" placeholder="Write your pitch or click Auto-Draft Cover Letter above...">${esc(draft)}</textarea>
+    </label>
+    <div class="jrow" style="margin-top:8px;justify-content:flex-end;gap:8px">
+      <button type="button" class="sec" data-act="jobApplyToggle" data-id="0">Cancel</button>
+      <button class="pri">\uD83D\uDCE8 Submit Application &amp; Enter Panel Interview</button>
+    </div>
+  </form>`;
 }
 
 function serviceCardHtml(sv, highlight) {
@@ -6406,6 +6502,9 @@ function pageJobs(r) {
   const orders = J.orders || [];
   const activeOrders = orders.filter(o => o.status === 'crafting' || o.status === 'ready');
   const openReqs = (J.requests || []).filter(x => x.status === 'open');
+  const interviews = J.interviews || [];
+  const openInts = interviews.filter(x => x.status === 'open');
+  const workforce = J.workforce || [];
   const q = lower(jobQuery);
 
   let body = '';
@@ -6446,6 +6545,29 @@ function pageJobs(r) {
     </div>
     <p class="jnote">Every item, potion, enchantment, spell, and trainer below is read directly from your loaded Skyrim world. Commission custom quantities (1\u201320) and pick <b>Oculory Courier Delivery</b> (delivered straight to your inventory when finished) or <b>Collect in Person</b>.</p>
     <div class="jgrid">${list.length ? list.map(s => serviceCardHtml(s, hiSvc && lower(s.slug) === hiSvc)).join('') : `<div class="card">${empty('No service providers match your search.')}</div>`}</div>`;
+  } else if (jobTab === 'interviews') {
+    body = interviews.length ? `<div class="jlist">${interviews.map(iv => `<section class="card jsec">
+      <div class="jhead">
+        <div class="jht">
+          <div class="jbadges">
+            <span class="jpill ${iv.status === 'hired' ? 'yours' : iv.status === 'open' ? 'open' : 'filled'}">${esc(iv.status.toUpperCase())}</span>
+            <span class="jterm">Interview #${iv.id} \u00b7 ${esc(iv.employer)} (${esc(iv.town)})</span>
+          </div>
+          <h3>${esc(iv.title)} \u00b7 Panel: ${(iv.panel || []).map(p => esc(p)).join(', ')}</h3>
+          <div class="jemp">${Number(iv.pay || 0).toLocaleString('en-GB')}g/day (${esc(iv.contractType)})${iv.guarantor ? ` \u00b7 Guarantor: <b>${esc(iv.guarantor)}</b>` : ''}</div>
+        </div>
+      </div>
+      <div class="jiv-audits">
+        <div class="jiv-aud"><b>\uD83D\uDEE1\uFE0F Criminal Background Check (${esc((iv.bgCheck || {}).status || 'Checked')}):</b> ${esc((iv.bgCheck || {}).summary || '')}</div>
+        <div class="jiv-aud"><b>\uD83D\uDCF1 Social Media &amp; SkyTube Audit:</b> ${esc((iv.socialAudit || {}).summary || '')}</div>
+      </div>
+      <div class="jiv-log">${(iv.msgs || []).map(m => `<div class="jiv-m r-${esc(m.role)}"><b>${esc(m.who)}</b><p>${esc(m.text)}</p></div>`).join('')}</div>
+      ${iv.status === 'open' ? `<form class="jrow" data-form="jobInterviewSay" data-id="${iv.id}" style="margin-top:10px;gap:8px">
+        <input name="text" maxlength="400" placeholder="${iv.busy ? 'Panel is deliberating...' : 'Answer the interviewing panel...'}" autocomplete="off"${iv.busy ? ' disabled' : ''} style="flex:1">
+        <button class="pri"${iv.busy ? ' disabled' : ''}>Send Answer</button>
+        <button type="button" class="sec" data-act="jobAct" data-a="interviewwithdraw" data-id="${iv.id}">Withdraw</button>
+      </form>` : ''}
+    </section>`).join('')}</div>` : `<div class="card">${empty('No panel interviews yet. Open the Job Board and click "Apply & Interview" on any vacancy to submit your verified CV!')}</div>`;
   } else if (jobTab === 'mine') {
     const sRet = J.severRetainers || [];
     const linkedCommIds = new Set(orders.filter(o => o.severCommId > 0).map(o => o.severCommId));
@@ -6477,6 +6599,7 @@ function pageJobs(r) {
       <section class="card jsec">
         <h3>Active Employment &amp; Hired Staff <small>${myContracts.length}</small></h3>
         ${myContracts.length ? `<div class="jlist">${myContracts.map(v => vacancyCardHtml(v, false)).join('')}</div>` : empty('You hold no active contracts and have no open enterprise listings yet. Browse the Job Board to sign on or post a vacancy.')}
+        ${workforce.length ? `<h4 style="margin-top:16px">Relocated Staff &amp; Active Tasks <small>${workforce.length}</small></h4><div class="jlist">${workforce.map(w => `<div class="jord"><div class="jord-h"><b ${goP(w.npc)} class="lk">${esc(w.npc)}</b><span class="jpill ${w.relocated ? 'yours' : 'open'}">${w.relocated ? `Relocated: ${esc(w.homeTown)} \u2192 ${esc(w.workTown)}` : esc(w.workTown)}</span></div><div class="jemp">${esc(w.employer)} \u00b7 Task: ${esc(w.assignedTask || 'On duty')}</div>${(w.family || []).length ? `<small>Family: ${w.family.map(esc).join(', ')}${w.familyDrift >= 3 ? ' \u00b7 \u26A0\uFE0F Relationship drifting from distance' : ''}${w.affairNoted ? ' \u00b7 \uD83D\uDC94 Local affair rumored' : ''}</small>` : ''}</div>`).join('')}</div>` : ''}
       </section>
       <section class="card jsec">
         <h3>Craft, Alchemy &amp; Enchanting Orders <small>${orders.length + extComms.length} total \u00b7 ${activeOrders.length} active</small></h3>
@@ -6548,6 +6671,7 @@ function pageJobs(r) {
     </header>
     <nav class="jtabs">
       <button class="${jobTab === 'board' ? 'on' : ''}" data-act="jobTab" data-v="board">\uD83D\uDCBC Job Board <em>${openVacs.length}</em></button>
+      <button class="${jobTab === 'interviews' ? 'on' : ''}" data-act="jobTab" data-v="interviews">\uD83C\uDF99\uFE0F Interviews${openInts.length ? ` <em>${openInts.length}</em>` : interviews.length ? ` <em>${interviews.length}</em>` : ''}</button>
       <button class="${jobTab === 'services' ? 'on' : ''}" data-act="jobTab" data-v="services">\u2692\uFE0F Craft &amp; Services <em>${(J.services || []).length}</em></button>
       <button class="${jobTab === 'mine' ? 'on' : ''}" data-act="jobTab" data-v="mine">\uD83D\uDCE6 My Contracts &amp; Orders${activeOrders.length + myContracts.length ? ` <em>${activeOrders.length + myContracts.length}</em>` : ''}</button>
       <button class="${jobTab === 'freelance' ? 'on' : ''}" data-act="jobTab" data-v="freelance">\u2B50 Self-Employed${openReqs.length ? ` <em>${openReqs.length}</em>` : ''}</button>
@@ -7708,6 +7832,14 @@ page.addEventListener('click', e => {
     case 'jobType': jobTypeF = d.v || 'all'; paint(cur, true); break;
     case 'jobCat': jobSvcCat = d.v || 'all'; paint(cur, true); break;
     case 'jobPostToggle': jobPostOpen = !jobPostOpen; paint(cur, true); break;
+    case 'jobApplyToggle': jobApplyId = (jobApplyId === +(d.id || 0)) ? 0 : +(d.id || 0); paint(cur, true); break;
+    case 'jobDraftCover': {
+      const form = el.closest('form');
+      const guarantor = form && form.elements.guarantor ? form.elements.guarantor.value : '';
+      const extra = form ? [...form.querySelectorAll('input[name="extraSkill"]:checked')].map(x => x.value).join(', ') : '';
+      send('jobAct', { act: 'draftcover', id: +(d.id || 0), guarantor, extraSkills: extra });
+      break;
+    }
     case 'storeTab': storeTab = d.v || 'stores'; paint(cur, true); break;   // 2.9.7: Storefronts tabs & actions
     case 'storeType': storeTypeF = d.v || 'all'; paint(cur, true); break;
     case 'storeInvCat': storeInvCat = d.v || 'all'; paint(cur, true); break;
@@ -7856,6 +7988,23 @@ page.addEventListener('submit', e => {
       send('jobAct', payload);
       break;
     }
+    case 'jobApply': {
+      const guarantor = f.elements.guarantor ? f.elements.guarantor.value : '';
+      const extra = [...f.querySelectorAll('input[name="extraSkill"]:checked')].map(x => x.value).join(', ');
+      const coverLetter = (f.elements.coverLetter && f.elements.coverLetter.value || '').trim();
+      send('jobAct', { act: 'apply', id: +(f.dataset.id || 0), guarantor, extraSkills: extra, coverLetter });
+      jobApplyId = 0;
+      jobTab = 'interviews';
+      paint(cur, true);
+      break;
+    }
+    case 'jobInterviewSay': {
+      const text = (f.elements.text && f.elements.text.value || '').trim();
+      if (!text) break;
+      send('jobAct', { act: 'interviewsay', id: +(f.dataset.id || 0), text });
+      f.elements.text.value = '';
+      break;
+    }
     case 'jobPost': {
       send('jobAct', {
         act: 'postvacancy',
@@ -7896,9 +8045,12 @@ page.addEventListener('submit', e => {
       paint(cur, true);
       break;
     }
-    case 'gact': {   // 2.8.4: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem)
+    case 'gact': {   // 2.8.4 / 2.9.9: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem, callmeeting)
       const payload = { id: f.dataset.id, act: f.dataset.a };
       if (f.elements.t) { payload.text = f.elements.t.value.trim(); if (f.dataset.a === 'notice' || f.dataset.a === 'apply') f.elements.t.value = ''; }
+      if (f.elements.where) payload.where = f.elements.where.value.trim();
+      if (f.elements.when) payload.when = f.elements.when.value.trim();
+      if (f.elements.agenda) { payload.agenda = f.elements.agenda.value.trim(); f.elements.agenda.value = ''; }
       if (f.elements.n) payload.name = f.elements.n.value;
       if (f.elements.amt) { payload.amount = parseInt(f.elements.amt.value, 10) || 0; f.elements.amt.value = ''; }
       if (f.elements.form) payload.form = parseInt(f.elements.form.value, 10) || 0;

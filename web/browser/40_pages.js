@@ -239,19 +239,39 @@ function guildHallHtml(id, sec) {
   const g = S.guilds[id];
   if (!g) return `<div class="groups"><div class="card" style="padding:28px;text-align:center"><b>Loading Guild Hall\u2026</b><p style="color:#8a8d91">Reading roster, ranks, and bank ledger from Skyrim.</p><button class="sec" data-go="book:groups">\u2190 All Guild Halls</button></div></div>`;
   const agoD = d => d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
-  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')], ['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)'], ['log', 'Activity Log']];
+  if (sec === 'bank' && !g.isMember) sec = 'overview';
+  const tabs = [['overview', 'Overview'], ['roster', 'Roster (' + g.memberCount + ')'], ['recruit', 'Recruitment' + (g.apps.length ? ' (' + g.apps.length + ')' : '')]]
+    .concat(g.isMember ? [['bank', 'Guild Bank (' + (g.gold || 0).toLocaleString('en-GB') + 'g)']] : [])
+    .concat([['log', 'Activity Log']]);
   const url = 'http://skyrim.net/skybook/group/' + encodeURIComponent(id);
   const heroBtns = g.isMember
-    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
+    ? `<button class="pri" data-act="gchat" title="Open chatbox in /f Faction chat">\uD83D\uDCAC Faction chat (/f)</button><button class="sec" data-act="gact" data-a="boost" data-id="${esc(id)}" title="Boost Guild Hall (200g; half goes into Guild Bank)">\u26A1 Boost (200g)</button>${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}<button class="sec" data-act="gact" data-a="leave" data-id="${esc(id)}" title="Leave this faction">Leave</button>`
     : `${g.playerApplied ? '<span class="gpill apps" style="padding:7px 12px">Application pending</span>' : `<button class="pri" data-act="gact" data-a="${g.openRecruit ? 'join' : 'apply'}" data-id="${esc(id)}">${g.openRecruit ? '\uFF0B Join Guild' : '\u2709 Apply to Join'}</button>`}${shareBtnHtml(url, g.label + ' Guild Hall', 'skybook')}`;
+  const tier = g.tier || 0;
+  const gPct = g.nextTierGold ? Math.min(100, Math.round(100 * (g.gold || 0) / g.nextTierGold)) : 100;
+  const bPct = g.nextTierBoosts ? Math.min(100, Math.round(100 * (g.boosts || 0) / g.nextTierBoosts)) : 100;
   let body = '';
   if (sec === 'overview') {
     body = `<div class="gh-grid">
       <div class="gh-main">
         ${g.desc ? `<section class="card gsec"><h5>About ${esc(g.label)}${g.creed ? ` <small>\u201C${esc(g.creed)}\u201D</small>` : ''}</h5><p class="fabout">${esc(g.desc)}</p>
-          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
+          <div class="intro" style="margin-top:8px">${g.hq ? `<div><i>\uD83C\uDFF0</i>Headquarters: <b>${esc(g.hq)}</b></div>` : ''}${g.patron ? `<div><i>\u2728</i>Lore Patron: <b>${esc(g.patron)}</b>${g.patronTitle ? ` <small>(${esc(g.patronTitle)})</small>` : ''}</div>` : ''}<div><i>\uD83D\uDD17</i>SkyBook Link: <span class="furl">${esc(url)}</span></div></div></section>` : ''}
+        <section class="card gsec">
+          <h5>Guild Progression &amp; Blessing <small>Tier ${tier} / 5 \u00b7 ${esc(g.tierName || 'Fledgling Circle')}</small></h5>
+          <div class="gtier-bar">
+            <div class="gtier-buff"><b>${g.buffPct > 0 ? `+${g.buffPct}%` : 'Tier 0'}</b><span>${g.buffPct > 0 ? (g.buffsOn ? 'Active Member Buff: ' : 'Buffs Paused: ') + esc(g.buffDesc || '') : 'Advance to Tier 1 for +1% (up to +15% at Tier 5): ' + esc(g.buffDesc || '')}</span></div>
+            ${tier < 5 ? `<div class="gtier-reqs">
+              <div><small>Member Boosts: <b>${g.boosts || 0} / ${g.nextTierBoosts}</b></small><div class="bar"><i style="width:${bPct}%"></i></div></div>
+              ${g.isMember ? `<div><small>Guild Bank Gold: <b>${(g.gold || 0).toLocaleString('en-GB')} / ${(g.nextTierGold || 0).toLocaleString('en-GB')}g</b></small><div class="bar"><i style="width:${gPct}%"></i></div></div>` : ''}
+            </div>
+            ${g.isMember ? `<div class="grec-bar" style="margin-top:10px"><button class="sec" data-act="gact" data-a="boost" data-id="${esc(id)}">\u26A1 Boost Guild Hall (200g)</button>${g.canUpgrade ? `<button class="pri" data-act="gact" data-a="upgrade" data-id="${esc(id)}">\u2B06 Advance to Tier ${tier + 1}</button>` : ''}</div>` : ''}` : '<p class="gmotd" style="margin-top:8px">\uD83D\uDC51 Maximum Sovereign Order achieved (+15% stacking member blessing &amp; unlimited Guild Vault).</p>'}
+          </div>
+        </section>
         <section class="card gsec"><h5>Message of the Day</h5><p class="gmotd">\u201C${esc(g.motd || 'No message of the day set.')}\u201D</p>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="motd" data-id="${esc(id)}"><input name="t" maxlength="240" value="${esc(g.motd || '')}" placeholder="Update Message of the Day..." autocomplete="off"><button class="pri">Save MOTD</button></form>` : ''}</section>
+        ${g.isMember ? `<section class="card gsec"><h5>Faction Meetings <small>${(g.meetings || []).length} scheduled</small></h5>
+          ${g.canManage ? `<form class="gctl" data-form="gact" data-a="callmeeting" data-id="${esc(id)}" style="flex-wrap:wrap;gap:6px"><input name="where" maxlength="120" value="${esc(g.hq || '')}" placeholder="Venue (Guild HQ)" style="flex:1;min-width:140px"><input name="when" maxlength="60" value="in 2 hours" placeholder="When (e.g. at dusk)" style="max-width:130px"><input name="agenda" maxlength="220" placeholder="Meeting agenda..." style="flex:2;min-width:180px"><button class="pri">Call Meeting</button></form>` : ''}
+          <div class="glist">${(g.meetings || []).length ? g.meetings.map(m => `<div class="gnotice"><div class="gnh"><b>\uD83D\uDCC5 ${esc(m.where)} (${esc(m.when)})</b><small>called by ${esc(m.by)} \u00b7 ${esc(agoD(m.ago))}</small></div><p>${esc(m.agenda)}</p></div>`).join('') : '<p class="gnone">No faction meetings scheduled yet.</p>'}</div></section>` : ''}
         ${guildJobsHtml(id)}
         <section class="card gsec"><h5>Guild Announcements <small>${g.notices.length} pinned</small></h5>
           ${g.canManage ? `<form class="gctl" data-form="gact" data-a="notice" data-id="${esc(id)}"><input name="t" maxlength="300" placeholder="Post a pinned guild announcement..." autocomplete="off"><button class="pri">Post</button></form>` : ''}
@@ -260,11 +280,10 @@ function guildHallHtml(id, sec) {
       <aside class="gh-side">
         <section class="card gsec"><h5>Guild Summary</h5><div class="gstats">
           <div><b>${g.memberCount}</b><span>Members</span></div>
-          <div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div>
-          <div><b>${g.vault.length}</b><span>Vault Items</span></div>
-          <div><b>${g.apps.length}</b><span>Pending Apps</span></div>
+          <div><b>Tier ${tier}</b><span>Guild Rank</span></div>
+          ${g.isMember ? `<div><b>${(g.gold || 0).toLocaleString('en-GB')}g</b><span>Bank Gold</span></div><div><b>${g.vault.length}/${g.vaultCap || 12}</b><span>Vault Slots</span></div>` : `<div><b>${g.boosts || 0}</b><span>Boosts</span></div><div><b>${g.apps.length}</b><span>Pending Apps</span></div>`}
         </div>
-        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div></div></section>
+        <div class="gmeta"><div>Leader: <b>${esc(g.leader || 'None')}</b></div><div>Your standing: <b>${g.isMember ? esc(g.myRankName) : 'Visitor'}</b></div><div>Recruitment: <b>${g.openRecruit ? 'Open' : 'Invite Only'}</b></div>${g.patron ? `<div>Patron: <b>${esc(g.patron)}</b></div>` : ''}</div></section>
         <section class="card gsec"><h5>Recent Activity</h5><div class="glog">${g.log.slice(0, 8).map(l => `<div class="glr"><span class="glk ${esc(l.kind)}">${esc(l.kind)}</span><span>${esc(l.text)}</span><small>${esc(agoD(l.ago))}</small></div>`).join('') || '<p class="gnone">Quiet so far.</p>'}</div></section>
       </aside>
     </div>`;
@@ -332,7 +351,7 @@ function guildHallHtml(id, sec) {
     <header class="card ghero" style="--bc:${esc(g.color)}">
       <div class="gh-id">${BADGE_ICON[id] || ''}<div>
         <div class="gtrow"><h1>${esc(g.label)}</h1>${g.tag ? `<span class="gbadge-pill big" style="--bc:${esc(g.color)}">${esc(g.tag)}</span>` : ''}<span class="gpill ${g.openRecruit ? 'open' : 'closed'}">${g.secret ? 'Secret Order' : g.openRecruit ? 'Recruiting' : 'Invite Only'}</span></div>
-        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b>${g.isMember ? ` \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
+        <div class="gh-sub">${plural(g.memberCount, 'member')} \u00b7 Leader: <b>${esc(g.leader || 'None')}</b> \u00b7 <b>Tier ${tier} (${esc(g.tierName || 'Fledgling Circle')})</b>${g.isMember ? ` \u00b7 Treasury: <b>${(g.gold || 0).toLocaleString('en-GB')} gold</b> \u00b7 Your rank: <b>${esc(g.myRankName)}</b>` : ''}</div>
       </div></div>
       <div class="gh-acts">${heroBtns}</div>
     </header>
@@ -349,7 +368,9 @@ function profileHtml(name, sec) {
   const flare = you ? S.you.flare || 0 : (prof.flare != null ? prof.flare : P.flare || 0);
   const score = you ? S.you.score || 0 : (prof.renown || P.renown || 0) + (prof.standing || 0);
   const badges = (you ? S.you.badges || [] : (prof.badge || P.badge ? [prof.badge || P.badge] : [])).filter(badgeOk);
-  const role = you ? 'The player' : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
+  const role = you
+    ? ([(S.you.ranks && S.you.ranks[0] && S.you.ranks[0].title) || '', (S.jobs && S.jobs.myFreelance && S.jobs.myFreelance.active ? S.jobs.myFreelance.title : ''), prof.title || P.title, prof.role || P.role].filter(Boolean)[0] || 'Traveller of Skyrim')
+    : [prof.title || P.title, prof.role || P.role || (prof.work ? prof.work.role : '')].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(' \u00b7 ');
   const portrait = pics.find(o => o.k === 'portrait');
   const curse = prof.curse !== undefined ? prof.curse : (you ? S.you.curse : P.curse) || null;   // 2.4.0
   const foe = (() => { const n = {}; S.lines.forEach(l => { if (lower(l.who) === key && l.reWho) n[l.reWho] = (n[l.reWho] || 0) + 1; }); return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || ''; })();

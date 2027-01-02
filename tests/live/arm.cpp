@@ -581,22 +581,22 @@ int main(int argc, char** argv)
                     const Device dSh{ hw.translate + hw.rotate * (in.at * hw.scale), Unit(hw.rotate * in.normal), Unit(hw.rotate * in.up) };
                     const auto A = right ? Unit(Cross(dSh.up, dSh.normal)) : Unit(Cross(dSh.normal, dSh.up));
                     const float palmBehind = Dot(dSh.at - hw.translate, dSh.normal);
-                    const float wristOuter = Dot(hw.translate - dSh.at, A);   // negative = slightly toward outer bezel (-A)
+                    const float wristOuter = Dot(hw.translate - dSh.at, A);
                     float maxFingerFwd = -99.0f;
                     float avgFingerA = 0.0f;
                     for (int f = 1; f <= 4; ++f) {
-                        if (auto* tipB = held.Finger(f, 2)) {
-                            maxFingerFwd = std::max(maxFingerFwd, Dot(tipB->world.translate - dSh.at, dSh.normal));
-                            avgFingerA += Dot(tipB->world.translate - dSh.at, A) * 0.25f;
+                        for (int j = 0; j < 3; ++j) {
+                            if (auto* b = held.Finger(f, j)) maxFingerFwd = std::max(maxFingerFwd, Dot(b->world.translate - dSh.at, dSh.normal));
                         }
+                        if (auto* tipB = held.Finger(f, 2)) avgFingerA += Dot(tipB->world.translate - dSh.at, A) * 0.25f;
                     }
                     const float thumbA = held.Finger(0, 2) ? Dot(held.Finger(0, 2)->world.translate - dSh.at, A) : 0.0f;
                     const float showYawErr = Degrees(dSh.normal, wantShow.normal);
                     const float showRollErr = Degrees(dSh.up, Unit(up - dSh.normal * Dot(up, dSh.normal)));
                     const float elbowDeg = Degrees(held.b[1]->world.translate - held.b[4]->world.translate, held.b[kHand]->world.translate - held.b[4]->world.translate);
-                    // Pinch grip: 4 fingers wrap inner bezel (+A > +1.0 u), thumb grips outer bezel (-A < -1.0 u), zero glass piercing
-                    Check(palmBehind >= 2.2f && maxFingerFwd <= 0.35f && avgFingerA >= 1.0f && avgFingerA <= 5.8f && thumbA <= -1.0f && thumbA >= -4.2f && elbowDeg >= 65.0f && elbowDeg <= 145.0f && showYawErr < 2.0f && showRollErr < 2.0f,
-                        std::format("HoldShow ({}): palmBehind {:.2f}u, wristA {:.2f}u, fingersA {:+.2f}u (inner), thumbA {:+.2f}u (outer), maxFingerFwd {:.2f}u, elbow {:.1f} deg, aim {:.1f} deg, roll {:.1f} deg",
+                    // 2.9.9: Centered back-casing grip (|wristA| <= 1.5u, zero floating palm beside phone!), fingers strictly behind glass (maxFingerFwd <= 0.18u), thumb gripping outer bezel (-A)
+                    Check(palmBehind >= 1.8f && std::abs(wristOuter) <= 1.5f && maxFingerFwd <= 0.18f && thumbA <= -0.6f && elbowDeg >= 65.0f && elbowDeg <= 145.0f && showYawErr < 2.0f && showRollErr < 2.0f,
+                        std::format("HoldShow ({}): palmBehind {:.2f}u, wristA {:+.2f}u, fingersA {:+.2f}u, thumbA {:+.2f}u, maxFingerFwd {:.2f}u, elbow {:.1f} deg, aim {:.1f} deg, roll {:.1f} deg",
                             right ? "right" : "left", palmBehind, wristOuter, avgFingerA, thumbA, maxFingerFwd, elbowDeg, showYawErr, showRollErr));
                 }
 
@@ -658,8 +658,8 @@ int main(int argc, char** argv)
                     Check(errL < 0.8f && errR < 0.8f && elL >= 65.0f && elL <= 135.0f && elR >= 65.0f && elR <= 135.0f,
                         std::format("HoldDual (bust {:.0f}): thumb err L {:.2f} / R {:.2f} u, elbow L {:.1f} / R {:.1f} deg",
                             bust, errL, errR, elL, elR));
-                    Check(wristSep >= 6.5f && maxFingerGlass <= 0.35f && minHandDist >= 1.5f,
-                        std::format("HoldDual (bust {:.0f}): symmetrical cradle (wristSep {:.2f}u, maxFingerN {:.2f}u, minBoneDist {:.2f}u {})",
+                    Check(wristSep >= 6.5f && maxFingerGlass <= 0.25f && minHandDist >= 1.2f,
+                        std::format("HoldDual (bust {:.0f}): open cradle (wristSep {:.2f}u, maxFingerN {:.2f}u, minBoneDist {:.2f}u {})",
                             bust, wristSep, maxFingerGlass, minHandDist, minPair));
                 }
 

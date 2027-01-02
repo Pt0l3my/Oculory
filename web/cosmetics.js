@@ -125,7 +125,7 @@
     '.cos-fr,.cos-ad,.cos-ft{position:absolute!important;display:block!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;overflow:visible!important;pointer-events:none}',
     '.cos-fr{left:-14%;top:-14%;width:128%;height:128%;z-index:4}',
     '.cos-ad{left:-14%;top:-14%;width:128%;height:128%;z-index:5}',
-    '.cos-fr svg,.cos-ad svg{display:block;width:100%;height:100%;overflow:visible}',
+    '.cos-fr svg,.cos-ad svg,.cos-fr img.cos-img,.cos-ad img.cos-img{display:block;width:100%;height:100%;overflow:visible;object-fit:contain;border-radius:0!important}',
     '.cos-ft{left:0;top:0;width:100%;height:100%;border-radius:50%;z-index:3}',
     '.cos-fx-spin{transform-origin:50px 50px;animation:cosSpin 24s linear infinite}',
     '.cos-fx-flick{animation:cosFlick 1.3s ease-in-out infinite;transform-origin:50px 50px}',
@@ -339,12 +339,47 @@
     fireworks: 'radial-gradient(circle at 25% 30%,rgba(255,90,90,.55),rgba(0,0,0,0) 18%),radial-gradient(circle at 70% 25%,rgba(255,220,90,.55),rgba(0,0,0,0) 16%),radial-gradient(circle at 55% 65%,rgba(110,200,255,.45),rgba(0,0,0,0) 18%),linear-gradient(180deg,#0a0c24,#05060e)'
   };
 
+  // ---- painterly PNG artwork overrides (2.9.9: high-detail Skyrim transparent PNG overlays with automatic SVG fallback) ----
+  var ADORN_PNG_BY_ID = {
+    adorn_ears_cat: 'flare/adorn/adorn_ears_cat.png',
+    adorn_ears_fox: 'flare/adorn/adorn_ears_fox.png',
+    adorn_antlers: 'flare/adorn/adorn_antlers.png',
+    adorn_halo: 'flare/adorn/adorn_halo.png',
+    adorn_crown: 'flare/adorn/adorn_crown.png',
+    adorn_flowers: 'flare/adorn/adorn_flowers.png',
+    s_planting_crown: 'flare/adorn/s_planting_crown.png',
+    s_witches_hat: 'flare/adorn/s_witches_hat.png',
+    adorn_thumb: 'flare/adorn/adorn_thumb.png',
+    adorn_wave: 'flare/adorn/adorn_wave.png'
+  };
+  var ADORN_PNG_BY_STYLE = {
+    ears_cat: 'flare/adorn/adorn_ears_cat.png',
+    ears_fox: 'flare/adorn/adorn_ears_fox.png',
+    antlers: 'flare/adorn/adorn_antlers.png',
+    halo: 'flare/adorn/adorn_halo.png',
+    crown: 'flare/adorn/adorn_crown.png',
+    flowers: 'flare/adorn/adorn_flowers.png',
+    hat: 'flare/adorn/s_witches_hat.png',
+    gesture_thumb: 'flare/adorn/adorn_thumb.png',
+    gesture_wave: 'flare/adorn/adorn_wave.png'
+  };
+  function adornPng(ad) {
+    if (!ad) return '';
+    if (ad[4] && ADORN_PNG_BY_ID[ad[4]]) return ADORN_PNG_BY_ID[ad[4]];
+    if (ad[3] === 'First Planting Garland') return ADORN_PNG_BY_ID.s_planting_crown;
+    return ADORN_PNG_BY_STYLE[ad[0]] || '';
+  }
+
   // ---- the pieces ---------------------------------------------------------------------------------------------------------
   function overlays(cos) {
     var fr = get(cos, 'frame'), ad = get(cos, 'adorn'), ft = get(cos, 'filter'), out = '';
     if (ft && TINTS[ft[0]]) out += '<span class="cos-ft" style="background:' + TINTS[ft[0]] + '"></span>';
     if (fr && FRAMES[fr[0]]) out += '<span class="cos-fr"><svg viewBox="0 0 100 100" aria-hidden="true">' + FRAMES[fr[0]](col(fr[1], '#c9a35a'), col(fr[2], '#5a4428')) + '</svg></span>';
-    if (ad && ADORNS[ad[0]]) out += '<span class="cos-ad"><svg viewBox="0 0 100 100" aria-hidden="true">' + ADORNS[ad[0]](col(ad[1], '#c9965a'), col(ad[2], '#f2c9a0')) + '</svg></span>';
+    if (ad) {
+      var png = adornPng(ad);
+      if (png) out += '<span class="cos-ad"><img class="cos-img" src="' + png + '" alt=""></span>';
+      else if (ADORNS[ad[0]]) out += '<span class="cos-ad"><svg viewBox="0 0 100 100" aria-hidden="true">' + ADORNS[ad[0]](col(ad[1], '#c9965a'), col(ad[2], '#f2c9a0')) + '</svg></span>';
+    }
     return out;
   }
   function avatarClass(cos) {
@@ -432,7 +467,7 @@
     preview: function (item, opts) {
       opts = opts || {};
       var c = item.colors || [], cos = {};
-      cos[item.kind] = [item.style, c[0] || '', c[1] || '', item.name];
+      cos[item.kind] = [item.style, c[0] || '', c[1] || '', item.name, item.id || ''];
       var k = item.kind, body = '';
       if (k === 'name') body = '<span class="pn ' + O.nameClass(cos) + '" style="' + O.nameStyle(cos) + '">' + esc(opts.name || 'Your name') + '</span>';
       else if (k === 'chat') body = '<span class="pc"><span class="' + O.msgClass(cos) + '">Well met, traveller!</span></span>';

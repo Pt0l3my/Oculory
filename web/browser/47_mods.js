@@ -140,7 +140,7 @@ function pageCases(r) {
     }
     const mortals = S.people.filter(p => p.group !== 'divine' && !isYou(p.name) && !(item.members || []).some(m => lower(m) === lower(p.name))).map(p => p.name).sort();
     const msgs = item.msgs || [];
-    const roleTag = role => role === 'mod' ? 'MODERATOR' : role === 'witness' ? 'WITNESS' : role === 'player' ? 'YOU' : role === 'accused' ? 'ACCUSED' : role === 'affected' ? 'COMPLAINANT' : '';
+    const roleTag = (role, who) => role === 'mod' ? 'MODERATOR' : role === 'witness' ? 'WITNESS' : role === 'accused' ? 'ACCUSED' : role === 'affected' ? 'COMPLAINANT' : (role === 'player' ? (who && lower(who) === lower(item.accused || '') ? 'ACCUSED' : who && lower(who) === lower(item.affected || '') ? 'COMPLAINANT' : 'PARTICIPANT') : '');
     const evList = item.evidence || [];
     const hasDocEv = evList.some(ev => ev.kind !== 'statement') || !!item.file || (item.lines && item.lines.length > 0);
     const evKindInfo = k => ({
@@ -161,7 +161,7 @@ function pageCases(r) {
               <b>${esc(ev.label || 'Evidence')}</b>
               ${ev.postId ? `<a class="rc-link" data-go="url:http://skyrim.net/skybook/post/${ev.postId}">Jump to Post #${ev.postId}</a>` : ''}
             </div>
-            ${ev.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(ev.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(ev.label || item.title || '')}"><img src="${picS(ev.file)}" alt=""><span>Click to inspect flagged picture</span></div>` : ''}
+            ${ev.file ? `<div class="rc-evpic" data-act="bigpic" data-f="${esc(ev.file)}" data-n="${esc(item.accused || '')}" data-d="${esc(ev.label || item.title || '')}"><img src="${picS(ev.file)}" alt="" onerror="this.style.opacity='.25'"><span>Click to inspect flagged picture${String(ev.file).startsWith('evidence/') ? '<small class="rc-evarch">Preserved in sealed case archive</small>' : ''}</span></div>` : ''}
             ${ev.text ? `<p>${esc(ev.text)}</p>` : ''}
           </div>`;
         }).join('')}</div>${!hasDocEv ? '<p class="mdnone rc-evnote">No documentary posts or media attached \u2014 based on complainant testimony.</p>' : ''}`
@@ -191,14 +191,14 @@ function pageCases(r) {
       </div>
       <div class="rc-room-grid">
         <div class="rc-main">
-          ${(item.status === 'closed' || item.verdict) ? `<section class="rc-verdict-banner">
+          ${(item.status === 'closed' || item.verdict || item.outcome) ? `<section class="rc-verdict-banner">
             <small>OFFICIAL RULING BY ${esc(item.god).toUpperCase()}</small>
             <div class="rc-ruling-grid">
-              <div><span>Verdict</span><b class="${rcSanctionClass(item.verdict)}">${esc(item.verdict || (item.status === 'open' ? 'Under review' : 'Ruled'))}</b></div>
-              <div><span>Punishment / Sanction</span><b>${sancList.length ? sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join(' ') : '<span class="mdnone">None</span>'}</b></div>
-              <div><span>Status</span><b class="rc-pstat-val">${esc(item.punishmentStatus || (item.status === 'open' ? 'Session active' : 'Enforced'))}</b></div>
+              <div><span>Verdict / Outcome</span><b class="rc-outcome ${/guilty|upheld/i.test(item.outcome || '') ? 'guilty' : /dismiss|overturn/i.test(item.outcome || '') ? 'clear' : ''}">${esc(item.outcome || item.verdict || (item.status === 'open' ? 'Under review' : 'Ruled'))}</b>${item.liable ? `<em class="rc-party">Liable: <b>${esc(item.liable)}</b></em>` : ''}${item.winner ? `<em class="rc-party">Prevailing: <b>${esc(item.winner)}</b></em>` : ''}</div>
+              <div><span>Punishment Imposed${item.liable ? ' on ' + esc(item.liable) : ''}</span><b>${sancList.length ? sancList.map(s => `<span class="rc-sanc ${rcSanctionClass(s)}">${esc(s)}</span>`).join(' ') : '<span class="mdnone">None</span>'}</b></div>
+              <div><span>Compliance Status</span><b class="rc-pstat-val">${esc(item.punishmentStatus || (item.status === 'open' ? 'Session active' : 'Enforced'))}</b></div>
             </div>
-            ${item.summary ? `<p>${esc(item.summary)}</p>` : ''}
+            ${item.reason ? `<div class="rc-reason"><span>Finding / Reason:</span> ${esc(item.reason)}</div>` : (item.summary ? `<p>${esc(item.summary)}</p>` : '')}
           </section>` : ''}
           <section class="rc-box">
             <h3>Evidence <small>${evList.length ? plural(evList.length, 'item') : (item.file || (item.lines && item.lines.length) ? 'attached' : 'testimony only')}</small></h3>
@@ -214,7 +214,7 @@ function pageCases(r) {
           <section class="rc-box">
             <h3>Session Transcript ${item.involvesPlayer ? '<small>private to participants</small>' : '<small>private room sealed</small>'}</h3>
             ${msgs.length ? `<div class="rc-log">${msgs.map(m => `<div class="rc-msg r-${esc(m.role || 'other')}">
-              ${m.role === 'system' ? `<em>${esc(m.text)}</em>` : `${av(m.who, 34)}<div><div class="rc-mhead"><b ${goP(m.who)}>${esc(m.who)}</b>${roleTag(m.role) ? `<span class="rc-rtag">${roleTag(m.role)}</span>` : ''}</div><p>${esc(m.text)}</p></div>`}
+              ${m.role === 'system' ? `<em>${esc(m.text)}</em>` : `${av(m.who, 34)}<div><div class="rc-mhead"><b ${goP(m.who)}>${esc(m.who)}</b>${roleTag(m.role, m.who) ? `<span class="rc-rtag">${roleTag(m.role, m.who)}</span>` : ''}</div><p>${esc(m.text)}</p></div>`}
             </div>`).join('')}</div>` : '<p class="mdnone">The private discussion between the moderator and the involved NPCs remains sealed. Only the public ruling and evidence record above are published.</p>'}
             ${item.canReply ? `<form class="rc-reply" data-form="caseSay" data-id="${item.id}">
               <input name="t" maxlength="400" placeholder="Speak to ${esc(item.god)} and the room..." autocomplete="off">

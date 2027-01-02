@@ -50,8 +50,17 @@ namespace
     };
     struct LogRow
     {
-        std::string kind;   // join, leave, rank, kick, bank, recruit, motd
+        std::string kind;   // join, leave, rank, kick, bank, recruit, motd, tier, meeting
         std::string text;
+        int day = 0;
+    };
+    struct MeetingRow
+    {
+        std::uint32_t id = 0;
+        std::string by;
+        std::string where;
+        std::string when;
+        std::string agenda;
         int day = 0;
     };
     struct Guild
@@ -62,6 +71,9 @@ namespace
         std::string motd;
         std::string pitch;
         int gold = 500;
+        int tier = 0;           // 2.9.9: 0..5 long-term guild progression
+        int boosts = 0;         // 2.9.9: member Flare/gold boosts toward next tier
+        int lastBoostDay = -1;
         int withdrawnToday = 0;
         int withdrawnDay = -1;
         std::map<std::string, MemberRow> overrides;   // lower-case name ("" = player)
@@ -70,13 +82,148 @@ namespace
         std::vector<VaultItem> vault;
         std::deque<NoticeRow> notices;
         std::deque<LogRow> log;
+        std::deque<MeetingRow> meetings;              // 2.9.9: scheduled Faction Meetings at Guild HQ
     };
 
     std::mutex g_mx;
     std::map<std::string, Guild> g_guilds;
     std::uint32_t g_nextVaultId = 1;
+    std::uint32_t g_nextMeetingId = 1;
+    std::map<RE::ActorValue, float> g_appliedBuffs;   // game thread: exact delta-tracked permanent AV modifiers (reversible)
     Clock::time_point g_nextTick{};
     std::mt19937 g_rng{ std::random_device{}() };
+
+    constexpr int kMaxTier = 5;
+    constexpr int kTierGold[6]   = { 0, 2500, 7500, 18000, 40000, 85000 };
+    constexpr int kTierBoosts[6] = { 0, 3,    8,    16,    28,    50    };
+    constexpr int kVaultCap[6]   = { 12, 24,  40,   60,    90,    9999  };
+    constexpr const char* kTierNames[6] = {
+        "Fledgling Circle", "Established Hall", "Recognized Order", "Renowned Chapter", "Grand Order", "Sovereign Order"
+    };
+    int TierBuffPct(int a_tier)
+    {
+        const int t = std::clamp(a_tier, 0, kMaxTier);
+        return (t * (t + 1)) / 2;   // 0, 1, 3, 6, 10, 15%
+    }
+
+    struct PatronInfo { std::string patron, title, rival, buffDesc; };
+    PatronInfo PatronFor(const std::string& a_id)
+    {
+        if (a_id == "college") return { "Julianos", "God of Wisdom & Logic", "", "Magicka capacity, Magicka regen & Arcane school power" };
+        if (a_id == "volkihar") return { "Molag Bal", "Lord of Domination", "Meridia", "Destruction/Blood magic, Health, Magicka regen & Frost ward" };
+        if (a_id == "dawnguard") return { "Stendarr & Meridia", "Mercy & Undying Light", "Molag Bal", "Health, Stamina, Restoration/Sun magic & Magic resist" };
+        if (a_id == "vigilants") return { "Stendarr", "God of Mercy", "Mehrunes Dagon", "Restoration power, Magic resistance & Disease resistance" };
+        if (a_id == "companions") return { "Talos", "Hero-God of Mankind (Hircine for the Circle)", "", "One-Handed & Two-Handed power & Stamina regen" };
+        if (a_id == "thieves") return { "Nocturnal", "Lady of Night & Shadows", "", "Sneak, Lockpicking, Pickpocket & Speech/Barter" };
+        if (a_id == "brotherhood") return { "Sithis", "The Dread Father", "", "Sneak lethality, One-Handed, Archery & Movement speed" };
+        if (a_id == "legion") return { "Akatosh", "Dragon God of Time & Empire", "", "Heavy Armor, Block & Stamina capacity" };
+        if (a_id == "stormcloaks") return { "Talos", "Hero-God of Mankind", "", "Two-Handed power, Frost resistance & Shout recovery" };
+        if (a_id == "bards") return { "Dibella", "Goddess of Beauty & Song", "", "Speech/Barter prices, Magicka regen & Stamina regen" };
+        if (a_id == "greybeards") return { "Kynareth & Paarthurnax", "Sky Goddess & Master of the Throat", "", "Shout cooldown reduction & Magic resistance" };
+        if (a_id == "blades") return { "", "", "", "One-Handed, Block, Fire & Frost resistance" };
+        return { "", "", "", "Carry weight, Speech/Barter & Stamina regeneration" };
+    }
+
+    const char* RankName(const std::string& a_guildId, int a_rank);
+    std::string PlayerInWorldRole(const std::string& a_guildId, const std::string& a_label, int a_rank)
+    {
+        if (a_rank >= 4) return RankName(a_guildId, 4);
+        if (a_rank == 3) return std::string(RankName(a_guildId, 3)) + " of " + a_label;
+        if (a_rank == 2) return "Veteran of " + a_label;
+        if (a_rank == 1) return "Member of " + a_label;
+        return "Initiate of " + a_label;
+    }
+
+    void ApplyPlayerBuffs(const std::vector<std::pair<std::string, int>>& a_memberTiers)
+    {
+        auto* player = RE::PlayerCharacter::GetSingleton();
+        auto* avo = player ? player->AsActorValueOwner() : nullptr;
+        if (!avo) return;
+        const auto cfg = Config::Get("gcBuffsOn");
+        const bool on = !cfg.is_boolean() || cfg.get<bool>();
+        std::map<RE::ActorValue, float> want;
+        if (on) {
+            for (const auto& [gid, tier] : a_memberTiers) {
+                const float pct = static_cast<float>(TierBuffPct(tier));
+                if (pct <= 0.0f) continue;
+                if (gid == "college") {
+                    want[RE::ActorValue::kMagicka] += pct * 2.5f;
+                    want[RE::ActorValue::kMagickaRate] += pct;
+                    want[RE::ActorValue::kDestructionModifier] += pct;
+                    want[RE::ActorValue::kRestorationModifier] += pct;
+                    want[RE::ActorValue::kConjurationModifier] += pct;
+                    want[RE::ActorValue::kAlterationModifier] += pct;
+                    want[RE::ActorValue::kIllusionModifier] += pct;
+                } else if (gid == "volkihar") {
+                    want[RE::ActorValue::kDestructionModifier] += pct;
+                    want[RE::ActorValue::kHealth] += pct * 2.0f;
+                    want[RE::ActorValue::kMagickaRate] += pct;
+                    want[RE::ActorValue::kResistFrost] += pct;
+                } else if (gid == "dawnguard") {
+                    want[RE::ActorValue::kHealth] += pct * 2.0f;
+                    want[RE::ActorValue::kStamina] += pct * 2.0f;
+                    want[RE::ActorValue::kRestorationModifier] += pct;
+                    want[RE::ActorValue::kResistMagic] += pct * 0.5f;
+                } else if (gid == "vigilants") {
+                    want[RE::ActorValue::kRestorationModifier] += pct;
+                    want[RE::ActorValue::kResistMagic] += pct * 0.6f;
+                    want[RE::ActorValue::kResistDisease] += pct * 2.0f;
+                } else if (gid == "companions") {
+                    want[RE::ActorValue::kOneHandedModifier] += pct;
+                    want[RE::ActorValue::kTwoHandedModifier] += pct;
+                    want[RE::ActorValue::kStaminaRate] += pct;
+                } else if (gid == "thieves") {
+                    want[RE::ActorValue::kSneakingModifier] += pct;
+                    want[RE::ActorValue::kLockpickingModifier] += pct;
+                    want[RE::ActorValue::kPickpocketModifier] += pct;
+                    want[RE::ActorValue::kSpeechcraftModifier] += pct;
+                } else if (gid == "brotherhood") {
+                    want[RE::ActorValue::kSneakingModifier] += pct;
+                    want[RE::ActorValue::kOneHandedModifier] += pct;
+                    want[RE::ActorValue::kMarksmanModifier] += pct;
+                    want[RE::ActorValue::kSpeedMult] += pct * 0.4f;
+                } else if (gid == "legion") {
+                    want[RE::ActorValue::kHeavyArmorModifier] += pct;
+                    want[RE::ActorValue::kBlockModifier] += pct;
+                    want[RE::ActorValue::kStamina] += pct * 2.0f;
+                } else if (gid == "stormcloaks") {
+                    want[RE::ActorValue::kTwoHandedModifier] += pct;
+                    want[RE::ActorValue::kResistFrost] += pct;
+                    want[RE::ActorValue::kShoutRecoveryMult] -= pct * 0.01f;
+                } else if (gid == "bards") {
+                    want[RE::ActorValue::kSpeechcraftModifier] += pct;
+                    want[RE::ActorValue::kMagickaRate] += pct;
+                    want[RE::ActorValue::kStaminaRate] += pct;
+                } else if (gid == "greybeards") {
+                    want[RE::ActorValue::kShoutRecoveryMult] -= pct * 0.012f;
+                    want[RE::ActorValue::kResistMagic] += pct * 0.5f;
+                } else if (gid == "blades") {
+                    want[RE::ActorValue::kOneHandedModifier] += pct;
+                    want[RE::ActorValue::kBlockModifier] += pct;
+                    want[RE::ActorValue::kResistFire] += pct * 0.7f;
+                    want[RE::ActorValue::kResistFrost] += pct * 0.7f;
+                } else {
+                    want[RE::ActorValue::kCarryWeight] += pct * 2.0f;
+                    want[RE::ActorValue::kSpeechcraftModifier] += pct * 0.6f;
+                    want[RE::ActorValue::kStaminaRate] += pct * 0.5f;
+                }
+            }
+        }
+        // Apply exact delta vs g_appliedBuffs (fully reversible!)
+        std::set<RE::ActorValue> allAvs;
+        for (const auto& [av, _] : want) allAvs.insert(av);
+        for (const auto& [av, _] : g_appliedBuffs) allAvs.insert(av);
+        for (const auto av : allAvs) {
+            const float cur = g_appliedBuffs.contains(av) ? g_appliedBuffs[av] : 0.0f;
+            const float nxt = want.contains(av) ? want[av] : 0.0f;
+            const float delta = nxt - cur;
+            if (std::abs(delta) > 1e-4f) {
+                avo->ModActorValue(RE::ACTOR_VALUE_MODIFIER::kPermanent, av, delta);
+                if (std::abs(nxt) < 1e-4f) g_appliedBuffs.erase(av);
+                else g_appliedBuffs[av] = nxt;
+            }
+        }
+    }
 
     int Today()
     {
@@ -313,7 +460,7 @@ namespace
                 { "custom", true }
             };
         }
-        // Player row if member
+        // 2.9.9: Treat player identically to any other citizen/NPC — derive authentic in-world role, never "The player"!
         if (isMember) {
             const auto ovIt = g.overrides.find("");
             merged[""] = {
@@ -321,7 +468,7 @@ namespace
                 { "you", true },
                 { "rank", myRank },
                 { "rankName", RankName(a_id, myRank) },
-                { "role", "The player" },
+                { "role", PlayerInWorldRole(a_id, label, myRank) },
                 { "renown", Flare::Renown("") },
                 { "flare", 0 },
                 { "dead", false },
@@ -356,9 +503,12 @@ namespace
             apps.push_back({ { "name", Display(a.name) }, { "you", a.name.empty() }, { "message", a.message }, { "ago", std::max(0, Today() - a.day) } });
         }
 
+        // 2.9.9: Strict member-only Guild Bank privacy — hide vault, bank balance, and bank log entries from non-members!
         json vault = json::array();
-        for (const auto& v : g.vault) {
-            vault.push_back({ { "id", v.id }, { "form", v.form }, { "name", v.name }, { "count", v.count }, { "by", Display(v.by) }, { "ago", std::max(0, Today() - v.day) } });
+        if (isMember) {
+            for (const auto& v : g.vault) {
+                vault.push_back({ { "id", v.id }, { "form", v.form }, { "name", v.name }, { "count", v.count }, { "by", Display(v.by) }, { "ago", std::max(0, Today() - v.day) } });
+            }
         }
 
         json notices = json::array();
@@ -368,7 +518,15 @@ namespace
 
         json logArr = json::array();
         for (const auto& l : g.log) {
+            if (!isMember && l.kind == "bank") continue;
             logArr.push_back({ { "kind", l.kind }, { "text", l.text }, { "ago", std::max(0, Today() - l.day) } });
+        }
+
+        json meetingsArr = json::array();
+        if (isMember) {
+            for (const auto& m : g.meetings) {
+                meetingsArr.push_back({ { "id", m.id }, { "by", Display(m.by) }, { "where", m.where }, { "when", m.when }, { "agenda", m.agenda }, { "ago", std::max(0, Today() - m.day) } });
+            }
         }
 
         // Candidate NPCs who can be invited (not in this guild, non-divine, alive)
@@ -388,7 +546,11 @@ namespace
         const int today = Today();
         const int dailyLimit = myRank >= 4 ? -1 : myRank == 3 ? 500 : myRank == 2 ? 100 : 0;
         const int usedToday = g.withdrawnDay == today ? g.withdrawnToday : 0;
-        const int canWithdraw = dailyLimit < 0 ? g.gold : std::max(0, std::min(g.gold, dailyLimit - usedToday));
+        const int canWithdraw = isMember ? (dailyLimit < 0 ? g.gold : std::max(0, std::min(g.gold, dailyLimit - usedToday))) : 0;
+        const int tier = std::clamp(g.tier, 0, kMaxTier);
+        const int nextTier = std::min(kMaxTier, tier + 1);
+        const auto patron = PatronFor(a_id);
+        const bool canUpgrade = isMember && myRank >= 3 && tier < kMaxTier && g.gold >= kTierGold[nextTier] && g.boosts >= kTierBoosts[nextTier];
 
         const auto lore = GuildLore(a_id, label);
         return {
@@ -405,19 +567,34 @@ namespace
             { "motd", g.motd },
             { "pitch", g.pitch },
             { "openRecruit", g.openRecruit },
-            { "gold", g.gold },
+            { "bankPrivate", !isMember },
+            { "gold", isMember ? g.gold : 0 },
+            { "tier", tier },
+            { "tierName", kTierNames[tier] },
+            { "boosts", g.boosts },
+            { "nextTierGold", tier < kMaxTier ? kTierGold[nextTier] : 0 },
+            { "nextTierBoosts", tier < kMaxTier ? kTierBoosts[nextTier] : 0 },
+            { "vaultCap", kVaultCap[tier] },
+            { "canUpgrade", canUpgrade },
+            { "patron", patron.patron },
+            { "patronTitle", patron.title },
+            { "patronRival", patron.rival },
+            { "buffPct", TierBuffPct(tier) },
+            { "buffDesc", patron.buffDesc },
+            { "buffsOn", Config::Get("gcBuffsOn") != json(false) },
             { "memberCount", static_cast<int>(roster.size()) },
             { "isMember", isMember },
             { "myRank", myRank },
             { "myRankName", isMember ? RankName(a_id, myRank) : "" },
             { "canManage", myRank >= 3 },
             { "canWithdraw", canWithdraw },
-            { "dailyLimit", dailyLimit },
+            { "dailyLimit", isMember ? dailyLimit : 0 },
             { "playerApplied", playerApplied },
             { "roster", roster },
             { "apps", apps },
             { "vault", vault },
             { "notices", notices },
+            { "meetings", meetingsArr },
             { "log", logArr },
             { "inviteCands", inviteCands },
             { "playerGold", RE::PlayerCharacter::GetSingleton() ? RE::PlayerCharacter::GetSingleton()->GetGoldAmount() : 0 }
@@ -523,7 +700,12 @@ namespace Factions
                 { "leader", g["leader"] },
                 { "motd", g["motd"] },
                 { "openRecruit", g["openRecruit"] },
-                { "gold", g["gold"] },
+                { "gold", g["isMember"].get<bool>() ? g["gold"] : json(0) },
+                { "bankPrivate", !g["isMember"].get<bool>() },
+                { "tier", g["tier"] },
+                { "tierName", g["tierName"] },
+                { "patron", g["patron"] },
+                { "buffPct", g["buffPct"] },
                 { "memberCount", g["memberCount"] },
                 { "isMember", g["isMember"] },
                 { "myRankName", g["myRankName"] },
@@ -583,6 +765,7 @@ namespace Factions
                 }
             }
             WorldChat::PushPage();
+            SyncBuffs();
             return note;
         }
 
@@ -597,6 +780,7 @@ namespace Factions
                 AddLog(g, "leave", Util::PlayerName() + " left " + label + ".");
             }
             WorldChat::PushPage();
+            SyncBuffs();
             return "You left " + label + ".";
         }
 
@@ -628,7 +812,94 @@ namespace Factions
             }
             if (amt >= 50) WorldChat::Give("", std::clamp(amt / 100, 1, 5));
             Ledger::Count("", "guild_contrib");
+            // 2.9.9: Visible member notification in Faction Chat (/f), Activity, and SkyrimNet memory!
+            const auto notice = std::format("{} donated {} gold to {}'s Guild Bank.", Util::PlayerName(), amt, label);
+            Party::Say("faction", notice, id);
+            Activity::Note(Util::PlayerName(), notice);
+            OcEvents::NoteNamed("", "guild_bank", notice);
             return std::format("Deposited {} gold into {}'s guild bank.", amt, label);
+        }
+
+        if (act == "boost") {
+            constexpr int kBoostCost = 200;
+            auto* player = RE::PlayerCharacter::GetSingleton();
+            auto* coin = RE::TESForm::LookupByID<RE::TESBoundObject>(0xF);
+            if (!player || !coin || player->GetGoldAmount() < kBoostCost) return std::format("Boosting the guild requires {} gold.", kBoostCost);
+            player->RemoveItem(coin, kBoostCost, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            int totalBoosts = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                auto& g = g_guilds[id];
+                g.boosts += 1;
+                g.gold += kBoostCost / 2;   // half goes straight into the guild treasury too
+                totalBoosts = g.boosts;
+                auto& row = g.overrides[""];
+                if (row.name.empty() && !row.custom && row.joinedDay == 0) row.rank = myRank, row.joinedDay = today;
+                row.contributed += kBoostCost;
+                AddLog(g, "tier", std::format("{} boosted {} ({} total boosts).", Util::PlayerName(), label, totalBoosts));
+            }
+            Ledger::Count("", "guild_contrib");
+            const auto msg = std::format("{} boosted {}'s Guild Hall! ({} boosts toward the next tier.)", Util::PlayerName(), label, totalBoosts);
+            Party::Say("faction", msg, id);
+            Activity::Note(Util::PlayerName(), msg);
+            OcEvents::NoteNamed("", "guild_boost", msg);
+            return std::format("Boosted {} ({} total boosts)!", label, totalBoosts);
+        }
+
+        if (act == "upgrade") {
+            if (myRank < 3) return "Only Officers and the Guild Master can advance the guild tier.";
+            int newTier = 0;
+            {
+                std::scoped_lock lock(g_mx);
+                auto& g = g_guilds[id];
+                const int cur = std::clamp(g.tier, 0, kMaxTier);
+                if (cur >= kMaxTier) return label + " has already reached Tier 5 (Sovereign Order).";
+                const int nxt = cur + 1;
+                if (g.gold < kTierGold[nxt]) return std::format("Need {} gold in the guild bank (currently {}g).", kTierGold[nxt], g.gold);
+                if (g.boosts < kTierBoosts[nxt]) return std::format("Need {} member boosts (currently {}).", kTierBoosts[nxt], g.boosts);
+                g.gold -= kTierGold[nxt];
+                g.tier = nxt;
+                newTier = nxt;
+                AddLog(g, "tier", std::format("{} advanced {} to Tier {} ({})!", Util::PlayerName(), label, newTier, kTierNames[newTier]));
+            }
+            SyncBuffs();
+            const auto pat = PatronFor(id);
+            const auto announce = std::format("{} has ascended to Tier {} — {}! (+{}% guild member blessing: {}.)",
+                label, newTier, kTierNames[newTier], TierBuffPct(newTier), pat.buffDesc);
+            Party::Say("faction", announce, id);
+            Activity::Note(label, announce);
+            if (!pat.patron.empty() && newTier >= 3) {
+                Chat::System(std::format("{} acknowledges {}'s rise to Tier {} ({}).", pat.patron, label, newTier, kTierNames[newTier]));
+            }
+            return announce;
+        }
+
+        if (act == "callmeeting") {
+            if (myRank < 3) return "Only Officers and the Guild Master can call a Faction Meeting.";
+            const auto agenda = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "agenda", "Guild council & orders")), 220);
+            const auto when = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "when", "in 2 hours")), 60);
+            const auto lore = GuildLore(id, label);
+            const auto where = Util::Utf8Prefix(Util::Trim(Util::JStr(a_req, "where", lore.hq)), 120);
+            {
+                std::scoped_lock lock(g_mx);
+                auto& g = g_guilds[id];
+                g.meetings.push_front({ g_nextMeetingId++, "", where, when, agenda, today });
+                while (g.meetings.size() > 10) g.meetings.pop_back();
+                g.notices.push_front({ "", std::format("Faction Meeting called at {} ({}): {}", where, when, agenda), today });
+                while (g.notices.size() > 15) g.notices.pop_back();
+                AddLog(g, "meeting", std::format("{} called a faction meeting at {} ({}): {}", Util::PlayerName(), where, when, agenda));
+            }
+            const auto fmsg = std::format("Faction Meeting called at {} ({}) — Agenda: {}", where, when, agenda);
+            Party::Say("faction", fmsg, id);
+            // Invite available high-rank officers/members via Meetings::Schedule so they actually gather at Guild HQ!
+            const auto officers = HighRankOfficers(id, 3);
+            for (const auto& off : officers) {
+                if (!off.empty() && Util::Lower(off) != Util::Lower(Util::PlayerName())) {
+                    Meetings::Schedule(off, where, when, false);
+                }
+            }
+            Ledger::Count("", "guild_contrib");
+            return std::format("Faction Meeting scheduled at {} ({}) — notified {} officer(s) & Faction chat.", where, when, officers.size());
         }
 
         if (act == "withdrawgold") {
@@ -672,16 +943,27 @@ namespace Factions
             const int take = std::min(want, have);
             if (take <= 0) return "You don't have a spare " + itemName + " to deposit.";
             player->RemoveItem(obj, take, RE::ITEM_REMOVE_REASON::kRemove, nullptr, nullptr);
+            int cap = 12;
             {
                 std::scoped_lock lock(g_mx);
                 auto& g = g_guilds[id];
+                cap = kVaultCap[std::clamp(g.tier, 0, kMaxTier)];
                 bool stacked = false;
                 for (auto& v : g.vault) {
                     if (v.form == formId) { v.count += take; v.by = ""; v.day = today; stacked = true; break; }
                 }
-                if (!stacked) g.vault.push_back({ g_nextVaultId++, formId, itemName, take, "", today });
+                if (!stacked) {
+                    if (static_cast<int>(g.vault.size()) >= cap) {
+                        // return item if vault full
+                        if (auto* p = RE::PlayerCharacter::GetSingleton()) p->AddObjectToContainer(obj, nullptr, take, nullptr);
+                        return std::format("Guild Vault is full ({}/{} slots at Tier {}). Upgrade the guild tier to expand vault capacity.", g.vault.size(), cap, g.tier);
+                    }
+                    g.vault.push_back({ g_nextVaultId++, formId, itemName, take, "", today });
+                }
                 AddLog(g, "bank", std::format("{} deposited {}x {} into the guild vault.", Util::PlayerName(), take, itemName));
             }
+            Party::Say("faction", std::format("{} stored {}x {} in {}'s Guild Vault.", Util::PlayerName(), take, itemName, label), id);
+            Ledger::Count("", "guild_contrib");
             return std::format("Deposited {}x {} into {}'s vault.", take, itemName, label);
         }
 
@@ -834,6 +1116,61 @@ namespace Factions
         return "Unknown guild action.";
     }
 
+    void SyncBuffs()
+    {
+        const auto myBadges = VanillaPlayerBadges();
+        std::vector<std::pair<std::string, int>> tiers;
+        {
+            std::scoped_lock lock(g_mx);
+            for (const auto& [id, g] : g_guilds) {
+                if (PlayerRankIn(id, &g, myBadges) >= 0 && g.tier > 0) {
+                    tiers.emplace_back(id, g.tier);
+                }
+            }
+        }
+        ApplyPlayerBuffs(tiers);
+    }
+
+    int GuildTier(const std::string& a_guildId)
+    {
+        std::scoped_lock lock(g_mx);
+        const auto it = g_guilds.find(Util::Lower(a_guildId));
+        return it != g_guilds.end() ? std::clamp(it->second.tier, 0, kMaxTier) : 0;
+    }
+
+    std::vector<std::string> HighRankOfficers(const std::string& a_guildId, int a_minCount)
+    {
+        const auto people = WorldChat::People();
+        const auto gid = Util::Lower(a_guildId);
+        std::vector<std::pair<int, std::string>> ranked;
+        Guild snap;
+        {
+            std::scoped_lock lock(g_mx);
+            if (const auto it = g_guilds.find(gid); it != g_guilds.end()) snap = it->second;
+        }
+        if (people.is_array()) {
+            for (const auto& p : people) {
+                const auto nm = Util::JStr(p, "name");
+                if (nm.empty() || p.value("dead", false) || Util::JStr(p, "group") == "divine") continue;
+                const auto k = Util::Lower(nm);
+                if (snap.kicked.contains(k)) continue;
+                const bool inVanilla = Util::JStr(p, "badge") == gid;
+                const auto ovIt = snap.overrides.find(k);
+                if (!inVanilla && ovIt == snap.overrides.end()) continue;
+                const std::string role = Util::JStr(p, "title").empty() ? Util::JStr(p, "role") : Util::JStr(p, "title");
+                const int rank = ovIt != snap.overrides.end() ? ovIt->second.rank : DefaultRankFor(gid, nm, role);
+                if (rank >= 2) ranked.emplace_back(rank, nm);
+            }
+        }
+        std::sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        std::vector<std::string> out;
+        for (const auto& [r, nm] : ranked) {
+            out.push_back(nm);
+            if (static_cast<int>(out.size()) >= std::max(1, a_minCount)) break;
+        }
+        return out;
+    }
+
     void Tick()   // game thread
     {
         const auto now = Clock::now();
@@ -865,34 +1202,54 @@ namespace Factions
             else if (b.empty()) unaffiliated.push_back(nm);
         }
 
-        std::scoped_lock lock(g_mx);
-        auto& g = g_guilds[gid];
-        DefaultsFor(gid, secret, g);
+        std::string duesNotice, duesGid;
+        {
+            std::scoped_lock lock(g_mx);
+            auto& g = g_guilds[gid];
+            DefaultsFor(gid, secret, g);
 
-        if (!members.empty() && (g_rng() % 100) < 60) {
-            const auto& m = members[g_rng() % members.size()];
-            const int dues = 15 + static_cast<int>(g_rng() % 65);
-            g.gold += dues;
-            auto& ov = g.overrides[Util::Lower(m)];
-            if (ov.name.empty()) ov.name = m, ov.rank = 1, ov.joinedDay = today;
-            ov.contributed += dues;
-            AddLog(g, "bank", std::format("{} contributed {} gold in guild dues.", m, dues));
-            Ledger::Count(m, "guild_contrib");
-        } else if (!secret && g.openRecruit && !unaffiliated.empty() && g.apps.size() < 4 && (g_rng() % 100) < 40) {
-            const auto& cand = unaffiliated[g_rng() % unaffiliated.size()];
-            const auto ck = Util::Lower(cand);
-            if (!g.kicked.contains(ck) && !g.overrides.contains(ck) &&
-                std::none_of(g.apps.begin(), g.apps.end(), [&](const AppRow& a) { return Util::Lower(a.name) == ck; })) {
-                static constexpr const char* kNotes[] = {
-                    "Looking to join and pull my weight.",
-                    "Saw your recruitment post — ready to sign on.",
-                    "Heard good things about the hall. Count me in if there's room.",
-                    "Ready to put my skills to work for the guild."
-                };
-                g.apps.push_back({ cand, kNotes[g_rng() % std::size(kNotes)], today });
-                AddLog(g, "recruit", cand + " applied to join the guild.");
+            if (!members.empty() && (g_rng() % 100) < 60) {
+                const auto& m = members[g_rng() % members.size()];
+                const int dues = 15 + static_cast<int>(g_rng() % 65);
+                g.gold += dues;
+                auto& ov = g.overrides[Util::Lower(m)];
+                if (ov.name.empty()) ov.name = m, ov.rank = 1, ov.joinedDay = today;
+                ov.contributed += dues;
+                const bool alsoBoost = (g_rng() % 100) < 25;
+                if (alsoBoost) {
+                    g.boosts += 1;
+                    AddLog(g, "tier", std::format("{} contributed {}g dues & boosted the Guild Hall ({} boosts).", m, dues, g.boosts));
+                    duesNotice = std::format("{} contributed {} gold and boosted the Guild Hall!", m, dues);
+                } else {
+                    AddLog(g, "bank", std::format("{} contributed {} gold in guild dues.", m, dues));
+                    duesNotice = std::format("{} contributed {} gold in guild dues.", m, dues);
+                }
+                duesGid = gid;
+            } else if (!secret && g.openRecruit && !unaffiliated.empty() && g.apps.size() < 4 && (g_rng() % 100) < 40) {
+                const auto& cand = unaffiliated[g_rng() % unaffiliated.size()];
+                const auto ck = Util::Lower(cand);
+                if (!g.kicked.contains(ck) && !g.overrides.contains(ck) &&
+                    std::none_of(g.apps.begin(), g.apps.end(), [&](const AppRow& a) { return Util::Lower(a.name) == ck; })) {
+                    static constexpr const char* kNotes[] = {
+                        "Looking to join and pull my weight.",
+                        "Saw your recruitment post — ready to sign on.",
+                        "Heard good things about the hall. Count me in if there's room.",
+                        "Ready to put my skills to work for the guild."
+                    };
+                    g.apps.push_back({ cand, kNotes[g_rng() % std::size(kNotes)], today });
+                    AddLog(g, "recruit", cand + " applied to join the guild.");
+                }
             }
         }
+        if (!duesNotice.empty()) {
+            Ledger::Count(duesNotice.substr(0, duesNotice.find(' ')), "guild_contrib");
+            // Notify Faction chat if player is a member of this guild (outside g_mx!)
+            const auto myBadges = VanillaPlayerBadges();
+            if (std::find(myBadges.begin(), myBadges.end(), duesGid) != myBadges.end()) {
+                Party::Say("faction", duesNotice, duesGid);
+            }
+        }
+        SyncBuffs();
     }
 
     json Save()
@@ -915,55 +1272,66 @@ namespace Factions
             for (const auto& l : g.log) logArr.push_back({ { "k", l.kind }, { "t", l.text }, { "d", l.day } });
             json kicked = json::array();
             for (const auto& k : g.kicked) kicked.push_back(k);
+            json meetings = json::array();
+            for (const auto& m : g.meetings) meetings.push_back({ { "id", m.id }, { "b", m.by }, { "w", m.where }, { "t", m.when }, { "a", m.agenda }, { "d", m.day } });
             out[id] = {
                 { "open", g.openRecruit }, { "motd", g.motd }, { "pitch", g.pitch }, { "gold", g.gold },
-                { "wd", g.withdrawnDay }, { "wt", g.withdrawnToday },
-                { "ov", ov }, { "kicked", kicked }, { "apps", apps }, { "vault", vault }, { "notices", notices }, { "log", logArr }
+                { "tier", g.tier }, { "boosts", g.boosts }, { "wd", g.withdrawnDay }, { "wt", g.withdrawnToday },
+                { "ov", ov }, { "kicked", kicked }, { "apps", apps }, { "vault", vault }, { "notices", notices }, { "meetings", meetings }, { "log", logArr }
             };
         }
-        return { { "guilds", out }, { "nextVault", g_nextVaultId } };
+        return { { "guilds", out }, { "nextVault", g_nextVaultId }, { "nextMeeting", g_nextMeetingId } };
     }
 
     void Load(const json& a_j, SKSE::SerializationInterface* a_intfc)
     {
         Clear();
         if (!a_j.is_object()) return;
-        std::scoped_lock lock(g_mx);
-        g_nextVaultId = std::max(1u, a_j.value("nextVault", 1u));
-        const auto guilds = a_j.value("guilds", json::object());
-        if (!guilds.is_object()) return;
-        for (const auto& [id, j] : guilds.items()) {
-            if (!j.is_object()) continue;
-            Guild g;
-            g.id = id;
-            g.init = true;
-            g.openRecruit = j.value("open", true);
-            g.motd = Util::JStr(j, "motd");
-            g.pitch = Util::JStr(j, "pitch");
-            g.gold = std::max(0, j.value("gold", 500));
-            g.withdrawnDay = j.value("wd", -1);
-            g.withdrawnToday = j.value("wt", 0);
-            for (const auto& o : j.value("ov", json::array())) {
-                g.overrides[Util::JStr(o, "k")] = { Util::JStr(o, "n"), std::clamp(o.value("r", 1), 0, 4), Util::JStr(o, "nt"), o.value("c", 0), o.value("d", 0), o.value("cu", false) };
+        {
+            std::scoped_lock lock(g_mx);
+            g_nextVaultId = std::max(1u, a_j.value("nextVault", 1u));
+            g_nextMeetingId = std::max(1u, a_j.value("nextMeeting", 1u));
+            const auto guilds = a_j.value("guilds", json::object());
+            if (!guilds.is_object()) return;
+            for (const auto& [id, j] : guilds.items()) {
+                if (!j.is_object()) continue;
+                Guild g;
+                g.id = id;
+                g.init = true;
+                g.openRecruit = j.value("open", true);
+                g.motd = Util::JStr(j, "motd");
+                g.pitch = Util::JStr(j, "pitch");
+                g.gold = std::max(0, j.value("gold", 500));
+                g.tier = std::clamp(j.value("tier", 0), 0, kMaxTier);
+                g.boosts = std::max(0, j.value("boosts", 0));
+                g.withdrawnDay = j.value("wd", -1);
+                g.withdrawnToday = j.value("wt", 0);
+                for (const auto& o : j.value("ov", json::array())) {
+                    g.overrides[Util::JStr(o, "k")] = { Util::JStr(o, "n"), std::clamp(o.value("r", 1), 0, 4), Util::JStr(o, "nt"), o.value("c", 0), o.value("d", 0), o.value("cu", false) };
+                }
+                for (const auto& k : j.value("kicked", json::array())) if (k.is_string()) g.kicked.insert(k.get<std::string>());
+                for (const auto& a : j.value("apps", json::array())) g.apps.push_back({ Util::JStr(a, "n"), Util::JStr(a, "m"), a.value("d", 0) });
+                for (const auto& v : j.value("vault", json::array())) {
+                    RE::FormID f = v.value("f", 0u), resolved = f;
+                    if (a_intfc && f && !a_intfc->ResolveFormID(f, resolved)) resolved = 0;
+                    if (resolved) g.vault.push_back({ v.value("id", g_nextVaultId++), resolved, Util::JStr(v, "n"), std::max(1, v.value("c", 1)), Util::JStr(v, "b"), v.value("d", 0) });
+                }
+                for (const auto& n : j.value("notices", json::array())) g.notices.push_back({ Util::JStr(n, "b"), Util::JStr(n, "t"), n.value("d", 0) });
+                for (const auto& m : j.value("meetings", json::array())) g.meetings.push_back({ m.value("id", g_nextMeetingId++), Util::JStr(m, "b"), Util::JStr(m, "w"), Util::JStr(m, "t"), Util::JStr(m, "a"), m.value("d", 0) });
+                for (const auto& l : j.value("log", json::array())) g.log.push_back({ Util::JStr(l, "k"), Util::JStr(l, "t"), l.value("d", 0) });
+                g_guilds[id] = std::move(g);
             }
-            for (const auto& k : j.value("kicked", json::array())) if (k.is_string()) g.kicked.insert(k.get<std::string>());
-            for (const auto& a : j.value("apps", json::array())) g.apps.push_back({ Util::JStr(a, "n"), Util::JStr(a, "m"), a.value("d", 0) });
-            for (const auto& v : j.value("vault", json::array())) {
-                RE::FormID f = v.value("f", 0u), resolved = f;
-                if (a_intfc && f && !a_intfc->ResolveFormID(f, resolved)) resolved = 0;
-                if (resolved) g.vault.push_back({ v.value("id", g_nextVaultId++), resolved, Util::JStr(v, "n"), std::max(1, v.value("c", 1)), Util::JStr(v, "b"), v.value("d", 0) });
-            }
-            for (const auto& n : j.value("notices", json::array())) g.notices.push_back({ Util::JStr(n, "b"), Util::JStr(n, "t"), n.value("d", 0) });
-            for (const auto& l : j.value("log", json::array())) g.log.push_back({ Util::JStr(l, "k"), Util::JStr(l, "t"), l.value("d", 0) });
-            g_guilds[id] = std::move(g);
         }
+        SyncBuffs();
     }
 
     void Clear()
     {
+        ApplyPlayerBuffs({});   // cleanly revert any applied permanent guild tier buffs on load/reset
         std::scoped_lock lock(g_mx);
         g_guilds.clear();
         g_nextVaultId = 1;
+        g_nextMeetingId = 1;
         g_nextTick = {};
     }
 }

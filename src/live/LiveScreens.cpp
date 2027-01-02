@@ -40,7 +40,18 @@ namespace
 
     constexpr int kSlots = 8;
     constexpr int kW = 472, kH = 1024;
-    constexpr int kTexW = 512, kTexH = 1024;   // 2.8.7: power-of-two GPU texture for clean hardware mipmaps & DLSS 5 NR
+    constexpr int kTexW = 512, kTexH = 1024;   // standard POT texture; high mode uses 944x2048 -> 1024x2048 POT!
+    bool HighResSetting()
+    {
+        const auto v = Config::Get("wcLiveRes");
+        return !v.is_string() || Util::Lower(v.get<std::string>()) != "standard";
+    }
+    int MaxCloseFpsSetting()
+    {
+        const auto v = Config::Get("wcLiveMaxFps");
+        const int n = v.is_number() ? static_cast<int>(std::lround(v.get<double>())) : 60;
+        return n >= 50 ? 60 : 30;
+    }
     constexpr float kScriptSeconds = 30.0f;
     constexpr float kLead = 0.025f;   // frames are drawn this far ahead (they show a frame or two after they are drawn)
 
@@ -87,6 +98,7 @@ namespace
     struct Episode
     {
         Live::Program program;
+        int w = kW, h = kH;
     };
 
     // 2.1.5: EnaPoser's phone's screen panel, measured from its vertices: the panel's point for a texture spot
@@ -163,7 +175,9 @@ namespace
     // ---- the GPU side (g_gpuMx: the worker hands frames over, the main thread puts them up) ----------------------------
     struct Gpu
     {
-        std::vector<std::uint8_t> frame;   // RGBA kW x kH, waiting to go up
+        std::vector<std::uint8_t> frame;   // RGBA frameW x frameH, waiting to go up
+        int frameW = kTexW, frameH = kTexH;
+        int texW = 0, texH = 0;
         bool fresh = false;
         W::ID3D11Texture2D* tex = nullptr;
         W::ID3D11ShaderResourceView* srv = nullptr;
@@ -910,10 +924,16 @@ namespace
         std::uint32_t emojisSeen = 0;
         bool fontsTried = false, fontsOk = false;
         Live::Device dev;
-        dev.Size(kW, kH);
+        bool curHigh = HighResSetting();
+        int curW = curHigh ? (kW * 2) : kW;
+        int curH = curHigh ? (kH * 2) : kH;
+        int curTexW = curHigh ? (kTexW * 2) : kTexW;
+        int curTexH = curHigh ? (kTexH * 2) : kTexH;
+        dev.Size(curW, curH);
         Images images;
         Work work[kSlots];
-        Live::Canvas placed(kW, kH);   // a frame put where the phone's panel shows it
+        std::array<std::uint64_t, kSlots> prevHash{};
+        Live::Canvas placed(curW, curH);   // a frame put where the phone's panel shows it
         std::uint32_t seed = static_cast<std::uint32_t>(Clock::now().time_since_epoch().count());
         const auto nextSeed = [&]() {
             seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
@@ -934,7 +954,9 @@ namespace
                 const auto& pp = a_prev->program;
                 const float at = std::clamp(a_local, 0.0f, pp.Length());
                 const auto f = pp.FingerAt(at);
-                hx = f.x, hy = f.y;
+                const float sx = static_cast<float>(curW) / std::max(1, a_prev->w);
+                const float sy = static_cast<float>(curH) / std::max(1, a_prev->h);
+                hx = f.x * sx, hy = f.y * sy;
                 const int span = pp.SpanAt(at);
                 if (!pp.Spans().empty() && pp.Spans()[static_cast<std::size_t>(span)].page <= Live::Page::Compose && pp.Spans()[static_cast<std::size_t>(span)].page >= Live::Page::Feed) {
                     // new posts under the others: what they were reading stays where it was; at the newest, they see them come in
@@ -942,12 +964,32 @@ namespace
                 }
             }
             auto ep = std::make_shared<Episode>();
+            ep->w = curW, ep->h = curH;
             ep->program = Live::Program::Build(fonts, dev, feed, a_act, nextSeed(), hx, hy, scroll0, arrive);
             return ep;
         };
         for (;;) {
             bool any = false;
             Util::Safely("Live screens: the worker", [&] {
+                const bool wantHigh = HighResSetting();
+                if (wantHigh != curHigh) {
+                    curHigh = wantHigh;
+                    curW = curHigh ? (kW * 2) : kW;
+                    curH = curHigh ? (kH * 2) : kH;
+                    curTexW = curHigh ? (kTexW * 2) : kTexW;
+                    curTexH = curHigh ? (kTexH * 2) : kTexH;
+                    dev.Size(curW, curH);
+                    placed = Live::Canvas(curW, curH);
+                    latest.reset();
+                    prevHash.fill(0);
+                    std::scoped_lock lock(g_mx);
+                    for (auto& s : g_shared) {
+                        if (s.active) {
+                            s.cur.reset();
+                            s.next.reset();
+                        }
+                    }
+                }
                 for (int i = 0; i < kSlots; ++i) {
                     std::uint32_t gen;
                     bool active, needFirst, needNext, intro, phone;
@@ -1103,38 +1145,61 @@ namespace
                     if (phone && panel.ok && (panel.u0 > 0.01f || panel.v0 > 0.01f || panel.u1 < 0.99f || panel.v1 < 0.99f)) {
                         placed.NoClip();
                         placed.Clear(Live::Hex(0x000000));
-                        placed.Draw(*img, { panel.u0 * kW, panel.v0 * kH, (panel.u1 - panel.u0) * kW, (panel.v1 - panel.v0) * kH });
+                        placed.Draw(*img, { panel.u0 * curW, panel.v0 * curH, (panel.u1 - panel.u0) * curW, (panel.v1 - panel.v0) * curH });
                         img = &placed.Img();
                     }
                     w.nextFrame = now + 1.0 / std::max(1, fps);
+                    // 2.9.9: Fast sampled FNV-1a frame fingerprint — skip redundant resample & GPU mipmap uploads on static frames!
+                    std::uint64_t fHash = 14695981039346656037ull ^ (static_cast<std::uint64_t>(curTexW) << 32) ^ static_cast<std::uint64_t>(curTexH);
+                    {
+                        const auto* p = img->px.data();
+                        const std::size_t total = img->px.size();
+                        for (std::size_t off = 0; off + 3 < total; off += 64) {
+                            const std::uint32_t v = static_cast<std::uint32_t>(p[off]) | (static_cast<std::uint32_t>(p[off + 1]) << 8) | (static_cast<std::uint32_t>(p[off + 2]) << 16);
+                            fHash ^= v;
+                            fHash *= 1099511628211ull;
+                        }
+                    }
+                    if (fHash == prevHash[i]) {
+                        std::scoped_lock lock(g_gpuMx);
+                        if (g_gpu[i].ready && g_gpu[i].texW == curTexW && g_gpu[i].texH == curTexH) continue;
+                    }
+                    prevHash[i] = fHash;
                     std::scoped_lock lock(g_gpuMx);
                     auto& g = g_gpu[i];
-                    {   // 2.1.6: lift dark UI shades against game tone mapping; 2.8.7: resample 472x1024 -> POT 512x1024 for clean GPU mips & DLSS 5 NR
+                    {   // 2.1.6: lift dark UI shades against game tone mapping; 2.8.7/2.9.9: resample curW x curH -> POT curTexW x curTexH for clean GPU mips & DLSS 5 NR
                         static const auto kLift = [] {
                             std::array<std::uint8_t, 256> t{};
                             for (int v = 0; v < 256; ++v) t[static_cast<std::size_t>(v)] = static_cast<std::uint8_t>(std::lround(255.0 * std::pow(v / 255.0, 0.72)));
                             return t;
                         }();
-                        static const auto kMap = [] {
-                            std::array<std::pair<int, std::uint16_t>, kTexW> m{};
-                            for (int x = 0; x < kTexW; ++x) {
-                                const float sx = (static_cast<float>(x) + 0.5f) * static_cast<float>(kW) / static_cast<float>(kTexW) - 0.5f;
-                                const int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, kW - 1);
+                        static const auto buildMap = [](int a_srcW, int a_dstW) {
+                            std::vector<std::pair<int, std::uint16_t>> m(static_cast<std::size_t>(a_dstW));
+                            for (int x = 0; x < a_dstW; ++x) {
+                                const float sx = (static_cast<float>(x) + 0.5f) * static_cast<float>(a_srcW) / static_cast<float>(a_dstW) - 0.5f;
+                                const int x0 = std::clamp(static_cast<int>(std::floor(sx)), 0, a_srcW - 1);
                                 const float f = std::clamp(sx - static_cast<float>(x0), 0.0f, 1.0f);
                                 m[static_cast<std::size_t>(x)] = { x0, static_cast<std::uint16_t>(std::lround(f * 256.0f)) };
                             }
                             return m;
-                        }();
-                        g.frame.resize(static_cast<std::size_t>(kTexW) * kTexH * 4);
+                        };
+                        static const auto kMapStd = buildMap(kW, kTexW);
+                        static const auto kMapHi = buildMap(kW * 2, kTexW * 2);
+                        const auto& xMap = curHigh ? kMapHi : kMapStd;
+                        const int srcW = img->w, srcH = img->h;
+                        g.frameW = curTexW;
+                        g.frameH = curTexH;
+                        g.frame.resize(static_cast<std::size_t>(curTexW) * curTexH * 4);
                         const auto* src = img->px.data();
                         auto* dst = g.frame.data();
                         std::uint64_t sum = 0, n = 0;
-                        for (int y = 0; y < kTexH; ++y) {
-                            const auto* srow = src + static_cast<std::size_t>(y) * kW * 4;
-                            auto* drow = dst + static_cast<std::size_t>(y) * kTexW * 4;
-                            for (int x = 0; x < kTexW; ++x) {
-                                const auto [x0, w1] = kMap[static_cast<std::size_t>(x)];
-                                const int x1 = std::min(x0 + 1, kW - 1);
+                        const int copyH = std::min(srcH, curTexH);
+                        for (int y = 0; y < copyH; ++y) {
+                            const auto* srow = src + static_cast<std::size_t>(y) * srcW * 4;
+                            auto* drow = dst + static_cast<std::size_t>(y) * curTexW * 4;
+                            for (int x = 0; x < curTexW; ++x) {
+                                const auto [x0, w1] = xMap[static_cast<std::size_t>(x)];
+                                const int x1 = std::min(x0 + 1, srcW - 1);
                                 const std::uint32_t w0 = 256u - w1;
                                 const auto* p0 = srow + x0 * 4;
                                 const auto* p1 = srow + x1 * 4;
@@ -1145,7 +1210,7 @@ namespace
                                 o[3] = 255;
                             }
                             if ((y & 15) == 0) {
-                                for (int x = 0; x < kTexW; x += 16, ++n) sum += drow[x * 4] + drow[x * 4 + 1] + drow[x * 4 + 2];
+                                for (int x = 0; x < curTexW; x += 16, ++n) sum += drow[x * 4] + drow[x * 4 + 1] + drow[x * 4 + 2];
                             }
                         }
                         g.meanCpu = n ? static_cast<int>(sum / (3 * n)) : 0;
@@ -1166,13 +1231,21 @@ namespace
         Util::Spawn("Live screens: the worker", []() { Worker(); });
     }
 
-    // Our texture for a slot (main thread): power-of-two 512 x 1024, with full GPU mip chain.
-    bool MakeTexture(W::ID3D11Device* a_dev, Gpu& a_g)
+    // Our texture for a slot (main thread): power-of-two 512x1024 or 1024x2048, with full GPU mip chain.
+    bool MakeTexture(W::ID3D11Device* a_dev, Gpu& a_g, int a_w = 0, int a_h = 0)
     {
-        if (a_g.tex) return true;
+        const int wantW = a_w > 0 ? a_w : (HighResSetting() ? kTexW * 2 : kTexW);
+        const int wantH = a_h > 0 ? a_h : (HighResSetting() ? kTexH * 2 : kTexH);
+        if (a_g.tex && a_g.texW == wantW && a_g.texH == wantH) return true;
+        if (a_g.tex) {
+            if (a_g.srv) { a_g.srv->Release(); a_g.srv = nullptr; }
+            a_g.tex->Release();
+            a_g.tex = nullptr;
+            a_g.ready = false;
+        }
         if (a_g.failed) return false;
         W::D3D11_TEXTURE2D_DESC d{};
-        d.width = kTexW, d.height = kTexH;
+        d.width = static_cast<std::uint32_t>(wantW), d.height = static_cast<std::uint32_t>(wantH);
         d.mipLevels = 0;   // the full chain
         d.arraySize = 1;
         d.format = W::DXGI_FORMAT_R8G8B8A8_UNORM;
@@ -1199,6 +1272,12 @@ namespace
             logger::warn("Live screens: a screen's texture view could not be made");
             return false;
         }
+        a_g.texW = wantW;
+        a_g.texH = wantH;
+        a_g.own.texture = reinterpret_cast<::ID3D11Resource*>(a_g.tex);
+        a_g.own.resourceView = reinterpret_cast<::ID3D11ShaderResourceView*>(a_g.srv);
+        a_g.own.width = static_cast<std::uint16_t>(wantW);
+        a_g.own.height = static_cast<std::uint16_t>(wantH);
         return true;
     }
     // Main thread, before a slot's texture goes on a glass: made, and the dark of a screen just waking until the first frame.
@@ -1279,11 +1358,13 @@ namespace
         int uploads = 0;
         for (auto& g : g_gpu) {
             if (!g.fresh || uploads >= 3) continue;
-            if (!MakeTexture(dev, g)) {
+            const int tw = g.frameW > 0 ? g.frameW : kTexW;
+            const int th = g.frameH > 0 ? g.frameH : kTexH;
+            if (!MakeTexture(dev, g, tw, th)) {
                 g.fresh = false;
                 continue;
             }
-            if (g.frame.size() >= static_cast<std::size_t>(kTexW) * kTexH * 4) {
+            if (g.frame.size() >= static_cast<std::size_t>(tw) * th * 4) {
                 const auto& lut = g.phone ? lutPhone : lutSlate;
                 g.scaled.resize(g.frame.size());
                 const std::uint8_t* src = g.frame.data();
@@ -1295,7 +1376,7 @@ namespace
                     dst[i + 2] = lut[src[i + 2]];
                     dst[i + 3] = 255;
                 }
-                ctx->UpdateSubresource(g.tex, 0, nullptr, g.scaled.data(), kTexW * 4, 0);
+                ctx->UpdateSubresource(g.tex, 0, nullptr, g.scaled.data(), static_cast<std::uint32_t>(tw * 4), 0);
                 ctx->GenerateMips(g.srv);
             }
             g.fresh = false;
@@ -1636,7 +1717,8 @@ namespace LiveScreens
             // 2.1.6: the texture the glass really has shows our frames, checked every frame (Show)
             b.waiting = false;
             shows.emplace_back(slot, w.name);
-            const int fps = (w.showing || w.dist <= 140.0f) ? 30 : w.dist <= 420.0f ? 15 : 4;
+            const int nearFps = MaxCloseFpsSetting();
+            const int fps = (w.showing || w.dist <= 140.0f) ? nearFps : w.dist <= 420.0f ? 15 : 4;
             std::scoped_lock lock(g_mx);
             g_shared[slot].fps = fps;
         }
@@ -1680,16 +1762,18 @@ namespace LiveScreens
             float local = 0.0f;
             const auto ep = At(s, static_cast<float>(ClockNow() - s.epoch), local);
             if (!ep) return std::nullopt;
+            const float ew = static_cast<float>(std::max(1, ep->w));
+            const float eh = static_cast<float>(std::max(1, ep->h));
             const auto f = ep->program.FingerAt(local);
             Tip t;
             RE::NiPoint3 n, u;
             auto toWorld = [&](float a_px, float a_py) -> RE::NiPoint3 {
                 if (s.phone) {
                     const auto& p = s.panel;
-                    const float tu = p.u0 + (a_px / kW) * (p.u1 - p.u0), tv = p.v0 + (a_py / kH) * (p.v1 - p.v0);
+                    const float tu = p.u0 + (a_px / ew) * (p.u1 - p.u0), tv = p.v0 + (a_py / eh) * (p.v1 - p.v0);
                     return s.glass->world * (p.a + p.b * tu + p.c * tv + p.normal * 0.05f);
                 }
-                const float x = (a_px / kW - 0.5f) * Live::kGlassW, y = (0.5f - a_py / kH) * Live::kGlassH;
+                const float x = (a_px / ew - 0.5f) * Live::kGlassW, y = (0.5f - a_py / eh) * Live::kGlassH;
                 return s.slate->world * RE::NiPoint3{ x, y, Live::kGlassZ + 0.05f };
             };
             if (s.phone) {   // 2.1.5: EnaPoser's phone: screen pixels to the panel's texture spot, then by its measure
@@ -1703,8 +1787,8 @@ namespace LiveScreens
                 const auto& wt = s.slate->world;
                 t.at = toWorld(f.x, f.y);
                 t.hasGlass = true;
-                t.gx = std::clamp(f.x / kW - 0.5f, -0.5f, 0.5f);
-                t.gy = std::clamp(0.5f - f.y / kH, -0.5f, 0.5f);
+                t.gx = std::clamp(f.x / ew - 0.5f, -0.5f, 0.5f);
+                t.gy = std::clamp(0.5f - f.y / eh, -0.5f, 0.5f);
                 n = wt.rotate * RE::NiPoint3{ 0.0f, 0.0f, 1.0f };
                 u = wt.rotate * RE::NiPoint3{ 0.0f, 1.0f, 0.0f };
             }
@@ -1718,10 +1802,10 @@ namespace LiveScreens
                 t.leftAt = toWorld(f.lx, f.ly);
                 t.rightAt = toWorld(f.rx, f.ry);
                 if (t.hasGlass) {
-                    t.lgx = std::clamp(f.lx / kW - 0.5f, -0.5f, 0.5f);
-                    t.lgy = std::clamp(0.5f - f.ly / kH, -0.5f, 0.5f);
-                    t.rgx = std::clamp(f.rx / kW - 0.5f, -0.5f, 0.5f);
-                    t.rgy = std::clamp(0.5f - f.ry / kH, -0.5f, 0.5f);
+                    t.lgx = std::clamp(f.lx / ew - 0.5f, -0.5f, 0.5f);
+                    t.lgy = std::clamp(0.5f - f.ly / eh, -0.5f, 0.5f);
+                    t.rgx = std::clamp(f.rx / ew - 0.5f, -0.5f, 0.5f);
+                    t.rgy = std::clamp(0.5f - f.ry / eh, -0.5f, 0.5f);
                 }
                 t.leftLift = std::clamp(f.lLift, 0.0f, 1.0f);
                 t.rightLift = std::clamp(f.rLift, 0.0f, 1.0f);

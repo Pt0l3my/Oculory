@@ -2855,6 +2855,38 @@ namespace
         }
         Note(OGazeLink::Status());
 
+        Section("Phone ownership & factions");
+        {
+            Toggle(v, "wcPhoneFilter", "Filter resonator ownership by Skyrim faction",
+                "Control which Skyrim social groups & factions can pull out a resonator/phone. Default keeps townsfolk, merchants, nobles, guards, guilds, and followers ON while excluding beggars, bandits, Forsworn, necromancers, and outlaws.");
+            Dep pf(!On(v, "wcPhoneFilter", true));
+            json map = v.contains("wcPhoneFactions") && v["wcPhoneFactions"].is_object() ? v["wcPhoneFactions"] : json::object();
+            struct FRow { const char* key; const char* label; bool def; };
+            static constexpr FRow kRows[] = {
+                { "citizens", "Citizens & Townsfolk", true }, { "merchants", "Merchants & Artisans", true },
+                { "nobles", "Nobles, Jarls & Courts", true }, { "guards", "Guards & Soldiers", true },
+                { "companions", "The Companions", true }, { "college", "College of Winterhold", true },
+                { "thieves", "Thieves Guild", true }, { "brotherhood", "Dark Brotherhood", true },
+                { "dawnguard", "Dawnguard", true }, { "volkihar", "Volkihar Clan", true },
+                { "bards", "Bards College", true }, { "priests", "Priests & Vigilants", true },
+                { "followers", "Followers & Mod NPCs", true }, { "beggars", "Beggars", false },
+                { "bandits", "Bandits", false }, { "forsworn", "Forsworn", false },
+                { "necromancers", "Necromancers & Warlocks", false }, { "outlaws", "Prisoners & Outlaws", false }
+            };
+            bool dirty = false;
+            int colIdx = 0;
+            for (const auto& r : kRows) {
+                if (colIdx % 2 == 1) SameLine(260.0f);
+                bool cur = map.contains(r.key) && map[r.key].is_boolean() ? map[r.key].get<bool>() : r.def;
+                if (Checkbox(r.label, &cur)) {
+                    map[r.key] = cur;
+                    dirty = true;
+                }
+                ++colIdx;
+            }
+            if (dirty) Save("wcPhoneFactions", map);
+        }
+
         Section("Showing the phone to others");
         {
             Toggle(v, "wcShowPhone", "NPCs can show their phone screen",
@@ -3193,8 +3225,22 @@ namespace
                 Slider(v, "wcLiveMax", "Live screens at once", 1.0f, 8.0f, "%.0f", true,
                     "At most this many live at once, the nearest to you first. The others show the slate's usual screen.");
                 Slider(v, "wcLiveRange", "Live within", 140.0f, 3000.0f, "%.0f units", true,
-                    "How far from you a slate's screen stays live. Within 2 m it gets 30 frames a second, to 6 m "
-                    "15, beyond that 4.");
+                    "How far from you a slate's screen stays live. Within 2 m (140 u) or when shown it runs at Max close-up FPS (default 60), to 6 m at 15 FPS, beyond that at 4 FPS.");
+                Choice(v, "wcLiveRes", "Screen resolution",
+                    { { "standard", "Standard (512x1024)" }, { "high", "High HD (1024x2048)" } },
+                    "Power-of-two GPU texture with full hardware mipmaps (DLSS 5 NR safe). High HD renders 4x sharper text, icons, and photos.");
+                {
+                    const int curFps = v.contains("wcLiveMaxFps") && v["wcLiveMaxFps"].is_number() ? v["wcLiveMaxFps"].get<int>() : 60;
+                    const bool is60 = curFps >= 50;
+                    const auto row = RowName("Max close-up refresh rate");
+                    if (BeginCombo("##wcLiveMaxFps", is60 ? "60 FPS (default)" : "30 FPS")) {
+                        if (Selectable("30 FPS", !is60)) Save("wcLiveMaxFps", 30);
+                        if (Selectable("60 FPS (default)", is60)) Save("wcLiveMaxFps", 60);
+                        EndCombo();
+                    }
+                    RowEnd(row, "Max close-up refresh rate",
+                        "Applies only within 2 metres (140 units) or when an NPC is actively showing their phone; static frames skip redundant GPU uploads.");
+                }
                 Toggle(v, "wcLiveApps", "The screen follows what they do",
                     "2.1.5: the screen shows what the NPC is doing on it, in time with their fingers: the post they write typed key by key "
                     "on its keyboard and sent as it goes out, a reaction or a boost tapped on its post as it lands in World chat, the "
@@ -3342,6 +3388,14 @@ namespace
             "Companions, CoW for the College, WHRN for Whiterun's court, SONS for the Stormcloaks... Secret guilds (the "
             "Thieves Guild, the Dark Brotherhood) show theirs only to a fellow member. Yours come from the factions you "
             "join. Each NPC's badge and flare are also in the roster (World chat > Roster).");
+        {
+            const bool wasBuff = On(v, "gcBuffsOn", true);
+            Toggle(v, "gcBuffsOn", "Guild tier member buffs (+1% to +15%)",
+                "Stacking faction-specific permanent bonuses earned as your Guild Halls advance from Tier 1 (+1%) up to Tier 5 (+15% total) — e.g. Magicka & Spell power for College of Winterhold, Blood magic & Frost ward for Volkihar, Melee & Stamina for Companions. Fully reversible with zero ESP.");
+            if (On(v, "gcBuffsOn", true) != wasBuff) Util::RunOnGameThread([]() { Factions::SyncBuffs(); });
+            Toggle(v, "wcRelocCheating", "Relocated worker relationship drift & affairs",
+                "When a hired NPC relocates to another hold for work and neglects family/spouse visits or messages over time, their relationship drifts (told to SkyrimNet) and can organically spark an affair storyline in their new town.");
+        }
     }
     void TabPanel(const json& v)
     {

@@ -87,6 +87,7 @@ namespace
         std::vector<CaseUpdate> updates;
         std::string status = "open";            // "open" or "closed"
         std::string verdict, punishmentStatus, summary;
+        std::string outcome, liable, winner, reason;   // 2.9.9: clear unambiguous ruling fields (Guilty/Dismissed/Settled + who won + why)
         std::vector<std::string> sanctions;
         int round = 0;                          // 0: open, 1: reply, 2: verdict
         bool busy = false;
@@ -445,6 +446,41 @@ namespace
         Browser::ModsAgain();
     }
 
+    // 2.9.9: Derive clear unambiguous outcome/liable/winner/reason for both fresh rulings and legacy v2.9.8 saved cases.
+    void FillClearRuling(const CaseRoom& r, std::string& outOutcome, std::string& outLiable, std::string& outWinner, std::string& outReason)
+    {
+        const std::string aff = IsChannelTag(r.c.about) ? std::string{} : r.c.about;
+        const std::string acc = Spelt(r.c.who);
+        const std::string vLow = Util::Lower(r.verdict + " " + r.punishmentStatus);
+        outOutcome = r.outcome;
+        outLiable = r.liable;
+        outWinner = r.winner;
+        outReason = r.reason;
+        if (outOutcome.empty() && r.status == "closed") {
+            if (vLow.find("lifted") != std::string::npos) {
+                outOutcome = "OVERTURNED ON APPEAL";
+                outWinner = acc;
+            } else if (vLow.find("consensual") != std::string::npos) {
+                outOutcome = "DISMISSED — Consensual";
+                outWinner = acc;
+            } else if (vLow.find("dismissed") != std::string::npos || r.verdict == "nothing") {
+                outOutcome = "DISMISSED — No Violation";
+                outWinner = acc;
+            } else if (vLow.find("truce") != std::string::npos || vLow.find("settled") != std::string::npos || vLow.find("mediated") != std::string::npos) {
+                outOutcome = "MEDIATED SETTLEMENT";
+                outWinner = aff.empty() ? "Mutual Settlement" : (acc + " & " + aff);
+            } else {
+                outOutcome = "GUILTY — Violation Upheld";
+                outLiable = acc;
+                outWinner = !aff.empty() ? aff : (!r.c.by.empty() ? r.c.by : "Network Order");
+            }
+        }
+        if (outReason.empty() && r.status == "closed") {
+            if (!r.summary.empty()) outReason = r.summary;
+            else if (!r.c.text.empty()) outReason = r.c.text;
+        }
+    }
+
     // Serialize a CaseRoom respecting strict participant privacy. g_mx held.
     json RoomJsonUnlocked(const CaseRoom& r, int today, bool includeMsgsIfAllowed)
     {
@@ -458,6 +494,8 @@ namespace
         for (const auto& u : r.updates) {
             updArr.push_back({ { "ago", std::max(0, today - u.day) }, { "kind", u.kind }, { "by", u.by }, { "text", u.text } });
         }
+        std::string rOutcome, rLiable, rWinner, rReason;
+        FillClearRuling(r, rOutcome, rLiable, rWinner, rReason);
         json j = {
             { "id", r.id },
             { "title", CaseTitle(r) },
@@ -471,6 +509,10 @@ namespace
             { "closedAgo", r.status == "closed" ? std::max(0, today - r.closedDay) : 0 },
             { "membersCount", static_cast<int>(r.members.size()) },
             { "verdict", r.verdict },
+            { "outcome", rOutcome },
+            { "liable", rLiable },
+            { "winner", rWinner },
+            { "reason", rReason },
             { "punishmentStatus", r.punishmentStatus },
             { "sanctions", r.sanctions },
             { "summary", r.summary },
@@ -702,6 +744,11 @@ namespace
             if (std::any_of(g_activeRooms.begin(), g_activeRooms.end(), [&](const CaseRoom& r) { return Key(r.c.who) == key && r.c.kind == a_c.kind; })) return;
             if (std::any_of(g_roomQueue.begin(), g_roomQueue.end(), [&](const Case& c) { return Key(c.who) == key && c.kind == a_c.kind; })) return;
             g_last[key] = now;
+            // 2.9.9: Immediately preserve any attached media into pictures/evidence/ (lock-free filesystem copy)
+            if (!a_c.file.empty()) a_c.file = Pictures::ArchiveEvidence(a_c.file);
+            for (auto& ev : a_c.evidence) {
+                if (!ev.file.empty()) ev.file = Pictures::ArchiveEvidence(ev.file);
+            }
             a_c.text = Because(a_c);
             logger::info("Moderators: queued Resolution Center case ({}): {}", a_c.kind, a_c.text);
             g_roomQueue.push_back(std::move(a_c));
@@ -783,6 +830,29 @@ namespace
                 ? (pStatus == "Lifted on appeal" ? "I have reviewed the appeal. The sanction is lifted." : "I have reviewed the appeal. The original verdict stands.")
                 : ("This case is closed. Verdict: " + doneLabel + (didRemoveImage ? ". The picture has been removed." : "."));
         }
+        std::string outcome, liable, winner, reason;
+        const std::string accName = Spelt(c.who);
+        if (isAppeal) {
+            const bool lifted = (pStatus == "Lifted on appeal");
+            outcome = lifted ? "OVERTURNED ON APPEAL" : "UPHELD ON APPEAL";
+            liable = lifted ? std::string{} : accName;
+            winner = lifted ? accName : (!affected.empty() ? affected : "Network Order");
+        } else if (doneLabel == "dismissed (consensual)") {
+            outcome = "DISMISSED — Consensual";
+            winner = accName;
+        } else if (doneLabel == "dismissed (no action)" || doneLabel == "nothing") {
+            outcome = "DISMISSED — No Violation";
+            winner = accName;
+        } else if (doneLabel.find("truce") != std::string::npos || doneLabel.find("settled") != std::string::npos) {
+            outcome = "MEDIATED SETTLEMENT";
+            winner = affected.empty() ? "Mutual Settlement" : (accName + " & " + affected);
+        } else {
+            outcome = "GUILTY — Violation Upheld";
+            liable = accName;
+            winner = !affected.empty() ? affected : (!c.by.empty() ? c.by : "Network Order");
+        }
+        reason = !a_godLine.empty() ? WorldChat::CleanText(a_godLine) : summary;
+        if (reason.size() > 280) reason = Util::Utf8Prefix(reason, 280);
         const int today = static_cast<int>(Days());
         json cbPush;
         {
@@ -791,12 +861,16 @@ namespace
             if (it != g_activeRooms.end()) {
                 it->msgs.push_back({ god, "mod", a_godLine, NowMs() });
                 it->msgs.push_back({ "System", "system", (isAppeal ? "Appeal resolved — " : "Case closed — ") + summary, NowMs() });
-                it->updates.push_back({ today, "ruling", god, (isAppeal ? "Appeal ruling (" + pStatus + "): " : "Verdict (" + doneLabel + "): ") + summary });
+                it->updates.push_back({ today, "ruling", god, (isAppeal ? "Appeal ruling (" + pStatus + "): " : outcome + ": ") + summary });
                 it->status = "closed";
                 it->inAppeal = false;
                 it->c.kind = origKind;
                 it->closedDay = today;
                 it->verdict = doneLabel;
+                it->outcome = outcome;
+                it->liable = liable;
+                it->winner = winner;
+                it->reason = reason;
                 it->punishmentStatus = pStatus;
                 if (!sanctions.empty()) {
                     if (isAppeal) {
@@ -1768,6 +1842,39 @@ namespace Moderators
         return { { "divine", divine }, { "prince", prince }, { "divineSays", g_motd.divine }, { "princeSays", g_motd.prince } };
     }
 
+    // 2.9.9: Called right before Pictures::PostedRemove/Remove deletes a public image — preserves any file referenced
+    // by an open, queued, or closed Resolution Center case into pictures/evidence/ and rewrites its evidence path.
+    void PreserveEvidence(const std::string& a_file)
+    {
+        if (a_file.empty() || a_file.starts_with("evidence/")) return;
+        bool referenced = false;
+        {
+            std::scoped_lock lock(g_mx);
+            auto hasFile = [&](const Case& c) {
+                if (c.file == a_file) return true;
+                for (const auto& ev : c.evidence) if (ev.file == a_file) return true;
+                return false;
+            };
+            for (const auto& c : g_roomQueue) if (hasFile(c)) { referenced = true; break; }
+            if (!referenced) for (const auto& r : g_activeRooms) if (hasFile(r.c)) { referenced = true; break; }
+            if (!referenced) for (const auto& r : g_resolvedRooms) if (hasFile(r.c)) { referenced = true; break; }
+        }
+        if (!referenced) return;
+        const std::string archived = Pictures::ArchiveEvidence(a_file);
+        if (archived == a_file) return;
+        {
+            std::scoped_lock lock(g_mx);
+            auto rewrite = [&](Case& c) {
+                if (c.file == a_file) c.file = archived;
+                for (auto& ev : c.evidence) if (ev.file == a_file) ev.file = archived;
+            };
+            for (auto& c : g_roomQueue) rewrite(c);
+            for (auto& r : g_activeRooms) rewrite(r.c);
+            for (auto& r : g_resolvedRooms) rewrite(r.c);
+        }
+        Browser::ModsAgain();
+    }
+
     json Save()
     {
         std::scoped_lock lock(g_mx);
@@ -1787,7 +1894,8 @@ namespace Moderators
                 { "id", r.id }, { "k", r.origKind.empty() ? r.c.kind : r.origKind }, { "w", r.c.who }, { "a", r.c.about }, { "b", r.c.by },
                 { "t", r.c.text }, { "f", r.c.file }, { "g", r.god }, { "mem", r.members }, { "wit", r.witnesses },
                 { "ip", r.involvesPlayer }, { "od", r.openedDay }, { "cd", r.closedDay }, { "ac", r.appealCount },
-                { "v", r.verdict }, { "ps", r.punishmentStatus }, { "s", r.summary }, { "sn", r.sanctions },
+                { "v", r.verdict }, { "out", r.outcome }, { "liab", r.liable }, { "win", r.winner }, { "rsn", r.reason },
+                { "ps", r.punishmentStatus }, { "s", r.summary }, { "sn", r.sanctions },
                 { "ev", evs }, { "up", upds }, { "msgs", msgs }
             });
         }
@@ -1877,6 +1985,10 @@ namespace Moderators
                 r.appealCount = rx.value("ac", 0);
                 r.status = "closed";
                 r.verdict = rx.value("v", std::string{});
+                r.outcome = rx.value("out", std::string{});
+                r.liable = rx.value("liab", std::string{});
+                r.winner = rx.value("win", std::string{});
+                r.reason = rx.value("rsn", std::string{});
                 r.punishmentStatus = rx.value("ps", std::string{});
                 r.summary = rx.value("s", std::string{});
                 r.sanctions = rx.value("sn", std::vector<std::string>{});

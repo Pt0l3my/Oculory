@@ -9,7 +9,7 @@
 S.jobs = null;
 window.obJobs = guard('obJobs', a => { S.jobs = parse(a); changed('jobs'); });
 
-let jobTab = 'board', jobTypeF = 'all', jobSvcCat = 'all', jobQuery = '', jobPostOpen = false;
+let jobTab = 'board', jobTypeF = 'all', jobSvcCat = 'all', jobQuery = '', jobPostOpen = false, jobApplyId = 0;
 const JOB_TYPES = [['all', 'All contracts'], ['permanent', 'Permanent'], ['temporary', 'Temporary'], ['apprentice', 'Apprenticeship'], ['freelance', 'Freelance']];
 const SVC_CATS = [
   ['all', 'All services'],
@@ -45,7 +45,7 @@ function vacancyCardHtml(v, highlight) {
     ${v.yours && v.open && (v.apps || []).length ? `<div class="japps"><b>Applicants (${v.apps.length}):</b>${v.apps.map(a => `<div class="japp-r"><span ${goP(a.name)} class="lk">${esc(a.name)}</span><small>\u201C${esc(a.note)}\u201D</small><button class="pri sm" data-act="jobAct" data-a="hireapp" data-id="${v.id}" data-n="${esc(a.name)}">Hire</button></div>`).join('')}</div>` : ''}
     <div class="jfoot">
       <div class="jacts">
-        ${v.open && !v.yours ? `<button class="pri" data-act="jobAct" data-a="accept" data-id="${v.id}">Accept Contract</button>` : ''}
+        ${v.open && !v.yours ? `<button class="pri" data-act="jobApplyToggle" data-id="${v.id}">${jobApplyId === v.id ? '\u2715 Cancel CV' : '\uD83D\uDCCB Apply &amp; Interview'}</button><button class="sec" data-act="jobAct" data-a="accept" data-id="${v.id}" title="Sign contract directly without panel interview">Quick Sign</button>` : ''}
         ${v.playerFilled && !v.completed ? `<button class="sec" data-act="jobAct" data-a="resign" data-id="${v.id}">Resign</button>` : ''}
         ${v.severRetainer && v.filledBy ? `<button class="pri sm" data-act="jobAct" data-a="sever_collect" data-n="${esc(v.filledBy)}">Collect Escrow</button><button class="sec sm" data-act="jobAct" data-a="sever_pay_arrears" data-n="${esc(v.filledBy)}">Pay Arrears</button><button class="sec sm" data-act="jobAct" data-a="dismissretainer" data-n="${esc(v.filledBy)}">Dismiss</button>` : ''}
         ${v.yours ? `<button class="sec" data-act="jobAct" data-a="closevacancy" data-id="${v.id}">Close Listing</button>` : ''}
@@ -54,7 +54,37 @@ function vacancyCardHtml(v, highlight) {
       </div>
       <small>${v.ago === 0 ? 'Posted today' : v.ago === 1 ? 'Posted yesterday' : 'Posted ' + v.ago + 'd ago'}</small>
     </div>
+    ${v.open && !v.yours && jobApplyId === v.id ? applyCvHtml(v) : ''}
   </article>`;
+}
+
+function applyCvHtml(v) {
+  const J = S.jobs || {};
+  const d = J.myDossier || {};
+  const skills = d.skills || [];
+  const perks = d.perks || [];
+  const guars = J.guarantors || [];
+  const draft = (J.coverDrafts || {})[String(v.id)] || '';
+  const drafting = (J.coverPending || []).includes(v.id);
+  return `<form class="jcv-box" data-form="jobApply" data-id="${v.id}">
+    <h5>Verified Semi-Auto Dossier for ${esc(d.name || S.player)} <small>${esc(d.race || '')} \u00b7 Renown ${d.renown || 0}</small></h5>
+    <div class="jcv-meta"><b>Top Verified Skills:</b> ${esc(d.topSummary || 'Loaded from Skyrim')}</div>
+    ${perks.length ? `<div class="jcv-meta"><b>Verified Perks (${perks.length}):</b> ${perks.slice(0, 12).map(p => `<span class="jcv-perk">${esc(p)}</span>`).join('')}${perks.length > 12 ? ` <small>+${perks.length - 12} more</small>` : ''}</div>` : ''}
+    <details class="jcv-det"><summary>Showcase additional skills from all 18 Skyrim skills</summary>
+      <div class="jcv-skgrid">${skills.map(sk => `<label><input type="checkbox" name="extraSkill" value="${esc(sk.name)} (${sk.level})"> ${esc(sk.name)} <b>${sk.level}</b></label>`).join('')}</div>
+    </details>
+    <div class="jfgrid" style="margin-top:8px">
+      <label>Optional Guarantor / Reference<select name="guarantor"><option value="">None (apply on own record)</option>${guars.map(g => `<option value="${esc(g.name)}">${esc(g.name)} \u2014 ${esc(g.role)} (Renown ${g.renown})</option>`).join('')}</select></label>
+      <div style="display:flex;align-items:flex-end"><button type="button" class="sec" data-act="jobDraftCover" data-id="${v.id}"${drafting ? ' disabled' : ''}>${drafting ? '\u23F3 Drafting via SkyrimNet LLM...' : '\u2728 Auto-Draft Cover Letter (LLM)'}</button></div>
+    </div>
+    <label style="display:block;margin-top:8px">Cover Letter <small>(reviewed by the panel alongside your criminal background check &amp; SkyBook/SkyTube history)</small>
+      <textarea name="coverLetter" rows="3" maxlength="400" placeholder="Write your pitch or click Auto-Draft Cover Letter above...">${esc(draft)}</textarea>
+    </label>
+    <div class="jrow" style="margin-top:8px;justify-content:flex-end;gap:8px">
+      <button type="button" class="sec" data-act="jobApplyToggle" data-id="0">Cancel</button>
+      <button class="pri">\uD83D\uDCE8 Submit Application &amp; Enter Panel Interview</button>
+    </div>
+  </form>`;
 }
 
 function serviceCardHtml(sv, highlight) {
@@ -133,6 +163,9 @@ function pageJobs(r) {
   const orders = J.orders || [];
   const activeOrders = orders.filter(o => o.status === 'crafting' || o.status === 'ready');
   const openReqs = (J.requests || []).filter(x => x.status === 'open');
+  const interviews = J.interviews || [];
+  const openInts = interviews.filter(x => x.status === 'open');
+  const workforce = J.workforce || [];
   const q = lower(jobQuery);
 
   let body = '';
@@ -173,6 +206,29 @@ function pageJobs(r) {
     </div>
     <p class="jnote">Every item, potion, enchantment, spell, and trainer below is read directly from your loaded Skyrim world. Commission custom quantities (1\u201320) and pick <b>Oculory Courier Delivery</b> (delivered straight to your inventory when finished) or <b>Collect in Person</b>.</p>
     <div class="jgrid">${list.length ? list.map(s => serviceCardHtml(s, hiSvc && lower(s.slug) === hiSvc)).join('') : `<div class="card">${empty('No service providers match your search.')}</div>`}</div>`;
+  } else if (jobTab === 'interviews') {
+    body = interviews.length ? `<div class="jlist">${interviews.map(iv => `<section class="card jsec">
+      <div class="jhead">
+        <div class="jht">
+          <div class="jbadges">
+            <span class="jpill ${iv.status === 'hired' ? 'yours' : iv.status === 'open' ? 'open' : 'filled'}">${esc(iv.status.toUpperCase())}</span>
+            <span class="jterm">Interview #${iv.id} \u00b7 ${esc(iv.employer)} (${esc(iv.town)})</span>
+          </div>
+          <h3>${esc(iv.title)} \u00b7 Panel: ${(iv.panel || []).map(p => esc(p)).join(', ')}</h3>
+          <div class="jemp">${Number(iv.pay || 0).toLocaleString('en-GB')}g/day (${esc(iv.contractType)})${iv.guarantor ? ` \u00b7 Guarantor: <b>${esc(iv.guarantor)}</b>` : ''}</div>
+        </div>
+      </div>
+      <div class="jiv-audits">
+        <div class="jiv-aud"><b>\uD83D\uDEE1\uFE0F Criminal Background Check (${esc((iv.bgCheck || {}).status || 'Checked')}):</b> ${esc((iv.bgCheck || {}).summary || '')}</div>
+        <div class="jiv-aud"><b>\uD83D\uDCF1 Social Media &amp; SkyTube Audit:</b> ${esc((iv.socialAudit || {}).summary || '')}</div>
+      </div>
+      <div class="jiv-log">${(iv.msgs || []).map(m => `<div class="jiv-m r-${esc(m.role)}"><b>${esc(m.who)}</b><p>${esc(m.text)}</p></div>`).join('')}</div>
+      ${iv.status === 'open' ? `<form class="jrow" data-form="jobInterviewSay" data-id="${iv.id}" style="margin-top:10px;gap:8px">
+        <input name="text" maxlength="400" placeholder="${iv.busy ? 'Panel is deliberating...' : 'Answer the interviewing panel...'}" autocomplete="off"${iv.busy ? ' disabled' : ''} style="flex:1">
+        <button class="pri"${iv.busy ? ' disabled' : ''}>Send Answer</button>
+        <button type="button" class="sec" data-act="jobAct" data-a="interviewwithdraw" data-id="${iv.id}">Withdraw</button>
+      </form>` : ''}
+    </section>`).join('')}</div>` : `<div class="card">${empty('No panel interviews yet. Open the Job Board and click "Apply & Interview" on any vacancy to submit your verified CV!')}</div>`;
   } else if (jobTab === 'mine') {
     const sRet = J.severRetainers || [];
     const linkedCommIds = new Set(orders.filter(o => o.severCommId > 0).map(o => o.severCommId));
@@ -204,6 +260,7 @@ function pageJobs(r) {
       <section class="card jsec">
         <h3>Active Employment &amp; Hired Staff <small>${myContracts.length}</small></h3>
         ${myContracts.length ? `<div class="jlist">${myContracts.map(v => vacancyCardHtml(v, false)).join('')}</div>` : empty('You hold no active contracts and have no open enterprise listings yet. Browse the Job Board to sign on or post a vacancy.')}
+        ${workforce.length ? `<h4 style="margin-top:16px">Relocated Staff &amp; Active Tasks <small>${workforce.length}</small></h4><div class="jlist">${workforce.map(w => `<div class="jord"><div class="jord-h"><b ${goP(w.npc)} class="lk">${esc(w.npc)}</b><span class="jpill ${w.relocated ? 'yours' : 'open'}">${w.relocated ? `Relocated: ${esc(w.homeTown)} \u2192 ${esc(w.workTown)}` : esc(w.workTown)}</span></div><div class="jemp">${esc(w.employer)} \u00b7 Task: ${esc(w.assignedTask || 'On duty')}</div>${(w.family || []).length ? `<small>Family: ${w.family.map(esc).join(', ')}${w.familyDrift >= 3 ? ' \u00b7 \u26A0\uFE0F Relationship drifting from distance' : ''}${w.affairNoted ? ' \u00b7 \uD83D\uDC94 Local affair rumored' : ''}</small>` : ''}</div>`).join('')}</div>` : ''}
       </section>
       <section class="card jsec">
         <h3>Craft, Alchemy &amp; Enchanting Orders <small>${orders.length + extComms.length} total \u00b7 ${activeOrders.length} active</small></h3>
@@ -275,6 +332,7 @@ function pageJobs(r) {
     </header>
     <nav class="jtabs">
       <button class="${jobTab === 'board' ? 'on' : ''}" data-act="jobTab" data-v="board">\uD83D\uDCBC Job Board <em>${openVacs.length}</em></button>
+      <button class="${jobTab === 'interviews' ? 'on' : ''}" data-act="jobTab" data-v="interviews">\uD83C\uDF99\uFE0F Interviews${openInts.length ? ` <em>${openInts.length}</em>` : interviews.length ? ` <em>${interviews.length}</em>` : ''}</button>
       <button class="${jobTab === 'services' ? 'on' : ''}" data-act="jobTab" data-v="services">\u2692\uFE0F Craft &amp; Services <em>${(J.services || []).length}</em></button>
       <button class="${jobTab === 'mine' ? 'on' : ''}" data-act="jobTab" data-v="mine">\uD83D\uDCE6 My Contracts &amp; Orders${activeOrders.length + myContracts.length ? ` <em>${activeOrders.length + myContracts.length}</em>` : ''}</button>
       <button class="${jobTab === 'freelance' ? 'on' : ''}" data-act="jobTab" data-v="freelance">\u2B50 Self-Employed${openReqs.length ? ` <em>${openReqs.length}</em>` : ''}</button>

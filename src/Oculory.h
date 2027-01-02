@@ -595,6 +595,7 @@ namespace Moderators
     std::string Report(const std::string& name, const std::string& why);   // by you; what to tell you
     std::string ReportScam(const std::string& name, const std::string& item, int bid, int asked);   // 2.8.5: insulting 1g / lowball trade bid
     void ReportNude(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption, const std::string& why);   // 2.8.9: subject reports non-consensual nude image
+    void PreserveEvidence(const std::string& file);   // 2.9.9: snapshot referenced case image into pictures/evidence/ before public deletion
     void AskNudeConsent(const std::string& poster, const std::string& subject, const std::string& file, std::uint32_t postId, const std::string& caption);                        // 2.8.9: moderator proactively checks consent
     void CaseSay(const std::string& text);            // 2.8.9: player speaks in active temporary case chat
     void CaseSayId(std::uint32_t id, const std::string& text);   // 2.9.0: speak in specific Resolution Center case
@@ -1239,6 +1240,7 @@ namespace Pictures
     std::string FullOf(const std::string& file);     // the picture itself (game-folder relative), "" if gone
     std::string FolderPath();                        // the pictures folder
     std::filesystem::path FolderFs();                // the same, as a path
+    std::string ArchiveEvidence(const std::string& file);   // 2.9.9: lock-free copy into pictures/evidence/<leaf> for Resolution Center cases
     void Rewritten(const std::string& file);         // 2.2.1, a worker: a picture's file has new pixels (NR): the pages and the copies get them
     void PushRewritten();                            // game thread: all of this session's, for a page that has just loaded
     std::vector<std::uint8_t> Jpeg(const std::uint8_t* rgba, int w, int h, int quality);   // empty on failure; any thread
@@ -1671,6 +1673,7 @@ namespace Poses
     void ArmFrames(bool allowPaused = false);        // game thread, once a drawn frame, before Slate::Frame: every held arm over that frame's animation
     bool LockArmsBeforeDraw();                       // 2.9.4: game thread, right before Main::Draw: re-locks any arm overwritten after PlayerCamera::Update
     void LockGazeBeforeDraw();                       // 2.9.6: game thread, right before Main::Draw: applies temporally-smoothed body-anchored head gaze
+    void LockActorPostAnim(RE::Actor* a_actor);      // 2.9.9: per-actor post-animation hook (runs BEFORE Faster HDT-SMP steps cloth physics)
     void ArmDrawn();                                 // render thread, at a present: whether the arm is where it was put (the log, a few times)
     // 2.2.0: the device in the hand of a held arm: the hand's node, and where it is in the world now (the way its screen
     // looks, its top). None while nobody holds an arm up here.
@@ -1716,6 +1719,9 @@ namespace Slate
     void Pinged(const std::vector<std::string>& names);         // 2.6.6: any thread: you called or answered them: the devices of those near sound
     void Frame();                                               // game thread, every drawn frame
     void SyncBeforeDraw();                                      // 2.9.4: game thread, right before Main::Draw after LockArmsBeforeDraw() rescues an arm
+    enum class DeviceTier : int { Standard = 0, Luxury = 1, Tablet = 2 };   // 2.9.9: future device-tier foundation
+    bool MayOwnPhone(RE::Actor* actor);                         // 2.9.9: Skyrim faction phone/slate ownership filter
+    DeviceTier TierOf(RE::Actor* actor);                        // 2.9.9: Jarls/high-rank -> Tablet/Luxury, others -> Standard
     bool KeepShot(std::string_view leafName);                   // 2.9.6: any thread: true while g_lastPhoto references this shot_*.dds file
     bool Holds(RE::Actor* actor);                               // game thread
     bool Free(RE::Actor* actor, float range);                   // game thread: standing, idle, near enough
@@ -2049,6 +2055,9 @@ namespace Factions   // 2.8.4: WoW-style faction guild management, recruitment &
     json Page(const std::string& guildId);                              // full Guild Hall data (roster, apps, bank, vault, log)
     std::string Act(const json& req);                                   // game thread: join/apply/leave/promote/demote/kick/invite/bank/motd
     void Tick();                                                        // game thread: autonomous NPC dues & applications
+    void SyncBuffs();                                                   // 2.9.9: game thread: apply/remove reversible stacking guild tier buffs
+    int GuildTier(const std::string& guildId);                          // 2.9.9: current guild tier (0..5)
+    std::vector<std::string> HighRankOfficers(const std::string& guildId, int minCount = 2);   // 2.9.9: officers/leaders for panel interviews
     json Save();
     void Load(const json& j, SKSE::SerializationInterface* intfc);
     void Clear();

@@ -682,22 +682,19 @@ namespace ArmPose
         const P3 worldUp{ 0.0f, 0.0f, 1.0f };
         const auto N = Unit(a_d.normal);
         const auto U = Unit(a_d.up - N * Dot(a_d.up, N));
-        // 2.9.6: Anatomically verified palm-forward presentation pinch grip (verified on real XPMSSE & synthetic):
-        //  - A = Cross(U, N) points toward the INNER bezel (+2.48 u, viewer's right for right hand);
-        //    -A points toward the OUTER bezel (-2.48 u, viewer's left for right hand).
-        //  - Wrist enters from the lower-outer back (-A * 4.55, -U * 3.55, -N * 3.15) with dead-neutral wrist flex/cone.
-        //  - Knuckles rest flat across the center of the back casing; all 4 fingers curl smoothly around the INNER
-        //    bezel (+A ~ +2.48 u) stopping cleanly at the rim (N <= +0.35 u, zero glass piercing!).
-        //  - Thumb extends straight up along the OUTER bezel (-A ~ -2.48 u), pinching the phone securely between thumb
-        //    and fingers with screen normal N & vertical U locked dead-on toward the viewer (0.0 deg yaw/roll!).
+        // 2.9.9: Centered palm-forward presentation grip (fixes floating side palm & screen-crossing fingers):
+        //  - Wrist enters behind the lower-center back casing (-A * 1.45, -U * 4.55, -N * 2.15) so the palm
+        //    cradles the back of the phone squarely instead of floating 4.45u off to the side.
+        //  - 4 fingers rise cleanly behind the back casing with gentle support curl hugging the back & inner rim
+        //    (maxFingerFwd <= +0.15u, zero screen occlusion!), while the thumb grips the outer bezel (-A).
         const auto A = a_arm.right ? Unit(Cross(U, N)) : Unit(Cross(N, U));
-        auto F = Unit(A * 0.62f + U * 0.77f - N * 0.14f);
-        auto palm = Unit(N * 0.94f + U * 0.12f - A * 0.30f);
+        auto F = Unit(A * 0.26f + U * 0.96f - N * 0.12f);
+        auto palm = Unit(N * 0.88f + U * 0.08f - A * 0.46f);
         const auto wristOff = [&](const P3& a_n, const P3& a_u, const P3& a_a) {
-            return (a_u * 4.25f + a_n * 2.55f + a_a * 4.45f) * a_scale;
+            return (a_u * 4.55f + a_n * 2.15f + a_a * 1.45f) * a_scale;
         };
         auto wrist = a_d.at - wristOff(N, U, A);
-        const auto pole = a_side * 0.36f - worldUp * 0.91f + a_fwd * 0.18f;
+        const auto pole = a_side * 0.38f - worldUp * 0.90f + a_fwd * 0.18f;
         Straighten(a_arm);
         Reach(a_arm, wrist, pole);
         if (auto *fore = a_arm.b[4], *handNode = a_arm.b[kHand]; fore && handNode) {
@@ -721,10 +718,10 @@ namespace ArmPose
         Unwring(a_arm, a_animHand, kMaxTwist, kMaxTotalTwist);
         const auto& hand = a_arm.b[kHand]->world;
         const auto at = a_d.at + (hand.translate - wrist);
-        // Proximal rests flat behind the back casing; middle & distal curl cleanly around the inner bezel (+A)
-        Fingers(a_arm, { Bend{ 0.14f, 0.42f, 0.80f, 0.04f }, Bend{ 0.16f, 0.46f, 0.86f, 0.0f }, Bend{ 0.18f, 0.50f, 0.88f, -0.04f }, Bend{ 0.20f, 0.54f, 0.88f, -0.08f } }, a_scale);
-        // Thumb extends straight up along the outer bezel (-A) pinching against the 4 fingers on the inner bezel (+A)
-        Thumb(a_arm, { U * 0.72f - A * 0.36f + N * 0.50f, U * 0.88f - A * 0.18f + N * 0.36f, U * 0.94f + A * 0.04f + N * 0.24f });
+        // Gentle open-cradle back support: fingers rest behind the casing and hug the inner rim (never across glass)
+        Fingers(a_arm, { Bend{ 0.10f, 0.24f, 0.38f, 0.05f }, Bend{ 0.12f, 0.26f, 0.42f, 0.01f }, Bend{ 0.14f, 0.28f, 0.44f, -0.03f }, Bend{ 0.16f, 0.30f, 0.44f, -0.07f } }, a_scale);
+        // Thumb rests naturally along the outer bezel (-A), balancing the phone cleanly
+        Thumb(a_arm, { U * 0.60f - A * 0.76f + N * 0.24f, U * 0.80f - A * 0.56f + N * 0.20f, U * 0.92f - A * 0.32f + N * 0.16f });
         const auto inv = hand.rotate.Transpose();
         const float s = hand.scale > 0.01f ? hand.scale : 1.0f;
         return { (inv * (at - hand.translate)) / s, inv * N, inv * U };
@@ -753,27 +750,22 @@ namespace ArmPose
         R = Unit(R - U * Dot(R, U), Cross(U, N));
         if (Dot(R, a_rightV) < 0.0f) R = R * -1.0f;
 
-        // 2.9.8: Real-world symmetrical two-handed portrait texting cradle (verified on synthetic & XPMSSE skeletons):
-        // Both wrists sit symmetrically at the phone's lower-left and lower-right outer corners (no hand stacking!).
-        // Each palm runs UP along its side bezel so the MCP knuckles rest at the +/-2.25u side edges, and the 4 fingers
-        // bend ~70-80 deg at the MCP knuckles to lie flat behind the back casing meeting cleanly near center (zero hand
-        // overlap, zero fingers poking past the opposite bezel or in front of the glass), while both thumbs arch over the keyboard.
+        // 2.9.9: Natural two-handed portrait cradle (replaces clenched side-fists):
+        // Wrists sit below the lower-left and lower-right corners behind the back casing with palms facing forward/up
+        // into the phone back; all 8 fingers rest softly curved and flat behind the back casing (with slight L/R
+        // vertical stagger so fingertips never clip) while both thumbs arch cleanly over the lower front keyboard.
         const auto poseOne = [&](const Arm& arm, const RE::NiTransform& animH, bool isRight, const P3& thumbTarget) -> P3 {
             const float sx = isRight ? 1.0f : -1.0f;
             const P3 inward = R * (-sx);   // toward the phone centerline from this hand's side
-            // Symmetrical side-corner wrist placement: wrists sit cleanly on opposite lower outer edges, with each hand's
-            // curled fingers resting on its own half of the back casing (zero cross-centerline collision or stacking).
-            const float posR = 6.35f;
-            const float posU = -3.85f;
-            const float posN = -2.15f;
-            // Palm runs straight upward along the outer bezel (no inward tilt) so MCP knuckles sit cleanly outside the
-            // side edges and curled fingers stay strictly on their own left/right half of the back casing.
-            auto F = Unit(U * 0.93f - N * 0.36f);
-            auto palm = Unit(inward * 0.80f + N * 0.58f + U * 0.14f);
+            const float posR = 5.45f;
+            const float posU = isRight ? -4.35f : -6.15f;   // clean stagger so L/R back fingers nest without touching
+            const float posN = -2.25f;
+            auto F = Unit(inward * 0.22f + U * 0.96f - N * 0.18f);
+            auto palm = Unit(N * 0.88f + inward * 0.38f + U * 0.22f);
             const auto wristOff = (R * (posR * sx) + U * posU + N * posN) * a_scale;
             auto wrist = a_d.at + wristOff;
             // Elbows rest comfortably beside & slightly behind the outer ribcage, clear of any bust size
-            const auto pole = R * (sx * (0.58f + 0.18f * a_bustPush)) - worldUp * 0.72f - a_fwd * 0.48f;
+            const auto pole = R * (sx * (0.54f + 0.18f * a_bustPush)) - worldUp * 0.78f - a_fwd * 0.38f;
             Straighten(arm);
             Reach(arm, wrist, pole);
             if (auto *fore = arm.b[4], *handNode = arm.b[kHand]; fore && handNode) {
@@ -795,12 +787,12 @@ namespace ArmPose
             }
             Orient(arm, F, palm);
             Unwring(arm, animH, kMaxTwist, kMaxTotalTwist);
-            // Fingers curl cleanly into their own half of the back casing so left and right fingertips never collide
+            // Soft, relaxed open-cradle support behind the back casing (not clenched fists!)
             Fingers(arm, {
-                Bend{ 1.15f, 1.02f, 0.68f, 0.04f },
-                Bend{ 1.20f, 1.06f, 0.72f, 0.0f },
-                Bend{ 1.25f, 1.10f, 0.74f, -0.04f },
-                Bend{ 1.30f, 1.14f, 0.76f, -0.08f }
+                Bend{ 0.22f, 0.26f, 0.22f, 0.05f },
+                Bend{ 0.26f, 0.30f, 0.26f, 0.01f },
+                Bend{ 0.30f, 0.34f, 0.28f, -0.03f },
+                Bend{ 0.34f, 0.38f, 0.30f, -0.07f }
             }, a_scale);
             return ThumbTo(arm, thumbTarget, N, U, a_scale);
         };
@@ -1004,6 +996,8 @@ namespace ArmPose
         float smoothYaw = 0.0f;     // 2.9.6: temporally smoothed body-anchored target yaw (rad)
         float smoothPitch = 0.0f;   // 2.9.6: temporally smoothed body-anchored target pitch (rad)
         bool smoothInit = false;
+        P3 smoothFwd{ 0.0f, 1.0f, 0.0f };   // 2.9.9: smoothed horizontal body forward (immune to OAR idle Spine2 sway)
+        bool smoothFwdInit = false;
     };
     // 2.8.8 / 2.9.6: Eye-first, head-limited, body-anchored object gaze (zero nodding, zero cloth/sleeve whip):
     // Computes desired (yaw, pitch) purely from the stable spine/chest frame (NPC Spine2) toward a_at, optionally
@@ -1022,6 +1016,7 @@ namespace ArmPose
         if (a_w <= 0.0f) {
             a_m.mem.Release(a);
             a_m.smoothInit = false;
+            a_m.smoothFwdInit = false;
         } else if (!a_m.mem.Begin(a)) {
             return false;
         }
@@ -1041,11 +1036,22 @@ namespace ArmPose
             if (off < 2.4f) {
                 if (a_eyeFirst) {
                     const P3 worldUp{ 0.0f, 0.0f, 1.0f };
-                    P3 flatFwd = Unit(P3{ face0.x, face0.y, 0.0f }, P3{ 0.0f, 1.0f, 0.0f });
+                    P3 rawFwd = Unit(P3{ face0.x, face0.y, 0.0f }, P3{ 0.0f, 1.0f, 0.0f });
                     if (auto* sp2 = Bone(a_root, "NPC Spine2 [Spn2]")) {
                         const auto spF = sp2->world.rotate * P3{ 0.0f, 1.0f, 0.0f };
-                        if (std::hypot(spF.x, spF.y) > 0.15f) flatFwd = Unit(P3{ spF.x, spF.y, 0.0f }, flatFwd);
+                        if (std::hypot(spF.x, spF.y) > 0.15f) rawFwd = Unit(P3{ spF.x, spF.y, 0.0f }, rawFwd);
                     }
+                    // 2.9.9: Smooth horizontal body forward (tau = 0.65s; frozen during dt=0 relock) so OAR standing/sitting
+                    // torso sway never wags flatFwd or induces subtle sideways head nodding!
+                    P3 flatFwd = rawFwd;
+                    if (!a_m.smoothFwdInit) {
+                        a_m.smoothFwd = rawFwd;
+                        a_m.smoothFwdInit = true;
+                    } else if (a_dt > 0.0f) {
+                        const float fAlpha = 1.0f - std::exp(-std::min(a_dt, 0.1f) / 0.65f);
+                        a_m.smoothFwd = Unit(a_m.smoothFwd + (rawFwd - a_m.smoothFwd) * fAlpha, rawFwd);
+                    }
+                    flatFwd = a_m.smoothFwd;
                     const P3 flatRight = Unit(Cross(flatFwd, worldUp), right0);
                     // Anchor target ray at a head-rotation-invariant eye origin above the neck so turning the head never shifts the goal
                     const P3 anchorEye = neck->world.translate + (flatFwd * 4.5f + worldUp * 9.5f) * s;
@@ -1087,11 +1093,13 @@ namespace ArmPose
                         const auto wantYawR = AxisAngle(worldUp, -targetYaw);
                         const auto wantFaceDir = Unit(AxisAngle(wantYawR * flatRight, targetPitch) * (wantYawR * flatFwd));
                         const float angOff = std::acos(std::clamp(Dot(face0, wantFaceDir), -1.0f, 1.0f));
-                        const float deadAll = std::min(deadYaw, deadPitch);
-                        if (angOff > deadAll) {
+                        // 2.9.9: Zero deadzone leak in eye-first mode (0.3 deg floor instead of 3.5 deg) so subtle idle
+                        // animation sway never leaks through as small sideways head nodding!
+                        constexpr float kMinLock = 0.005f;
+                        if (angOff > kMinLock) {
                             const auto spinAxis = Cross(face0, wantFaceDir);
                             if (Len(spinAxis) > 1e-4f) {
-                                const float spinAng = (angOff - deadAll) * a_w;
+                                const float spinAng = angOff * a_w;
                                 const auto applyTurn = [&](RE::NiAVObject* a_node, float a_frac) {
                                     const auto rStep = AxisAngle(spinAxis, spinAng * a_frac);
                                     a_node->local.rotate = Square(a_node->parent->world.rotate.Transpose() * (rStep * a_node->world.rotate));

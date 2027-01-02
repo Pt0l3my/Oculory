@@ -2200,6 +2200,71 @@ namespace Slate
     // ---- Oculory Sandbox (2.0.9) ------------------------------------------------------------------------------------
     // 2.1.6: the one list of what makes someone put their device away, or not take it out. Whatever is not on it is
     // fine: standing, walking, running, sitting, leaning, following you, travelling, waiting, being on guard.
+    // 2.9.9: Skyrim faction phone/slate ownership filter + future DeviceTier foundation (Standard / Luxury / Tablet)
+    bool MayOwnPhone(RE::Actor* a_actor)
+    {
+        if (!a_actor || a_actor->IsPlayerRef()) return true;
+        const auto onV = Config::Get("wcPhoneFilter");
+        if (onV.is_boolean() && !onV.get<bool>()) return true;
+        const auto cfg = Config::Get("wcPhoneFactions");
+        const auto allowed = [&](const char* a_key, bool a_def) {
+            if (cfg.is_object() && cfg.contains(a_key) && cfg[a_key].is_boolean()) return cfg[a_key].get<bool>();
+            return a_def;
+        };
+        if (a_actor->IsPlayerTeammate()) return allowed("followers", true);
+        auto* base = a_actor->GetActorBase();
+        bool matchedExplicit = false;
+        bool anyAllowed = false;
+        bool hasDisallowedOutcast = false;
+        auto checkKey = [&](const char* a_key, bool a_def, bool a_outcast = false) {
+            matchedExplicit = true;
+            if (allowed(a_key, a_def)) anyAllowed = true;
+            else if (a_outcast) hasDisallowedOutcast = true;
+        };
+        if (base) {
+            for (const auto& f : base->factions) {
+                if (!f.faction || f.rank < 0) continue;
+                const auto edid = Util::Lower(f.faction->GetFormEditorID() ? f.faction->GetFormEditorID() : "");
+                const auto fn = Util::Lower(f.faction->GetName() ? f.faction->GetName() : "");
+                const auto has = [&](const char* k) { return edid.find(k) != std::string::npos || fn.find(k) != std::string::npos; };
+                if (has("beggar")) checkKey("beggars", false, true);
+                else if (has("bandit")) checkKey("bandits", false, true);
+                else if (has("forsworn")) checkKey("forsworn", false, true);
+                else if (has("necromancer") || has("warlock")) checkKey("necromancers", false, true);
+                else if (has("prisoner") || has("outlaw")) checkKey("outlaws", false, true);
+                else if (has("jarl") || has("noble") || has("court") || has("housecarl") || has("steward")) checkKey("nobles", true);
+                else if (has("guard") || has("legion") || has("stormcloak") || has("soldier") || has("cwimperial") || has("cwsons")) checkKey("guards", true);
+                else if (has("companion")) checkKey("companions", true);
+                else if (has("collegeofwinterhold") || has("winterhold")) checkKey("college", true);
+                else if (has("thievesguild")) checkKey("thieves", true);
+                else if (has("darkbrotherhood")) checkKey("brotherhood", true);
+                else if (has("dawnguard")) checkKey("dawnguard", true);
+                else if (has("volkihar") || has("dlc1vampire")) checkKey("volkihar", true);
+                else if (has("bard")) checkKey("bards", true);
+                else if (has("priest") || has("vigilant") || has("temple") || has("greybeard")) checkKey("priests", true);
+                else if (has("merchant") || has("vendor") || has("blacksmith") || has("innkeeper") || has("apothecary") || has("job")) checkKey("merchants", true);
+                else if (has("town") || has("citizen") || has("whiterun") || has("solitude") || has("windhelm") || has("riften") || has("markarth") || has("falkreath") || has("morthal") || has("dawnstar")) checkKey("citizens", true);
+            }
+        }
+        if (hasDisallowedOutcast && !anyAllowed) return false;
+        if (matchedExplicit) return anyAllowed;
+        return allowed("citizens", true) || allowed("followers", true);
+    }
+
+    DeviceTier TierOf(RE::Actor* a_actor)
+    {
+        if (!a_actor || a_actor->IsPlayerRef()) return DeviceTier::Luxury;
+        if (auto* base = a_actor->GetActorBase()) {
+            for (const auto& f : base->factions) {
+                if (!f.faction || f.rank < 0) continue;
+                const auto edid = Util::Lower(f.faction->GetFormEditorID() ? f.faction->GetFormEditorID() : "");
+                if (edid.find("jarl") != std::string::npos || edid.find("archmage") != std::string::npos || edid.find("emperor") != std::string::npos) return DeviceTier::Tablet;
+                if (edid.find("noble") != std::string::npos || edid.find("steward") != std::string::npos || edid.find("court") != std::string::npos) return DeviceTier::Luxury;
+            }
+        }
+        return DeviceTier::Standard;
+    }
+
     const char* Blocked(RE::Actor* a_actor, bool* a_soft)
     {
         if (a_soft) *a_soft = false;
@@ -2208,6 +2273,7 @@ namespace Slate
             return a_why;
         };
         if (!a_actor || a_actor->IsPlayerRef()) return "nobody";
+        if (!MayOwnPhone(a_actor)) return "their faction is filtered from owning a resonator";
         bool passing = false;
         if (const char* why = ArmBlock(a_actor, 1.0e9f, &passing)) return passing ? soft(why) : why;
         auto* player = RE::PlayerCharacter::GetSingleton();

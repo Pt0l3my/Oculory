@@ -837,6 +837,14 @@ page.addEventListener('click', e => {
     case 'jobType': jobTypeF = d.v || 'all'; paint(cur, true); break;
     case 'jobCat': jobSvcCat = d.v || 'all'; paint(cur, true); break;
     case 'jobPostToggle': jobPostOpen = !jobPostOpen; paint(cur, true); break;
+    case 'jobApplyToggle': jobApplyId = (jobApplyId === +(d.id || 0)) ? 0 : +(d.id || 0); paint(cur, true); break;
+    case 'jobDraftCover': {
+      const form = el.closest('form');
+      const guarantor = form && form.elements.guarantor ? form.elements.guarantor.value : '';
+      const extra = form ? [...form.querySelectorAll('input[name="extraSkill"]:checked')].map(x => x.value).join(', ') : '';
+      send('jobAct', { act: 'draftcover', id: +(d.id || 0), guarantor, extraSkills: extra });
+      break;
+    }
     case 'storeTab': storeTab = d.v || 'stores'; paint(cur, true); break;   // 2.9.7: Storefronts tabs & actions
     case 'storeType': storeTypeF = d.v || 'all'; paint(cur, true); break;
     case 'storeInvCat': storeInvCat = d.v || 'all'; paint(cur, true); break;
@@ -985,6 +993,23 @@ page.addEventListener('submit', e => {
       send('jobAct', payload);
       break;
     }
+    case 'jobApply': {
+      const guarantor = f.elements.guarantor ? f.elements.guarantor.value : '';
+      const extra = [...f.querySelectorAll('input[name="extraSkill"]:checked')].map(x => x.value).join(', ');
+      const coverLetter = (f.elements.coverLetter && f.elements.coverLetter.value || '').trim();
+      send('jobAct', { act: 'apply', id: +(f.dataset.id || 0), guarantor, extraSkills: extra, coverLetter });
+      jobApplyId = 0;
+      jobTab = 'interviews';
+      paint(cur, true);
+      break;
+    }
+    case 'jobInterviewSay': {
+      const text = (f.elements.text && f.elements.text.value || '').trim();
+      if (!text) break;
+      send('jobAct', { act: 'interviewsay', id: +(f.dataset.id || 0), text });
+      f.elements.text.value = '';
+      break;
+    }
     case 'jobPost': {
       send('jobAct', {
         act: 'postvacancy',
@@ -1025,9 +1050,12 @@ page.addEventListener('submit', e => {
       paint(cur, true);
       break;
     }
-    case 'gact': {   // 2.8.4: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem)
+    case 'gact': {   // 2.8.4 / 2.9.9: Guild Hall form action (motd, notice, pitch, apply, invite, depositgold, withdrawgold, deposititem, callmeeting)
       const payload = { id: f.dataset.id, act: f.dataset.a };
       if (f.elements.t) { payload.text = f.elements.t.value.trim(); if (f.dataset.a === 'notice' || f.dataset.a === 'apply') f.elements.t.value = ''; }
+      if (f.elements.where) payload.where = f.elements.where.value.trim();
+      if (f.elements.when) payload.when = f.elements.when.value.trim();
+      if (f.elements.agenda) { payload.agenda = f.elements.agenda.value.trim(); f.elements.agenda.value = ''; }
       if (f.elements.n) payload.name = f.elements.n.value;
       if (f.elements.amt) { payload.amount = parseInt(f.elements.amt.value, 10) || 0; f.elements.amt.value = ''; }
       if (f.elements.form) payload.form = parseInt(f.elements.form.value, 10) || 0;

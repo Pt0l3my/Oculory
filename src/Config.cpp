@@ -223,6 +223,18 @@ namespace
             { "wcShowMaxSeconds", 30 },       // 2.8.5: maximum seconds holding the phone out toward the target (5..120)
             { "wcShowAuto", true },           // 2.8.5: NPCs autonomously decide to walk over and show content
             { "wcShowAutoMinutes", 4.0 },     // 2.8.5: average minutes between autonomous NPC phone shows (1..30)
+            { "wcPhoneFilter", true },        // 2.9.9: whitelist/filter which Skyrim factions & social groups can own a resonator/phone
+            { "wcPhoneFactions", json{
+                { "citizens", true }, { "merchants", true }, { "nobles", true }, { "guards", true },
+                { "companions", true }, { "college", true }, { "thieves", true }, { "brotherhood", true },
+                { "dawnguard", true }, { "volkihar", true }, { "bards", true }, { "priests", true },
+                { "followers", true },
+                { "beggars", false }, { "bandits", false }, { "forsworn", false }, { "necromancers", false }, { "outlaws", false }
+            } },
+            { "wcLiveRes", "high" },          // 2.9.9: live phone screen resolution: "standard" (512x1024) or "high" (1024x2048 POT)
+            { "wcLiveMaxFps", 60 },           // 2.9.9: max live screen refresh rate (30 or 60 FPS; 60 only within 2m or when showing)
+            { "gcBuffsOn", true },            // 2.9.9: stacking faction-specific permanent guild tier buffs (+1..+15%)
+            { "wcRelocCheating", true },      // 2.9.9: relocated NPCs with neglected family/spouse can drift & spark affairs (communicated to SkyrimNet)
             { "wcSandboxCourt", true },       // a jarl's hall: told off by the jarl or the housecarl
             { "wcCourtScoldChance", 60 },     // % of sessions at court that get a telling-off
             { "wcCourtSmackChance", 20 },     // % of guards told off who get a smack and land on the floor

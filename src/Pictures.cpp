@@ -2002,8 +2002,34 @@ namespace Pictures
         if (changed) SavePosted();
     }
 
+    // 2.9.9: Lock-free immutable snapshot into pictures/evidence/<leaf> so Resolution Center cases never lose evidence
+    // when an image is taken down by moderators, deleted from chat/SkyBook, or pruned from the gallery.
+    std::string ArchiveEvidence(const std::string& a_file)
+    {
+        if (a_file.empty()) return {};
+        if (a_file.starts_with("evidence/")) return a_file;
+        const auto root = Folder();
+        std::string leaf = a_file;
+        std::replace(leaf.begin(), leaf.end(), '\\', '_');
+        std::replace(leaf.begin(), leaf.end(), '/', '_');
+        if (leaf.empty() || leaf.find("..") != std::string::npos) return a_file;
+        const auto evDir = root / L"evidence";
+        const auto dst = evDir / std::filesystem::path(leaf);
+        std::error_code ec;
+        if (std::filesystem::exists(dst, ec) && !ec) return "evidence/" + leaf;
+        std::filesystem::path src = root / std::filesystem::path(a_file);
+        if (!std::filesystem::exists(src, ec) || ec) src = SmallPath(a_file);
+        if (!std::filesystem::exists(src, ec) || ec) return a_file;
+        std::filesystem::create_directories(evDir, ec);
+        std::filesystem::copy_file(src, dst, std::filesystem::copy_options::overwrite_existing, ec);
+        if (ec) return a_file;
+        logger::info("Pictures: preserved '{}' as sealed case evidence 'evidence/{}'", a_file, leaf);
+        return "evidence/" + leaf;
+    }
+
     void PostedRemove(const std::string& a_file)
     {
+        Moderators::PreserveEvidence(a_file);   // 2.9.9: outside g_postedMx (lock-safe)
         std::scoped_lock lock(g_postedMx);
         LoadPosted();
         const auto it = std::find_if(g_posted.begin(), g_posted.end(), [&](const Posted& p) { return p.file == a_file; });
@@ -2052,6 +2078,17 @@ namespace Pictures
 
     void Remove(const std::string& a_name, const std::string& a_id)
     {
+        std::vector<std::string> files;
+        {
+            std::scoped_lock lock(g_mx);
+            const auto key = Util::Lower(a_name);
+            if (auto it = g_index.find(key); it != g_index.end()) {
+                for (const auto& e : it->second.pictures) {
+                    if (e.id == a_id) files.push_back(e.file);
+                }
+            }
+        }
+        for (const auto& f : files) Moderators::PreserveEvidence(f);   // 2.9.9: preserve before unlinking (outside g_mx)
         std::scoped_lock lock(g_mx);
         const auto key = Util::Lower(a_name);
         if (auto it = g_index.find(key); it != g_index.end()) {

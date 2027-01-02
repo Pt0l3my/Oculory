@@ -574,7 +574,11 @@ namespace
         static void thunk(RE::Character* a_this, float a_delta)
         {
             func(a_this, a_delta);
-            if (!g_snapOn.load() || !a_this || a_this->GetFormID() != g_snapFid) return;
+            if (!a_this) return;
+            // 2.9.9: Lock held phone arms & head gaze immediately after Character::UpdateAnimation (BEFORE Faster
+            // HDT-SMP steps cloth/sleeve physics!) so sleeves never twitch and LockArmsBeforeDraw rescues drop to 0.
+            Poses::LockActorPostAnim(a_this);
+            if (!g_snapOn.load() || a_this->GetFormID() != g_snapFid) return;
             Util::Safely("The selfie's arm", [&] {
                 Poses::ApplySnap(a_this, g_snapPlan);
                 if (!g_snapAfterAnim.exchange(true)) logger::info("Selfies: the arm is set after the NPC's animation update");
